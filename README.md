@@ -1,96 +1,81 @@
 # Client factory (POC)
 
-A software-factory lane that runs entirely in a browser tab. You describe a small app, and **fx** (Vercel Labs' agent harness, as WebAssembly via `libfx/browser`) writes it as a Next.js App Router project onto a **Linux pod in the tab** ([BrowserPod](https://browserpod.io): Node 22, npm, git and bash on a Wasm kernel). The side panel shows the app live, rebuilt within about 200 ms of every file the agent writes. There is no backend. The only traffic that leaves the machine is the model calls (browser → AI Gateway) and the pod's first `npm install`.
+A software-factory lane for small work. You describe an app, and **fx** (Vercel Labs' agent harness, running as WebAssembly in the tab via `libfx/browser`) writes a Next.js App Router project onto a **Linux pod in the tab** ([BrowserPod](https://browserpod.io)). The side panel shows the app running for real, with **`next dev --turbopack`** hot-reloading each file the agent writes. The agent then checks its work by looking at the page and using it with a visible cursor.
 
 ```
-┌──────────────────────────────────── one Chrome tab ────────────────────────────────────┐
-│  chat ─▶ libfx (fx-core.wasm) ─tools─▶ BrowserPod: /home/user/app on an OPFS disk       │
-│              │                          (read/write/edit files, bash, npm, curl)        │
-│              ▼                                       │                                  │
-│        AI Gateway (CORS)                             │ app files + node_modules         │
-│                                                      ▼                                  │
-│                         Instant lane: esbuild-wasm bundles them in the page (~100 ms)   │
-│  side panel <iframe> ─▶ Service Worker ─┤                                               │
-│                                         └ next dev lane: relay in pod ⇄ next dev :3000  │
-└────────────────────────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────── Chrome tab ───────────────────────────────┐      ┌──── this Mac ─────┐
+│ chat ─▶ fx (libfx Wasm) ─tools─▶ BrowserPod pod: /home/user/app (OPFS)   │      │                   │
+│            │      │                    │ every write is mirrored ──────────────▶ │ turbo runner:     │
+│            │      └─ browser tool ─▶ agent cursor + DOM actions on panel │      │ next dev          │
+│            ▼                                                             │      │  --turbopack      │
+│   /aperture ──────────────────────────────────────────── dev server proxy ─────▶ │ Tailscale Aperture│
+│ side panel <iframe /turbo>  ◀──────────────────────────── dev server proxy ──── │ (via Tailfuse)    │
+└──────────────────────────────────────────────────────────────────────────┘      └───────────────────┘
 ```
 
 ## Run it
 
 ```sh
 pnpm install
-pnpm dev            # http://localhost:5173 (COOP/COEP headers set in vite.config.ts)
+APERTURE_URL=https://aperture.my-tailnet.ts.net pnpm dev      # http://localhost:5173
 ```
 
-**Models through Tailscale Aperture (no key):** start the dev server with your tailnet's Aperture, reached from this Mac through Tailfuse:
+Open it in Chrome and ask for an app. The pieces:
 
-```sh
-APERTURE_URL=https://<aperture-host>.my-tailnet.ts.net pnpm dev
-```
+- **Models.** Model calls go to the ideasforchange tailnet's Aperture through Tailfuse's SOCKS router (`TAILFUSE_SOCKS`, default `127.0.0.1:43100`). Aperture identifies you by your tailnet identity, so no key is in the page. The picker offers Sonnet, Opus and Haiku 5.5 and Fable 5.2. Without `APERTURE_URL`, paste an AI Gateway key instead.
+- **Turbo lane (default).** The dev server starts a native `next dev --turbopack` on `127.0.0.1:3100`, in `.runner/app`. The first start runs `npm install`. All of Next.js works there: async server components, server actions, route handlers, and hot reload. `TURBO=off` turns the runner off.
+- **In-tab lane.** No runner needed: esbuild-wasm bundles the app in the page in about 100 ms and renders it client-side. It's what a static deploy (`pnpm build` plus `vercel.json`) gets.
+- **Versions.** Each turn becomes v1, v2… in the panel (stored in IndexedDB). Click one to view it.
+- **The pod.** On the first visit it installs only React, in a few seconds. Its disk persists in the browser.
 
-The dev server forwards `/aperture/*` to Aperture, so Aperture sees this machine's tailnet identity. The page fills the model picker from Aperture's `/v1/models` and drives fx through libfx's OpenAI-compatible custom provider. No key is ever in the page.
+## What the agent has
 
-**Or with an AI Gateway key:** open it in Chrome and paste an AI Gateway key in the top bar. The key stays in this browser's localStorage. Then ask for an app.
+| Tool | What it does |
+| --- | --- |
+| `list_files`, `read_file`, `write_file`, `edit_file` | Work on the pod's disk. Writes are mirrored to the runner. |
+| `check_preview` | Turbo lane: the page's HTTP status, server and build errors with code frames, Next's dev overlay text, browser runtime errors, and the rendered text. In-tab lane: the build errors, runtime errors and rendered text. |
+| `browser` | `screenshot` returns an image of the panel and its interactive elements with x,y. `click`, `type`, `press`, `scroll`, `hover` and `goto` take a CSS selector, visible text, or `x,y`. All of them move the **agent cursor**: an arrow with an "F · what it's doing" badge, gliding on one arc with a small follow-through, after cua-driver's agent cursor. |
+| `run` | bash in the pod (Node 22, git, curl). It's slow, so the prompt says to use it sparingly. |
 
-- **First visit:** the pod runs `npm install` for Next.js 16.4, React 19.2 and Wasm SWC, which takes about 55 s. The pod's disk persists in the browser, so later visits boot in about 1 s.
-- **Each turn becomes a version** (v1, v2…, an idea borrowed from plannotator/artifact-server). Click one to view that version and click the latest to go back to live.
-- `pnpm build` makes static files. `vercel.json` sends the isolation headers, so the build deploys to Vercel as a plain static site.
+The system prompt (`src/agent.ts`) is about 370 tokens: what runs where, what the panel supports in each lane, and the loop (write, `check_preview`, look and try it with `browser`, then refine). While the agent works, its cursor badge says what it's doing, and the chat lists each tool call.
 
-## Checks
+## Checks (no model needed, except the last)
 
 | Script | What it proves |
 | --- | --- |
-| `pnpm smoke` | No model. Boots the pod in your Chrome and writes a page, a CSS module and a second route the way the agent's tools do. Then it checks that the panel shows them, that a click hydrates, that `next/link` navigates, and that `check_preview` reports a runtime error and a syntax error. |
-| `node scripts/agent-dry.mjs` | One agent turn. With a dummy key it proves fx's Wasm engine loads and calls AI Gateway (expect a failed request). With `AI_GATEWAY_API_KEY` set, it runs a full build turn. |
-| `node scripts/probe.mjs '<cmd>' …` | Runs shell commands in the pod, for debugging. |
+| `node scripts/smoke-turbo.mjs` | An async server component, a client component, a server action, a route handler and hot reload (233 ms, no page reload) through the runner. `check_preview` reports a server render error and a syntax error with code frames. |
+| `node scripts/smoke-pilot.mjs` | `browser` takes a screenshot (≈570 ms), types, submits with Enter and clicks on a React page. It also saves a capture of the cursor mid-move. |
+| `pnpm smoke` | The in-tab lane: a 170–220 ms write-to-render, hydration, CSS modules, `next/link`, error reports. |
+| `node scripts/agent-dry.mjs` | A real agent turn, e.g. `PROMPT="A guestbook with a server action…"`. Measured: a server-action guestbook in 51 s, tested by the agent with its cursor (empty submit, two entries, ordering). |
 
-Measured on 2026-12-12 (Chrome 159, M-series Mac):
+## Why Turbopack runs beside the tab, not in it
 
-| Step | Time |
-| --- | --- |
-| Pod boot, warm disk | ~1 s |
-| `npm install` of the starter, first visit | 53 s |
-| Instant lane: write → panel shows it | 170 ms (esbuild-wasm 100 ms over 15 files, React included) |
-| `next dev --webpack` in the pod, first page | never: no progress after 10 min (`.next` stuck at 27 files) |
+Measured on 2026-12-12:
 
-## Why two lanes
+- **Turbopack only exists as native code.** Next.js ships it in `@next/swc-<platform>` binaries. Its Wasm compiler (`@next/swc-wasm-nodejs`) has no Turbopack, and Next says so when it starts in the pod.
+- **Rspack's Wasm build doesn't fit in the pod.** Rspack is the other Rust bundler Next supports. Its `wasm32-wasi` binding reserves a fixed 2 GB of shared memory, and the pod caps Wasm memory at 256 MB. Next's own Rspack fork has no Wasm build at all.
+- **x86 Linux in the browser doesn't help.** v86/LinuxOnTab and CheerpX emulate 32-bit x86, and Next has no 32-bit Linux binaries. It would mean the same Wasm fallback, plus emulation.
+- **The real Linux-kernel-in-Wasm (next.linuxontab.com) has no real Node.** Its `node` is QuickJS.
+- **Webpack inside the pod hangs on its first compile,** even with build workers off. JavaScript in the pod runs at native speed (a benchmark took 1,567 ms vs 1,652 ms on the Mac), and Next's Wasm SWC is fast there (24 ms per transform). The cause is unfound; the main thread appears blocked. That lane is hidden behind `?podnext`.
 
-Real `next dev` runs in the pod: it prints "Ready in 653ms" with Wasm SWC (`NEXT_TEST_WASM=1`). But webpack's first compile of the starter page made no progress in 10 minutes on BrowserPod's Node, which is Node compiled to Wasm (`uname`: `4.0.0-cheerpos i386`). That's far too slow for "watch it come to life".
+So the tab keeps the agent, the files and the UI, and the bundler runs natively next to it, on this machine, behind the same dev server as the Aperture proxy. A runner on a tailnet box would use the same `/__runner` protocol.
 
-So the default **Instant** lane does what a Claude artifact does, at Next.js scale. The page reads the app's files and the real packages from the pod's `node_modules`, bundles them with esbuild-wasm at browser speed, and runs them as a client-rendered App Router app:
+## Fixed along the way
 
-- It handles `app/**/page.jsx`, nested layouts, `[param]` and `[...rest]` segments, route groups and CSS modules.
-- `next/link`, `next/navigation`, `next/image`, `next/dynamic` and `next/font` are shimmed.
+- **libfx's tracing headers vs AI Gateway's CORS.** libfx sends `x-ai-trace-*` headers that the gateway's CORS rules reject. The page sends only the headers the gateway allows.
+- **Aperture rejects browser `Origin` headers.** The dev server strips `Origin`, `Referer` and `Cookie` on `/aperture`, and reaches tailnet names through Tailfuse's SOCKS router.
+- **libfx drops tool images on OpenAI-compatible providers.** Screenshots carry a marker, and the Aperture fetch inserts the image after the tool result (`apertureFetch`). The two newest are kept.
+- **Server actions behind the proxy.** The proxy keeps `Host`, and `allowedOrigins` lists the factory's origin.
+- **The runner.** One per process, so it survives Vite restarts. It binds `127.0.0.1` only (it was on the LAN), counts as ready only once it answers HTTP, kills its whole process group, clears a stale runner left on the port, and rewrites its config only when it changes. A `package.json` write restarts it only if the dependencies changed, and a full sync prunes files deleted in the pod.
+- **BrowserPod's terminal output.** It arrives as a SharedArrayBuffer view, which `TextDecoder` refuses, so the bytes are copied first.
+- **Cross-realm elements.** The pilot's element checks are realm-safe, since panel elements aren't `instanceof` the factory page's `Element`.
+- **Small fixes.** A favicon (the console 404), a plain message when the pod's disk is open in another tab, and no more `npx` (its registry calls fail CORS in the pod).
 
-The **next dev** lane is the real thing, for checking, and is one click away. The agent writes ordinary Next.js, so the same files run in either lane and outside the tab.
+## Limits
 
-**What the Instant lane can't do:** server components that are `async`, server actions, route handlers, or anything that needs Node at request time. The agent is told so.
-
-## Things found on the way
-
-- **AI Gateway's CORS rejects libfx's tracing headers.** libfx 0.0.20 sends `x-ai-trace-id` and `x-ai-trace-kind`, which the gateway's preflight doesn't allow. `src/agent.ts` passes libfx a `fetch` that sends only the headers the gateway's CORS allows. Worth reporting upstream to vercel-labs/fx.
-- **A bad key fails as a CORS error.** The gateway's 401 has no `Access-Control-Allow-Origin`, so the browser can only report "failed to fetch". The chat says so in plain words.
-- **BrowserPod's terminal output is a view on a SharedArrayBuffer.** `TextDecoder` throws on it, so copy the bytes before decoding (`src/pod.ts`).
-- **BrowserPod's built-in preview (Portals) goes through their cloud and needs an Edge key.** Here the preview stays local: a Service Worker catches `/instant` and `/preview`. For `/preview`, a relay in the pod long-polls a made-up origin, which the pod's fetch network hands to the page instead of the network.
-- **next.linuxontab.com (a Linux kernel compiled to Wasm) can't run Next.js.** Its `node` is QuickJS, or `node-v8`, which evals in the page and has no fs/net. Its authors note that V8 can't target wasm32. BrowserPod is the Wasm option with real Node.
-- **A pod's disk can be open in one tab only.** A second tab, or Chrome restoring a crashed session, fails with "Device already opened in another tab".
-
-## Limits (POC)
-
-- The key lives in the page. For a shared deployment, mint short-lived AI Gateway keys per user, or front the gateway with a small proxy (libfx's `gatewayChatUrl`).
-- Chrome only in practice: libfx needs WebAssembly JSPI, and BrowserPod works best on Chromium.
-- `run` can't kill a command, because BrowserPod has no kill API. Anything past 60 s is left running.
-- Native npm packages don't run in the pod. That rules out Tailwind v4's oxide, sharp and Turbopack.
-- Versions live in page memory only. Persisting them, and publishing a version as a static artifact (artifact-server's review link), is the obvious next step.
+- **One active factory tab per runner.** Each tab's sync overwrites the runner's files, and a pod's disk opens in one tab only.
+- **Chrome only in practice.** libfx needs WebAssembly JSPI.
+- **`run` can't kill a command**, because BrowserPod has no kill API. Anything past 60 s is left running.
+- **In-memory server state resets when the runner restarts.**
+- **The cursor is modelled on cua-driver's description** (arrow, session badge, signature arc). I couldn't render cua-driver's real cursor here, because desktop capture isn't authorized for it.
 - **Licence:** BrowserPod's Community Licence requires the visible "Powered by BrowserPod" credit (it's in the footer) and loading its runtime from their CDN.
-
-## Files
-
-| File | Role |
-| --- | --- |
-| `src/agent.ts` | The fx agent and its tools: `list_files`, `read_file`, `write_file`, `edit_file`, `run`, `check_preview` |
-| `src/pod.ts` | Boots BrowserPod, installs the starter, runs commands, starts `next dev` on demand |
-| `src/instant.ts` | The esbuild-wasm bundler, the App Router entry and the `next/*` shims |
-| `src/bridge.ts`, `public/preview-sw.js` | The Service Worker and the page ⇄ pod relay that keep the preview local |
-| `src/template.ts` | The starter Next.js app and the in-pod relay |
-| `src/main.ts` | The UI: chat, side panel, lanes, versions |
