@@ -1,4 +1,4 @@
-import { canRunAgent, makeAgent, runTurn, type AgentUi } from "./agent";
+import { apertureModels, canRunAgent, makeAgent, runTurn, type AgentUi, type ModelRoute } from "./agent";
 import { listenForPreview, previewRequests, probe, type Answer } from "./bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "./instant";
 import { bootPod, exec, listFiles, readFile, startNextDev, writeFile } from "./pod";
@@ -39,6 +39,28 @@ modelEl.addEventListener("change", () => {
   try { localStorage.setItem("model", modelEl.value); } catch {}
   agentPair = undefined;
 });
+
+// --- models through Tailscale Aperture, when the dev server proxies it -------------
+let viaAperture = false;
+async function useAperture() {
+  if (!__APERTURE__) return;
+  try {
+    const ids = await apertureModels();
+    if (!ids.length) throw new Error("it lists no models");
+    const saved = (() => { try { return localStorage.getItem("apertureModel"); } catch { return null; } })();
+    modelEl.replaceChildren(...ids.map((id) => new Option(id, id)));
+    const pick = (saved && ids.includes(saved) && saved) || ids.find((id) => /sonnet/i.test(id)) || ids.find((id) => /claude/i.test(id)) || ids[0];
+    modelEl.value = pick;
+    modelEl.title = "Model, through Tailscale Aperture (your tailnet identity, no key)";
+    modelEl.onchange = () => { try { localStorage.setItem("apertureModel", modelEl.value); } catch {} agentPair = undefined; };
+    keyEl.hidden = true;
+    viaAperture = true;
+    $("route").textContent = "via Aperture";
+  } catch (err) {
+    console.warn("[factory] Aperture is configured but unusable; falling back to an AI Gateway key:", err);
+    $("route").textContent = "Aperture unreachable";
+  }
+}
 
 // --- sources: the live pod disk, or a saved version -----------------------------
 type Version = { n: number; label: string; files: Map<string, string> };
@@ -193,7 +215,8 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
   const text = promptEl.value.trim();
   if (!text || busy) return;
   const key = keyEl.value.trim();
-  if (!key) { keyEl.focus(); meta.textContent = "Paste an AI Gateway key first."; return; }
+  const route: ModelRoute | null = viaAperture ? { kind: "aperture" } : key ? { kind: "gateway", apiKey: key } : null;
+  if (!route) { keyEl.focus(); meta.textContent = "Paste an AI Gateway key first."; return; }
   if (!canRunAgent()) { meta.textContent = "This browser lacks WebAssembly JSPI; use a recent Chrome."; return; }
   if (!podReady) { meta.textContent = "Wait for the pod to be ready."; return; }
 
@@ -231,7 +254,7 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
     check,
   };
 
-  agentPair ??= makeAgent(key, modelEl.value, ui);
+  agentPair ??= makeAgent(route, modelEl.value, ui);
   controller = new AbortController();
   const t0 = performance.now();
   try {
@@ -257,6 +280,7 @@ stop.onclick = () => controller?.abort();
 // --- boot ----------------------------------------------------------------------
 async function start() {
   if (!("serviceWorker" in navigator)) throw new Error("Service Workers are unavailable.");
+  void useAperture();
   await navigator.serviceWorker.register("/preview-sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;
   listenForPreview(instantAnswer);

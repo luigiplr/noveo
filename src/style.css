@@ -97,3 +97,4 @@ button:disabled { opacity: .5; cursor: default; }
 .lane button.on { background: var(--accent); color: white; }
 
 [hidden] { display: none !important; }
+.route { font-size: .75rem; color: var(--mute); align-self: center; }

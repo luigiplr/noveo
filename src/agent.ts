@@ -49,11 +49,31 @@ export function canRunAgent() {
   return supportsJspi();
 }
 
-export function makeAgent(apiKey: string, model: string, ui: AgentUi): { agent: FxAgent; session: () => FxSession } {
+/** Where model calls go: AI Gateway with a key, or Tailscale Aperture through the dev server's /aperture proxy. */
+export type ModelRoute = { kind: "gateway"; apiKey: string } | { kind: "aperture" };
+
+const APERTURE_DEFAULTS = { contextWindow: 200_000, maxOutputTokens: 32_000, supportsToolUse: true, supportsVision: true };
+
+function providerOptions(route: ModelRoute) {
+  if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: gatewayFetch };
+  return {
+    // libfx takes HTTPS, or HTTP on localhost: the dev server's same-origin proxy is the latter.
+    provider: { name: "aperture", baseUrl: `${location.origin}/aperture/v1`, modelDefaults: APERTURE_DEFAULTS },
+  };
+}
+
+/** The model ids Aperture serves, from its OpenAI-compatible /v1/models. */
+export async function apertureModels(): Promise<string[]> {
+  const r = await fetch("/aperture/v1/models");
+  if (!r.ok) throw new Error(`Aperture /v1/models answered ${r.status}`);
+  const body = await r.json();
+  return (body.data ?? []).map((m: { id: string }) => m.id).sort();
+}
+
+export function makeAgent(route: ModelRoute, model: string, ui: AgentUi): { agent: FxAgent; session: () => FxSession } {
   const agent = createFxAgent({
-    apiKey,
+    ...providerOptions(route),
     model,
-    fetch: gatewayFetch,
     instructions: INSTRUCTIONS,
     tools: [
       {
