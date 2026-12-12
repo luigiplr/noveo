@@ -1,9 +1,10 @@
-import { apertureModels, canRunAgent, makeAgent, runTurn, type AgentUi, type ModelRoute } from "./agent";
+import { apertureModels, canRunAgent, makeAgent, rememberScreenshot, runTurn, type AgentUi, type ModelRoute } from "./agent";
 import { listenForPreview, previewRequests, probe, type Answer } from "./bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "./instant";
 import { bootPod, exec, listFiles, readFile, startNextDev, writeFile } from "./pod";
-import { hasRunner, mirror, runnerCheck, runnerStatus, waitForRunner } from "./runner";
+import { hasRunner, mirror, runnerCheck, runnerStatus, syncAll, waitForRunner } from "./runner";
 import { loadVersions, saveVersions } from "./store";
+import { act, moveTo, mountPilot, rest, say, type BrowserInput } from "./pilot";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = $<HTMLDivElement>("log");
@@ -15,6 +16,7 @@ const modelEl = $<HTMLSelectElement>("model");
 const iframe = $<HTMLIFrameElement>("preview");
 const statusEl = $<HTMLDivElement>("status");
 const meta = $<HTMLSpanElement>("meta");
+mountPilot($("pane-preview"), iframe);
 
 let podReady = false;
 let runnerReady = false;
@@ -249,7 +251,7 @@ $("reload").onclick = () => {
 /** Sends every app file to the turbo runner, so it matches the pod (e.g. after `run`). */
 async function syncRunner() {
   if (!hasRunner()) return;
-  await mirror(Object.fromEntries(await appFiles()));
+  await syncAll(Object.fromEntries(await appFiles()));
 }
 
 /** What check_preview tells the agent. */
@@ -330,6 +332,13 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
     },
     toolStart(id, name, input) {
       reply = null;
+      const i0 = (input ?? {}) as Record<string, string>;
+      const doing: Record<string, string> = { write_file: `writing ${i0.path}`, edit_file: `editing ${i0.path}`, read_file: `reading ${i0.path}`, list_files: "looking at the files", check_preview: `checking ${i0.path ?? "the page"}`, run: `$ ${String(i0.command ?? "").slice(0, 40)}` };
+      if (doing[name]) {
+        say(doing[name]);
+        // Off to the side while it works on files, so it never covers the page.
+        if (name !== "check_preview") void moveTo(Math.max(40, iframe.clientWidth - 230), 28);
+      }
       const el = add("tool") as HTMLDivElement;
       const i = (input ?? {}) as Record<string, unknown>;
       const arg = (i.path ?? i.command ?? "") as string;
@@ -345,6 +354,24 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
     },
     changed,
     check,
+    async browser(input: BrowserInput) {
+      if (viewing) { viewing = null; renderVersions(); }
+      if (input.action === "goto") {
+        say(`open ${input.path ?? "/"}`);
+        await show(input.path ?? "/");
+        await sleep(600);
+        let text = "";
+        try { text = iframe.contentDocument?.body?.innerText ?? ""; } catch {}
+        return `Opened ${input.path ?? "/"}. Page text:\n${text.slice(0, 800)}`;
+      }
+      const r = await act(input);
+      // Through Aperture the image reaches the model by a marker (see apertureFetch).
+      if (typeof r !== "string" && viaAperture) {
+        const marker = rememberScreenshot(`data:${r.images[0].mimeType};base64,${r.images[0].data}`);
+        return { ...r, text: `${marker} ${r.text}` };
+      }
+      return r;
+    },
   };
 
   // The prompt says what the panel can run: all of Next.js once the runner is up.
@@ -367,6 +394,8 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
     add("turnmeta", `error: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
     busy = false; send.disabled = false; stop.hidden = true;
+    say("done");
+    rest();
     status("ready");
     await syncRunner();
     await show();
@@ -421,7 +450,7 @@ start().catch((err) => {
 // For scripts/smoke.mjs and the console.
 Object.assign(window, {
   factory: {
-    exec, readFile, writeFile, probe, show, check, startNextDev, syncRunner, mirror, setLane,
+    exec, readFile, writeFile, probe, show, check, startNextDev, syncRunner, mirror, setLane, act,
     rebuild: (at?: string) => show(at),
     get phase() { return phase; },
     get lane() { return lane; },

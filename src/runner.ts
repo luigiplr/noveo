@@ -56,3 +56,10 @@ export async function waitForRunner(onStatus: (s: RunnerStatus) => void, timeout
   }
   return false;
 }
+
+/** Sends every app file and deletes, on the runner, the ones not listed. */
+export async function syncAll(files: Record<string, string>): Promise<void> {
+  if (!__TURBO__) return;
+  await fetch("/__runner/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files, prune: true }) })
+    .then(() => {}, (e) => console.warn("[factory] runner sync failed", e));
+}

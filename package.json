@@ -11,7 +11,8 @@
   "dependencies": {
     "@leaningtech/browserpod": "4.3.1",
     "esbuild-wasm": "0.28.2",
-    "libfx": "0.0.20"
+    "libfx": "0.0.20",
+    "modern-screenshot": "4.7.0"
   },
   "devDependencies": {
     "playwright-core": "1.66.0",

@@ -4,11 +4,12 @@
 // agent writes here, and the side panel loads the app through the dev server's
 // same-origin /turbo proxy, HMR websocket included.
 //
-//   POST /__runner/files   {files: {path: content}}   write app files (paths relative to the app)
+//   POST /__runner/files   {files: {path: content}, prune?}   write app files (paths relative to the app);
+//                          prune: true also deletes the app files not listed (a full sync)
 //   GET  /__runner/status                              {state, detail, log}
 //   GET  /__runner/check?path=/                        {status, ms, errors, log} after fetching the page
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, resolve } from "node:path";
 import type { Plugin } from "vite";
 
@@ -150,6 +151,23 @@ export function turboRunner(root: string): Plugin {
     }
   }
 
+  /** Deletes app files the tab no longer has (a full sync after the agent ran `rm`). */
+  function prune(keep: Set<string>) {
+    const KEEP_ALWAYS = new Set([...OWNED, "package.json", "next-env.d.ts"]);
+    const walk = (dir: string) => {
+      for (const e of readdirSync(join(app, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${e.name}` : e.name;
+        if (e.name === "node_modules" || e.name === ".next" || e.name.startsWith(".")) continue;
+        if (e.isDirectory()) walk(rel);
+        else if (!keep.has(rel) && !KEEP_ALWAYS.has(rel)) {
+          rmSync(join(app, rel));
+          note(`removed ${rel} (gone from the tab)`);
+        }
+      }
+    };
+    if (existsSync(app)) walk("");
+  }
+
   function writeFiles(files: Record<string, string>) {
     let depsChanged = false;
     for (const [rel, content] of Object.entries(files)) {
@@ -208,8 +226,9 @@ export function turboRunner(root: string): Plugin {
         const url = new URL(req.url ?? "/", "http://x");
         try {
           if (url.pathname === "/files" && req.method === "POST") {
-            const { files } = JSON.parse(await readBody(req));
+            const { files, prune: full } = JSON.parse(await readBody(req));
             writeFiles(files ?? {});
+            if (full) prune(new Set(Object.keys(files ?? {})));
             return json(res, { ok: true, state: R.state });
           }
           if (url.pathname === "/status") return json(res, { state: R.state, detail: R.detail, log: log.slice(-30) });

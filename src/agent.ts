@@ -5,6 +5,7 @@ import { createFxAgent, supportsJspi } from "libfx/browser";
 import type { FxAgent, FxSession } from "libfx/browser";
 import { exec, listFiles, readFile, writeFile } from "./pod";
 import { mirror } from "./runner";
+import type { BrowserInput, BrowserResult } from "./pilot";
 
 /** Writes to the pod (the source of truth) and to the turbo runner, when there is one. */
 async function save(path: string, content: string) {
@@ -19,6 +20,8 @@ export type AgentUi = {
   changed(path: string): void;
   /** Rebuilds the side panel now and reports what happened. */
   check(path?: string): Promise<string>;
+  /** Looks at or acts on the panel like a user, with the agent's visible cursor. */
+  browser(input: BrowserInput): Promise<BrowserResult>;
 };
 
 const COMMON = `Environment
@@ -29,8 +32,9 @@ const COMMON = `Environment
 const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
 2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
-3. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
-Finish with one or two sentences on what you built. No code in chat.`;
+3. Once it builds, look and try it: browser screenshot, then click/type through the main flow. The user watches your cursor, so act like a careful user. Fix what you see.
+4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
+Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
 /** The panel runs real next dev --turbopack: the whole of Next.js is available. */
 const FULL = `You build a Next.js app for the person in this chat. The side panel runs it with real \`next dev --turbopack\` and hot-reloads each file you write within a second.
@@ -75,11 +79,58 @@ export type ModelRoute = { kind: "gateway"; apiKey: string } | { kind: "aperture
 
 const APERTURE_DEFAULTS = { contextWindow: 200_000, maxOutputTokens: 32_000, supportsToolUse: true, supportsVision: true };
 
+// libfx sends nothing of a tool's images to an OpenAI-compatible provider (a Chat
+// Completions tool message carries text only). So a screenshot's tool text carries a
+// marker, and this fetch adds the image itself as a user message right after that tool
+// result. Only the newest two are sent, to keep each request small.
+const screenshots = new Map<string, string>(); // marker id -> data URL
+let shotSeq = 0;
+export function rememberScreenshot(png: string): string {
+  const id = `shot-${++shotSeq}`;
+  screenshots.set(id, png);
+  if (screenshots.size > 6) screenshots.delete(screenshots.keys().next().value!);
+  return `[${id}]`;
+}
+
+const apertureFetch: typeof fetch = async (input, init) => {
+  const req = new Request(input, init);
+  if (req.method !== "POST" || !req.url.endsWith("/chat/completions")) return fetch(req);
+  const body = JSON.parse(await req.text());
+  const msgs: any[] = body.messages ?? [];
+  const found: Array<{ after: number; id: string }> = [];
+  msgs.forEach((m, i) => {
+    if (m.role !== "tool") return;
+    const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
+    for (const [, id] of text.matchAll(/\[(shot-\d+)\]/g)) if (screenshots.has(id)) found.push({ after: i, id });
+  });
+  const keep = new Set(found.slice(-2).map((f) => f.id));
+  // Insert after each block of consecutive tool messages, from the end so indexes hold.
+  const byBlock = new Map<number, string[]>();
+  for (const f of found) {
+    if (!keep.has(f.id)) continue;
+    let end = f.after;
+    while (msgs[end + 1]?.role === "tool") end++;
+    byBlock.set(end, [...(byBlock.get(end) ?? []), f.id]);
+  }
+  for (const end of [...byBlock.keys()].sort((a, b) => b - a)) {
+    const ids = byBlock.get(end)!;
+    msgs.splice(end + 1, 0, {
+      role: "user",
+      content: [
+        { type: "text", text: `The browser tool's screenshot${ids.length > 1 ? "s" : ""} ${ids.map((i) => `[${i}]`).join(" ")}:` },
+        ...ids.map((i) => ({ type: "image_url", image_url: { url: screenshots.get(i)! } })),
+      ],
+    });
+  }
+  return fetch(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body), signal: req.signal, redirect: "manual" });
+};
+
 function providerOptions(route: ModelRoute) {
   if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: gatewayFetch };
   return {
     // libfx takes HTTPS, or HTTP on localhost: the dev server's same-origin proxy is the latter.
     provider: { name: "aperture", baseUrl: `${location.origin}/aperture/v1`, modelDefaults: APERTURE_DEFAULTS },
+    fetch: apertureFetch,
   };
 }
 
@@ -158,6 +209,24 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: b
         idempotent: true,
         inputSchema: { type: "object", properties: { path: { type: "string" } } },
         execute: ({ path }: { path?: string }) => ui.check(path),
+      },
+      {
+        name: "browser",
+        description: "Use the app in the side panel like a person, with your cursor visible to the user. screenshot: an image of the page plus its interactive elements and their x,y. click/hover/type: target is a CSS selector, an element's visible text or label, or \"x,y\". type also takes text; press takes key (Enter, Escape, Tab); scroll takes y (pixels, negative is up); goto takes path.",
+        idempotent: false,
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: { type: "string", enum: ["screenshot", "click", "type", "press", "scroll", "hover", "goto"] },
+            target: { type: "string" },
+            text: { type: "string" },
+            key: { type: "string" },
+            y: { type: "number" },
+            path: { type: "string" },
+          },
+          required: ["action"],
+        },
+        execute: (input: BrowserInput) => ui.browser(input),
       },
       {
         name: "run",

@@ -98,3 +98,16 @@ button:disabled { opacity: .5; cursor: default; }
 
 [hidden] { display: none !important; }
 .route { font-size: .75rem; color: var(--mute); align-self: center; }
+
+/* The agent's cursor on the panel (after cua-driver's: arrow, badge beneath, arc motion). */
+:root { --pilot: #5b4cff; }
+.pilot { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 6px rgba(20, 16, 60, .35)); transition: opacity .2s; }
+.pilot svg { display: block; transform-origin: 3px 2px; transition: transform .12s ease-out; }
+.pilot.press svg { transform: scale(.82); }
+.pilot-badge { position: absolute; left: 16px; top: 26px; display: flex; align-items: center; gap: .35rem; white-space: nowrap; max-width: 22rem;
+  background: var(--pilot); color: #fff; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; padding: 3px 9px 3px 3px; border-radius: 999px; box-shadow: 0 0 0 1.5px #fff; }
+.pilot-badge b { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: #fff; color: var(--pilot); font-size: 10px; }
+.pilot-badge span { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.pilot-ripple { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--pilot); pointer-events: none; z-index: 4; animation: pilot-ripple .55s ease-out forwards; }
+@keyframes pilot-ripple { from { opacity: .9; scale: .3; } to { opacity: 0; scale: 1.6; } }
+@media (prefers-reduced-motion: reduce) { .pilot-ripple { animation-duration: .01s; } }
