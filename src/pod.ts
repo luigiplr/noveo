@@ -1,6 +1,7 @@
-// The Linux side: a BrowserPod in this tab, with the Next.js app on its disk and
-// `next dev` running. Its disk persists in the browser (OPFS), so node_modules is
-// downloaded once per browser, not once per visit.
+// The Linux side: a BrowserPod in this tab, with the Next.js app on its disk. Its disk
+// persists in the browser (OPFS), so packages are downloaded once per browser, not
+// once per visit. Only React is installed up front (the instant lane needs it);
+// Next.js itself is installed only if the experimental in-pod next dev is started.
 import { BrowserPod } from "@leaningtech/browserpod";
 import { handleBridge, probe } from "./bridge";
 import { APP_DIR, BRIDGE_ORIGIN, TEMPLATE_VERSION, relaySource, templateFiles } from "./template";
@@ -25,7 +26,13 @@ export async function bootPod(consoleEl: HTMLElement, status: Status) {
       return BrowserPod.opinionatedFetch(url, init);
     },
   });
-  pod = await BrowserPod.boot({ network, storageKey: `client-factory-${TEMPLATE_VERSION}` });
+  try {
+    pod = await BrowserPod.boot({ network, storageKey: `client-factory-${TEMPLATE_VERSION}` });
+  } catch (e) {
+    if (/already opened in another tab/i.test(String(e)))
+      throw new Error("The factory is already open in another tab. A pod's disk can be used by one tab at a time: close the other tab, then reload this one.");
+    throw e;
+  }
   const term = await pod.createDefaultTerminal(consoleEl);
 
   const fresh = (await readFile("package.json")) === null;
@@ -35,11 +42,11 @@ export async function bootPod(consoleEl: HTMLElement, status: Status) {
   }
   await writeFile(".factory/relay.mjs", relaySource);
 
-  const installed = (await exec("test -d node_modules/next && test -d node_modules/@next/swc-wasm-nodejs")).code === 0;
+  const installed = (await exec("test -d node_modules/react && test -d node_modules/react-dom")).code === 0;
   if (!installed) {
-    status("installing", "npm install (first visit only)");
+    status("installing", "React into the pod (first visit only)");
     const t0 = performance.now();
-    const code = await pod.run("npm", ["install", "--omit=optional", "--no-audit", "--no-fund", "--loglevel=error"], {
+    const code = await pod.run("npm", ["install", "--no-save", "--no-package-lock", "--no-audit", "--no-fund", "--loglevel=error", ...REACT], {
       terminal: term,
       cwd: APP_DIR,
       echo: true,
@@ -52,6 +59,7 @@ export async function bootPod(consoleEl: HTMLElement, status: Status) {
   status("ready");
 }
 
+const REACT = ["react@19.2.9", "react-dom@19.2.9"];
 let terminal: Awaited<ReturnType<Pod["createDefaultTerminal"]>>;
 let nextDev: Promise<number> | undefined;
 
@@ -62,6 +70,10 @@ let nextDev: Promise<number> | undefined;
  */
 export function startNextDev(): Promise<number> {
   return (nextDev ??= (async () => {
+    if ((await exec("test -d node_modules/next && test -d node_modules/@next/swc-wasm-nodejs")).code !== 0) {
+      const code = await pod.run("npm", ["install", "--omit=optional", "--no-audit", "--no-fund", "--loglevel=error"], { terminal, cwd: APP_DIR, echo: true });
+      if (code !== 0) throw new Error(`npm install exited ${code}`);
+    }
     const env = ["NEXT_TEST_WASM=1", "NEXT_TELEMETRY_DISABLED=1", "WATCHPACK_POLLING=true", "NODE_ENV=development"];
     void pod.run("node", [".factory/relay.mjs"], { terminal, cwd: APP_DIR });
     void pod.run("node", ["node_modules/next/dist/bin/next", "dev", "--webpack", "-p", "3000"], { terminal, cwd: APP_DIR, env, echo: true });

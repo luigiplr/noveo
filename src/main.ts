@@ -2,6 +2,8 @@ import { apertureModels, canRunAgent, makeAgent, runTurn, type AgentUi, type Mod
 import { listenForPreview, previewRequests, probe, type Answer } from "./bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "./instant";
 import { bootPod, exec, listFiles, readFile, startNextDev, writeFile } from "./pod";
+import { hasRunner, mirror, runnerCheck, runnerStatus, waitForRunner } from "./runner";
+import { loadVersions, saveVersions } from "./store";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = $<HTMLDivElement>("log");
@@ -15,6 +17,7 @@ const statusEl = $<HTMLDivElement>("status");
 const meta = $<HTMLSpanElement>("meta");
 
 let podReady = false;
+let runnerReady = false;
 let busy = false;
 let phase = "loading";
 
@@ -25,6 +28,7 @@ function status(p: string, detail?: string) {
   $("boot-text").textContent = detail ? `${cap(p)}: ${detail}…` : `${cap(p)}…`;
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // --- the key, kept in this browser only --------------------------------------
 try {
@@ -36,7 +40,7 @@ keyEl.addEventListener("change", () => {
   agentPair = undefined;
 });
 modelEl.addEventListener("change", () => {
-  try { localStorage.setItem("model", modelEl.value); } catch {}
+  try { localStorage.setItem(viaAperture ? "apertureModel" : "model", modelEl.value); } catch {}
   agentPair = undefined;
 });
 
@@ -46,10 +50,9 @@ async function useAperture() {
   if (!__APERTURE__) return;
   try {
     const ids = await apertureModels();
-    if (!ids.length) throw new Error("it lists no models");
     const saved = (() => { try { return localStorage.getItem("apertureModel"); } catch { return null; } })();
-    // Aperture lists 313 models; offer the current Claude ones, under the id spelling
-    // Aperture answers with (so libfx sees the model it asked for).
+    // Aperture lists hundreds of models; offer the current Claude ones, under the id
+    // spelling Aperture answers with (so libfx sees the model it asked for).
     const curated: Array<[string, string, string]> = [
       ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5", "Sonnet 5.5"],
       ["claude-opus-5-5", "anthropic/claude-opus-5.5", "Opus 5.5"],
@@ -61,7 +64,6 @@ async function useAperture() {
     modelEl.replaceChildren(...offered.map(([, id, label]) => new Option(label, id)));
     modelEl.value = (saved && offered.some(([, id]) => id === saved) && saved) || offered[0][1];
     modelEl.title = "Model, through Tailscale Aperture (your tailnet identity, no key)";
-    modelEl.onchange = () => { try { localStorage.setItem("apertureModel", modelEl.value); } catch {} agentPair = undefined; };
     keyEl.hidden = true;
     viaAperture = true;
     $("route").textContent = "via Aperture";
@@ -71,10 +73,20 @@ async function useAperture() {
   }
 }
 
-// --- sources: the live pod disk, or a saved version -----------------------------
+// --- app files: the live pod disk, or a saved version -------------------------------
 type Version = { n: number; label: string; files: Map<string, string> };
-const versions: Version[] = [];
+let versions: Version[] = [];
 let viewing: Version | null = null; // null: the live files
+
+async function appFiles(): Promise<Map<string, string>> {
+  const files = new Map<string, string>();
+  for (const f of await listFiles()) {
+    if (f === "package-lock.json") continue;
+    const text = await readFile(f);
+    if (text !== null) files.set(f, text);
+  }
+  return files;
+}
 
 const podSource: Source = {
   read: readFile,
@@ -86,16 +98,12 @@ const versionSource = (v: Version): Source => ({
 });
 
 async function snapshot(label: string) {
-  const files = new Map<string, string>();
-  for (const f of await listFiles()) {
-    if (f === "package-lock.json") continue;
-    const text = await readFile(f);
-    if (text !== null) files.set(f, text);
-  }
+  const files = await appFiles();
   const prev = versions.at(-1);
   if (prev && prev.files.size === files.size && [...files].every(([k, v]) => prev.files.get(k) === v)) return;
   versions.push({ n: versions.length + 1, label, files });
   renderVersions();
+  void saveVersions(versions.map((v) => ({ n: v.n, label: v.label, files: Object.fromEntries(v.files) })));
 }
 
 function renderVersions() {
@@ -110,7 +118,7 @@ function renderVersions() {
       b.onclick = () => {
         viewing = live ? null : v;
         renderVersions();
-        rebuild();
+        void show();
       };
       return b;
     }),
@@ -126,26 +134,64 @@ for (const t of document.querySelectorAll<HTMLButtonElement>(".tab")) {
   };
 }
 
-let lane: "instant" | "next" = "instant";
-for (const b of document.querySelectorAll<HTMLButtonElement>(".lane button")) {
+type Lane = "turbo" | "instant" | "pod";
+let lane: Lane = hasRunner() ? "turbo" : "instant";
+const laneButtons = [...document.querySelectorAll<HTMLButtonElement>(".lane button")];
+// The in-pod next dev (webpack on Wasm SWC) hangs on its first compile; it stays
+// reachable for debugging with ?podnext.
+if (!new URLSearchParams(location.search).has("podnext")) laneButtons.find((b) => b.dataset.lane === "pod")?.remove();
+if (!hasRunner()) laneButtons.find((b) => b.dataset.lane === "turbo")?.remove();
+function setLane(next: Lane) {
+  lane = next;
+  document.querySelectorAll<HTMLButtonElement>(".lane button").forEach((x) => x.classList.toggle("on", x.dataset.lane === next));
+}
+setLane(lane);
+for (const b of laneButtons) {
   b.onclick = async () => {
-    lane = b.dataset.lane as typeof lane;
-    document.querySelectorAll(".lane button").forEach((x) => x.classList.toggle("on", x === b));
-    if (lane === "instant") return rebuild();
-    $("boot").hidden = false;
-    $("boot-text").textContent = "Starting next dev in the pod. Webpack's first compile on a Wasm Node takes minutes…";
-    const ms = await startNextDev();
-    if (lane === "next") {
-      meta.textContent = `next dev served its first page after ${(ms / 1000).toFixed(0)}s`;
-      iframe.src = "/preview?t=" + Date.now();
+    setLane(b.dataset.lane as Lane);
+    if (lane === "pod") {
+      $("boot").hidden = false;
+      $("boot-text").textContent = "Starting next dev in the pod (experimental: webpack on Wasm SWC hangs on its first compile)…";
+      await startNextDev();
     }
+    void show();
   };
 }
 
+/** The route the panel is on, without the lane's prefix. */
+function currentRoute(): string {
+  try {
+    const p = iframe.contentWindow?.location.pathname ?? "";
+    for (const base of ["/turbo", "/instant", "/preview"]) if (p === base || p.startsWith(base + "/")) return p.slice(base.length) || "/";
+  } catch {}
+  return "/";
+}
+
+// Runtime errors from the panel. It is same-origin in every lane, so its window can be
+// watched directly; the instant shell also posts them.
+let runtimeErrors: string[] = [];
+const recordError = (s: string) => runtimeErrors.push(s.slice(0, 2000));
+window.addEventListener("message", (e) => {
+  if (e.source === iframe.contentWindow && e.data?.type === "instant-error") recordError(`${e.data.kind}: ${e.data.message}`);
+});
+function watchFrame() {
+  try {
+    const w = iframe.contentWindow as (Window & typeof globalThis) | null;
+    if (!w || (w as any).__factoryWatched) return;
+    (w as any).__factoryWatched = true;
+    w.addEventListener("error", (e) => recordError(`error: ${(e.error && e.error.stack) || e.message}`));
+    w.addEventListener("unhandledrejection", (e) => recordError(`unhandledrejection: ${(e.reason && e.reason.stack) || e.reason}`));
+    const ce = w.console.error;
+    w.console.error = (...a: unknown[]) => { recordError(`console.error: ${a.map(String).join(" ")}`); ce.apply(w.console, a); };
+  } catch {}
+}
+iframe.addEventListener("load", () => {
+  $("boot").hidden = true;
+  watchFrame();
+});
+
 let build: BuildResult | undefined;
 let buildVersion = 0;
-let runtimeErrors: string[] = [];
-let loaded: Promise<void> = Promise.resolve();
 
 function instantAnswer(path: string): Answer {
   if (path.startsWith("/instant/__bundle.js")) {
@@ -154,51 +200,88 @@ function instantAnswer(path: string): Answer {
   return { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }, body: shellHtml(build, buildVersion) };
 }
 
-window.addEventListener("message", (e) => {
-  if (e.source === iframe.contentWindow && e.data?.type === "instant-error") runtimeErrors.push(`${e.data.kind}: ${e.data.message}`);
-});
+function load(src: string): Promise<void> {
+  runtimeErrors = [];
+  const loaded = new Promise<void>((r) => iframe.addEventListener("load", () => r(), { once: true }));
+  iframe.src = src;
+  return Promise.race([loaded, sleep(60_000).then(() => {})]);
+}
 
 let chain = Promise.resolve();
-/** Rebuilds the instant lane and reloads the panel on the page it was showing. */
-function rebuild(at?: string): Promise<void> {
+/**
+ * Shows the app in the panel: a saved version in the tab (instant), or the live files in
+ * the lane chosen. `at` opens that route; otherwise the panel stays on its route.
+ */
+function show(at?: string): Promise<void> {
   chain = chain.then(async () => {
     if (!podReady) return;
-    build = await buildInstant(viewing ? versionSource(viewing) : podSource);
-    buildVersion++;
-    $("url").textContent = build.ok ? `/instant · ${build.ms} ms · ${build.files} files` : `/instant · build error`;
-    if (lane !== "instant") return;
-    let path = "/instant";
-    try {
-      const p = iframe.contentWindow?.location.pathname ?? "";
-      if (p.startsWith("/instant")) path = p;
-    } catch {}
-    if (at !== undefined) path = "/instant" + (at.startsWith("/") ? at : "/" + at).replace(/\/$/, "");
-    runtimeErrors = [];
-    loaded = new Promise((r) => iframe.addEventListener("load", () => r(), { once: true }));
-    iframe.src = path + "?v=" + buildVersion;
-    await loaded;
+    const route = at ?? currentRoute();
+    const useInstant = viewing !== null || lane === "instant";
+    if (useInstant) {
+      build = await buildInstant(viewing ? versionSource(viewing) : podSource);
+      buildVersion++;
+      $("url").textContent = (viewing ? `v${viewing.n} · ` : "") + (build.ok ? `in-tab build · ${build.ms} ms` : "in-tab build error");
+      await load("/instant" + (route === "/" ? "" : route) + "?v=" + buildVersion);
+    } else if (lane === "turbo") {
+      $("url").textContent = runnerReady ? "next dev --turbopack" : "turbopack starting…";
+      // HMR keeps an open page current; load only when the route changes or nothing is loaded.
+      const want = "/turbo" + (route === "/" ? "" : route);
+      if (at !== undefined || !iframe.contentWindow?.location.pathname.startsWith("/turbo")) await load(want);
+    } else {
+      $("url").textContent = "next dev in the pod (experimental)";
+      await load("/preview" + (route === "/" ? "" : route) + "?t=" + Date.now());
+    }
   });
   return chain;
 }
-let rebuildTimer: number | undefined;
-const rebuildSoon = () => {
-  clearTimeout(rebuildTimer);
-  rebuildTimer = window.setTimeout(rebuild, 150);
+let showTimer: number | undefined;
+/** After a file write: the instant lane rebuilds; Turbopack hot-reloads by itself. */
+const changed = () => {
+  if (lane === "turbo" && !viewing) return;
+  clearTimeout(showTimer);
+  showTimer = window.setTimeout(() => void show(), 150);
 };
-$("reload").onclick = () => (lane === "instant" ? rebuild() : (iframe.src = "/preview?t=" + Date.now()));
-iframe.addEventListener("load", () => ($("boot").hidden = true));
+$("reload").onclick = () => {
+  if (lane === "turbo" && !viewing) void load("/turbo" + (currentRoute() === "/" ? "" : currentRoute()));
+  else void show();
+};
+
+/** Sends every app file to the turbo runner, so it matches the pod (e.g. after `run`). */
+async function syncRunner() {
+  if (!hasRunner()) return;
+  await mirror(Object.fromEntries(await appFiles()));
+}
 
 /** What check_preview tells the agent. */
 async function check(path?: string): Promise<string> {
-  viewing = null;
-  await rebuild(path);
-  await new Promise((r) => setTimeout(r, 800)); // let effects and first renders settle
+  if (viewing) { viewing = null; renderVersions(); }
+  const route = path ? (path.startsWith("/") ? path : "/" + path) : currentRoute();
+  if (lane === "turbo") {
+    await syncRunner();
+    const server = await runnerCheck(route);
+    await show(route);
+    await sleep(1200); // hydration, effects, and the dev overlay
+    let text = "", overlay = "";
+    try {
+      const doc = iframe.contentDocument;
+      text = doc?.body?.innerText ?? "";
+      overlay = (doc?.querySelector("nextjs-portal") as HTMLElement | null)?.shadowRoot?.textContent?.trim() ?? "";
+    } catch {}
+    const parts = [`next dev --turbopack answered ${server.status} for ${route} in ${server.ms} ms.`];
+    if (server.errors.length) parts.push(`SERVER/BUILD ERRORS\n${server.errors.slice(-12).join("\n")}`);
+    if (overlay) parts.push(`DEV OVERLAY\n${overlay.slice(0, 2000)}`);
+    parts.push(runtimeErrors.length ? `RUNTIME ERRORS\n${[...new Set(runtimeErrors)].slice(0, 8).join("\n")}` : "No runtime errors in the browser.");
+    parts.push(`Rendered text:\n${text.slice(0, 3000) || "(empty page)"}`);
+    return parts.join("\n\n");
+  }
+  await show(route);
+  await sleep(800);
   if (!build) return "not built yet";
   if (!build.ok) return `BUILD FAILED\n${build.errors}`;
   let text = "";
   try { text = iframe.contentDocument?.body?.innerText ?? ""; } catch {}
-  const errors = runtimeErrors.length ? `RUNTIME ERRORS\n${[...new Set(runtimeErrors)].slice(0, 8).join("\n")}\n\n` : "No runtime errors.\n\n";
-  return `Built in ${build.ms} ms.\n${errors}Rendered text (${location.origin}${iframe.contentWindow?.location.pathname}):\n${text.slice(0, 3000) || "(empty page)"}`;
+  const errors = runtimeErrors.length ? `RUNTIME ERRORS\n${[...new Set(runtimeErrors)].slice(0, 8).join("\n")}` : "No runtime errors.";
+  return `Built in the tab in ${build.ms} ms.\n\n${errors}\n\nRendered text (${route}):\n${text.slice(0, 3000) || "(empty page)"}`;
 }
 
 // --- chat --------------------------------------------------------------------
@@ -217,6 +300,7 @@ function add(cls: string, text = "") {
 }
 
 let agentPair: ReturnType<typeof makeAgent> | undefined;
+let agentFull = false;
 let controller: AbortController | undefined;
 
 $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
@@ -234,7 +318,7 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
   promptEl.value = "";
   busy = true; send.disabled = true; stop.hidden = false;
   status("building", modelEl.selectedOptions[0].text);
-  if (viewing) { viewing = null; renderVersions(); }
+  if (viewing) { viewing = null; renderVersions(); void show(); }
 
   let reply: HTMLDivElement | null = null;
   const tools = new Map<string, HTMLDivElement>();
@@ -259,11 +343,15 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
       el?.classList.add(isError ? "err" : "done");
       if (el && content) el.title = content.slice(0, 2000);
     },
-    changed: () => rebuildSoon(),
+    changed,
     check,
   };
 
-  agentPair ??= makeAgent(route, modelEl.value, ui);
+  // The prompt says what the panel can run: all of Next.js once the runner is up.
+  const full = hasRunner() && runnerReady;
+  if (agentPair && agentFull !== full) agentPair = undefined;
+  agentFull = full;
+  agentPair ??= makeAgent(route, modelEl.value, ui, full);
   controller = new AbortController();
   const t0 = performance.now();
   try {
@@ -280,13 +368,30 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
   } finally {
     busy = false; send.disabled = false; stop.hidden = true;
     status("ready");
-    await rebuild();
+    await syncRunner();
+    await show();
     await snapshot(text);
   }
 });
 stop.onclick = () => controller?.abort();
 
 // --- boot ----------------------------------------------------------------------
+async function startRunner() {
+  if (!hasRunner()) return;
+  await syncRunner();
+  const ok = await waitForRunner((s) => {
+    if (lane === "turbo") $("url").textContent = s.state === "ready" ? "next dev --turbopack" : `turbopack: ${s.detail || s.state}`;
+  });
+  runnerReady = ok;
+  if (!ok) {
+    const s = await runnerStatus();
+    console.warn("[factory] turbo runner unavailable; using the in-tab build", s);
+    laneButtons.find((b) => b.dataset.lane === "turbo")?.setAttribute("disabled", "");
+    if (lane === "turbo") setLane("instant");
+  }
+  if (lane === "turbo" || !ok) await show("/");
+}
+
 async function start() {
   if (!("serviceWorker" in navigator)) throw new Error("Service Workers are unavailable.");
   void useAperture();
@@ -298,7 +403,13 @@ async function start() {
   await bootPod($("console"), status);
   podReady = true;
   meta.textContent = `pod ready in ${((performance.now() - t0) / 1000).toFixed(1)}s`;
-  await rebuild();
+  const saved = await loadVersions();
+  if (saved.length) {
+    versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
+    renderVersions();
+  }
+  if (lane === "instant") await show("/");
+  await startRunner();
   await snapshot("starter app");
 }
 
@@ -310,8 +421,11 @@ start().catch((err) => {
 // For scripts/smoke.mjs and the console.
 Object.assign(window, {
   factory: {
-    exec, readFile, writeFile, probe, rebuild, check, startNextDev,
+    exec, readFile, writeFile, probe, show, check, startNextDev, syncRunner, mirror, setLane,
+    rebuild: (at?: string) => show(at),
     get phase() { return phase; },
+    get lane() { return lane; },
+    get runnerReady() { return runnerReady; },
     get build() { return build; },
     get versions() { return versions.length; },
     get previewRequests() { return previewRequests; },

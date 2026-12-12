@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Client factory</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 22V10h8M9 16h6' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -46,8 +47,9 @@
           <button class="tab" data-tab="terminal">Terminal</button>
           <div class="versions" id="versions" title="Each turn is a version; click to view it"></div>
           <div class="lane" role="group" aria-label="Preview lane">
-            <button class="on" data-lane="instant" title="Bundled in this tab with esbuild-wasm: milliseconds">Instant</button>
-            <button data-lane="next" title="Real next dev (webpack) in the Linux pod: slow first compile">next dev</button>
+            <button class="on" data-lane="turbo" title="Real next dev --turbopack on this machine: all of Next.js, hot reload">Turbo</button>
+            <button data-lane="instant" title="Bundled in this tab with esbuild-wasm: client rendering only">In-tab</button>
+            <button data-lane="pod" title="next dev (webpack) inside the pod: experimental, hangs on first compile">pod</button>
           </div>
           <span class="url" id="url">/instant</span>
           <button class="ghost small" id="reload" title="Rebuild preview">↻</button>

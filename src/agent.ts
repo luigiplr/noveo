@@ -4,6 +4,13 @@
 import { createFxAgent, supportsJspi } from "libfx/browser";
 import type { FxAgent, FxSession } from "libfx/browser";
 import { exec, listFiles, readFile, writeFile } from "./pod";
+import { mirror } from "./runner";
+
+/** Writes to the pod (the source of truth) and to the turbo runner, when there is one. */
+async function save(path: string, content: string) {
+  await writeFile(path, content);
+  await mirror({ [path.replace(/^\/+/, "").replace(/^home\/user\/app\//, "")]: content });
+}
 
 export type AgentUi = {
   text(delta: string): void;
@@ -14,20 +21,34 @@ export type AgentUi = {
   check(path?: string): Promise<string>;
 };
 
-const INSTRUCTIONS = `You build a Next.js app for the person in this chat. Their browser shows it in a side panel that rebuilds about 0.2 s after each file you write.
-
-Environment
+const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
-- It lives on a Linux pod inside the user's browser tab (WebAssembly). \`run\` gives you bash, Node 22, npm, git and curl there, but it is slow: use it only when you need it.
-- The panel renders the app in the browser: every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts). next/link, next/navigation, next/image, next/font and next/dynamic work.
-- Not available in the panel: async server components, server actions, route handlers, Node APIs. Fetch data in the browser and keep state in React or localStorage.
-- Style with app/globals.css or *.module.css. No Tailwind, no new npm packages unless asked. Leave next.config.mjs and package.json alone.
+- Files live on a Linux pod in the user's browser tab. \`run\` gives you bash, Node 22, git and curl there, but it is slow: use it only when you need it.
+- Style with app/globals.css or *.module.css (Tailwind is not set up). Leave next.config.mjs alone.`;
 
-Loop
+const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
 2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
 3. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
 Finish with one or two sentences on what you built. No code in chat.`;
+
+/** The panel runs real next dev --turbopack: the whole of Next.js is available. */
+const FULL = `You build a Next.js app for the person in this chat. The side panel runs it with real \`next dev --turbopack\` and hot-reloads each file you write within a second.
+
+${COMMON}
+- Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/image, next/font.
+- npm packages: add them to package.json "dependencies" with edit_file; the panel installs them by itself. Keep them few and pure JavaScript.
+
+${LOOP}`;
+
+/** The panel bundles the app in the tab (no runner): client rendering only. */
+const INSTANT = `You build a Next.js app for the person in this chat. The side panel renders it in the browser and rebuilds about 0.2 s after each file you write.
+
+${COMMON}
+- In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
+- Not available here: async server components, server actions, route handlers, Node APIs. Fetch data in the browser and keep state in React or localStorage. No new npm packages unless asked.
+
+${LOOP}`;
 
 // libfx 0.0.20 sends tracing headers (x-ai-trace-id, x-ai-trace-kind, ...) that AI
 // Gateway's CORS preflight does not allow (2026-12-12), so a browser blocks every
@@ -70,11 +91,11 @@ export async function apertureModels(): Promise<string[]> {
   return (body.data ?? []).map((m: { id: string }) => m.id).sort();
 }
 
-export function makeAgent(route: ModelRoute, model: string, ui: AgentUi): { agent: FxAgent; session: () => FxSession } {
+export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean): { agent: FxAgent; session: () => FxSession } {
   const agent = createFxAgent({
     ...providerOptions(route),
     model,
-    instructions: INSTRUCTIONS,
+    instructions: full ? FULL : INSTANT,
     tools: [
       {
         name: "list_files",
@@ -106,7 +127,7 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi): { agen
           required: ["path", "content"],
         },
         async execute({ path, content }: { path: string; content: string }) {
-          await writeFile(path, content);
+          await save(path, content);
           ui.changed(path);
           return `wrote ${path} (${content.length} chars)`;
         },
@@ -126,7 +147,7 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi): { agen
           const at = text.indexOf(old_text);
           if (at < 0) throw new Error("old_text was not found; read the file again");
           if (text.indexOf(old_text, at + 1) >= 0) throw new Error("old_text occurs more than once; include more context");
-          await writeFile(path, text.slice(0, at) + new_text + text.slice(at + old_text.length));
+          await save(path, text.slice(0, at) + new_text + text.slice(at + old_text.length));
           ui.changed(path);
           return `edited ${path}`;
         },

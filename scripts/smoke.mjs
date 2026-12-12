@@ -46,6 +46,7 @@ for (;;) {
   await page.waitForTimeout(1000);
 }
 
+await page.evaluate(() => window.factory.setLane("instant"));
 const marker = `smoke-${Date.now()}`;
 const tw = Date.now();
 await page.evaluate(

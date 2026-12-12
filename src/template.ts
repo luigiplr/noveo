@@ -5,7 +5,7 @@ export const APP_DIR = "/home/user/app";
 export const BRIDGE_ORIGIN = "http://bridge.example.com";
 
 // Bump when the template's dependencies change, so returning browsers get a new disk.
-export const TEMPLATE_VERSION = "2";
+export const TEMPLATE_VERSION = "3";
 
 export const templateFiles: Record<string, string> = {
   "package.json": JSON.stringify(

@@ -3,3 +3,5 @@ dist
 .smoke-profile
 .smoke.png
 .agent.png
+.runner
+.smoke-turbo.png
