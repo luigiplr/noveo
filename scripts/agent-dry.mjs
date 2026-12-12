@@ -10,15 +10,25 @@ for (const p of ctx.pages()) if (p !== page) await p.close();
 page.on("response", (r) => /gateway|vercel/.test(r.url()) && console.log("net:", r.status(), r.request().method(), r.url()));
 page.on("requestfailed", (r) => console.log("failed:", r.url(), r.failure()?.errorText));
 page.on("console", (m) => (m.type() === "error" || m.text().includes("dropped headers")) && !/npmjs|404/.test(m.text()) && console.log("console:", m.text().slice(0, 300)));
+page.on("crash", () => console.log("PAGE CRASHED"));
+ctx.on("close", () => console.log("context closed"));
 page.on("pageerror", (e) => console.log("pageerror:", e.message));
 await page.goto("http://localhost:5173/");
 await page.waitForFunction(() => window.factory?.phase === "ready", null, { timeout: 600000 });
-await page.fill("#key", process.env.AI_GATEWAY_API_KEY ?? "dummy-key");
-await page.dispatchEvent("#key", "change");
+await page.waitForTimeout(1500); // Aperture's model list, when the dev server proxies it
+if (await page.isVisible("#key")) {
+  await page.fill("#key", process.env.AI_GATEWAY_API_KEY ?? "dummy-key");
+  await page.dispatchEvent("#key", "change");
+}
+console.log(`route: ${(await page.textContent("#route")) || "AI Gateway key"} · model: ${await page.inputValue("#model")}`);
 await page.fill("#prompt", process.env.PROMPT ?? "A tip calculator with a split-the-bill slider.");
 const t0 = Date.now();
 await page.click("#send");
+const tick = setInterval(async () => {
+  try { console.log(`${((Date.now() - t0) / 1000) | 0}s:`, (await page.evaluate(() => [...document.querySelectorAll("#log > *")].slice(-3).map((e) => e.textContent.slice(0, 120)).join(" | ")))); } catch {}
+}, 15000);
 await page.waitForSelector(".turnmeta", { timeout: 600000 });
+clearInterval(tick);
 console.log(`after ${((Date.now() - t0) / 1000).toFixed(1)}s:`);
 console.log((await page.innerText("#log")).slice(-1500));
 console.log(`versions: ${await page.evaluate(() => window.factory.versions)}`);

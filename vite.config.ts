@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { SocksProxyAgent } from "socks-proxy-agent";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
 // vercel.json sends the same headers when this is deployed as static files.
@@ -8,12 +9,29 @@ const isolation = {
 };
 
 // Local model access through Tailscale Aperture: APERTURE_URL=https://<aperture host>
-// (reached from this Mac through Tailfuse). The dev server forwards /aperture/* to it,
-// so the page calls its own origin, Aperture sees this machine's tailnet identity, and
-// no key is in the page.
+// (the ideasforchange tailnet's is https://aperture.my-tailnet.ts.net). The dev server
+// forwards /aperture/* to it, so the page calls its own origin, Aperture sees this
+// machine's tailnet identity, and no key is in the page. Tailnet names resolve only
+// through Tailfuse's router, so the proxy goes through its SOCKS port
+// (TAILFUSE_SOCKS, default the router's 127.0.0.1:43100; "off" to connect directly).
 const aperture = process.env.APERTURE_URL?.replace(/\/+$/, "");
+const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
 
 export default defineConfig({
+  plugins: [
+    {
+      // Aperture refuses any request that carries a browser Origin ("cross-origin request
+      // rejected"). The hop is on this machine, so drop what the browser added before the
+      // proxy (which runs after plugin middlewares) forwards it.
+      name: "aperture-strip-browser-headers",
+      configureServer(server) {
+        server.middlewares.use("/aperture", (req, _res, next) => {
+          for (const h of ["origin", "referer", "cookie"]) delete req.headers[h];
+          next();
+        });
+      },
+    },
+  ],
   server: {
     headers: isolation,
     port: 5173,
@@ -25,6 +43,7 @@ export default defineConfig({
             changeOrigin: true,
             secure: true,
             rewrite: (p) => p.replace(/^\/aperture/, ""),
+            agent: socks === "off" ? undefined : new SocksProxyAgent(socks),
           },
         }
       : undefined,

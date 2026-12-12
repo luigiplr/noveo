@@ -48,9 +48,18 @@ async function useAperture() {
     const ids = await apertureModels();
     if (!ids.length) throw new Error("it lists no models");
     const saved = (() => { try { return localStorage.getItem("apertureModel"); } catch { return null; } })();
-    modelEl.replaceChildren(...ids.map((id) => new Option(id, id)));
-    const pick = (saved && ids.includes(saved) && saved) || ids.find((id) => /sonnet/i.test(id)) || ids.find((id) => /claude/i.test(id)) || ids[0];
-    modelEl.value = pick;
+    // Aperture lists 313 models; offer the current Claude ones, under the id spelling
+    // Aperture answers with (so libfx sees the model it asked for).
+    const curated: Array<[string, string, string]> = [
+      ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5", "Sonnet 5.5"],
+      ["claude-opus-5-5", "anthropic/claude-opus-5.5", "Opus 5.5"],
+      ["claude-haiku-5-5", "anthropic/claude-haiku-5.5", "Haiku 5.5"],
+      ["claude-fable-5-2", "anthropic/claude-fable-5.2", "Fable 5.2"],
+    ];
+    const offered = curated.filter(([listed]) => ids.includes(listed));
+    if (!offered.length) throw new Error("it serves none of the Claude 5 models");
+    modelEl.replaceChildren(...offered.map(([, id, label]) => new Option(label, id)));
+    modelEl.value = (saved && offered.some(([, id]) => id === saved) && saved) || offered[0][1];
     modelEl.title = "Model, through Tailscale Aperture (your tailnet identity, no key)";
     modelEl.onchange = () => { try { localStorage.setItem("apertureModel", modelEl.value); } catch {} agentPair = undefined; };
     keyEl.hidden = true;
