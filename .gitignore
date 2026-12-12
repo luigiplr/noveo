@@ -2,3 +2,4 @@ node_modules
 dist
 .smoke-profile
 .smoke.png
+.agent.png

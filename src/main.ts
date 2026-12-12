@@ -129,7 +129,7 @@ window.addEventListener("message", (e) => {
 
 let chain = Promise.resolve();
 /** Rebuilds the instant lane and reloads the panel on the page it was showing. */
-function rebuild(): Promise<void> {
+function rebuild(at?: string): Promise<void> {
   chain = chain.then(async () => {
     if (!podReady) return;
     build = await buildInstant(viewing ? versionSource(viewing) : podSource);
@@ -141,6 +141,7 @@ function rebuild(): Promise<void> {
       const p = iframe.contentWindow?.location.pathname ?? "";
       if (p.startsWith("/instant")) path = p;
     } catch {}
+    if (at !== undefined) path = "/instant" + (at.startsWith("/") ? at : "/" + at).replace(/\/$/, "");
     runtimeErrors = [];
     loaded = new Promise((r) => iframe.addEventListener("load", () => r(), { once: true }));
     iframe.src = path + "?v=" + buildVersion;
@@ -157,9 +158,9 @@ $("reload").onclick = () => (lane === "instant" ? rebuild() : (iframe.src = "/pr
 iframe.addEventListener("load", () => ($("boot").hidden = true));
 
 /** What check_preview tells the agent. */
-async function check(): Promise<string> {
+async function check(path?: string): Promise<string> {
   viewing = null;
-  await rebuild();
+  await rebuild(path);
   await new Promise((r) => setTimeout(r, 800)); // let effects and first renders settle
   if (!build) return "not built yet";
   if (!build.ok) return `BUILD FAILED\n${build.errors}`;
@@ -238,6 +239,10 @@ $<HTMLFormElement>("composer").addEventListener("submit", async (e) => {
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     const usage = r.usage ? ` · ${r.usage.inputTokens ?? "?"} in / ${r.usage.outputTokens ?? "?"} out` : "";
     add("turnmeta", `${r.stopReason} in ${secs}s${usage}${r.error ? " · " + JSON.stringify(r.error) : ""}`);
+    // AI Gateway answers a bad key with a 401 that carries no CORS header, so the
+    // browser can only report a failed fetch.
+    if (JSON.stringify(r.error ?? "").includes("HostStreamFailed"))
+      add("turnmeta", "The model request failed before any reply. Most often the AI Gateway key is wrong or expired; the browser console has the network error.");
   } catch (err) {
     add("turnmeta", `error: ${err instanceof Error ? err.message : String(err)}`);
   } finally {

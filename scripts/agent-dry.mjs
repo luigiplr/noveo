@@ -1,0 +1,26 @@
+// Sends one prompt with a dummy key: proves fx's Wasm engine loads in the tab and
+// reaches AI Gateway (expect an auth error in the turn's last line). With a real key
+// in AI_GATEWAY_API_KEY it runs a full build turn instead.
+import { chromium } from "playwright-core";
+import { rmSync } from "node:fs";
+rmSync(new URL("../.smoke-profile/Default/Sessions", import.meta.url), { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext(new URL("../.smoke-profile", import.meta.url).pathname, { channel: "chrome", headless: !process.argv.includes("--headed"), viewport: { width: 1400, height: 900 } });
+const page = await ctx.newPage();
+for (const p of ctx.pages()) if (p !== page) await p.close();
+page.on("response", (r) => /gateway|vercel/.test(r.url()) && console.log("net:", r.status(), r.request().method(), r.url()));
+page.on("requestfailed", (r) => console.log("failed:", r.url(), r.failure()?.errorText));
+page.on("console", (m) => (m.type() === "error" || m.text().includes("dropped headers")) && !/npmjs|404/.test(m.text()) && console.log("console:", m.text().slice(0, 300)));
+page.on("pageerror", (e) => console.log("pageerror:", e.message));
+await page.goto("http://localhost:5173/");
+await page.waitForFunction(() => window.factory?.phase === "ready", null, { timeout: 600000 });
+await page.fill("#key", process.env.AI_GATEWAY_API_KEY ?? "dummy-key");
+await page.dispatchEvent("#key", "change");
+await page.fill("#prompt", process.env.PROMPT ?? "A tip calculator with a split-the-bill slider.");
+const t0 = Date.now();
+await page.click("#send");
+await page.waitForSelector(".turnmeta", { timeout: 600000 });
+console.log(`after ${((Date.now() - t0) / 1000).toFixed(1)}s:`);
+console.log((await page.innerText("#log")).slice(-1500));
+console.log(`versions: ${await page.evaluate(() => window.factory.versions)}`);
+await page.screenshot({ path: new URL("../.agent.png", import.meta.url).pathname });
+await ctx.close();

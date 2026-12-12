@@ -11,7 +11,7 @@ export type AgentUi = {
   toolEnd(id: string, name: string, isError: boolean, content?: string): void;
   changed(path: string): void;
   /** Rebuilds the side panel now and reports what happened. */
-  check(): Promise<string>;
+  check(path?: string): Promise<string>;
 };
 
 const INSTRUCTIONS = `You build small Next.js apps for the person you are talking to. The app is open next to this chat and rebuilds within a second of every file you write, so they watch it come to life.
@@ -29,6 +29,22 @@ How to work:
 - After each change, call check_preview: it returns build errors, runtime errors and the text the page rendered. Fix anything it reports before you finish.
 - Finish with one or two sentences on what you built. No code dumps in chat.`;
 
+// libfx 0.0.20 sends tracing headers (x-ai-trace-id, x-ai-trace-kind, ...) that AI
+// Gateway's CORS preflight does not allow (2026-12-12), so a browser blocks every
+// model call. Send only the headers the gateway's preflight allows, and keep the
+// request otherwise as libfx made it, redirect: "manual" included.
+const GATEWAY_CORS_HEADERS = new Set(
+  "content-type content-encoding authorization dpop ai-gateway-auth-method ai-gateway-protocol-version ai-model-id ai-language-model-id ai-language-model-specification-version ai-language-model-streaming ai-reporting-tags ai-reporting-user http-referer x-title x-ai-gateway-api-key x-api-key anthropic-beta anthropic-version idempotency-key x-vercel-ai-gateway-team x-vercel-gateway-extended-time x-session-id x-session-affinity accept".split(" "),
+);
+const gatewayFetch: typeof fetch = (input, init) => {
+  const req = new Request(input, init);
+  const headers = new Headers();
+  const dropped: string[] = [];
+  req.headers.forEach((v, k) => (GATEWAY_CORS_HEADERS.has(k) ? headers.set(k, v) : dropped.push(k)));
+  if (dropped.length) console.debug("[factory] dropped headers the gateway's CORS does not allow:", dropped.join(", "));
+  return fetch(new Request(req, { headers, redirect: "manual" }));
+};
+
 export function canRunAgent() {
   return supportsJspi();
 }
@@ -37,6 +53,7 @@ export function makeAgent(apiKey: string, model: string, ui: AgentUi): { agent: 
   const agent = createFxAgent({
     apiKey,
     model,
+    fetch: gatewayFetch,
     instructions: INSTRUCTIONS,
     tools: [
       {
@@ -96,10 +113,10 @@ export function makeAgent(apiKey: string, model: string, ui: AgentUi): { agent: 
       },
       {
         name: "check_preview",
-        description: "Rebuilds the side panel and returns build errors, runtime errors, and the text the current page rendered.",
+        description: "Rebuilds the side panel and returns build errors, runtime errors, and the text the page rendered. `path` (e.g. \"/\" or \"/about\") opens that route; without it, the route the user is on.",
         idempotent: true,
-        inputSchema: { type: "object", properties: {} },
-        execute: () => ui.check(),
+        inputSchema: { type: "object", properties: { path: { type: "string" } } },
+        execute: ({ path }: { path?: string }) => ui.check(path),
       },
       {
         name: "run",
