@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Client factory</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand"><span class="dot"></span> Client factory <span class="sub">fx + Linux, in this tab</span></div>
+      <div class="status" id="status"><span class="pip"></span><span id="status-text">loading</span></div>
+      <div class="cfg">
+        <select id="model" title="Model (through AI Gateway)">
+          <option value="anthropic/claude-sonnet-5.5">Sonnet 5.5</option>
+          <option value="anthropic/claude-opus-5.5">Opus 5.5</option>
+          <option value="anthropic/claude-haiku-5.5">Haiku 5.5</option>
+          <option value="anthropic/claude-fable-5.2">Fable 5.2</option>
+        </select>
+        <input id="key" type="password" placeholder="AI Gateway key" autocomplete="off" spellcheck="false" />
+      </div>
+    </header>
+
+    <main class="split">
+      <section class="chat">
+        <div class="log" id="log">
+          <div class="hint">
+            <p><strong>Describe a small app.</strong> fx writes it into a Next.js project on a Linux pod running in this tab, and the panel on the right shows it live.</p>
+            <p class="eg">Try: <button class="chip" data-eg="A pomodoro timer with a big circular progress ring and a log of finished sessions.">pomodoro timer</button><button class="chip" data-eg="A tip calculator with a split-the-bill slider and a receipt-style summary.">tip calculator</button><button class="chip" data-eg="A kanban board with three columns, drag and drop, saved to localStorage.">kanban board</button></p>
+          </div>
+        </div>
+        <form class="composer" id="composer">
+          <textarea id="prompt" rows="3" placeholder="What should it build?"></textarea>
+          <div class="row">
+            <span class="meta" id="meta"></span>
+            <button type="button" id="stop" class="ghost" hidden>Stop</button>
+            <button type="submit" id="send">Build</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="side">
+        <nav class="tabs">
+          <button class="tab on" data-tab="preview">Preview</button>
+          <button class="tab" data-tab="terminal">Terminal</button>
+          <div class="versions" id="versions" title="Each turn is a version; click to view it"></div>
+          <div class="lane" role="group" aria-label="Preview lane">
+            <button class="on" data-lane="instant" title="Bundled in this tab with esbuild-wasm: milliseconds">Instant</button>
+            <button data-lane="next" title="Real next dev (webpack) in the Linux pod: slow first compile">next dev</button>
+          </div>
+          <span class="url" id="url">/instant</span>
+          <button class="ghost small" id="reload" title="Rebuild preview">↻</button>
+        </nav>
+        <div class="pane" id="pane-preview">
+          <div class="boot" id="boot"><div class="spinner"></div><p id="boot-text">Booting the pod…</p></div>
+          <iframe id="preview" title="App preview"></iframe>
+        </div>
+        <div class="pane" id="pane-terminal" hidden><div id="console"></div></div>
+      </section>
+    </main>
+
+    <footer class="foot">Linux in the tab: <a href="https://browserpod.io" target="_blank" rel="noopener">Powered by BrowserPod</a> · Agent: <a href="https://github.com/vercel-labs/fx" target="_blank" rel="noopener">fx</a> (libfx, WebAssembly)</footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
