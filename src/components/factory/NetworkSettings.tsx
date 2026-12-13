@@ -55,7 +55,7 @@ export function NetworkSettings() {
             <p className="text-[13px] font-medium">{connected ? "Relay connected" : "Relay not connected"}</p>
             <p className="truncate text-xs text-muted-foreground">{RELAY_URL}</p>
           </div>
-          <Button variant="ghost" size="icon" className="size-7" aria-label="Check Relay again" onClick={() => { setChecking(true); void relayHealthy().then((up) => { setConnected(up); setRelayUp(up); setChecking(false); }); }}>
+          <Button variant="ghost" size="icon" className="size-7" aria-label="Check Relay again" onClick={() => { setChecking(true); void relayHealthy(undefined, true).then((up) => { setConnected(up); setRelayUp(up); setChecking(false); }); }}>
             <RefreshCw className={`size-3.5 ${checking ? "animate-spin" : ""}`} />
           </Button>
         </div>
@@ -68,7 +68,7 @@ export function NetworkSettings() {
           <Button disabled={checking} onClick={() => void connect()}>{checking ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Connect</Button>
         </div>
         {failure && <p className="text-xs text-destructive">{failure}</p>}
-        <p className="text-xs text-muted-foreground">Saved in this browser's IndexedDB.</p>
+        <p className="text-xs text-muted-foreground">Your browser will ask to let Noveo reach apps on this device. That's only to talk to Noveo Relay. The token stays in this browser.</p>
       </div>
 
       <div className="space-y-2 border-t pt-4">

@@ -17,4 +17,6 @@ Left out on purpose:
 - **Next.js's own docs** are not copied here. They already ship with Next.js at `node_modules/next/dist/docs/` (MIT), and the bake keeps them.
 - **tasteskill's scripts, assets and browser gate.** They need Chrome, ffmpeg and Claude Code hooks.
 
+Visitors turn guides off and add their own in Settings → Skills (`src/skillsCatalog.ts`). Added ones go to `~/.factory/skills/user/<name>/` and stay in the browser's IndexedDB too, so a fresh disk gets them back on boot. The agent's prompt lists only the guides that are on, one line each, and `read_file` refuses the rest.
+
 To update one, fetch the new commit, copy the files over unchanged, update the row above and rebake.

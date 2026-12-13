@@ -72,6 +72,8 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
 
   return (
     <div className="space-y-2.5">
+      {/* Tailnet addresses count as the local network, so Chrome asks first: say so before it does. */}
+      <p className="text-xs text-muted-foreground">Your browser may ask to let Noveo reach devices on your network. That's how it finds Aperture on your tailnet.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void find()} disabled={busy !== null}>
           {busy === "find" ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />} Find Aperture

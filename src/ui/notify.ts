@@ -180,6 +180,7 @@ export function askToNotify(_why: Asked) {
   if (!supported() || Notification.permission !== "default" || pref.asked || prompting) return;
   prompting = true;
   toast("Notify me when it's done?", {
+    description: "So you can switch tabs while the agent works. Your browser will ask to allow notifications next.",
     id: "v0id:ask",
     toasterId: TOASTER_ID,
     duration: Infinity,
