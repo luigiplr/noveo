@@ -247,6 +247,7 @@ uniform float uRip;
 uniform vec2 uHit;
 uniform float uConn;
 attribute vec4 aSeed;
+attribute float aDot;  // 1 on the mark's dot: blue, as in the logo
 varying float vTint;
 varying float vAlpha;
 void main() {
@@ -259,7 +260,7 @@ void main() {
   p.xy += dir * wave * 0.06;
   p.z += wave * 0.3 * (aSeed.x - 0.35);
   float settle = on * exp(-uRip * 1.2) * min(1.0, uRip * 6.0);
-  vTint = clamp(wave * 1.3 + settle * 0.3 * aSeed.w + uConn * 0.32 * aSeed.w, 0.0, 1.0);
+  vTint = max(aDot * 0.95, clamp(wave * 1.3 + settle * 0.3 * aSeed.w + uConn * 0.32 * aSeed.w, 0.0, 1.0));
   vAlpha = 0.5 + 0.5 * aSeed.z + wave * 0.6;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -584,7 +585,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const R = 0.8;
   const tmpV = new Vector3();
   const MN = 2600;
-  const mPos = new Float32Array(MN * 3), mSeed = new Float32Array(MN * 4);
+  const mPos = new Float32Array(MN * 3), mSeed = new Float32Array(MN * 4), mDot = new Float32Array(MN);
   const markShape = markMesh(R);
   // (setRandomGenerator is in three's sampler but not yet in @types/three.)
   const sampler = (new MeshSurfaceSampler(markShape) as MeshSurfaceSampler & { setRandomGenerator(f: () => number): MeshSurfaceSampler }).setRandomGenerator(rand).build();
@@ -592,11 +593,14 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     sampler.sample(tmpV);
     mPos.set([tmpV.x, tmpV.y, (rand() - 0.5) * 0.12], i * 3);
     mSeed.set([rand(), rand(), rand(), rand()], i * 4);
+    // The dot is the only part right of the n's right leg (x 44.5 of 64).
+    mDot[i] = tmpV.x > (46 - 32) * R / 17 ? 1 : 0;
   }
   markShape.geometry.dispose();
   const markGeo = new BufferGeometry();
   markGeo.setAttribute("position", new BufferAttribute(mPos, 3));
   markGeo.setAttribute("aSeed", new BufferAttribute(mSeed, 4));
+  markGeo.setAttribute("aDot", new BufferAttribute(mDot, 1));
   const markMat = soft(MARK_VERT, 2.1, { uRip: { value: 99 }, uHit: { value: [R, 0] as [number, number] }, uConn: { value: 0 } });
   let connectAt = -99, conn = 0, connGoal = 0, tilesVis = 1;
   const below = new Vector3(0.35, -2.5, 0.5);

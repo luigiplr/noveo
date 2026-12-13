@@ -79,6 +79,8 @@ attribute vec4 aB;        // the same in the next
 varying float vAlpha;
 varying float vTint;
 varying float vDanger;
+varying float vDot;
+varying float vGlow;
 
 const float PI = 3.14159265;
 
@@ -87,18 +89,21 @@ vec2 wander(float t, float ph) {
 }
 
 // One layout's say for this point: where, how strong, how big, how blue, how red, how firm (no pointer lean).
-void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, out float a, out float s, out float tint, out float danger, out float firm) {
+void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, out float a, out float s, out float tint, out float danger, out float firm, out float dt) {
   float kind = floor(T.w + 0.01);
   float acc = step(0.25, fract(T.w));
   vec2 shim = vec2(sin(uTime * 1.3 + aSeed.x * 7.0), cos(uTime * 1.1 + aSeed.x * 5.0));
   // On light the drifting field is not drawn: grey specks on a pale ground read as dirt. Points fade in as they arrive.
   p = drift; a = (0.07 + 0.2 * depth) * (1.0 - uLight); s = (0.9 + 1.2 * aSeed.z) * mix(0.75, 1.0, depth);
   shim *= 1.0 - 0.7 * uLight;
-  tint = step(0.95, fract(aSeed.x * 5.3)) * 0.8 * (1.0 - uCalm); danger = 0.0; firm = 0.0;
+  tint = step(0.95, fract(aSeed.x * 5.3)) * 0.8 * (1.0 - uCalm); danger = 0.0; firm = 0.0; dt = 0.0;
   if (kind == ${MARK}.0) {
-    float c = smoothstep(T.z - 0.16, T.z + 0.02, uBootP);
+    // The dot's points carry 2 on their threshold.
+    float isDot = step(1.5, T.z);
+    float c = smoothstep(T.z - 2.0 * isDot - 0.16, T.z - 2.0 * isDot + 0.02, uBootP);
     c = c * c * (3.0 - 2.0 * c);
-    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.78, uLight), c); s = mix(s, mix(2.3, 2.0, uLight), c); tint = acc * 0.85 * c;
+    // The dot draws a smaller core in a halo: its sprite is a little larger to hold the glow.
+    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.78, uLight), c); s = mix(s, mix(2.3, 2.0, uLight) * mix(1.0, 1.35, isDot), c); tint = acc * 0.85 * c; dt = isDot * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
     p = T.xy; a = uTextAlpha; s = 1.5; tint = acc; firm = 1.0;
@@ -120,9 +125,9 @@ void main() {
   float depth = 0.45 + 0.55 * aStart.z;
   float t = uTime * aSeed.y;
   vec2 drift = aStart.xy * uHalf + wander(t, aSeed.x) * 18.0 * depth * (1.0 - 0.85 * uCalm);
-  vec2 pa, pb; float aa, ab, sa, sb, ta, tb, da, db, fa, fb;
-  place(aA, uHeadA, uCaretA, drift, depth, pa, aa, sa, ta, da, fa);
-  place(aB, uHeadB, uCaretB, drift, depth, pb, ab, sb, tb, db, fb);
+  vec2 pa, pb; float aa, ab, sa, sb, ta, tb, da, db, fa, fb, ga, gb;
+  place(aA, uHeadA, uCaretA, drift, depth, pa, aa, sa, ta, da, fa, ga);
+  place(aB, uHeadB, uCaretB, drift, depth, pb, ab, sb, tb, db, fb, gb);
   // Each point leaves a little later than the last, and travels on an arc.
   float m = clamp((uMix - fract(aSeed.y * 7.13) * 0.35) / 0.65, 0.0, 1.0);
   m = m * m * (3.0 - 2.0 * m);
@@ -155,6 +160,10 @@ void main() {
   pos += toP * 0.1 * depth * uPointerOn * (1.0 - mix(fa, fb, m)) * exp(-dot(toP, toP) / (2.0 * 200.0 * 200.0));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
   gl_PointSize = size * uDpr;
+  vDot = mix(ga, gb, m);
+  // A slow wave of light through the dot, across it and around.
+  float wave = 0.5 + 0.5 * sin(uTime * 1.9 - (pos.x * 0.21 + pos.y * 0.13) + aSeed.x * 1.5);
+  vGlow = vDot * wave * wave;
   vAlpha = alpha;
   vTint = tint;
   vDanger = mix(da, db, m);
@@ -169,12 +178,21 @@ uniform float uLight;
 varying float vAlpha;
 varying float vTint;
 varying float vDanger;
+varying float vDot;
+varying float vGlow;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
   // On light a firmer core, so neighbours join into a stroke instead of a stipple.
-  float alpha = (1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
-  gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger * 0.85), alpha);
+
+  // The mark's dot (vDot): a small bright core in a soft halo, lit by the wave passing through it (vGlow),
+  // a touch lighter and more violet where the wave is. Every other point: the plain round one.
+  float core = 1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d); // edges in order: reversed ones are undefined in GLSL
+  float spark = (1.0 - smoothstep(0.08, 0.26, d)) * (0.7 + 0.3 * vGlow);
+  float halo = (1.0 - smoothstep(0.0, 0.5, d)) * (0.14 + 0.3 * vGlow) * (1.0 - 0.4 * uLight);
+  float shape = mix(core, max(spark, halo), vDot);
+  vec3 accent = mix(uAccent, min(uAccent * vec3(1.06, 0.92, 1.28) + 0.1, 1.0), vGlow * vDot);
+  gl_FragColor = vec4(mix(mix(uColor, accent, vTint), uDanger, vDanger * 0.85), shape * vAlpha * uOpacity);
 }`;
 
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
@@ -408,7 +426,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       fillPic(Array.from({ length: NS }, () => {
         const [mx, my, dot] = markPoint(rand);
         // On dark a few arch points glint blue too; on light the blue stays on the dot (same rand() calls either way).
-        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
+        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04 + (dot ? 2 : 0), MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
       }));
     } else if (l.kind === "idle") {
       const b = pic(), ui = UIS[l.ui % UIS.length];

@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin } from "vite";
 import vinext from "vinext";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
@@ -100,6 +101,29 @@ export default defineConfig(({ command }) => ({
       },
     },
     tailwindcss(),
+    {
+      // The extension's zips and installer under /extension/, as the deploy stages them
+      // (scripts/stage-assets.mjs): under `pnpm dev` the zips come from the newest build in
+      // apps/extension/.output, so "Download for Chrome" works here too.
+      name: "extension-downloads",
+      configureServer(server) {
+        const ext = fileURLToPath(new URL("./apps/extension", import.meta.url));
+        server.middlewares.use("/extension", (req, res, next) => {
+          const name = (req.url ?? "").split("?")[0].replace(/^\//, "");
+          const m = /^noveo-network-(chrome|firefox)\.zip$/.exec(name);
+          let file: string | undefined;
+          if (m) {
+            const out = join(ext, ".output");
+            const zips = existsSync(out) ? readdirSync(out).filter((f) => f.endsWith(`-${m[1]}.zip`)).map((f) => join(out, f)) : [];
+            file = zips.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+            if (!file) { res.statusCode = 404; res.end("No build yet: pnpm --filter @noveo/extension zip"); return; }
+          } else if (name === "install.sh") file = join(ext, "install.sh");
+          if (!file) return next();
+          res.setHeader("content-type", m ? "application/zip" : "text/x-shellscript");
+          res.end(readFileSync(file));
+        });
+      },
+    },
     {
       // Aperture refuses any request that carries a browser Origin ("cross-origin request
       // rejected"). The hop is on this machine, so drop what the browser added before the
