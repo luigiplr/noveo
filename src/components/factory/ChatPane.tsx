@@ -2,7 +2,7 @@
 // styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
 // compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
 import { PickChip } from "./PickButton";
-import { createContext, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
 import {
   ActionBarPrimitive,
   AssistantRuntimeProvider,
@@ -31,6 +31,7 @@ import { cn } from "@/ui/utils";
 import { MarkdownText, useCopy } from "./chat/Markdown";
 import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
 import { BtwAsides, useBtw } from "./chat/Btw";
+import { EditQueued, QueuedMessages } from "./chat/Queued";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
@@ -53,7 +54,7 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   // A prompt sent before a model is set up waits in the composer and goes once one is.
   // Kept whole, attachments too; the composer gets the text back meanwhile.
   const [pending, setPending] = useState<RefusedPrompt | null>(null);
-  const runtime = useFactoryRuntime((why, p) => {
+  const { runtime, queue } = useFactoryRuntime((why, p) => {
     if (setupOf(getState().settings)) setPending(p);
     else setHint(why);
     // The prompt didn't start: give it back to the composer.
@@ -76,6 +77,11 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
     return () => { attachRefusals.delete(setHint); };
   }, []);
 
+  const editQueued = useCallback((id: string) => {
+    queue.edit(id, runtime.thread.composer);
+    document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
+  }, [queue, runtime]);
+
   const ready = useFactory((s) => s.chatReady);
   // The loading scene stays a moment after the conversation arrives, fading out over it.
   const [loading, setLoading] = useState(!ready);
@@ -91,7 +97,9 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
         <Hint.Provider value={hint}>
           <SetHint.Provider value={setHint}>
             <Waiting.Provider value={waitingOf(pending)}>
-              <Thread />
+              <EditQueued.Provider value={editQueued}>
+                <Thread />
+              </EditQueued.Provider>
             </Waiting.Provider>
           </SetHint.Provider>
         </Hint.Provider>
@@ -204,11 +212,13 @@ function Composer() {
   const aui = useAui();
   const btw = useBtw();
   const setup = useSetup();
+  const running = useAuiState((s) => s.thread.isRunning);
   return (
     <SlashProvider>
       {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
       <QuestionCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
+      <QueuedMessages />
       <SlashHelp />
       <SlashCost />
       <ComposerPrimitive.TriggerPopoverRoot>
@@ -227,7 +237,7 @@ function Composer() {
               autoFocus
               submitMode="enter"
               addAttachmentOnPaste
-              placeholder="What should it build?"
+              placeholder={running ? "Queue a message" : "What should it build?"}
               aria-label="Message"
               onKeyDown={(e) => {
                 // /btw asks on the side, even while a turn runs; it never becomes a turn.
@@ -258,6 +268,16 @@ function Composer() {
               </Tip>
               <ModelPicker onOpenSettings={openSettings} />
               <span className="ml-auto" />
+              {/* Mid-turn, sending queues the message for after the turn. */}
+              <AuiIf condition={(s) => s.thread.isRunning && !s.composer.isEmpty}>
+                <Tip label="Send after this turn">
+                  <ComposerPrimitive.Send asChild>
+                    <Button type="button" size="icon" variant="outline" className="size-7 rounded-lg" aria-label="Queue">
+                      <ArrowUp className="size-4" />
+                    </Button>
+                  </ComposerPrimitive.Send>
+                </Tip>
+              </AuiIf>
               <AuiIf condition={(s) => !s.thread.isRunning}>
                 <ComposerPrimitive.Send asChild>
                   <Button type="button" size="icon" className="size-7 rounded-lg" aria-label="Send">

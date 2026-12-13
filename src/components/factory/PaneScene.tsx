@@ -152,7 +152,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
 function themeScene(scene: PaneField, host: HTMLElement, dark: boolean) {
   const css = getComputedStyle(host.ownerDocument.documentElement);
   const v = (k: string) => css.getPropertyValue(k).trim();
-  scene.setColors(v("--foreground"), v("--agent"), v("--destructive"), dark);
+  scene.setColors(v("--foreground"), v("--agent"), v("--destructive"), dark, v("--ok"));
 }
 
 /** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */

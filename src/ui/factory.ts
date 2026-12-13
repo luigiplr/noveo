@@ -173,6 +173,8 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
 }
 export const getState = () => state;
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
+/** Calls back on every change, outside React (the chat queue follows turns with it). */
+export const onFactory = subscribe;
 export function useFactory<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));
 }
@@ -1139,8 +1141,11 @@ export async function start() {
   const lastProject = prefs.get<string | null>("project", null);
   if (lastProject) { set({ projectId: lastProject }); void loadChat(); }
   void refreshPrices();
-  void loadCredentials(); // so Settings knows whether ChatGPT is signed in
-  void loadSignIns(); // and the other sign-ins (src/ui/oauth)
+  // Whether ChatGPT and the other sign-ins (src/ui/oauth) are signed in, read from IndexedDB.
+  // Their status isn't in the store, so a fresh settings object makes the setup card and
+  // model picker look again once they're read; until then a reload showed "Sign in".
+  void Promise.all([loadCredentials().catch(() => null), loadSignIns()])
+    .then(() => set((s) => ({ settings: { ...s.settings } })));
   void relayAvailable().then((up) => {
     setRelayUp(up);
     agentPair = undefined; // the next turn picks the route again
@@ -1240,11 +1245,28 @@ async function loadChat() {
     items.splice(0, items.length, ...items.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" as const } : c)));
     items.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
     void kv.set(chatKey("items"), items).catch(() => {});
+    const asked = items.findLast((c) => c.kind === "user");
+    if (asked) resumeAfterReload(project ?? "default", asked.id);
   }
   agentPair = undefined;
   if (state.projectId !== project) return; // another project opened meanwhile: its read wins
   loadedFor = project;
   set({ chat: items ?? [], chatReady: true });
+}
+
+// A turn a reload cut short starts again from its prompt once Linux and the model are ready
+// (redoLast rewinds the session to before it). Once per prompt: a turn that keeps ending in a
+// reload (one that crashes the tab) stays stopped, with its retry button.
+function resumeAfterReload(project: string, promptId: number) {
+  const key = `factory.resumed.${project}.${promptId}`;
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch { return; }
+  const off = subscribe(() => {
+    if ((state.projectId ?? "default") !== project) return off();
+    if (state.phase !== "ready" || !state.linuxReady || state.busy) return;
+    off();
+    // Out of the listener loop: redoLast sets state itself.
+    queueMicrotask(() => { if (state.chat.findLast((c) => c.kind === "user")?.id === promptId) void redoLast(); });
+  });
 }
 
 // Another tab opened, closed, made, renamed or deleted a project: the list here follows.

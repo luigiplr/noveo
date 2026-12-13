@@ -2,7 +2,7 @@
 // the transcript in src/ui/factory.ts (useFactory), grouped into turns, and whose actions
 // call the factory (send, stop, redoLast). The factory keeps owning the agent, the
 // per-project session, its checkpoints and the persisted transcript.
-import { useDeferredValue, useMemo, useRef } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter,
   SimpleImageAttachmentAdapter,
@@ -14,6 +14,7 @@ import {
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import type { Cost } from "@/ui/prices";
+import { createChatQueue } from "./queue";
 import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type PromptImage } from "@/ui/factory";
 
 /** What a tool-call part carries for the row that shows it. */
@@ -148,7 +149,7 @@ class TextAttachments implements AttachmentAdapter {
 }
 
 /** A message's text, images and files, as the factory takes them. */
-function promptOf(m: AppendMessage): { text: string; images: PromptImage[]; files: PromptFile[] } {
+export function promptOf(m: AppendMessage): { text: string; images: PromptImage[]; files: PromptFile[] } {
   const text = m.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n");
   const files = (m.attachments ?? []).flatMap((a) =>
     a.type === "image" ? [] : [{ name: a.name, text: (a.content ?? []).flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n") }],
@@ -180,11 +181,15 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
   const attachments = useMemo(() => new CompositeAttachmentAdapter([new ImageAttachments(), new TextAttachments()]), []);
   const refused = useRef(onRefused);
   refused.current = onRefused;
+  const [queue] = useState(() => createChatQueue((why, p) => refused.current(why, p)));
+  useEffect(() => queue.watch(), [queue]);
 
-  return useExternalStoreRuntime<ThreadMessageLike>({
+  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages,
     convertMessage: (m) => m,
     isRunning: busy,
+    // New messages go through the queue: at once when idle, after the turn when busy.
+    queue: queue.controller.adapter,
     onNew: async (m) => {
       const p = promptOf(m);
       const why = await started(send(p.text, p.images, p.files));
@@ -200,7 +205,11 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
       const why = await started(redoLast());
       if (why) refused.current(why, { text: "" });
     },
-    onCancel: async () => stop(),
+    onCancel: async () => {
+      queue.recall(runtime.thread.composer);
+      stop();
+    },
     adapters: { attachments },
   });
+  return { runtime, queue };
 }

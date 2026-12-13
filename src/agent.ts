@@ -8,6 +8,7 @@ import type { FxAgent, FxProviderCredentials, FxSession } from "libfx/browser";
 export type TurnPrompt = Parameters<FxSession["prompt"]>[0];
 import { exec, listFiles, readFile, writeFile } from "./linux";
 import { createMcpAdapter, type McpClient } from "libfx/mcp";
+import { toolArgsFetch } from "./toolArgsFetch";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
 import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
@@ -270,7 +271,8 @@ function providerOptions(route: ModelRoute, model?: string) {
     provider: { name: route.name, baseUrl: route.baseUrl.replace(/\/+$/, ""), modelDefaults: OPENAI_DEFAULTS, ...(model ? { models: { [model]: OPENAI_DEFAULTS } } : {}) },
     // libfx asks for credentials on every request, so a sign-in's token is refreshed here as it nears expiry.
     ...(token ? { credentials: async () => ({ apiKey: await token() }) } : apiKey ? { credentials: () => ({ apiKey }) } : {}),
-    fetch: withHeaders(imageFetch(transport), route.headers),
+    // A call with no arguments can stream none; libfx needs at least {} (src/toolArgsFetch.ts).
+    fetch: withHeaders(imageFetch(toolArgsFetch(transport)), route.headers),
   };
 }
 
