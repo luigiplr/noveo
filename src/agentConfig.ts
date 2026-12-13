@@ -64,6 +64,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
     tools: [
       { name: "spawn_agent", label: "Sub-agents" },
       { name: "generate_image", label: "Make images" },
+      { name: "download_image", label: "Download an image" },
       { name: "ask_user", label: "Ask you questions" },
       { name: "notify_user", label: "Notifications" },
     ],

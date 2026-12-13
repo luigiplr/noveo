@@ -27,6 +27,7 @@ import { dbTools } from "./tools/db";
 import { listSecretsTool } from "./tools/secrets";
 import { redact } from "./secrets";
 import { imageTool } from "./tools/image";
+import { downloadImageTool } from "./tools/downloadImage";
 import { designReviewTool, type Capture } from "./tools/designReview";
 import { auditTool } from "./tools/audit";
 
@@ -74,6 +75,7 @@ const COMMON = `Environment
 - Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. A site that blocks browser requests fails with one line saying so: don't retry it.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
+- Never leave a third-party image hotlinked in the app. download_image saves it under public/images/, retrying hotlink refusals through the visitor's extension or paired Relay; use the local import it returns. generate_image makes a new image when no suitable source image exists.
 - ${LOGS_GUIDE}
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
 
@@ -561,7 +563,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     instructions: [cfg.base.trim() || basePrompt(full), extra, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
-      ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? [])]),
+      ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? [])]),
     ].filter(on),
   });
 
