@@ -83,6 +83,8 @@ const rand = () => MathUtils.seededRandom();
 const smooth = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
 
 type P2 = [number, number];
+/** Seconds to type a word, per unit of its width (the shader, the caret and the layout share it). */
+const TYPE_PER_W = 0.36;
 /** A rounded rectangle as a three.js Shape: getPointAt() is uniform by length. */
 function roundRect(cx: number, cy: number, w: number, h: number, r: number): Shape {
   const x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
@@ -169,7 +171,7 @@ void main() {
     float f = clamp((aText.y - c0) / max(uCum[wi] - c0, 1e-4), 0.0, 1.0);
     a.x = wd.x + f * wd.z;
     a.y = wd.y + (aSeed.w - 0.5) * 0.05;
-    float dur = wd.z * 0.5;
+    float dur = wd.z * ${TYPE_PER_W.toFixed(3)};
     float grow = clamp((t - wd.w) / dur, 0.0, 1.0);
     typed = smoothstep(f - 0.06, f, grow) * step(1e-4, grow); // nothing of a word before its first key
     float landed = t - (wd.w + dur);
@@ -432,7 +434,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       if (x + wdt > right) { if (line === 1) break; line = 1; x = left; }
       if (line === 1 && x + wdt > stop) break;
       words.push([x, lines[line], wdt, c]);
-      c += wdt * 0.5 + 0.06 + rand() * 0.09; // its typing time, then a short gap
+      c += wdt * TYPE_PER_W + 0.045 + rand() * 0.065; // its typing time, then a short gap
       x += wdt + 0.075;
     }
     cycle.words = words;
@@ -707,7 +709,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       let cx = ws[0][0], cy = ws[0][1];
       for (const [x, y, wdt, t0] of ws) {
         if (ph < t0) break;
-        cx = x + wdt * Math.min(1, (ph - t0) / (wdt * 0.5)) + 0.04;
+        cx = x + wdt * Math.min(1, (ph - t0) / (wdt * TYPE_PER_W)) + 0.04;
         cy = y;
       }
       const blink = ph > cycle.end ? (Math.floor(ph * 2.4) % 2 ? 0.25 : 1) : 1;

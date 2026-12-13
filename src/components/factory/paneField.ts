@@ -5,6 +5,9 @@
 //   working  the agent at work: lines of code typed out bar by bar behind a caret, the file it is
 //            in named above them; each write or edit streams more, and a new file starts a new page.
 //   failed   a faint red scatter, still: nothing moves behind an error.
+//   reveal   the app's first page, outlined: the points leave what they were showing and settle
+//            on the page's real boxes and lines of text (read from its DOM, PreviewPane's outlineOf),
+//            hold there a beat, and fade with the ground as the page itself comes up in their place.
 // One THREE.Points draw call on the pane's one renderer (paneGl.ts). Every picture is a layout:
 // one target per point (where it goes, what kind of point it is), sampled on the CPU from SVG
 // (three's SVGLoader, MeshSurfaceSampler) and text (the browser's own text rendering, in the UI's
@@ -21,9 +24,11 @@ import { borrowRenderer } from "./paneGl";
 import { CODE, CODE_LINES, FILES, UIS, code } from "./paneShapes";
 import { cssColor, markPoint } from "./voidField";
 
-export type PaneMode = "boot" | "idle" | "working" | "failed";
+export type PaneMode = "boot" | "idle" | "working" | "failed" | "reveal";
 /** A DOM box in the pane, CSS pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
+/** A page's shape in pane CSS px: its boxes (corner radius, accent) and its lines of text. */
+export type Outline = { boxes: (Box & { r: number; accent: boolean })[]; lines: { x0: number; x1: number; y: number; h: number }[] };
 /** Where the DOM leaves room: the mark (centre, radius), the word under it, the picture, the words under that. */
 export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box };
 
@@ -35,6 +40,8 @@ export type PaneField = {
   setBoot(progress: number, word: string): void;
   /** What the agent is doing (the factory's activity): a write streams lines, a file name starts that file. */
   setActivity(activity: string): void;
+  /** The page the reveal outlines (set before the mode). */
+  setOutline(outline: Outline | null): void;
   setColors(fg: string, accent: string, danger: string, dark: boolean): void;
   /** False while the pane is out of sight (another tab, another pane fullscreen): no frames. */
   setVisible(visible: boolean): void;
@@ -137,14 +144,15 @@ void main() {
   gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger * 0.85), alpha);
 }`;
 
-/** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held. */
-const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 7, HOLD_FILE = 1.1;
+/** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
+const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 7, HOLD_FILE = 1.1, MORPH_REVEAL = 1.15;
 
 type Layout =
   | { kind: "boot"; word: string }
   | { kind: "idle"; ui: number }
   | { kind: "code"; variant: number; file: string }
-  | { kind: "failed" };
+  | { kind: "failed" }
+  | { kind: "outline"; v: number };
 const same = (a: Layout | null, b: Layout | null) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -237,6 +245,46 @@ function fillPoints(svg: string, n: number, rand: () => number) {
   return out;
 }
 
+/** A rounded box's edge as a closed polyline (each corner a quarter circle in 6 steps). */
+function roundedPath(b: Box & { r: number }): [number, number][] {
+  const r = Math.max(0, Math.min(b.r, b.w / 2, b.h / 2));
+  const out: [number, number][] = [];
+  const corner = (cx: number, cy: number, a0: number) => {
+    for (let i = 0; i <= 6; i++) { const a = a0 + (i / 6) * (Math.PI / 2); out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+  };
+  corner(b.x + b.w - r, b.y + r, -Math.PI / 2);
+  corner(b.x + b.w - r, b.y + b.h - r, 0);
+  corner(b.x + r, b.y + b.h - r, Math.PI / 2);
+  corner(b.x + r, b.y + r, Math.PI);
+  out.push(out[0]);
+  return out;
+}
+
+/** `n` points spread evenly by length over closed polylines, each with its accent: [x, y, accent]. */
+function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: number, rand: () => number): [number, number, number][] {
+  const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p.pts[i][0], q[1] - p.pts[i][1]), 0));
+  const total = lens.reduce((a, l) => a + l, 0);
+  if (!total) return [];
+  const out: [number, number, number][] = [];
+  paths.forEach((p, k) => {
+    const m = Math.max(4, Math.round((lens[k] / total) * n));
+    const step = lens[k] / m;
+    let seg = 0, into = rand() * step, segLen = 0;
+    for (let i = 0; i < m; i++) {
+      let d = into + i * step;
+      for (seg = 0; seg < p.pts.length - 1; seg++) {
+        segLen = Math.hypot(p.pts[seg + 1][0] - p.pts[seg][0], p.pts[seg + 1][1] - p.pts[seg][1]);
+        if (d <= segLen) break;
+        d -= segLen;
+      }
+      const a = p.pts[Math.min(seg, p.pts.length - 2)], b = p.pts[Math.min(seg + 1, p.pts.length - 1)];
+      const f = segLen ? Math.min(1, d / segLen) : 0;
+      out.push([a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * 0.8, a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * 0.8, p.accent]);
+    }
+  });
+  return out;
+}
+
 export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null }): PaneField {
   let alive = true, revoked = false;
   const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); }, "pane");
@@ -286,6 +334,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   const toBox = (b: Box, sx: number, sy: number): [number, number] => [b.x + (sx / 1000) * b.w, b.y + (sy / 620) * b.h];
   /** Each code layout's lines in CSS px, for the caret. */
   let linesA: { y: number; x0: number; x1: number }[] = [], linesB: typeof linesA = [];
+  /** The page the reveal outlines, and its version (a new one is a new layout). */
+  let outline: Outline | null = null, outlineV = 0;
 
   function build(l: Layout, into: Float32Array) {
     into.fill(0); // FIELD everywhere to begin with
@@ -300,6 +350,16 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     let lines: typeof linesA = [];
     if (l.kind === "failed") {
       for (let i = 0; i < N; i++) put(i, 0, 0, 0, SCATTER);
+    } else if (l.kind === "outline") {
+      // Words to lines of text, pictures to boxes: each block lands on what it looks most like.
+      const o = outline ?? { boxes: [], lines: [] };
+      const text = o.lines.length
+        ? alongPaths(o.lines.map((ln) => ({ pts: [[ln.x0, ln.y], [ln.x1, ln.y]] as [number, number][], accent: 0 })), NT, rand)
+            .map(([x, y]) => { const ln = o.lines.find((q) => Math.abs(q.y - y) < 1.5 && x >= q.x0 - 2 && x <= q.x1 + 2); return [x, y + (rand() - 0.5) * (ln ? ln.h * 0.42 : 4)] as [number, number]; })
+        : [];
+      text.sort((a, b) => Math.floor(a[1] / 28) - Math.floor(b[1] / 28) || a[0] - b[0]);
+      text.slice(0, NT).forEach(([x, y], i) => put(i, x, y, 0, UI));
+      fillPic(alongPaths(o.boxes.map((b) => ({ pts: roundedPath(b), accent: b.accent ? 1 : 0 })), NS, rand).map(([x, y, accent]) => [x, y, 0, UI, accent]));
     } else if (l.kind === "boot") {
       const [cx, cy, r] = markAt();
       const wb = boxes.word ?? { x: cx - 100, y: cy + r * 1.9, w: 200, h: 34 };
@@ -383,6 +443,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     else if (next === "idle") want(last === "boot" ? { kind: "boot", word: "Ready" } : { kind: "idle", ui: 0 });
     else if (next === "working") want({ kind: "code", variant, file: layoutB?.kind === "code" ? layoutB.file : FILES[fileN % FILES.length] });
     else if (next === "failed") want({ kind: "failed" });
+    else if (next === "reveal") want({ kind: "outline", v: outlineV });
   }
 
   // --- frames -----------------------------------------------------------------------------
@@ -436,11 +497,12 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     let moving = false;
     const U = uniforms;
     // The morph in hand, then the next one.
-    if (U.uMix.value < 1) { U.uMix.value = Math.min(1, U.uMix.value + step / MORPH); moving = true; }
+    if (U.uMix.value < 1) { U.uMix.value = Math.min(1, U.uMix.value + step / (layoutB?.kind === "outline" ? MORPH_REVEAL : MORPH)); moving = true; }
     else if (pending) { advance(); moving = true; }
     else held += step;
     const op = mode ? 1 : 0;
-    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 6, step);
+    // Out slowly enough to read as a dissolve, with the ground (PaneScene fades it over 0.9 s).
+    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 3.2, step);
     if (Math.abs(op - U.uOpacity.value) > 0.002) moving = true;
     U.uBootP.value = MathUtils.damp(U.uBootP.value, bootGoal, mode === "boot" ? 3 : 5, step);
     U.uPointerOn.value = MathUtils.damp(U.uPointerOn.value, pointerGoal, 1.5, step);
@@ -520,6 +582,12 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // A file the agent names: its own page of code.
       const file = activity.match(/[\w@~.-]+(?:\/[\w@~.-]+)*\.(?:jsx?|tsx?|mjs|cjs|css|json|md|html)\b/)?.[0];
       if (file && mode === "working" && !(layoutB?.kind === "code" && layoutB.file === file)) want({ kind: "code", variant: ++variant, file });
+    },
+    setOutline(o) {
+      if (o === outline) return;
+      outline = o;
+      outlineV++;
+      if (mode === "reveal") want({ kind: "outline", v: outlineV });
     },
     setColors(fg, accent, danger, dark) {
       uniforms.uColor.value.copy(cssColor(fg));

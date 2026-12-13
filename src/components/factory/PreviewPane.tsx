@@ -7,8 +7,12 @@ import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPrev
 import { cn } from "@/ui/utils";
 import { useElapsed, useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
-import type { PaneMode } from "./paneField";
+import type { Outline, PaneMode } from "./paneField";
+import { outlineOf } from "./paneOutline";
+import { allowPilot } from "@/pilot";
 import { VoidScene } from "./VoidScene";
+
+const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Development only: `?preview=booting|idle|working|build-error|boot-error|disk-broken|disk-in-use|stopped` shows that state over the preview, to look at it. */
 const FORCED = import.meta.env.DEV ? new URLSearchParams(location.search).get("preview") : null;
@@ -40,6 +44,10 @@ export function PreviewPane() {
   const touched = useFactory((s) => s.projectTouched || s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
   const health = useFactory((s) => s.previewHealth);
   const [visible, setVisible] = useState(false);
+  // The reveal (paneField.ts): the page's outline in points, held, then dissolved as the page comes up.
+  // `until` null: still covering (a reload: the old page's outline until the new one has painted).
+  const [reveal, setReveal] = useState<{ outline: Outline; until: number | null } | null>(null);
+  const showing = useRef(false); // the app is on screen with no scene over it
 
   useEffect(() => {
     const f = frame.current!;
@@ -62,7 +70,15 @@ export function PreviewPane() {
       forward();
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)));
-      try { f.contentWindow?.addEventListener("pagehide", () => setVisible(false), { once: true }); } catch {}
+      try {
+        f.contentWindow?.addEventListener("pagehide", () => {
+          // A reload (or a route or version change) of a page on screen: its outline covers the
+          // navigation, and morphs into the next page's once that one paints.
+          const o = showing.current && !REDUCED ? outlineOf(f) : null;
+          if (o) setReveal({ outline: o, until: null });
+          setVisible(false);
+        }, { once: true });
+      } catch {}
     };
     f.addEventListener("load", onLoad);
     return () => { f.removeEventListener("load", onLoad); cancelAnimationFrame(raf); };
@@ -94,7 +110,34 @@ export function PreviewPane() {
   const restart = () => void restartPreview().catch(() => {});
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
   const broken = down !== null || (stopped && !busy);
+  // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || buildError ? "failed" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
+  // The last state shown before the page (booting, building, empty), held over the preview until the
+  // page has painted, however long it compiles, so the scene goes straight from it to the outline.
+  const before = useRef<PaneMode | null>(null);
+  if (base !== null) before.current = base === "failed" ? null : base;
+  const handingOver = base === null && !visible && before.current !== null && !REDUCED;
+  useEffect(() => {
+    if (base !== null || !visible) return;
+    const was = before.current;
+    before.current = null;
+    if (reveal?.until === null || (was && !REDUCED)) {
+      const o = outlineOf(frame.current);
+      if (!o) { setReveal(null); return; }
+      setReveal({ outline: o, until: Date.now() + (reveal?.until === null ? 1500 : 1800) });
+    }
+  }, [base, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!reveal) return;
+    // A page that never comes back doesn't leave the cover up: the states take over after 8 s.
+    const t = setTimeout(() => setReveal(null), reveal.until === null ? 8000 : Math.max(0, reveal.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [reveal]);
+  // Something else to show (an error, a build, an empty page): that wins, from the outline.
+  useEffect(() => { if (base !== null && reveal?.until !== null && reveal) setReveal(null); }, [base, reveal]);
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
+  else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
+  else if (handingOver) [overlay, scene] = [null, before.current];
   else if (booting || firstLoad) [overlay, scene] = [<Booting />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (buildError) [overlay, scene] = [<BuildFailed errors={buildError} busy={busy} />, "failed"];
@@ -103,6 +146,9 @@ export function PreviewPane() {
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
   else if (blank) [overlay, scene] = [<Idle viewing={viewing} />, "idle"];
+  showing.current = !scene && visible && phase === "ready";
+  // The agent's cursor only over the app: over the build's own scene it would point at nothing.
+  useEffect(() => { allowPilot(!scene && visible && phase === "ready"); }, [scene, visible, phase]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -116,8 +162,9 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} word={restarting ? "Restarting" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : activity} />
-        {overlay && <div className="absolute inset-0 z-20">{overlay}</div>}
+        <PaneScene mode={scene} word={restarting ? "Restarting" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : activity} outline={reveal?.outline ?? null} />
+        {/* Each state's words fade in over the scene's morph rather than cutting in. */}
+        {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         <Toast />
       </div>
     </div>
@@ -429,7 +476,7 @@ function Idle({ viewing }: { viewing: number | null }) {
         <span className="sr-only">{route === "/" ? "Nothing here yet" : `Nothing at ${route} yet`}</span>
       </div>
       <p data-void-text className="text-[13px] text-muted-foreground">
-        {viewing !== null ? `Version ${viewing} is empty.` : route === "/" ? "Describe an app in the chat." : `Nothing at ${route} yet. Describe it in the chat.`}
+        {viewing !== null ? `Version ${viewing} is empty.` : route === "/" ? "Describe yours in the chat, and it builds right here." : `Nothing at ${route} yet. Describe it in the chat, and it builds right here.`}
       </p>
     </div>
   );

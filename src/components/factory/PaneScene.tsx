@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
-import type { Box, PaneField, PaneLayout, PaneMode } from "./paneField";
+import type { Box, Outline, PaneField, PaneLayout, PaneMode } from "./paneField";
 import { ASPECT, UIS, code } from "./paneShapes";
 import { useBootProgress } from "./VoidScene";
 
@@ -29,7 +29,10 @@ function holes(texts: DOMRect[], box: DOMRect): string {
   return g.length ? g.join(", ") : "none";
 }
 
-export function PaneScene({ mode, activity = "", word = "Starting" }: { mode: PaneMode | null; activity?: string; word?: string }) {
+/** Seconds the scene takes to leave: the ground and the points dissolve together, and the app comes up through them. */
+const LEAVE_MS = 900;
+
+export function PaneScene({ mode, activity = "", word = "Starting", outline = null }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null }) {
   const [mounted, setMounted] = useState(mode !== null);
   const [shown, setShown] = useState<PaneMode | null>(mode);
   const [leaving, setLeaving] = useState(false);
@@ -42,15 +45,18 @@ export function PaneScene({ mode, activity = "", word = "Starting" }: { mode: Pa
   const { resolved } = useTheme();
   const modeNow = useRef(mode);
   modeNow.current = mode;
+  const outlineNow = useRef(outline);
+  outlineNow.current = outline;
   const progress = useBootProgress(mode === "boot");
 
   // In with the state at once (the ground covers the app straight away); out with a fade.
   useEffect(() => {
-    if (mode) { setMounted(true); setLeaving(false); setShown(mode); scene.current?.setMode(mode); return; }
+    // The outline before the mode: a reveal must start on the page's shape, not morph to nothing first.
+    if (mode) { setMounted(true); setLeaving(false); setShown(mode); scene.current?.setOutline(outlineNow.current); scene.current?.setMode(mode); return; }
     if (!mounted) return;
     setLeaving(true);
     scene.current?.setMode(null);
-    const t = setTimeout(() => setMounted(false), 420);
+    const t = setTimeout(() => setMounted(false), LEAVE_MS + 50);
     return () => clearTimeout(t);
   }, [mode, mounted]);
 
@@ -91,7 +97,10 @@ export function PaneScene({ mode, activity = "", word = "Starting" }: { mode: Pa
       if (gone || !canvas.current || !host.current) return;
       try {
         const area = host.current.clientWidth * host.current.clientHeight;
-        scene.current = createPaneField(canvas.current, { count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: modeNow.current });
+        scene.current = createPaneField(canvas.current, { count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: null });
+        // The page to outline first, then the state: a reveal starts on the page's shape, not on nothing.
+        scene.current.setOutline(outlineNow.current);
+        scene.current.setMode(modeNow.current);
         setGl("ok");
       } catch (e) {
         console.warn("[factory] the pane scene has no WebGL", e);
@@ -109,6 +118,7 @@ export function PaneScene({ mode, activity = "", word = "Starting" }: { mode: Pa
   const { mask, ...boxes } = found;
   const layoutKey = JSON.stringify(boxes);
   useEffect(() => { if (gl === "ok") scene.current?.setLayout(JSON.parse(layoutKey)); }, [gl, layoutKey]);
+  useEffect(() => { if (gl === "ok") scene.current?.setOutline(outline); }, [gl, outline]);
   useEffect(() => { if (gl === "ok" && mode) scene.current?.setMode(mode); }, [gl, mode]);
   useEffect(() => { if (gl === "ok") scene.current?.setBoot(progress, word); }, [gl, progress, word]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
@@ -121,7 +131,7 @@ export function PaneScene({ mode, activity = "", word = "Starting" }: { mode: Pa
 
   if (!mounted) return null;
   return (
-    <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")}>
+    <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")} style={leaving ? { transition: `opacity ${LEAVE_MS}ms cubic-bezier(.4,0,.2,1)` } : undefined}>
       <div className="absolute inset-0 bg-background" />
       <div ref={canvas} className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}>
         {gl === "none" && <Fallback mode={shown} found={found} word={word} />}

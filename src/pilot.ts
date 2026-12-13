@@ -18,6 +18,10 @@ let badgeText: HTMLSpanElement;
 let pos = { x: 0, y: 0 };
 let shown = false;
 let hideTimer: number | undefined;
+/** Off until the preview shows the app (PreviewPane): over the build's own scene the cursor points at nothing. */
+let allowed = false;
+/** The badge's side: "left" when the right edge is near, "up" when the bottom is (see place). */
+let flipX = false, flipY = false;
 
 const CURSOR_SVG = `<svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true">
   <path d="M3 2.5 L3 24 L8.6 18.6 L12.4 27.2 L16.4 25.4 L12.7 17 L20.6 17 Z" fill="var(--pilot)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
@@ -38,15 +42,44 @@ export function mountPilot(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
 
 function place(x: number, y: number) {
   cursor.style.transform = `translate(${x}px, ${y}px)`;
+  fitBadge(x, y);
+}
+
+/**
+ * Keeps the badge inside the pane: near the right edge it moves to the cursor's left, near the
+ * bottom above it, and back when there is room again (CSS glides it across). A margin on the way
+ * back keeps it from flickering on the line.
+ */
+function fitBadge(x: number, y: number) {
+  const badge = badgeText.parentElement!;
+  const bw = badge.offsetWidth, bh = badge.offsetHeight;
+  if (!bw) return;
+  const W = pane.clientWidth, H = pane.clientHeight, gap = 12;
+  const right = x + 15 + bw + gap > W, roomRight = x + 15 + bw + gap + 40 < W;
+  const below = y + 25 + bh + gap > H, roomBelow = y + 25 + bh + gap + 30 < H;
+  const fx = flipX ? !roomRight : right, fy = flipY ? !roomBelow : below;
+  if (fx !== flipX) { flipX = fx; cursor.classList.toggle("flip-x", fx); }
+  if (fy !== flipY) { flipY = fy; cursor.classList.toggle("flip-y", fy); }
+}
+
+/** Whether the cursor may show (PreviewPane: only once the preview shows the app). */
+export function allowPilot(on: boolean) {
+  if (on === allowed) return;
+  allowed = on;
+  if (!cursor) return;
+  if (!on) { cursor.hidden = true; return; }
+  if (shown) { cursor.hidden = false; fitBadge(pos.x, pos.y); }
 }
 
 /** Shows what the agent is doing beneath its cursor. */
 export function say(text: string) {
   if (!cursor) return;
   badgeText.textContent = text;
-  cursor.hidden = false;
   shown = true;
   clearTimeout(hideTimer);
+  if (!allowed) return;
+  cursor.hidden = false;
+  fitBadge(pos.x, pos.y);
 }
 
 /** Hides the cursor a moment after the agent stops. */
