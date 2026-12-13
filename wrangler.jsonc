@@ -4,6 +4,9 @@
   // client assets (vite build), then adds the Linux disk's pieces and `_headers`
   // (scripts/stage-assets.mjs).
   "name": "v0id",
+  // The Cloudflare account v0id lives in (infra/terraform.tfvars has the same): a login that reaches
+  // several accounts deploys here without asking which.
+  "account_id": "265acb62852095888449294d69cab519",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-25",
   "compatibility_flags": ["nodejs_compat"],
