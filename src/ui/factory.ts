@@ -18,6 +18,7 @@ import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble }
 import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
 import { guidesPrompt, syncUserSkills } from "@/skillsCatalog";
+import { agentConfigKey } from "@/agentConfig";
 import { costOf, formatUsd, refreshPrices, type Cost } from "./prices";
 import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpoint, type FxHistory } from "./fxSync";
 import { loadCredentials, saveCredentials } from "./chatgpt";
@@ -824,9 +825,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // The prompt says what the panel runs: all of Next.js once Turbopack is up.
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
   agentFull = state.turboReady;
-  // Settings → Skills changed which guides are on: a new agent gets the new index (and the conversation).
-  const guides = await guidesPrompt();
-  // Settings → Connections changed the MCP servers: a new agent gets their tools.
+  // Settings → Agent changed the guides that are on, the prompt, the tools or the MCP servers: a new agent gets them (and the conversation).
+  const guides = `${await guidesPrompt()}\0${await agentConfigKey()}`;
   const servers = await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "");
   if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;

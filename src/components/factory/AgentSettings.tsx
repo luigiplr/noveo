@@ -1,0 +1,161 @@
+// Settings → Agent: how the agent works. Its instructions (the person's own, and the built-in
+// prompt to read or rewrite), its tools and MCP servers with a switch each, and its skills
+// (SkillsSettings). Saved as they change (src/agentConfig.ts); the next message starts a new agent with them.
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Check, Lock, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { TOOL_GROUPS, agentConfig, loadAgentConfig, onAgentConfigChange, saveAgentConfig, toolOn } from "@/agentConfig";
+import { cn } from "@/ui/utils";
+import { ConnectionsSettings } from "./ConnectionsSettings";
+import { SkillsSettings } from "./SkillsSettings";
+
+function useConfig() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { void loadAgentConfig().then(() => setReady(true)); }, []);
+  return [useSyncExternalStore(onAgentConfigChange, agentConfig), ready] as const;
+}
+
+export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="text-[15px] font-medium tracking-tight">Agent</h2>
+        <p className="text-xs text-muted-foreground">How it works for you. Changes apply from your next message.</p>
+      </div>
+      <Tabs value={tab} onValueChange={onTab}>
+        <TabsList variant="line" className="h-9 w-full justify-start gap-4 border-b px-0">
+          <TabsTrigger value="instructions" className="flex-none px-0">Instructions</TabsTrigger>
+          <TabsTrigger value="tools" className="flex-none px-0">Tools</TabsTrigger>
+          <TabsTrigger value="skills" className="flex-none px-0">Skills</TabsTrigger>
+          <TabsTrigger value="mcp" className="flex-none px-0">MCP servers</TabsTrigger>
+        </TabsList>
+        <TabsContent value="instructions" className="pt-3"><Instructions /></TabsContent>
+        <TabsContent value="tools" className="pt-3"><Tools /></TabsContent>
+        <TabsContent value="skills" className="pt-3"><SkillsSettings embedded /></TabsContent>
+        <TabsContent value="mcp" className="pt-3"><ConnectionsSettings embedded /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/** A text that saves itself a moment after typing stops, and says so. */
+function useAutosave(value: string, save: (v: string) => Promise<void>, ready: boolean) {
+  const [text, setText] = useState(value);
+  const [saved, setSaved] = useState(false);
+  const first = useRef(true);
+  useEffect(() => { if (ready && first.current) { first.current = false; setText(value); } }, [ready, value]);
+  useEffect(() => {
+    if (!ready || first.current || text === value) return;
+    const t = setTimeout(() => void save(text).then(() => { setSaved(true); setTimeout(() => setSaved(false), 1400); }), 500);
+    return () => clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [text, setText, saved] as const;
+}
+
+function Instructions() {
+  const [cfg, ready] = useConfig();
+  const [builtIn, setBuiltIn] = useState("");
+  useEffect(() => { void import("@/agent").then((m) => setBuiltIn(m.basePrompt(true))); }, []);
+  const [extra, setExtra, extraSaved] = useAutosave(cfg.extra, (v) => saveAgentConfig({ extra: v }), ready);
+  const [base, setBase, baseSaved] = useAutosave(cfg.base || builtIn, (v) => saveAgentConfig({ base: v.trim() === builtIn.trim() ? "" : v }), ready && !!builtIn);
+  const edited = !!cfg.base.trim();
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label htmlFor="agent-extra" className="text-[13px]">Your instructions</Label>
+          <Saved on={extraSaved} />
+        </div>
+        <Textarea
+          id="agent-extra" value={extra} onChange={(e) => setExtra(e.target.value)} rows={5}
+          placeholder={"Use TypeScript.\nKeep pages minimal, with lots of white space.\nAsk before adding a new page."}
+          className="resize-y text-[13px] leading-relaxed"
+        />
+        <p className="text-xs text-muted-foreground">Added to every chat.</p>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="agent-base" className="text-[13px]">Built-in prompt</Label>
+            <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", edited ? "bg-agent/10 text-agent" : "bg-muted text-muted-foreground")}>{edited ? "Edited" : "Default"}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Saved on={baseSaved} />
+            {edited && (
+              <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => { setBase(builtIn); void saveAgentConfig({ base: "" }); }}>
+                <RotateCcw className="size-3" /> Reset
+              </Button>
+            )}
+          </div>
+        </div>
+        <Textarea
+          id="agent-base" value={base} onChange={(e) => setBase(e.target.value)} rows={12} disabled={!builtIn} spellCheck={false}
+          className="resize-y font-mono text-[11.5px] leading-relaxed"
+        />
+        <p className="text-xs text-muted-foreground">What the agent is told before anything else. Edit with care.</p>
+      </div>
+    </div>
+  );
+}
+
+function Saved({ on }: { on: boolean }) {
+  return <span className={cn("flex items-center gap-1 text-[11px] text-muted-foreground transition-opacity", on ? "opacity-100" : "opacity-0")} aria-live="polite"><Check className="size-3" /> Saved</span>;
+}
+
+function Tools() {
+  const [cfg] = useConfig();
+  const all = TOOL_GROUPS.flatMap((g) => g.tools);
+  const count = all.filter((t) => toolOn(cfg, t.name)).length;
+  const set = (names: string[], on: boolean) => {
+    const off = new Set(cfg.off);
+    names.forEach((n) => (on ? off.delete(n) : off.add(n)));
+    void saveAgentConfig({ off: [...off] });
+  };
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">{count} of {all.length} on. Turn off what you don't want it to use.</p>
+      {TOOL_GROUPS.map((g) => {
+        const free = g.tools.filter((t) => !t.locked);
+        const onCount = g.tools.filter((t) => toolOn(cfg, t.name)).length;
+        const groupOn = onCount > 0;
+        return (
+          <section key={g.id} className={cn("rounded-lg border transition-opacity", !groupOn && "opacity-70")}>
+            <div className="flex items-center gap-3 px-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[13px] font-medium">{g.label}</p>
+                  {g.mcp && <span className="rounded border px-1.5 py-px font-mono text-[10.5px] text-muted-foreground">MCP · {g.mcp}</span>}
+                </div>
+                <p className="text-xs text-muted-foreground">{g.note}</p>
+              </div>
+              {free.length ? (
+                <Switch checked={groupOn} onCheckedChange={(on) => set(free.map((t) => t.name), on)} aria-label={`${g.label} on`} />
+              ) : (
+                <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="size-3" /> Always on</span>
+              )}
+            </div>
+            {g.tools.length > 1 && (
+              <ul className="grid grid-cols-1 gap-x-4 border-t px-3 py-1.5 sm:grid-cols-2">
+                {g.tools.map((t) => (
+                  <li key={t.name} className="flex min-w-0 items-center gap-2 py-1">
+                    <span className="min-w-0 flex-1 truncate text-[12.5px]" title={t.name}>{t.label}</span>
+                    <code className="hidden truncate font-mono text-[10.5px] text-muted-foreground md:inline">{t.name}</code>
+                    {t.locked ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Always on" /> : (
+                      <Switch className="scale-75" checked={toolOn(cfg, t.name)} onCheckedChange={(on) => set([t.name], on)} aria-label={`${t.label} on`} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

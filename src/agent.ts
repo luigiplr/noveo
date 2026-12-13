@@ -9,6 +9,7 @@ export type TurnPrompt = Parameters<FxSession["prompt"]>[0];
 import { exec, listFiles, readFile, writeFile } from "./linux";
 import { createMcpAdapter, type McpClient } from "libfx/mcp";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
+import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
 import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { relayFirstFetch, tunnelFetch } from "./net";
@@ -447,7 +448,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         ...providerOptions(route, model),
         model,
         instructions: [SUB, COMMON, await guidesPrompt(), full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].filter(Boolean).join("\n\n"),
-        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user" && t.name !== "restore"),
+        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name)),
       });
       let text = "";
       try {
@@ -521,13 +522,22 @@ function askUser(ui: AgentUi) {
   };
 }
 
+/** The built-in prompt (Settings → Agent shows it, to read or rewrite). */
+export const basePrompt = (full: boolean) => (full ? FULL : INSTANT);
+
 let agentSeq = 0;
 export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): Promise<AgentPair> {
+  // Settings → Agent: the person's instructions, their rewrite of the prompt, the tools they turned off.
+  const cfg = await loadAgentConfig();
+  const on = (t: { name: string }) => toolOn(cfg, t.name);
+  const off = cfg.off.length ? `The user turned these tools off; don't ask for them: ${cfg.off.join(", ")}.` : "";
+  const extra = cfg.extra.trim() ? `From the user, for every chat\n${cfg.extra.trim()}` : "";
   // The visitor's own MCP servers (Settings → Connections), connected beside the browser's.
-  const [browser, user] = await Promise.all([
+  const [loaded, user] = await Promise.all([
     browserTools(route, ui),
     import("./mcp/userServers").then((m) => m.userMcpTools()).catch((e) => { console.warn("[mcp]", e); return null; }),
   ]);
+  const browser = { ...loaded, tools: loaded.tools.filter(on) };
   const agent = createFxAgent({
     // A saved conversation (after a reload, or another model source): new sessions continue it.
     ...(checkpoint ? { checkpoint } : {}),
@@ -536,11 +546,11 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : ""].filter(Boolean).join("\n\n"),
+    instructions: [cfg.base.trim() || basePrompt(full), extra, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
       ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? [])]),
-    ],
+    ].filter(on),
   });
 
   let current: FxSession | undefined;

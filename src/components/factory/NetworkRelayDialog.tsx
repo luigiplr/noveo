@@ -6,22 +6,22 @@ import { RELAY_EVENT } from "@/relay";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 
-const DOWNLOADS = {
+export const DOWNLOADS = {
   mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
   windows: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe",
 };
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
-const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
+export const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
 const SITE = "https://noveo.dev";
 
 /** The one-line installer (apps/extension/install.sh), from this site; for Firefox it says so. */
-function installCommand(firefox: boolean) {
+export function installCommand(firefox: boolean) {
   const site = location.origin;
   const env = site === SITE ? "" : `NOVEO_SITE=${site} `;
   return `curl -fsSL ${site}/extension/install.sh | ${env}sh${firefox ? " -s -- firefox" : ""}`;
 }
 /** A prompt for the person's own coding agent (Claude Code, Codex...) to set the extension up with them. */
-function aiPrompt(firefox: boolean) {
+export function aiPrompt(firefox: boolean) {
   return [
     "Help me install the Noveo Network browser extension by hand (it isn't in the stores yet).",
     `1. Read this script, then run it: ${installCommand(firefox)}`,
@@ -60,7 +60,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open) setHost(null); }}>
       <DialogContent overlayClassName="z-[70]" className="z-[80] grid-cols-[minmax(0,1fr)] gap-5 overflow-hidden sm:max-w-md">
-        <Scene open={!!host} />
+        <NetworkPicture open={!!host} className="-mx-6 -mt-6 h-36 border-b bg-surface/40 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" />
         <DialogHeader>
           <DialogTitle className="text-[17px]">{host} blocks browser tabs</DialogTitle>
           <DialogDescription className="text-[13px] leading-relaxed">
@@ -83,33 +83,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
             >
               <ChevronRight className={cn("size-3 transition-transform", manual && "rotate-90")} /> For power users: install it by hand
             </button>
-            {manual && (
-              <div className="mt-2.5 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
-                <CopyLine label="In a terminal" text={installCommand(firefox)} />
-                <CopyButton text={aiPrompt(firefox)} done="Copied: paste it to your coding agent">
-                  <Sparkles className="size-3.5" /> Set up with AI
-                </CopyButton>
-                <p className="text-[12px] text-muted-foreground">Or download it and add it yourself:</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild size="sm" variant={firefox ? "outline" : "default"} className="h-8"><a href={EXTENSION.chrome} download><ArrowDownToLine className="size-3.5" /> Chrome, Edge, Brave, Arc</a></Button>
-                  <Button asChild size="sm" variant={firefox ? "default" : "outline"} className="h-8"><a href={EXTENSION.firefox} download><ArrowDownToLine className="size-3.5" /> Firefox</a></Button>
-                </div>
-                {firefox ? (
-                  <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
-                    <li>Open <code className="font-mono text-foreground">about:debugging#/runtime/this-firefox</code>.</li>
-                    <li>Load Temporary Add-on, and pick the downloaded .zip. It stays until Firefox restarts.</li>
-                    <li>Reload Noveo.</li>
-                  </ol>
-                ) : (
-                  <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
-                    <li>Unzip the download.</li>
-                    <li>Open <code className="font-mono text-foreground">chrome://extensions</code> and turn on Developer mode.</li>
-                    <li>Load unpacked, and pick the unzipped folder.</li>
-                    <li>Reload Noveo.</li>
-                  </ol>
-                )}
-              </div>
-            )}
+            {manual && <ManualInstall firefox={firefox} className="mt-2.5" />}
           </div>
 
           <div className="rounded-xl border px-3.5 py-3">
@@ -131,8 +105,39 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
   );
 }
 
+/** Installing the extension by hand: the one-line installer, a prompt for a coding agent, or the download and its steps. */
+export function ManualInstall({ firefox, className }: { firefox: boolean; className?: string }) {
+  return (
+    <div className={cn("space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200", className)}>
+      <CopyLine label="In a terminal" text={installCommand(firefox)} />
+      <CopyButton text={aiPrompt(firefox)} done="Copied: paste it to your coding agent">
+        <Sparkles className="size-3.5" /> Set up with AI
+      </CopyButton>
+      <p className="text-[12px] text-muted-foreground">Or download it and add it yourself:</p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild size="sm" variant={firefox ? "outline" : "default"} className="h-8"><a href={EXTENSION.chrome} download><ArrowDownToLine className="size-3.5" /> Chrome, Edge, Brave, Arc</a></Button>
+        <Button asChild size="sm" variant={firefox ? "default" : "outline"} className="h-8"><a href={EXTENSION.firefox} download><ArrowDownToLine className="size-3.5" /> Firefox</a></Button>
+      </div>
+      {firefox ? (
+        <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+          <li>Open <code className="font-mono text-foreground">about:debugging#/runtime/this-firefox</code>.</li>
+          <li>Load Temporary Add-on, and pick the downloaded .zip. It stays until Firefox restarts.</li>
+          <li>Reload Noveo.</li>
+        </ol>
+      ) : (
+        <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+          <li>Unzip the download.</li>
+          <li>Open <code className="font-mono text-foreground">chrome://extensions</code> and turn on Developer mode.</li>
+          <li>Load unpacked, and pick the unzipped folder.</li>
+          <li>Reload Noveo.</li>
+        </ol>
+      )}
+    </div>
+  );
+}
+
 /** A command to copy, in a mono box with a copy button. */
-function CopyLine({ label, text }: { label: string; text: string }) {
+export function CopyLine({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="min-w-0">
@@ -148,7 +153,7 @@ function CopyLine({ label, text }: { label: string; text: string }) {
 }
 
 /** A button that copies `text`, and says `done` for a moment. */
-function CopyButton({ text, done, children }: { text: string; done: string; children: React.ReactNode }) {
+export function CopyButton({ text, done, children }: { text: string; done: string; children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button size="sm" variant="outline" className="h-8" onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2400); })}>
@@ -157,28 +162,37 @@ function CopyButton({ text, done, children }: { text: string; done: string; chil
   );
 }
 
-/** The dialog's picture (networkScene.ts): loaded with the dialog, gone when it closes. Nothing without WebGL. */
-function Scene({ open }: { open: boolean }) {
+/** The picture (networkScene.ts): loaded when it shows, gone when it goes. Nothing without WebGL. `over`, `under`: how strongly each way runs. */
+export function NetworkPicture({ open, className, over = 1, under = 1, children }: { open: boolean; className?: string; over?: number; under?: number; children?: React.ReactNode }) {
+  const scene = useRef<import("./networkScene").NetworkScene | null>(null);
+  const routes = useRef([over, under]);
+  routes.current = [over, under];
+  useEffect(() => { scene.current?.setRoutes(over, under); }, [over, under]);
   const box = useRef<HTMLDivElement>(null);
   const { resolved } = useTheme();
   useEffect(() => {
     if (!open || !box.current) return;
     let gone = false;
-    let scene: { dispose(): void } | null = null;
     const el = box.current;
     void import("./networkScene").then(({ createNetworkScene }) => {
       if (gone || !el.isConnected) return;
       const css = getComputedStyle(document.documentElement);
       const v = (k: string) => css.getPropertyValue(k).trim();
       try {
-        scene = createNetworkScene(el, {
+        scene.current = createNetworkScene(el, {
+          over: routes.current[0], under: routes.current[1],
           still: matchMedia("(prefers-reduced-motion: reduce)").matches,
           dark: resolved === "dark",
           fg: v("--foreground"), accent: v("--agent"), danger: v("--destructive"),
         });
       } catch {} // no WebGL: the dialog reads the same without its picture
     });
-    return () => { gone = true; scene?.dispose(); };
+    return () => { gone = true; scene.current?.dispose(); scene.current = null; };
   }, [open, resolved]);
-  return <div ref={box} aria-hidden className="-mx-6 -mt-6 h-36 border-b bg-surface/40 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" />;
+  return (
+    <div className={cn("relative", className)}>
+      <div ref={box} aria-hidden className="absolute inset-0" />
+      {children}
+    </div>
+  );
 }
