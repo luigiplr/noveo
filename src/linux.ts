@@ -7,6 +7,7 @@
 import type { createKernel } from "unkernel/web";
 import { guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
+import { DAMAGE_PROBE, HANDOFF_GRACE_MS, diskDamage, handoffWaitMs, mayAutoRepair, type RepairMark } from "./diskHealth";
 import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
 import * as projects from "./projects";
 import { diskManifest } from "./diskManifest";
@@ -195,14 +196,95 @@ export async function repairDisk(): Promise<never> {
 }
 
 /** After a reset: the saved projects go back into the fresh disk, then the copy is dropped. */
-async function restoreRescue() {
+async function restoreRescue(): Promise<"none" | "restored" | "failed"> {
   let file: File;
   const root = await navigator.storage.getDirectory().catch(() => null);
-  try { file = await (await root!.getFileHandle(RESCUE)).getFile(); } catch { return; }
+  try { file = await (await root!.getFileHandle(RESCUE)).getFile(); } catch { return "none"; }
   const r = await vm.exec("sh", ["-lc", `cd ~ && rm -rf app.rescued && mkdir app.rescued && tar xzf - -C app.rescued && for d in app projects .factory; do [ -e app.rescued/$d ] || continue; if [ $d = app ]; then (cd app.rescued/app && tar cf - .) | (cd ~/app && tar xf -); else rm -rf ~/$d && mv app.rescued/$d ~/$d; fi; done && rm -rf app.rescued && sync`], { input: new Uint8Array(await file.arrayBuffer()) });
-  if (r.exitCode !== 0) { bootNote(`the saved projects could not be put back: ${r.stderr.trim()}`); return; }
+  if (r.exitCode !== 0) { bootNote(`the saved projects could not be put back: ${r.stderr.trim()}`); return "failed"; }
   await root!.removeEntry(RESCUE).catch(() => {});
   bootNote("put the projects saved off the damaged disk back");
+  return "restored";
+}
+
+// --- damage found at boot -----------------------------------------------------------------
+// A damaged disk is rebuilt without asking: the projects are copied off it (saveProjects), this
+// browser's overlay and the tab's snapshot are dropped (resetLinux, which reloads), and the next
+// boot puts the projects back (restoreRescue). Once per disk store in AUTO_REPAIR_WINDOW_MS
+// (diskHealth.ts): damaged again that soon, the repair card shows instead of a loop.
+
+const REPAIR_MARK = "v0id.autoRepair"; // sessionStorage: RepairMark of the last automatic rebuild
+const REPAIR_NOTE = "v0id.repaired"; // sessionStorage: "rescued" or "saved", for the note after it
+
+/** Why the data disk is damaged (it did not mount, or it mounted with ext4/jbd2/overlayfs errors), or null. */
+async function dataDiskDamage(): Promise<string | null> {
+  if ((await vm.exec("sh", ["-lc", "mountpoint -q /data"])).exitCode !== 0) {
+    const why = (await vm.exec("sh", ["-lc", "dmesg | grep -iE 'jbd2|ext4-fs|kw-data' | tail -4"], { user: "root" })).stdout.trim();
+    return `the data disk did not mount${why ? `\n${why}` : ""}`;
+  }
+  return diskDamage((await vm.exec("sh", ["-c", DAMAGE_PROBE], { user: "root" })).stdout);
+}
+
+/** Rebuilds the damaged disk (the page reloads) when it may; returns when it may not or could not. */
+async function autoRepair(m: DiskManifest) {
+  const store = storeName(m);
+  let last: RepairMark | null = null;
+  try { last = JSON.parse(sessionStorage.getItem(REPAIR_MARK) ?? "null"); } catch {}
+  if (!mayAutoRepair(last, store, Date.now())) { bootNote("the disk was rebuilt a moment ago and is damaged again: not rebuilding it by itself"); return; }
+  // No sessionStorage, no loop guard: leave it to the repair card.
+  try { sessionStorage.setItem(REPAIR_MARK, JSON.stringify({ store, at: Date.now() } satisfies RepairMark)); } catch { return; }
+  let note: "rescued" | "saved" = "rescued";
+  try {
+    await saveProjects();
+  } catch (e) {
+    // Every project's files are also kept in this browser (src/projects.ts) as of their last save.
+    note = "saved";
+    bootNote(`the projects could not be read off the damaged disk (${(e as Error).message}); their last save in this browser is kept`);
+  }
+  try { sessionStorage.setItem(REPAIR_NOTE, note); } catch {}
+  bootNote("rebuilding the disk from the baked image");
+  try {
+    await resetLinux();
+  } catch (e) {
+    bootNote(`the disk could not be rebuilt (${(e as Error).message})`);
+    try { sessionStorage.removeItem(REPAIR_NOTE); } catch {}
+  }
+}
+
+let rescueOutcome: "none" | "restored" | "failed" = "none";
+/** After a boot that followed an automatic rebuild: the line to show the user, once; else null. */
+export function takeRepairNote(): string | null {
+  let note: string | null = null;
+  try { note = sessionStorage.getItem(REPAIR_NOTE); sessionStorage.removeItem(REPAIR_NOTE); } catch {}
+  if (!note) return null;
+  return note === "rescued" && rescueOutcome !== "failed"
+    ? "The Linux disk was damaged, so it was rebuilt. Your projects are back."
+    : "The Linux disk was damaged, so it was rebuilt. Your projects are back as last saved. Changes from the last few seconds may be lost.";
+}
+
+// --- the hand-off between kernels on one disk ---------------------------------------------
+// The page that holds a disk's lock beats into localStorage (every few seconds, and as it is
+// hidden or closed); the next holder waits until that page has been gone HANDOFF_GRACE_MS, so
+// the old kernel worker, which can outlive its page for a moment, has stopped writing
+// (src/diskHealth.ts says why).
+const beatKey = (lock: string) => `v0id.kernel.${lock}`;
+let beatTimer: ReturnType<typeof setInterval> | undefined;
+function startHeartbeat(lock: string) {
+  const beat = () => { try { localStorage.setItem(beatKey(lock), String(Date.now())); } catch {} };
+  beat();
+  clearInterval(beatTimer);
+  beatTimer = setInterval(beat, 2000);
+  addEventListener("pagehide", beat);
+  document.addEventListener("visibilitychange", beat);
+}
+/** Reads the last holder's beat now (call it before startHeartbeat) and resolves once its grace is over. */
+function waitForHandoff(lock: string): Promise<void> {
+  let last: number | null = null;
+  try { const v = localStorage.getItem(beatKey(lock)); if (v) last = Number(v); } catch {}
+  const ms = handoffWaitMs(last, Date.now());
+  if (!ms) return Promise.resolve();
+  bootNote(`waiting ${ms} ms for the kernel that had this disk before to stop`);
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 /** Thrown when another tab of this browser runs Linux on the same disk. */
@@ -229,6 +311,7 @@ diskChannel?.addEventListener("message", async (e: MessageEvent) => {
   try { await vm?.stop?.(); } catch {}
   diskGone = true;
   setHealth("down", "Linux moved to another tab");
+  clearInterval(beatTimer); // the other tab beats for this disk from now on
   const release = releaseLock;
   releaseLock = null;
   release();
@@ -307,8 +390,14 @@ export async function bootLinux(status: Status) {
   // One kernel per disk: two tabs (or a reload racing the page it replaces) that both mount the
   // IndexedDB overlay interleave their writes and corrupt ext4's journal ("JBD2: Invalid
   // checksum recovering data block", reproduced with two tabs, 3 of 3 runs). The lock is held
-  // for this page's life and released when it goes away.
+  // for this page's life and released when it goes away. The kernel of the page this one
+  // replaces can still be writing for a moment after that (waitForHandoff), so nothing reads or
+  // writes the overlay (findRestore checks its generation) before it has stopped.
   await acquireSlot(manifest, status);
+  const lock = lockName || storeName(manifest);
+  const handoff = waitForHandoff(lock);
+  startHeartbeat(lock);
+  await handoff;
   // The machine as it was with next dev up and warm, if there is one this disk can resume
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
   status("booting", "Linux (unkernel)");
@@ -356,6 +445,8 @@ export async function bootLinux(status: Status) {
         const hung = import.meta.env.DEV && sessionStorage.getItem("v0id.fault") === "hung-restore";
         if (hung || !(await Promise.race([vm.exec("true").then((r) => r.exitCode === 0, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 20_000))]))) {
           try { await vm.stop?.(); } catch {}
+          // Its worker may still be ending (see waitForHandoff): the cold boot opens the disk after that.
+          await new Promise((r) => setTimeout(r, HANDOFF_GRACE_MS));
           throw new Error("the restored machine did not answer");
         }
         restored = restore.source;
@@ -383,16 +474,18 @@ export async function bootLinux(status: Status) {
     if (/404|not found|fetch/i.test(msg)) throw new Error(`The Linux disk images are missing: run \`node scripts/bake-disk.mjs\` (${msg})`);
     throw e;
   }
-  // The data disk must have mounted: a corrupt overlay (two tabs once wrote it at the same
-  // time, before the lock above) leaves /data unmounted. The machine stays up so the user's
-  // files can be saved from it (saveProjects, repairDisk, resetLinux below).
-  if ((await vm.exec("sh", ["-lc", "mountpoint -q /data"])).exitCode !== 0) {
+  // The data disk must be whole: a corrupt overlay (two kernels once wrote it at the same time)
+  // leaves /data unmounted, or mounted with ext4 checksum errors and the root overlay read-only.
+  // It is rebuilt by itself once (autoRepair: the page reloads); otherwise the machine stays up
+  // so the user's files can be saved from it (the repair card: saveProjects, repairDisk, resetLinux).
+  const damage = await dataDiskDamage();
+  if (damage) {
     diskBroken = true;
-    const why = (await vm.exec("sh", ["-lc", "dmesg | grep -iE 'jbd2|ext4-fs|kw-data' | tail -4"])).stdout.trim();
-    bootNote(`the data disk did not mount (${why.replace(/\s+/g, " ").slice(0, 300)})`);
-    throw new DiskBrokenError(why);
+    bootNote(`the data disk is damaged (${damage.replace(/\s+/g, " ").slice(0, 300)})`);
+    await autoRepair(manifest);
+    throw new DiskBrokenError(damage);
   }
-  await restoreRescue();
+  rescueOutcome = await restoreRescue();
   // The project this tab opens: its files onto this disk (src/projects.ts).
   status("booting", "project");
   await openAtBoot(status);

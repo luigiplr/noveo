@@ -1138,6 +1138,9 @@ export async function start() {
     step("kernel", { state: "active" });
     await bootLinux((phase, detail) => set({ bootWaiting: phase === "waiting" && detail === "disk-lock" ? "disk-lock" : null }));
     set({ bootWaiting: null });
+    // The disk was found damaged and rebuilt by itself before this boot (src/linux.ts autoRepair).
+    const repaired = linux.takeRepairNote();
+    if (repaired) set({ notice: repaired });
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
