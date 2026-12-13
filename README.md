@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="https://vøid.dev"><img src="public/v0id-mark.png" width="96" height="96" alt="vøid"></a>
+  <a href="https://noveo.dev"><img src="public/noveo-mark.png" width="96" height="96" alt="Noveo"></a>
 </p>
 
-<h1 align="center">vøid</h1>
+<h1 align="center">Noveo</h1>
 
 <p align="center">
   Describe an app and watch it run.<br>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://vøid.dev"><strong>vøid.dev</strong></a>
+  <a href="https://noveo.dev"><strong>noveo.dev</strong></a>
   &nbsp;·&nbsp;
   <a href="#run-it-locally">Run it locally</a>
   &nbsp;·&nbsp;
@@ -19,13 +19,13 @@
 
 ---
 
-Open [vøid.dev](https://vøid.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
+Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
 
 ## Why it's different
 
 - **Linux in the tab.** A Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)) runs Node and `next dev --turbopack`. The agent is [fx](https://fx.sh) (Vercel Labs), also running as WebAssembly, through `libfx/browser`.
 - **Your data stays in your browser.** Code, chats and keys stay in your browser. Model calls go straight from your tab to the provider you pick. The site itself is static files on Cloudflare.
-- **Bring your own model.** vøid sells no AI credits. Sign in with ChatGPT, Anthropic (experimental), OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
+- **Bring your own model.** Noveo sells no AI credits. Sign in with ChatGPT, Anthropic (experimental), OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
 - **Fast starts.** A warmed memory snapshot gets Next.js up in seconds.
 
 ## What's in it
@@ -44,23 +44,24 @@ The right-hand panes can pop out into their own windows.
 ## Run it locally
 
 ```sh
+git clone https://github.com/luigiplr/noveo && cd noveo
 pnpm install
 pnpm disk:bake    # builds the Linux image into public/unk/ (takes a while)
 pnpm dev          # http://localhost:5173
 ```
 
-Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a model in Settings.
+Open it in Chrome, which supports WebAssembly JSPI (Noveo needs it), and add a model in Settings.
 
 - **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page.
 - **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
 
-## Getting past CORS: the vøid Network extension, or vøid Relay
+## Getting past CORS: the Noveo Network extension, or Noveo Relay
 
-Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, vøid uses the **vøid Network** browser extension if it's installed, and otherwise **vøid Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
+Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, Noveo uses the **Noveo Network** browser extension if it's installed, and otherwise **Noveo Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
 
-### vøid Network (browser extension)
+### Noveo Network (browser extension)
 
-`apps/extension` is a [WXT](https://wxt.dev) extension: one source for Chrome, Edge, Brave and Arc (Manifest V3), Firefox and Safari. Its content script runs only on vøid's pages and passes the page's requests to the extension's background, which can fetch any site without a CORS check and streams the response back. It sends no cookies, and like the Relay it refuses addresses on your computer or local network. The page and the extension share their message format through `packages/protocol`.
+`apps/extension` is a [WXT](https://wxt.dev) extension: one source for Chrome, Edge, Brave and Arc (Manifest V3), Firefox and Safari. Its content script runs only on Noveo's pages and passes the page's requests to the extension's background, which can fetch any site without a CORS check and streams the response back. It sends no cookies, and like the Relay it refuses addresses on your computer or local network. The page and the extension share their message format through `packages/protocol`.
 
 ```sh
 pnpm extension         # run it in a fresh Chrome with live reload
@@ -68,20 +69,20 @@ pnpm extension:build   # apps/extension/.output/{chrome-mv3,firefox-mv2}
 pnpm extension:zip     # store-ready zips
 ```
 
-Until it's in the stores, power users can install it by hand from the dialog vøid shows when a site blocks the tab. It offers the zips, a one-line installer, and a prompt to paste into a coding agent:
+Until it's in the stores, power users can install it by hand from the dialog Noveo shows when a site blocks the tab. It offers the zips, a one-line installer, and a prompt to paste into a coding agent:
 
 ```sh
-curl -fsSL https://xn--vid-0na.dev/extension/install.sh | sh              # Chrome, Edge, Brave, Arc, Vivaldi
-curl -fsSL https://xn--vid-0na.dev/extension/install.sh | sh -s -- firefox
+curl -fsSL https://noveo.dev/extension/install.sh | sh              # Chrome, Edge, Brave, Arc, Vivaldi
+curl -fsSL https://noveo.dev/extension/install.sh | sh -s -- firefox
 ```
 
-The script (`apps/extension/install.sh`) unpacks the build to `~/.v0id/network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
+The script (`apps/extension/install.sh`) unpacks the build to `~/.noveo/network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
 
 To try a local build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
 
-### vøid Relay for Mac and Windows
+### Noveo Relay for Mac and Windows
 
-**vøid Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only v0id origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
+**Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only Noveo's origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
 
 ```sh
 pnpm desktop        # run the tray app
@@ -95,7 +96,7 @@ pnpm desktop:build  # build the Mac .dmg; the GitHub workflow builds Mac and Win
 Settings keeps OAuth tokens in this browser's IndexedDB.
 
 - **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
-- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so the paired local vøid Relay companion exchanges and refreshes them on the user's machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
+- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued Noveo integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so the paired local Noveo Relay companion exchanges and refreshes them on the user's machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
 - **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
 - **Kimi** takes an API key. Its account sign-in is for Kimi's own apps, not third-party OAuth clients.
 
@@ -103,7 +104,7 @@ Settings keeps OAuth tokens in this browser's IndexedDB.
 
 ## Hosting
 
-`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [vøid.dev](https://vøid.dev) serves the app, and [v0id.build](https://v0id.build) redirects to it. `infra/` holds the Terraform for the zones, domains and redirects.
+`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [noveo.dev](https://noveo.dev) serves the app. [vøid.dev](https://vøid.dev) and [v0id.build](https://v0id.build), its old names, redirect to it. `infra/` holds the Terraform for the zones, domains and redirects.
 
 Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
