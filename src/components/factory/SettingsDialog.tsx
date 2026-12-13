@@ -26,6 +26,7 @@ import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
 import { AgentSettings } from "./AgentSettings";
+import { errorText } from "@/ui/staleBuild";
 import { LinuxSettings } from "./LinuxSettings";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
@@ -430,7 +431,7 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
     setBusy(p.id);
     p.start()
       .then((st) => { if (st.signedIn) onSignedIn(p.id); })
-      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(`${p.label}: ${e.message}`); })
+      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(`${p.label}: ${errorText(e)}`); })
       .finally(() => setBusy(null));
   }
 

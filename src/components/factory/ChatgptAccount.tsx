@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { account, finishDevice, finishPaste, loadCredentials, onAccountChange, relayReady, signInViaRelay, signOut, startDevice, startPaste } from "@/ui/chatgpt";
 import { reserveTab, type SignInTab } from "@/ui/signInTab";
+import { errorText } from "@/ui/staleBuild";
 
 type Step =
   | { kind: "idle" }
@@ -43,7 +44,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
         await signInViaRelay(abort.current!.signal, tab.go);
         setStep({ kind: "idle" });
       } catch (e) {
-        if (!abort.current?.signal.aborted) setStep({ kind: "error", text: (e as Error).message });
+        if (!abort.current?.signal.aborted) setStep({ kind: "error", text: errorText(e) });
       }
       return;
     }
@@ -63,7 +64,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
           setStep({ kind: "paste", signIn });
           tab.go(signIn.url);
         } catch (e2) {
-          setStep({ kind: "error", text: (e2 as Error).message });
+          setStep({ kind: "error", text: errorText(e2) });
         }
       } else if (!abort.current?.signal.aborted) {
         setStep({ kind: "error", text: code === "LIBFX_CHATGPT_DEVICE_CODE_EXPIRED" ? "Code expired. Try again." : (e as Error).message });

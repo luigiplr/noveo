@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DeviceCode, OAuthProvider, PasteRequest } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
+import { errorText } from "@/ui/staleBuild";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
 
 /** Sign in to a provider from the OAuth registry (src/ui/oauth): a pop-up, device code, or pasted code. */
@@ -61,7 +62,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
         }),
       })
       .then((s) => setStatus(s))
-      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(e.message); })
+      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(errorText(e)); })
       .finally(() => { tab?.drop(); setBusy(false); setCode(null); setPaste(null); pasteWait.current = null; });
   }
 
