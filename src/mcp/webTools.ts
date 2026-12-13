@@ -10,7 +10,7 @@
 //
 // Only public hosts: the guest's own server is reached by check_preview and the browser tools.
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { BlockedByBrowser, netFetch } from "@/net";
+import { BlockedByBrowser, blockedLine, netFetch } from "@/net";
 const MAX_BYTES = 5 * 2 ** 20;
 const TIMEOUT_MS = 25_000;
 const DEFAULT_CHARS = 20_000;
@@ -122,7 +122,7 @@ async function get(url: string, accept: string): Promise<Fetched> {
     res = await netFetch(url, { headers: { accept }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
     if (err instanceof BlockedByBrowser) {
-      throw new Error(`${new URL(url).host} blocks direct browser requests and couldn't be reached through Noveo Relay. Install and connect the local companion, or try the project's GitHub repo, npm package, or search_docs.`);
+      throw new Error(`${blockedLine(url, err)} Or try the project's GitHub repo, npm package, or search_docs.`);
     }
     if ((err as Error)?.name === "TimeoutError") throw new Error(`${url} took over ${TIMEOUT_MS / 1000} s`);
     throw err;
