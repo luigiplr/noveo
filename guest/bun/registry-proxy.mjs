@@ -1,4 +1,5 @@
-// The npm registry for bun on Noveo's Linux, at http://127.0.0.1:4873 (~/.bunfig.toml).
+// The npm registry for bun on Noveo's Linux, at http://127.0.0.1:4873, while the tab's network
+// (src/guestNet.ts) is not up: the bun wrapper points BUN_CONFIG_REGISTRY here then.
 // The tab reaches only http://registry.npmjs.org (the page answers it with its own fetch: see
 // NET_ROUTES in src/linux.ts). Bun resolves through any registry, but downloads each package
 // from the https address the registry names, which the tab can't reach. This passes requests

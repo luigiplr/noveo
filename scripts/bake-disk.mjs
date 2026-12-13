@@ -52,6 +52,8 @@ const filesUnder = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }
 /** Bun on the disk: its wrapper, the npm/pnpm/yarn that map onto it, and the registry proxy (guest/bun). */
 const BUN = { version: "1.4.5", sha256: "d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc1f759db7e6e3d3c5be414396c" };
 const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pm: readFileSync(GUEST + "bun/pm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
+/** The guest's network proxy and its pinned dependencies (guest/net; src/guestNet.ts starts it). */
+const NET_FILES = Object.fromEntries(["package.json", "package-lock.json", "proxy.mjs", "certs.mjs"].map((f) => [f, readFileSync(GUEST + "net/" + f, "utf8")]));
 const SKILLS = Object.fromEntries(filesUnder(GUEST + "skills").map((f) => [f, readFileSync(`${GUEST}skills/${f}`, "utf8")]));
 
 const FILES = {
@@ -117,8 +119,8 @@ async function sh(cmd, input, quiet = false) {
 // optimizer (sharp) are dead weight. Licence files and Next's own docs (next/dist/docs,
 // which agents read for API lookups) stay.
 await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
-// git (apk: git and its libcurl, pcre2, expat; ~9 MiB): local history works offline. The
-// GitHub CLI is not baked: the guest has no network (no relay; see src/linux.ts).
+// git (apk: git and its libcurl, pcre2, expat; ~9 MiB). The GitHub CLI is not baked: GitHub's
+// API refuses browser requests, so it would work only with Noveo Relay paired.
 await sh("sudo apk add --no-cache git >/dev/null && git --version");
 // No mise: the tools it installs come from GitHub and nodejs.org, which the tab cannot
 // reach (see NET_ROUTES in src/linux.ts), so it was 159 MiB of disk that could do nothing.
@@ -147,6 +149,18 @@ await sh([
   "find ~/app/node_modules ~/.bun/install/cache -name '*.map' -type f -delete",
   "find ~/app/node_modules ~/.bun/install/cache -type f \\( -name '*.md' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -not -path '*/next/dist/compiled/*' -not -path '*/next/dist/docs/*' -delete",
   "rm -rf /tmp/npm-cache",
+].join(" && "));
+// The guest's network proxy (guest/net/proxy.mjs), installed with the bake's npm before npm goes
+// below. No CA here: each disk makes its own the first time the proxy runs in a tab, so no two
+// visitors share one. It needs Node's NODE_USE_ENV_PROXY (24.5 and later) for Node's own fetch.
+await sh("/tmp/h/.local/share/node/v*/bin/node -e 'const [a, b] = process.versions.node.split(\".\").map(Number); if (a < 24 || (a === 24 && b < 5)) { console.error(\"Node \" + process.version + \" has no NODE_USE_ENV_PROXY\"); process.exit(1); }'");
+for (const [path, content] of Object.entries(NET_FILES)) await sh(`mkdir -p /tmp/noveo-net && cat > /tmp/noveo-net/${path}`, content, true);
+await sh([
+  "cd /tmp/noveo-net && HOME=/tmp/h PATH=/tmp/h/.local/bin:$PATH npm_config_cache=/tmp/npm-cache /tmp/h/.local/share/node/v*/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error",
+  "find node_modules -type f \\( -name '*.md' -o -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -delete",
+  "mkdir -p ~/.local/share/noveo-net && cp -a /tmp/noveo-net/. ~/.local/share/noveo-net/",
+  "rm -rf /tmp/noveo-net /tmp/npm-cache",
+  "du -sh ~/.local/share/noveo-net",
 ].join(" && "));
 // Node without npm, its headers or docs, linked where the shim would put it.
 await sh([
@@ -231,12 +245,12 @@ done
 echo "next dev did not come up; see /tmp/next.log" >&2; tail -20 /tmp/next.log >&2; exit 1
 `);
 
-// The npm registry over plain HTTP: the tab answers http://registry.npmjs.org with the page's
-// own fetch() (unkernel's fetchRoutes; the registry allows CORS). bun goes through the registry
-// proxy, which points its downloads there too (guest/bun/registry-proxy.mjs); npm-style tools
-// read ~/.npmrc.
-await sh(`printf '[install]\\nregistry = "http://127.0.0.1:4873/"\\n\\n[install.scopes]\\njsr = "http://127.0.0.1:4873/~jsr/"\\n' > ~/.bunfig.toml && cat ~/.bunfig.toml`);
-await sh("printf 'registry=http://registry.npmjs.org/\\n' > ~/.npmrc && cat ~/.npmrc");
+// The registry is the default one, https://registry.npmjs.org, through the guest's proxy like
+// everything else, and the @jsr scope is JSR's npm layer (`bun add @jsr/std__path`). Only when the
+// tab's network isn't up does the bun wrapper use the registry proxy on NET_ROUTES' plain HTTP
+// instead (guest/bun).
+await sh(`printf '[install.scopes]\\njsr = "https://npm.jsr.io/"\\n' > ~/.bunfig.toml && cat ~/.bunfig.toml`);
+await sh("rm -f ~/.npmrc");
 
 // The guides, outside the app so they stay out of the user's project (src/skills.ts reads them).
 for (const [path, content] of Object.entries(SKILLS)) await sh(`mkdir -p "$(dirname ~/.factory/skills/${path})" && cat > ~/.factory/skills/${path}`, content, true);

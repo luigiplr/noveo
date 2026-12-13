@@ -1,11 +1,14 @@
 #!/bin/sh
-# bun on Noveo's Linux (~/.local/bin/bun): the real one is ~/.local/share/bun/bun. For the
-# commands that fetch packages, the registry proxy (~/.local/share/bun/registry-proxy.mjs, the
-# registry ~/.bunfig.toml names) is started first, when it isn't running.
+# bun on Noveo's Linux (~/.local/bin/bun): the real one is ~/.local/share/bun/bun. It uses the
+# default registry through the tab's network (HTTPS_PROXY, set by the page at boot). Until that
+# is up, the commands that fetch packages use the registry proxy instead
+# (~/.local/share/bun/registry-proxy.mjs, over the plain HTTP the page answers), started first.
 real="$HOME/.local/share/bun/bun"
 pid=/tmp/noveo-registry.pid
+[ -n "${HTTPS_PROXY:-}" ] && exec "$real" "$@"
 case "${1:-}" in
   add|a|install|i|remove|rm|update|outdated|link|x|create|pm|upgrade)
+    export BUN_CONFIG_REGISTRY=http://127.0.0.1:4873/
     if ! { [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; }; then
       rm -f "$pid"
       setsid nohup node "$HOME/.local/share/bun/registry-proxy.mjs" >/tmp/noveo-registry.log 2>&1 </dev/null &

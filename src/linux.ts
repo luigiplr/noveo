@@ -313,11 +313,14 @@ export async function bootLinux(status: Status) {
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
   status("booting", "Linux (unkernel)");
   const want = { ...(cfg.cpus === "auto" ? {} : { cpus }), ...machineOf(cfg) };
+  // A paired Noveo Relay's Wisp server, asked while the snapshot loads (src/guestWisp.ts).
+  const wispAsk = import("./guestWisp").then((m) => m.relayWisp(), () => null);
   const restore = !cfg.snapshots ? null : await findRestore(manifest, NEXT_PORT, want, bootNote, (loaded, total) => {
     const line = describeProgress({ what: "snapshot", loaded, total, done: loaded >= total });
     if (line) bootNote(line);
   });
   const { createKernel } = await loadUnkernel();
+  const wisp = await wispAsk;
   const options = (r?: Restore) => ({
     worker: true,
     cpus: r ? r.snap.cpus ?? 1 : cpus,
@@ -330,17 +333,17 @@ export async function bootLinux(status: Status) {
     // The tab's changes are kept in IndexedDB, one store per baked image (a new bake
     // starts clean instead of laying old writes over new blocks).
     disks: [{ kind: "http", url: dataUrl(manifest), persist: storeName(manifest) }],
-    // The only network: plain HTTP to these hosts is answered with the page's own fetch()
-    // (unkernel's fetchRoutes), so only hosts that allow CORS can be on the list. With no
-    // relay (servers: []), every other connection fails. The bake's snapshot has a network
-    // card too (the default MAC), so this must stay given.
-    net: { kind: "net", backend: { kind: "wisp", servers: [], routes: NET_ROUTES } },
+    // Plain HTTP to NET_ROUTES' hosts is answered with the page's own fetch() (unkernel's
+    // fetchRoutes), for disks baked before the guest's proxy (src/guestNet.ts). Other TCP goes
+    // to a paired Relay's Wisp server, or fails without one. The bake's snapshot has a network
+    // card too (the default MAC), so this must stay given; its backend is this boot's.
+    net: { kind: "net", backend: { kind: "wisp", servers: wisp?.servers ?? [], routes: NET_ROUTES } },
     ...(r ? { restore: r.snap, transferRestore: true } : {}),
     onProgress: (p: unknown) => {
       const line = describeProgress(p);
       if (line) bootNote(line);
     },
-    log: (msg: string) => bootNote(msg),
+    log: (msg: string) => bootNote(wisp ? wisp.redact(msg) : msg),
   }) as Parameters<typeof createKernel>[0] & { worker: true };
   try {
     restored = null;
@@ -399,6 +402,8 @@ export async function bootLinux(status: Status) {
   Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview") });
   const st = vm.stats?.() as { cpus?: number } | undefined;
   setRunning({ cpus: st?.cpus ?? cpus, memoryMiB: vm.memoryMiB ?? cfg.memoryMiB });
+  // The guest's network (src/guestNet.ts): set up beside the first prompt, not in front of it.
+  void import("./guestNet").then((m) => m.startGuestNet(vm as unknown as Parameters<typeof m.startGuestNet>[0], bootNote, { direct: !!wisp })).catch(() => {});
   bootNote(`Linux up: ${st?.cpus ?? cpus} CPUs, ${vm.memoryMiB ?? cfg.memoryMiB} MiB; app at ${APP_DIR}`);
   status("ready");
 }
