@@ -2,6 +2,7 @@
 // for hosts it may reach. Only vøid's pages reach it, through the content script (content.ts),
 // one port per request; the response streams back in chunks. Closing the port aborts the fetch.
 import { DROPPED_RESPONSE_HEADERS, PAGE_ORIGINS, PORT, fromBase64, toBase64, type FetchEvent, type FetchRequest } from "@v0id/protocol";
+import { settings } from "@/lib/settings";
 
 /** Request headers a fetch here can't or shouldn't send: the browser sets them, or they'd carry the page's identity. */
 const DROPPED_REQUEST_HEADERS = new Set(["host", "origin", "referer", "cookie", "content-length", "connection", "accept-encoding"]);
@@ -39,6 +40,8 @@ export default defineBackground(() => {
     port.onMessage.addListener(async (msg: { request: FetchRequest }) => {
       const r = msg?.request;
       if (!r?.url || !/^https?:/.test(r.url)) { send({ type: "error", message: "Only http(s) addresses." }); return; }
+      if (!(await settings.get()).enabled) { send({ type: "error", message: "vøid Network is turned off in its toolbar button." }); return; }
+      void settings.count();
       if (privateHost(new URL(r.url).hostname)) { send({ type: "error", message: "Addresses on this computer or the local network are not reached." }); return; }
       try {
         const headers = new Headers();
