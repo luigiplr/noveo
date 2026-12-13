@@ -134,3 +134,33 @@ test("a runner who leaves mid-turn lets go of it, and their own queued asks go",
   assert.equal(same.state, r.state);
   assert.equal(same.stopped, null);
 });
+
+test("POST /turn hands out Cloudflare's ICE servers, only to our page, without port 53", async () => {
+  const { serveTurn } = await import("../worker/turn.ts");
+  const env = { TURN_KEY_ID: "k", TURN_KEY_API_TOKEN: "t", TURN_LIMIT: { limit: async () => ({ success: true }) } };
+  const req = (init = {}, path = "/turn") => new Request(`https://noveo.dev${path}`, { method: "POST", headers: { origin: "https://noveo.dev" }, ...init });
+  const real = globalThis.fetch;
+  let asked;
+  globalThis.fetch = async (url, init) => {
+    asked = { url, auth: init.headers.authorization, body: init.body };
+    return Response.json({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"] }, { urls: ["turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:53?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"], username: "u", credential: "c" }] });
+  };
+  try {
+    assert.equal(await serveTurn(req({}, "/other"), env), null);
+    assert.equal((await serveTurn(req({ method: "GET", headers: {} }), env)).status, 405);
+    assert.equal((await serveTurn(req({ headers: { origin: "https://evil.example" } }), env)).status, 403);
+    assert.equal((await serveTurn(req(), {})).status, 503);
+    assert.equal((await serveTurn(req(), { ...env, TURN_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
+    const r = await serveTurn(req(), env);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(asked.url, "https://rtc.live.cloudflare.com/v1/turn/keys/k/credentials/generate-ice-servers");
+    assert.equal(asked.auth, "Bearer t");
+    assert.deepEqual(JSON.parse(asked.body), { ttl: 3600 });
+    const { iceServers } = await r.json();
+    assert.deepEqual(iceServers.flatMap((s) => s.urls), ["stun:stun.cloudflare.com:3478", "turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"]);
+    assert.equal(iceServers[1].credential, "c");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
