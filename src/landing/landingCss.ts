@@ -83,13 +83,19 @@ export const CSS = `
 .l-sub { margin: 0; color: var(--l-muted); font-size: 17px; line-height: 1.55; max-width: 46ch; }
 .l-meta { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12px; color: var(--l-muted); }
 .l-meta li::before { content: "·"; color: var(--l-accent); margin-right: 6px; }
-/* The hero's scroll nudge: a word, and a hairline a light runs down. */
-.l-scroll { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 10px; color: var(--l-muted); font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; transition: color .2s; }
-.l-scroll:hover { color: var(--l-ink); }
-.l-scroll i { position: relative; width: 1px; height: 36px; overflow: hidden; background: color-mix(in oklch, var(--l-muted) 30%, transparent); }
-.l-scroll i::after { content: ""; position: absolute; left: 0; top: -40%; width: 1px; height: 40%; background: linear-gradient(transparent, var(--l-accent)); animation: l-scroll 1.8s cubic-bezier(.6,0,.3,1) infinite; }
-@keyframes l-scroll { to { top: 100%; } }
-@media (prefers-reduced-motion: reduce) { .l-scroll i::after { animation: none; top: 30%; } }
+/* The hero's scroll nudge: a glass ring, its arrow sliding down and fading in, again and again; it
+   steps on hover and fades as the page leaves the top. */
+.l-scroll { position: absolute; left: 50%; bottom: 24px; translate: -50% 0; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 999px; color: var(--l-ink);
+  border: 1px solid color-mix(in oklch, var(--l-ink) 14%, transparent); background: color-mix(in oklch, var(--l-panel) 55%, transparent); backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--l-ink) 8%, transparent), 0 8px 24px -12px rgb(0 0 0 / .6);
+  transition: border-color .2s, background-color .2s, transform .15s, opacity .3s; }
+.l-scroll:hover { border-color: color-mix(in oklch, var(--l-accent) 60%, transparent); background: color-mix(in oklch, var(--l-accent) 12%, var(--l-panel)); }
+.l-scroll:active { transform: scale(.94); }
+.l-scroll svg { width: 16px; height: 16px; animation: l-scroll 2.2s cubic-bezier(.5,0,.3,1) infinite; }
+@keyframes l-scroll { 0% { transform: translateY(-12px); opacity: 0; } 30%, 60% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } }
+@supports (animation-timeline: scroll()) { .l-scroll { animation: l-scroll-out linear both; animation-timeline: scroll(); animation-range: 0 30vh; } }
+@keyframes l-scroll-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .l-scroll svg { animation: none; } }
 @media (max-height: 640px) { .l-scroll { display: none; } }
 .l-stage { position: absolute; right: var(--gut); bottom: 24px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid color-mix(in oklch, var(--l-line) 85%, transparent); background: color-mix(in oklch, var(--l-panel) 60%, transparent); backdrop-filter: blur(8px); font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.02em; color: color-mix(in oklch, var(--l-muted) 75%, transparent); }
 .l-stage span { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; transition: color .4s, background-color .4s; }

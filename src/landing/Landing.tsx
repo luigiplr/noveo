@@ -132,7 +132,9 @@ export function Landing() {
             <p className="l-note">No sign-up, nothing to install.</p>
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
-          <a className="l-scroll" href="#how" aria-label="Scroll to how it works"><span>Scroll</span><i aria-hidden="true" /></a>
+          <a className="l-scroll" href="#how" aria-label="Scroll to how it works">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3v9M4 8.5 8 12.5l4-4" /></svg>
+          </a>
         </section>
 
         <section id="how" className="l-s split" aria-labelledby="how-title">
