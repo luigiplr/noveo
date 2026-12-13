@@ -12,6 +12,7 @@ import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { retryingFetch } from "./modelRetry";
+import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 
@@ -44,7 +45,6 @@ const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
 - The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code.
-- Before designing a new app or page, read ~/.factory/skills/design/SKILL.md once and follow it.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use search_docs (Next.js, React, shadcn/ui, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone.`;
@@ -82,7 +82,6 @@ const INSTANT = `You build a Next.js app for the person in this chat. The side p
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
 - Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
-- next dev is not running. If the app needs any of those, run \`restart-next\` in the shell (it waits until next dev answers); the panel then switches to it.
 
 ${ASK}
 
@@ -389,7 +388,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         name: `sub-${++agentSeq}`,
         ...providerOptions(route, model),
         model,
-        instructions: [SUB, COMMON, full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].join("\n\n"),
+        instructions: [SUB, COMMON, await guidesPrompt(), full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].filter(Boolean).join("\n\n"),
         tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user"),
       });
       let text = "";
@@ -469,7 +468,8 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     name: `chat-${++agentSeq}`,
     ...providerOptions(route, model),
     model,
-    instructions: [full ? FULL : INSTANT, browser.instructions].filter(Boolean).join("\n\n"),
+    // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
+    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions].filter(Boolean).join("\n\n"),
     tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : [])],
   });
 

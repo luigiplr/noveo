@@ -28,6 +28,9 @@ const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
  * serves them as static pieces that scripts/stage-assets.mjs adds after the build). The
  * public files the site needs are emitted into the client output here.
  */
+/** fzstd's classic-script build, which disk-sw.js importScripts as /fzstd-sw.js (a Service Worker can't import a module). */
+const FZSTD_UMD = fileURLToPath(new URL("./node_modules/fzstd/umd/index.js", import.meta.url));
+
 function publicForBuild(): Plugin {
   return {
     name: "factory-public-for-build",
@@ -37,6 +40,7 @@ function publicForBuild(): Plugin {
       this.emitFile({ type: "asset", fileName: "preview-sw.js", source: readFileSync(new URL("./public/preview-sw.js", import.meta.url)) });
       // The Service Worker's disk answers (importScripts'd by preview-sw.js).
       this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
+      this.emitFile({ type: "asset", fileName: "fzstd-sw.js", source: readFileSync(FZSTD_UMD) });
       // Where sign-in popups come back (src/ui/oauth/core.ts).
       this.emitFile({ type: "asset", fileName: "oauth/callback.html", source: readFileSync(new URL("./public/oauth/callback.html", import.meta.url)) });
       // Hugging Face sign-in's client id on vøid.dev (src/ui/oauth/huggingface.ts).
@@ -66,6 +70,16 @@ export default defineConfig(({ command }) => ({
         server.middlewares.use((_req, res, next) => {
           for (const [k, v] of Object.entries(isolation)) res.setHeader(k, v);
           next();
+        });
+      },
+    },
+    {
+      name: "factory-fzstd-sw-dev",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use("/fzstd-sw.js", (_req, res) => {
+          res.setHeader("content-type", "text/javascript");
+          res.end(readFileSync(FZSTD_UMD));
         });
       },
     },

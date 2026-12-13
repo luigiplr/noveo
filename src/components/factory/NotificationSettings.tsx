@@ -11,7 +11,9 @@ export function NotificationSettings() {
   const hint =
     permission === "unsupported" ? "This browser can't show notifications."
     : blocked ? "Blocked for this site. Allow notifications in the browser's site settings."
-    : "When a turn or a deploy finishes, or fx needs you, while you're in another tab.";
+    : permission === "default"
+      ? "When a turn or a deploy finishes, or fx needs you, while you're in another tab. Turning this on makes your browser ask once."
+      : "When a turn or a deploy finishes, or fx needs you, while you're in another tab.";
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="grid gap-1.5">

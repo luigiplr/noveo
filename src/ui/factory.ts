@@ -17,6 +17,7 @@ import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, pr
 import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble } from "@/modelRetry";
 import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
+import { guidesPrompt, syncUserSkills } from "@/skillsCatalog";
 import { costOf, formatUsd, refreshPrices, type Cost } from "./prices";
 import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpoint, type FxHistory } from "./fxSync";
 import { loadCredentials, saveCredentials } from "./chatgpt";
@@ -67,8 +68,6 @@ export type State = {
   previewNote: string | null;
   /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
   projectTouched: boolean;
-  /** projectTouched has been read from the guest at least once (until then it is a guess). */
-  touchedKnown: boolean;
   /** Why Linux could not start, when it is one the user can act on: "disk-broken" (repairDisk/saveProjects/resetLinux) or "disk-in-use" (another tab has it). */
   bootProblem: "disk-broken" | "disk-in-use" | "disk-moved" | "sw-timeout" | null;
   /** What the boot is waiting on right now, while it waits (before any bootProblem): "service-worker" or "disk-lock" (another tab has Linux; at most 5 s, then bootProblem "disk-in-use"). */
@@ -127,7 +126,6 @@ let state: State = {
   previewHealth: "starting",
   previewNote: null,
   projectTouched: false,
-  touchedKnown: false,
   bootProblem: null,
   bootWaiting: null,
   turboStartedAt: null,
@@ -340,7 +338,7 @@ let touchedTimer: number | undefined;
 /** Re-reads state.projectTouched (debounced; a `diff` against ~/.factory/starter in the guest). */
 function refreshTouched() {
   clearTimeout(touchedTimer);
-  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t, touchedKnown: true }), () => set({ touchedKnown: true })), 400);
+  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t }), () => {}), 400);
 }
 
 /**
@@ -410,31 +408,6 @@ export function show(at?: string, force = false): Promise<void> {
     }
   }).catch((e) => console.error("[factory] show", e));
   return chain;
-}
-let adopting = false;
-/**
- * Takes next dev on once it listens (one connect; it is never started here): the preview then
- * runs on it, and the watchdog and snapshots start. Checked at boot and after each shell command.
- */
-async function adoptNext() {
-  if (adopting || state.turboReady || !state.linuxReady) return;
-  adopting = true;
-  try {
-    if (!(await linux.nextIsUp())) return;
-    step("turbo", { state: "active" });
-    set({ turboStartedAt: Date.now() });
-    const ms = await startNext();
-    step("turbo", { state: "done", ms });
-    set({ turboReady: true, turboMs: ms, lane: "turbo" });
-    if (state.viewing === null && !state.busy) await show();
-  } catch (err) {
-    // next dev did not come up (it kept exiting): say so, with the error state's Restart.
-    console.error(err);
-    const message = err instanceof Error ? err.message : String(err);
-    set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
-  } finally {
-    adopting = false;
-  }
 }
 /** While Linux boots: the open project from its saved files, when it builds (src/early.ts). Queued before show(). */
 function showEarly() {
@@ -576,6 +549,7 @@ let beforeCheckpoint: Uint8Array | undefined;
 /** Browser screenshots' thumbnails, waiting for their tool_end. */
 const shotThumbs: string[] = [];
 let agentFull = false;
+let agentGuides = "";
 let controller: AbortController | undefined;
 
 const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
@@ -709,8 +683,6 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       const id = tools.get(callId);
       const image = name === "get_window_state" ? shotThumbs.shift() : undefined;
       if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000), ...(image ? { image } : {}) });
-      // The agent may have started next dev (restart-next): take it on.
-      if (name === "run" && !state.turboReady) void adoptNext();
     },
     changed,
     check,
@@ -739,6 +711,10 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // The prompt says what the panel runs: all of Next.js once Turbopack is up.
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
   agentFull = state.turboReady;
+  // Settings → Skills changed which guides are on: a new agent gets the new index (and the conversation).
+  const guides = await guidesPrompt();
+  if (agentPair && agentGuides !== guides) dropAgent();
+  agentGuides = guides;
   const { makeAgent, runTurn } = await agentModule();
   agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
@@ -1009,6 +985,11 @@ export async function start() {
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
+    void syncUserSkills().catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
+    // next dev starts now, beside the rest of the boot (a restored snapshot has it up in about
+    // a second); nothing below waits for it until the preview switches to it.
+    step("turbo", { state: "active" });
+    set({ turboStartedAt: Date.now() });
     linux.onPreviewHealth((h, note) => {
       const was = state.previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
@@ -1016,9 +997,18 @@ export async function start() {
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });
     void refreshTouched();
-    // next dev is not started for the visitor: a restored snapshot has it running already, and
-    // otherwise the agent starts it from its shell (restart-next) when the app needs it.
-    void adoptNext();
+    void startNext().then(async (ms) => {
+      step("turbo", { state: "done", ms });
+      set({ turboReady: true, turboMs: ms, phase: state.phase === "error" ? "error" : "ready" });
+      // There's no lane picker any more: once Turbopack is up, the preview always runs on it.
+      set({ lane: "turbo" });
+      if (state.viewing === null && !state.busy) await show();
+    }, (err) => {
+      // next dev did not come up (it kept exiting): say so, with the error state's Restart.
+      console.error(err);
+      const message = err instanceof Error ? err.message : String(err);
+      set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
+    });
 
     await refreshProjects();
     // Already read for this project before Linux was up: only read again if it is another one.

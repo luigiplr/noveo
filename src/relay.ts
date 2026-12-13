@@ -21,10 +21,17 @@ export async function saveRelayToken(value: string): Promise<void> {
   else await kv.del(TOKEN_KEY);
 }
 
-/** Whether the companion is running, optionally checking a pairing token too. */
-export async function relayHealthy(pairing?: string): Promise<boolean> {
+/**
+ * Whether the companion is running, optionally checking a pairing token too.
+ *
+ * A request to 127.0.0.1 makes Chrome ask the visitor for local network access, so this
+ * never runs unprompted: only once the visitor has paired a Relay (a saved token), or when
+ * they ask for a check themselves (`userAsked`), after Settings has said why.
+ */
+export async function relayHealthy(pairing?: string, userAsked = false): Promise<boolean> {
   try {
     const t = pairing ?? await relayToken();
+    if (!t && !userAsked) return false;
     const r = await fetch(`${RELAY_URL}/health`, {
       method: t ? "POST" : "GET",
       headers: t ? { "x-v0id-relay": t } : {},

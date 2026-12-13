@@ -10,6 +10,7 @@ import { checkSpace, freeSpace } from "./storage";
 import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
 import * as projects from "./projects";
 import { diskManifest } from "./diskManifest";
+import { cpusOf, linuxConfig, setBootedConfig, setRunning, type LinuxConfig } from "./linuxConfig";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -40,6 +41,9 @@ let disk: DiskManifest | undefined;
 let restored: "tab" | "bake" | null = null;
 /** Guest calls in flight (exec, fetch): a snapshot waits until there are none. */
 let inflight = 0;
+/** The settings this boot started with (Settings → Linux), read once in bootLinux. */
+let cfg: LinuxConfig = linuxConfig();
+const machineOf = (c: LinuxConfig) => ({ memoryMiB: c.memoryMiB, swap: c.swap });
 
 // The boot log: unkernel's boot stages, its own log lines and the kernel console, with
 // times since the boot started. The UI shows it (bootLog() / onBootLog()).
@@ -64,7 +68,7 @@ function bootNote(line: string) {
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
 // For scripts driving the page (timings): the same log, whatever module instance they reach.
-if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, useDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT) : Promise.reject(new Error("not booted"))) });
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, useDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT, machineOf(cfg)) : Promise.reject(new Error("not booted"))) });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -160,6 +164,19 @@ export async function resetLinux(): Promise<never> {
   try { await vm?.stop?.(); } catch {}
   const { resetHttpDisk } = await loadUnkernel();
   if (m) { await resetHttpDisk(storeName(m)); await dropSnapshot(m); }
+  location.reload();
+  return new Promise<never>(() => {});
+}
+
+/**
+ * Starts Linux again with the current settings (Settings → Linux): saves the open project,
+ * syncs and stops the machine, and reloads. The disk is kept; a snapshot of another machine
+ * is skipped at the next boot (findRestore).
+ */
+export async function restartLinux(): Promise<never> {
+  try { await saveOpen(); } catch {}
+  try { await vm?.exec("sync"); } catch {}
+  try { await vm?.stop?.(); } catch {}
   location.reload();
   return new Promise<never>(() => {});
 }
@@ -269,7 +286,10 @@ export async function bootLinux(status: Status) {
   status("booting", "Linux (unkernel)");
   bootT0 = performance.now();
   bootNote(`unkernel: ${navigator.hardwareConcurrency} host threads, cross-origin isolated`);
-  const cpus = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+  cfg = linuxConfig();
+  setBootedConfig(cfg);
+  const cpus = cpusOf(cfg);
+  bootNote(`settings: ${cfg.cpus === "auto" ? `${cpus} CPUs (auto)` : `${cpus} CPUs`}, ${cfg.memoryMiB} MiB, JIT ${cfg.jit ? "on" : "off"}, swap ${cfg.swap}${cfg.snapshots ? "" : ", no snapshots"}`);
   // The baked images (scripts/bake-disk.mjs): each bake has its own data disk name.
   const manifest = await diskManifest();
   if (!manifest) throw new Error("The Linux disk is missing: run `node scripts/bake-disk.mjs` (it writes public/unk/).");
@@ -285,7 +305,8 @@ export async function bootLinux(status: Status) {
   // The machine as it was with next dev up and warm, if there is one this disk can resume
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
   status("booting", "Linux (unkernel)");
-  const restore = await findRestore(manifest, NEXT_PORT, bootNote, (loaded, total) => {
+  const want = { ...(cfg.cpus === "auto" ? {} : { cpus }), ...machineOf(cfg) };
+  const restore = !cfg.snapshots ? null : await findRestore(manifest, NEXT_PORT, want, bootNote, (loaded, total) => {
     const line = describeProgress({ what: "snapshot", loaded, total, done: loaded >= total });
     if (line) bootNote(line);
   });
@@ -293,8 +314,10 @@ export async function bootLinux(status: Status) {
   const options = (r?: Restore) => ({
     worker: true,
     cpus: r ? r.snap.cpus ?? 1 : cpus,
-    memoryMiB: 3072,
-    jit: true, // hot aarch64 code compiled to wasm while it runs
+    memoryMiB: cfg.memoryMiB,
+    jit: cfg.jit, // hot aarch64 code compiled to wasm while it runs
+    // Swap (cold boots only; a restore keeps the snapshot's): compressed RAM, or a file on the data disk behind zswap.
+    ...(cfg.swap === "zram" ? { zram: true } : cfg.swap === "zswap" ? { zswap: true } : {}),
     // Known by its SHA-256, so the bake's snapshot (taken from a file) matches it.
     distro: { kind: "http", url: `/unk/${manifest.distro}`, ...(manifest.distroSha256 ? { sha256: manifest.distroSha256 } : {}) },
     // The tab's changes are kept in IndexedDB, one store per baked image (a new bake
@@ -368,7 +391,8 @@ export async function bootLinux(status: Status) {
   // asks for it): Next's dev client needs one to the guest, for HMR and to hydrate.
   Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview") });
   const st = vm.stats?.() as { cpus?: number } | undefined;
-  bootNote(`Linux up: ${st?.cpus ?? cpus} CPUs, 3072 MiB; app at ${APP_DIR}`);
+  setRunning({ cpus: st?.cpus ?? cpus, memoryMiB: vm.memoryMiB ?? cfg.memoryMiB });
+  bootNote(`Linux up: ${st?.cpus ?? cpus} CPUs, ${vm.memoryMiB ?? cfg.memoryMiB} MiB; app at ${APP_DIR}`);
   status("ready");
 }
 
@@ -465,7 +489,7 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
   const ms = Math.round(performance.now() - t0);
   bootNote(`next dev answered its first page after ${(ms / 1000).toFixed(1)} s`);
   // From now on keep a snapshot of the warm machine for the next visit.
-  if (disk) keepSnapshot(disk);
+  if (disk && cfg.snapshots) keepSnapshot(disk); // Settings → Linux can turn snapshots off
   void checkSpace(bootNote);
   setHealth("up");
   watchNext();
@@ -473,8 +497,7 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
 }
 
 async function firstStart(onLog?: (line: string) => void) {
-  // Already listening (the agent ran restart-next): take it on rather than start a second one.
-  if (!restored && (await nextListening(3000)) !== "ok") await vm.exec("sh", ["-lc", NEXT_START]);
+  if (!restored) await vm.exec("sh", ["-lc", NEXT_START]);
   bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
   const t0 = performance.now();
   let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
@@ -511,7 +534,7 @@ async function firstStart(onLog?: (line: string) => void) {
 /** The tab's snapshot keeper; a full disk (quota) makes room once, and stops it the second time. */
 function keepSnapshot(m: DiskManifest) {
   let full = 0;
-  const stop = keepSnapshotFresh(vm, m, NEXT_PORT, {
+  const stop = keepSnapshotFresh(vm, m, NEXT_PORT, machineOf(cfg), {
     busy: () => inflight > 0,
     snapshotted: restored !== null,
     log: (line) => {
@@ -545,9 +568,6 @@ export const previewHealth = () => health;
  * Calls `listener` whenever next dev's health changes; returns the unsubscribe. `detail` is
  * a short line for the user while it is restarting or down ("Clearing the build cache").
  */
-/** Whether next dev listens now (a connect, no request): a restored snapshot has it, or the agent started it. */
-export const nextIsUp = async () => (await nextListening(3000)) === "ok";
-
 export function onPreviewHealth(listener: (h: PreviewHealth, detail?: string) => void) {
   healthListeners.add(listener);
   return () => healthListeners.delete(listener);
