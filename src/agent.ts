@@ -24,6 +24,7 @@ import { dbTools } from "./tools/db";
 import { listSecretsTool } from "./tools/secrets";
 import { redact } from "./secrets";
 import { imageTool } from "./tools/image";
+import { designReviewTool, type Capture } from "./tools/designReview";
 
 const save = writeFile;
 
@@ -44,6 +45,8 @@ export type AgentUi = {
   ask?(questions: AskQuestion[], signal?: AbortSignal): Promise<string[]>;
   /** The project's problems as text (src/diagnostics.ts): tsc, ESLint, next dev, the preview's console. */
   diagnose?(): Promise<string>;
+  /** Screenshots of the preview at 400 and 1440 px, light and dark (design_review, src/ui/views.ts). */
+  captureViews?: Capture;
 };
 
 /** One question for the person: up to five short options, and they can always answer in their own words. */
@@ -72,7 +75,7 @@ const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
 2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
 3. Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see.
-4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
+4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error). After a big visual change, run design_review and fix what matters.
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
 const ASK = `Questions
@@ -531,7 +534,10 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
     instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : ""].filter(Boolean).join("\n\n"),
-    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []), ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(user?.tools ?? [])])],
+    tools: [
+      ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
+      ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? [])]),
+    ],
   });
 
   let current: FxSession | undefined;
@@ -576,6 +582,21 @@ export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentU
   }
   flush();
   return turn.result;
+}
+
+/** One tool-less turn of a child agent on the same model (design_review's reviewer): its text. */
+async function askOnce(route: ModelRoute, model: string, instructions: string, prompt: TurnPrompt, signal?: AbortSignal): Promise<string> {
+  const agent = createFxAgent({ name: `review-${++agentSeq}`, ...providerOptions(route, model), model, instructions, tools: [] });
+  let text = "";
+  try {
+    const turn = agent.session().prompt(prompt, { signal });
+    for await (const ev of turn as AsyncIterable<any>) if (ev.type === "text_delta") text += ev.delta;
+    const r = await turn.result;
+    if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
+    return withoutModelEcho(text);
+  } finally {
+    void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
+  }
 }
 
 const ASIDE = `The user asks a quick side question about the conversation so far. Answer it briefly and directly from what the conversation shows. You have no tools this time; if the answer needs one, say what you would check. This answer is not part of the conversation.`;
