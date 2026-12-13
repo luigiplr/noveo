@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { RELAY_URL, relayHealthy, relayToken, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 
-const MAC = "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.dmg";
+const MAC = "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.zip";
 const WINDOWS = "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-windows.exe";
 
 /** Settings → Network: pair this browser with the Rust companion on the same computer. */

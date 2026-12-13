@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { RELAY_EVENT } from "@/relay";
 
 const DOWNLOADS = {
-  mac: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.dmg",
+  mac: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.zip",
   windows: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-windows.exe",
 };
 

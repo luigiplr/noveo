@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: macOS, artifact: v0id-relay-macos.dmg }
+          - { os: macos-latest, name: macOS, artifact: v0id-relay-macos-unsigned.app.tar.gz }
           - { os: windows-latest, name: Windows, artifact: v0id-relay-windows.exe }
     runs-on: ${{ matrix.os }}
     steps:
@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p artifacts
           if [ "${{ matrix.name }}" = "macOS" ]; then
-            cp desktop/src-tauri/target/release/bundle/dmg/*.dmg "artifacts/${{ matrix.artifact }}"
+            tar -czf "artifacts/${{ matrix.artifact }}" -C desktop/src-tauri/target/release/bundle/macos "vøid Relay.app"
           else
             cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/${{ matrix.artifact }}"
           fi

@@ -1,12 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "vøid Relay",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "dev.v0id.relay",
   "app": {},
   "bundle": {
     "active": true,
-    "targets": ["dmg", "nsis"],
+    "targets": ["app", "nsis"],
+    "macOS": { "infoPlist": "Info.plist" },
     "icon": ["icons/icon.png"],
     "copyright": "MIT",
     "shortDescription": "Local networking for v0id",
