@@ -6,6 +6,7 @@ import { Check, Lock, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { WebSearchSettings } from "./WebSearchSettings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { TOOL_GROUPS, agentConfig, loadAgentConfig, onAgentConfigChange, saveAgentConfig, toolOn } from "@/agentConfig";
@@ -32,11 +33,13 @@ export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) 
           <TabsTrigger value="tools" className="flex-none px-0">Tools</TabsTrigger>
           <TabsTrigger value="skills" className="flex-none px-0">Skills</TabsTrigger>
           <TabsTrigger value="mcp" className="flex-none px-0">MCP servers</TabsTrigger>
+          <TabsTrigger value="search" className="flex-none px-0">Web search</TabsTrigger>
         </TabsList>
         <TabsContent value="instructions" className="pt-3"><Instructions /></TabsContent>
         <TabsContent value="tools" className="pt-3"><Tools /></TabsContent>
         <TabsContent value="skills" className="pt-3"><SkillsSettings embedded /></TabsContent>
         <TabsContent value="mcp" className="pt-3"><ConnectionsSettings embedded /></TabsContent>
+        <TabsContent value="search" className="pt-3"><WebSearchSettings embedded /></TabsContent>
       </Tabs>
     </div>
   );

@@ -22,7 +22,6 @@ import { OAuthAccount } from "./OAuthAccount";
 import { oauthOf, signInProviders, type OAuthProvider } from "@/ui/oauth";
 import { listModels } from "@/ui/modelList";
 import { GithubAccount } from "./GithubAccount";
-import { WebSearchSettings } from "./WebSearchSettings";
 import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
@@ -43,7 +42,7 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "appearance" | "notifications" | "search" | "agent" | "linux" | "network" | "github";
+type Section = "model" | "appearance" | "notifications" | "agent" | "linux" | "network" | "github";
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
@@ -166,8 +165,6 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               </div>
             ) : section === "appearance" ? (
               <Appearance />
-            ) : section === "search" ? (
-              <WebSearchSettings />
             ) : section === "agent" ? (
               <AgentSettings tab={agentTab} onTab={setAgentTab} />
             ) : section === "linux" ? (
@@ -332,7 +329,6 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
           <RailTab value="model" icon={active ?? "custom"} label="Model" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
           <RailTab value="appearance" icon="appearance" label="Appearance" />
           <RailTab value="notifications" icon="notifications" label="Notifications" />
-          <RailTab value="search" icon="search" label="Web search" />
           <RailTab value="agent" icon="agent" label="Agent" />
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
@@ -377,7 +373,6 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         <option value="model">{active ? `Model · ${shortLabel(presetOf(active).label)}` : "Model"}</option>
         <option value="appearance">Appearance</option>
         <option value="notifications">Notifications</option>
-        <option value="search">Web search</option>
         <option value="agent">Agent</option>
         <option value="linux">Linux</option>
         <option value="network">Network</option>

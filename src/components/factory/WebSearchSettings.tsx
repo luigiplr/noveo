@@ -1,4 +1,4 @@
-// Settings → Web search: what the agent's web_search uses (src/mcp/webSearch.ts). Built in
+// Settings → Agent → Web search: what the agent's web_search uses (src/mcp/webSearch.ts). Built in
 // needs no key; an Exa or Tavily key is optional. Saved in this browser only.
 import { useState } from "react";
 import { ArrowUpRight, Eye, EyeOff } from "lucide-react";
@@ -7,17 +7,20 @@ import { Label } from "@/components/ui/label";
 import { loadSearchSettings, saveSearchSettings, SEARCH_PROVIDERS, type SearchSettings } from "@/mcp/webSearch";
 import { cn } from "@/ui/utils";
 
-export function WebSearchSettings() {
+/** embedded: inside the Agent page's tabs, which name it, so only the one-line note shows. */
+export function WebSearchSettings({ embedded = false }: { embedded?: boolean }) {
   const [s, setS] = useState<SearchSettings>(loadSearchSettings);
   const [show, setShow] = useState(false);
   const update = (patch: Partial<SearchSettings>) => setS((cur) => { const next = { ...cur, ...patch }; saveSearchSettings(next); return next; });
   const p = SEARCH_PROVIDERS.find((x) => x.id === s.provider)!;
   return (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <h2 className="text-[15px] font-medium tracking-tight">Web search</h2>
-        <p className="text-xs text-muted-foreground">How the agent searches the web. Works without a key.</p>
-      </div>
+      {embedded ? <p className="text-xs text-muted-foreground">How the agent searches the web. Works without a key.</p> : (
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-medium tracking-tight">Web search</h2>
+          <p className="text-xs text-muted-foreground">How the agent searches the web. Works without a key.</p>
+        </div>
+      )}
       <div className="space-y-1.5">
         <Label className="text-[13px]">Search with</Label>
         <div className="grid gap-1 rounded-lg bg-muted p-1 sm:grid-cols-3">
