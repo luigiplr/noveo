@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMedia, DialogTitle } from "@/components/ui/dialog";
 import type { OAuthWarning } from "@/ui/oauth";
 import { useTheme } from "@/ui/theme";
 
@@ -10,12 +10,13 @@ export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: O
   useEffect(() => setAccepted(false), [warning]);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent overlayClassName="z-[70]" className="z-[80] grid-cols-[minmax(0,1fr)] gap-4 overflow-hidden sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <WarningPicture />
+      <DialogContent nested size="sm" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogMedia className="h-32 bg-warn/[0.03]"><WarningPicture className="absolute inset-0" /></DialogMedia>
         <DialogHeader>
-          <DialogTitle className="text-[16px]">{warning.title}</DialogTitle>
+          <DialogTitle>{warning.title}</DialogTitle>
           <DialogDescription className="sr-only">What to know before you sign in.</DialogDescription>
         </DialogHeader>
+        <DialogBody>
         <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
           {warning.points.map((point, i) => (
             <li key={i} className="flex gap-2.5"><span aria-hidden className="mt-[0.6em] size-1 shrink-0 rounded-full bg-warn" />{point}</li>
@@ -25,6 +26,7 @@ export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: O
           <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-current" autoFocus />
           <span>{warning.acknowledge}</span>
         </label>
+        </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>Cancel</Button>
           <Button disabled={!accepted} onClick={onAccept}>{warning.confirm}</Button>
@@ -35,7 +37,8 @@ export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: O
 }
 
 /** The warning triangle in points (warningScene.ts), loaded with the dialog. Nothing without WebGL. */
-export function WarningPicture({ className }: { className?: string }) {
+/** `className` places it: the dialog's media slot fills it; elsewhere give it a size. */
+export function WarningPicture({ className }: { className: string }) {
   const box = useRef<HTMLDivElement>(null);
   const { resolved } = useTheme();
   useEffect(() => {
@@ -52,5 +55,5 @@ export function WarningPicture({ className }: { className?: string }) {
     });
     return () => { gone = true; scene?.dispose(); };
   }, [resolved]);
-  return <div ref={box} aria-hidden className={className ?? "relative -mx-6 -mt-6 h-32 border-b bg-warn/[0.03] [mask-image:linear-gradient(to_bottom,black_75%,transparent)]"} />;
+  return <div ref={box} aria-hidden className={className} />;
 }

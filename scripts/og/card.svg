@@ -16,7 +16,7 @@
   <rect width="1200" height="630" fill="#121316"/>
   <rect width="1200" height="630" fill="url(#dots)" mask="url(#m)"/>
   <rect width="1200" height="630" fill="url(#glow)"/>
-  <!-- The Arch (desktop/src-tauri/icons/trayTemplate.svg), large and faint, its legs running off the bottom. -->
+  <!-- The Arch (desktop/src-tauri/icons/trayRunning.svg), large and faint, its legs running off the bottom. -->
   <g transform="translate(816 110) scale(6.5)">
     <path d="M14 100V30a14 14 0 0 1 28 0v70" fill="none" stroke="#26282d" stroke-width="6" stroke-linecap="round"/>
     <circle cx="52" cy="16" r="5" fill="#26282d"/>
