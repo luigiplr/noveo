@@ -12,6 +12,7 @@
 // Points stay inside those two boxes, so nothing moves behind the words. The shape comes from drawing the code (in Geist, the
 // page's font) and the mark's SVG path on a 2D canvas and sampling its pixels, so the digits
 // match the type and no glyph outlines ship. Imported lazily, only by ErrorScene.tsx.
+import { sceneLoop } from "../factory/sceneLoop";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 
 export type ErrorSceneOptions = {
@@ -257,32 +258,19 @@ export function createErrorScene(container: HTMLElement, opts: ErrorSceneOptions
   // The still frame follows layout too: a resize or a scroll moves the boxes.
   const watch = new ResizeObserver(() => { resize(); draw(); });
   watch.observe(document.documentElement);
-  const onScroll = () => { if (!raf) draw(); };
+  const onScroll = () => { if (opts.still) draw(); };
   window.addEventListener("scroll", onScroll, { passive: true });
 
-  let raf = 0, last = performance.now();
-  const frame = (now: number) => {
-    uniforms.uTime.value += Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
-    draw();
-    raf = document.visibilityState === "visible" ? requestAnimationFrame(frame) : 0;
-  };
-  const onVis = () => {
-    if (opts.still || raf || document.visibilityState !== "visible") return;
-    last = performance.now();
-    raf = requestAnimationFrame(frame);
-  };
-  const onLost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; opts.onLost?.(); };
+  // Up to 60 frames a second while the page shows (sceneLoop); the canvas covers the page, so it is always on screen.
+  const loop = sceneLoop(canvas, (dt) => { uniforms.uTime.value += dt; draw(); }, { still: opts.still, fps: 60 });
+  const onLost = (e: Event) => { e.preventDefault(); loop.sleep(); opts.onLost?.(); };
   canvas.addEventListener("webglcontextlost", onLost);
-  document.addEventListener("visibilitychange", onVis);
-  if (!opts.still) raf = requestAnimationFrame(frame);
 
   return {
     dispose() {
-      cancelAnimationFrame(raf);
+      loop.dispose();
       watch.disconnect();
       window.removeEventListener("scroll", onScroll);
-      document.removeEventListener("visibilitychange", onVis);
       canvas.removeEventListener("webglcontextlost", onLost);
       geometry.dispose();
       material.dispose();

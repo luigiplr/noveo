@@ -10,6 +10,7 @@
 // way in use. The tab is the mark as the logo draws it (its dot in the agent's blue), the site a
 // turning globe, and each way has its device at its far point: a puzzle piece for the extension
 // over the wall, a screen for the Relay under it.
+import { sceneLoop } from "./sceneLoop";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, markPoint, mulberry } from "./voidField";
 import { NET_LAYOUT } from "./netLayout";
@@ -183,21 +184,15 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
   const watch = new ResizeObserver(resize);
   watch.observe(container);
 
-  let raf = 0, last = performance.now();
-  const frame = (now: number) => {
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
+  // 30 frames a second, only while the picture is on screen (sceneLoop).
+  const loop = sceneLoop(container, (dt) => {
     uniforms.uTime.value += dt;
     uniforms.uOver.value = MathUtils.damp(uniforms.uOver.value, goal.over, 4, dt);
     uniforms.uUnder.value = MathUtils.damp(uniforms.uUnder.value, goal.under, 4, dt);
     uniforms.uConnected.value = MathUtils.damp(uniforms.uConnected.value, goal.connected, 2.5, dt);
     draw();
-    // A hidden tab: no frames until it shows again.
-    raf = document.visibilityState === "visible" ? requestAnimationFrame(frame) : 0;
-  };
-  const onVis = () => { if (!opts.still && !raf && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  document.addEventListener("visibilitychange", onVis);
-  if (opts.still) draw(); else raf = requestAnimationFrame(frame);
+  }, { still: opts.still });
+  if (opts.still) draw();
   return {
     setRoutes(over, under) {
       goal.over = over; goal.under = under;
@@ -208,9 +203,8 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
       if (opts.still) { uniforms.uConnected.value = goal.connected; draw(); }
     },
     dispose() {
-      cancelAnimationFrame(raf);
+      loop.dispose();
       watch.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
       geometry.dispose();
       material.dispose();
       renderer.domElement.remove();

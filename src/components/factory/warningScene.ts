@@ -2,6 +2,7 @@
 // gathers into a warning triangle with its mark, in the warn colour, and a slow band of light
 // passes over it. One THREE.Points draw call, the motion all in the shader; a renderer of its
 // own, made when the dialog opens and let go when it closes. Imported only with the dialog.
+import { sceneLoop } from "./sceneLoop";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, mulberry } from "./voidField";
 
@@ -121,21 +122,11 @@ export function createWarningScene(container: HTMLElement, opts: { still: boolea
   const watch = new ResizeObserver(resize);
   watch.observe(container);
 
-  let raf = 0, last = performance.now();
-  const frame = (now: number) => {
-    uniforms.uTime.value += Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
-    draw();
-    raf = document.visibilityState === "visible" ? requestAnimationFrame(frame) : 0;
-  };
-  const onVis = () => { if (!opts.still && !raf && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  document.addEventListener("visibilitychange", onVis);
-  if (!opts.still) raf = requestAnimationFrame(frame);
+  const loop = sceneLoop(container, (dt) => { uniforms.uTime.value += dt; draw(); }, { still: opts.still });
   return {
     dispose() {
-      cancelAnimationFrame(raf);
+      loop.dispose();
       watch.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
       geometry.dispose();
       material.dispose();
       renderer.domElement.remove();

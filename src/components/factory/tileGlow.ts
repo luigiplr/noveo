@@ -4,6 +4,7 @@
 // and the loop stops once nothing is hovered and it has faded out.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, mulberry } from "./voidField";
+import { sceneLoop } from "./sceneLoop";
 
 const RING = 90, DUST = 12;
 /** The ring sits this far inside the tile's border, round its rounded corners. */
@@ -105,19 +106,18 @@ export function createTileGlow(container: HTMLElement, opts: { dark: boolean; co
 
   // Where the ring and dust are headed; the frame eases toward it.
   const goal = { on: 0, rect: [0, 0, 1, 1], mouse: [0, 0] };
-  let placed = false, raf = 0, last = 0;
-  const frame = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0);
-    last = now;
+  let placed = false;
+  // Up to 60 frames a second while something is hovered or still fading, then nothing (sceneLoop).
+  const loop = sceneLoop(container, (dt) => {
+    dt = Math.min(0.05, dt);
     uniforms.uTime.value += dt;
     uniforms.uOn.value = MathUtils.damp(uniforms.uOn.value, goal.on, goal.on ? 10 : 6, dt);
     const r = uniforms.uRect.value, m = uniforms.uMouse.value;
     for (let k = 0; k < 4; k++) r[k] = MathUtils.damp(r[k], goal.rect[k], 14, dt);
     for (let k = 0; k < 2; k++) m[k] = MathUtils.damp(m[k], goal.mouse[k], 18, dt);
+    if (!goal.on && uniforms.uOn.value <= 0.01) uniforms.uOn.value = 0;
     renderer.render(scene, camera);
-    raf = goal.on || uniforms.uOn.value > 0.01 ? requestAnimationFrame(frame) : 0;
-    if (!raf) { uniforms.uOn.value = 0; renderer.render(scene, camera); }
-  };
+  }, { fps: 60, more: () => goal.on > 0 || uniforms.uOn.value > 0 });
 
   return {
     hover(rect, x, y) {
@@ -128,10 +128,10 @@ export function createTileGlow(container: HTMLElement, opts: { dark: boolean; co
       // The first tile is drawn where it is, not swept in from the corner.
       if (!placed || !uniforms.uOn.value) { uniforms.uRect.value = [...goal.rect]; uniforms.uMouse.value = [...goal.mouse]; placed = true; }
       goal.on = 1;
-      if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+      loop.wake();
     },
     dispose() {
-      cancelAnimationFrame(raf);
+      loop.dispose();
       watch.disconnect();
       geometry.dispose();
       material.dispose();
