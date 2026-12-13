@@ -4,6 +4,7 @@ import Editor from "@monaco-editor/react";
 import type { editor as MonacoEditor } from "monaco-editor";
 import { defineThemes, languageOf, monaco } from "./monaco";
 import { useTheme } from "@/ui/theme";
+import { watchLayout } from "@/ui/popout";
 
 const uri = (path: string) => monaco.Uri.parse(`file:///home/user/app/${path}`);
 
@@ -68,6 +69,10 @@ export default function CodeEditor({ path, text, readOnly, onChange, onSave, onR
       onChange={(value) => onChange(pathRef.current, value ?? "")}
       onMount={(ed) => {
         editorRef.current = ed;
+        // automaticLayout's ResizeObserver only sees this window: follow the pane into a popup.
+        const box = ed.getContainerDomNode();
+        const stop = watchLayout(box, () => ed.layout());
+        ed.onDidDispose(stop);
         ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save.current(pathRef.current));
         onReady({
           setText(p, t) {

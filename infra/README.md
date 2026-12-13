@@ -1,7 +1,8 @@
 # Infrastructure
 
-Terraform owns the Cloudflare side of v0id: the zones, the R2 bucket for the Linux disk
-images, and the Worker's custom domains. wrangler deploys the Worker's code (`pnpm deploy`).
+Terraform owns the Cloudflare side of v0id: the zones, the Worker's custom domains and the
+redirect from the other domains to the primary one (`redirects.tf`). wrangler deploys the
+Worker's code and its static assets, the Linux disk's pieces included (`pnpm deploy`).
 
 ```sh
 cp terraform.tfvars.example terraform.tfvars   # your account id and domains (not committed)

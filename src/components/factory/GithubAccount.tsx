@@ -1,0 +1,92 @@
+import { useEffect, useState } from "react";
+import { ExternalLink, Loader2, LogOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { disconnect, loadGithub, onGithubChange, useToken, type GithubAccount as Account } from "@/github";
+
+/** The signed-in GitHub account, live: undefined while it loads, null when none. */
+export function useGithubAccount(): Account | null | undefined {
+  const [acct, setAcct] = useState<Account | null | undefined>(undefined);
+  useEffect(() => {
+    const read = () => void loadGithub().then((s) => setAcct(s?.account ?? null));
+    read();
+    return onGithubChange(read);
+  }, []);
+  return acct;
+}
+
+export function Avatar({ account, className = "size-7" }: { account: Account; className?: string }) {
+  return <img src={`${account.avatarUrl}${account.avatarUrl.includes("?") ? "&" : "?"}s=64`} crossOrigin="anonymous" alt="" className={`${className} shrink-0 rounded-full bg-muted`} />;
+}
+
+/** A fine-grained token with these permissions does everything here. */
+const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
+
+/**
+ * Connect GitHub with a pasted fine-grained token. (GitHub's OAuth sign-in pages don't allow
+ * requests from a browser tab, and v0id has no server to do it for the page.)
+ */
+export function GithubAccount({ compact }: { compact?: boolean }) {
+  const who = useGithubAccount();
+  const [pat, setPat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (who)
+    return (
+      <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+        <Avatar account={who} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-medium">{who.name ?? who.login}</p>
+          <p className="truncate text-xs text-muted-foreground">@{who.login} · import and push use this account</p>
+        </div>
+        <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void disconnect()}>
+          <LogOut className="size-3.5" /> Disconnect
+        </Button>
+      </div>
+    );
+  if (who === undefined) return <div className="h-12 animate-pulse rounded-lg bg-muted" />;
+
+  async function connect() {
+    setBusy(true);
+    setError(null);
+    try { await useToken(pat); setPat(""); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1.5">
+        <Input
+          type="password"
+          value={pat}
+          onChange={(e) => setPat(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && pat.trim()) void connect(); }}
+          placeholder="github_pat_…"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label="GitHub token"
+          className="h-8 flex-1 font-mono text-[12px]"
+        />
+        <Button size="sm" className="h-8 gap-1.5" disabled={!pat.trim() || busy} onClick={() => void connect()}>
+          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <GithubMark className="size-3.5" />} Connect GitHub
+        </Button>
+      </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        <a className="inline-flex items-center gap-0.5 text-foreground underline underline-offset-2" target="_blank" rel="noopener" href={TOKEN_URL}>
+          Make a fine-grained token <ExternalLink className="size-2.5" />
+        </a>{" "}
+        with Contents (read and write){compact ? "" : ", plus Administration (read and write) to create repositories"}. It stays in this browser.
+      </p>
+    </div>
+  );
+}
+
+/** GitHub's mark (the Invertocat), drawn in currentColor. */
+export function GithubMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} aria-hidden fill="currentColor">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
+  );
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Where a provider's sign-in comes back (src/ui/oauth/core.ts popupSignIn). The page is
+     cross-origin isolated, so the opener is gone by now: the code goes back to v0id on a
+     same-origin BroadcastChannel, matched there by its state. Nothing is stored here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Signing in…</title>
+<style>
+  :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+  p { opacity: .7; }
+</style>
+</head>
+<body>
+<p id="msg">Signing in…</p>
+<script>
+  (function () {
+    var fields = {};
+    var add = function (s) { new URLSearchParams(s).forEach(function (v, k) { fields[k] = v; }); };
+    // A router that appends ?code= to a callback that already has a query: read both parts.
+    add(location.search.replace(/\?/g, "&"));
+    add(location.hash.slice(1));
+    // Drop the code from the address bar and history right away.
+    history.replaceState(null, "", location.pathname);
+    var msg = document.getElementById("msg");
+    if (!fields.state) { msg.textContent = "Nothing to do here."; return; }
+    try { new BroadcastChannel("v0id-oauth").postMessage(fields); } catch (e) {}
+    msg.textContent = fields.error ? "Sign-in didn't finish. You can close this window." : "Signed in. You can close this window.";
+    setTimeout(function () { window.close(); }, 300);
+  })();
+</script>
+</body>
+</html>

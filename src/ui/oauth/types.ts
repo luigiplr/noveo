@@ -1,0 +1,53 @@
+// The sign-in registry's shape: one entry per model provider a visitor can sign in to.
+// Settings renders these generically (label, logo, a button, who is signed in); the
+// agent (src/ui/factory.ts routeOf) takes the base URL, a fresh token and the headers.
+
+/** A monochrome 24x24 logo (simple-icons, CC0; the marks are their owners' trademarks). */
+export type OAuthLogo = { path: string; title: string };
+
+export type OAuthStatus = {
+  signedIn: boolean;
+  /** Who: an email, a user name, or a key's label. */
+  account?: string;
+  /** A second line, such as a plan or credit left. */
+  detail?: string;
+};
+
+/** A device code sign-in in progress: show the code and a link to the page that takes it. */
+export type DeviceCode = { userCode: string; verificationUrl: string; expiresAt: number };
+
+export type StartOptions = {
+  signal?: AbortSignal;
+  /** Device flows call this with the code to show; popup flows never do. */
+  onDeviceCode?: (code: DeviceCode) => void;
+};
+
+export interface OAuthProvider {
+  /** Also the Settings preset id and the libfx custom provider name. */
+  readonly id: `oauth-${string}`;
+  readonly label: string;
+  readonly logo: OAuthLogo;
+  /** "popup": start() opens a window, so call it straight from a click. "device": a code to enter elsewhere. */
+  readonly flow: "popup" | "device";
+  /** False when this build lacks what it needs (a client id): hide the entry. */
+  available(): boolean;
+  /** One short line under the button, or "". */
+  readonly note: string;
+
+  /** From memory: call load() once first. */
+  status(): OAuthStatus;
+  load(): Promise<OAuthStatus>;
+  onChange(listener: () => void): () => void;
+  /** Signs in and keeps the token. Rejects with a short message, or an AbortError when cancelled. */
+  start(options?: StartOptions): Promise<OAuthStatus>;
+  signOut(): Promise<void>;
+
+  /** Model calls: an OpenAI Chat Completions prefix ({baseUrl}/chat/completions). */
+  readonly baseUrl: string;
+  readonly defaultModel: string;
+  /** A current access token, refreshed first when it is about to expire. Throws when signed out. */
+  token(): Promise<string>;
+  /** Extra headers every model request needs (beyond authorization). */
+  headers(): Record<string, string>;
+  models(): Promise<string[]>;
+}

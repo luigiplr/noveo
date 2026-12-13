@@ -1,0 +1,193 @@
+// The Linux images, answered by the Service Worker (importScripts'd by preview-sw.js).
+//
+// The page (src/linux.ts, src/snapshot.ts) asks for three files under /unk/:
+//   <data>      the 4 GiB sparse data disk, by Range (unkernel's HttpBase)
+//   <distro>    alpine.erofs, by Range
+//   <snapshot>  next-*.snap.gz, the warmed memory snapshot, whole
+// On the site they are not files. scripts/split-disk.mjs splits each bake into static,
+// immutable pieces under /unk/<version>/ (no file over Workers Static Assets' 25 MiB):
+//   index.json, blocks/<n> (4 MiB each, empty ones left out), <distro>, snap/<i> (20 MiB parts)
+// This answers each request from those pieces: the data disk's ranges are stitched from
+// the blocks they cover (zeros where a block is empty), the distro's are cut from the whole
+// file, and the snapshot is the parts end to end. Every piece is kept in Cache Storage under
+// its own URL, so a second visit reads nothing from the network, and the edge caches the
+// same immutable URLs for everyone else. worker/disk.ts does the same on the server for a
+// page the Service Worker does not control yet.
+//
+// In dev (vite serves public/unk as plain files) there is no /unk/<version>/index.json, so
+// requests go to the network as they are.
+
+const DISK_CACHE = "linux-disk-v2";
+const BLOCK_RAM = 12; // blocks kept decoded in memory (48 MiB): a boot reads each many times
+
+/** version → Promise<index | null> */
+const diskIndexes = new Map();
+let currentDisk = null; // { version } from the last /unk/disk.json, for the unversioned distro name
+
+function versionOf(name) {
+  return /^(?:data|next)-(.+?)\.(?:img|snap\.gz)$/.exec(name)?.[1] ?? null;
+}
+
+async function diskJson() {
+  const r = await fetch("/unk/disk.json", { cache: "no-cache" });
+  if (!r.ok) return null;
+  return r.json();
+}
+
+function diskIndex(version) {
+  if (!diskIndexes.has(version)) {
+    diskIndexes.set(version, (async () => {
+      const r = await diskPiece(`/unk/${version}/index.json`).catch(() => null);
+      if (!r) return null;
+      return JSON.parse(new TextDecoder().decode(r));
+    })().then((ix) => {
+      if (!ix) diskIndexes.delete(version); // try again next time (a deploy may be in flight)
+      return ix;
+    }));
+  }
+  return diskIndexes.get(version);
+}
+
+/** Which bake and file a /unk/<name> request is, or null to leave it to the network. */
+async function resolveDisk(name) {
+  let version = versionOf(name);
+  if (!version) {
+    if (name.includes("/") || name === "disk.json") return null;
+    currentDisk ??= await diskJson().catch(() => null);
+    version = currentDisk?.version;
+    if (!version) return null;
+  }
+  const index = await diskIndex(version);
+  if (!index) return null;
+  if (name === index.data) return { index, kind: "data" };
+  if (name === index.distro) return { index, kind: "distro" };
+  if (index.snapshot && name === index.snapshot && index.parts) return { index, kind: "snapshot" };
+  return null;
+}
+
+// Pieces: Cache Storage first, then the network (once per URL at a time), with the most
+// recent blocks also held in memory.
+const ram = new Map(); // url → Uint8Array, in use order
+const inflight = new Map(); // url → Promise<Uint8Array>
+
+async function diskPiece(url) {
+  const held = ram.get(url);
+  if (held) { ram.delete(url); ram.set(url, held); return held; }
+  if (inflight.has(url)) return inflight.get(url);
+  const p = (async () => {
+    const cache = await caches.open(DISK_CACHE);
+    const abs = new URL(url, self.location.origin).href;
+    let res = await cache.match(abs);
+    if (!res) {
+      const net = await fetch(abs);
+      if (!net.ok) throw new Error(`${url}: HTTP ${net.status}`);
+      const body = new Uint8Array(await net.arrayBuffer());
+      await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
+      return body;
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  })();
+  inflight.set(url, p);
+  try {
+    const bytes = await p;
+    ram.set(url, bytes);
+    while (ram.size > BLOCK_RAM) ram.delete(ram.keys().next().value);
+    return bytes;
+  } finally {
+    inflight.delete(url);
+  }
+}
+
+const DISK_HEADERS = {
+  "accept-ranges": "bytes",
+  "content-type": "application/octet-stream",
+  "cross-origin-resource-policy": "same-origin",
+  "cache-control": "no-store", // already cached here, by piece
+};
+
+function parseDiskRange(header, size) {
+  const m = header?.match(/^bytes=(\d*)-(\d*)$/);
+  if (!m) return null;
+  let start = m[1] ? Number(m[1]) : NaN, end = m[2] ? Number(m[2]) : NaN;
+  if (Number.isNaN(start)) { start = size - end; end = size - 1; }
+  else if (Number.isNaN(end) || end >= size) end = size - 1;
+  if (start < 0 || start > end || start >= size) return null;
+  return [start, end];
+}
+
+/** Bytes [start, end] of the data disk, from the blocks that cover them. */
+async function dataBytes(index, start, end) {
+  const out = new Uint8Array(end - start + 1);
+  const kept = new Set(index.blocks);
+  const jobs = [];
+  for (let n = Math.floor(start / index.block); n * index.block <= end; n++) {
+    if (!kept.has(n)) continue; // an empty block: zeros, as `out` already is
+    const b0 = n * index.block;
+    jobs.push(diskPiece(`/unk/${index.version}/blocks/${n}`).then((block) => {
+      const from = Math.max(start, b0), to = Math.min(end, b0 + index.block - 1);
+      out.set(block.subarray(from - b0, to - b0 + 1), from - start);
+    }));
+  }
+  await Promise.all(jobs);
+  return out;
+}
+
+async function rangeAnswer(request, size, read) {
+  const range = parseDiskRange(request.headers.get("range"), size);
+  if (request.method === "HEAD") return new Response(null, { status: 200, headers: { ...DISK_HEADERS, "content-length": String(size) } });
+  if (!range) return new Response(null, { status: 416, headers: { ...DISK_HEADERS, "content-range": `bytes */${size}` } });
+  const [start, end] = range;
+  const body = await read(start, end);
+  return new Response(body, { status: 206, headers: { ...DISK_HEADERS, "content-length": String(body.length), "content-range": `bytes ${start}-${end}/${size}` } });
+}
+
+/** The snapshot's parts end to end, fetched (or read from the cache) one after another. */
+function snapshotAnswer(index) {
+  let i = 0;
+  const body = new ReadableStream({
+    async pull(c) {
+      if (i >= index.parts) return c.close();
+      const url = `/unk/${index.version}/snap/${i++}`;
+      if (i < index.parts) diskPiece(`/unk/${index.version}/snap/${i}`).catch(() => {}); // the next part, meanwhile
+      try {
+        c.enqueue(await diskPiece(url));
+        ram.delete(url); // 20 MiB each: not worth holding
+      } catch (e) {
+        c.error(e);
+      }
+    },
+  });
+  return new Response(body, { status: 200, headers: { ...DISK_HEADERS, "content-length": String(index.snapshotSize) } });
+}
+
+/** A Response for a /unk/ request this handles, or null to leave it to the network. */
+self.diskFetch = async function diskFetch(request, url) {
+  if (url.pathname === "/unk/disk.json") {
+    // Always from the network (no-cache: a cheap 304 when nothing changed); remember it.
+    const r = await fetch(request);
+    if (r.ok) r.clone().json().then((m) => (currentDisk = m), () => {});
+    return r;
+  }
+  const name = decodeURIComponent(url.pathname.slice("/unk/".length));
+  const hit = await resolveDisk(name).catch(() => null);
+  if (!hit) return fetch(request);
+  const { index, kind } = hit;
+  if (kind === "data") return rangeAnswer(request, index.size, (s, e) => dataBytes(index, s, e));
+  if (kind === "distro") {
+    const whole = await diskPiece(`/unk/${index.version}/${index.distro}`);
+    if (!request.headers.has("range") && request.method === "GET") return new Response(whole, { status: 200, headers: { ...DISK_HEADERS, "content-length": String(whole.length) } });
+    return rangeAnswer(request, whole.length, (s, e) => whole.slice(s, e + 1));
+  }
+  return snapshotAnswer(index);
+};
+
+/** Drops every bake's pieces but `version`'s (called when the page reports the current disk). */
+self.diskKeepOnly = async function diskKeepOnly(version) {
+  if (!version) return;
+  const cache = await caches.open(DISK_CACHE);
+  for (const req of await cache.keys()) {
+    const m = /^\/unk\/([^/]+)\//.exec(new URL(req.url).pathname);
+    if (m && m[1] !== version) await cache.delete(req);
+  }
+  for (const v of diskIndexes.keys()) if (v !== version) diskIndexes.delete(v);
+};

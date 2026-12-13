@@ -4,7 +4,7 @@
 // fetch answers those calls from any OpenAI Chat Completions server instead, so the
 // terminal runs on the same model source as Chat. The model catalog still comes from
 // AI Gateway (public, CORS-allowed); fx's usage and credit calls get neutral answers.
-import { headerRecord, viaTunnel, type ModelSettings } from "./settings";
+import { ANTHROPIC_BROWSER, headerRecord, viaTunnel, type ModelSettings } from "./settings";
 import { tunnelFetch } from "@/net";
 
 type Json = Record<string, any>;
@@ -222,9 +222,29 @@ function toV4Stream(upstream: ReadableStream<Uint8Array>, model: string): Readab
 /** The terminal's fetch when its model source is an OpenAI-compatible server. */
 export function bridgeFetch(s: ModelSettings): typeof fetch {
   const base = s.baseUrl.replace(/\/+$/, "");
-  const extra = headerRecord(s);
+  const extra = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}) };
   // The model calls go the way Settings says: the tunnel (no CORS) or the browser's fetch.
   const send: typeof fetch = viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n);
+  let listed: Promise<Response> | undefined;
+  const catalog = () => (listed ??= (async () => {
+    const headers: Record<string, string> = { ...extra };
+    if (s.apiKey.trim()) headers.authorization = `Bearer ${s.apiKey.trim()}`;
+    if (s.preset === "anthropic" && s.apiKey.trim()) Object.assign(headers, { "x-api-key": s.apiKey.trim(), "anthropic-version": "2023-06-01", ...ANTHROPIC_BROWSER });
+    let ids: string[] = [];
+    try {
+      const r = await send(`${base}/models`, { headers });
+      if (r.ok) ids = ((await r.json()).data ?? []).map((m: { id: string }) => m.id).filter(Boolean);
+    } catch {}
+    if (s.model.trim() && !ids.includes(s.model.trim())) ids.unshift(s.model.trim());
+    const data = ids.slice(0, 400).map((id) => ({
+      id, object: "model", created: 0, released: 0, owned_by: s.preset, name: id, description: "",
+      context_window: 200_000, max_tokens: 32_000, type: "language", tags: ["tool-use", "vision"],
+      supported_specifications: ["v2", "v3", "v4"], modalities: { input: ["text", "image"], output: ["text"] },
+      supported_parameters: ["max_tokens", "temperature", "tools", "tool_choice"], pricing: { input: "0", output: "0" },
+    }));
+    return json(200, { object: "list", data });
+  })()).then((r) => r.clone());
+
   return async (input, init) => {
     const req = new Request(input, init);
     const url = new URL(req.url);
@@ -253,8 +273,9 @@ export function bridgeFetch(s: ModelSettings): typeof fetch {
       return new Response(toV4Stream(r.body, model), { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
     }
 
-    // The catalog (models, limits, prices) is public: ask AI Gateway without credentials.
-    if (req.method === "GET" && /\/models\b/.test(url.pathname)) return fetch(req.url, { redirect: "manual" });
+    // fx's model catalog (/model, the status line): the models this source serves, so a pick is
+    // one the provider knows, in the catalog's shape. Its own list when it can be read, else the chosen model.
+    if (req.method === "GET" && /\/models\b/.test(url.pathname)) return catalog();
     // Credits and usage reports belong to an AI Gateway account; there is none here.
     if (/credit/.test(url.pathname)) return json(200, { balance: "0", total_used: "0" });
     if (/report/.test(url.pathname)) return json(200, { results: [] });

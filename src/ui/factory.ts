@@ -2,16 +2,21 @@
 // versions, check_preview, and a Chat turn with the agent. It is main.ts's old wiring
 // behind a small store that the React views read (useFactory) and call.
 import { useSyncExternalStore } from "react";
-import { canRunAgent, makeAgent, needsImageMarkers, rememberScreenshot, runTurn, type AgentUi, type ModelRoute } from "@/agent";
+// The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
+import type { AgentPair, AgentUi, ModelRoute } from "@/agent";
+import type { BrowserMcp } from "@/mcp/browserServer";
 import { listenForPreview, previewRequests, type Answer } from "@/bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "@/instant";
 import { bootLinux, exec, fetchApp, listFiles, nextLog, readFile, startNext, writeFile } from "@/linux";
-import { act, moveTo, mountPilot, rest, say, type BrowserInput } from "@/pilot";
+import { moveTo, mountPilot, rest, say } from "@/pilot";
 import { loadVersions, saveVersions } from "@/store";
 import * as linux from "@/linux";
-import { headerRecord, loadSettings, modelLabel, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
-import { relayAvailable } from "@/net";
+import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
+import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
+import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpoint, type FxHistory } from "./fxSync";
+import { loadCredentials, saveCredentials } from "./chatgpt";
+import { loadSignIns, oauthOf } from "./oauth";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -26,10 +31,18 @@ export const prefs = {
 export type Lane = "turbo" | "instant";
 export type StepState = "pending" | "active" | "done" | "error";
 export type BootStep = { id: "sw" | "kernel" | "build" | "turbo"; label: string; detail: string; state: StepState; ms?: number };
+/** An image the user attached to a prompt: base64 bytes and a data URL to show. */
+export type PromptImage = { data: string; mimeType: string; url: string; name?: string };
 export type ChatItem =
-  | { kind: "user"; id: number; text: string }
+  | { kind: "user"; id: number; text: string; images?: PromptImage[] }
   | { kind: "agent"; id: number; text: string }
-  | { kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string }
+  | {
+      kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string;
+      /** The tool's input as the model sent it. */
+      input?: Record<string, unknown>;
+      /** A browser screenshot's thumbnail (a JPEG data URL). */
+      image?: string;
+    }
   | { kind: "meta"; id: number; text: string; tone?: "error" | "muted" };
 
 export type State = {
@@ -62,6 +75,8 @@ export type State = {
   projectId: string | null;
   /** Bumps when another project opens: the terminal and the editor start over. */
   projectRev: number;
+  /** Bumps when the Chat changed the shared conversation: the fx terminal reopens on it (fxSync.ts). */
+  fxRev: number;
   /** Whether the no-CORS tunnel's relay answers (null: not checked yet). */
   relay: boolean | null;
 };
@@ -99,6 +114,7 @@ let state: State = {
   projects: [],
   projectId: null,
   projectRev: 0,
+  fxRev: 0,
   relay: null,
 };
 
@@ -245,7 +261,7 @@ export async function filesForView(): Promise<{ list: string[]; read: (p: string
 // --- lanes and showing the app -------------------------------------------------------
 export function setLane(next: Lane) {
   if (next === "turbo" && !state.turboReady) {
-    set({ notice: "Next.js is still starting; the instant preview shows the app meanwhile." });
+    set({ notice: "Turbopack is still starting." });
     return;
   }
   prefs.set("lane", next);
@@ -387,22 +403,70 @@ export function updateSettings(next: ModelSettings) {
 }
 
 export function routeOf(s: ModelSettings): ModelRoute | null {
-  const headers = headerRecord(s);
+  const headers = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}) };
+  if (s.preset === "chatgpt") {
+    return {
+      kind: "codex",
+      async credentials() {
+        const c = await loadCredentials();
+        if (!c) throw new Error("Sign in with ChatGPT in Settings first.");
+        return c;
+      },
+      onCredentials: saveCredentials,
+    };
+  }
+  // A provider signed in with OAuth (src/ui/oauth): its token and headers, always through the tunnel.
+  const signIn = oauthOf(s.preset);
+  if (signIn) {
+    return { kind: "openai", name: signIn.id, baseUrl: signIn.baseUrl, token: () => signIn.token(), headers: { ...signIn.headers(), ...headers }, tunnel: true };
+  }
   const tunnel = viaTunnel(s);
   if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel } : null;
-  return { kind: "openai", name: s.preset === "custom" ? "custom" : s.preset, baseUrl: s.baseUrl, apiKey: s.apiKey, headers, tunnel };
+  // libfx reserves the provider names gateway, google, codex and grok.
+  const name = s.preset === "google" ? "gemini" : s.preset;
+  return { kind: "openai", name, baseUrl: s.baseUrl, apiKey: s.apiKey, headers, tunnel };
 }
 
 // --- chat ------------------------------------------------------------------------------
-let agentPair: ReturnType<typeof makeAgent> | undefined;
+let agentPair: AgentPair | undefined;
 /** The Chat conversation after its last turn: a new agent (a reload, another model source) continues it. */
 let savedCheckpoint: Uint8Array | undefined;
+/** The conversation before its last turn: retry and edit-and-resend start the last turn again from here. */
+let beforeCheckpoint: Uint8Array | undefined;
+/** Browser screenshots' thumbnails, waiting for their tool_end. */
+const shotThumbs: string[] = [];
 let agentFull = false;
 let controller: AbortController | undefined;
 
 const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
 const patchItem = (id: number, patch: Partial<ChatItem>) =>
   set((s) => ({ chat: s.chat.map((c) => (c.id === id ? ({ ...c, ...patch } as ChatItem) : c)) }));
+
+/** v0id-browser's tools (src/mcp/browserServer.ts) that act on the panel with the cursor. */
+const BROWSER_TOOLS = new Set(["get_window_state", "click", "type_text", "set_value", "press_key", "scroll", "move_cursor", "navigate"]);
+
+/** A browser tool call in a few words, for the transcript. */
+function browserArg(name: string, i: Record<string, unknown>): string {
+  const at = i.element_index !== undefined ? `[${i.element_index}]` : i.element_token ? String(i.element_token) : i.x !== undefined ? `${i.x},${i.y}` : "";
+  const extra = name === "type_text" ? `"${String(i.text ?? "").slice(0, 40)}"` : name === "press_key" ? [...((i.modifiers as string[]) ?? []), i.key].join("+")
+    : name === "set_value" ? `= "${String(i.value ?? "").slice(0, 40)}"` : name === "scroll" ? String(i.direction ?? "") : name === "navigate" ? String(i.path ?? "/")
+    : name === "get_window_state" && i.query ? `"${i.query}"` : "";
+  return [at, extra].filter(Boolean).join(" ");
+}
+
+/** Opens a route in the panel and returns its text: v0id-browser's navigate. */
+async function navigate(path: string): Promise<string> {
+  if (state.viewing !== null) set({ viewing: null });
+  await show(path || "/", true);
+  await sleep(600);
+  let t = "";
+  try { t = iframe.contentDocument?.body?.innerText ?? ""; } catch {}
+  return `Opened ${path || "/"}. Page text:\n${t.slice(0, 800)}`;
+}
+
+/** A v0id-browser client for scripts/ and the console (its own server, the same pilot). */
+let pageMcp: Promise<BrowserMcp> | undefined;
+const browserMcp = () => (pageMcp ??= import("@/mcp/browserServer").then((m) => m.connectBrowserMcp({ navigate, checkPreview: check }, "v0id-console")));
 
 /** What the cursor's badge says for a tool. */
 function doing(name: string, input: Record<string, unknown>): string | null {
@@ -418,19 +482,52 @@ function doing(name: string, input: Record<string, unknown>): string | null {
   }
 }
 
-/** Starts a Chat turn. Returns why it can't, or null. */
-export async function send(text: string): Promise<string | null> {
-  text = text.trim();
-  if (!text || state.busy) return null;
-  const s = state.settings;
-  const route = routeOf(s);
-  const blocking = problems(s).find((p) => p.level === "error");
-  if (!route) return "Paste an AI Gateway key in Settings first.";
-  if (blocking) return blocking.text;
-  if (!canRunAgent()) return "This browser lacks WebAssembly JSPI; use a recent Chrome.";
-  if (!state.linuxReady) return "Linux is still booting; one moment.";
+/** libfx's supportsJspi, without loading libfx for it. */
+const jspi = () => typeof (WebAssembly as any).Suspending === "function" && typeof (WebAssembly as any).promising === "function";
+/** The agent's code, loaded on the first turn (or when the page is idle after boot). */
+const agentModule = () => import("@/agent");
 
-  push({ kind: "user", id: nextId(), text });
+/** Why a turn can't start now, or null. */
+function cannotSend(): string | null {
+  const s = state.settings;
+  const blocking = problems(s).find((p) => p.level === "error");
+  if (!routeOf(s)) return "Paste an AI Gateway key in Settings first.";
+  if (blocking) return blocking.text;
+  if (!jspi()) return "This browser lacks WebAssembly JSPI; use a recent Chrome.";
+  if (!state.linuxReady) return "Linux is still booting; one moment.";
+  return null;
+}
+
+/** A small JPEG of a screenshot for the transcript (the model gets the full one). */
+async function thumbnail(data: string, mimeType: string, width = 560): Promise<string | undefined> {
+  try {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: mimeType }));
+    const scale = Math.min(1, width / bmp.width);
+    const canvas = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.82 });
+    return await new Promise<string>((r) => { const f = new FileReader(); f.onload = () => r(String(f.result)); f.readAsDataURL(blob); });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
+export async function send(text: string, images: PromptImage[] = []): Promise<string | null> {
+  text = text.trim();
+  if ((!text && !images.length) || state.busy) return null;
+  const why = cannotSend();
+  if (why) return why;
+  const s = state.settings;
+  const route = routeOf(s)!;
+  beforeCheckpoint = savedCheckpoint;
+  void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
+
+  push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}) });
+  // Kept at once: a reload mid-turn still shows what was asked.
+  void kv.set(chatKey("items"), state.chat).catch(() => {});
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
   say("thinking");
   if (state.viewing !== null) { set({ viewing: null }); void show(); }
@@ -456,55 +553,50 @@ export async function send(text: string): Promise<string | null> {
         set({ activity: d });
         // Off to the side while it works on files, so it never covers the page.
         if (name !== "check_preview" && iframe) void moveTo(Math.max(40, iframe.clientWidth - 230), 28);
-      } else if (name === "browser") {
-        set({ activity: String(i.action ?? "using the page") });
+      } else if (BROWSER_TOOLS.has(name)) {
+        set({ activity: name === "get_window_state" ? "looking at the page" : name.replace(/_/g, " ") });
       }
-      const arg = name === "browser" ? `${i.action} ${i.target ?? i.path ?? i.text ?? ""}`.trim() : String(i.path ?? i.command ?? "");
+      const arg = BROWSER_TOOLS.has(name) ? browserArg(name, i) : String(i.path ?? i.command ?? "");
       const id = nextId();
       tools.set(callId, id);
-      push({ kind: "tool", id, callId, name, arg, state: "run" });
+      // write_file's content can be long: the transcript keeps a bounded copy of the input.
+      const kept = Object.fromEntries(Object.entries(i).map(([k, v]) => [k, typeof v === "string" && v.length > 6000 ? v.slice(0, 6000) + "\n…" : v]));
+      push({ kind: "tool", id, callId, name, arg, state: "run", input: kept });
     },
-    toolEnd(callId, _name, isError, content) {
+    toolEnd(callId, name, isError, content) {
       const id = tools.get(callId);
-      if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000) });
+      const image = name === "get_window_state" ? shotThumbs.shift() : undefined;
+      if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000), ...(image ? { image } : {}) });
     },
     changed,
     check,
-    async browser(input: BrowserInput) {
-      if (state.viewing !== null) set({ viewing: null });
-      if (input.action === "goto") {
-        say(`open ${input.path ?? "/"}`);
-        await show(input.path ?? "/", true);
-        await sleep(600);
-        let t = "";
-        try { t = iframe.contentDocument?.body?.innerText ?? ""; } catch {}
-        return `Opened ${input.path ?? "/"}. Page text:\n${t.slice(0, 800)}`;
-      }
-      const r = await act(input);
-      // On an OpenAI-compatible provider the image reaches the model by a marker (see imageFetch in agent.ts).
-      if (typeof r !== "string" && needsImageMarkers(route)) {
-        const marker = rememberScreenshot(`data:${r.images[0].mimeType};base64,${r.images[0].data}`);
-        return { ...r, text: `${marker} ${r.text}` };
-      }
-      return r;
+    navigate,
+    async screenshot(img) {
+      const thumb = await thumbnail(img.data, img.mimeType);
+      if (thumb) shotThumbs.push(thumb);
     },
   };
 
   // The prompt says what the panel runs: all of Next.js once Turbopack is up.
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
   agentFull = state.turboReady;
-  agentPair ??= makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
+  const { makeAgent, runTurn } = await agentModule();
+  agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
   controller = new AbortController();
+  shotThumbs.length = 0;
   const t0 = performance.now();
+  const prompt = images.length
+    ? [...(text ? [{ type: "text" as const, text }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
+    : text;
   try {
-    const r = await runTurn(agentPair.session(), text, ui, controller.signal);
+    const r = await runTurn(agentPair.session(), prompt, ui, controller.signal);
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     const usage = r.usage ? ` · ${r.usage.inputTokens ?? "?"} in / ${r.usage.outputTokens ?? "?"} out` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
     push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: err ? "error" : "muted" });
     if (err) push({ kind: "meta", id: nextId(), text: explain(err, s), tone: "error" });
   } catch (err) {
-    push({ kind: "meta", id: nextId(), text: `error: ${err instanceof Error ? err.message : String(err)}`, tone: "error" });
+    push({ kind: "meta", id: nextId(), text: explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
     try {
       savedCheckpoint = await agentPair.session().checkpoint();
@@ -512,6 +604,8 @@ export async function send(text: string): Promise<string | null> {
     } catch (e) {
       console.warn("[factory] could not save the chat session", e);
     }
+    await toTerminal();
+
     // The transcript as it renders, with no tool still spinning.
     void kv.set(chatKey("items"), state.chat.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" } : c)));
     set({ busy: false, activity: "", turnStartedAt: null });
@@ -524,23 +618,139 @@ export async function send(text: string): Promise<string | null> {
   return null;
 }
 
-/** A turn's error in words, with what to do about it. */
+/** A turn's error as one line, with what to do about it. */
 function explain(err: string, s: ModelSettings): string {
+  const blocked = err.match(/[\w.-]+(?::\d+)? doesn't allow requests from a browser tab\./);
+  if (blocked) return `${blocked[0]} Pick another model source in Settings.`;
   if (err.includes("HostStreamFailed") || /Failed to fetch|NetworkError/i.test(err)) {
-    if (s.preset === "gateway") return "The model request failed before any reply. Most often the AI Gateway key is wrong or expired (its 401 carries no CORS header, so the browser only sees a failed fetch).";
-    const cross = (() => { try { return new URL(s.baseUrl).origin !== location.origin; } catch { return false; } })();
-    return cross
-      ? `The browser could not complete the request to ${s.baseUrl}. If the server is up, it likely refuses cross-origin requests from ${location.origin}: allow this origin there, or proxy it through the dev server like /aperture. Details: ${err}`
-      : `The model request failed: ${err}`;
+    if (s.preset === "gateway") return "The model request failed. Check the AI Gateway key in Settings.";
+    let host = s.baseUrl;
+    try { host = new URL(s.baseUrl).host; } catch {}
+    return `Couldn't reach ${host}.`;
   }
-  return err;
+  let msg: unknown = err;
+  try { const j = JSON.parse(err); msg = j?.message ?? j?.error?.message ?? err; } catch {}
+  return String(msg).split("\n")[0].slice(0, 300);
 }
 
 export const stop = () => controller?.abort();
+
+/** Lets go of the current agent (its MCP connection too); the next turn makes a new one. */
+function dropAgent() {
+  const pair = agentPair;
+  agentPair = undefined;
+  void Promise.resolve(pair?.close?.()).catch(() => {});
+}
+
+/** /new and /clear, in the Chat or the fx terminal: a new conversation in this project. The agent forgets the old one; the app's files stay. */
+export async function newChat() {
+  stop();
+  dropAgent();
+  savedCheckpoint = beforeCheckpoint = undefined;
+  set({ chat: [] });
+  await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("checkpoint")), kv.del(chatKey("before"))]).catch(() => {});
+  await toTerminal();
+}
+
+// --- the fx terminal, the same conversation (fxSync.ts) -----------------------------------
+
+/** The Chat's conversation becomes the terminal's session; the terminal reopens on it. */
+async function toTerminal() {
+  try {
+    await chatToTerminal(state.projectId ?? "default", savedCheckpoint, state.settings.model);
+  } catch (e) {
+    console.warn("[factory] could not share the conversation with the fx terminal", e);
+  }
+  set((s) => ({ fxRev: s.fxRev + 1 }));
+}
+
+/** A turn's tool call in a few words, from fx's saved arguments. */
+function fxArg(name: string, json: string | undefined): string {
+  try {
+    const a = JSON.parse(json ?? "{}") as Record<string, unknown>;
+    const v = a.path ?? a.command ?? a.file_path ?? a.pattern ?? a.query ?? a.url ?? "";
+    return String(v).split("\n")[0].slice(0, 120);
+  } catch {
+    return "";
+  }
+}
+
+/** fx's history entries as Chat items. */
+function itemsOf(history: FxHistory, from: string): ChatItem[] {
+  const items: ChatItem[] = [];
+  for (const t of history) {
+    items.push({ kind: "user", id: nextId(), text: t.user?.text ?? "" });
+    for (const step of t.execution?.tool_steps ?? []) {
+      if (step.assistant?.trim()) items.push({ kind: "agent", id: nextId(), text: step.assistant });
+      for (const call of step.tool_calls ?? []) {
+        const result = step.tool_results?.find((r) => r.tool_call_id === call.id);
+        let input: Record<string, unknown> | undefined;
+        try { input = JSON.parse(call.arguments_json ?? "{}"); } catch {}
+        items.push({
+          kind: "tool", id: nextId(), callId: call.id, name: call.name, arg: fxArg(call.name, call.arguments_json),
+          state: result && result.status !== "success" ? "error" : "done", detail: result?.output?.slice(0, 4000), input,
+        });
+      }
+    }
+    if (t.assistant?.trim()) items.push({ kind: "agent", id: nextId(), text: t.assistant });
+    const sum = t.execution?.turn_summary;
+    const secs = sum?.turn_duration_ms ? ` in ${(sum.turn_duration_ms / 1000).toFixed(1)} s` : "";
+    items.push({ kind: "meta", id: nextId(), text: `Done${secs} · ${from}`, tone: "muted" });
+  }
+  return items;
+}
+
+const NO_USAGE = { input_tokens: null, output_tokens: null, cache_read_tokens: null, cache_write_tokens: null, reasoning_tokens: null };
+
+/**
+ * A turn finished in the fx terminal: its session becomes the Chat's checkpoint and transcript,
+ * so the Chat shows it and its next turn continues from it.
+ */
+export async function fromTerminal(project: string, bytes: Uint8Array) {
+  if (project !== (state.projectId ?? "default") || state.busy) return;
+  const history = finishedHistory(bytes);
+  if (!history?.length) return;
+  const cp = readCheckpoint(savedCheckpoint);
+  const mine = cp?.history ?? [];
+  if (history.length === mine.length && sameTurn(history.at(-1), mine.at(-1))) return; // in step already
+  // The terminal went on from this conversation, or started another one (/new, /resume).
+  const continues = mine.length < history.length && mine.every((t, i) => sameTurn(t, history[i]));
+  const meta = cp?.meta ?? { libfxVersion: "2", toolSchemaHash: "", model: state.settings.model };
+  savedCheckpoint = await writeCheckpoint({ history, usage: NO_USAGE, meta });
+  beforeCheckpoint = await writeCheckpoint({ history: history.slice(0, -1), usage: NO_USAGE, meta });
+  dropAgent();
+  const added = itemsOf(continues ? history.slice(mine.length) : history, "in the fx terminal, without browser tools");
+  set((s) => ({ chat: continues ? [...s.chat, ...added] : added }));
+  await Promise.all([
+    kv.set(chatKey("checkpoint"), savedCheckpoint),
+    kv.set(chatKey("before"), beforeCheckpoint),
+    kv.set(chatKey("items"), state.chat),
+  ]).catch(() => {});
+}
+
+/**
+ * Runs the last turn again from the conversation as it was before it: retry (the same
+ * prompt) or edit-and-resend (`text` and `images` replace it). The app's files stay as the
+ * last turn left them. Returns why it can't, or null.
+ */
+export async function redoLast(text?: string, images?: PromptImage[]): Promise<string | null> {
+  if (state.busy) return null;
+  const at = state.chat.findLastIndex((c) => c.kind === "user");
+  if (at < 0) return null;
+  const why = cannotSend();
+  if (why) return why;
+  const last = state.chat[at] as Extract<ChatItem, { kind: "user" }>;
+  savedCheckpoint = beforeCheckpoint;
+  dropAgent();
+  set((s) => ({ chat: s.chat.slice(0, at) }));
+  return send(text ?? last.text, images ?? last.images ?? []);
+}
 export const clearNotice = () => set({ notice: null });
 
 // --- boot ------------------------------------------------------------------------------
 export async function start() {
+  void loadCredentials(); // so Settings knows whether ChatGPT is signed in
+  void loadSignIns(); // and the other sign-ins (src/ui/oauth)
   void relayAvailable().then((up) => {
     setRelayUp(up);
     agentPair = undefined; // the next turn picks the route again
@@ -552,6 +762,9 @@ export async function start() {
     if (!("serviceWorker" in navigator)) throw new Error("Service Workers are unavailable in this browser.");
     await navigator.serviceWorker.register("/preview-sw.js", { scope: "/" });
     await navigator.serviceWorker.ready;
+    // On a first visit the worker activates, then claims this page: wait for that, so the
+    // disk is read through it (public/disk-sw.js) and not stitched by the Worker.
+    if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener("controllerchange", r, { once: true }); setTimeout(r, 3000); });
     listenForPreview(instantAnswer, (r) =>
       fetchApp(r.path, { method: r.method, headers: r.headers, body: r.body && r.method !== "GET" && r.method !== "HEAD" ? r.body : undefined, redirect: "manual" }),
     );
@@ -564,6 +777,22 @@ export async function start() {
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
+    // next dev starts now, beside the rest of the boot (a restored snapshot has it up in about
+    // a second); nothing below waits for it until the preview switches to it.
+    step("turbo", { state: "active" });
+    set({ turboStartedAt: Date.now() });
+    void startNext().then(async (ms) => {
+      step("turbo", { state: "done", ms });
+      set({ turboReady: true, turboMs: ms, phase: state.phase === "error" ? "error" : "ready" });
+      // There's no lane picker any more: once Turbopack is up, the preview always runs on it.
+      set({ lane: "turbo" });
+      if (state.viewing === null && !state.busy) await show();
+    }, (err) => {
+      // next dev did not come up (it kept exiting): say so, with the error state's Restart.
+      console.error(err);
+      const message = err instanceof Error ? err.message : String(err);
+      set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
+    });
 
     await refreshProjects();
     await loadChat();
@@ -578,17 +807,10 @@ export async function start() {
     await show(prefs.get("route", "/"));
     step("build", { state: "done", ms: Math.round(performance.now() - t1) });
     set({ phase: "ready" });
+    // The first turn's code, fetched and parsed while nothing else is going on.
+    (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000)))(() => void agentModule().catch(() => {}), { timeout: 10_000 });
     void snapshot("starter app");
 
-    step("turbo", { state: "active" });
-    set({ turboStartedAt: Date.now() });
-    const ms = await startNext();
-    step("turbo", { state: "done", ms });
-    set({ turboReady: true, turboMs: ms });
-    if (!state.busy && state.viewing === null && prefs.get("lane", "turbo") === "turbo") {
-      set({ lane: "turbo", notice: null });
-      await show();
-    }
   } catch (err) {
     console.error(err);
     const message = err instanceof Error ? err.message : String(err);
@@ -598,12 +820,24 @@ export async function start() {
 
 // --- projects ---------------------------------------------------------------------------
 /** Where the open project's Chat transcript and session are kept. */
-const chatKey = (what: "items" | "checkpoint") => `chat.${state.projectId ?? "default"}.${what}`;
+const chatKey = (what: "items" | "checkpoint" | "before") => `chat.${state.projectId ?? "default"}.${what}`;
 
 async function loadChat() {
-  const [items, cp] = await Promise.all([kv.get<ChatItem[]>(chatKey("items")), kv.get<Uint8Array>(chatKey("checkpoint"))]);
+  const [items, cp, before] = await Promise.all([
+    kv.get<ChatItem[]>(chatKey("items")),
+    kv.get<Uint8Array>(chatKey("checkpoint")),
+    kv.get<Uint8Array | null>(chatKey("before")).catch(() => undefined),
+  ]);
   seq = Math.max(seq, 0, ...(items ?? []).map((c) => c.id));
   savedCheckpoint = cp ?? undefined;
+  beforeCheckpoint = before ?? undefined;
+  // A turn a reload cut short: nothing of it is in the conversation, and nothing still runs.
+  const last = items?.at(-1);
+  if (items && last && last.kind !== "meta") {
+    items.splice(0, items.length, ...items.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" as const } : c)));
+    items.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
+    void kv.set(chatKey("items"), items).catch(() => {});
+  }
   agentPair = undefined;
   set({ chat: items ?? [] });
 }
@@ -619,6 +853,7 @@ export async function refreshProjects() {
 }
 
 /** After the guest's files changed under the views: the open project is another one. */
+export const projectChanged = () => opened();
 async function opened() {
   stop();
   versions = [];
@@ -649,7 +884,7 @@ export async function renameProject(id: string, name: string) {
 
 export async function deleteProject(id: string) {
   await linux.deleteProject(id);
-  await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`)]);
+  await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   const { clearFx } = await import("./fxHost");
   await clearFx(id);
   await refreshProjects();
@@ -661,7 +896,12 @@ export const reload = () => void show(undefined, true);
 // For the scripts in scripts/ and the console.
 Object.assign(window, {
   factory: {
-    exec, readFile, writeFile, show, check, setLane, act, fetchApp, nextLog, send,
+    exec, readFile, writeFile, show, check, setLane, fetchApp, nextLog, send, redoLast, newChat,
+    /** v0id-browser over MCP: `await factory.mcp.call("get_window_state")`, `factory.mcp.tools()`. */
+    mcp: {
+      tools: async () => (await (await browserMcp()).client.listTools()).tools,
+      call: async (name: string, args: Record<string, unknown> = {}) => (await browserMcp()).client.callTool({ name, arguments: args }),
+    },
     rebuild: (at?: string) => show(at),
     get phase() { return state.phase === "booting" ? "loading" : state.phase; },
     get lane() { return state.lane; },
@@ -673,6 +913,7 @@ Object.assign(window, {
     /** For scripts/ui-shots.mjs: puts the views in a state to look at. */
     _set: (patch: Partial<State>) => set(patch),
     pilot: { say, moveTo, rest },
+    net: { tunnelFetch, relayAvailable },
     projects: { open: openProject, create: newProject, rename: renameProject, remove: deleteProject, refresh: refreshProjects },
   },
 });

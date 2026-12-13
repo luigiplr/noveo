@@ -73,7 +73,9 @@ export function guestWebSocket(connect: Connect, port: number, base: string) {
           this.#writer = sock.writable.getWriter();
           const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
           await this.#writer.write(enc.encode(
-            `GET ${path} HTTP/1.1\r\nHost: ${location.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nOrigin: ${location.origin}\r\n\r\n`,
+            // The guest's own address, not the page's: next dev's dev-origin check admits only
+            // localhost, and the page may be served from any origin.
+            `GET ${path} HTTP/1.1\r\nHost: localhost:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nOrigin: http://localhost:${port}\r\n\r\n`,
           ));
           const reader = sock.readable.getReader();
           let buf = new Uint8Array(0);

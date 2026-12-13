@@ -1,0 +1,191 @@
+// Slash commands in the Chat composer: "/" opens a menu (assistant-ui's trigger popover:
+// type to filter, arrows, Enter or Tab), and /model and /project open pickers next to it.
+import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
+import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
+import {
+  Check, CircleHelp, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
+} from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { getState, newChat, newProject, openProject, updateSettings, useFactory } from "@/ui/factory";
+import { modelLabel, presetOf, providerLabel } from "@/ui/settings";
+import { cn } from "@/ui/utils";
+import { APERTURE_CLAUDE } from "../SettingsDialog";
+import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
+
+const BUILTIN: SlashCommand[] = [
+  { id: "new", description: "New chat", icon: MessageSquarePlus, run: () => void newChat() },
+  { id: "clear", description: "Clear the chat", icon: Eraser, run: () => void newChat() },
+  { id: "model", description: "Switch model", icon: Sparkles, run: (c) => c.openPicker("model") },
+  { id: "login", description: "Sign in or add a key", icon: KeyRound, run: (c) => c.openSettings() },
+  { id: "project", description: "Switch project", icon: FolderGit2, run: (c) => c.openPicker("project") },
+  { id: "help", description: "List commands", icon: CircleHelp, run: (c) => c.showHelp() },
+];
+
+type Slash = { picker: "model" | "project" | null; setPicker(p: "model" | "project" | null): void; help: boolean; setHelp(h: boolean): void; commands: SlashCommand[] };
+const SlashState = createContext<Slash | null>(null);
+const useSlash = () => useContext(SlashState)!;
+
+export function SlashProvider({ children }: PropsWithChildren) {
+  const [picker, setPicker] = useState<"model" | "project" | null>(null);
+  const [help, setHelp] = useState(false);
+  const extra = useRegisteredCommands();
+  const commands = useMemo(() => [...BUILTIN, ...extra.filter((e) => !BUILTIN.some((b) => b.id === e.id))], [extra]);
+  return <SlashState.Provider value={{ picker, setPicker, help, setHelp, commands }}>{children}</SlashState.Provider>;
+}
+
+/** The menu "/" opens, above the composer. Must sit inside ComposerPrimitive.Root. */
+export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const { commands, setPicker, setHelp } = useSlash();
+  const aui = useAui();
+  const items = useMemo<TriggerItem[]>(
+    () => commands.map((c) => ({ id: c.id, type: "command", label: `/${c.id}`, description: c.description })),
+    [commands],
+  );
+  const adapter = useMemo<TriggerAdapter>(() => ({
+    categories: () => [],
+    categoryItems: () => [],
+    search: (q: string) => {
+      const l = q.toLowerCase().replace(/^\//, "");
+      return items.filter((i) => i.id.startsWith(l)).concat(items.filter((i) => !i.id.startsWith(l) && (i.id.includes(l) || i.description!.toLowerCase().includes(l))));
+    },
+  }), [items]);
+  const ctx: CommandContext = {
+    openSettings: onOpenSettings,
+    openPicker: (p) => setTimeout(() => setPicker(p), 0),
+    showHelp: () => setHelp(true),
+    setText: (t) => aui.composer().setText(t),
+  };
+  const icons = Object.fromEntries(commands.map((c) => [c.id, c.icon ?? SquareSlash])) as Record<string, LucideIcon>;
+  return (
+    <ComposerPrimitive.TriggerPopover
+      char="/"
+      adapter={adapter}
+      className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
+    >
+      <ComposerPrimitive.TriggerPopover.Action
+        removeOnExecute
+        onExecute={(item) => void commands.find((c) => c.id === item.id)?.run(ctx)}
+      />
+      <ComposerPrimitive.TriggerPopoverItems>
+        {(found) => (
+          <div role="presentation" className="flex flex-col">
+            {found.map((item, index) => {
+              const Icon = icons[item.id] ?? SquareSlash;
+              return (
+                <ComposerPrimitive.TriggerPopoverItem
+                  key={item.id}
+                  item={item}
+                  index={index}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left outline-none data-[highlighted]:bg-accent"
+                >
+                  <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0">
+                    <span className="block font-mono text-[12.5px] text-foreground">{item.label}</span>
+                    <span className="block text-[11.5px] leading-snug text-muted-foreground">{item.description}</span>
+                  </span>
+                </ComposerPrimitive.TriggerPopoverItem>
+              );
+            })}
+            {found.length === 0 && <div className="px-2.5 py-1.5 text-xs text-muted-foreground">No match</div>}
+          </div>
+        )}
+      </ComposerPrimitive.TriggerPopoverItems>
+    </ComposerPrimitive.TriggerPopover>
+  );
+}
+
+/** The models the current provider offers here, the current one first. */
+function useModels(): string[] {
+  const settings = useFactory((s) => s.settings);
+  return useMemo(() => {
+    const list = settings.preset === "aperture" ? APERTURE_CLAUDE.map(([, id]) => id) : [presetOf(settings.preset).model];
+    return [...new Set([settings.model, ...list].filter(Boolean))];
+  }, [settings.preset, settings.model]);
+}
+
+const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
+
+/** The composer's model label: a menu of models (also /model), and the rest in Settings. */
+export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const { picker, setPicker } = useSlash();
+  const settings = useFactory((s) => s.settings);
+  const models = useModels();
+  return (
+    <DropdownMenu open={picker === "model"} onOpenChange={(o) => setPicker(o ? "model" : null)}>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
+          {modelLabel(settings.model)} · {providerLabel(settings)}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Model · {providerLabel(settings)}</DropdownMenuLabel>
+        {models.map((m) => (
+          <DropdownMenuItem key={m} onSelect={() => updateSettings({ ...getState().settings, model: m })}>
+            <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
+            <span className="max-w-24 truncate font-mono text-[10.5px] text-muted-foreground">{m.split("/").pop()}</span>
+            <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onOpenSettings}>
+          <KeyRound className="size-3.5" /> More models…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** /project: the projects on the guest's disk. Anchored at the composer's left edge. */
+export function ProjectPicker() {
+  const { picker, setPicker } = useSlash();
+  const projects = useFactory((s) => s.projects);
+  const current = useFactory((s) => s.projectId);
+  return (
+    <DropdownMenu open={picker === "project"} onOpenChange={(o) => setPicker(o ? "project" : null)}>
+      <DropdownMenuTrigger asChild>
+        <span aria-hidden className="pointer-events-none absolute top-0 left-3 size-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Projects</DropdownMenuLabel>
+        {projects.map((p) => (
+          <DropdownMenuItem key={p.id} onSelect={() => void openProject(p.id)}>
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            <Check className={cn("size-3.5", p.id !== current && "invisible")} />
+          </DropdownMenuItem>
+        ))}
+        {projects.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">Starting…</div>}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void newProject(`Project ${projects.length + 1}`)}>
+          <Plus className="size-3.5" /> New project
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** /help: the commands, above the composer until dismissed. */
+export function SlashHelp() {
+  const { help, setHelp, commands } = useSlash();
+  if (!help) return null;
+  return (
+    <div className="mb-2 rounded-xl border bg-surface px-3.5 py-3 text-[12.5px]" role="region" aria-label="Slash commands">
+      <div className="mb-1.5 flex items-center">
+        <span className="font-medium">Commands</span>
+        <button type="button" onClick={() => setHelp(false)} className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Close">
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {commands.map((c) => (
+          <div key={c.id} className="contents">
+            <dt className="font-mono text-foreground">/{c.id}</dt>
+            <dd className="text-muted-foreground">{c.description}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-muted-foreground">Shift+Enter for a new line. Paste or drop images.</p>
+    </div>
+  );
+}

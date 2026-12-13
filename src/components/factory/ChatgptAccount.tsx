@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Loader2, LogOut } from "lucide-react";
+import type { ChatgptDeviceSignIn, ChatgptSignIn } from "libfx/chatgpt";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { account, finishDevice, finishPaste, loadCredentials, onAccountChange, signOut, startDevice, startPaste } from "@/ui/chatgpt";
+
+type Step =
+  | { kind: "idle" }
+  | { kind: "starting" }
+  | { kind: "device"; device: ChatgptDeviceSignIn }
+  | { kind: "paste"; signIn: ChatgptSignIn; busy?: boolean }
+  | { kind: "error"; text: string };
+
+/** Sign in with ChatGPT: a short code on OpenAI's site, or (when the account doesn't allow it) the pasted address. */
+export function ChatgptAccount({ error, onChange }: { error?: string; onChange?: () => void }) {
+  const [who, setWho] = useState<ReturnType<typeof account>>(null);
+  const [step, setStep] = useState<Step>({ kind: "idle" });
+  const [copied, setCopied] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const read = () => void loadCredentials().then((c) => { setWho(account(c)); onChange?.(); });
+    read();
+    const off = onAccountChange(read);
+    return () => { off(); abort.current?.abort(); };
+  }, []);
+
+  async function begin() {
+    setStep({ kind: "starting" });
+    try {
+      const device = await startDevice();
+      setStep({ kind: "device", device });
+      abort.current = new AbortController();
+      await finishDevice(device, abort.current.signal);
+      setStep({ kind: "idle" });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "LIBFX_CHATGPT_DEVICE_CODE_UNAVAILABLE") {
+        // The account or workspace doesn't allow device codes: the paste-the-address sign-in.
+        try {
+          const signIn = await startPaste();
+          setStep({ kind: "paste", signIn });
+        } catch (e2) {
+          setStep({ kind: "error", text: (e2 as Error).message });
+        }
+      } else if (!abort.current?.signal.aborted) {
+        setStep({ kind: "error", text: code === "LIBFX_CHATGPT_DEVICE_CODE_EXPIRED" ? "Code expired. Try again." : (e as Error).message });
+      }
+    }
+  }
+
+  if (who && step.kind === "idle")
+    return (
+      <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+        <span className="grid size-7 place-items-center rounded-full bg-ok/15 text-ok"><Check className="size-3.5" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-medium">{who.email ?? "Signed in with ChatGPT"}</p>
+          <p className="text-xs text-muted-foreground">{who.plan ? `ChatGPT ${who.plan[0].toUpperCase()}${who.plan.slice(1)}` : "ChatGPT plan"}</p>
+        </div>
+        <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void signOut()}>
+          <LogOut className="size-3.5" /> Sign out
+        </Button>
+      </div>
+    );
+
+  return (
+    <div className="space-y-2">
+      {step.kind === "device" ? (
+        <div className="rounded-lg border px-3 py-3">
+          <p className="text-xs text-muted-foreground">Enter this code at OpenAI:</p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="rounded-md bg-muted px-3 py-1.5 font-mono text-lg tracking-[0.2em]">{step.device.userCode}</code>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label="Copy the code"
+              onClick={() => void navigator.clipboard?.writeText(step.device.userCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}
+            >
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            </Button>
+            <a href={step.device.verificationUrl} target="_blank" rel="noopener" className="ml-auto flex items-center gap-1 text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+              Open OpenAI <ExternalLink className="size-3" />
+            </a>
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Waiting…</p>
+        </div>
+      ) : step.kind === "paste" ? (
+        <PasteStep signIn={step.signIn} onError={(text) => setStep({ kind: "error", text })} onDone={() => setStep({ kind: "idle" })} />
+      ) : (
+        <Button variant="outline" className="w-full gap-2" disabled={step.kind === "starting"} onClick={() => void begin()}>
+          {step.kind === "starting" && <Loader2 className="size-3.5 animate-spin" />} Sign in with ChatGPT
+        </Button>
+      )}
+      {step.kind === "error" && <p className="text-xs text-destructive">{step.text}</p>}
+      {error && step.kind === "idle" && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+function PasteStep({ signIn, onDone, onError }: { signIn: ChatgptSignIn; onDone: () => void; onError: (t: string) => void }) {
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="space-y-2 rounded-lg border px-3 py-3">
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <a href={signIn.url} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">Sign in at OpenAI</a>, then paste the address of the page it opens.
+      </p>
+      <div className="flex gap-1.5">
+        <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="http://localhost:1455/auth/callback?code=…" spellCheck={false} className="h-8 flex-1 font-mono text-[12px]" />
+        <Button
+          size="sm"
+          className="h-8"
+          disabled={!address.trim() || busy}
+          onClick={async () => {
+            setBusy(true);
+            try { await finishPaste(signIn, address.trim()); onDone(); } catch (e) { onError((e as Error).message); } finally { setBusy(false); }
+          }}
+        >
+          {busy && <Loader2 className="size-3.5 animate-spin" />} Finish
+        </Button>
+      </div>
+    </div>
+  );
+}

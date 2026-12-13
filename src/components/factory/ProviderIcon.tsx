@@ -1,0 +1,45 @@
+// The model sources' marks, monochrome. Logos come from simple-icons (CC0 1.0; the marks
+// themselves are their owners' trademarks); providers it doesn't carry get a neutral glyph.
+import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMistralai, siMoonshotai, siOpenrouter, siTailscale, siVercel } from "simple-icons";
+import { Bell, Globe, KeyRound, MessageCircle, Palette, Orbit, Server, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from "lucide-react";
+import { cn } from "@/ui/utils";
+import { oauthOf } from "@/ui/oauth";
+
+type SimpleIcon = { path: string; title: string };
+
+const LOGOS: Record<string, SimpleIcon> = {
+  anthropic: siAnthropic,
+  moonshot: siMoonshotai,
+  deepseek: siDeepseek,
+  google: siGooglegemini,
+  mistral: siMistralai,
+  openrouter: siOpenrouter,
+  gateway: siVercel,
+  aperture: siTailscale,
+  github: siGithub,
+};
+
+const GLYPHS: Record<string, LucideIcon> = {
+  chatgpt: MessageCircle,
+  openai: Sparkles,
+  xai: Orbit,
+  groq: Zap,
+  litellm: Server,
+  custom: SlidersHorizontal,
+  tokens: KeyRound,
+  appearance: Palette,
+  notifications: Bell,
+  search: Globe,
+};
+
+export function ProviderIcon({ id, className }: { id: string; className?: string }) {
+  const logo = LOGOS[id] ?? oauthOf(id)?.logo;
+  if (logo)
+    return (
+      <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0 fill-current", className)} role="img" aria-label={logo.title}>
+        <path d={logo.path} />
+      </svg>
+    );
+  const Glyph = GLYPHS[id] ?? SlidersHorizontal;
+  return <Glyph className={cn("size-4 shrink-0", className)} strokeWidth={1.75} aria-hidden />;
+}

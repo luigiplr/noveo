@@ -6,6 +6,7 @@ import { exec, writeFile } from "@/linux";
 import { fileChanged, filesForView, prefs, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import type { EditorApi } from "./CodeEditor";
+import { useFolderDrop } from "./FolderDrop";
 
 // Monaco is a few MB: it loads when the Files tab first opens, not with the page.
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -44,6 +45,7 @@ export function FilesPane({ active }: { active: boolean }) {
   const readOnly = viewing !== null;
   const projectRev = useFactory((s) => s.projectRev);
   const projectId = useFactory((s) => s.projectId);
+  const drop = useFolderDrop();
 
   const [files, setFiles] = useState<string[] | null>(null);
   const [tabs, setTabs] = useState<string[]>([]);
@@ -73,7 +75,8 @@ export function FilesPane({ active }: { active: boolean }) {
   const sync = useCallback(async () => {
     const f = await filesForView();
     reader.current = f.read;
-    setFiles(f.list);
+    // The same list keeps its array, so the tree is not rebuilt and re-rendered every poll.
+    setFiles((old) => (old && old.length === f.list.length && old.every((p, i) => p === f.list[i]) ? old : f.list));
     for (const path of tabsRef.current) {
       const text = await f.read(path);
       if (text === null || text === disk.current[path]) continue;
@@ -200,13 +203,14 @@ export function FilesPane({ active }: { active: boolean }) {
   if (!linuxReady || files === null)
     return (
       <div className="grid h-full place-items-center text-xs text-muted-foreground">
-        <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> {linuxReady ? "Reading the app's files" : "Waiting for Linux"}</span>
+        <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> {linuxReady ? "Loading files" : "Waiting for Linux"}</span>
       </div>
     );
 
   const conflict = current ? conflicts[current] : undefined;
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0" {...drop.props}>
+      {drop.overlay}
       <div className="flex w-56 shrink-0 flex-col border-r">
         <div className="flex h-8 items-center gap-1 pr-1.5 pl-3">
           <span className="truncate font-mono text-[11px] text-muted-foreground">{readOnly ? `v${viewing} · read-only` : "/home/user/app"}</span>
@@ -265,9 +269,9 @@ export function FilesPane({ active }: { active: boolean }) {
 
         {conflict !== undefined && current && (
           <div className="flex items-center gap-3 border-b bg-warn/10 px-4 py-2 text-xs">
-            <span className="min-w-0 flex-1"><span className="font-medium">{base(current)} changed on disk</span> <span className="text-muted-foreground">while you had unsaved edits (the agent may have written it).</span></span>
-            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => takeDisk(current)}>Load the disk's version</Button>
-            <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => void save(current)}>Overwrite with mine</Button>
+            <span className="min-w-0 flex-1"><span className="font-medium">{base(current)} changed on disk</span> <span className="text-muted-foreground">while you were editing.</span></span>
+            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => takeDisk(current)}>Use disk version</Button>
+            <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => void save(current)}>Keep mine</Button>
           </div>
         )}
         {error && <div className="border-b bg-destructive/5 px-4 py-2 text-xs text-destructive">{error}</div>}
@@ -285,7 +289,7 @@ export function FilesPane({ active }: { active: boolean }) {
               />
             </Suspense>
           ) : (
-            <div className="grid h-full place-items-center text-xs text-muted-foreground">Pick a file on the left.</div>
+            <div className="grid h-full place-items-center text-xs text-muted-foreground">Pick a file.</div>
           )}
         </div>
       </div>
@@ -296,7 +300,7 @@ export function FilesPane({ active }: { active: boolean }) {
 function EditorLoading() {
   return (
     <div className="grid h-full place-items-center text-xs text-muted-foreground">
-      <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Loading the editor</span>
+      <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Loading editor</span>
     </div>
   );
 }

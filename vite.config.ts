@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
-import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
 // vercel.json sends the same headers when this is deployed as static files.
@@ -15,7 +14,7 @@ const isolation = {
 };
 
 // Local model access through Tailscale Aperture: APERTURE_URL=https://<aperture host>
-// (the ideasforchange tailnet's is https://aperture.my-tailnet.ts.net). The dev server
+// (your tailnet's Aperture, e.g. https://aperture.<tailnet>.ts.net). The dev server
 // forwards /aperture/* to it, so the page calls its own origin, Aperture sees this
 // machine's tailnet identity, and no key is in the page. Tailnet names resolve only
 // through Tailfuse's router, so the proxy goes through its SOCKS port
@@ -25,8 +24,8 @@ const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
 
 /**
  * In a build, public/ is not copied (public/unk holds the 4 GiB dev disk images; production
- * serves them from R2 through worker/disk.ts). The Service Worker is the one public file the
- * site needs: it is emitted into the client output, with an .assetsignore for safety.
+ * serves them as static pieces that scripts/stage-assets.mjs adds after the build). The
+ * public files the site needs are emitted into the client output here.
  */
 function publicForBuild(): Plugin {
   return {
@@ -35,7 +34,12 @@ function publicForBuild(): Plugin {
     generateBundle() {
       if (this.environment?.name !== "client") return;
       this.emitFile({ type: "asset", fileName: "preview-sw.js", source: readFileSync(new URL("./public/preview-sw.js", import.meta.url)) });
-      this.emitFile({ type: "asset", fileName: ".assetsignore", source: "unk/\n" });
+      // The Service Worker's disk answers (importScripts'd by preview-sw.js).
+      this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
+      // Where sign-in popups come back (src/ui/oauth/core.ts).
+      this.emitFile({ type: "asset", fileName: "oauth/callback.html", source: readFileSync(new URL("./public/oauth/callback.html", import.meta.url)) });
+      // Hugging Face sign-in's client id on v0id.build (src/ui/oauth/huggingface.ts).
+      this.emitFile({ type: "asset", fileName: ".well-known/oauth-cimd", source: readFileSync(new URL("./public/.well-known/oauth-cimd", import.meta.url)) });
     },
   };
 }
@@ -45,7 +49,8 @@ export default defineConfig(({ command }) => ({
   publicDir: command === "build" ? false : "public",
   plugins: [
     // The App Router (app/) with React and RSC; the factory itself renders on the client only.
-    vinext(),
+    // The React Compiler (oxc-transform-react): vinext ignores next.config's reactCompiler.
+    vinext({ react: { compiler: true } }),
     // Production runs on Cloudflare Workers (wrangler.jsonc, worker/index.ts). Dev stays
     // vinext's own server with the dev-only plugins below.
     ...(command === "build" ? [cloudflare({ viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] } }), publicForBuild()] : []),
@@ -62,14 +67,14 @@ export default defineConfig(({ command }) => ({
       },
     },
     {
-      // The Wisp relay for src/net.ts (fetch with no CORS) and, later, the guest's network:
-      // WebSocket upgrades on /wisp/ become TCP connections from this machine. Public
-      // addresses only (no private or loopback IPs), TCP only.
-      name: "wisp-relay",
+      // Sign-in popups come back to /oauth/callback (src/ui/oauth/core.ts): public/oauth/callback.html,
+      // which the Worker's assets serve at that path in production.
+      name: "factory-oauth-callback-dev",
+      apply: "serve",
       configureServer(server) {
-        Object.assign(wisp.options, { allow_udp_streams: false, allow_private_ips: false, allow_loopback_ips: false });
-        server.httpServer?.on("upgrade", (req, socket, head) => {
-          if (req.url?.startsWith("/wisp/")) wisp.routeRequest(req, socket, head);
+        server.middlewares.use((req, _res, next) => {
+          if (req.url === "/oauth/callback" || req.url?.startsWith("/oauth/callback?")) req.url = req.url.replace("/oauth/callback", "/oauth/callback.html");
+          next();
         });
       },
     },

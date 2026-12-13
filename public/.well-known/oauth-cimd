@@ -1,0 +1,9 @@
+{
+  "client_id": "https://v0id.build/.well-known/oauth-cimd",
+  "client_name": "v0id",
+  "client_uri": "https://v0id.build",
+  "redirect_uris": ["https://v0id.build/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}

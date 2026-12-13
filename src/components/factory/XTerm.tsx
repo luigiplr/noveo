@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { useTheme, useXtermTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
+import { watchLayout } from "@/ui/popout";
 
 /** An xterm.js terminal that fills its box and follows the theme. `onReady` runs once. */
 export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal) => void | (() => void); onResize?: (t: Terminal) => void; className?: string }) {
@@ -45,18 +46,21 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
         cleanup = ready.current(term);
       });
     };
-    const ro = new ResizeObserver(() => {
+    let termWindow: Window | null = el.ownerDocument.defaultView;
+    // watchLayout: a ResizeObserver in whichever window the pane is in (it can pop out).
+    const stop = watchLayout(el, () => {
       if (!opened) return tryOpen();
       if (!term.element || el.clientWidth < 40 || el.clientHeight < 60) return;
+      // Moved to another window: open() again only points xterm at that window.
+      if (term.element.ownerDocument.defaultView !== termWindow) { termWindow = term.element.ownerDocument.defaultView; term.open(el); }
       const { cols, rows } = term;
       try { fit.fit(); } catch {}
       if (term.cols !== cols || term.rows !== rows) resized.current?.(term);
     });
-    ro.observe(el);
     tryOpen();
     return () => {
       disposed = true;
-      ro.disconnect();
+      stop();
       cleanup?.();
       term.dispose();
     };

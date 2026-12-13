@@ -15,12 +15,20 @@ const ICON =
 // The theme before first paint, so a dark system never flashes white.
 const THEME = `try{var m=localStorage.getItem("factory.theme")||"system";if(m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
 
+// The welcome before first paint (src/components/factory/Welcome.tsx): a first visit, or
+// ?intro=1, hides the app until the welcome is dismissed. ?intro=0 and automated browsers
+// (the smoke and ui scripts) never see it.
+const INTRO = `try{var q=new URLSearchParams(location.search).get("intro");if(q==="1"||(q!=="0"&&!navigator.webdriver&&!localStorage.getItem("v0id.introSeen")))document.documentElement.dataset.intro="on"}catch(e){}`;
+const INTRO_CSS = `html[data-intro="on"] #root{opacity:0;visibility:hidden}html[data-intro="leaving"] #root{animation:v0id-app-in .56s cubic-bezier(.2,.7,.2,1) both}@keyframes v0id-app-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){html[data-intro="leaving"] #root{animation:none}}`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="icon" href={ICON} />
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
+        <script dangerouslySetInnerHTML={{ __html: INTRO }} />
+        <style dangerouslySetInnerHTML={{ __html: INTRO_CSS }} />
       </head>
       <body>
         <div id="root">{children}</div>

@@ -1,36 +1,31 @@
-// The Linux images from R2. The data disk is stored as its non-empty 4 MiB blocks
-// (scripts/split-disk.mjs): `<version>/blocks/<n>` plus `<version>/index.json`. A Range
-// request is answered by stitching the blocks it covers and zeros for the empty ones, so
-// the browser sees one ordinary 4 GiB file with Range support.
-//
-// Layout in the bucket:
-//   current.json                 { version }              (which bake is live)
-//   <version>/disk.json          the manifest the page reads (/unk/disk.json)
-//   <version>/index.json         { size, block, blocks[] }
-//   <version>/<distro>           alpine.erofs, whole
-//   <version>/blocks/<n>         block n of the data disk
+// The Linux images, when the Service Worker is not answering for them (a page it does not
+// control yet). The Worker runs for these only because they are not files: every piece they
+// are made of is a static asset (scripts/split-disk.mjs, under /unk/<version>/), served free
+// and cached at the edge. This stitches the same answers public/disk-sw.js gives:
+//   /unk/<data>      Range requests over the 4 GiB data disk, from its 4 MiB blocks (zeros elsewhere)
+//   /unk/<distro>    Range requests over alpine.erofs (static assets answer a Range with 200)
+//   /unk/<snapshot>  the snapshot's parts end to end
 
-type Index = { version: string; data: string; distro: string; size: number; block: number; blocks: number[] };
+type Assets = { fetch(request: Request | string): Promise<Response> };
+type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; parts: number; snapshotSize: number };
 
-const cache = new Map<string, Promise<Index>>();
-async function indexFor(bucket: R2Bucket, version: string): Promise<Index> {
-  if (!cache.has(version)) {
-    cache.set(version, (async () => {
-      const o = await bucket.get(`${version}/index.json`);
-      if (!o) throw new Error(`no index for ${version}`);
-      return o.json<Index>();
-    })());
+const HEADERS = { "accept-ranges": "bytes", "content-type": "application/octet-stream", "cross-origin-resource-policy": "same-origin", "cache-control": "no-store" };
+
+async function asset(assets: Assets, origin: string, path: string): Promise<Response> {
+  const r = await assets.fetch(new Request(new URL(path, origin)));
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r;
+}
+
+const indexes = new Map<string, Promise<Index>>();
+function indexFor(assets: Assets, origin: string, version: string): Promise<Index> {
+  if (!indexes.has(version)) {
+    const p = asset(assets, origin, `/unk/${version}/index.json`).then((r) => r.json<Index>());
+    p.catch(() => indexes.delete(version));
+    indexes.set(version, p);
   }
-  return cache.get(version)!;
+  return indexes.get(version)!;
 }
-
-async function currentVersion(bucket: R2Bucket): Promise<string> {
-  const o = await bucket.get("current.json");
-  if (!o) throw new Error("no current.json in the bucket");
-  return (await o.json<{ version: string }>()).version;
-}
-
-const IMMUTABLE = { "cache-control": "public, max-age=31536000, immutable", "accept-ranges": "bytes", "cross-origin-resource-policy": "same-origin" };
 
 function parseRange(header: string | null, size: number): [number, number] | null {
   const m = header?.match(/^bytes=(\d*)-(\d*)$/);
@@ -42,62 +37,55 @@ function parseRange(header: string | null, size: number): [number, number] | nul
   return [start, end];
 }
 
-/** Answers /unk/* from the bucket; null when the path is not one of ours. */
-export async function serveDisk(request: Request, bucket: R2Bucket): Promise<Response | null> {
-  const url = new URL(request.url);
-  if (!url.pathname.startsWith("/unk/")) return null;
-  const name = url.pathname.slice("/unk/".length);
-  const version = await currentVersion(bucket);
-
-  if (name === "disk.json") {
-    const o = await bucket.get(`${version}/disk.json`);
-    return o ? new Response(o.body, { headers: { "content-type": "application/json", "cache-control": "no-cache" } }) : new Response("not found", { status: 404 });
-  }
-
-  const index = await indexFor(bucket, version);
-  if (name === index.distro) {
-    // The distro image is small and stored whole: R2 does the range itself.
-    const range = request.headers.get("range");
-    const o = await bucket.get(`${version}/${name}`, range ? { range: request.headers } : undefined);
-    if (!o) return new Response("not found", { status: 404 });
-    const headers = new Headers(IMMUTABLE);
-    o.writeHttpMetadata(headers);
-    if (range && "range" in o && o.range) {
-      const r = o.range as { offset: number; length: number };
-      headers.set("content-range", `bytes ${r.offset}-${r.offset + r.length - 1}/${o.size}`);
-      return new Response(o.body, { status: 206, headers });
-    }
-    return new Response(o.body, { headers });
-  }
-
-  if (name !== index.data) return new Response("not found", { status: 404 });
-  const range = parseRange(request.headers.get("range"), index.size);
-  if (request.method === "HEAD" || !range) {
-    // A whole 4 GiB GET is never what the guest wants; answer its size and stop there.
-    return new Response(null, { status: request.method === "HEAD" ? 200 : 416, headers: { ...IMMUTABLE, "content-length": String(index.size), "content-range": `bytes */${index.size}` } });
-  }
+function ranged(request: Request, size: number, read: (start: number, end: number) => Promise<Uint8Array>): Promise<Response> | Response {
+  if (request.method === "HEAD") return new Response(null, { headers: { ...HEADERS, "content-length": String(size) } });
+  const range = parseRange(request.headers.get("range"), size);
+  if (!range) return new Response(null, { status: 416, headers: { ...HEADERS, "content-range": `bytes */${size}` } });
   const [start, end] = range;
-  const kept = new Set(index.blocks);
-  const { readable, writable } = new FixedLengthStream(end - start + 1);
-  const pump = (async () => {
-    const w = writable.getWriter();
-    for (let n = Math.floor(start / index.block); n * index.block <= end; n++) {
-      const blockStart = n * index.block;
-      const from = Math.max(start, blockStart) - blockStart;
-      const to = Math.min(end, blockStart + index.block - 1) - blockStart;
-      if (kept.has(n)) {
-        const o = await bucket.get(`${version}/blocks/${n}`, { range: { offset: from, length: to - from + 1 } });
-        if (!o) throw new Error(`block ${n} missing`);
-        await w.write(new Uint8Array(await o.arrayBuffer()));
-      } else {
-        await w.write(new Uint8Array(to - from + 1));
+  return read(start, end).then((body) => new Response(body, { status: 206, headers: { ...HEADERS, "content-range": `bytes ${start}-${end}/${size}` } }));
+}
+
+/** Answers /unk/<data|distro|snapshot>; null when the path is not one of those. */
+export async function serveDisk(request: Request, assets: Assets): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith("/unk/") || (request.method !== "GET" && request.method !== "HEAD")) return null;
+  const name = decodeURIComponent(url.pathname.slice("/unk/".length));
+  if (name.includes("/")) return null;
+  let version = /^(?:data|next)-(.+?)\.(?:img|snap\.gz)$/.exec(name)?.[1];
+  if (!version) version = (await (await asset(assets, url.origin, "/unk/disk.json")).json<{ version: string }>()).version;
+  const index = await indexFor(assets, url.origin, version);
+  const base = `/unk/${index.version}/`;
+
+  if (name === index.data) {
+    const kept = new Set(index.blocks);
+    return ranged(request, index.size, async (start, end) => {
+      const out = new Uint8Array(end - start + 1);
+      const jobs: Promise<void>[] = [];
+      for (let n = Math.floor(start / index.block); n * index.block <= end; n++) {
+        if (!kept.has(n)) continue;
+        const b0 = n * index.block;
+        jobs.push(asset(assets, url.origin, `${base}blocks/${n}`).then(async (r) => {
+          const block = new Uint8Array(await r.arrayBuffer());
+          const from = Math.max(start, b0), to = Math.min(end, b0 + index.block - 1);
+          out.set(block.subarray(from - b0, to - b0 + 1), from - start);
+        }));
       }
-    }
-    await w.close();
-  })();
-  pump.catch(() => {});
-  return new Response(readable, {
-    status: 206,
-    headers: { ...IMMUTABLE, "content-type": "application/octet-stream", "content-range": `bytes ${start}-${end}/${index.size}` },
-  });
+      await Promise.all(jobs);
+      return out;
+    });
+  }
+  if (name === index.distro) {
+    const whole = new Uint8Array(await (await asset(assets, url.origin, base + index.distro)).arrayBuffer());
+    if (!request.headers.has("range") && request.method === "GET") return new Response(whole, { headers: HEADERS });
+    return ranged(request, whole.length, async (s, e) => whole.slice(s, e + 1));
+  }
+  if (index.snapshot && name === index.snapshot && index.parts) {
+    if (request.method === "HEAD") return new Response(null, { headers: { ...HEADERS, "content-length": String(index.snapshotSize) } });
+    const { readable, writable } = new FixedLengthStream(index.snapshotSize);
+    (async () => {
+      for (let i = 0; i < index.parts; i++) await (await asset(assets, url.origin, `${base}snap/${i}`)).body!.pipeTo(writable, { preventClose: i < index.parts - 1 });
+    })().catch((e) => writable.abort(e).catch(() => {}));
+    return new Response(readable, { headers: HEADERS });
+  }
+  return new Response("not found", { status: 404 });
 }

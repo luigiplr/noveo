@@ -3,6 +3,7 @@ import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-rea
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteProject, newProject, openProject, renameProject, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
+import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
 
 function ago(ms: number) {
   if (!ms) return "not edited yet";
@@ -28,7 +29,7 @@ export function ProjectSwitcher() {
     if (!open) { setEditing(null); setConfirm(null); }
   }, [open]);
 
-  if (!projects.length) return null;
+  if (!projects.length) return <ProjectSourcesDialogs />;
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setWorking(label);
@@ -36,6 +37,8 @@ export function ProjectSwitcher() {
   };
 
   return (
+    <>
+    <ProjectSourcesDialogs />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <button className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-[13px] text-foreground hover:bg-accent data-[state=open]:bg-accent">
@@ -117,8 +120,10 @@ export function ProjectSwitcher() {
             <Plus className="size-3.5" /> New project
           </DropdownMenuItem>
         )}
+        <ProjectSourcesItems run={run} close={() => setOpen(false)} />
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
 

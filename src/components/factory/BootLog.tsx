@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy } from "lucide-react";
 import * as linux from "@/linux";
 import { cn } from "@/ui/utils";
@@ -36,11 +37,21 @@ export function BootLogView({ className, compact }: { className?: string; compac
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [copied, setCopied] = useState(false);
+  // The log keeps up to 2000 lines: only the ones in view are in the DOM. Lines wrap, so each
+  // is measured once it renders.
+  const pad = compact ? 10 : 12;
+  const rows = useVirtualizer({
+    count: lines.length,
+    getScrollElement: () => box.current,
+    estimateSize: () => (compact ? 17 : 18),
+    paddingStart: pad,
+    paddingEnd: pad,
+    overscan: 12,
+  });
 
   useEffect(() => {
-    const el = box.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [lines]);
+    if (stick.current && lines.length) rows.scrollToIndex(lines.length - 1, { align: "end" });
+  }, [lines.length, rows]);
 
   return (
     <div className={cn("flex min-h-0 flex-col bg-term", className)}>
@@ -64,16 +75,27 @@ export function BootLogView({ className, compact }: { className?: string; compac
           const el = e.currentTarget;
           stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
         }}
-        className={cn("min-h-0 flex-1 overflow-auto font-mono leading-[1.55] text-muted-foreground", compact ? "px-3 py-2.5 text-[11px]" : "px-4 py-3 text-[11.5px]")}
+        className={cn("min-h-0 flex-1 overflow-auto font-mono leading-[1.55] text-muted-foreground", compact ? "px-3 text-[11px]" : "px-4 text-[11.5px]")}
       >
         {lines.length === 0 ? (
-          <p>{bootLogAvailable() ? "Nothing logged yet." : "This build of linux.ts keeps no boot log."}</p>
+          <p style={{ paddingBlock: pad }}>{bootLogAvailable() ? "Nothing logged yet." : "No boot log."}</p>
         ) : (
-          lines.map((l, i) => (
-            <div key={i} className={cn("whitespace-pre-wrap break-all", /error|fail|panic/i.test(l) && "text-destructive", /answered its first page|ready/i.test(l) && "text-foreground")}>
-              {l}
-            </div>
-          ))
+          <div className="relative w-full" style={{ height: rows.getTotalSize() }}>
+            {rows.getVirtualItems().map((r) => {
+              const l = lines[r.index];
+              return (
+                <div
+                  key={r.key}
+                  data-index={r.index}
+                  ref={rows.measureElement}
+                  className={cn("absolute inset-x-0 top-0 whitespace-pre-wrap break-all", /error|fail|panic/i.test(l) && "text-destructive", /answered its first page|ready/i.test(l) && "text-foreground")}
+                  style={{ transform: `translateY(${r.start}px)` }}
+                >
+                  {l}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

@@ -141,3 +141,82 @@
 .pilot-ripple { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--agent); pointer-events: none; z-index: 29; animation: pilot-ripple .55s ease-out forwards; }
 @keyframes pilot-ripple { from { opacity: .9; scale: .3; } to { opacity: 0; scale: 1.6; } }
 @media (prefers-reduced-motion: reduce) { .pilot-ripple { animation-duration: .01s; } }
+
+/* --- Chat: the agent's replies (src/components/factory/ChatPane.tsx) ------------------------ */
+.chat-md { font-size: 14px; line-height: 1.7; color: var(--foreground); overflow-wrap: anywhere; }
+.chat-md > :first-child { margin-top: 0; }
+.chat-md > :last-child { margin-bottom: 0; }
+.chat-md p, .chat-md ul, .chat-md ol, .chat-md blockquote, .chat-md .chat-table { margin: 0.7em 0; }
+.chat-md h1, .chat-md h2, .chat-md h3, .chat-md h4 { margin: 1.3em 0 0.45em; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
+.chat-md h1 { font-size: 1.25em; }
+.chat-md h2 { font-size: 1.13em; }
+.chat-md h3, .chat-md h4 { font-size: 1em; }
+.chat-md ul, .chat-md ol { padding-left: 1.35em; }
+.chat-md ul { list-style: disc; }
+.chat-md ol { list-style: decimal; }
+.chat-md li { margin: 0.25em 0; padding-left: 0.15em; }
+.chat-md li::marker { color: var(--muted-foreground); }
+.chat-md li > p { margin: 0.25em 0; }
+.chat-md strong { font-weight: 600; }
+.chat-md a { color: var(--foreground); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--foreground) 35%, transparent); text-underline-offset: 2px; }
+.chat-md a:hover { text-decoration-color: var(--foreground); }
+.chat-md blockquote { border-left: 2px solid var(--border); padding-left: 0.9em; color: var(--muted-foreground); }
+.chat-md hr { margin: 1.4em 0; border-color: var(--border); }
+.chat-md .chat-table { overflow-x: auto; border: 1px solid var(--border); border-radius: 0.6rem; }
+.chat-md table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.chat-md th, .chat-md td { padding: 0.4em 0.75em; border-bottom: 1px solid var(--border); text-align: left; }
+.chat-md th { font-weight: 600; background: var(--surface); }
+.chat-md tr:last-child td { border-bottom: 0; }
+.chat-inline-code { font-family: var(--font-mono); font-size: 0.86em; padding: 0.12em 0.36em; border-radius: 0.3rem; background: var(--muted); }
+
+/* Code blocks: a header (language, copy) over the highlighted code. */
+.chat-code-header {
+  display: flex; align-items: center; margin-top: 0.9em; padding: 0.3rem 0.4rem 0.3rem 0.85rem;
+  border: 1px solid var(--border); border-bottom: 0; border-radius: 0.65rem 0.65rem 0 0;
+  background: var(--surface); font: 500 11.5px/1.4 var(--font-mono); color: var(--muted-foreground);
+}
+.chat-code-copy { margin-left: auto; display: flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.45rem; border-radius: 0.35rem; font-family: var(--font-sans); }
+.chat-code-copy:hover { background: var(--accent); color: var(--foreground); }
+.chat-pre {
+  margin: 0 0 0.9em; padding: 0.75rem 0.9rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 0 0 0.65rem 0.65rem;
+  background: var(--term-bg); font: 12.5px/1.6 var(--font-mono); tab-size: 2; scrollbar-width: thin;
+}
+.chat-pre code { font: inherit; }
+.chat-md .chat-pre:not(:has(+ *)), .chat-md .chat-pre:last-child { margin-bottom: 0; }
+/* shiki's two themes as variables: the page's theme picks one. */
+.shiki span { color: var(--shiki-light); }
+.dark .shiki span { color: var(--shiki-dark); }
+
+/* The boot scene (src/components/factory/VoidScene.tsx) fades out as the preview takes over. */
+.void-scene { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.35s ease-out; }
+.void-scene canvas { display: block; width: 100%; height: 100%; }
+
+/* A label that is waiting on something: a soft light sweeps across it. */
+.text-shimmer {
+  background: linear-gradient(90deg, currentColor 0%, currentColor 40%, var(--foreground) 50%, currentColor 60%, currentColor 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer 2.2s linear infinite;
+}
+.text-shimmer { background-image: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%); }
+@keyframes text-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { .text-shimmer { animation: none; color: var(--muted-foreground); -webkit-text-fill-color: currentColor; background: none; } }
+
+/* The preview's states after boot (src/components/factory/PaneScene.tsx). Without WebGL the
+   page being built is dotted SVG: its strokes come and go in build order. */
+.pane-scene-build svg { display: block; width: 100%; height: 100%; overflow: visible; stroke-dasharray: 0 9; }
+.pane-scene-build svg [data-order] { opacity: 0; animation: pane-build 7s ease-out infinite both; }
+.pane-scene-build svg [data-accent] { stroke: var(--agent); }
+@keyframes pane-build { 0% { opacity: 0; } 6% { opacity: 1; } 78% { opacity: 1; } 90%, 100% { opacity: 0; } }
+.pane-scene-still svg [data-order] { animation: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pane-scene-build svg [data-order] { animation: none; opacity: 1; } }
+
+/* A reply that streams ends in a soft caret (ChatPane's AssistantMessage, data-streaming). */
+[data-streaming] .chat-md > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
+[data-streaming] .chat-md > :is(ul, ol):last-child > li:last-child::after {
+  content: ""; display: inline-block; width: 0.45em; height: 1.05em; margin-left: 0.15em; vertical-align: -0.15em;
+  border-radius: 1px; background: currentColor; opacity: 0.55; animation: chat-caret 1s ease-in-out infinite;
+}
+@keyframes chat-caret { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.12; } }
+@media (prefers-reduced-motion: reduce) { [data-streaming] .chat-md > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
+[data-streaming] .chat-md > :is(ul, ol):last-child > li:last-child::after { animation: none; } }

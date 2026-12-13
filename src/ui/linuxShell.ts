@@ -10,19 +10,32 @@ export type Shell = {
   write(data: string | Uint8Array): void;
   resize(cols: number, rows: number): void;
   close(): void;
+  /** The shell's working directory now. */
+  cwd?(): Promise<string | null>;
+  ended?: Promise<{ type: string }>;
 };
-type SpawnShell = (size: { cols: number; rows: number }) => Shell | Promise<Shell>;
+type SpawnShell = (opts: { cols: number; rows: number; cwd?: string }) => Shell | Promise<Shell>;
 
-export type Attached = { resize(): void; dispose(): void; mode: "pty" | "line" };
+export type Attached = { resize(): void; dispose(): void; mode: "pty" | "line"; cwd(): Promise<string | null> };
+/** `cwd`: where the shell starts (the app if it is gone); `onExit`: the shell ended by itself (`exit`, Ctrl+D). */
+export type AttachOptions = { cwd?: string; onExit?: () => void };
 
-export async function attachShell(term: Terminal): Promise<Attached> {
+export async function attachShell(term: Terminal, opts: AttachOptions = {}): Promise<Attached> {
   await linuxReady;
   const spawn = (linux as unknown as { spawnShell?: SpawnShell }).spawnShell;
-  if (typeof spawn === "function") return attachPty(term, await spawn({ cols: term.cols, rows: term.rows }));
-  return attachLineShell(term);
+  if (typeof spawn !== "function") return attachLineShell(term);
+  const size = { cols: term.cols, rows: term.rows };
+  let shell: Shell;
+  try {
+    shell = await spawn(opts.cwd ? { ...size, cwd: opts.cwd } : size);
+  } catch (e) {
+    if (!opts.cwd) throw e;
+    shell = await spawn(size); // the folder it was in is gone
+  }
+  return attachPty(term, shell, opts.onExit);
 }
 
-function attachPty(term: Terminal, shell: Shell): Attached {
+function attachPty(term: Terminal, shell: Shell, onExit?: () => void): Attached {
   let open = true;
   const reader = shell.output.getReader();
   void (async () => {
@@ -33,9 +46,11 @@ function attachPty(term: Terminal, shell: Shell): Attached {
     }
     if (open) term.write("\r\n\x1b[2m[shell exited]\x1b[0m\r\n");
   })();
+  void shell.ended?.then((end) => { if (open && end.type === "exit" && onExit) onExit(); }, () => {});
   const sub = term.onData((d) => shell.write(d));
   return {
     mode: "pty",
+    cwd: () => shell.cwd?.() ?? Promise.resolve(null),
     resize: () => shell.resize(term.cols, term.rows),
     dispose() {
       open = false;
@@ -63,7 +78,7 @@ function attachLineShell(term: Terminal): Attached {
     if (back > 0) term.write(`\x1b[${back}D`);
   };
 
-  term.write("\x1b[2mLine mode: each command runs on its own (no job control or full-screen programs).\x1b[0m\r\n");
+  term.write("\x1b[2mLine mode: no job control or full-screen programs.\x1b[0m\r\n");
   prompt();
 
   async function run(cmd: string) {
@@ -116,5 +131,5 @@ function attachLineShell(term: Terminal): Attached {
       redraw();
     }
   });
-  return { mode: "line", resize() {}, dispose: () => sub.dispose() };
+  return { mode: "line", resize() {}, dispose: () => sub.dispose(), cwd: async () => cwd };
 }

@@ -1,11 +1,33 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Check, ChevronRight, Eye, FilePen, FileText, FolderTree, Loader2, MousePointer2, Square, SquareTerminal, Wrench, X } from "lucide-react";
+// The Chat pane: assistant-ui's thread primitives over the factory's agent (chat/runtime.ts),
+// styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
+// compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
+import { createContext, useContext, useEffect, useState, type FC, type PropsWithChildren } from "react";
+import {
+  ActionBarPrimitive,
+  AssistantRuntimeProvider,
+  AttachmentPrimitive,
+  AuiIf,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useAui,
+  useAuiState,
+  type DataMessagePartProps,
+  type ImageMessagePartProps,
+  type ToolCallMessagePartProps,
+} from "@assistant-ui/react";
+import {
+  ArrowDown, ArrowDownUp, ArrowUp, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
+  Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, TextCursorInput, Wrench, X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { send, stop, useFactory, type ChatItem } from "@/ui/factory";
-import { modelLabel, providerLabel } from "@/ui/settings";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { useElapsed } from "./useElapsed";
+import { MarkdownText, useCopy } from "./chat/Markdown";
+import { useFactoryRuntime, type MetaData, type ToolArtifact } from "./chat/runtime";
+import { ModelPicker, ProjectPicker, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
+import { useSeconds } from "./useElapsed";
 
 const EXAMPLES: Array<[string, string]> = [
   ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
@@ -13,141 +35,326 @@ const EXAMPLES: Array<[string, string]> = [
   ["Kanban board", "A kanban board with three columns, drag and drop, saved to localStorage."],
 ];
 
+const Settings = createContext<() => void>(() => {});
+const Hint = createContext<string | null>(null);
+
 export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const chat = useFactory((s) => s.chat);
-  const busy = useFactory((s) => s.busy);
-  const [text, setText] = useState("");
   const [hint, setHint] = useState<string | null>(null);
-  const log = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const stick = useRef(true);
-
-  useEffect(() => {
-    const el = log.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [chat]);
-
-  async function submit() {
-    const t = text.trim();
-    if (!t || busy) return;
-    setHint(null);
-    stick.current = true;
-    const started = send(t);
-    // send() returns at once with a reason when it can't start; otherwise the turn runs.
-    const quick = await Promise.race([started, new Promise<"running">((r) => setTimeout(() => r("running"), 50))]);
-    if (typeof quick === "string" && quick !== "running") setHint(quick);
-    else setText("");
-  }
+  const runtime = useFactoryRuntime((why, p) => {
+    setHint(why);
+    // The prompt didn't start: give it back to the composer.
+    if (p.text) queueMicrotask(() => runtime.thread.composer.setText(p.text));
+  });
+  const chat = useFactory((s) => s.chat);
+  useEffect(() => { if (chat.length) setHint(null); }, [chat.length]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div
-        ref={log}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
-        }}
-        className="min-h-0 flex-1 overflow-y-auto"
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Settings.Provider value={onOpenSettings}>
+        <Hint.Provider value={hint}>
+          <Thread />
+        </Hint.Provider>
+      </Settings.Provider>
+    </AssistantRuntimeProvider>
+  );
+}
+
+function Thread() {
+  return (
+    <ThreadPrimitive.Root className="chat flex h-full min-h-0 flex-col">
+      <ThreadPrimitive.Viewport
+        autoScroll
+        scrollToBottomOnInitialize
+        scrollToBottomOnRunStart
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]"
       >
-        {chat.length === 0 ? (
-          <Empty onPick={(t) => { setText(t); input.current?.focus(); }} />
-        ) : (
-          <div className="flex flex-col gap-3 px-4 py-4">
-            {chat.map((item) => <Item key={item.id} item={item} />)}
-          </div>
-        )}
-      </div>
-      <Composer
-        inputRef={input}
-        text={text}
-        setText={setText}
-        busy={busy}
-        hint={hint}
-        onSubmit={submit}
-        onOpenSettings={onOpenSettings}
-      />
-    </div>
-  );
-}
-
-function Empty({ onPick }: { onPick: (t: string) => void }) {
-  return (
-    <div className="flex h-full flex-col justify-end px-5 pb-6">
-      <div className="max-w-md">
-        <h2 className="text-[15px] font-medium tracking-tight">Describe a small app</h2>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-          The agent builds it as a Next.js app and shows it on the right.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {EXAMPLES.map(([label, prompt]) => (
-            <button
-              key={label}
-              onClick={() => onPick(prompt)}
-              className="rounded-full border bg-background px-3 py-1 text-[12.5px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
-            >
-              {label}
-            </button>
-          ))}
+        <AuiIf condition={(s) => s.thread.isEmpty}>
+          <Empty />
+        </AuiIf>
+        <div className="mx-auto flex w-full max-w-[44rem] flex-col gap-7 px-5 pt-6 pb-4 empty:hidden">
+          <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage, EditComposer }} />
         </div>
+        <ThreadPrimitive.ViewportFooter className="sticky bottom-0 mt-auto bg-gradient-to-t from-background from-70% to-transparent pt-3">
+          <div className="mx-auto w-full max-w-[44rem] px-3 pb-3">
+            <div className="relative">
+              <JumpToLatest />
+            </div>
+            <Composer />
+          </div>
+        </ThreadPrimitive.ViewportFooter>
+      </ThreadPrimitive.Viewport>
+    </ThreadPrimitive.Root>
+  );
+}
+
+function JumpToLatest() {
+  return (
+    <ThreadPrimitive.ScrollToBottom asChild>
+      <button
+        type="button"
+        aria-label="Jump to latest"
+        className="absolute -top-12 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border bg-background/95 px-3 text-xs text-muted-foreground shadow-sm backdrop-blur transition hover:text-foreground disabled:pointer-events-none disabled:opacity-0"
+      >
+        <ArrowDown className="size-3.5" /> Latest
+      </button>
+    </ThreadPrimitive.ScrollToBottom>
+  );
+}
+
+function Empty() {
+  const aui = useAui();
+  return (
+    <div className="mx-auto flex w-full max-w-[44rem] flex-1 flex-col justify-end px-6 pb-4">
+      <h2 className="text-[17px] font-medium tracking-tight">Describe a small app</h2>
+      <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
+        It's built as a Next.js app and shows up on the right.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-1.5">
+        {EXAMPLES.map(([label, prompt]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => {
+              aui.composer().setText(prompt);
+              document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
+            }}
+            className="rounded-full border bg-background px-3 py-1 text-[12.5px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+          >
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
-function Composer({ inputRef, text, setText, busy, hint, onSubmit, onOpenSettings }: {
-  inputRef: React.RefObject<HTMLTextAreaElement | null>; text: string; setText: (t: string) => void; busy: boolean; hint: string | null; onSubmit: () => void; onOpenSettings: () => void;
-}) {
-  const settings = useFactory((s) => s.settings);
+// --- the composer ------------------------------------------------------------------------
+
+function Composer() {
+  const busy = useFactory((s) => s.busy);
+  const hint = useContext(Hint);
+  const openSettings = useContext(Settings);
+  return (
+    <SlashProvider>
+      <SlashHelp />
+      <ComposerPrimitive.TriggerPopoverRoot>
+      <ComposerPrimitive.Root className="relative w-full">
+        <SlashMenu onOpenSettings={openSettings} />
+        <ProjectPicker />
+        <ComposerPrimitive.AttachmentDropzone asChild>
+          <div className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
+            <div className="flex flex-wrap gap-2 px-3 pt-3 empty:hidden">
+              <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
+            </div>
+            <ComposerPrimitive.Input
+              className="chat-input block max-h-52 min-h-[2.75rem] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-6 outline-none placeholder:text-muted-foreground/70"
+              rows={1}
+              autoFocus
+              submitMode="enter"
+              addAttachmentOnPaste
+              placeholder="What should it build?"
+              aria-label="Message"
+            />
+            <div className="flex items-center gap-1 px-2 pb-2">
+              <Tip label="Attach image">
+                <ComposerPrimitive.AddAttachment asChild>
+                  <Button type="button" variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Attach image">
+                    <ImagePlus className="size-4" />
+                  </Button>
+                </ComposerPrimitive.AddAttachment>
+              </Tip>
+              <ModelPicker onOpenSettings={openSettings} />
+              <span className="ml-auto" />
+              <AuiIf condition={(s) => !s.thread.isRunning}>
+                <ComposerPrimitive.Send asChild>
+                  <Button type="button" size="icon" className="size-7 rounded-lg" aria-label="Send">
+                    <ArrowUp className="size-4" />
+                  </Button>
+                </ComposerPrimitive.Send>
+              </AuiIf>
+              <AuiIf condition={(s) => s.thread.isRunning}>
+                <ComposerPrimitive.Cancel asChild>
+                  <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 rounded-lg px-2.5 text-xs">
+                    <Square className="size-3 fill-current" /> Stop
+                  </Button>
+                </ComposerPrimitive.Cancel>
+              </AuiIf>
+            </div>
+          </div>
+        </ComposerPrimitive.AttachmentDropzone>
+      </ComposerPrimitive.Root>
+      </ComposerPrimitive.TriggerPopoverRoot>
+      {hint && <p className="mt-2 px-1 text-xs text-destructive" role="alert">{hint}</p>}
+    </SlashProvider>
+  );
+}
+
+function ComposerAttachment() {
+  const src = useAuiState((s) => {
+    const img = s.attachment.content?.find((c) => c.type === "image");
+    return img && img.type === "image" ? img.image : null;
+  });
+  const file = useAuiState((s) => (s.attachment as { file?: File }).file ?? null);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (src || !file) return;
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [src, file]);
+  const shown = src ?? url;
+  return (
+    <AttachmentPrimitive.Root className="group relative size-14 overflow-hidden rounded-lg border bg-muted">
+      {shown && <img src={shown} alt="" className="size-full object-cover" />}
+      <AttachmentPrimitive.Remove asChild>
+        <button type="button" aria-label="Remove image" className="absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-background/90 text-foreground opacity-0 shadow-sm transition group-hover:opacity-100 focus-visible:opacity-100">
+          <X className="size-3" />
+        </button>
+      </AttachmentPrimitive.Remove>
+    </AttachmentPrimitive.Root>
+  );
+}
+
+function Tip({ label, children }: PropsWithChildren<{ label: string }>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+// --- messages ------------------------------------------------------------------------------
+
+const UserImage: FC<ImageMessagePartProps> = ({ image, filename }) => (
+  <a href={image} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border bg-muted">
+    <img src={image} alt={filename ?? "Attached image"} className="max-h-48 max-w-[14rem] object-cover" />
+  </a>
+);
+
+const UserText: FC<{ text: string }> = ({ text }) => (
+  <div className="rounded-2xl bg-secondary px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>
+);
+
+function UserMessage() {
+  const last = useAuiState((s) => s.thread.messages.findLastIndex((m) => m.role === "user") === s.message.index);
+  return (
+    <MessagePrimitive.Root className="group/user relative flex flex-col items-end pl-10" data-role="user">
+      <div className="flex max-w-full flex-col items-end gap-2">
+        <MessagePrimitive.Parts components={{ Text: UserText, Image: UserImage }} />
+      </div>
+      {last && (
+        <ActionBarPrimitive.Root hideWhenRunning className="absolute top-full right-0 mt-0.5 flex gap-0.5 text-muted-foreground opacity-0 transition-opacity group-focus-within/user:opacity-100 group-hover/user:opacity-100">
+          <CopyButton />
+          <Tip label="Edit">
+            <ActionBarPrimitive.Edit asChild>
+              <IconButton aria-label="Edit"><Pencil /></IconButton>
+            </ActionBarPrimitive.Edit>
+          </Tip>
+        </ActionBarPrimitive.Root>
+      )}
+    </MessagePrimitive.Root>
+  );
+}
+
+function EditComposer() {
+  return (
+    <MessagePrimitive.Root className="flex flex-col items-end pl-10">
+      <ComposerPrimitive.Root className="w-full rounded-2xl border bg-background shadow-xs focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15">
+        <ComposerPrimitive.Input autoFocus submitMode="enter" className="block max-h-72 min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-[14px] leading-6 outline-none" aria-label="Edit message" />
+        <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
+          <ComposerPrimitive.Cancel asChild>
+            <Button type="button" variant="ghost" size="sm" className="h-7 rounded-lg px-2.5 text-xs">Cancel</Button>
+          </ComposerPrimitive.Cancel>
+          <ComposerPrimitive.Send asChild>
+            <Button type="button" size="sm" className="h-7 rounded-lg px-2.5 text-xs">Send</Button>
+          </ComposerPrimitive.Send>
+        </div>
+      </ComposerPrimitive.Root>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AssistantMessage() {
+  // What the running turn does now: a reply streaming, or a step (thinking, or a tool) to show.
+  const phase = useAuiState((s) => {
+    if (s.message.status?.type !== "running") return null;
+    const last = s.message.parts.at(-1);
+    if (last?.type === "text" && last.status?.type === "running") return "text";
+    return last?.type === "tool-call" && last.result === undefined ? "tool" : "thinking";
+  });
+  return (
+    <MessagePrimitive.Root className="group/assistant flex flex-col gap-1" data-role="assistant" data-streaming={phase === "text" || undefined}>
+      <div className="flex flex-col gap-3">
+        <MessagePrimitive.Parts
+          components={{
+            Text: MarkdownText,
+            tools: { Fallback: ToolRow },
+            ToolGroup,
+            data: { by_name: { meta: Meta } },
+          }}
+        />
+        {(phase === "tool" || phase === "thinking") && <Step tool={phase === "tool"} />}
+      </div>
+      <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="-ml-1.5 flex gap-0.5 text-muted-foreground">
+        <CopyButton />
+        <AuiIf condition={(s) => s.message.isLast}>
+          <Tip label="Retry">
+            <ActionBarPrimitive.Reload asChild>
+              <IconButton aria-label="Retry"><RotateCcw /></IconButton>
+            </ActionBarPrimitive.Reload>
+          </Tip>
+        </AuiIf>
+      </ActionBarPrimitive.Root>
+    </MessagePrimitive.Root>
+  );
+}
+
+/** The running turn's current step, in the reply's place: "Thinking", then each tool as it runs. */
+function Step({ tool }: { tool: boolean }) {
   const activity = useFactory((s) => s.activity);
   const started = useFactory((s) => s.turnStartedAt);
-  const elapsed = useElapsed(started);
+  const secs = useSeconds(started);
+  const thinking = !tool || !activity || activity === "thinking";
+  const label = thinking ? "Thinking" : activity[0].toUpperCase() + activity.slice(1);
   return (
-    <div className="border-t p-3">
-      {busy && (
-        <div className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground">
-          <span className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-agent/60" />
-            <span className="relative inline-flex size-2 rounded-full bg-agent" />
-          </span>
-          <span className="truncate">{activity || "working"}</span>
-          <span className="ml-auto font-mono tabular-nums">{elapsed}</span>
-        </div>
-      )}
-      <div className="rounded-lg border bg-background shadow-xs transition-colors focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15">
-        <Textarea
-          ref={inputRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              onSubmit();
-            }
-          }}
-          rows={2}
-          placeholder={busy ? "The agent is working…" : "What should it build?"}
-          className="max-h-48 min-h-[3.25rem] resize-none border-0 bg-transparent px-3 py-2.5 text-[13.5px] shadow-none focus-visible:ring-0 dark:bg-transparent"
-        />
-        <div className="flex items-center gap-2 px-2 pb-2">
-          <button onClick={onOpenSettings} className="truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-            {modelLabel(settings.model)} · {providerLabel(settings)}
-          </button>
-          <span className="ml-auto" />
-          {busy ? (
-            <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" onClick={stop}>
-              <Square className="size-3 fill-current" /> Stop
-            </Button>
-          ) : (
-            <Button size="icon" className="size-7 rounded-md" disabled={!text.trim()} onClick={onSubmit} aria-label="Build">
-              <ArrowUp className="size-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-      {hint && <p className="mt-2 px-1 text-xs text-destructive">{hint}</p>}
+    <div className="flex h-6 min-w-0 items-center gap-2 text-[13.5px]" role="status" aria-live="polite">
+      {!thinking && <Loader2 className="size-3.5 shrink-0 animate-spin text-agent motion-reduce:animate-none" aria-hidden />}
+      <span className="text-shimmer min-w-0 truncate">{label}</span>
+      {secs >= 5 && <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{Math.floor(secs)} s</span>}
     </div>
   );
 }
+
+const IconButton: FC<React.ComponentProps<"button">> = ({ className, ...p }) => (
+  <button
+    type="button"
+    className={cn("grid size-7 place-items-center rounded-md transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none [&_svg]:size-3.5", className)}
+    {...p}
+  />
+);
+
+function CopyButton() {
+  return (
+    <Tip label="Copy">
+      <ActionBarPrimitive.Copy asChild>
+        <IconButton aria-label="Copy">
+          <AuiIf condition={(s) => s.message.isCopied}><Check /></AuiIf>
+          <AuiIf condition={(s) => !s.message.isCopied}><Copy /></AuiIf>
+        </IconButton>
+      </ActionBarPrimitive.Copy>
+    </Tip>
+  );
+}
+
+const Meta: FC<DataMessagePartProps<MetaData>> = ({ data }) =>
+  data.tone === "error" ? (
+    <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{data.text}</div>
+  ) : (
+    <div className="text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+  );
+
+// --- tool calls ----------------------------------------------------------------------------
 
 const TOOL_ICON: Record<string, typeof FilePen> = {
   write_file: FilePen,
@@ -155,63 +362,117 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   read_file: FileText,
   list_files: FolderTree,
   check_preview: Eye,
-  browser: MousePointer2,
   run: SquareTerminal,
+  // v0id-browser (src/mcp/browserServer.ts)
+  get_window_state: Camera,
+  click: MousePointerClick,
+  type_text: Keyboard,
+  press_key: Keyboard,
+  set_value: TextCursorInput,
+  scroll: ArrowDownUp,
+  move_cursor: MousePointer2,
+  navigate: Compass,
+  browser: MousePointer2,
 };
+/** A tool's own name, without an MCP server's prefix. */
+const bare = (name: string) => name.replace(/^.*(__|\.)/, "");
 
-function Item({ item }: { item: ChatItem }) {
-  if (item.kind === "user")
-    return (
-      <div className="ml-8 self-end rounded-lg rounded-br-sm bg-secondary px-3 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap">
-        {item.text}
-      </div>
-    );
-  if (item.kind === "agent") return <div className="text-[13.5px] leading-relaxed whitespace-pre-wrap">{inline(item.text)}</div>;
-  if (item.kind === "meta")
-    return (
-      <div className={cn("text-xs leading-relaxed", item.tone === "error" ? "rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive" : "text-muted-foreground")}>
-        {item.text}
-      </div>
-    );
-  return <ToolRow item={item} />;
+/** A run of four or more tool calls folds to one line once the turn is done. */
+function ToolGroup({ startIndex, endIndex, children }: PropsWithChildren<{ startIndex: number; endIndex: number }>) {
+  const summary = useAuiState((s) => {
+    const counts = new Map<string, number>();
+    let errors = 0;
+    for (const p of s.message.parts.slice(startIndex, endIndex + 1)) {
+      if (p.type !== "tool-call") continue;
+      counts.set(bare(p.toolName), (counts.get(bare(p.toolName)) ?? 0) + 1);
+      if (p.isError) errors++;
+    }
+    return JSON.stringify([endIndex - startIndex + 1, [...counts], errors]);
+  });
+  const [n, counts, errors] = JSON.parse(summary) as [number, [string, number][], number];
+  const [open, setOpen] = useState<boolean | null>(null);
+  if (n < 4) return <div className="flex flex-col">{children}</div>;
+  const shown = open ?? false;
+  return (
+    <div className="flex flex-col">
+      <button
+        type="button"
+        onClick={() => setOpen(!shown)}
+        aria-expanded={shown}
+        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+      >
+        <Wrench className="size-3.5 shrink-0 opacity-70" />
+        <span className="shrink-0 font-medium text-foreground/80">{n} steps</span>
+        <span className="min-w-0 flex-1 truncate">{counts.map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join(", ")}</span>
+        {errors > 0 && <span className="shrink-0 text-destructive">{errors} failed</span>}
+        <ChevronRight className={cn("size-3.5 shrink-0 opacity-60 transition-transform", shown && "rotate-90")} />
+      </button>
+      {shown && <div className="mt-0.5 ml-[0.85rem] flex flex-col border-l pl-1.5">{children}</div>}
+    </div>
+  );
 }
 
-function ToolRow({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
+function ToolRow({ toolName, args, result, artifact }: ToolCallMessagePartProps) {
+  const a = (artifact ?? { arg: "", state: "done" }) as ToolArtifact;
   const [open, setOpen] = useState(false);
-  const Icon = TOOL_ICON[item.name] ?? Wrench;
+  // A step that runs shows as the reply's live status line (Step) until it is done.
+  if (a.state === "run") return null;
+  const Icon = TOOL_ICON[bare(toolName)] ?? Wrench;
+  const detail = typeof result === "string" ? result : result === undefined ? "" : JSON.stringify(result, null, 2);
+  const input = args && Object.keys(args).length ? (args as Record<string, unknown>) : null;
   return (
-    <div className="-my-1">
+    <div>
       <button
-        onClick={() => item.detail && setOpen((o) => !o)}
-        className={cn(
-          "group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left font-mono text-[11.5px] text-muted-foreground transition-colors",
-          item.detail && "hover:bg-accent",
-        )}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left font-mono text-[11.5px] text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       >
         <Icon className="size-3.5 shrink-0 opacity-70" />
-        <span className="shrink-0 text-foreground/85">{item.name}</span>
-        <span className="min-w-0 flex-1 truncate">{item.arg}</span>
-        {item.state === "run" && <Loader2 className="size-3.5 shrink-0 animate-spin text-agent" />}
-        {item.state === "done" && <Check className="size-3.5 shrink-0 text-ok" />}
-        {item.state === "error" && <X className="size-3.5 shrink-0 text-destructive" />}
-        {item.detail && <ChevronRight className={cn("size-3 shrink-0 opacity-0 transition group-hover:opacity-60", open && "rotate-90 opacity-60")} />}
+        <span className="shrink-0 text-foreground/85">{bare(toolName)}</span>
+        <span className="min-w-0 flex-1 truncate">{a.arg}</span>
+        {a.state === "done" && <Check className="size-3.5 shrink-0 text-ok" aria-label="done" />}
+        {a.state === "error" && <X className="size-3.5 shrink-0 text-destructive" aria-label="failed" />}
+        <ChevronRight className={cn("size-3 shrink-0 opacity-0 transition group-hover:opacity-60 group-focus-visible:opacity-60", open && "rotate-90 opacity-60")} />
       </button>
-      {open && item.detail && (
-        <pre className="mt-1 mb-1 ml-6 max-h-64 overflow-auto rounded-md border bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {item.detail}
-        </pre>
+      {a.image && !open && (
+        <button type="button" onClick={() => setOpen(true)} className="mt-1 mb-1.5 ml-7 block overflow-hidden rounded-lg border bg-muted shadow-xs transition hover:border-foreground/25" aria-label="Open screenshot">
+          <img src={a.image} alt="Screenshot of the preview" className="h-28 w-auto object-cover object-top" />
+        </button>
+      )}
+      {open && (
+        <div className="mt-1 mb-2 ml-7 space-y-2">
+          {a.image && (
+            <a href={a.image} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border">
+              <img src={a.image} alt="Screenshot of the preview" className="w-full" />
+            </a>
+          )}
+          {input && <Block label="Input" text={formatArgs(input)} />}
+          {detail && <Block label={a.state === "error" ? "Error" : "Result"} text={detail} tone={a.state === "error" ? "error" : undefined} />}
+        </div>
       )}
     </div>
   );
 }
 
-/** `code` spans in the agent's text. */
-function inline(text: string): ReactNode[] {
-  return text.split(/(`[^`\n]+`)/g).map((part, i) =>
-    part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
-      <code key={i} className="rounded bg-muted px-1 py-px font-mono text-[12px]">{part.slice(1, -1)}</code>
-    ) : (
-      part
-    ),
+function formatArgs(args: Record<string, unknown>): string {
+  return Object.entries(args).map(([k, v]) => {
+    const s = typeof v === "string" ? v : JSON.stringify(v);
+    return s.includes("\n") ? `${k}:\n${s}` : `${k}: ${s}`;
+  }).join("\n");
+}
+
+function Block({ label, text, tone }: { label: string; text: string; tone?: "error" }) {
+  const { copied, copy } = useCopy();
+  return (
+    <div className="overflow-hidden rounded-lg border bg-surface">
+      <div className="flex items-center border-b px-3 py-1 text-[11px] text-muted-foreground">
+        <span>{label}</span>
+        <button type="button" onClick={() => copy(text)} className="ml-auto flex items-center gap-1 rounded px-1 hover:text-foreground" aria-label={`Copy ${label.toLowerCase()}`}>
+          {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+        </button>
+      </div>
+      <pre className={cn("max-h-64 overflow-auto px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap", tone === "error" ? "text-destructive" : "text-muted-foreground")}>{text}</pre>
+    </div>
   );
 }

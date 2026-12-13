@@ -1,47 +1,84 @@
-import { useEffect, useMemo, useState } from "react";
-import { CircleAlert, Eye, EyeOff, Info, Loader2, Plus, TriangleAlert, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Tabs as TabsPrimitive } from "radix-ui";
+import { ArrowUpRight, Check, ChevronDown, CircleAlert, Eye, EyeOff, Info, Loader2, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getState, updateSettings } from "@/ui/factory";
-import { fetchModels, fromPreset, isCrossOrigin, presetOf, PRESETS, problems, relayIsUp, viaTunnel, type ModelSettings, type PresetId } from "@/ui/settings";
+import { getState, updateSettings, useFactory } from "@/ui/factory";
+import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
+import { signedIn as chatgptSignedIn } from "@/ui/chatgpt";
+import {
+  configFor, fetchModels, GROUPS, isConfigured, presetOf, PRESETS, problems, saveProviderConfig,
+  type ModelSettings, type PresetId,
+} from "@/ui/settings";
 import { cn } from "@/ui/utils";
+import { ChatgptAccount } from "./ChatgptAccount";
+import { NotificationSettings } from "./NotificationSettings";
+import { OAuthAccount } from "./OAuthAccount";
+import { oauthOf, signInProviders, type OAuthProvider } from "@/ui/oauth";
+import { checkAnthropicKey } from "@/ui/oauth/anthropic";
+import { GithubAccount } from "./GithubAccount";
+import { WebSearchSettings } from "./WebSearchSettings";
+import { ProviderIcon } from "./ProviderIcon";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
-const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
+export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
   ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5"],
   ["claude-opus-5-5", "anthropic/claude-opus-5.5"],
   ["claude-haiku-5-5", "anthropic/claude-haiku-5.5"],
   ["claude-fable-5-2", "anthropic/claude-fable-5.2"],
 ];
 
+/** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
+type Section = "model" | "appearance" | "notifications" | "search" | "github";
+const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
+const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
+
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const active = useFactory((s) => s.settings.preset);
+  const [section, setSection] = useState<Section>("model");
+  const [provider, setProvider] = useState<PresetId>(active);
   const [draft, setDraft] = useState<ModelSettings>(() => getState().settings);
+  const [advanced, setAdvanced] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [models, setModels] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Set<string>>(new Set());
+  const [tried, setTried] = useState(false);
+  const [, setTick] = useState(0); // re-render when the ChatGPT account changes
+
+  /** Opens a provider's form (its saved settings, or the live ones when it is the active source). */
+  function pick(id: PresetId) {
+    setProvider(id);
+    setSection("model");
+    setTouched(new Set());
+    setTried(false);
+    setModels(null);
+    setLoadError(null);
+    setShowKey(false);
+    setAdvanced(presetOf(id).group === "selfhosted");
+    setDraft(id === getState().settings.preset ? getState().settings : configFor(id));
+  }
+
+  const select = (id: Section) => setSection(id);
 
   useEffect(() => {
     if (!open) return;
-    setDraft(getState().settings);
-    setModels(null);
-    setLoadError(null);
-    setTouched(new Set());
-    setTried(false);
+    pick(getState().settings.preset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const preset = presetOf(draft.preset);
-  const issues = problems(draft);
+  const isProvider = section === "model";
+  const preset = presetOf(provider);
+  const issues = isProvider ? problems(draft) : [];
   const blocking = issues.some((p) => p.level === "error");
-  // A field's error shows once the user has left it, or tried to save; never on an untouched form.
-  const [touched, setTouched] = useState<Set<string>>(new Set());
-  const [tried, setTried] = useState(false);
   const touch = (f: string) => setTouched((t) => (t.has(f) ? t : new Set(t).add(f)));
-  const errorOf = (f: "baseUrl" | "apiKey" | "model") =>
+  const errorOf = (f: "baseUrl" | "apiKey" | "model" | "account") =>
     tried || touched.has(f) ? issues.find((p) => p.field === f && p.level === "error")?.text : undefined;
   const notes = issues.filter((p) => !p.field);
   const patch = (p: Partial<ModelSettings>) => {
@@ -49,249 +86,515 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     if ("baseUrl" in p || "apiKey" in p) { setModels(null); setLoadError(null); }
   };
 
-  function choose(id: PresetId) {
-    setDraft((d) => (id === d.preset ? d : fromPreset(id, { headers: d.headers })));
-    setTouched(new Set());
-    setTried(false);
-    setModels(null);
-    setLoadError(null);
-  }
-
+  // Models load on their own once the source can answer: a key in, a URL set, or signed in.
+  const oauth = oauthOf(provider);
+  const signsIn = provider === "chatgpt" || !!oauth;
+  const ready = isProvider && (provider === "chatgpt" ? chatgptSignedIn() : oauth ? oauth.status().signedIn : preset.group !== "key" || draft.apiKey.trim().length > 8) && !issues.some((p) => p.field === "baseUrl");
   async function load() {
     setLoading(true);
     setLoadError(null);
     try {
+      // Anthropic: the registry's key check, which also says what is wrong with a key.
+      if (draft.preset === "anthropic") {
+        const check = await checkAnthropicKey(draft.apiKey.trim());
+        if (!check.ok) throw new Error(check.reason);
+        setModels(check.models);
+        return;
+      }
       let ids = await fetchModels(draft);
       if (draft.preset === "aperture") {
         const curated = APERTURE_CLAUDE.filter(([l]) => ids.includes(l)).map(([, id]) => id);
         ids = [...curated, ...ids.filter((x) => !APERTURE_CLAUDE.some(([l]) => l === x))];
       }
       setModels(ids);
-      if (!ids.length) setLoadError("The server lists no models.");
+      if (!ids.length) setLoadError("No models listed.");
     } catch (e) {
       setLoadError((e as Error).message);
     } finally {
       setLoading(false);
     }
   }
+  useEffect(() => {
+    if (!open || !ready || models || loading || loadError) return;
+    const t = setTimeout(() => void load(), 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, ready, draft.apiKey, draft.baseUrl, provider, models, loadError]);
 
-  const filtered = useMemo(() => {
-    if (!models) return [];
-    const q = draft.model.trim().toLowerCase();
-    const hit = models.filter((m) => !q || m.toLowerCase().includes(q) || models.includes(draft.model));
-    return hit.slice(0, 200);
-  }, [models, draft.model]);
+  function use() {
+    if (!isProvider) return onOpenChange(false);
+    if (blocking) { setTried(true); return; }
+    const next = { ...draft, headers: draft.headers.filter((h) => h.key.trim()) };
+    updateSettings(next);
+    saveProviderConfig(next);
+    onOpenChange(false);
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[560px]">
-        <DialogHeader className="px-6 pt-5 pb-4">
-          <DialogTitle className="text-[15px]">Model source</DialogTitle>
-          <DialogDescription className="text-[13px]">
-            Any OpenAI-compatible API. Saved in this browser.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="flex h-[min(640px,92vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[880px] sm:flex-row">
+        <DialogTitle className="sr-only">Settings</DialogTitle>
+        <DialogDescription className="sr-only">Model source and accounts</DialogDescription>
+        <Rail section={section} active={active} onSelect={select} />
+        <MobilePicker section={section} active={active} onSelect={select} />
 
-        <div className="max-h-[70vh] space-y-5 overflow-y-auto px-6 pb-5">
-          <div className="grid grid-cols-5 gap-1 rounded-lg bg-muted p-1">
-            {PRESETS.map((p) => {
-              const available = p.available?.() ?? true;
-              const btn = (
-                <button
-                  key={p.id}
-                  disabled={!available}
-                  onClick={() => choose(p.id)}
-                  className={cn(
-                    "rounded-md px-1.5 py-1.5 text-[12px] leading-tight font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                    draft.preset === p.id ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {p.label.replace("Tailscale ", "").replace("Vercel ", "")}
-                </button>
-              );
-              return available ? btn : (
-                <Tooltip key={p.id}>
-                  <TooltipTrigger asChild><span className="grid">{btn}</span></TooltipTrigger>
-                  <TooltipContent>Start the dev server with APERTURE_URL to use Aperture.</TooltipContent>
-                </Tooltip>
-              );
-            })}
-          </div>
-          <p className="-mt-3 text-xs text-muted-foreground">{preset.label}: {preset.note}</p>
-
-          <Field label="Base URL" htmlFor="base-url" hint="Requests go to {base URL}/chat/completions." error={errorOf("baseUrl")}>
-            <Input
-              id="base-url"
-              value={draft.baseUrl}
-              onBlur={() => touch("baseUrl")}
-              aria-invalid={!!errorOf("baseUrl")}
-              onChange={(e) => patch({ baseUrl: e.target.value.trim(), preset: draft.preset === "gateway" || draft.preset === "aperture" ? "custom" : draft.preset })}
-              spellCheck={false}
-              className="font-mono text-[12.5px]"
-            />
-          </Field>
-
-          {isCrossOrigin(draft) && (
-            <div className="space-y-1.5">
-              <Label className="text-[13px]">Connection</Label>
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-                {([["tunnel", "Through the tunnel", "No CORS"], ["direct", "Connect directly", "The server must allow CORS"]] as const).map(([v, label, sub]) => {
-                  const on = (viaTunnel(draft) ? "tunnel" : "direct") === v;
-                  const off = v === "tunnel" && !relayIsUp();
-                  return (
-                    <button
-                      key={v}
-                      disabled={off}
-                      onClick={() => patch({ network: v })}
-                      className={cn(
-                        "rounded-md px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                        on ? "bg-background shadow-xs" : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <span className="block text-[12.5px] font-medium">{label}</span>
-                      <span className="block text-[11px] text-muted-foreground">{off ? "The relay isn't answering" : sub}</span>
-                    </button>
-                  );
-                })}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            {section === "github" ? (
+              <div className="space-y-4">
+                <Header id="github" title="GitHub" />
+                <GithubAccount />
               </div>
-            </div>
-          )}
-
-          <Field label="API key" htmlFor="api-key" error={errorOf("apiKey")} hint={preset.keyHint === null ? "Not needed: Aperture knows you by your tailnet identity." : "Sent only to this base URL, as a bearer token."}>
-            <div className="relative">
-              <Input
-                id="api-key"
-                type={showKey ? "text" : "password"}
-                onBlur={() => touch("apiKey")}
-                aria-invalid={!!errorOf("apiKey")}
-                value={draft.apiKey}
-                disabled={preset.keyHint === null}
-                onChange={(e) => patch({ apiKey: e.target.value })}
-                placeholder={preset.keyHint ?? "none"}
-                autoComplete="off"
-                spellCheck={false}
-                className="pr-9 font-mono text-[12.5px]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((s) => !s)}
-                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                aria-label={showKey ? "Hide key" : "Show key"}
-              >
-                {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
-            </div>
-          </Field>
-
-          <div className="space-y-2">
-            <div className="flex items-center">
-              <Label className="text-[13px]">Custom headers</Label>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto h-7 gap-1 px-2 text-xs"
-                onClick={() => patch({ headers: [...draft.headers, { key: "", value: "" }] })}
-              >
-                <Plus className="size-3.5" /> Add header
-              </Button>
-            </div>
-            {draft.headers.length === 0 ? (
-              <p className="text-xs text-muted-foreground">None. Added to every model request, e.g. an organization id.</p>
+            ) : section === "appearance" ? (
+              <Appearance />
+            ) : section === "search" ? (
+              <WebSearchSettings />
+            ) : section === "notifications" ? (
+              <div className="space-y-4">
+                <h2 className="text-[15px] font-medium tracking-tight">Notifications</h2>
+                <NotificationSettings />
+              </div>
             ) : (
-              <div className="space-y-1.5">
-                {draft.headers.map((h, i) => (
-                  <div key={i} className="flex gap-1.5">
-                    <Input
-                      value={h.key}
-                      placeholder="Header"
-                      spellCheck={false}
-                      onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })}
-                      className="h-8 w-2/5 font-mono text-[12px]"
-                    />
-                    <Input
-                      value={h.value}
-                      placeholder="Value"
-                      spellCheck={false}
-                      onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })}
-                      className="h-8 flex-1 font-mono text-[12px]"
-                    />
-                    <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Remove header" onClick={() => patch({ headers: draft.headers.filter((_, j) => j !== i) })}>
-                      <X className="size-3.5" />
-                    </Button>
+              <div className="space-y-5">
+                <QuickSignIn
+                  active={active}
+                  onSignedIn={(id) => {
+                    // Signed in: that provider becomes the source, and its models load.
+                    const next = configFor(id as PresetId);
+                    updateSettings(next);
+                    saveProviderConfig(next);
+                    pick(id as PresetId);
+                  }}
+                />
+
+                <div className="space-y-1.5">
+                  <Label className="text-[13px]">Provider</Label>
+                  <ProviderSelect value={provider} active={active} onChange={pick} />
+                  {(preset.note || preset.keyUrl) && (
+                    <p className="text-xs text-muted-foreground">
+                      {preset.note}
+                      {preset.note && preset.keyUrl && " "}
+                      {preset.keyUrl && (
+                        <a href={preset.keyUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+                          Get a key<ArrowUpRight className="size-3" />
+                        </a>
+                      )}
+                    </p>
+                  )}
+                </div>
+
+                {provider === "chatgpt" ? (
+                  <ChatgptAccount error={errorOf("account")} onChange={() => setTick((t) => t + 1)} />
+                ) : oauth ? (
+                  <OAuthAccount provider={oauth} error={errorOf("account")} />
+                ) : (
+                  <>
+                    {preset.group === "selfhosted" && (
+                      <BaseUrl draft={draft} patch={patch} touch={touch} error={errorOf("baseUrl")} />
+                    )}
+                    {preset.keyHint !== null && (
+                      <Field label="API key" htmlFor="api-key" error={errorOf("apiKey")}>
+                        <div className="relative">
+                          <Input
+                            id="api-key"
+                            type={showKey ? "text" : "password"}
+                            value={draft.apiKey}
+                            onBlur={() => touch("apiKey")}
+                            aria-invalid={!!errorOf("apiKey")}
+                            onChange={(e) => patch({ apiKey: e.target.value })}
+                            placeholder={preset.keyHint}
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="pr-9 font-mono text-[12.5px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowKey((s) => !s)}
+                            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                            aria-label={showKey ? "Hide key" : "Show key"}
+                          >
+                            {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                          </button>
+                        </div>
+                      </Field>
+                    )}
+                  </>
+                )}
+
+                <ModelField
+                  value={draft.model}
+                  onChange={(model) => patch({ model })}
+                  onBlur={() => touch("model")}
+                  error={errorOf("model")}
+                  models={models}
+                  loading={loading}
+                  loadError={loadError}
+                  onRetry={() => { setLoadError(null); void load(); }}
+                />
+
+                {!signsIn && (
+                  <div>
+                    <button
+                      onClick={() => setAdvanced((a) => !a)}
+                      className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                      aria-expanded={advanced}
+                    >
+                      <ChevronDown className={cn("size-3.5 transition-transform", !advanced && "-rotate-90")} /> Advanced
+                    </button>
+                    {advanced && (
+                      <div className="mt-3 space-y-5 border-l pl-4">
+                        {preset.group !== "selfhosted" && <BaseUrl draft={draft} patch={patch} touch={touch} error={errorOf("baseUrl")} />}
+                        <Headers draft={draft} patch={patch} />
+                      </div>
+                    )}
                   </div>
-                ))}
+                )}
+
+                {notes.length > 0 && <div className="space-y-2">{notes.map((p, i) => <Callout key={i} level={p.level} text={p.text} fix={p.fix} />)}</div>}
+                {provider === "chatgpt" && <p className="text-xs text-muted-foreground">In the fx terminal, sign in with /login.</p>}
               </div>
             )}
           </div>
 
-          <Field label="Model" htmlFor="model" error={errorOf("model")}>
-            <div className="flex gap-1.5">
-              <Input
-                id="model"
-                value={draft.model}
-                onBlur={() => touch("model")}
-                aria-invalid={!!errorOf("model")}
-                onChange={(e) => patch({ model: e.target.value })}
-                placeholder="provider/model-id"
-                spellCheck={false}
-                className="flex-1 font-mono text-[12.5px]"
-              />
-              <Button variant="outline" className="shrink-0 text-[13px]" onClick={load} disabled={loading}>
-                {loading && <Loader2 className="size-3.5 animate-spin" />} Load models
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t px-6 py-3">
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>{isProvider ? "Cancel" : "Close"}</Button>
+            {isProvider && (
+              <Button onClick={use} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
+                {provider === active ? "Save" : `Use ${shortLabel(preset.label)}`}
               </Button>
-            </div>
-            {loadError && <Callout level="error" text={loadError} />}
-            {models && models.length > 0 && (
-              <div className="mt-1.5 max-h-44 overflow-y-auto rounded-md border p-1">
-                {filtered.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">No listed model matches.</p>}
-                {filtered.map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => patch({ model: m })}
-                    className={cn(
-                      "block w-full truncate rounded px-2 py-1 text-left font-mono text-[12px] hover:bg-accent",
-                      m === draft.model ? "bg-accent text-foreground" : "text-muted-foreground",
-                    )}
-                  >
-                    {m}
-                  </button>
-                ))}
-                {models.length > filtered.length && filtered.length === 200 && (
-                  <p className="px-2 py-1 text-[11px] text-muted-foreground">Showing 200 of {models.length}; type to filter.</p>
-                )}
-              </div>
             )}
-          </Field>
-
-          {notes.length > 0 && (
-            <div className="space-y-2">
-              {notes.map((p, i) => <Callout key={i} level={p.level} text={p.text} fix={p.fix} />)}
-            </div>
-          )}
-
-          {draft.preset !== "gateway" && (
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              The fx terminal and Chat both use this source.
-            </p>
-          )}
+          </div>
         </div>
-
-        <DialogFooter className="border-t px-6 py-3.5">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button
-            aria-disabled={tried && blocking}
-            className={cn(tried && blocking && "opacity-60")}
-            onClick={() => {
-              if (blocking) { setTried(true); return; }
-              updateSettings({ ...draft, headers: draft.headers.filter((h) => h.key.trim()) });
-              onOpenChange(false);
-            }}
-          >
-            Save
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The rail: Model, Appearance, then accounts. Radix Tabs (vertical) gives it ↑↓ and focus. */
+function Rail({ section, active, onSelect }: { section: Section; active: PresetId; onSelect: (s: Section) => void }) {
+  return (
+    <aside className="hidden w-56 shrink-0 flex-col border-r bg-surface sm:flex">
+      <div className="px-4 pt-5 pb-3 text-[13px] font-medium">Settings</div>
+      <TabsPrimitive.Root orientation="vertical" value={section} onValueChange={(v) => onSelect(v as Section)} activationMode="automatic">
+        <TabsPrimitive.List aria-label="Settings" className="flex flex-col px-2 pb-3">
+          <RailTab value="model" icon={active} label="Model" detail={shortLabel(presetOf(active).label)} dot />
+          <RailTab value="appearance" icon="appearance" label="Appearance" />
+          <RailTab value="notifications" icon="notifications" label="Notifications" />
+          <RailTab value="search" icon="search" label="Web search" />
+          <p className="mt-4 px-2 pb-1 text-[11px] font-medium text-muted-foreground">Account</p>
+          {ACCOUNTS.map((a) => <RailTab key={a.id} value={a.id} icon={a.id} label={a.label} />)}
+        </TabsPrimitive.List>
+      </TabsPrimitive.Root>
+    </aside>
+  );
+}
+
+function RailTab({ value, icon, label, detail, dot }: { value: Section; icon: string; label: string; detail?: string; dot?: boolean }) {
+  return (
+    <TabsPrimitive.Trigger
+      value={value}
+      className={cn(
+        "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-muted-foreground outline-none transition-colors",
+        "hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
+        "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs dark:data-[state=active]:bg-accent",
+      )}
+    >
+      <ProviderIcon id={icon} className="size-3.5" />
+      <span className="min-w-0 flex-1 truncate">
+        {label}
+        {detail && <span className="text-muted-foreground"> · {detail}</span>}
+      </span>
+      {dot && <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Active" />}
+    </TabsPrimitive.Trigger>
+  );
+}
+
+/** Under 640 px the rail is a select at the top. */
+function MobilePicker({ section, active, onSelect }: { section: Section; active: PresetId; onSelect: (s: Section) => void }) {
+  return (
+    <div className="flex items-center gap-2.5 border-b py-3 pr-12 pl-4 sm:hidden">
+      <select
+        value={section}
+        onChange={(e) => onSelect(e.target.value as Section)}
+        className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-[14px]"
+        aria-label="Settings section"
+      >
+        <option value="model">Model · {shortLabel(presetOf(active).label)}</option>
+        <option value="appearance">Appearance</option>
+        <option value="notifications">Notifications</option>
+        <option value="search">Web search</option>
+        {ACCOUNTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function Appearance() {
+  const { mode } = useTheme();
+  return (
+    <div className="space-y-4">
+      <h2 className="text-[15px] font-medium tracking-tight">Appearance</h2>
+      <div className="space-y-1.5">
+        <Label className="text-[13px]">Theme</Label>
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+          {(["system", "light", "dark"] as ThemeMode[]).map((m) => (
+            <button
+              key={m}
+              onClick={() => setThemeMode(m)}
+              className={cn(
+                "h-8 rounded-md text-[13px] capitalize transition-colors",
+                mode === m ? "bg-background text-foreground shadow-xs dark:bg-input/40" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One-click sign-ins above the dropdown, OpenRouter first (the most models behind one sign-in). */
+function QuickSignIn({ active, onSignedIn }: { active: PresetId; onSignedIn: (id: string) => void }) {
+  const providers = [...signInProviders()].sort((a, b) => Number(b.id === "oauth-openrouter") - Number(a.id === "oauth-openrouter"));
+  const [, setTick] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    const offs = providers.map((p) => p.onChange(() => setTick((t) => t + 1)));
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!providers.length) return null;
+
+  // start() runs inside the click itself, so the browser lets its pop-up open.
+  function signIn(p: OAuthProvider) {
+    if (p.status().signedIn) return onSignedIn(p.id);
+    setFailure(null);
+    setBusy(p.id);
+    p.start()
+      .then((st) => { if (st.signedIn) onSignedIn(p.id); })
+      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(`${p.label}: ${e.message}`); })
+      .finally(() => setBusy(null));
+  }
+
+  return (
+    <div className="space-y-2">
+      <Label className="text-[13px]">Sign in</Label>
+      <div className="flex flex-wrap gap-1.5">
+        {providers.map((p) => {
+          const st = p.status();
+          const on = active === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => signIn(p)}
+              disabled={busy !== null && busy !== p.id}
+              title={st.signedIn ? st.account ?? p.label : `Sign in with ${p.label}`}
+              className={cn(
+                "flex h-9 min-w-0 flex-1 basis-36 items-center gap-2 rounded-md border px-2.5 text-left text-[13px] transition-colors disabled:opacity-50",
+                on ? "border-foreground/40 bg-accent" : "hover:bg-accent",
+              )}
+            >
+              <svg viewBox="0 0 24 24" className="size-4 shrink-0 fill-current" aria-hidden><path d={p.logo.path} /></svg>
+              <span className="min-w-0 flex-1 truncate">
+                {p.label}
+                {st.signedIn && st.account && <span className="text-muted-foreground"> · {st.account}</span>}
+              </span>
+              {busy === p.id ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+                : on ? <Check className="size-3.5 text-ok" />
+                : st.signedIn ? <span className="size-1.5 rounded-full bg-ok" aria-label="Signed in" />
+                : <ArrowUpRight className="size-3.5 text-muted-foreground" />}
+            </button>
+          );
+        })}
+      </div>
+      {failure && <p className="text-xs text-destructive">{failure}</p>}
+      <div className="flex items-center gap-3 pt-2 text-[11px] text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />or use an API key<span className="h-px flex-1 bg-border" />
+      </div>
+    </div>
+  );
+}
+
+/** Every model source in one dropdown: shadcn's combobox (Popover + cmdk Command), grouped, with logos. */
+function ProviderSelect({ value, active, onChange }: { value: PresetId; active: PresetId; onChange: (id: PresetId) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          className="flex h-9 w-full items-center gap-2.5 rounded-md border bg-background px-3 text-left text-[13.5px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 dark:bg-input/30"
+        >
+          <ProviderIcon id={value} />
+          <span className="min-w-0 flex-1 truncate">{shortLabel(presetOf(value).label)}</span>
+          {value === active && <span className="text-[11px] text-muted-foreground">Active</span>}
+          <ChevronDown className="size-3.5 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+        <Command>
+          <CommandInput placeholder="Search" />
+          <CommandList className="max-h-80">
+            <CommandEmpty>No match.</CommandEmpty>
+            {GROUPS.filter(([g]) => PRESETS.some((p) => p.group === g && (p.available?.() ?? true))).map(([g, title]) => (
+              <CommandGroup key={g} heading={title}>
+                {PRESETS.filter((p) => p.group === g && (p.available?.() ?? true)).map((p) => (
+                  <CommandItem
+                    key={p.id}
+                    value={`${p.label} ${p.id}`}
+                    onSelect={() => { onChange(p.id); setOpen(false); }}
+                    className="h-8 gap-2.5 text-[13px]"
+                  >
+                    <ProviderIcon id={p.id} className="size-3.5" />
+                    <span className="min-w-0 flex-1 truncate">{shortLabel(p.label)}</span>
+                    {p.id === active ? <span className="size-1.5 rounded-full bg-ok" aria-label="Active" /> : isConfigured(p.id) ? <span className="size-1.5 rounded-full bg-muted-foreground/50" aria-label="Set up" /> : null}
+                    <Check className={cn("size-3.5", p.id === value ? "opacity-100" : "opacity-0")} />
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Header({ id, title, note, link, active }: { id: Section; title: string; note?: string; link?: { href: string; label: string }; active?: boolean }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-surface text-foreground">
+        <ProviderIcon id={id} className="size-4.5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <h2 className="text-[15px] font-medium tracking-tight">{title}</h2>
+          {active && <span className="rounded-full border px-1.5 py-px text-[10.5px] text-muted-foreground">Active</span>}
+        </div>
+        {(note || link) && (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {note}
+            {note && link && " "}
+            {link && (
+              <a href={link.href} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+                {link.label}<ArrowUpRight className="size-3" />
+              </a>
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BaseUrl({ draft, patch, touch, error }: { draft: ModelSettings; patch: (p: Partial<ModelSettings>) => void; touch: (f: string) => void; error?: string }) {
+  return (
+    <Field label="Base URL" htmlFor="base-url" error={error}>
+      <Input
+        id="base-url"
+        value={draft.baseUrl}
+        onBlur={() => touch("baseUrl")}
+        aria-invalid={!!error}
+        onChange={(e) => patch({ baseUrl: e.target.value.trim() })}
+        spellCheck={false}
+        className="font-mono text-[12.5px]"
+      />
+    </Field>
+  );
+}
+
+function Headers({ draft, patch }: { draft: ModelSettings; patch: (p: Partial<ModelSettings>) => void }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center">
+        <Label className="text-[13px]">Headers</Label>
+        <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs" onClick={() => patch({ headers: [...draft.headers, { key: "", value: "" }] })}>
+          <Plus className="size-3.5" /> Add
+        </Button>
+      </div>
+      {draft.headers.length === 0 ? (
+        <p className="text-xs text-muted-foreground">None.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {draft.headers.map((h, i) => (
+            <div key={i} className="flex gap-1.5">
+              <Input value={h.key} placeholder="Name" spellCheck={false} onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })} className="h-8 w-2/5 font-mono text-[12px]" />
+              <Input value={h.value} placeholder="Value" spellCheck={false} onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} className="h-8 flex-1 font-mono text-[12px]" />
+              <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Remove header" onClick={() => patch({ headers: draft.headers.filter((_, j) => j !== i) })}>
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The model: a combobox (Popover + cmdk) over the source's list, loaded on its own; any typed id can be used. */
+function ModelField({ value, onChange, error, models, loading, loadError, onRetry }: {
+  value: string; onChange: (v: string) => void; onBlur?: () => void; error?: string;
+  models: string[] | null; loading: boolean; loadError: string | null; onRetry: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const typed = q.trim();
+  return (
+    <Field label="Model" htmlFor="model" error={error}>
+      <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setQ(""); }}>
+        <PopoverTrigger asChild>
+          <button
+            id="model"
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            aria-invalid={!!error}
+            className="flex h-9 w-full items-center gap-2 rounded-md border bg-background px-3 text-left font-mono text-[12.5px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive dark:bg-input/30"
+          >
+            <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{value || "Choose a model"}</span>
+            {loading ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : <ChevronDown className="size-3.5 text-muted-foreground" />}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+          <Command>
+            <CommandInput value={q} onValueChange={setQ} placeholder="Search or type a model id" className="font-mono text-[12.5px]" />
+            <CommandList className="max-h-72">
+              {typed && !(models ?? []).includes(typed) && (
+                <CommandGroup>
+                  <CommandItem value={`__use ${typed}`} onSelect={() => { onChange(typed); setOpen(false); }} className="font-mono text-[12px]">
+                    Use {typed}
+                  </CommandItem>
+                </CommandGroup>
+              )}
+              {loading && !models && <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading models</div>}
+              {models && (
+                <CommandGroup>
+                  {models.slice(0, 500).map((m) => (
+                    <CommandItem key={m} value={m} onSelect={() => { onChange(m); setOpen(false); }} className="font-mono text-[12px]">
+                      <span className="min-w-0 flex-1 truncate">{m}</span>
+                      <Check className={cn("size-3.5", m === value ? "opacity-100" : "opacity-0")} />
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              <CommandEmpty>{models ? "No match." : "Type a model id."}</CommandEmpty>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {loadError && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate">{loadError}</span>
+          <button onClick={onRetry} className="inline-flex shrink-0 items-center gap-1 text-foreground hover:underline"><RotateCw className="size-3" /> Load models</button>
+        </p>
+      )}
+    </Field>
   );
 }
 
@@ -314,7 +617,7 @@ function Callout({ level, text, fix }: { level: "error" | "warn" | "info"; text:
   return (
     <div
       className={cn(
-        "mt-1.5 flex gap-2.5 rounded-md border px-3 py-2 text-xs leading-relaxed",
+        "flex gap-2.5 rounded-md border px-3 py-2 text-xs leading-relaxed",
         level === "error" && "border-destructive/30 bg-destructive/5 text-destructive",
         level === "warn" && "border-warn/40 bg-warn/10 text-foreground",
         level === "info" && "bg-surface text-muted-foreground",

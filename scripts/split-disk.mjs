@@ -1,34 +1,54 @@
 #!/usr/bin/env node
-// Splits the baked images for hosting: the data disk is a 4 GiB sparse file with ~0.4 GiB
-// in it, so only its non-empty 4 MiB blocks are kept, as files named by block number, with
-// an index. The Worker (worker/disk.ts) serves any byte range from them, zeros elsewhere.
+// Splits a baked disk (public/unk, scripts/bake-disk.mjs) into files Workers Static Assets
+// can hold: no file over 25 MiB, all of them immutable under a versioned path.
 //
 //   node scripts/split-disk.mjs              # public/unk → dist-disk/<version>/
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync, copyFileSync } from "node:fs";
+//
+// dist-disk/<version>/
+//   index.json       { version, data, distro, snapshot, size, block, blocks[], part, parts, snapshotSize }
+//   disk.json        the manifest the page reads (/unk/disk.json), as baked
+//   blocks/<n>       block n (4 MiB) of the 4 GiB sparse data disk; empty blocks are left out
+//   <distro>         alpine.erofs, whole (a few MB)
+//   snap/<i>         the memory snapshot (next-*.snap.gz) in parts of at most 20 MiB
+//
+// The page still asks for /unk/<data>, /unk/<distro> and /unk/<snapshot>: the Service Worker
+// (public/preview-sw.js) answers those from these files, and the Worker (worker/disk.ts)
+// does the same when no Service Worker is in control. scripts/stage-assets.mjs puts them
+// into the build.
+import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../public/unk/", import.meta.url));
 const manifest = JSON.parse(readFileSync(SRC + "disk.json", "utf8"));
 const OUT = fileURLToPath(new URL(`../dist-disk/${manifest.version}/`, import.meta.url));
 const BLOCK = 4 * 2 ** 20;
+const PART = 20 * 2 ** 20; // under Workers Static Assets' 25 MiB per file
+
+/** Writes the `chunk`-sized pieces of `file` to `dir/<n>` (skipping all-zero ones unless keepEmpty). */
+function split(file, dir, chunk, keepEmpty) {
+  mkdirSync(dir, { recursive: true });
+  const size = statSync(file).size;
+  const fd = openSync(file, "r");
+  const buf = Buffer.alloc(chunk);
+  const kept = [];
+  for (let n = 0, off = 0; off < size; n++, off += chunk) {
+    const len = readSync(fd, buf, 0, Math.min(chunk, size - off), off);
+    const piece = buf.subarray(0, len);
+    if (!keepEmpty && !piece.some((b) => b !== 0)) continue;
+    writeFileSync(`${dir}${n}`, piece);
+    kept.push(n);
+  }
+  closeSync(fd);
+  return { size, kept };
+}
 
 rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT + "blocks", { recursive: true });
-const img = SRC + manifest.data;
-const size = statSync(img).size;
-const fd = openSync(img, "r");
-const buf = Buffer.alloc(BLOCK);
-const blocks = [];
-for (let n = 0, off = 0; off < size; n++, off += BLOCK) {
-  const len = readSync(fd, buf, 0, Math.min(BLOCK, size - off), off);
-  const chunk = buf.subarray(0, len);
-  if (!chunk.some((b) => b !== 0)) continue;
-  writeFileSync(`${OUT}blocks/${n}`, chunk);
-  blocks.push(n);
-}
-closeSync(fd);
+const data = split(SRC + manifest.data, OUT + "blocks/", BLOCK, false);
 copyFileSync(SRC + manifest.distro, OUT + manifest.distro);
-const index = { version: manifest.version, data: manifest.data, distro: manifest.distro, size, block: BLOCK, blocks };
+const snapshot = manifest.snapshot?.file;
+const snap = snapshot ? split(SRC + snapshot, OUT + "snap/", PART, true) : null;
+const parts = snap?.kept.length ?? 0;
+const index = { version: manifest.version, data: manifest.data, distro: manifest.distro, snapshot, size: data.size, block: BLOCK, blocks: data.kept, part: PART, parts, snapshotSize: snap?.size ?? 0 };
 writeFileSync(OUT + "index.json", JSON.stringify(index) + "\n");
 writeFileSync(OUT + "disk.json", JSON.stringify(manifest, null, 2) + "\n");
-console.log(`${blocks.length} of ${Math.ceil(size / BLOCK)} blocks kept (${((blocks.length * BLOCK) / 2 ** 20).toFixed(0)} MiB) → ${OUT}`);
+console.log(`${data.kept.length} of ${Math.ceil(data.size / BLOCK)} blocks kept (${((data.kept.length * BLOCK) / 2 ** 20).toFixed(0)} MiB), snapshot in ${parts} parts → ${OUT}`);

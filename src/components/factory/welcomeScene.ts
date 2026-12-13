@@ -1,0 +1,855 @@
+// The welcome's pictures (WelcomeDialog.tsx): one three.js renderer and canvas for all three
+// steps, each step a group that fades in as the last fades out.
+//   1. A prompt is typed as words of light into a chat bubble, sent, then breaks into
+//      particles that fly over and assemble into an app window.
+//   2. A glowing wireframe browser tab with a small Linux core pulsing inside; its particles
+//      bounce off the frame and never get out.
+//   3. The ∅ in points, with provider tiles round it; every few seconds (or on hover) one
+//      lights up and a stream of particles curves from it into the mark, which ripples.
+// Imported only when the welcome opens (it pulls in three). DPR capped at 2, paused while the
+// canvas is off screen or the tab hidden, one still frame with reduced motion.
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Group,
+  IcosahedronGeometry,
+  LineBasicMaterial,
+  Line,
+  LineSegments,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  NormalBlending,
+  Path,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Points,
+  RingGeometry,
+  Scene,
+  ShaderMaterial,
+  Shape,
+  Vector2,
+  Vector3,
+  Vector4,
+  WebGLRenderer,
+  WireframeGeometry,
+  type Material,
+  type Object3D,
+} from "three";
+import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
+import { SVGLoader, type StrokeStyle } from "three/examples/jsm/loaders/SVGLoader.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MARKS } from "./providerMarks";
+
+export type WelcomeScene = {
+  setStep(i: number): void;
+  /** CSS colours for the current theme. */
+  setColors(fg: string, accent: string, dark: boolean): void;
+  dispose(): void;
+};
+
+const mark = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+/** Step 3's possible tiles, by Settings preset id ("custom": any OpenAI-compatible server). */
+const TILES: Array<{ id: string; name: string; svg: string }> = [
+  { id: "chatgpt", name: "ChatGPT", svg: mark(MARKS.openai) },
+  { id: "openai", name: "OpenAI", svg: mark(MARKS.openai) },
+  { id: "anthropic", name: "Anthropic", svg: mark(MARKS.anthropic) },
+  { id: "moonshot", name: "Kimi", svg: mark(MARKS.kimi) },
+  {
+    id: "custom",
+    name: "Any API",
+    svg: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0zM12 16v5"/></svg>`,
+  },
+];
+
+function toColor(css: string, out = new Color()) {
+  const c = document.createElement("canvas").getContext("2d")!;
+  c.fillStyle = css;
+  c.fillRect(0, 0, 1, 1);
+  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  return out.setRGB(r / 255, g / 255, b / 255, "srgb");
+}
+
+// Seeded, so the pictures are the same on every visit.
+MathUtils.seededRandom(0x5eed);
+const rand = () => MathUtils.seededRandom();
+const smooth = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
+
+type P2 = [number, number];
+/** A rounded rectangle as a three.js Shape: getPointAt() is uniform by length. */
+function roundRect(cx: number, cy: number, w: number, h: number, r: number): Shape {
+  const x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
+  const s = new Shape().moveTo(x0 + r, y0);
+  s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
+  s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
+  s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
+  s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, false);
+  s.closePath();
+  return s;
+}
+const poly = (pts: P2[]) => new Path(pts.map(([x, y]) => new Vector2(x, y)));
+const rect = (x0: number, y0: number, x1: number, y1: number) => poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]);
+/** A point on a path, uniform by length. */
+const at = (p: Path, u = rand()): P2 => { const v = p.getPointAt(u); return [v.x, v.y]; };
+/** Hairlines along paths, sharing one material. */
+function lines(paths: Path[], material: LineBasicMaterial): Group {
+  const g = new Group();
+  for (const p of paths) g.add(new Line(new BufferGeometry().setFromPoints(p.getSpacedPoints(120)), material));
+  return g;
+}
+
+/** The ∅ mark from its SVG (the favicon's), as a mesh to sample points from. */
+function markMesh(radius: number): Mesh {
+  const svg = new SVGLoader().parse(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="17" fill="none" stroke="#000" stroke-width="5"/><path d="M47.5 8.5 16.5 55.5" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg>`,
+  );
+  const parts = svg.paths.flatMap((p) => p.subPaths.map((sp) => SVGLoader.pointsToStroke(sp.getPoints(), p.userData!.style as StrokeStyle)).filter(Boolean) as BufferGeometry[]);
+  const geo = mergeGeometries(parts)!;
+  geo.translate(-32, -32, 0).scale(radius / 17, -radius / 17, 1);
+  for (const g of parts) g.dispose();
+  return new Mesh(geo);
+}
+
+const SOFT_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform vec3 uAccent;
+uniform float uOpacity;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  float r = length(gl_PointCoord - 0.5);
+  float a = smoothstep(0.5, 0.08, r);
+  float core = smoothstep(0.22, 0.0, r);
+  vec3 c = mix(uColor, uAccent, vTint);
+  gl_FragColor = vec4(c + core * 0.25 * vTint, a * vAlpha * uOpacity);
+  if (gl_FragColor.a < 0.004) discard;
+}`;
+
+// Step 1: every particle has a place in the prompt (aA) and in the app window (aB).
+const FLOW_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uDpr;
+uniform float uSize;
+uniform float uPhase;   // seconds into this prompt's cycle
+uniform float uLaunch;  // when it is sent and breaks up
+uniform float uLift;    // the bubble's lift as it is sent
+uniform float uStill;   // reduced motion: the bubble and the built app at once
+uniform vec4 uWords[14]; // each word: x, y, width, when typing it starts
+uniform float uCum[14];  // where each word ends along the text's points (0..1)
+uniform int uN;
+attribute vec2 aText;   // x: 1 for a point of the typed words, y: where along them (0..1)
+attribute vec3 aA;
+attribute vec3 aB;
+attribute vec4 aSeed;
+attribute float aTint;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  float t = uPhase;
+  vec3 a = aA;
+  float typed = 1.0, shim = 0.0;
+  if (aText.x > 0.5) {
+    // Which word this point belongs to, and where along it.
+    int wi = 0;
+    float c0 = 0.0;
+    for (int j = 0; j < 14; j++) {
+      if (j >= uN) break;
+      wi = j;
+      if (aText.y < uCum[j]) break;
+      c0 = uCum[j];
+    }
+    vec4 wd = uWords[wi];
+    float f = clamp((aText.y - c0) / max(uCum[wi] - c0, 1e-4), 0.0, 1.0);
+    a.x = wd.x + f * wd.z;
+    a.y = wd.y + (aSeed.w - 0.5) * 0.05;
+    float dur = wd.z * 0.5;
+    float grow = clamp((t - wd.w) / dur, 0.0, 1.0);
+    typed = smoothstep(f - 0.06, f, grow) * step(1e-4, grow); // nothing of a word before its first key
+    float landed = t - (wd.w + dur);
+    shim = step(0.0, landed) * exp(-landed * 5.0);
+    a.y += shim * sin(aSeed.y * 40.0 + t * 30.0) * 0.012;
+  }
+  a.y += uLift;
+  float d = aSeed.x * 0.8;
+  float k = smoothstep(uLaunch + d, uLaunch + 1.4 + d, t);
+  if (uStill > 0.5) k = step(0.42, aSeed.x) * (1.0 - aText.x);
+  float arc = sin(k * 3.14159);
+  vec3 p = mix(a, aB, k);
+  p.y += arc * (0.25 + aSeed.y * 0.55);
+  p.z += arc * (aSeed.z - 0.4) * 1.8;
+  p.x += arc * sin(uTime * 2.3 + aSeed.w * 40.0) * 0.09;
+  p.xy += vec2(sin(uTime * 1.3 + aSeed.w * 21.0), cos(uTime * 1.1 + aSeed.y * 17.0)) * 0.006;
+  float life = smoothstep(0.0, 0.4, t) * (1.0 - smoothstep(uLaunch + 4.3, uLaunch + 4.9, t));
+  if (uStill > 0.5) life = 1.0;
+  vAlpha = life * typed * (0.5 + 0.5 * aSeed.z) * (1.0 + arc * 0.4 + shim * 0.6);
+  vTint = max(max(arc, aTint * k), aText.x * (1.0 - k) * (0.22 + shim * 0.7));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (0.65 + 0.7 * aSeed.y) * (1.0 + arc * 0.8) * (6.0 / -mv.z);
+}`;
+
+// Step 2: points along the tab's frame, with a band of light running round it.
+const EDGE_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uDpr;
+uniform float uSize;
+attribute float aS;
+attribute float aJit;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  float band = fract(aS - uTime * 0.12);
+  float glow = exp(-pow(min(band, 1.0 - band) * 9.0, 2.0));
+  vTint = glow;
+  vAlpha = 0.22 + 0.78 * glow;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (0.8 + aJit * 0.5 + glow * 1.6) * (6.0 / -mv.z);
+}`;
+
+// Plain soft points: per-point alpha and tint.
+const DOT_VERT = /* glsl */ `
+uniform float uDpr;
+uniform float uSize;
+attribute float aAlpha;
+attribute float aTint;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  vTint = aTint;
+  vAlpha = aAlpha;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (6.0 / -mv.z);
+}`;
+
+// Step 3's mark: points that ripple out from where the stream lands (uHit, uRip seconds ago).
+const MARK_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uDpr;
+uniform float uSize;
+uniform float uRip;
+uniform vec2 uHit;
+attribute vec4 aSeed;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  vec3 p = position;
+  p.xy += vec2(sin(uTime * 1.2 + aSeed.y * 30.0), cos(uTime * 1.0 + aSeed.z * 30.0)) * 0.006;
+  float d = distance(p.xy, uHit);
+  float on = step(0.0, uRip);
+  float wave = on * exp(-pow((d - uRip * 2.1) * 4.5, 2.0)) * exp(-uRip * 1.5);
+  vec2 dir = normalize(p.xy - uHit + 1e-4);
+  p.xy += dir * wave * 0.06;
+  p.z += wave * 0.3 * (aSeed.x - 0.35);
+  float settle = on * exp(-uRip * 1.2) * min(1.0, uRip * 6.0);
+  vTint = clamp(wave * 1.3 + settle * 0.3 * aSeed.w, 0.0, 1.0);
+  vAlpha = 0.5 + 0.5 * aSeed.z + wave * 0.6;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (0.7 + 0.6 * aSeed.y) * (1.0 + wave * 0.9) * (6.0 / -mv.z);
+}`;
+
+// Step 3's stream: one burst per activation, each particle leaving the tile a little later
+// than the last and flying a quadratic curve (uP0 → uP1 → uP2) into the ring.
+const STREAM_VERT = /* glsl */ `
+uniform float uSince;
+uniform float uTime;
+uniform float uDpr;
+uniform float uSize;
+uniform vec3 uP0;
+uniform vec3 uP1;
+uniform vec3 uP2;
+attribute vec4 aSeed;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  float ph = (uSince - aSeed.x * 0.75) / (0.55 + aSeed.y * 0.25);
+  float live = step(0.0, ph) * step(ph, 1.0);
+  ph = clamp(ph, 0.0, 1.0);
+  float e = ph * ph * (3.0 - 2.0 * ph);
+  vec3 p = mix(mix(uP0, uP1, e), mix(uP1, uP2, e), e);
+  float spread = (1.0 - e) * 0.13 + 0.01;
+  p += vec3(sin(aSeed.z * 6.283 + uTime * 3.1), cos(aSeed.w * 6.283 + uTime * 2.7), sin(aSeed.y * 9.0)) * spread;
+  vTint = 1.0;
+  vAlpha = live * pow(sin(ph * 3.14159), 0.6) * (0.45 + 0.55 * aSeed.w);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (0.6 + 0.9 * (1.0 - e)) * (0.7 + 0.6 * aSeed.z) * (6.0 / -mv.z);
+}`;
+
+const HALO_FRAG = /* glsl */ `
+uniform vec3 uAccent;
+uniform float uOpacity;
+varying vec2 vUv;
+void main() {
+  float r = length(vUv - 0.5) * 2.0;
+  float a = pow(max(0.0, 1.0 - r), 2.2);
+  gl_FragColor = vec4(uAccent, a * uOpacity);
+}`;
+const HALO_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+type Fade = { mat: Material & { opacity: number }; base: number } | { uni: { value: number }; base: number };
+
+/**
+ * @param opts.providers The Settings presets offered here (src/ui/settings.ts); the tiles name
+ *   only those: ChatGPT, or OpenAI's key when sign-in is gone, then Anthropic, Kimi, any API.
+ */
+export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; providers: string[] }): WelcomeScene {
+  const has = (id: string) => opts.providers.includes(id);
+  const PROVIDERS = TILES.filter((t) => (t.id === "openai" ? !has("chatgpt") && has("openai") : has(t.id))).slice(0, 4);
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+  renderer.setClearColor(0x000000, 0);
+  renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+  host.appendChild(renderer.domElement);
+
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(34, 1.6, 0.1, 50);
+  camera.position.set(0, 0, 7);
+
+  const root = new Group();
+  scene.add(root);
+
+  const fg = new Color(0x222222), accent = new Color(0x3b6ff5);
+  const dpr = { value: 1 };
+  const shaders: ShaderMaterial[] = [];
+  const lineMats: LineBasicMaterial[] = [];
+  const soft = (vert: string, size: number, uniforms: Record<string, { value: unknown }> = {}) => {
+    const m = new ShaderMaterial({
+      vertexShader: vert,
+      fragmentShader: SOFT_FRAG,
+      uniforms: { uTime: { value: 0 }, uDpr: dpr, uSize: { value: size }, uColor: { value: fg }, uAccent: { value: accent }, uOpacity: { value: 1 }, ...uniforms },
+      transparent: true,
+      depthWrite: false,
+    });
+    shaders.push(m);
+    return m;
+  };
+  const lineMat = (accentLine = false, opacity = 1) => {
+    const m = new LineBasicMaterial({ color: accentLine ? accent : fg, transparent: true, opacity, depthWrite: false });
+    (m.userData as { accent?: boolean }).accent = accentLine;
+    lineMats.push(m);
+    return m;
+  };
+
+  // --- Step 1: prompt → app ------------------------------------------------------------
+  const s1 = new Group();
+  const N1 = 2600;
+  const WIN_X = -1.05;
+  const PILL_W = 2.9, PILL_H = 0.62;
+  const pill = roundRect(0, 0, PILL_W, PILL_H, PILL_H / 2);
+  // With reduced motion the still frame shows the prompt above the app it built.
+  const promptY = opts.reduced ? 1.42 : 0;
+  const win: Path[] = [
+    roundRect(1.05, 0, 2.9, 2.0, 0.14),
+    poly([[-0.4, 0.74], [2.5, 0.74]]),
+    rect(-0.2, 0.25, 1.05, 0.48),
+    rect(-0.2, -0.62, 1.0, 0.02),
+    rect(1.15, -0.62, 2.3, 0.02),
+  ];
+  const A = new Float32Array(N1 * 3), B = new Float32Array(N1 * 3), seed1 = new Float32Array(N1 * 4), tint1 = new Float32Array(N1), text1 = new Float32Array(N1 * 2);
+  for (let i = 0; i < N1; i++) {
+    // The prompt: its bubble, and the typed text (placed along it in the shader).
+    let a: [number, number];
+    if (rand() < 0.36) a = at(pill);
+    else {
+      text1.set([1, rand()], i * 2); // placed on its word in the shader
+      a = [0, 0];
+    }
+    A.set([a[0], a[1], (rand() - 0.5) * 0.05], i * 3); // both shapes centred in the frame
+    // The app window: frame, header, a heading block, two cards, a button.
+    let b: [number, number];
+    const q = rand();
+    let t = 0;
+    if (q < 0.26) b = at(win[0]);
+    else if (q < 0.3) b = at(win[1]);
+    else if (q < 0.33) b = [-0.2 + Math.floor(rand() * 3) * 0.12 + (rand() - 0.5) * 0.03, 0.87 + (rand() - 0.5) * 0.03];
+    else if (q < 0.43) b = [-0.2 + rand() * 1.25, 0.25 + rand() * 0.23];
+    else if (q < 0.48) b = [-0.2 + rand() * 1.9, 0.08 + (rand() - 0.5) * 0.02];
+    else if (q < 0.66) b = at(rand() < 0.5 ? win[3] : win[4]);
+    else if (q < 0.78) b = rand() < 0.5 ? [-0.2 + rand() * 1.2, -0.62 + rand() * 0.64] : [1.15 + rand() * 1.15, -0.62 + rand() * 0.64];
+    else { b = [1.66 + rand() * 0.78, -0.95 + rand() * 0.18]; t = 1; } // the button, filled
+    B.set([b[0] + WIN_X, b[1], (rand() - 0.5) * 0.04], i * 3);
+    seed1.set([rand(), rand(), rand(), rand()], i * 4);
+    tint1[i] = t;
+  }
+  const flowGeo = new BufferGeometry();
+  flowGeo.setAttribute("position", new BufferAttribute(new Float32Array(N1 * 3), 3));
+  flowGeo.setAttribute("aA", new BufferAttribute(A, 3));
+  flowGeo.setAttribute("aB", new BufferAttribute(B, 3));
+  flowGeo.setAttribute("aSeed", new BufferAttribute(seed1, 4));
+  flowGeo.setAttribute("aTint", new BufferAttribute(tint1, 1));
+  flowGeo.setAttribute("aText", new BufferAttribute(text1, 2));
+  const flowMat = soft(FLOW_VERT, 2.2, {
+    uPhase: { value: 0 }, uLaunch: { value: 2 }, uLift: { value: promptY }, uStill: { value: opts.reduced ? 1 : 0 },
+    uWords: { value: Array.from({ length: 14 }, () => new Vector4()) }, uCum: { value: new Array(14).fill(1) }, uN: { value: 1 },
+  });
+  const flow = new Points(flowGeo, flowMat);
+  flow.frustumCulled = false;
+  const pillMat = lineMat(false, 0.5), winMat = lineMat(false, 0.28);
+  const pillLine = lines([pill], pillMat);
+  const winLines = lines([...win, roundRect(2.05, -0.86, 0.9, 0.22, 0.11)], winMat);
+  winLines.position.x = WIN_X;
+  s1.add(winLines, pillLine, flow);
+  root.add(s1);
+
+  // The prompt, typed as words of light: a caret runs ahead, each word shimmers as it lands,
+  // the lines wrap, then a send pulse. Every loop lays out different words.
+  const one = (size: number) => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(3), 3));
+    g.setAttribute("aAlpha", new BufferAttribute(new Float32Array([1]), 1));
+    g.setAttribute("aTint", new BufferAttribute(new Float32Array([1]), 1));
+    const m = soft(DOT_VERT, size);
+    const pt = new Points(g, m);
+    pt.frustumCulled = false;
+    s1.add(pt);
+    return { g, m, pt };
+  };
+  const caret = one(7);
+  const send = one(11);
+  const SEND_X = PILL_W / 2 - 0.24;
+  const cycle = { start: 0, launch: 2, len: 7, end: 1.5, words: [] as Array<[number, number, number, number]> };
+  const newCycle = (at: number) => {
+    cycle.start = at;
+    const left = -PILL_W / 2 + 0.22, right = SEND_X - 0.2;
+    const lines = [0.1, -0.1];
+    const words: Array<[number, number, number, number]> = [];
+    let x = left, line = 0, c = 0.45;
+    const stop = left + (right - left) * (0.35 + rand() * 0.45); // how far the second line runs
+    while (words.length < 14) {
+      const wdt = 0.12 + Math.pow(rand(), 1.4) * 0.38;
+      if (x + wdt > right) { if (line === 1) break; line = 1; x = left; }
+      if (line === 1 && x + wdt > stop) break;
+      words.push([x, lines[line], wdt, c]);
+      c += wdt * 0.5 + 0.06 + rand() * 0.09; // its typing time, then a short gap
+      x += wdt + 0.075;
+    }
+    cycle.words = words;
+    cycle.end = c;
+    cycle.launch = c + 0.55;
+    cycle.len = cycle.launch + 5;
+    const total = words.reduce((n, w) => n + w[2], 0);
+    let cum = 0;
+    words.forEach((w, i) => {
+      cum += w[2] / total;
+      (flowMat.uniforms.uWords.value as Vector4[])[i].set(w[0], w[1], w[2], w[3]);
+      (flowMat.uniforms.uCum.value as number[])[i] = i === words.length - 1 ? 1.0001 : cum;
+    });
+    flowMat.uniforms.uN.value = words.length;
+  };
+  newCycle(0);
+
+  // --- Step 2: the tab, sealed -----------------------------------------------------------
+  const s2 = new Group();
+  const tabFrame = roundRect(0, 0, 3.3, 2.15, 0.16);
+  const tabShape = poly([[-1.35, 0.78], [-1.3, 0.97], [-0.42, 0.97], [-0.36, 0.78]]);
+  const bar = poly([[-1.65, 0.78], [1.65, 0.78]]);
+  const frameLines = lines([tabFrame, tabShape, bar], lineMat(false, 0.55));
+  const EN = 1400;
+  const edgePos = new Float32Array(EN * 3), edgeS = new Float32Array(EN), edgeJ = new Float32Array(EN);
+  const perim = [tabFrame, tabShape, bar];
+  for (let i = 0; i < EN; i++) {
+    const path = i < EN * 0.82 ? perim[0] : i < EN * 0.92 ? perim[1] : perim[2];
+    const u = rand();
+    edgePos.set([...at(path, u), 0], i * 3);
+    edgeS[i] = u;
+    edgeJ[i] = rand();
+  }
+  const edgeGeo = new BufferGeometry();
+  edgeGeo.setAttribute("position", new BufferAttribute(edgePos, 3));
+  edgeGeo.setAttribute("aS", new BufferAttribute(edgeS, 1));
+  edgeGeo.setAttribute("aJit", new BufferAttribute(edgeJ, 1));
+  const edgeMat = soft(EDGE_VERT, 1.6);
+  const edges = new Points(edgeGeo, edgeMat);
+  const dotsGeo = new BufferGeometry();
+  const dots = new Float32Array(9);
+  for (let i = 0; i < 3; i++) dots.set([1.2 + i * 0.13, 0.88, 0], i * 3);
+  dotsGeo.setAttribute("position", new BufferAttribute(dots, 3));
+  dotsGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array([0.5, 0.5, 0.5]), 1));
+  dotsGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(3), 1));
+  const tabDots = new Points(dotsGeo, soft(DOT_VERT, 3.2));
+  // The core: a wireframe icosahedron round a breathing ball of points.
+  const core = new Group();
+  core.position.set(0, -0.1, 0);
+  const ico = new LineSegments(new WireframeGeometry(new IcosahedronGeometry(0.42, 1)), lineMat(true, 0.6));
+  const CN = 420;
+  const corePos = new Float32Array(CN * 3), coreA = new Float32Array(CN), coreT = new Float32Array(CN);
+  for (let i = 0; i < CN; i++) {
+    const y = 1 - (i / (CN - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.39996;
+    const s = 0.2 + rand() * 0.06;
+    corePos.set([Math.cos(th) * rr * s, y * s, Math.sin(th) * rr * s], i * 3);
+    coreA[i] = 0.5 + rand() * 0.5;
+    coreT[i] = 1;
+  }
+  const coreGeo = new BufferGeometry();
+  coreGeo.setAttribute("position", new BufferAttribute(corePos, 3));
+  coreGeo.setAttribute("aAlpha", new BufferAttribute(coreA, 1));
+  coreGeo.setAttribute("aTint", new BufferAttribute(coreT, 1));
+  const coreDotsMat = soft(DOT_VERT, 2.4);
+  const coreDots = new Points(coreGeo, coreDotsMat);
+  core.add(ico, coreDots);
+  const ringMat = new MeshBasicMaterial({ color: accent, transparent: true, opacity: 0, depthWrite: false, side: 2 });
+  const pulses = [0, 1, 2].map(() => {
+    const m = new Mesh(new RingGeometry(0.97, 1, 96), ringMat.clone());
+    m.position.copy(core.position);
+    return m;
+  });
+  // Particles loose inside the tab, bouncing off its walls.
+  const BN = 220;
+  const bPos = new Float32Array(BN * 3), bVel = new Float32Array(BN * 3), bA = new Float32Array(BN), bT = new Float32Array(BN);
+  const box = { x: 1.5, yTop: 0.66, yBot: -0.95, z: 0.35 };
+  for (let i = 0; i < BN; i++) {
+    bPos.set([(rand() - 0.5) * 2 * box.x, box.yBot + rand() * (box.yTop - box.yBot), (rand() - 0.5) * 2 * box.z], i * 3);
+    const a = rand() * Math.PI * 2, sp = 0.15 + rand() * 0.35;
+    bVel.set([Math.cos(a) * sp, Math.sin(a) * sp, (rand() - 0.5) * 0.1], i * 3);
+    bA[i] = 0.25 + rand() * 0.55;
+    bT[i] = rand() < 0.25 ? 1 : 0;
+  }
+  const bGeo = new BufferGeometry();
+  bGeo.setAttribute("position", new BufferAttribute(bPos, 3));
+  bGeo.setAttribute("aAlpha", new BufferAttribute(bA, 1));
+  bGeo.setAttribute("aTint", new BufferAttribute(bT, 1));
+  const bouncers = new Points(bGeo, soft(DOT_VERT, 1.8));
+  bouncers.frustumCulled = false;
+  s2.add(frameLines, edges, tabDots, core, ...pulses, bouncers);
+  s2.rotation.x = -0.16;
+  root.add(s2);
+
+  // --- Step 3: providers plug into the mark ---------------------------------------------
+  // The ∅ in points, like step 1 and the boot screen. A provider's tile lights up, a stream
+  // of particles curves from it into the ring, and the mark ripples where it lands.
+  const s3 = new Group();
+  const R = 0.8;
+  const tmpV = new Vector3();
+  const MN = 2600;
+  const mPos = new Float32Array(MN * 3), mSeed = new Float32Array(MN * 4);
+  const markShape = markMesh(R);
+  // (setRandomGenerator is in three's sampler but not yet in @types/three.)
+  const sampler = (new MeshSurfaceSampler(markShape) as MeshSurfaceSampler & { setRandomGenerator(f: () => number): MeshSurfaceSampler }).setRandomGenerator(rand).build();
+  for (let i = 0; i < MN; i++) {
+    sampler.sample(tmpV);
+    mPos.set([tmpV.x, tmpV.y, (rand() - 0.5) * 0.12], i * 3);
+    mSeed.set([rand(), rand(), rand(), rand()], i * 4);
+  }
+  markShape.geometry.dispose();
+  const markGeo = new BufferGeometry();
+  markGeo.setAttribute("position", new BufferAttribute(mPos, 3));
+  markGeo.setAttribute("aSeed", new BufferAttribute(mSeed, 4));
+  const markMat = soft(MARK_VERT, 2.1, { uRip: { value: 99 }, uHit: { value: [R, 0] as [number, number] } });
+  const mark = new Points(markGeo, markMat);
+  mark.frustumCulled = false;
+  const halo = new Mesh(
+    new PlaneGeometry(3.6, 3.6),
+    new ShaderMaterial({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, uniforms: { uAccent: { value: accent }, uOpacity: { value: 0.2 } }, transparent: true, depthWrite: false }),
+  );
+  const haloMat = halo.material as ShaderMaterial;
+  let haloBase = 0.2;
+  shaders.push(haloMat);
+  halo.position.z = -0.4;
+  const SN = 420;
+  const sSeed = new Float32Array(SN * 4);
+  for (let i = 0; i < SN; i++) sSeed.set([rand(), rand(), rand(), rand()], i * 4);
+  const streamGeo = new BufferGeometry();
+  streamGeo.setAttribute("position", new BufferAttribute(new Float32Array(SN * 3), 3));
+  streamGeo.setAttribute("aSeed", new BufferAttribute(sSeed, 4));
+  const streamMat = soft(STREAM_VERT, 3, {
+    uSince: { value: 99 },
+    uP0: { value: new Vector3() }, uP1: { value: new Vector3() }, uP2: { value: new Vector3() },
+  });
+  const stream = new Points(streamGeo, streamMat);
+  stream.frustumCulled = false;
+  s3.add(halo, mark, stream);
+  root.add(s3);
+
+  // The providers: DOM tiles (crisp marks, glass) placed at 3D anchors that drift.
+  const tileLayer = document.createElement("div");
+  tileLayer.className = "wl-tiles";
+  host.appendChild(tileLayer);
+  const tiles = PROVIDERS.map((p) => {
+    const el = document.createElement("div");
+    el.className = "wl-tile";
+    el.innerHTML = `${p.svg}<span>${p.name}</span>`;
+    tileLayer.appendChild(el);
+    return el;
+  });
+  // Where they sit: two each side, on an arc, at different depths; three when narrow.
+  // Each anchor is the tile's inner edge (the side facing the mark), so the stream leaves
+  // from there and a long name grows outward.
+  type Slot = [number, number, number];
+  const LAYOUTS: Record<number, Slot[]> = {
+    4: [[-1.3, 0.52, 0.2], [-1.22, -0.5, -0.1], [1.22, 0.5, -0.1], [1.3, -0.52, 0.2]],
+    3: [[-1.2, 0.55, 0.15], [-1.2, -0.55, -0.05], [1.2, -0.1, 0.12]],
+    2: [[-1.25, 0.1, 0.12], [1.25, -0.1, 0.12]],
+    1: [[1.25, 0, 0.12]],
+  };
+  /** Positions by tile; narrow shows at most three (Kimi goes first). */
+  const layout = (narrow: boolean): Array<Slot | null> => {
+    const shown = PROVIDERS.map((_, i) => i).filter((i) => !(narrow && PROVIDERS.length > 3 && PROVIDERS[i].id === "moonshot"));
+    const at = LAYOUTS[shown.length] ?? [];
+    return PROVIDERS.map((_, i) => (shown.includes(i) ? at[shown.indexOf(i)] : null));
+  };
+  let slots: Array<Slot | null> = layout(false);
+  const anchors = PROVIDERS.map(() => { const o = new Group(); s3.add(o); return o; });
+  const lift = PROVIDERS.map(() => 0);
+  let hovered = -1;
+  const enter = tiles.map((el, i) => { const f = () => { hovered = i; if (opts.reduced) frame(0); }; el.addEventListener("pointerenter", f); return f; });
+  const leave = () => { hovered = -1; };
+  tiles.forEach((el) => el.addEventListener("pointerleave", leave));
+
+  // --- fades between steps -------------------------------------------------------------
+  const groups = [s1, s2, s3];
+  const fades: Fade[][] = groups.map((g) => {
+    const out: Fade[] = [];
+    const seen = new Set<unknown>();
+    g.traverse((o: Object3D) => {
+      const m = (o as Mesh).material as Material | undefined;
+      if (!m || seen.has(m)) return;
+      seen.add(m);
+      if (m instanceof ShaderMaterial) out.push({ uni: m.uniforms.uOpacity as { value: number }, base: (m.uniforms.uOpacity as { value: number }).value });
+      else out.push({ mat: m as Material & { opacity: number }, base: (m as Material & { opacity: number }).opacity });
+    });
+    return out;
+  });
+  const vis = [1, 0, 0];
+  let step = 0;
+  const applyVis = () => {
+    groups.forEach((g, i) => {
+      const v = vis[i];
+      g.visible = v > 0.003;
+      const e = v * v * (3 - 2 * v);
+      for (const f of fades[i]) { if ("uni" in f) f.uni.value = f.base * e; else f.mat.opacity = f.base * e; }
+      g.scale.setScalar(0.9 + 0.1 * e);
+      g.position.z = (1 - e) * -0.8;
+    });
+    // The DOM parts follow their step's group.
+    tileLayer.hidden = !s3.visible;
+  };
+
+  // --- pointer -------------------------------------------------------------------------
+  let px = 0, py = 0, mx: number | null = null, my: number | null = null;
+  const onMove = (e: PointerEvent) => {
+    const r = host.getBoundingClientRect();
+    mx = e.clientX - r.left; my = e.clientY - r.top;
+    px = (mx / r.width) * 2 - 1; py = (my / r.height) * 2 - 1;
+    if (opts.reduced) frame(0);
+  };
+  const onLeave = () => { mx = my = null; px = py = 0; if (opts.reduced) frame(0); };
+  host.addEventListener("pointermove", onMove);
+  host.addEventListener("pointerleave", onLeave);
+
+  // --- size ----------------------------------------------------------------------------
+  let w = 0, h = 0;
+  const resize = () => {
+    const nw = host.clientWidth, nh = host.clientHeight;
+    if (!nw || !nh || (nw === w && nh === h)) return;
+    w = nw; h = nh;
+    dpr.value = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr.value);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // Keep about 6.4 units across in view, whatever the box's shape.
+    const halfW = 3.25, halfH = 1.9;
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    camera.position.z = Math.max(halfH / tan, halfW / (tan * camera.aspect));
+    camera.updateProjectionMatrix();
+    slots = layout(w < 370);
+    tileLayer.dataset.narrow = w < 370 ? "1" : "";
+    if (opts.reduced) frame(0);
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(host);
+
+  // --- frame ---------------------------------------------------------------------------
+  let time = 0;
+  let active = 0, activeSince = 0;
+  const tmp = new Vector3(), to3 = new Vector3();
+  const frame = (dt: number) => {
+    time += dt;
+    // Reduced motion: each step's still frame is a moment that shows what it means.
+    const t = opts.reduced ? [3.9, 2.2, 0][step] : time;
+    if (!opts.reduced) for (let i = 0; i < 3; i++) vis[i] = MathUtils.damp(vis[i], i === step ? 1 : 0, 6, dt);
+    applyVis();
+    for (const m of shaders) if (m.uniforms.uTime) m.uniforms.uTime.value = t;
+
+    root.rotation.y = opts.reduced ? px * 0.16 : MathUtils.damp(root.rotation.y, px * 0.16, 3, dt);
+    root.rotation.x = opts.reduced ? py * 0.08 : MathUtils.damp(root.rotation.x, py * 0.08, 3, dt);
+
+    if (s1.visible) {
+      if (!opts.reduced && time - cycle.start > cycle.len) newCycle(time);
+      const L = cycle.launch;
+      const ph = opts.reduced ? L + 2.5 : time - cycle.start;
+      const lift = promptY + smooth(L - 0.34, L - 0.1, ph) * 0.07;
+      flowMat.uniforms.uPhase.value = ph;
+      flowMat.uniforms.uLaunch.value = L;
+      flowMat.uniforms.uLift.value = lift;
+      pillLine.position.y = lift;
+      pillMat.opacity *= opts.reduced ? 1 : smooth(0, 0.3, ph) * (1 - smooth(L, L + 0.6, ph));
+      winMat.opacity *= opts.reduced ? 1 : smooth(L + 1.4, L + 2.4, ph) * (1 - smooth(L + 4.0, L + 4.7, ph));
+      // The caret: ahead of the word being typed, blinking once the words are done.
+      const ws = cycle.words;
+      let cx = ws[0][0], cy = ws[0][1];
+      for (const [x, y, wdt, t0] of ws) {
+        if (ph < t0) break;
+        cx = x + wdt * Math.min(1, (ph - t0) / (wdt * 0.5)) + 0.04;
+        cy = y;
+      }
+      const blink = ph > cycle.end ? (Math.floor(ph * 2.4) % 2 ? 0.25 : 1) : 1;
+      const caretOn = opts.reduced ? 0 : smooth(0.15, 0.4, ph) * (1 - smooth(L - 0.35, L - 0.2, ph));
+      (caret.g.attributes.position.array as Float32Array).set([cx, cy + lift, 0.02]);
+      caret.g.attributes.position.needsUpdate = true;
+      caret.m.uniforms.uOpacity.value *= caretOn * blink;
+      // Send: a soft dot at the bubble's end that flares as the prompt goes.
+      const flare = opts.reduced ? 0 : Math.exp(-Math.pow((ph - (L - 0.25)) * 6, 2));
+      (send.g.attributes.position.array as Float32Array).set([SEND_X, lift, 0.02]);
+      send.g.attributes.position.needsUpdate = true;
+      (send.g.attributes.aAlpha.array as Float32Array)[0] = 0.28 + 0.72 * flare;
+      send.g.attributes.aAlpha.needsUpdate = true;
+      send.m.uniforms.uSize.value = 11 * (1 + flare * 0.8);
+      send.m.uniforms.uOpacity.value *= opts.reduced ? 1 : 1 - smooth(L, L + 0.4, ph);
+    }
+    if (s2.visible) {
+      s2.rotation.y = Math.sin(t * 0.35) * 0.22;
+      ico.rotation.y = t * 0.5; ico.rotation.x = t * 0.23;
+      const breath = 1 + Math.sin(t * 2.4) * 0.09;
+      coreDots.scale.setScalar(breath);
+      pulses.forEach((p, i) => {
+        const f = ((t * 0.45 + i / 3) % 1);
+        p.scale.setScalar(0.3 + f * 0.85);
+        (p.material as MeshBasicMaterial).opacity = (1 - f) * 0.4 * vis[1];
+      });
+      if (!opts.reduced) {
+        for (let i = 0; i < BN; i++) {
+          for (let a = 0; a < 3; a++) {
+            const k = i * 3 + a;
+            bPos[k] += bVel[k] * dt;
+            const lo = a === 0 ? -box.x : a === 1 ? box.yBot : -box.z;
+            const hi = a === 0 ? box.x : a === 1 ? box.yTop : box.z;
+            if (bPos[k] < lo) { bPos[k] = lo; bVel[k] = Math.abs(bVel[k]); }
+            else if (bPos[k] > hi) { bPos[k] = hi; bVel[k] = -Math.abs(bVel[k]); }
+          }
+        }
+        bGeo.attributes.position.needsUpdate = true;
+      }
+    }
+    if (s3.visible) {
+      const live = slots.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+      const CYCLE = 2.8;
+      const auto = live[Math.floor(t / CYCLE) % live.length];
+      const want = hovered >= 0 && slots[hovered] ? hovered : auto;
+      if (want !== active) { active = want; activeSince = t; }
+      let since = opts.reduced ? 1.5 : t - activeSince;
+      if (!opts.reduced && since > CYCLE) { activeSince = t; since = 0; } // a held hover fires again
+      const projected = camera.position.z;
+      anchors.forEach((a, i) => {
+        const slot = slots[i];
+        tiles[i].hidden = !slot;
+        if (!slot) return;
+        const on = i === active;
+        lift[i] = opts.reduced ? (on ? 1 : 0) : MathUtils.damp(lift[i], on ? 1 : 0, 7, dt);
+        a.position.set(
+          slot[0] + Math.sin(t * 0.4 + i * 1.7) * 0.04 + Math.sign(slot[0]) * lift[i] * 0.05,
+          slot[1] + Math.sin(t * 0.55 + i * 2.3) * 0.05 + lift[i] * 0.06,
+          slot[2] + lift[i] * 0.45,
+        );
+      });
+      s3.updateMatrixWorld(true);
+      anchors.forEach((a, i) => {
+        if (!slots[i]) return;
+        a.getWorldPosition(tmp);
+        const depth = tmp.z;
+        tmp.project(camera);
+        const x = (tmp.x * 0.5 + 0.5) * w, y = (-tmp.y * 0.5 + 0.5) * h;
+        const scale = (projected / (projected - depth)) * (1 + lift[i] * 0.06);
+        const el = tiles[i];
+        const left = slots[i]![0] < 0;
+        el.style.transformOrigin = left ? "100% 50%" : "0 50%";
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${left ? "-100%" : "0"}, -50%) scale(${scale.toFixed(3)})`;
+        el.style.zIndex = String(Math.round(depth * 100) + 100);
+        el.dataset.on = i === active ? "1" : "";
+        el.style.opacity = String(vis[2] * vis[2] * (0.72 + 0.28 * lift[i] + (depth > 0 ? 0.1 : 0)));
+      });
+      // The stream: from the tile, over a curve, into the nearest point of the ring.
+      const from = anchors[active].position;
+      const dir = tmp.set(from.x, from.y, 0).normalize();
+      const to = to3.set(dir.x * R, dir.y * R, 0);
+      streamMat.uniforms.uP0.value.copy(from);
+      streamMat.uniforms.uP2.value.copy(to);
+      streamMat.uniforms.uP1.value.set((from.x + to.x) / 2, (from.y + to.y) / 2 + (from.y >= 0 ? 0.55 : -0.55), 0.5 + (from.z + to.z) / 2);
+      streamMat.uniforms.uSince.value = since;
+      // It lands about 1.1 s in: the ripple starts where it hits and the mark takes the tint.
+      const rip = since - 1.05;
+      markMat.uniforms.uRip.value = rip;
+      markMat.uniforms.uHit.value = [to.x, to.y];
+      const glow = rip > 0 ? Math.exp(-rip * 1.3) * Math.min(1, rip * 6) : 0;
+      haloMat.uniforms.uOpacity.value = (haloBase + glow * haloBase * 1.4) * vis[2] * vis[2];
+      mark.scale.setScalar(1 + Math.sin(t * 1.4) * 0.008 + glow * 0.025);
+    }
+    renderer.render(scene, camera);
+  };
+
+  // --- loop: only while visible --------------------------------------------------------
+  let raf = 0, last = 0, onScreen = true;
+  const loop = (now: number) => {
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+    last = now;
+    frame(dt);
+    raf = requestAnimationFrame(loop);
+  };
+  const run = () => {
+    const want = !opts.reduced && onScreen && !document.hidden;
+    if (want && !raf) { last = 0; raf = requestAnimationFrame(loop); }
+    else if (!want && raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  const io = new IntersectionObserver((es) => { onScreen = es.some((e) => e.isIntersecting); run(); });
+  io.observe(host);
+  document.addEventListener("visibilitychange", run);
+  resize();
+  if (opts.reduced) frame(0);
+  run();
+
+  return {
+    setStep(i) {
+      if (i === 0 && step !== 0 && !opts.reduced) newCycle(time); // back on step 1: type afresh
+      step = i;
+      if (opts.reduced) { vis.fill(0); vis[i] = 1; frame(0); }
+    },
+    setColors(fgCss, accentCss, dark) {
+      toColor(fgCss, fg);
+      toColor(accentCss, accent);
+      for (const m of shaders) m.blending = dark ? AdditiveBlending : NormalBlending;
+      for (const m of lineMats) m.color.copy((m.userData as { accent?: boolean }).accent ? accent : fg);
+      ringMat.color.copy(accent);
+      for (const p of pulses) (p.material as MeshBasicMaterial).color.copy(accent);
+      haloBase = dark ? 0.24 : 0.12;
+      for (const m of shaders) m.needsUpdate = true;
+      frame(0);
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", run);
+      host.removeEventListener("pointermove", onMove);
+      host.removeEventListener("pointerleave", onLeave);
+      scene.traverse((o) => {
+        const m = o as Mesh;
+        m.geometry?.dispose();
+        const mat = m.material as Material | Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+      });
+      ringMat.dispose();
+      tiles.forEach((el, i) => { el.removeEventListener("pointerenter", enter[i]); el.removeEventListener("pointerleave", leave); });
+      tileLayer.remove();
+
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+    },
+  };
+}

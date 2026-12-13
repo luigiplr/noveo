@@ -1,0 +1,4 @@
+# @octokit/rest resolves @octokit/request to its newest 10.x; this keeps it at a release
+# at least two weeks old (10.0.19 came out 2026-11-29).
+overrides:
+  "@octokit/request": 10.0.16

@@ -1,0 +1,194 @@
+// GitHub for the factory, from the tab alone: v0id runs no servers, so everything here is
+// the browser's own fetch to what GitHub serves with CORS.
+//
+// - Connect: a pasted fine-grained token, checked against /user and kept in this browser
+//   (IndexedDB) only. GitHub's OAuth device flow (github.com/login/*) has no CORS, so there
+//   is no "sign in with GitHub" button.
+// - The API is Octokit (@octokit/rest) on api.github.com, which allows CORS.
+// - Import: the git tree API lists a commit's files; each file comes from the blobs API (with
+//   a token) or raw.githubusercontent.com (a public repository, no token, no API quota).
+//   git's smart HTTP on github.com and codeload's tarballs have no CORS, so there is no clone
+//   and no .git: the project remembers the repository, branch and commit it came from.
+// - Push: one commit through the git data API (a tree with every file, text inline, binary
+//   files as blobs), parented on the branch's head, then the branch moved to it. It refuses
+//   when the branch has commits the project didn't start from, unless asked to push anyway.
+import type { Octokit } from "@octokit/rest";
+import { kv } from "@/ui/kv";
+
+export type GithubAccount = { login: string; name: string | null; avatarUrl: string; id: number };
+type Saved = { token: string; account: GithubAccount; scopes?: string };
+
+const KEY = "github.credentials";
+
+let cached: Saved | null | undefined;
+const listeners = new Set<() => void>();
+const changed = () => { for (const l of listeners) l(); };
+export const onGithubChange = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+
+export async function loadGithub(): Promise<Saved | null> {
+  if (cached === undefined) cached = (await kv.get<Saved>(KEY).catch(() => undefined)) ?? null;
+  return cached;
+}
+/** The connected account, once loadGithub() has run. */
+export const githubAccount = () => cached?.account ?? null;
+
+/** An Octokit with the saved token (or none: public data only, 60 requests an hour). Loaded on first use, not with the page. */
+let OctokitClass: Promise<typeof Octokit> | undefined;
+const octokit = async (withToken?: string) => {
+  const C = await (OctokitClass ??= import("@octokit/rest").then((m) => m.Octokit));
+  return new C({ auth: withToken ?? cached?.token ?? undefined });
+};
+/** GitHub's HTTP status of a failed call (Octokit's RequestError, an "HttpError" with a status), if it was one. */
+export const statusOf = (e: unknown) => {
+  const x = e as { name?: string; status?: unknown } | null;
+  return x && x.name === "HttpError" && typeof x.status === "number" ? x.status : undefined;
+};
+
+/** Connects with a pasted token (fine-grained or classic), checked against /user first. */
+export async function useToken(t: string): Promise<GithubAccount> {
+  t = t.trim();
+  if (!/^(github_pat_|ghp_|gho_|ghu_)[A-Za-z0-9_]+$/.test(t)) throw new Error("That doesn't look like a GitHub token (github_pat_…, ghp_…).");
+  let r;
+  try {
+    r = await (await octokit(t)).rest.users.getAuthenticated();
+  } catch (e) {
+    throw statusOf(e) === 401 ? new Error("GitHub did not accept that token.") : e;
+  }
+  const u = r.data;
+  cached = { token: t, account: { login: u.login, name: u.name ?? null, avatarUrl: u.avatar_url, id: u.id }, scopes: r.headers["x-oauth-scopes"] as string | undefined };
+  await kv.set(KEY, cached);
+  changed();
+  return cached.account;
+}
+
+export async function disconnect() {
+  cached = null;
+  await kv.del(KEY);
+  changed();
+}
+
+// --- repositories ----------------------------------------------------------------------------
+export type Repo = { owner: string; name: string; fullName: string; private: boolean; description: string | null; htmlUrl: string; updatedAt: string; defaultBranch: string };
+type ApiRepo = { owner: { login: string }; full_name: string; name: string; private: boolean; description: string | null; html_url: string; pushed_at?: string | null; updated_at?: string | null; default_branch: string };
+const toRepo = (r: ApiRepo): Repo => ({ owner: r.owner.login, name: r.name, fullName: r.full_name, private: r.private, description: r.description, htmlUrl: r.html_url, updatedAt: r.pushed_at ?? r.updated_at ?? "", defaultBranch: r.default_branch });
+
+/** The user's repositories (their own, collaborations and organisations'), most recently pushed first; at most 300. */
+export async function listRepos(): Promise<Repo[]> {
+  const ok = await octokit();
+  let pages = 0;
+  const all = await ok.paginate(ok.rest.repos.listForAuthenticatedUser, { per_page: 100, sort: "pushed" }, (res, done) => {
+    if (++pages >= 3) done();
+    return res.data;
+  });
+  return all.map(toRepo);
+}
+
+/** One repository (a public one needs no token). */
+export async function getRepo(owner: string, name: string): Promise<Repo> {
+  return toRepo((await (await octokit()).rest.repos.get({ owner, repo: name })).data);
+}
+
+/** owner/name from a pasted URL, `git@github.com:o/n.git` or `o/n`; null when it isn't one. */
+export function parseRepo(input: string): { owner: string; name: string } | null {
+  const s = input.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+  const m = s.match(/^(?:https?:\/\/(?:www\.)?github\.com\/|git@github\.com:|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:\/.*)?$/);
+  return m ? { owner: m[1], name: m[2] } : null;
+}
+
+/** A new repository for the user, with a first commit (the git data API can't write to an empty one). */
+export async function createRepo(name: string, priv: boolean, description?: string): Promise<Repo> {
+  return toRepo((await (await octokit()).rest.repos.createForAuthenticatedUser({ name, private: priv, description, auto_init: true })).data);
+}
+
+// --- which repository a project came from --------------------------------------------------------
+export type Link = { owner: string; name: string; branch: string; sha: string };
+const linkKey = (projectId: string) => `github.link.${projectId}`;
+export const getLink = (projectId: string) => kv.get<Link>(linkKey(projectId)).catch(() => undefined);
+export const setLink = (projectId: string, link: Link) => kv.set(linkKey(projectId), link);
+
+// --- import ------------------------------------------------------------------------------------
+/** Runs `fn` over `items`, `n` at a time. */
+async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
+  }));
+  return out;
+}
+
+export type RepoFile = { path: string; size: number; sha: string };
+
+/** The files of a branch (default: the repository's default branch), and the commit they are at. */
+export async function repoTree(owner: string, name: string, branch?: string) {
+  const ok = await octokit();
+  const ref = branch ?? (await getRepo(owner, name)).defaultBranch;
+  const commit = (await ok.rest.repos.getCommit({ owner, repo: name, ref })).data.sha;
+  const tree = (await ok.rest.git.getTree({ owner, repo: name, tree_sha: commit, recursive: "true" })).data;
+  const files: RepoFile[] = tree.tree.filter((e) => e.type === "blob" && e.path && e.sha).map((e) => ({ path: e.path!, size: e.size ?? 0, sha: e.sha! }));
+  return { branch: ref, sha: commit, files, truncated: tree.truncated };
+}
+
+/** The bytes of each file: the blobs API with a token, raw.githubusercontent.com without one. */
+export async function fetchFiles(owner: string, name: string, commit: string, files: RepoFile[], progress: (done: number) => void): Promise<Map<string, Uint8Array>> {
+  const ok = await octokit();
+  const out = new Map<string, Uint8Array>();
+  let done = 0;
+  await pool(files, 8, async (f) => {
+    let bytes: Uint8Array;
+    if (cached) {
+      const b = (await ok.rest.git.getBlob({ owner, repo: name, file_sha: f.sha })).data;
+      bytes = Uint8Array.from(atob(b.content.replace(/\n/g, "")), (c) => c.charCodeAt(0));
+    } else {
+      const r = await fetch(`https://raw.githubusercontent.com/${owner}/${name}/${commit}/${f.path.split("/").map(encodeURIComponent).join("/")}`);
+      if (!r.ok) throw new Error(`${f.path}: raw.githubusercontent.com answered ${r.status}`);
+      bytes = new Uint8Array(await r.arrayBuffer());
+    }
+    out.set(f.path, bytes);
+    progress(++done);
+  });
+  return out;
+}
+
+// --- push --------------------------------------------------------------------------------------
+export class BehindError extends Error {
+  constructor(readonly head: string) { super("The branch has commits this project didn't start from."); }
+}
+
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+const base64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+
+/**
+ * One commit with exactly `files` on `branch` (created from the default branch when missing).
+ * `base` is the commit the project started from: if the branch has moved past it, BehindError,
+ * unless `anyway`.
+ */
+export async function pushFiles(opts: { owner: string; name: string; branch: string; files: Map<string, Uint8Array>; message: string; base?: string; anyway?: boolean; log: (l: string) => void }) {
+  const { owner, name: repo, branch, log } = opts;
+  const ok = await octokit();
+  let head: string | null = null;
+  try {
+    head = (await ok.rest.git.getRef({ owner, repo, ref: `heads/${branch}` })).data.object.sha;
+  } catch (e) {
+    if (statusOf(e) !== 404) throw e;
+  }
+  if (head && opts.base && head !== opts.base && !opts.anyway) throw new BehindError(head);
+  const parent = head ?? (await ok.rest.git.getRef({ owner, repo, ref: `heads/${(await getRepo(owner, repo)).defaultBranch}` })).data.object.sha;
+
+  // Text goes into the tree request itself; binary files are blobs first.
+  const entries = await pool([...opts.files], 6, async ([path, bytes]) => {
+    try {
+      return { path, mode: "100644" as const, type: "blob" as const, content: utf8.decode(bytes) };
+    } catch {
+      const blob = (await ok.rest.git.createBlob({ owner, repo, content: base64(bytes), encoding: "base64" })).data.sha;
+      return { path, mode: "100644" as const, type: "blob" as const, sha: blob };
+    }
+  });
+  log(`Writing ${entries.length} files to ${owner}/${repo}…`);
+  const tree = (await ok.rest.git.createTree({ owner, repo, tree: entries })).data.sha;
+  const commit = (await ok.rest.git.createCommit({ owner, repo, message: opts.message, tree, parents: [parent] })).data;
+  if (head) await ok.rest.git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit.sha, force: !!opts.anyway });
+  else await ok.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: commit.sha });
+  log(`Pushed ${commit.sha.slice(0, 7)} to ${branch}.`);
+  return { sha: commit.sha, url: `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(branch)}` };
+}

@@ -1,12 +1,7 @@
-# What v0id needs on Cloudflare. The Worker's code is deployed by wrangler (pnpm deploy);
-# Terraform owns everything around it: the zones, the disk bucket, the Worker's domains.
-
-# The Linux disk images (scripts/split-disk.mjs → scripts/upload-disk.mjs).
-resource "cloudflare_r2_bucket" "disks" {
-  account_id = var.account_id
-  name       = var.disk_bucket
-  location   = "enam"
-}
+# What v0id needs on Cloudflare. The Worker's code and its static assets (the app and the
+# Linux disk's pieces) are deployed by wrangler (pnpm deploy); Terraform owns everything
+# around it: the zones, the Worker's domains and the redirects. There is no R2 bucket: the
+# disk fits in Workers Static Assets (scripts/split-disk.mjs), which is free to serve.
 
 # Domains registered through Cloudflare Registrar on this account (the primary one). The
 # provider has no registration resource yet, so this runs the API through a script; it is
@@ -40,14 +35,17 @@ resource "cloudflare_zone" "site" {
   type     = "full"
 }
 
-# The Worker answers on every domain: the primary serves the app, the others redirect to
-# it (worker/index.ts, by Host). Custom domains create the DNS records and certificates.
+# The Worker answers on every domain. The primary serves the app; the others are sent to it
+# by a Redirect Rule (redirects.tf) before the Worker or its assets see the request.
+# Custom domains create the DNS records and certificates.
 resource "cloudflare_workers_custom_domain" "site" {
   for_each   = toset(local.domains)
   account_id = var.account_id
   zone_id    = cloudflare_zone.site[each.value].id
-  hostname   = each.value
-  service    = var.worker_name
+  # Zones keep an IDN in Unicode, but the custom-domain API wants its ASCII (punycode) form
+  # ("dns create returned unexpected record name" otherwise).
+  hostname = lookup(var.ascii_hostnames, each.value, each.value)
+  service  = var.worker_name
 }
 
 resource "cloudflare_zone_setting" "https_only" {

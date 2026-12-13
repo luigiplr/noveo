@@ -1,8 +1,16 @@
+import { codexModels, signedIn as chatgptSignedIn } from "./chatgpt";
+import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
+
 // Where model calls go: an OpenAI-compatible base URL, an optional key, custom headers
 // and a model id. Saved in this browser's localStorage. The Vercel AI Gateway preset
 // runs on libfx's own gateway path; every other preset is a libfx custom provider.
 
-export type PresetId = "gateway" | "openrouter" | "litellm" | "aperture" | "custom";
+export type PresetId =
+  | "chatgpt"
+  | "openai" | "anthropic" | "moonshot" | "deepseek" | "google" | "xai" | "groq" | "mistral" | "openrouter" | "gateway"
+  | "litellm" | "aperture" | "custom"
+  /** Signed in with OAuth (src/ui/oauth). */
+  | OAuthId;
 export type Header = { key: string; value: string };
 export type ModelSettings = {
   preset: PresetId;
@@ -10,23 +18,24 @@ export type ModelSettings = {
   apiKey: string;
   headers: Header[];
   model: string;
-  /** How requests travel: the browser's fetch, or the no-CORS tunnel (src/net.ts). Unset: the tunnel when the relay is up and the URL is another origin. */
+  /** No longer used (requests always go through the tunnel); old saved settings may still carry it. */
   network?: "direct" | "tunnel";
 };
 
 /** Whether the relay behind the tunnel answers (set once at start). */
-let relayUp = false;
+let relayUp: boolean | null = null; // null until checked
 export const setRelayUp = (up: boolean) => { relayUp = up; };
-export const relayIsUp = () => relayUp;
+export const relayIsUp = () => relayUp !== false;
 
 export function isCrossOrigin(s: ModelSettings) {
+  if (s.preset === "chatgpt") return false; // always the tunnel, no choice to make
   try { return new URL(s.baseUrl).origin !== location.origin; } catch { return false; }
 }
 
 /** Whether this source's requests go through the tunnel. */
+/** Every request to another origin goes through the tunnel (no CORS, no browser request); our own origin's proxies need none. */
 export function viaTunnel(s: ModelSettings) {
-  if (!isCrossOrigin(s)) return false;
-  return s.network ? s.network === "tunnel" && relayUp : relayUp;
+  return isCrossOrigin(s);
 }
 
 export type Preset = {
@@ -39,50 +48,92 @@ export type Preset = {
   note: string;
   /** Only offered when it can work here. */
   available?: () => boolean;
+  /** How it is reached: a plan you sign in to, a key you paste, or a server of your own. */
+  group: "signin" | "key" | "selfhosted";
+  /** Two letters for its tile (a neutral monogram, not the company's logo). */
+  mark: string;
+  /** Where to make a key. */
+  keyUrl?: string;
 };
+
+export const GROUPS: Array<[Preset["group"], string]> = [["signin", "Sign in"], ["key", "API key"], ["selfhosted", "Self-hosted"]];
+
+// Each provider's own OpenAI-compatible base URL (checked 2026-12-13: {base}/models answers
+// 401 without a key, Gemini 404) and a current model; "Load models" lists the rest.
+const key = (id: PresetId, label: string, mark: string, baseUrl: string, model: string, keyUrl: string, note: string): Preset => ({
+  id, label, mark, baseUrl: () => baseUrl, model, keyHint: `${label} API key`, keyUrl, note, group: "key",
+});
 
 export const PRESETS: Preset[] = [
   {
-    id: "gateway",
-    label: "Vercel AI Gateway",
-    baseUrl: () => "https://ai-gateway.vercel.sh/v1",
-    model: "anthropic/claude-sonnet-5.5",
-    keyHint: "AI Gateway API key",
-    note: "Any model AI Gateway lists. Runs the Chat agent and the fx terminal.",
+    id: "chatgpt",
+    label: "ChatGPT",
+    mark: "Gp",
+    group: "signin",
+    baseUrl: () => "https://chatgpt.com/backend-api/codex",
+    model: "gpt-6.1-sol",
+    keyHint: null,
+    note: "Uses your ChatGPT plan.",
+    // chatgpt.com's Codex API refuses browser requests (no CORS, checked 2026-12-12 by
+    // scripts/oauth-check.mjs), and without the relay there is no other way to reach it.
+    available: () => false,
   },
+  key("openai", "OpenAI", "Oa", "https://api.openai.com/v1", "gpt-6.3-astra", "https://platform.openai.com/api-keys",  ""),
+  key("anthropic", "Anthropic", "An", "https://api.anthropic.com/v1/", "claude-sonnet-5-5", "https://platform.claude.com/settings/keys", ""),
+  key("moonshot", "Moonshot Kimi", "Ki", "https://api.moonshot.ai/v1", "kimi-k3.1-pro", "https://platform.moonshot.ai/console/api-keys", ""),
+  key("deepseek", "DeepSeek", "Ds", "https://api.deepseek.com/v1", "deepseek-chat", "https://platform.deepseek.com/api_keys", ""),
+  key("google", "Google Gemini", "Ge", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon", "https://aistudio.google.com/apikey", ""),
+  key("xai", "xAI", "xA", "https://api.x.ai/v1", "grok-4.7", "https://console.x.ai", ""),
+  key("groq", "Groq", "Gq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "https://console.groq.com/keys", ""),
+  key("mistral", "Mistral", "Mi", "https://api.mistral.ai/v1", "mistral-large-latest", "https://console.mistral.ai/api-keys", ""),
+  key("openrouter", "OpenRouter", "Or", "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-5.5", "https://openrouter.ai/settings/keys", "One key, many models."),
   {
-    id: "openrouter",
-    label: "OpenRouter",
-    baseUrl: () => "https://openrouter.ai/api/v1",
-    model: "anthropic/claude-sonnet-4.5",
-    keyHint: "OpenRouter API key",
-    note: "OpenRouter answers browser requests (CORS), so it works from this tab.",
+    ...key("gateway", "Vercel AI Gateway", "Ag", "https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-5.5", "https://vercel.com/docs/ai-gateway", ""),
+    keyHint: "AI Gateway API key",
   },
   {
     id: "litellm",
     label: "LiteLLM",
+    mark: "Ll",
+    group: "selfhosted",
     baseUrl: () => "http://localhost:4000/v1",
     model: "claude-sonnet",
-    keyHint: "LiteLLM key (optional)",
-    note: "A LiteLLM proxy on this machine. It allows any origin by default.",
+    keyHint: "Key (optional)",
+    note: "LiteLLM on this machine.",
   },
   {
     id: "aperture",
     label: "Tailscale Aperture",
+    mark: "Ap",
+    group: "selfhosted",
     baseUrl: () => `${location.origin}/aperture/v1`,
     model: "anthropic/claude-sonnet-5.5",
     keyHint: null,
-    note: "Through the dev server's /aperture proxy: your tailnet identity, no key.",
+    note: "Your tailnet login. No key.",
     available: () => __APERTURE__,
   },
   {
     id: "custom",
     label: "Custom",
+    mark: "··",
+    group: "selfhosted",
     baseUrl: () => "https://",
     model: "",
     keyHint: "API key (optional)",
-    note: "Any server that speaks OpenAI Chat Completions.",
+    note: "Any OpenAI-compatible server.",
   },
+  // Sign-ins other than ChatGPT (src/ui/oauth): hidden when this build has no client id for them.
+  ...OAUTH_PROVIDERS.map((p): Preset => ({
+    id: p.id,
+    label: p.label,
+    mark: p.label.slice(0, 2),
+    group: "signin",
+    baseUrl: () => p.baseUrl,
+    model: p.defaultModel,
+    keyHint: null,
+    note: p.note,
+    available: () => p.available(),
+  })),
 ];
 
 export const presetOf = (id: PresetId) => PRESETS.find((p) => p.id === id) ?? PRESETS[PRESETS.length - 1];
@@ -101,7 +152,8 @@ function defaults(): ModelSettings {
     legacyKey = localStorage.getItem("aiGatewayKey") ?? "";
     legacyModel = localStorage.getItem(__APERTURE__ ? "apertureModel" : "model") ?? "";
   } catch {}
-  const s = fromPreset(__APERTURE__ && !legacyKey ? "aperture" : "gateway", { apiKey: legacyKey });
+  // AI Gateway only for someone who already had a key in the old UI; otherwise Aperture here, or OpenAI.
+  const s = fromPreset(legacyKey ? "gateway" : __APERTURE__ ? "aperture" : "openai", { apiKey: legacyKey });
   if (legacyModel) s.model = legacyModel;
   return s;
 }
@@ -114,7 +166,8 @@ export function loadSettings(): ModelSettings {
       if (s && typeof s.baseUrl === "string" && Array.isArray(s.headers)) {
         // A saved Aperture preset follows the page's origin (the port can change).
         if (s.preset === "aperture") s.baseUrl = presetOf("aperture").baseUrl();
-        return s;
+        // A source that can't run here (ChatGPT from a browser, Aperture outside dev) gives way to the default.
+        if (presetOf(s.preset).id === s.preset && (presetOf(s.preset).available?.() ?? true)) return s;
       }
     }
   } catch {}
@@ -125,7 +178,37 @@ export function saveSettings(s: ModelSettings) {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {}
+  saveProviderConfig(s);
 }
+
+// Each provider keeps its own key, model, URL and headers, so switching back finds them.
+const CONFIGS = "factory.providerConfigs.v1";
+type Configs = Partial<Record<PresetId, ModelSettings>>;
+function configs(): Configs {
+  try { return JSON.parse(localStorage.getItem(CONFIGS) ?? "{}") as Configs; } catch { return {}; }
+}
+export function saveProviderConfig(s: ModelSettings) {
+  try { localStorage.setItem(CONFIGS, JSON.stringify({ ...configs(), [s.preset]: s })); } catch {}
+}
+/** The provider's saved settings, or its preset's defaults. */
+export function configFor(id: PresetId): ModelSettings {
+  const saved = configs()[id];
+  if (saved && saved.preset === id) return id === "aperture" ? { ...saved, baseUrl: presetOf("aperture").baseUrl() } : saved;
+  return fromPreset(id);
+}
+/** Whether a provider has what it needs saved (a key, or nothing to need). */
+export function isConfigured(id: PresetId): boolean {
+  const p = presetOf(id);
+  if (id === "chatgpt") return chatgptSignedIn();
+  const signIn = oauthOf(id);
+  if (signIn) return signIn.status().signedIn;
+  const saved = configs()[id];
+  if (p.group === "key") return !!saved?.apiKey.trim();
+  return !!saved;
+}
+
+/** Anthropic answers a browser only when it is asked to (its API refuses CORS otherwise). */
+export const ANTHROPIC_BROWSER = { "anthropic-dangerous-direct-browser-access": "true" };
 
 export const headerRecord = (s: ModelSettings): Record<string, string> =>
   Object.fromEntries(s.headers.filter((h) => h.key.trim()).map((h) => [h.key.trim(), h.value]));
@@ -140,59 +223,63 @@ export function modelLabel(id: string) {
   return m || "no model";
 }
 
-export type Problem = { level: "error" | "warn" | "info"; text: string; fix?: string; field?: "baseUrl" | "apiKey" | "model" };
+export type Problem = { level: "error" | "warn" | "info"; text: string; fix?: string; field?: "baseUrl" | "apiKey" | "model" | "account" };
 
 /** What would stop this configuration working from a browser tab, before any request. */
 export function problems(s: ModelSettings): Problem[] {
   const out: Problem[] = [];
+  if (s.preset === "chatgpt" || oauthOf(s.preset)) {
+    const signedIn = s.preset === "chatgpt" ? chatgptSignedIn() : !!oauthOf(s.preset)?.status().signedIn;
+    if (!signedIn) out.push({ level: "error", field: "account", text: "Sign in first." });
+    if (!s.model.trim()) out.push({ level: "error", field: "model", text: "Enter a model." });
+    return out;
+  }
   let url: URL | null = null;
   try {
     url = new URL(s.baseUrl);
   } catch {
-    out.push({ level: "error", field: "baseUrl", text: s.baseUrl.trim() && s.baseUrl !== "https://" ? "Enter a full URL, like https://host/v1." : "Enter the server's base URL." });
+    out.push({ level: "error", field: "baseUrl", text: s.baseUrl.trim() && s.baseUrl !== "https://" ? "Enter a full URL." : "Enter a URL." });
   }
   if (url) {
     const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))
-      out.push({ level: "error", field: "baseUrl", text: "Use https, or http only for localhost." });
+      out.push({ level: "error", field: "baseUrl", text: "Use https, or http on localhost." });
     if (url.search || url.hash || url.username)
-      out.push({ level: "error", field: "baseUrl", text: "Leave out the query, fragment and user name." });
-    if (url.origin !== location.origin && !viaTunnel(s) && s.preset !== "gateway") {
-      out.push({
-        level: "info",
-        text: `Connecting directly, so ${url.host} must allow requests from ${location.origin} (CORS).`,
-        fix: relayUp ? "Choose Through the tunnel to skip CORS." : "The tunnel's relay isn't answering on this server, so only a direct connection is possible.",
-      });
-    }
+      out.push({ level: "error", field: "baseUrl", text: "Remove the query and fragment." });
   }
+  if (presetOf(s.preset).group === "key" && s.preset !== "gateway" && !s.apiKey.trim())
+    out.push({ level: "error", field: "apiKey", text: `${presetOf(s.preset).label} needs an API key.` });
   if (s.preset === "gateway") {
-    if (!s.apiKey.trim()) out.push({ level: "error", field: "apiKey", text: "AI Gateway needs a key." });
-    if (s.headers.some((h) => h.key.trim()) && !viaTunnel(s))
-      out.push({ level: "warn", text: "AI Gateway's CORS rules reject most extra headers; the page drops any it doesn't allow." });
+    if (!s.apiKey.trim()) out.push({ level: "error", field: "apiKey", text: "AI Gateway needs an API key." });
   }
   if (s.preset === "aperture" && !__APERTURE__)
-    out.push({ level: "error", text: "The dev server was started without APERTURE_URL, so /aperture goes nowhere.", fix: "Restart it with APERTURE_URL=https://<aperture host> pnpm dev." });
-  if (!s.model.trim()) out.push({ level: "error", field: "model", text: "Enter a model id, or load the list." });
+    out.push({ level: "error", text: "Aperture isn't set up on this server.", fix: "Start it with APERTURE_URL=… pnpm dev." });
+  if (!s.model.trim()) out.push({ level: "error", field: "model", text: "Enter a model." });
   return out;
 }
 
 /** Model ids from `{baseUrl}/models`, with the key and headers. */
 export async function fetchModels(s: ModelSettings): Promise<string[]> {
+  if (s.preset === "chatgpt") return codexModels();
+  const signIn = oauthOf(s.preset);
+  if (signIn) return signIn.models();
   const net: typeof fetch = viaTunnel(s) ? (await import("@/net")).tunnelFetch : (i, n) => fetch(i, n);
   const headers: Record<string, string> = { ...headerRecord(s) };
   if (s.apiKey.trim()) headers.authorization = `Bearer ${s.apiKey.trim()}`;
+  // Anthropic's model list is its native API: the key in x-api-key, with a version.
+  if (s.preset === "anthropic" && s.apiKey.trim()) Object.assign(headers, { "x-api-key": s.apiKey.trim(), "anthropic-version": "2023-06-01", ...ANTHROPIC_BROWSER });
   let r: Response;
   try {
-    r = await net(`${s.baseUrl.replace(/\/+$/, "")}/models`, { headers: s.preset === "gateway" && !viaTunnel(s) ? {} : headers });
+    r = await net(`${s.baseUrl.replace(/\/+$/, "")}/models`, { headers });
   } catch (e) {
     const cross = (() => { try { return new URL(s.baseUrl).origin !== location.origin; } catch { return false; } })();
     throw new Error(
       cross
-        ? `The browser could not reach ${s.baseUrl}/models. Either it is not running, or it doesn't allow requests from ${location.origin} (CORS).`
+        ? `Couldn't reach ${new URL(s.baseUrl).host}.`
         : `The request failed: ${(e as Error).message}`,
     );
   }
-  if (!r.ok) throw new Error(`${s.baseUrl}/models answered ${r.status}${r.status === 401 || r.status === 403 ? ": check the key" : ""}.`);
+  if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Key rejected." : `Couldn't load models (${r.status}).`);
   const body = await r.json();
   return [...new Set<string>((body.data ?? body.models ?? []).map((m: { id: string }) => m.id).filter(Boolean))].sort();
 }

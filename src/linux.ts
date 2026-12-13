@@ -4,17 +4,39 @@
 // node_modules included (scripts/bake-disk.mjs). The tab's writes to the data disk are
 // kept in IndexedDB, so the app survives a reload. Nothing here uses the network:
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
-import { createKernel } from "unkernel/web";
+import type { createKernel } from "unkernel/web";
 import { guestWebSocket } from "./guestws";
+import { dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, storeName, type DiskManifest, type Restore } from "./snapshot";
+
+// unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
+void loadUnkernel().catch(() => {});
 
 export const APP_DIR = "/home/user/app";
-/** The guest's next dev listens on the factory's own port, so Host matches the page's Origin (server actions check it). */
-export const NEXT_PORT = Number(location.port || 80);
+/**
+ * The port next dev listens on in the guest: fixed, whatever origin the factory is served
+ * from, so the bake's snapshot (next dev already running) restores on every origin. The
+ * page's origin never reaches the guest: a browser Request drops Host, Origin and Sec-*
+ * (vm.fetch sends Host: localhost:3000), and the WebSocket handshake names the guest too.
+ */
+export const NEXT_PORT = 3000;
 export type Status = (phase: string, detail?: string) => void;
+/**
+ * Hosts the guest reaches over plain HTTP, through the page's fetch(). The npm registry
+ * allows CORS (checked 2026-12-12; so do nodejs.org/dist/index.json and pypi.org/simple, but
+ * not the files they point at, nor GitHub release assets or Alpine's mirrors), so
+ * `pnpm add` works: the disk's ~/.npmrc names http://registry.npmjs.org/.
+ */
+const NET_ROUTES: Record<string, string> = { "registry.npmjs.org": "https://registry.npmjs.org" };
 
 type VM = Awaited<ReturnType<typeof createKernel>>;
 let vm: VM;
 const decoder = new TextDecoder();
+/** The baked disk this boot uses (public/unk/disk.json). */
+let disk: DiskManifest | undefined;
+/** Where this boot's machine came from: a snapshot (the tab's own or the bake's), or null for a cold boot. */
+let restored: "tab" | "bake" | null = null;
+/** Guest calls in flight (exec, fetch): a snapshot waits until there are none. */
+let inflight = 0;
 
 // The boot log: unkernel's boot stages, its own log lines and the kernel console, with
 // times since the boot started. The UI shows it (bootLog() / onBootLog()).
@@ -30,6 +52,8 @@ function bootNote(line: string) {
 }
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
+// For scripts driving the page (timings): the same log, whatever module instance they reach.
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog() });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -62,9 +86,12 @@ const NEXT_CONFIG = `/** @type {import('next').NextConfig} */
 export default {
   basePath: "/preview",
   devIndicators: false,
+  // The React Compiler, in Turbopack's native (Rust) port: the Babel plugin cost ~0.6 s
+  // per edit on the emulated CPU, this costs nothing measurable.
+  reactCompiler: true,
   experimental: {
+    turbopackRustReactCompiler: true,
     turbopackFileSystemCacheForDev: true,
-    serverActions: { allowedOrigins: ["localhost:${NEXT_PORT}", "127.0.0.1:${NEXT_PORT}"] },
   },
 };
 `;
@@ -76,27 +103,60 @@ export async function bootLinux(status: Status) {
   bootNote(`unkernel: ${navigator.hardwareConcurrency} host threads, cross-origin isolated`);
   const cpus = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
   // The baked images (scripts/bake-disk.mjs): each bake has its own data disk name.
-  const manifest = await fetch("/unk/disk.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
+  const manifest: DiskManifest | null = await fetch("/unk/disk.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
   if (!manifest) throw new Error("The Linux disk is missing: run `node scripts/bake-disk.mjs` (it writes public/unk/).");
+  disk = manifest;
   bootNote(`disk ${manifest.data} (baked ${manifest.version})`);
   // The Service Worker keeps the images' blocks; tell it which disk is current.
   navigator.serviceWorker?.controller?.postMessage({ type: "disk-version", data: manifest.data });
+  // The machine as it was with next dev up and warm, if there is one this disk can resume
+  // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
+  const restore = await findRestore(manifest, NEXT_PORT, bootNote, (loaded, total) => {
+    const line = describeProgress({ what: "snapshot", loaded, total, done: loaded >= total });
+    if (line) bootNote(line);
+  });
+  const { createKernel } = await loadUnkernel();
+  const options = (r?: Restore) => ({
+    worker: true,
+    cpus: r ? r.snap.cpus ?? 1 : cpus,
+    memoryMiB: 3072,
+    jit: true, // hot aarch64 code compiled to wasm while it runs
+    // Known by its SHA-256, so the bake's snapshot (taken from a file) matches it.
+    distro: { kind: "http", url: `/unk/${manifest.distro}`, ...(manifest.distroSha256 ? { sha256: manifest.distroSha256 } : {}) },
+    // The tab's changes are kept in IndexedDB, one store per baked image (a new bake
+    // starts clean instead of laying old writes over new blocks).
+    disks: [{ kind: "http", url: dataUrl(manifest), persist: storeName(manifest) }],
+    // The only network: plain HTTP to these hosts is answered with the page's own fetch()
+    // (unkernel's fetchRoutes), so only hosts that allow CORS can be on the list. With no
+    // relay (servers: []), every other connection fails. The bake's snapshot has a network
+    // card too (the default MAC), so this must stay given.
+    net: { kind: "net", backend: { kind: "wisp", servers: [], routes: NET_ROUTES } },
+    ...(r ? { restore: r.snap, transferRestore: true } : {}),
+    onProgress: (p: unknown) => {
+      const line = describeProgress(p);
+      if (line) bootNote(line);
+    },
+    log: (msg: string) => bootNote(msg),
+  }) as Parameters<typeof createKernel>[0] & { worker: true };
   try {
-    vm = await createKernel({
-      worker: true,
-      cpus,
-      memoryMiB: 3072,
-      jit: true, // hot aarch64 code compiled to wasm while it runs
-      distro: { kind: "http", url: `/unk/${manifest.distro}` },
-      // The tab's changes are kept in IndexedDB, one store per baked image (a new bake
-      // starts clean instead of laying old writes over new blocks).
-      disks: [{ kind: "http", url: `/unk/${manifest.data}`, persist: `v0id-disk-${manifest.version}` }],
-      onProgress: (p: unknown) => {
-        const line = describeProgress(p);
-        if (line) bootNote(line);
-      },
-      log: (msg: string) => bootNote(msg),
-    } as Parameters<typeof createKernel>[0] & { worker: true });
+    restored = null;
+    if (restore) {
+      const t = performance.now();
+      try {
+        vm = await createKernel(options(restore));
+        restored = restore.source;
+        bootNote(`restored the ${restore.source === "tab" ? "tab's" : "bake's"} snapshot (${(restore.bytes / 2 ** 20).toFixed(0)} MiB, loaded in ${(restore.ms / 1000).toFixed(1)} s, resumed in ${((performance.now() - t) / 1000).toFixed(1)} s): next dev is already running`);
+      } catch (e) {
+        bootNote(`snapshot not restored (${(e as Error).message}); booting cold`);
+        if (restore.source === "tab") await dropSnapshot(manifest);
+      }
+    }
+    if (!restored) vm = await createKernel(options());
+    // Count what runs in the guest, so a snapshot waits for a quiet moment.
+    for (const k of ["exec", "fetch"] as const) {
+      const f = (vm[k] as (...a: unknown[]) => Promise<unknown>).bind(vm);
+      (vm as any)[k] = (...a: unknown[]) => { inflight++; return f(...a).finally(() => inflight--); };
+    }
     // The kernel console (dmesg, init), line by line.
     vm.onOutput((bytes) => {
       consoleTail += decoder.decode(bytes, { stream: true });
@@ -171,20 +231,28 @@ export async function writeFile(path: string, content: string) {
   syncSoon();
 }
 
-/** App-relative paths of the app's own files (no node_modules or .next). */
+/** App-relative paths of the app's own files (no node_modules, .next or .git). */
 export async function listFiles(): Promise<string[]> {
-  const r = await vm.exec("find", [".", "-path", "./node_modules", "-prune", "-o", "-path", "./.next", "-prune", "-o", "-type", "f", "-print"], { cwd: APP_DIR });
+  const r = await vm.exec("find", [".", "-path", "./node_modules", "-prune", "-o", "-path", "./.next", "-prune", "-o", "-path", "./.git", "-prune", "-o", "-type", "f", "-print"], { cwd: APP_DIR });
   return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts").sort();
 }
 
 let nextUp: Promise<number> | undefined;
-/** Starts next dev --turbopack in the guest; resolves with ms until its first page. */
+/**
+ * Starts next dev --turbopack in the guest (unless a restored snapshot has it running);
+ * resolves with ms until its first page. scripts/bake-disk.mjs starts it the same way
+ * (START_NEXT there): Node's compile cache is on the disk, warm.
+ */
 export function startNext(onLog?: (line: string) => void): Promise<number> {
-  return (nextUp ??= (async () => {
-    await vm.exec("sh", ["-lc", `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`]);
+  return (nextUp ??= startNextOnce(onLog).catch((e) => { nextUp = undefined; throw e; }));
+}
+async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
+  return (async () => {
+    const start = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
     const t0 = performance.now();
-    bootNote("starting next dev --turbopack");
-    let seen = 0;
+    if (!restored) await vm.exec("sh", ["-lc", start]);
+    bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
+    let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
     for (;;) {
       if (onLog) {
         const lines = (await nextLog()).split("\n");
@@ -196,13 +264,32 @@ export function startNext(onLog?: (line: string) => void): Promise<number> {
         await r.arrayBuffer();
         break; // any answer, even an error page, means next dev is up
       } catch {
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      // The emulated CPU can kill a Node process outright (a kwemu trap, "unhandled trap
+      // sig=7" in dmesg, seen once in ~15 cold starts): if next dev's server is gone,
+      // start it again rather than wait forever.
+      if (performance.now() - lastCheck > 5000) {
+        lastCheck = performance.now();
+        const alive = await vm.exec("sh", ["-c", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]);
+        const now = alive.exitCode === 0;
+        if (!now && wasAlive && restarts >= 2) throw new Error("next dev keeps exiting before its first page (see /tmp/next.log in the Linux tab)");
+        if (performance.now() - t0 > 300_000) throw new Error("next dev did not answer within 5 minutes (see /tmp/next.log in the Linux tab)");
+        if (!now && wasAlive && restarts < 2) {
+          restarts++;
+          const trap = (await vm.exec("sh", ["-c", "dmesg | grep -i trap | tail -1"])).stdout.trim();
+          bootNote(`next dev exited before its first page${trap ? ` (${trap})` : ""}; starting it again`);
+          await vm.exec("sh", ["-lc", `pkill -9 -f 'next-serve[r]|bin/nex[t] dev'; ${start}`]);
+        }
+        wasAlive = now || !wasAlive;
       }
     }
     const ms = Math.round(performance.now() - t0);
     bootNote(`next dev answered its first page after ${(ms / 1000).toFixed(1)} s`);
+    // From now on keep a snapshot of the warm machine for the next visit.
+    if (disk) keepSnapshotFresh(vm, disk, NEXT_PORT, { busy: () => inflight > 0, log: bootNote, snapshotted: restored !== null });
     return ms;
-  })());
+  })();
 }
 
 /** next dev's log so far. */
@@ -222,15 +309,24 @@ export function connectApp(port = NEXT_PORT) {
 }
 
 /** An interactive login shell in the app directory, on its own pty (for the Linux tab). */
-export async function spawnShell({ cols = 100, rows = 30 }: { cols?: number; rows?: number } = {}) {
-  const pty = await vm.spawn(undefined, undefined, { cols, rows, cwd: APP_DIR });
+export async function spawnShell({ cols = 100, rows = 30, cwd = APP_DIR }: { cols?: number; rows?: number; cwd?: string } = {}) {
+  const pty = await vm.spawn(undefined, undefined, { cols, rows, cwd });
   return {
     output: pty.output,
+    /** The shell's working directory now (the Linux tab keeps it for the next visit). */
+    cwd: () => vm.exec("readlink", [`/proc/${pty.pid}/cwd`]).then((r) => r.stdout.trim() || null, () => null),
     write: (data: string | Uint8Array) => void pty.write(data),
     resize: (c: number, r: number) => pty.resize(c, r),
     close: () => void pty.close(),
     ended: pty.ended,
   };
+}
+
+/** A program in the guest with bytes in and out (imports, exports, GitHub setup); cwd defaults to the app. */
+export async function guestExec(cmd: string, args: string[], opts: { input?: Uint8Array | string; cwd?: string; timeoutMs?: number; env?: Record<string, string> } = {}) {
+  const r = await vm.exec(cmd, args, { cwd: opts.cwd ?? APP_DIR, input: opts.input, env: opts.env, encoding: "buffer", timeout: opts.timeoutMs ?? 600_000, maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]);
+  syncSoon();
+  return r as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number | null };
 }
 
 /** True once bootLinux() has finished. */
@@ -293,6 +389,8 @@ async function readMeta(): Promise<Omit<Project, "current">[]> {
 async function writeMeta(list: Omit<Project, "current">[]) {
   await vm.exec("sh", ["-c", "cat > ~/.factory/projects.json"], { input: JSON.stringify(list, null, 1) });
 }
+/** Puts the factory's next.config.mjs back if the project's differs (the preview needs its basePath). */
+export async function ensureNextConfig() { await keepConfig(); }
 async function keepConfig() {
   if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
 }

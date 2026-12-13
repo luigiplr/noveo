@@ -4,14 +4,19 @@
 //    tab: the request goes to the factory page over a MessageChannel, and the page asks
 //    the guest over vsock. Requests under /instant are answered from the page's own
 //    in-tab build. Nothing leaves the machine.
-// 2. The Linux images. The kernel (unkernel.wasm, ~13 MB), the distro and the blocks of
-//    the data disk that a boot reads are kept in Cache Storage, keyed by URL and byte
-//    range, so a second visit boots without the network and the browser's HTTP cache
-//    cannot evict them. A new bake has a new data disk name (disk.json), so nothing
-//    stale is ever served; old entries are dropped when disk.json changes.
+// 2. The Linux images (/unk/*, disk-sw.js): stitched from the static, versioned pieces the
+//    site serves, and kept in Cache Storage so a second visit boots without the network.
+//    The kernel (unkernel.wasm, ~13 MB) and fx's Wasm are kept there too, by URL.
+
+importScripts("/disk-sw.js");
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) => event.waitUntil((async () => {
+  await self.clients.claim();
+  // The images used to be cached here by URL and range; disk-sw.js keeps them by piece now.
+  const old = await caches.open(IMAGES);
+  for (const req of await old.keys()) if (new URL(req.url).pathname.startsWith("/unk/")) await old.delete(req);
+})()));
 
 const PREFIX = "/preview"; // next dev on Linux in the tab
 const INSTANT = "/instant"; // the page's own in-tab build
@@ -24,12 +29,12 @@ self.addEventListener("fetch", (event) => {
   const under = (p) => url.pathname === p || url.pathname.startsWith(p + "/");
   if (under(PREFIX)) event.respondWith(viaPage(event.request, url, "preview-request"));
   else if (under(INSTANT)) event.respondWith(viaPage(event.request, url, "instant-request"));
+  else if (url.pathname.startsWith("/unk/") && (event.request.method === "GET" || event.request.method === "HEAD")) event.respondWith(self.diskFetch(event.request, url));
   else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event.request, url));
 });
 
 function isImage(url) {
-  if (url.pathname === "/unk/disk.json") return false; // always fresh: it names the current disk
-  return url.pathname.startsWith("/unk/") || /\/unkernel\.wasm$|\/fx-(core|term)\.wasm$/.test(url.pathname);
+  return /\/unkernel\.wasm$|\/fx-(core|term)\.wasm$/.test(url.pathname);
 }
 
 /** Cache-first by URL and Range; only complete answers (200, 206) are kept. */
@@ -49,24 +54,22 @@ async function cachedImage(request, url) {
   return res;
 }
 
-// A new bake (disk.json's data disk changed) drops the old disk's blocks.
+// A new bake (disk.json's data disk changed) drops the old disk's pieces.
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "disk-version") return;
-  event.waitUntil((async () => {
-    const cache = await caches.open(IMAGES);
-    for (const req of await cache.keys()) {
-      const p = new URL(req.url).pathname;
-      if (/^\/unk\/data-.+\.img$/.test(p) && p !== `/unk/${event.data.data}`) await cache.delete(req);
-    }
-  })());
+  const version = /^data-(.+)\.img$/.exec(event.data.data ?? "")?.[1];
+  event.waitUntil(self.diskKeepOnly(version));
 });
 
 async function factoryWindow() {
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  // The factory page is the window that is not itself the preview.
+  // The factory page is the window that is not itself the preview, nor one of its pop-outs
+  // (about:blank windows, src/ui/popout.ts) or the DevTools frontend, which answer nothing.
   return all.find((c) => {
-    const p = new URL(c.url).pathname;
-    return !p.startsWith(PREFIX) && !p.startsWith(INSTANT);
+    const u = new URL(c.url);
+    if (u.origin !== self.location.origin) return false;
+    const p = u.pathname;
+    return !p.startsWith(PREFIX) && !p.startsWith(INSTANT) && !p.startsWith("/devtools/") && !p.startsWith("/oauth/");
   });
 }
 
@@ -95,3 +98,21 @@ async function viaPage(request, url, type) {
 function text(status, body) {
   return new Response(body, { status, headers: { "content-type": "text/plain", "Cross-Origin-Embedder-Policy": "require-corp" } });
 }
+
+// 3. Notifications (src/ui/notify.ts). A click focuses the factory tab (or opens one), opens
+//    the notification's URL if it has one (a deploy), and tells the page which was clicked so
+//    it runs the action.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const { id, url } = event.notification.data ?? {};
+  event.waitUntil((async () => {
+    if (url) await self.clients.openWindow(url).catch(() => {});
+    const page = await factoryWindow();
+    if (page) {
+      if (!url) await page.focus().catch(() => {});
+      page.postMessage({ type: "notification-click", id, urlOpened: !!url });
+    } else if (!url) {
+      await self.clients.openWindow("/");
+    }
+  })());
+});

@@ -1,0 +1,76 @@
+// Deploy credentials and per-project deploy choices, in this browser's IndexedDB only.
+// A database of its own ("v0id-deploy"), so "Forget" is one delete and nothing here is
+// ever written to the guest's disk, to localStorage, or to a log.
+import type { DeployRecord, ProviderId, ProjectDeployPrefs } from "./types";
+
+const DB = "v0id-deploy";
+const SECRETS = "credentials";
+const PREFS = "projects";
+
+let db: Promise<IDBDatabase> | undefined;
+function open(): Promise<IDBDatabase> {
+  return (db ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(SECRETS);
+      req.result.createObjectStore(PREFS);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }));
+}
+
+async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const d = await open();
+  return new Promise((resolve, reject) => {
+    const r = fn(d.transaction(store, mode).objectStore(store));
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+/** What each provider keeps: the token and the account it acts on. */
+export type Choice = { id: string | null; name: string };
+export type Credentials = {
+  vercel: { token: string; teamId?: string; teamName?: string; user?: string; choices?: Choice[] };
+  cloudflare: { token: string; accountId: string; accountName?: string; choices?: Choice[] };
+  railway: { token: string; workspaceId?: string; workspaceName?: string; user?: string; choices?: Choice[] };
+};
+export type CredentialProvider = keyof Credentials;
+
+const listeners = new Set<() => void>();
+const changed = () => { for (const l of listeners) l(); };
+export const onCredentialsChange = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
+
+export const credentials = {
+  get: <P extends CredentialProvider>(p: P) => run<Credentials[P] | undefined>(SECRETS, "readonly", (s) => s.get(p)),
+  async set<P extends CredentialProvider>(p: P, value: Credentials[P]) {
+    await run(SECRETS, "readwrite", (s) => s.put(value, p));
+    changed();
+  },
+  /** "Forget": the token and account are gone from this browser. */
+  async forget(p: CredentialProvider) {
+    await run(SECRETS, "readwrite", (s) => s.delete(p));
+    changed();
+  },
+};
+
+const emptyPrefs = (): ProjectDeployPrefs => ({ target: null, names: {}, last: {}, ids: {} });
+
+export const projectPrefs = {
+  async get(projectId: string): Promise<ProjectDeployPrefs> {
+    const v = await run<ProjectDeployPrefs | undefined>(PREFS, "readonly", (s) => s.get(projectId)).catch(() => undefined);
+    return { ...emptyPrefs(), ...v };
+  },
+  async patch(projectId: string, fn: (p: ProjectDeployPrefs) => ProjectDeployPrefs) {
+    const next = fn(await projectPrefs.get(projectId));
+    await run(PREFS, "readwrite", (s) => s.put(next, projectId));
+    return next;
+  },
+  async record(projectId: string, rec: DeployRecord) {
+    return projectPrefs.patch(projectId, (p) => ({ ...p, target: rec.provider, last: { ...p.last, [rec.provider]: rec } }));
+  },
+  del: (projectId: string) => run(PREFS, "readwrite", (s) => s.delete(projectId)).then(() => {}),
+};
+
+export type { ProviderId };

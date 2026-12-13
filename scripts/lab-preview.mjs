@@ -10,14 +10,14 @@ p.on("close", () => console.log("page closed"));
 p.on("framenavigated", (f) => f === p.mainFrame() && console.log("navigated", f.url()));
 p.on("pageerror", (e) => console.log("pageerror:", e.message.slice(0, 240)));
 if (persist) {
-  await p.goto("http://localhost:5173/lab/preview.html?step=write");
+  await p.goto("http://localhost:5190/lab/preview.html?step=write");
   await p.waitForFunction(() => window.lab?.results?.done, null, { timeout: 600000 });
   console.log("WROTE", JSON.stringify(await p.evaluate(() => window.lab.results.wrote)));
-  await p.goto("http://localhost:5173/lab/preview.html?step=read");
+  await p.goto("http://localhost:5190/lab/preview.html?step=read");
   await p.waitForFunction(() => window.lab?.results?.done, null, { timeout: 600000 });
   console.log("READ AFTER RELOAD", JSON.stringify(await p.evaluate(() => window.lab.results.read)));
 } else {
-  await p.goto("http://localhost:5173/lab/preview.html");
+  await p.goto("http://localhost:5190/lab/preview.html");
   await p.waitForFunction(() => window.lab?.results?.done, null, { timeout: 600000 });
   console.log("RESULTS", JSON.stringify(await p.evaluate(() => window.lab.results)));
 }

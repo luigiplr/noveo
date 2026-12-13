@@ -4,55 +4,110 @@ import type { FxTerminal } from "libfx/browser";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { XTerm } from "./XTerm";
-import { startFx, terminalSupported } from "@/ui/fxHost";
-import { useFactory } from "@/ui/factory";
+import { onSessionCommit, startFx, terminalSupported } from "@/ui/fxHost";
+import { finishedHistory } from "@/ui/fxSync";
+import { fromTerminal, useFactory } from "@/ui/factory";
 
-/** The real fx terminal UI (libfx's fx-term.wasm) on xterm.js, with the in-tab Linux as its workspace. */
-export function FxTerminalPane({ active }: { active: boolean }) {
+/**
+ * The real fx terminal UI (libfx's fx-term.wasm) on xterm.js, with the in-tab Linux as its
+ * workspace. It shares one conversation per project with the Chat, synced after each turn
+ * (src/ui/fxSync.ts). One xterm for the page's life: fx restarts into it (a new model source,
+ * another project, a Chat turn to show), out of sight when it can.
+ */
+export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; onOpenSettings?: () => void }) {
   const settings = useFactory((s) => s.settings);
-  const [generation, setGeneration] = useState(0);
   const [exit, setExit] = useState<number | null>(null);
   const fxRef = useRef<FxTerminal | null>(null);
   const termRef = useRef<Terminal | null>(null);
+  const boot = useRef<(() => void) | null>(null);
   const projectId = useFactory((s) => s.projectId);
+  const openSettings = useRef(onOpenSettings);
+  openSettings.current = onOpenSettings;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const projectRev = useFactory((s) => s.projectRev);
   const relay = useFactory((s) => s.relay);
-  // A new model source, or another project (its own conversations), restarts fx.
-  const identity = JSON.stringify([settings.preset, settings.baseUrl, settings.apiKey.trim(), settings.headers, settings.model.trim(), settings.network, relay, projectId, projectRev]);
+  const fxRev = useFactory((s) => s.fxRev);
+  // Whether fx is in the middle of a turn (its last save holds an unfinished one).
+  const turning = useRef(false);
+  // A restart that waits for the tab to be out of sight, or for fx's turn to end.
+  const pending = useRef(false);
 
+  const onReady = useCallback((term: Terminal) => {
+    termRef.current = term;
+    let run = 0;
+    const start = () => {
+      const mine = ++run;
+      pending.current = false;
+      turning.current = false;
+      fxRef.current?.abort();
+      fxRef.current = null;
+      setExit(null);
+      term.reset();
+      void startFx(term, settingsRef.current, () => openSettings.current?.()).then(
+        (fx) => {
+          fx.interactive.catch(() => {});
+          if (mine !== run) return fx.abort();
+          fxRef.current = fx;
+          void fx.exited.then((code) => mine === run && setExit(code));
+          void fx.interactive.then(() => mine === run && activeRef.current && term.focus(), () => {});
+        },
+        (err) => {
+          if (mine !== run) return;
+          term.write(`\r\n\x1b[31mfx could not start: ${String(err?.message ?? err)}\x1b[0m\r\n`);
+          setExit(1);
+        },
+      );
+    };
+    boot.current = start;
+    start();
+    // A turn fx finished goes to the Chat; a restart that waited for it can run now.
+    const off = onSessionCommit((project, _id, bytes) => {
+      const done = finishedHistory(bytes) !== null;
+      turning.current = !done;
+      if (!done) return;
+      void fromTerminal(project, bytes);
+      if (pending.current && !activeRef.current) start();
+    });
+    return () => {
+      off();
+      run++;
+      boot.current = null;
+      fxRef.current?.abort();
+      fxRef.current = null;
+    };
+  }, []);
+
+  /** Restarts fx now if no one is looking at it, or once its tab is hidden. */
+  const restart = useCallback(() => {
+    if (!boot.current) return;
+    if (!activeRef.current && !turning.current) boot.current();
+    else pending.current = true;
+  }, []);
+
+  // A new model source or another project: fx starts over at once.
+  const identity = JSON.stringify([settings.preset, settings.baseUrl, settings.apiKey.trim(), settings.headers, settings.model.trim(), relay, projectId, projectRev]);
   const lastIdentity = useRef(identity);
   useEffect(() => {
     if (lastIdentity.current === identity) return;
     lastIdentity.current = identity;
-    setGeneration((g) => g + 1);
+    boot.current?.();
   }, [identity]);
 
-  const onReady = useCallback((term: Terminal) => {
-    termRef.current = term;
-    let stopped = false;
-    setExit(null);
-    void startFx(term, settings).then(
-      (fx) => {
-        if (stopped) return fx.abort();
-        fxRef.current = fx;
-        void fx.exited.then((code) => !stopped && setExit(code));
-        void fx.interactive.then(() => active && term.focus(), () => {});
-      },
-      (err) => {
-        term.write(`\r\n\x1b[31mfx could not start: ${String(err?.message ?? err)}\x1b[0m\r\n`);
-        setExit(1);
-      },
-    );
-    return () => {
-      stopped = true;
-      fxRef.current?.abort();
-      fxRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generation]);
+  // The Chat changed the conversation: fx reopens on it, out of sight.
+  const lastRev = useRef(fxRev);
+  useEffect(() => {
+    if (lastRev.current === fxRev) return;
+    lastRev.current = fxRev;
+    restart();
+  }, [fxRev, restart]);
 
   useEffect(() => {
     if (active) requestAnimationFrame(() => termRef.current?.focus());
+    // The tab was left with a restart waiting: run it now, while it is hidden.
+    else if (pending.current && !turning.current) boot.current?.();
   }, [active]);
 
   if (!terminalSupported())
@@ -61,11 +116,11 @@ export function FxTerminalPane({ active }: { active: boolean }) {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1">
-        {projectId !== null && <XTerm key={generation} onReady={onReady} onResize={() => fxRef.current?.resize()} />}
+        {projectId !== null && <XTerm onReady={onReady} onResize={() => fxRef.current?.resize()} />}
         {exit !== null && (
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-2.5 text-xs backdrop-blur">
             <span className="text-muted-foreground">fx exited{exit ? ` with code ${exit}` : ""}.</span>
-            <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" onClick={() => setGeneration((g) => g + 1)}>
+            <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" onClick={() => boot.current?.()}>
               <RotateCw className="size-3" /> Restart fx
             </Button>
           </div>

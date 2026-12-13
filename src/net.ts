@@ -1,60 +1,38 @@
-// A fetch with no CORS: libcurl (curl and TLS compiled to WebAssembly) in the page,
-// tunnelled over a WebSocket to a Wisp relay (/wisp/ on the factory's own origin: the dev
-// server locally, the Worker when hosted). The browser only sees a WebSocket to our origin,
-// so an API without CORS headers works; TLS is end to end inside the Wasm, so the relay
-// sees only encrypted bytes (and the host name it is asked to connect to).
+// Networking from the tab, and nothing else: v0id runs no servers of its own beyond
+// static hosting, so every request is the browser's own fetch, from the visitor's own
+// network. A site can be reached only if it allows browser requests (CORS). Most model
+// APIs, GitHub's REST API and npm's registry do; anything that doesn't is unavailable,
+// and the feature that needs it is hidden or says so.
 //
-// Loaded on first use (~1 MB of Wasm).
-import wasmURL from "libcurl.js/libcurl.wasm?url";
+// (There used to be a Wisp relay here. It was removed on purpose: no infra of ours.)
 
-type Libcurl = {
-  load_wasm(url: string): Promise<void>;
-  set_websocket(url: string): void;
-  fetch(input: string, init?: RequestInit & Record<string, unknown>): Promise<Response>;
-};
-
-let ready: Promise<Libcurl> | undefined;
-
-/** The relay's URL: ws(s)://<this origin>/wisp/ (it must end with a slash). */
-export const wispUrl = () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
-
-function load(): Promise<Libcurl> {
-  return (ready ??= (async () => {
-    const { libcurl } = (await import("libcurl.js")) as unknown as { libcurl: Libcurl };
-    await libcurl.load_wasm(wasmURL);
-    libcurl.set_websocket(wispUrl());
-    return libcurl;
-  })());
-}
-
-/** True when the relay answers (checked once per page). */
-let relayCheck: Promise<boolean> | undefined;
-export function relayAvailable(): Promise<boolean> {
-  return (relayCheck ??= new Promise((resolve) => {
-    try {
-      const ws = new WebSocket(wispUrl());
-      const done = (ok: boolean) => { try { ws.close(); } catch {} resolve(ok); };
-      ws.onopen = () => done(true);
-      ws.onerror = () => done(false);
-      setTimeout(() => done(false), 4000);
-    } catch {
-      resolve(false);
-    }
-  }));
+/** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
+export class BlockedByBrowser extends Error {
+  constructor(readonly url: string, cause?: unknown) {
+    super(`${new URL(url).host} doesn't allow requests from a browser tab.`, { cause });
+    this.name = "BlockedByBrowser";
+  }
 }
 
 /**
- * fetch(), but over the tunnel: same arguments, a standard Response (streamed body,
- * AbortSignal honoured). Use it for any API the browser would block by CORS.
+ * The browser's fetch, with one change: a network/CORS failure becomes a
+ * `BlockedByBrowser` naming the host, so callers can say plainly what can't be reached.
  */
-export const tunnelFetch: typeof fetch = async (input, init) => {
-  const curl = await load();
-  const req = new Request(input, init);
-  const headers: Record<string, string> = {};
-  req.headers.forEach((v, k) => (headers[k] = v));
-  // The browser added these for its own fetch; a server-to-server request has none.
-  delete headers["origin"];
-  delete headers["referer"];
-  const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
-  return curl.fetch(req.url, { method: req.method, headers, body, signal: init?.signal ?? req.signal, redirect: req.redirect });
+export const netFetch: typeof fetch = async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  try {
+    return await fetch(input, init);
+  } catch (err) {
+    if ((err as Error)?.name === "AbortError") throw err;
+    throw new BlockedByBrowser(url, err);
+  }
 };
+
+/** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */
+export const tunnelFetch = netFetch;
+
+/** There is no relay any more. Always false; features that needed one stay hidden. */
+export const relayAvailable = (): Promise<boolean> => Promise.resolve(false);
+
+/** @deprecated No relay: callers should not connect anywhere with this. */
+export const wispUrl = () => "";

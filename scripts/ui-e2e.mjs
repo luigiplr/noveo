@@ -35,14 +35,14 @@ await page.waitForFunction(() => window.factory?.state?.phase === "ready" && win
 await page.waitForTimeout(1500);
 
 // A Chat turn.
-const prompt = process.env.PROMPT ?? "Make the home page a small counter: a big number and + / − buttons. Keep it to app/page.jsx and app/globals.css. Check it with check_preview, click + twice with the browser tool, then stop.";
+const prompt = process.env.PROMPT ?? "Make the home page a small counter: a big number and + / − buttons. Keep it to app/page.jsx and app/globals.css. Check it with check_preview, click + twice with the v0id-browser tools, then stop.";
 await page.getByPlaceholder("What should it build?").fill(prompt);
 await page.keyboard.press("Enter");
 const t0 = Date.now();
 let shotMid = false;
 while (Date.now() - t0 < 300_000) {
   const st = await page.evaluate(() => ({ busy: window.factory.state.busy, n: window.factory.state.chat.length, tools: window.factory.state.chat.filter((c) => c.kind === "tool").map((c) => c.name) }));
-  if (!shotMid && st.tools.includes("browser")) {
+  if (!shotMid && st.tools.includes("get_window_state")) {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${out}/chat-turn-mid-light.png` });
     shotMid = true;

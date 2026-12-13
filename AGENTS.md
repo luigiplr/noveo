@@ -1,0 +1,37 @@
+# v0id: notes for agents
+
+Start with `README.md`, then the code and tests for the area you are changing. This repo is open source: write every change as if a stranger will read it.
+
+## Product rules
+
+- **Everything runs in the tab, and we run no infrastructure beyond static hosting.** The agent, the files, Linux (unkernel) and Next.js with Turbopack all run in the browser. No relay, no proxy, no API of ours, and no public CORS proxies or other people's relays either. Don't add a server for anything.
+- **Privacy first, and say only what is true.** No sign-up. Code, chats and keys stay in the browser. Model calls go straight from the visitor's browser to the provider they pick.
+- **Bring your own model.** v0id sells no AI credits. Visitors sign in to an account they already have or paste a key.
+- **The network is the browser's own `fetch`** (`netFetch`, `src/net.ts`), from the visitor's network. A host is reachable only if it allows browser requests (CORS). Test each endpoint. When one blocks the browser, hide the feature or say so in one line (`BlockedByBrowser`); never route around it.
+- **Sign-in only through official routes.** Use a provider's OAuth only when the provider offers it to third-party apps. Never reuse another product's OAuth client (e.g. Claude Code's for Claude Pro/Max, Copilot's, the Gemini CLI's): it breaks their terms and puts visitors' accounts at risk.
+
+## Code rules
+
+- **Off the shelf before home-rolled.** Use a maintained library for anything non-trivial: shadcn/Radix and cmdk for UI, sonner for toasts, assistant-ui for chat, xterm addons, @tanstack/react-virtual for long lists, oauth4webapi for OAuth, Octokit for GitHub, fflate, @mozilla/readability + turndown, simple-icons, three's `examples/jsm` helpers. Write custom code only where no browser-capable library fits, and say why in a comment.
+- **Pin exact versions, at least two weeks old.** No ranges, no `latest`.
+- **No secrets in the repo.** Tokens live in 1Password and env vars. Local files that hold them (`terraform.tfvars`, `.env*`) are gitignored. Visitors' keys and tokens stay in their browser (IndexedDB), are never logged, and are never written to the guest disk.
+- **Keep the tree importable between edits.** Several agents often work here at once against one dev server. Create a module before importing it, re-read a file right before editing it, keep edits to shared files (`App.tsx`, `factory.ts`, `agent.ts`) small, and put new logic in new files.
+- **The agent's system prompt stays lean** (`src/agent.ts`, a few hundred tokens). Add a line only when it changes behaviour, and put detail in tool descriptions or the starter's `AGENTS.md`.
+- **Infrastructure is code.** Cloudflare (zones, Workers, R2, domains) is managed by Terraform in `infra/`. A console change that isn't in Terraform is a bug waiting for the next apply.
+
+## UI rules
+
+- **Copy is short and human.** Run every user-facing string through the humanizer (no AI tells). Labels are a few words, with no explanations in parentheses or after colons. Don't over-explain or show tech detail a visitor doesn't need.
+- **Polish is the bar.** shadcn components, a consistent type scale, light and dark, and 400 px widths all have to look finished. No layout jumps, no flashes between states, and nothing animating behind text.
+- **Three.js scenes share one WebGL context per surface,** load `three` lazily, cap DPR at 2, pause when hidden, dispose when done, and give reduced-motion users a still frame and a non-WebGL fallback.
+- **Check in a real browser.** Use headless Chrome via playwright-core (`channel: "chrome"`, a fresh profile, `?intro=0` to skip the welcome) with screenshots at 1440 and 400, light and dark. Look at them before you call something done. A passing typecheck is not a visual check.
+
+## Running it
+
+```sh
+pnpm install
+APERTURE_URL=… pnpm dev     # http://localhost:5173
+pnpm lab                    # unkernel lab on :5190
+```
+
+Use a cheap model (Haiku) for real agent turns in checks.

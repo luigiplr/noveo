@@ -2,10 +2,15 @@
 // the in-tab Linux (src/linux.ts) and on the panel, so everything it does happens in
 // the browser; only the model requests go out.
 import { createFxAgent, supportsJspi } from "libfx/browser";
-import type { FxAgent, FxSession } from "libfx/browser";
+import type { FxAgent, FxProviderCredentials, FxSession } from "libfx/browser";
+
+/** A turn's prompt: text, or text and image blocks (base64). */
+export type TurnPrompt = Parameters<FxSession["prompt"]>[0];
 import { exec, listFiles, readFile, writeFile } from "./linux";
-import type { BrowserInput, BrowserResult } from "./pilot";
+import { createMcpAdapter, type McpClient } from "libfx/mcp";
+import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { tunnelFetch } from "./net";
+import { agentPing } from "./ui/notify";
 
 const save = writeFile;
 
@@ -14,22 +19,28 @@ export type AgentUi = {
   toolStart(id: string, name: string, input: unknown): void;
   toolEnd(id: string, name: string, isError: boolean, content?: string): void;
   changed(path: string): void;
-  /** Rebuilds the side panel now and reports what happened. */
+  /** Rebuilds the side panel now and reports what happened (v0id-browser's check_preview). */
   check(path?: string): Promise<string>;
-  /** Looks at or acts on the panel like a user, with the agent's visible cursor. */
-  browser(input: BrowserInput): Promise<BrowserResult>;
+  /** Opens a route in the side panel and returns its text (v0id-browser's navigate). */
+  navigate(path: string): Promise<string>;
+  /** A get_window_state screenshot, for the transcript. */
+  screenshot?(image: { data: string; mimeType: string }): void | Promise<void>;
 };
+
+/** v0id-browser's tools that only look: safe for libfx to run again. */
+const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "web_search", "search_docs"]);
 
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
 - The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss) and plain code.
+- For docs, use search_docs (Next.js, React, shadcn/ui, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone.`;
 
 const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
 2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
-3. Once it builds, look and try it: browser screenshot, then click/type through the main flow. The user watches your cursor, so act like a careful user. Fix what you see.
+3. Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see.
 4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
@@ -77,7 +88,17 @@ export function canRunAgent() {
  */
 export type ModelRoute =
   | { kind: "gateway"; apiKey: string; headers?: Record<string, string>; tunnel?: boolean }
-  | { kind: "openai"; name: string; baseUrl: string; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean };
+  | {
+      kind: "openai"; name: string; baseUrl: string; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean;
+      /** A signed-in provider (src/ui/oauth): a fresh access token per request, in place of apiKey. */
+      token?: () => Promise<string>;
+    }
+  /** The user's ChatGPT plan through Codex. Codex refuses requests from web pages, so they always go through the tunnel. */
+  | {
+      kind: "codex";
+      credentials: () => Promise<FxProviderCredentials>;
+      onCredentials: (c: FxProviderCredentials) => void | Promise<void>;
+    };
 
 /** Adds the user's custom headers to every request, without replacing what libfx set. */
 function withHeaders(base: typeof fetch, extra: Record<string, string> | undefined): typeof fetch {
@@ -132,7 +153,7 @@ export const imageFetch = (net: typeof fetch): typeof fetch => async (input, ini
     msgs.splice(end + 1, 0, {
       role: "user",
       content: [
-        { type: "text", text: `The browser tool's screenshot${ids.length > 1 ? "s" : ""} ${ids.map((i) => `[${i}]`).join(" ")}:` },
+        { type: "text", text: `get_window_state's screenshot${ids.length > 1 ? "s" : ""} ${ids.map((i) => `[${i}]`).join(" ")}:` },
         ...ids.map((i) => ({ type: "image_url", image_url: { url: screenshots.get(i)! } })),
       ],
     });
@@ -143,13 +164,18 @@ export const imageFetch = (net: typeof fetch): typeof fetch => async (input, ini
 function providerOptions(route: ModelRoute) {
   // Through the tunnel (src/net.ts), a request is curl in the page over a WebSocket to our own
   // origin: no CORS. Directly, it is the browser's fetch.
+  if (route.kind === "codex") {
+    return { provider: "codex" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: tunnelFetch };
+  }
   const net: typeof fetch = route.tunnel ? tunnelFetch : (i, n) => fetch(i, n);
   if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };
   const apiKey = route.apiKey?.trim();
+  const token = route.token;
   return {
     // libfx takes HTTPS, or HTTP on localhost (the dev server's same-origin proxies are the latter).
     provider: { name: route.name, baseUrl: route.baseUrl.replace(/\/+$/, ""), modelDefaults: OPENAI_DEFAULTS },
-    ...(apiKey ? { credentials: () => ({ apiKey }) } : {}),
+    // libfx asks for credentials on every request, so a sign-in's token is refreshed here as it nears expiry.
+    ...(token ? { credentials: async () => ({ apiKey: await token() }) } : apiKey ? { credentials: () => ({ apiKey }) } : {}),
     fetch: withHeaders(imageFetch(net), route.headers),
   };
 }
@@ -157,8 +183,34 @@ function providerOptions(route: ModelRoute) {
 /** Whether tool images must travel by marker (see imageFetch): every provider but AI Gateway. */
 export const needsImageMarkers = (route: ModelRoute) => route.kind === "openai";
 
+export type AgentPair = { agent: FxAgent; session: () => FxSession; close(): Promise<void> };
+
+/**
+ * v0id-browser (src/mcp/browserServer.ts) as agent tools, over libfx's MCP adapter. Read-only
+ * tools are marked idempotent; screenshots also go to the transcript, and on an
+ * OpenAI-compatible provider carry the marker imageFetch swaps for the image.
+ */
+async function browserTools(route: ModelRoute, ui: AgentUi) {
+  const conn = await connectBrowserMcp({ navigate: (p) => ui.navigate(p), checkPreview: (p) => ui.check(p) }, "v0id-chat");
+  const mcp = await createMcpAdapter(conn.client as unknown as McpClient, { serverName: SERVER_NAME, resources: [GUIDE_URI] });
+  const tools = mcp.tools.map((tool) => ({
+    ...tool,
+    idempotent: READ_ONLY_TOOLS.has(tool.name),
+    async execute(input: unknown, ctx: any) {
+      const r: any = await tool.execute(input as any, ctx);
+      if (r?.type !== "libfx.tool-result" || !r.images?.[0]) return r;
+      const img = r.images[0];
+      // The transcript's thumbnails belong to get_window_state (factory.ts pairs them by name).
+      if (tool.name === "get_window_state") await ui.screenshot?.(img);
+      return needsImageMarkers(route) ? { ...r, text: `${rememberScreenshot(`data:${img.mimeType};base64,${img.data}`)} ${r.text}` } : r;
+    },
+  }));
+  return { tools, instructions: mcp.instructions, close: async () => { await mcp.close(); await conn.server.close(); } };
+}
+
 let agentSeq = 0;
-export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): { agent: FxAgent; session: () => FxSession } {
+export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): Promise<AgentPair> {
+  const browser = await browserTools(route, ui);
   const agent = createFxAgent({
     // A saved conversation (after a reload, or another model source): new sessions continue it.
     ...(checkpoint ? { checkpoint } : {}),
@@ -166,8 +218,9 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: b
     name: `chat-${++agentSeq}`,
     ...providerOptions(route),
     model,
-    instructions: full ? FULL : INSTANT,
+    instructions: [full ? FULL : INSTANT, browser.instructions].filter(Boolean).join("\n\n"),
     tools: [
+      ...browser.tools,
       {
         name: "list_files",
         description: "Lists the app's files (without node_modules and .next).",
@@ -224,29 +277,22 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: b
         },
       },
       {
-        name: "check_preview",
-        description: "Rebuilds the side panel and returns build errors, runtime errors, and the text the page rendered. `path` (e.g. \"/\" or \"/about\") opens that route; without it, the route the user is on.",
-        idempotent: true,
-        inputSchema: { type: "object", properties: { path: { type: "string" } } },
-        execute: ({ path }: { path?: string }) => ui.check(path),
-      },
-      {
-        name: "browser",
-        description: "Use the app in the side panel like a person, with your cursor visible to the user. screenshot: an image of the page plus its interactive elements and their x,y. click/hover/type: target is a CSS selector, an element's visible text or label, or \"x,y\". type also takes text; press takes key (Enter, Escape, Tab); scroll takes y (pixels, negative is up); goto takes path.",
+        name: "notify_user",
+        description:
+          "Sends the user a notification (a system notification if they are in another tab). Only for two cases: you are blocked on a question only they can answer, or a long task (several minutes) is finished. Never for progress, small steps, or a turn that ends normally: they are told when a turn ends. At most once per turn. Keep message to one short sentence.",
         idempotent: false,
         inputSchema: {
           type: "object",
           properties: {
-            action: { type: "string", enum: ["screenshot", "click", "type", "press", "scroll", "hover", "goto"] },
-            target: { type: "string" },
-            text: { type: "string" },
-            key: { type: "string" },
-            y: { type: "number" },
-            path: { type: "string" },
+            message: { type: "string", description: "One short sentence: the question, or what is done." },
+            kind: { type: "string", enum: ["question", "done"] },
           },
-          required: ["action"],
+          required: ["message", "kind"],
         },
-        execute: (input: BrowserInput) => ui.browser(input),
+        async execute({ message, kind }: { message: string; kind: "question" | "done" }) {
+          const how = await agentPing(String(message).slice(0, 200), kind === "question" ? "question" : "done");
+          return how === "skipped" ? "Not sent (sent one moments ago)." : "Sent.";
+        },
       },
       {
         name: "run",
@@ -266,10 +312,14 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: b
   return {
     agent,
     session: () => (current ??= agent.session()),
+    async close() {
+      await agent.close();
+      await browser.close();
+    },
   };
 }
 
-export async function runTurn(session: FxSession, prompt: string, ui: AgentUi, signal?: AbortSignal) {
+export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentUi, signal?: AbortSignal) {
   const turn = session.prompt(prompt, { signal });
   for await (const ev of turn as AsyncIterable<any>) {
     if (ev.type === "text_delta") ui.text(ev.delta);

@@ -1,34 +1,37 @@
-// v0id's Worker (wrangler.jsonc `main`, built by `vite build` with @cloudflare/vite-plugin):
-//   /wisp/      the Wisp relay for the page's no-CORS fetch (worker/wisp.ts)
-//   /unk/*      the Linux disk images from R2 (worker/disk.ts)
-//   everything else: vinext (the App Router page and its assets)
-// Every response leaves cross-origin isolated (COOP/COEP): the page needs SharedArrayBuffer.
+// v0id's Worker (wrangler.jsonc `main`, built by `vite build` with @cloudflare/vite-plugin).
+//
+// It runs only for requests no static asset answers: Workers Static Assets serves every
+// file in the build (the page, /_next/static, the Service Worker, the disk's pieces under
+// /unk/<version>/) without invoking it, for free, with the headers in `_headers`
+// (scripts/stage-assets.mjs). What is left for it:
+//   /unk/<data|distro|snapshot>  stitched from the disk's pieces (worker/disk.ts), for a page
+//                                the Service Worker does not control yet
+//   anything else                vinext (a 404, or the page if it was not prerendered)
+// Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
 import { serveDisk } from "./disk";
-import { wispRelay } from "./wisp";
+import { SECURITY_HEADERS } from "./headers";
 
 type Env = {
-  ASSETS: { fetch(request: Request): Promise<Response> };
-  DISKS: R2Bucket;
+  ASSETS: { fetch(request: Request | string): Promise<Response> };
   /** The one public host (wrangler.jsonc vars): every other custom domain redirects to it. */
   PRIMARY_HOST?: string;
 };
 
-/** A request on another of our hostnames (vøid.dev...) goes to the primary one; workers.dev and local hosts stay. */
+/**
+ * A request on another of our hostnames (vøid.dev...) goes to the primary one. A zone
+ * Redirect Rule does this before the Worker or the assets (infra/redirects.tf); this is the
+ * fallback for a zone without one. workers.dev and local hosts stay.
+ */
 function toPrimary(url: URL, primary: string | undefined): Response | null {
   const host = url.hostname;
   if (!primary || host === primary || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1" || host === "[::1]") return null;
   return Response.redirect(`https://${primary}${url.pathname}${url.search}`, 301);
 }
 
-const ISOLATION: Record<string, string> = {
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-};
-
-function isolated(res: Response, extra?: Record<string, string>): Response {
-  const out = new Response(res.body, res); // a response from the ASSETS binding or R2 has immutable headers
-  for (const [k, v] of Object.entries({ ...ISOLATION, ...extra })) out.headers.set(k, v);
+function secured(res: Response): Response {
+  const out = new Response(res.body, res); // a response from the ASSETS binding has immutable headers
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   return out;
 }
 
@@ -37,27 +40,12 @@ export default {
     const url = new URL(request.url);
     const moved = toPrimary(url, env.PRIMARY_HOST);
     if (moved) return moved;
-    if (url.pathname === "/wisp/" || url.pathname.startsWith("/wisp/")) return wispRelay(request);
     try {
-      const disk = await serveDisk(request, env.DISKS);
-      if (disk) return isolated(disk);
+      const disk = await serveDisk(request, env.ASSETS);
+      if (disk) return secured(disk);
     } catch (e) {
-      return isolated(new Response(`disk images unavailable: ${(e as Error).message}`, { status: 503 }));
+      return secured(new Response(`disk images unavailable: ${(e as Error).message}`, { status: 503, headers: { "cache-control": "no-store" } }));
     }
-    // The Service Worker must always be fresh (it routes the preview), and it controls the whole origin.
-    if (url.pathname === "/preview-sw.js") {
-      return isolated(await env.ASSETS.fetch(request), { "cache-control": "no-cache", "service-worker-allowed": "/" });
-    }
-    // Static files (the client build) straight from the assets: every request runs this
-    // Worker first, so assets get COOP/COEP too (the Web Workers' scripts need COEP to be
-    // isolated), and vinext only serves files it lists itself.
-    if ((request.method === "GET" || request.method === "HEAD") && url.pathname !== "/") {
-      const asset = await env.ASSETS.fetch(request);
-      if (asset.status !== 404) {
-        const immutable = url.pathname.startsWith("/_next/static/") ? { "cache-control": "public, max-age=31536000, immutable" } : undefined;
-        return isolated(asset, immutable);
-      }
-    }
-    return isolated(await handler.fetch(request, env, ctx));
+    return secured(await handler.fetch(request, env, ctx));
   },
 };

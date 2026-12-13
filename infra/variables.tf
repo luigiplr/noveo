@@ -21,8 +21,8 @@ variable "worker_name" {
   default     = "v0id"
 }
 
-variable "disk_bucket" {
-  description = "R2 bucket for the Linux disk images."
-  type        = string
-  default     = "v0id-disks"
+variable "ascii_hostnames" {
+  description = "The punycode form of each IDN in redirect_domains (Terraform has no IDNA function), e.g. { \"vøid.dev\" = \"xn--vid-0na.dev\" }."
+  type        = map(string)
+  default     = {}
 }

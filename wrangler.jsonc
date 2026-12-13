@@ -1,19 +1,20 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // v0id: the factory on Cloudflare Workers. `vite build` builds worker/index.ts (vinext's
-  // handler wrapped with the Wisp relay and the disk images) and the client assets.
+  // v0id: the factory on Cloudflare Workers. `pnpm build` builds worker/index.ts and the
+  // client assets (vite build), then adds the Linux disk's pieces and `_headers`
+  // (scripts/stage-assets.mjs).
   "name": "v0id",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-25",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
-    "binding": "ASSETS",
-    // Every request goes through the Worker, so assets get COOP/COEP too.
-    "run_worker_first": true
+    "binding": "ASSETS"
+    // No run_worker_first: a request that matches a file is served from the assets, free and
+    // without invoking the Worker, with the headers in `_headers`. The Worker runs only for
+    // what no file answers (worker/index.ts).
   },
-  // The Linux images: current.json, <version>/{disk.json,index.json,<distro>,blocks/<n>} (worker/disk.ts).
-  "r2_buckets": [{ "binding": "DISKS", "bucket_name": "v0id-disks" }],
-  // v0id.build is the site; the other custom domains (vøid.dev = xn--vid-0na.dev) 301 to it.
+  // v0id.build is the site; the other custom domains (vøid.dev = xn--vid-0na.dev) 301 to it,
+  // by a zone Redirect Rule (infra/redirects.tf), or by the Worker where there is none.
   "vars": { "PRIMARY_HOST": "v0id.build" },
   "observability": { "enabled": true }
 }

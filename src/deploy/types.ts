@@ -1,0 +1,70 @@
+export type ProviderId = "vercel" | "cloudflare" | "railway" | "zip";
+
+export type LogLevel = "info" | "step" | "warn" | "error" | "build" | "ok";
+export type LogLine = { t: number; level: LogLevel; text: string };
+
+/** The last deployment of a project to one provider (kept per v0id project). */
+export type DeployRecord = {
+  provider: ProviderId;
+  url: string;
+  at: number;
+  /** The provider's deployment id, and a link to it in the provider's dashboard. */
+  id?: string;
+  dashboard?: string;
+  /** Cloudflare: which build ran ("vinext" or "static"). */
+  mode?: string;
+};
+
+export type ProjectDeployPrefs = {
+  /** The target chosen last for this project. */
+  target: ProviderId | null;
+  /** The name used on each provider (project / Worker / Railway project). */
+  names: Partial<Record<ProviderId, string>>;
+  last: Partial<Record<ProviderId, DeployRecord>>;
+  /** Provider-side ids to reuse (Railway's project, environment and service). */
+  ids: { railway?: { projectId: string; environmentId: string; serviceId: string; domain?: string } };
+};
+
+export type SourceFile = { path: string; bytes: Uint8Array };
+
+/** What a deployer gets: a log, a cancel signal, the network to use. */
+export type DeployContext = {
+  guest: Guest;
+  log: (text: string, level?: LogLevel) => void;
+  /** Progress of the current phase, 0..1, or null when unknown. */
+  progress: (phase: string, fraction: number | null) => void;
+  signal: AbortSignal;
+  net: typeof fetch;
+  projectId: string;
+  /** The project's display name in v0id. */
+  projectName: string;
+  /** The name to use on the provider (already slugged). */
+  name: string;
+};
+
+export type DeployOutcome = { url: string; id?: string; dashboard?: string; mode?: string };
+
+export class DeployError extends Error {
+  constructor(message: string, readonly hint?: string) {
+    super(message);
+  }
+}
+
+/** What the deployers need from the guest (src/deploy/guest.ts; a fixture in tests). */
+export type Guest = {
+  /** The open app's files. */
+  source(ctx: Pick<DeployContext, "log" | "progress" | "signal">): Promise<SourceFile[]>;
+  /** Whether vinext and @cloudflare/vite-plugin are installed in the app's node_modules. */
+  hasVinext(): Promise<boolean>;
+  /** Builds a copy of the app in the guest; returns the output's files (paths relative to `out`). */
+  build(kind: "static" | "vinext", opts: { name: string; ctx: Pick<DeployContext, "log" | "progress" | "signal"> }): Promise<BuildOutput>;
+};
+
+export type BuildOutput = {
+  kind: "static" | "vinext";
+  /** Static: every file of out/. vinext: the Worker's files (dist/server) and the assets (dist/client). */
+  assets: SourceFile[];
+  server?: SourceFile[];
+  /** vinext: dist/server/wrangler.json, parsed. */
+  wrangler?: Record<string, any>;
+};

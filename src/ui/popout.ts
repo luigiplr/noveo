@@ -1,0 +1,277 @@
+// Panes in their own windows. A popped pane keeps running in this page's JS realm: its DOM
+// (a host element React renders into through a portal) moves into a same-origin popup, or a
+// Document Picture-in-Picture window when kept on top, and moves back when that window
+// closes. Nothing remounts, so the agent session, the terminals and the VM connection carry on.
+// The popup gets this page's stylesheets and theme class, kept in sync (HMR, theme toggles).
+import { useSyncExternalStore } from "react";
+
+export type PaneId = "preview" | "linux" | "files" | "devtools";
+export type PopKind = "window" | "pip";
+
+export const PANE_TITLES: Record<PaneId, string> = {
+  preview: "Preview",
+  linux: "Linux",
+  files: "Files",
+  devtools: "DevTools",
+};
+
+type Popped = { win: Window; kind: PopKind; header: HTMLElement; body: HTMLElement; stop: () => void };
+type Slot = { host: HTMLElement; slot: HTMLElement | null; before?: () => void };
+
+const popped = new Map<PaneId, Popped>();
+const slots = new Map<PaneId, Slot>();
+const listeners = new Set<() => void>();
+let version = 0;
+const emit = () => { version++; for (const l of listeners) l(); };
+
+const GEOM_KEY = (id: PaneId) => `factory.ui.popout.${id}`;
+const OPEN_KEY = "factory.ui.popout.open";
+
+const readJson = <T,>(k: string, fallback: T): T => {
+  try { const v = localStorage.getItem(k); return v === null ? fallback : (JSON.parse(v) as T); } catch { return fallback; }
+};
+const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+/** Panes that were in their own windows when the page last closed (browsers won't reopen them unasked). */
+let reopenable: PaneId[] = readJson<PaneId[]>(OPEN_KEY, []).filter((id) => id in PANE_TITLES);
+writeJson(OPEN_KEY, []);
+const saveOpen = () => writeJson(OPEN_KEY, [...popped.keys()]);
+
+export const pipSupported = () => typeof window !== "undefined" && "documentPictureInPicture" in window;
+
+// --- the React side ------------------------------------------------------------------
+const subscribe = (l: () => void) => (listeners.add(l), () => { listeners.delete(l); });
+/** Re-renders on any pop-out change; returns a counter. */
+export const usePopoutVersion = () => useSyncExternalStore(subscribe, () => version);
+export const isPopped = (id: PaneId) => popped.has(id);
+export const poppedKind = (id: PaneId) => popped.get(id)?.kind ?? null;
+export const poppedHeader = (id: PaneId) => popped.get(id)?.header ?? null;
+export const poppedWindow = (id: PaneId) => popped.get(id)?.win ?? null;
+export const paneHost = (id: PaneId) => slots.get(id)?.host ?? null;
+export const reopenList = () => reopenable.filter((id) => !popped.has(id));
+export function dismissReopen() { reopenable = []; emit(); }
+
+/** A pane's stable host (what React renders into) and the slot it sits in on this page. */
+export function registerSlot(id: PaneId, host: HTMLElement, before?: () => void) {
+  const s: Slot = slots.get(id) ?? { host, slot: null };
+  s.host = host;
+  s.before = before;
+  slots.set(id, s);
+  return () => { if (slots.get(id)?.host === host) slots.delete(id); };
+}
+export function setSlotElement(id: PaneId, el: HTMLElement | null) {
+  const s = slots.get(id);
+  if (!s) return;
+  s.slot = el;
+  if (el && !popped.has(id) && s.host.parentNode !== el) place(id, el);
+}
+
+// --- elements that care which window they are in -------------------------------------
+type Watch = { el: Element; cb: () => void; ro?: ResizeObserver; realm?: Window };
+const watches = new Set<Watch>();
+
+/**
+ * Calls `cb` when `el` changes size, in whichever window it is in (a ResizeObserver only
+ * reports elements in its own window, so it is made again on a move), and right after a move.
+ */
+export function watchLayout(el: Element, cb: () => void): () => void {
+  const w: Watch = { el, cb };
+  watches.add(w);
+  observe(w);
+  return () => { w.ro?.disconnect(); watches.delete(w); };
+}
+function observe(w: Watch) {
+  const realm = w.el.ownerDocument.defaultView;
+  if (!realm || realm === w.realm) return;
+  w.ro?.disconnect();
+  w.realm = realm;
+  w.ro = new (realm as Window & typeof globalThis).ResizeObserver(() => w.cb());
+  w.ro.observe(w.el);
+}
+function moved(host: HTMLElement) {
+  for (const w of watches) {
+    if (!host.contains(w.el)) continue;
+    observe(w);
+    try { w.cb(); } catch (e) { console.error("[popout]", e); }
+  }
+}
+
+function place(id: PaneId, parent: HTMLElement) {
+  const s = slots.get(id)!;
+  const crossing = s.host.ownerDocument !== parent.ownerDocument;
+  if (crossing) {
+    s.before?.();
+    // Moving an iframe to another document reloads it: from where it is now, not where it began.
+    for (const f of s.host.querySelectorAll("iframe")) {
+      try {
+        const href = f.contentWindow?.location.href;
+        if (href && href !== "about:blank" && href !== f.src) f.src = href;
+      } catch {}
+    }
+  }
+  parent.append(s.host);
+  if (crossing) requestAnimationFrame(() => moved(s.host));
+}
+
+// --- opening and closing --------------------------------------------------------------
+const ICON = () => document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href ?? "";
+
+/** Moves a pane into its own window. Call from a click or key press (popups need one). */
+export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<boolean> {
+  const s = slots.get(id);
+  if (!s) return false;
+  const open = popped.get(id);
+  if (open) { open.win.focus(); return true; }
+  const g = readJson<{ x?: number; y?: number; w: number; h: number } | null>(GEOM_KEY(id), null);
+  const rect = s.slot?.getBoundingClientRect();
+  const w = Math.round(g?.w ?? Math.max(480, rect?.width || 960));
+  const h = Math.round(g?.h ?? Math.max(360, (rect?.height || 600) + 40));
+  let win: Window | null = null;
+  if (kind === "pip" && pipSupported()) {
+    try {
+      win = await (window as any).documentPictureInPicture.requestWindow({ width: w, height: h });
+    } catch (e) {
+      console.warn("[popout] picture-in-picture", e);
+    }
+  }
+  if (!win) {
+    kind = "window";
+    const x = g?.x ?? window.screenX + window.outerWidth - w - 24;
+    const y = g?.y ?? window.screenY + 64;
+    win = window.open("", `v0id-${id}`, `popup,width=${w},height=${h},left=${Math.round(x)},top=${Math.round(y)}`);
+  }
+  if (!win) return false;
+  reopenable = reopenable.filter((r) => r !== id);
+
+  const doc = win.document;
+  doc.title = `v0id · ${PANE_TITLES[id]}`;
+  const stopHead = mirrorHead(doc);
+  const icon = doc.createElement("link");
+  icon.rel = "icon";
+  icon.href = ICON();
+  doc.head.append(icon);
+  const base = doc.createElement("style");
+  base.textContent = "html,body{height:100%;margin:0;overflow:hidden}";
+  doc.head.append(base);
+  doc.body.innerHTML = "";
+  const root = doc.createElement("div");
+  root.className = "flex h-full flex-col bg-background text-foreground";
+  const header = doc.createElement("div");
+  const body = doc.createElement("div");
+  body.className = "relative min-h-0 flex-1";
+  root.append(header, body);
+  doc.body.append(root);
+
+  const keepGeom = () => {
+    if (kind !== "window" || win!.closed) return;
+    writeJson(GEOM_KEY(id), { x: win!.screenX, y: win!.screenY, w: win!.outerWidth, h: win!.outerHeight });
+  };
+  const timer = window.setInterval(() => {
+    if (win!.closed) bringBack(id);
+    else keepGeom();
+  }, 1000);
+  const onGone = () => { keepGeom(); bringBack(id); };
+  win.addEventListener("pagehide", onGone);
+  win.addEventListener("resize", keepGeom);
+  // A key press in the popup doesn't reach this page: ⌘⇧P there brings the pane back.
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      e.stopPropagation();
+      bringBack(id);
+    }
+  };
+  win.addEventListener("keydown", onKey, true);
+
+  popped.set(id, {
+    win,
+    kind,
+    header,
+    body,
+    stop: () => {
+      clearInterval(timer);
+      stopHead();
+      try { win!.removeEventListener("pagehide", onGone); win!.removeEventListener("keydown", onKey, true); } catch {}
+    },
+  });
+  place(id, body);
+  saveOpen();
+  emit();
+  win.focus();
+  return true;
+}
+
+/** Puts a popped pane back in its place on this page and closes its window. */
+export function bringBack(id: PaneId) {
+  const p = popped.get(id);
+  if (!p) return;
+  popped.delete(id);
+  p.stop();
+  const s = slots.get(id);
+  if (s?.slot) place(id, s.slot);
+  try { if (!p.win.closed) p.win.close(); } catch {}
+  saveOpen();
+  emit();
+  window.focus();
+}
+
+// This page going away takes its pop-outs with it (their DOM belongs to this realm). The
+// list stays saved, so the next load can offer to reopen them.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    const open = [...popped.keys()];
+    for (const p of popped.values()) { try { p.stop(); p.win.close(); } catch {} }
+    writeJson(OPEN_KEY, open);
+  });
+}
+
+// --- styles and theme -----------------------------------------------------------------
+/** Copies this page's <html> attributes and stylesheets into `doc`, and keeps them in sync. */
+function mirrorHead(doc: Document): () => void {
+  const src = document;
+  const copyAttrs = () => {
+    const to = doc.documentElement, from = src.documentElement;
+    for (const a of [...to.attributes]) if (!from.hasAttribute(a.name)) to.removeAttribute(a.name);
+    for (const a of [...from.attributes]) if (to.getAttribute(a.name) !== a.value) to.setAttribute(a.name, a.value);
+    to.dataset.popout = "";
+  };
+  copyAttrs();
+  const baseEl = doc.createElement("base");
+  baseEl.href = location.href;
+  doc.head.append(baseEl);
+
+  const clones = new Map<Node, HTMLElement>();
+  const isSheet = (n: Node): n is HTMLStyleElement | HTMLLinkElement =>
+    n instanceof HTMLStyleElement || (n instanceof HTMLLinkElement && /\bstylesheet\b/.test(n.rel));
+  const text = (s: HTMLStyleElement) => {
+    // A sheet filled through the CSSOM (insertRule) has rules but no text.
+    if (s.textContent || !s.sheet) return s.textContent ?? "";
+    try { return [...s.sheet.cssRules].map((r) => r.cssText).join("\n"); } catch { return ""; }
+  };
+  const add = (n: HTMLStyleElement | HTMLLinkElement) => {
+    if (clones.has(n)) return;
+    const c = doc.importNode(n, false) as HTMLElement;
+    if (n instanceof HTMLStyleElement) c.textContent = text(n);
+    clones.set(n, c);
+    doc.head.append(c);
+  };
+  const sync = () => {
+    for (const n of src.querySelectorAll("style, link[rel~=stylesheet]")) if (isSheet(n)) add(n);
+    for (const [n, c] of clones) {
+      if (!n.isConnected) { c.remove(); clones.delete(n); continue; }
+      if (n instanceof HTMLStyleElement) { const t = text(n); if (c.textContent !== t) c.textContent = t; }
+      else if (n instanceof HTMLLinkElement && (c as HTMLLinkElement).href !== n.href) (c as HTMLLinkElement).href = n.href;
+    }
+  };
+  sync();
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; queueMicrotask(() => { queued = false; sync(); }); } };
+  const mo = new MutationObserver(later);
+  mo.observe(src.head, { childList: true, subtree: true, characterData: true, attributes: true });
+  mo.observe(src.body, { childList: true });
+  const ao = new MutationObserver(copyAttrs);
+  ao.observe(src.documentElement, { attributes: true });
+  // CSSOM changes have no mutation: look again now and then.
+  const poll = window.setInterval(sync, 2000);
+  return () => { mo.disconnect(); ao.disconnect(); clearInterval(poll); };
+}

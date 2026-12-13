@@ -1,7 +1,7 @@
 // The fx terminal's host: a workspace whose commands run on the in-tab Linux (cwd
 // /home/user/app) and whose AGENTS.md reads come from the guest's disk, plus the stores
 // fx keeps its settings, prompt history, sessions and sign-in in (this browser).
-import { createFxTerminal, supportsJspi, xtermAdapter, type FxTerminal, type FxWorkspace } from "libfx/browser";
+import { createFxTerminal, supportsJspi, xtermAdapter, type FxTerminal, type FxTerminalAdapter, type FxWorkspace } from "libfx/browser";
 import type { Terminal } from "@xterm/xterm";
 import { APP_DIR, exec, readFile } from "@/linux";
 import { getState, linuxReady } from "./factory";
@@ -10,6 +10,7 @@ import type { ModelSettings } from "./settings";
 import { bridgeFetch } from "./gatewayBridge";
 import { viaTunnel } from "./settings";
 import { tunnelFetch } from "@/net";
+import { sharedSessionId } from "./fxSync";
 
 const HOME = "/home/user";
 
@@ -62,6 +63,13 @@ const promptHistoryStore = {
 };
 
 type Rec = { bytes: Uint8Array; revision: string; updatedAtMs: number };
+
+/** Each session fx saves (a turn starting, a step, a turn done), for the Chat to pick up (fxSync.ts). */
+const commitListeners = new Set<(project: string, id: string, bytes: Uint8Array) => void>();
+export function onSessionCommit(l: (project: string, id: string, bytes: Uint8Array) => void) {
+  commitListeners.add(l);
+  return () => { commitListeners.delete(l); };
+}
 const conflict = (code: string) => Object.assign(new Error(code), { code });
 const sessionStore = {
   async load(id: string) {
@@ -76,6 +84,8 @@ const sessionStore = {
     const ids = new Set((await kv.get<string[]>(`fx.${pid()}.sessions`)) ?? []);
     ids.add(id);
     await kv.set(`fx.${pid()}.sessions`, [...ids]);
+    const project = pid();
+    for (const l of commitListeners) { try { l(project, id, bytes); } catch (e) { console.warn("[fx terminal] session listener", e); } }
     return { revision };
   },
   async list() {
@@ -129,6 +139,13 @@ const terminalFetch = (net: typeof fetch): typeof fetch => (input, init) => {
 
 export const terminalSupported = () => supportsJspi();
 
+/** OpenAI's hosts through the tunnel (no CORS, not a web-page request); the rest as usual. */
+const openaiFetch: typeof fetch = (input, init) => {
+  const req = new Request(input, init);
+  const host = new URL(req.url).hostname;
+  return /(^|\.)(openai\.com|chatgpt\.com)$/.test(host) ? tunnelFetch(req) : fetch(req);
+};
+
 /** Forgets a project's terminal conversations and prompt history (when it is deleted). */
 export async function clearFx(project: string) {
   for (const id of (await kv.get<string[]>(`fx.${project}.sessions`)) ?? []) await kv.del(`fx.${project}.session.${id}`);
@@ -139,24 +156,74 @@ export async function clearFx(project: string) {
 }
 
 /** Whether the fx terminal runs on AI Gateway itself, or on another source through the bridge (gatewayBridge.ts). */
-export const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway";
+export const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway" && s.preset !== "chatgpt";
 
-export async function startFx(term: Terminal, s: ModelSettings): Promise<FxTerminal> {
+/**
+ * The terminal's input, with `/login` and `/logout` sent to Settings instead of fx: the model
+ * source is chosen there. When the line typed so far is exactly one of them and Enter comes,
+ * the Enter is swallowed and the line erased, and `onCommand` opens Settings.
+ */
+function withCommands(base: FxTerminalAdapter, onCommand: (cmd: "/login" | "/logout") => void): FxTerminalAdapter {
+  let line = "";
+  let known = true; // false once cursor keys or a paste make the line unknowable, until the next Enter
+  const filter = (cb: (d: string | Uint8Array) => void) => (d: string | Uint8Array) => {
+    if (typeof d !== "string") return cb(d);
+    if (d === "\r") {
+      const cmd = line.trim();
+      if (known && (cmd === "/login" || cmd === "/logout")) {
+        cb("\x7f".repeat(line.length));
+        line = "";
+        onCommand(cmd);
+        return;
+      }
+      line = "";
+      known = true;
+      return cb(d);
+    }
+    if (d === "\x7f") line = line.slice(0, -1);
+    else if (/^[^\x00-\x1f\x7f]+$/.test(d)) line += d;
+    // The terminal's own replies to fx's queries (cursor position, device attributes, colours,
+    // colour scheme) come through here too; they change nothing the user typed.
+    else if (/^\x1b(\[[?>]?[\d;]*[Rcn]|\][^]*)$/.test(d)) {}
+    else { known = false; if (d.includes("\r")) { line = ""; known = true; } }
+    cb(d);
+  };
+  return {
+    write: (b) => base.write(b),
+    onData: (cb) => base.onData(filter(cb)),
+    onKeyData: base.onKeyData ? (cb) => base.onKeyData!(cb) : undefined,
+    onResize: (cb) => base.onResize(cb),
+    get cols() { return base.cols; },
+    get rows() { return base.rows; },
+    drain: base.drain ? () => base.drain!() : undefined,
+  };
+}
+
+export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd: "/login" | "/logout") => void): Promise<FxTerminal> {
   const env: Record<string, string> = {};
   const bridged = terminalViaBridge(s);
   // Bridged, fx still believes it talks to AI Gateway: it needs a key to send at all, and
   // the bridge answers in place of the gateway (the placeholder never leaves the tab).
-  if (bridged) env.AI_GATEWAY_API_KEY = "factory-bridge";
+  // ChatGPT: fx's own Codex provider, signed in with fx's /login; its requests (auth.openai.com,
+  // chatgpt.com) go through the tunnel, since OpenAI refuses requests from web pages.
+  const codex = s.preset === "chatgpt";
+  if (codex) env.FX_PROVIDER = "codex";
+  if (bridged) {
+    env.AI_GATEWAY_API_KEY = "factory-bridge";
+    // The model source is set in Settings: fx's own sign-in and provider screens have nothing to do.
+    env.FX_TEST_SKIP_ONBOARDING = "1";
+  }
   else if (s.apiKey.trim()) env.AI_GATEWAY_API_KEY = s.apiKey.trim();
-  if (s.model.trim() && (bridged || s.apiKey.trim())) env.FX_MODEL = s.model.trim();
-  // Pick up the last conversation after a reload (sessions live in IndexedDB).
-  const resume = (await sessionStore.list()).length > 0;
+  if (s.model.trim() && (bridged || codex || s.apiKey.trim())) env.FX_MODEL = s.model.trim();
+  // The conversation it shares with the Chat (fxSync.ts), when there is one.
+  const shared = await sharedSessionId(pid());
   const fx = await createFxTerminal({
-    terminal: xtermAdapter(term),
+    // ChatGPT keeps fx's own /login (it signs fx in to Codex); every other source is chosen in Settings.
+    terminal: onCommand && !codex ? withCommands(xtermAdapter(term), onCommand) : xtermAdapter(term),
     env,
-    ...(resume ? { args: ["--resume", "last"] } : {}),
+    ...(shared ? { args: ["--resume", shared] } : {}),
     workspace,
-    fetch: bridged ? bridgeFetch(s) : terminalFetch(viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)),
+    fetch: codex ? openaiFetch : bridged ? bridgeFetch(s) : terminalFetch(viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)),
     configStore,
     promptHistoryStore,
     sessionStore,

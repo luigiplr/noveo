@@ -21,3 +21,7 @@ infra/.terraform.lock.hcl.bak
 .vinext/
 .wrangler/
 next-env.d.ts
+.mcp-profile
+.mcp-shot.png
+.mcp-cursor.png
+.deploy-profile

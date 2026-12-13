@@ -1,0 +1,254 @@
+// What every sign-in shares: the popup and its callback page, the token store, and an
+// OAuth 2 client for standard providers. The protocol itself (PKCE, the authorization
+// code grant, device flow, refresh, response checks) is oauth4webapi's. Every request is
+// the browser's own fetch (src/net.ts netFetch): a provider is offered only when its
+// authorize page, token endpoint and API all allow browser requests (CORS).
+//
+// The popup: the page is cross-origin isolated (COOP same-origin), so once the popup
+// goes to the provider's site its window.opener is gone for good, even after it comes
+// back to our origin. The callback page (public/oauth/callback.html) therefore answers
+// on a BroadcastChannel (same origin, no opener needed), matched here by its `state`.
+import type * as OAuthLib from "oauth4webapi";
+import { netFetch } from "@/net";
+import { kv } from "../kv";
+import type { DeviceCode, OAuthStatus } from "./types";
+
+// public/oauth/callback.html: the Worker's assets serve it here, and so does the dev server (vite.config.ts).
+export const CALLBACK_PATH = "/oauth/callback";
+export const CHANNEL = "v0id-oauth";
+export const redirectUri = () => `${location.origin}${CALLBACK_PATH}`;
+
+// oauth4webapi loads on the first sign-in, not with the page.
+let lib: Promise<typeof OAuthLib> | undefined;
+const oauthLib = () => (lib ??= import("oauth4webapi"));
+
+export const randomSecret = async () => (await oauthLib()).generateRandomCodeVerifier();
+export const challengeOf = async (verifier: string) => (await oauthLib()).calculatePKCECodeChallenge(verifier);
+export const abortError = () => new DOMException("Sign-in cancelled.", "AbortError");
+
+/**
+ * An OAuth error from oauth4webapi (ResponseBodyError, AuthorizationResponseError) or the
+ * provider: they carry the RFC 6749 `error` code. Matched by shape, since the classes live in
+ * the lazily loaded library (and minified class names can't be relied on).
+ */
+const oauthError = (e: unknown): { error: string; error_description?: string } | null =>
+  e instanceof Error && typeof (e as { error?: unknown }).error === "string" ? (e as unknown as { error: string; error_description?: string }) : null;
+
+/**
+ * Opens the sign-in window now (it must run inside the click, before any await, or the
+ * browser blocks it), then sends it to the address `url` resolves to and waits for the
+ * callback page's reply with this `state`. Resolves with the callback's query fields.
+ */
+export function popupSignIn(url: (state: string) => Promise<string>, { signal, timeoutMs = 10 * 60_000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+  const w = window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
+  if (!w) return Promise.reject(new Error("Allow pop-ups to sign in."));
+  return oauthLib().then((o) => waitForCallback(w, o.generateRandomState(), url, signal, timeoutMs), (e) => { try { w.close(); } catch {} throw e; });
+}
+
+function waitForCallback(w: Window, state: string, url: (state: string) => Promise<string>, signal: AbortSignal | undefined, timeoutMs: number) {
+  return new Promise<URLSearchParams>((resolve, reject) => {
+    const ch = new BroadcastChannel(CHANNEL);
+    const done = (fn: () => void) => {
+      ch.close();
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      fn();
+    };
+    const onAbort = () => done(() => { try { w.close(); } catch {} reject(abortError()); });
+    const timer = setTimeout(() => done(() => reject(new Error("Sign-in timed out."))), timeoutMs);
+    signal?.addEventListener("abort", onAbort);
+    ch.onmessage = (e) => {
+      const p = e.data as Record<string, string> | null;
+      if (!p || p.state !== state) return;
+      done(() => resolve(new URLSearchParams(p)));
+    };
+    url(state).then(
+      (href) => { w.location.href = href; },
+      (e) => done(() => { try { w.close(); } catch {} reject(e); }),
+    );
+  });
+}
+
+/** A short message for an OAuth error from oauth4webapi or the provider. */
+export function messageOf(e: unknown): string {
+  if (e instanceof DOMException && e.name === "AbortError") return "Sign-in cancelled.";
+  const o = oauthError(e);
+  if (o) return o.error === "access_denied" ? "Sign-in cancelled." : o.error_description || o.error;
+  return (e as Error)?.message ?? String(e);
+}
+
+export async function jsonOrThrow(r: Response): Promise<any> {
+  const text = await r.text();
+  let body: any = null;
+  try { body = JSON.parse(text); } catch {}
+  if (!r.ok) {
+    const msg = body?.error_description ?? body?.error?.message ?? (typeof body?.error === "string" ? body.error : null) ?? body?.message ?? `HTTP ${r.status}`;
+    throw Object.assign(new Error(String(msg)), { status: r.status, body });
+  }
+  return body ?? {};
+}
+
+// --- tokens -----------------------------------------------------------------------------
+
+export type Tokens = {
+  accessToken: string;
+  refreshToken?: string;
+  /** Milliseconds since the epoch. */
+  expiresAt?: number;
+  account?: string;
+  detail?: string;
+};
+
+const SKEW_MS = 2 * 60_000;
+
+/**
+ * One provider's tokens in this browser's IndexedDB (key `oauth.<id>`), never in
+ * localStorage, the guest disk or the log. `refresh` renews an expiring access token.
+ */
+export function tokenStore(id: string, refresh?: (t: Tokens) => Promise<Tokens>) {
+  const KEY = `oauth.${id}`;
+  let cached: Tokens | null | undefined;
+  let refreshing: Promise<Tokens> | undefined;
+  const listeners = new Set<() => void>();
+  const changed = () => { for (const l of listeners) l(); };
+
+  const store = {
+    async load(): Promise<Tokens | null> {
+      if (cached === undefined) cached = (await kv.get<Tokens>(KEY)) ?? null;
+      return cached;
+    },
+    status: (): OAuthStatus => (cached ? { signedIn: true, account: cached.account, detail: cached.detail } : { signedIn: false }),
+    async save(t: Tokens) {
+      cached = t;
+      await kv.set(KEY, t);
+      changed();
+    },
+    async clear() {
+      cached = null;
+      await kv.del(KEY);
+      changed();
+    },
+    onChange: (l: () => void) => (listeners.add(l), () => { listeners.delete(l); }),
+    /** A usable access token: refreshed once when it is within two minutes of expiry. */
+    async token(label: string): Promise<string> {
+      const t = await store.load();
+      if (!t) throw new Error(`Sign in to ${label} in Settings first.`);
+      if (!t.expiresAt || t.expiresAt - SKEW_MS > Date.now()) return t.accessToken;
+      if (!refresh || !t.refreshToken) {
+        await store.clear();
+        throw new Error(`${label} sign-in expired. Sign in again.`);
+      }
+      refreshing ??= refresh(t)
+        .then(async (next) => { await store.save(next); return next; })
+        .catch(async (e) => {
+          // invalid_grant: the refresh token is spent or revoked. Sign out, so Settings asks again.
+          if (oauthError(e)?.error === "invalid_grant") await store.clear();
+          throw new Error(`${label} sign-in expired. Sign in again.`);
+        })
+        .finally(() => { refreshing = undefined; });
+      return (await refreshing).accessToken;
+    },
+  };
+  return store;
+}
+
+// --- a standard OAuth 2 provider (RFC 6749 + PKCE, RFC 8628 device flow) -------------------
+
+export type OAuthServer = OAuthLib.AuthorizationServer;
+
+/** Tokens from a token endpoint response, keeping what it leaves out (a rotated-out refresh token, the account). */
+const tokensOf = (r: OAuthLib.TokenEndpointResponse, keep?: Partial<Tokens>): Tokens => ({
+  accessToken: r.access_token,
+  refreshToken: r.refresh_token ?? keep?.refreshToken,
+  ...(typeof r.expires_in === "number" ? { expiresAt: Date.now() + r.expires_in * 1000 } : {}),
+  account: keep?.account,
+  detail: keep?.detail,
+});
+
+/** A public client (no secret) of one authorization server. */
+export function publicClient(as: OAuthServer, clientId: () => string, { fetch: send }: { fetch?: typeof fetch } = {}) {
+  const client = () => ({ client_id: clientId() }) satisfies OAuthLib.Client;
+  /** The library, no client authentication (a public client), and its requests: the browser's fetch (netFetch names a blocked one). */
+  const setup = async () => {
+    const oauth = await oauthLib();
+    return { oauth, auth: oauth.None(), net: { [oauth.customFetch]: send ?? netFetch } as const };
+  };
+
+  return {
+    /** The authorize address for a code grant with PKCE (also used by the e2e check). */
+    async authorizeUrl(state: string, verifier: string, scope: string, extra: Record<string, string> = {}) {
+      const u = new URL(as.authorization_endpoint!);
+      for (const [k, v] of Object.entries({
+        response_type: "code",
+        client_id: clientId(),
+        redirect_uri: redirectUri(),
+        scope,
+        state,
+        code_challenge: await challengeOf(verifier),
+        code_challenge_method: "S256",
+        ...extra,
+      })) if (v) u.searchParams.set(k, v);
+      return u.href;
+    },
+
+    /** Popup, then the code grant. Call from a click. */
+    async popup(scope: string, { signal, extra }: { signal?: AbortSignal; extra?: Record<string, string> } = {}) {
+      // The window opens first (inside the click); the verifier is made once it has.
+      let sent = "", verifier = "";
+      const back = await popupSignIn(async (state) => { sent = state; verifier = await randomSecret(); return this.authorizeUrl(state, verifier, scope, extra); }, { signal });
+      const { oauth } = await setup();
+      const params = oauth.validateAuthResponse(as, client(), back, sent);
+      return this.exchange(params, verifier, signal);
+    },
+
+    /** The code grant (exported for the e2e check of a bad code). */
+    async exchange(params: URLSearchParams, verifier: string, signal?: AbortSignal) {
+      const { oauth, auth, net } = await setup();
+      const r = await oauth.authorizationCodeGrantRequest(as, client(), auth, params, redirectUri(), verifier, { ...net, signal });
+      const t = await oauth.processAuthorizationCodeResponse(as, client(), r);
+      return { tokens: tokensOf(t), claims: oauth.getValidatedIdTokenClaims(t) };
+    },
+
+    /** RFC 8628: shows the code through onDeviceCode, then polls until the user enters it. */
+    async device(scope: string, { signal, onDeviceCode }: { signal?: AbortSignal; onDeviceCode?: (c: DeviceCode) => void } = {}) {
+      const { oauth, auth, net } = await setup();
+      const r = await oauth.deviceAuthorizationRequest(as, client(), auth, { scope }, { ...net, signal });
+      const d = await oauth.processDeviceAuthorizationResponse(as, client(), r);
+      const expiresAt = Date.now() + d.expires_in * 1000;
+      onDeviceCode?.({ userCode: d.user_code, verificationUrl: d.verification_uri_complete ?? d.verification_uri, expiresAt });
+      let interval = (d.interval ?? 5) * 1000;
+      for (;;) {
+        await sleep(interval, signal);
+        if (Date.now() > expiresAt) throw new Error("Code expired. Try again.");
+        try {
+          const g = await oauth.deviceCodeGrantRequest(as, client(), auth, d.device_code, { ...net, signal });
+          const t = await oauth.processDeviceCodeResponse(as, client(), g);
+          return { tokens: tokensOf(t), claims: oauth.getValidatedIdTokenClaims(t) };
+        } catch (e) {
+          if (oauthError(e)?.error === "authorization_pending") continue;
+          if (oauthError(e)?.error === "slow_down") { interval += 5000; continue; }
+          throw e;
+        }
+      }
+    },
+
+    /** The refresh grant, for tokenStore. */
+    async refresh(t: Tokens): Promise<Tokens> {
+      const { oauth, auth, net } = await setup();
+      const r = await oauth.refreshTokenGrantRequest(as, client(), auth, t.refreshToken!, net);
+      return tokensOf(await oauth.processRefreshTokenResponse(as, client(), r), t);
+    },
+  };
+}
+
+async function sleep(ms: number, signal?: AbortSignal) {
+  if (signal?.aborted) throw abortError();
+  await new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => { clearTimeout(t); reject(abortError()); }, { once: true });
+  });
+}
+
+/** `{data: [{id}]}` from an OpenAI-style model list, sorted and de-duplicated. */
+export const modelIds = (body: any): string[] =>
+  [...new Set<string>((body?.data ?? body?.models ?? []).map((m: { id?: string }) => m?.id).filter(Boolean))].sort();
