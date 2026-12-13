@@ -3,6 +3,7 @@
 // one port per request; the response streams back in chunks. Closing the port aborts the fetch.
 import { DROPPED_RESPONSE_HEADERS, PAGE_ORIGINS, PORT, fromBase64, toBase64, type FetchEvent, type FetchRequest } from "@noveo/protocol";
 import { settings } from "@/lib/settings";
+import { nativeAvailable, nativeFetch } from "./shared/nativeRelay";
 
 /** Request headers a fetch here can't or shouldn't send: the browser sets them, or they'd carry the page's identity. */
 const DROPPED_REQUEST_HEADERS = new Set(["host", "origin", "referer", "cookie", "content-length", "connection", "accept-encoding"]);
@@ -44,6 +45,7 @@ export default defineBackground(() => {
       void settings.count();
       if (privateHost(new URL(r.url).hostname)) { send({ type: "error", message: "Addresses on this computer or the local network are not reached." }); return; }
       try {
+        if (await nativeAvailable()) { void nativeFetch(r, send, abort.signal); return; }
         const headers = new Headers();
         for (const [k, v] of r.headers ?? []) if (!DROPPED_REQUEST_HEADERS.has(k.toLowerCase())) headers.append(k, v);
         const res = await fetch(r.url, {

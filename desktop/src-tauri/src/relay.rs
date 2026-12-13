@@ -3,7 +3,7 @@ use reqwest::blocking::{Client, Response as UpstreamResponse};
 use reqwest::header::{HeaderName, HeaderValue};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,8 +41,13 @@ pub struct RelayState {
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        Ok(Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() })
+        let state = Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
+        install_native_host()?;
+        Ok(state)
     }
+
+    /** The running flag, for the native-messaging thread. */
+    pub fn running_flag(&self) -> Arc<AtomicBool> { self.running.clone() }
 
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
 
@@ -400,5 +405,113 @@ mod tests {
         remove_sensitive_headers(&mut headers);
         assert_eq!(headers.len(), 1);
         assert!(headers.contains_key("accept"));
+    }
+}
+
+
+// --- Native messaging ------------------------------------------------------
+// Chrome's native messaging is length-prefixed JSON over stdio. It has no
+// Private Network Access check, so this is the browser pairing that works on
+// public HTTPS sites as well as localhost.
+
+const EXTENSION_ID: &str = "aalfaplldleajcjhdfifcmkickpniphl";
+
+fn install_native_host() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let dir = dirs::home_dir().ok_or("no home directory")?
+            .join("Library/Application Support/Google/Chrome/NativeMessagingHosts");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = std::env::current_exe().map_err(|e| e.to_string())?;
+        let manifest = serde_json::json!({
+            "name": "dev.noveo.relay",
+            "description": "Noveo's local network companion",
+            "path": path,
+            "type": "stdio",
+            "allowed_origins": [format!("chrome-extension://{EXTENSION_ID}/")],
+        });
+        std::fs::write(dir.join("dev.noveo.relay.json"), serde_json::to_string_pretty(&manifest).unwrap()).map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let key = winreg::RegKey::CURRENT_USER.create(r"Software\Google\Chrome\NativeMessagingHosts\dev.noveo.relay").map_err(|e| e.to_string())?;
+        key.set_value("path", &std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        key.set_value("type", &"stdio").map_err(|e| e.to_string())?;
+        key.set_value("allowed_origins", &vec![format!("chrome-extension://{EXTENSION_ID}/")]).map_err(|e| e.to_string())?;
+        key.set_value("name", &"dev.noveo.relay").map_err(|e| e.to_string())?;
+        key.set_value("description", &"Noveo's local network companion").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn read_frame() -> Result<Option<serde_json::Value>, String> {
+    use std::io::Read as _;
+    let mut size = [0u8; 4];
+    std::io::stdin().read_exact(&mut size).map_err(|e| e.to_string())?;
+    let len = u32::from_le_bytes(size) as usize;
+    if len > 1024 * 1024 { return Err("native message too large".into()); }
+    let mut body = vec![0u8; len];
+    std::io::stdin().read_exact(&mut body).map_err(|e| e.to_string())?;
+    Ok(Some(serde_json::from_slice(&body).map_err(|_| "invalid native JSON".to_string())?))
+}
+
+fn write_frame(value: &serde_json::Value) -> Result<(), String> {
+    let body = serde_json::to_vec(value).map_err(|e| e.to_string())?;
+    let len = u32::try_from(body.len()).map_err(|_| "native message too large")?;
+    let mut out = std::io::stdout().lock();
+    out.write_all(&len.to_le_bytes()).map_err(|e| e.to_string())?;
+    out.write_all(&body).map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())
+}
+
+pub fn native_host(running: Arc<AtomicBool>) {
+    loop {
+        let message = match read_frame() {
+            Ok(Some(m)) => m,
+            Ok(None) => break,
+            Err(_) => continue,
+        };
+        let kind = message.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if kind == "health" {
+            let _ = write_frame(&serde_json::json!({ "ready": running.load(Ordering::Relaxed) }));
+            continue;
+        }
+        if kind == "abort" { continue; }
+        if kind != "fetch" { continue; }
+        let id = message.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if id.is_empty() { continue; }
+        let request = match message.get("request").cloned() {
+            Some(value) => match serde_json::from_value::<FetchRequest>(value) {
+                Ok(r) => r,
+                Err(_) => { let _ = write_frame(&serde_json::json!({ "id": id, "type": "error", "message": "invalid request" })); continue; },
+            },
+            None => { let _ = write_frame(&serde_json::json!({ "id": id, "type": "error", "message": "missing request" })); continue; },
+        };
+        match fetch_public(request) {
+            Ok((mut response, final_url)) => {
+                let status = response.status();
+                let status_text = status.canonical_reason().unwrap_or("");
+                let mut headers = Vec::new();
+                for (name, value) in response.headers() {
+                    if matches!(name.as_str(), "content-type" | "retry-after" | "x-ratelimit-limit" | "x-ratelimit-remaining") {
+                        if let Ok(v) = value.to_str() { headers.push([name.as_str(), v]); }
+                    }
+                }
+                headers.push(["x-v0id-final-url", final_url.as_str()]);
+                let _ = write_frame(&serde_json::json!({ "id": id, "type": "head", "status": status.as_u16(), "statusText": status_text, "headers": headers }));
+                let mut buffer = [0u8; 64 * 1024];
+                loop {
+                    match response.read(&mut buffer) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            if write_frame(&serde_json::json!({ "id": id, "type": "chunk", "base64": BASE64.encode(&buffer[..n]) })).is_err() { break; }
+                        }
+                        Err(_) => { let _ = write_frame(&serde_json::json!({ "id": id, "type": "error", "message": "response stream failed" })); break; }
+                    }
+                }
+                let _ = write_frame(&serde_json::json!({ "id": id, "type": "end" }));
+            }
+            Err(error) => { let _ = write_frame(&serde_json::json!({ "id": id, "type": "error", "message": error })); }
+        }
     }
 }
