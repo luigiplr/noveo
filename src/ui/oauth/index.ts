@@ -8,12 +8,13 @@ import { huggingface } from "./huggingface";
 import { openai } from "./openai";
 import { openrouter } from "./openrouter";
 import { pollinations } from "./pollinations";
+import { vercel } from "./vercel";
 import type { OAuthProvider } from "./types";
 
 export type { DeviceCode, OAuthLogo, OAuthProvider, OAuthStatus, OAuthWarning, PasteRequest, StartOptions } from "./types";
 
 /** Every provider this build knows, in display order (including unavailable ones). */
-export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [openai, anthropic, openrouter, huggingface, pollinations, eurouter];
+export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [vercel, openai, anthropic, openrouter, huggingface, pollinations, eurouter];
 
 export type OAuthId = OAuthProvider["id"];
 

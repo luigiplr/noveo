@@ -111,7 +111,11 @@ export function canRunAgent() {
  * Tailscale Aperture through the dev server's /aperture proxy, OpenRouter, LiteLLM...
  */
 export type ModelRoute =
-  | { kind: "gateway"; apiKey: string; headers?: Record<string, string>; tunnel?: boolean }
+  | {
+      kind: "gateway"; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean;
+      /** Sign in with Vercel (src/ui/oauth/vercel.ts): the login's access token, fresh per request, in place of a key. */
+      token?: () => Promise<string>;
+    }
   | {
       kind: "openai"; name: string; baseUrl: string; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean;
       /** A signed-in provider (src/ui/oauth): a fresh access token per request, in place of apiKey. */
@@ -197,7 +201,21 @@ function providerOptions(route: ModelRoute, model?: string) {
     return { provider: "codex" as const, credentials: () => route.credentials(), fetch: openAIResponsesFetch };
   }
   const net: typeof fetch = route.tunnel ? tunnelFetch : (i, n) => fetch(i, n);
-  if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };
+  if (route.kind === "gateway") {
+    const token = route.token;
+    if (!token) return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };
+    // A Vercel login, as fx login uses AI Gateway: `authorization: Bearer <access token>`, the
+    // token fresh per request (libfx's gateway provider takes a fixed key, so a stand-in goes in
+    // and is replaced here).
+    const signedIn: typeof fetch = async (input, init) => {
+      const req = new Request(input, init);
+      const headers = new Headers(req.headers);
+      headers.set("authorization", `Bearer ${await token()}`);
+      headers.delete("ai-gateway-auth-method"); // a key's marker; a login token is not a key
+      return gatewayFetch(net)(new Request(req, { headers }));
+    };
+    return { apiKey: "vercel-login", fetch: withHeaders(signedIn, route.headers) };
+  }
   const apiKey = route.apiKey?.trim();
   const token = route.token;
   return {

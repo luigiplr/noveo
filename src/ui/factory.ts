@@ -477,6 +477,11 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
   }
   // OpenAI's account token uses Responses, not the Chat Completions route below.
   if (s.preset === "oauth-openai") return { kind: "openai-responses", credentials: openAICredentials };
+  // Sign in with Vercel: AI Gateway, as fx login uses it, with the login's token for a key (AI Gateway allows CORS: no tunnel).
+  if (s.preset === "oauth-vercel") {
+    const v = oauthOf("oauth-vercel")!;
+    return { kind: "gateway", token: () => v.token(), headers };
+  }
   // A provider signed in with OAuth (src/ui/oauth): its token and headers, always through the tunnel.
   const signIn = oauthOf(s.preset);
   if (signIn) {
