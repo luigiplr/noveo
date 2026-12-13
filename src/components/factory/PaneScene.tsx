@@ -151,11 +151,12 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
 
 /** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */
 function Fallback({ mode, found, word, term }: { mode: PaneMode | null; found: Found; word: string; term: TermLine[] }) {
+  // The n (x 28 on the mark's 64 grid) over the spot, as the points are (voidField.ts markPoint): the box moves 4/64 right.
   if (mode === "boot" && found.mark) {
     const [x, y, r] = found.mark, s = r * (64 / 17), wb = found.word;
     return (
       <>
-        <Mark className="absolute text-foreground/40" style={{ left: x - s / 2, top: y - s / 2, width: s, height: s }} strokeWidth={2.2} stroke={{ strokeDasharray: "0 4.5" }} dot={{ r: 2.5 }} />
+        <Mark className="absolute text-foreground/40" style={{ left: x - s / 2 + (s * 4) / 64, top: y - s / 2, width: s, height: s }} strokeWidth={2.2} stroke={{ strokeDasharray: "0 4.5" }} dot={{ r: 2.5 }} />
         {wb && <p className="absolute text-center text-[22px] font-medium tracking-tight" style={{ left: wb.x, top: wb.y, width: wb.w, lineHeight: `${wb.h}px` }}>{word}</p>}
       </>
     );

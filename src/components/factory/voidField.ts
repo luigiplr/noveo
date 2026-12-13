@@ -87,7 +87,9 @@ void main() {
 /**
  * The mark, as in App.tsx's <Mark> (the Arch, on a 64 grid): a lowercase n as one stroke, M14 52
  * V30 a14 14 0 0 1 28 0 v22, 6 wide with round caps, and a dot of r 5 at (52,16). Points come back
- * centred on (32,32) in units of 17, y up.
+ * in units of 17, y up, centred on the n (x 28, the arch's middle; y 32): the n sits over the word
+ * beneath it and the dot hangs off to its upper right. Centred on the grid (x 32), the n stood 4
+ * units left of the word.
  */
 const ARCH = { left: 14, right: 42, foot: 52, shoulder: 30, cx: 28, r: 14, dot: { x: 52, y: 16, r: 5 } };
 const STROKE = 6;
@@ -95,7 +97,7 @@ const LEG = ARCH.foot - ARCH.shoulder;
 const ARC = Math.PI * ARCH.r;
 // The dot weighs its area over the stroke's width, so it is as dense as the stroke.
 const DOT = (Math.PI * ARCH.dot.r ** 2) / STROKE;
-const to = (x: number, y: number): [number, number] => [(x - 32) / 17, (32 - y) / 17];
+const to = (x: number, y: number): [number, number] => [(x - ARCH.cx) / 17, (32 - y) / 17];
 
 /** A point of the mark, by length along the stroke (the dot by area), and whether it is on the dot. */
 export function markPoint(rand: () => number): [number, number, boolean] {
