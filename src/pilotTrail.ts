@@ -121,7 +121,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
     }
     const dark = pane.ownerDocument.documentElement.classList.contains("dark");
     gl.mat.blending = dark ? AdditiveBlending : NormalBlending;
-    gl.mat.uniforms.uAlpha.value = dark ? 0.45 : 0.4;
+    gl.mat.uniforms.uAlpha.value = dark ? 0.3 : 0.25;
     gl.mat.uniforms.uGlow.value = dark ? 1 : 0;
     gl.mat.needsUpdate = true;
   }
@@ -174,21 +174,21 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
       const dx = x - lastX, dy = y - lastY, d = Math.hypot(dx, dy);
       lastX = x; lastY = y;
       if (d < 0.5) return;
-      // About one point per 7 px travelled, along the segment, drifting back against the motion.
-      carry += d / 7;
-      const n = Math.min(4, Math.floor(carry));
+      // About one point per 16 px travelled, along the segment, drifting back against the motion.
+      carry += d / 16;
+      const n = Math.min(2, Math.floor(carry));
       carry -= n;
       for (let k = 0; k < n; k++) {
         const f = (k + Math.random()) / Math.max(1, n);
-        const j = () => (Math.random() - 0.5) * 22;
-        emit(x - dx * f, y - dy * f, (-dx / d) * 14 + j(), (-dy / d) * 14 + j(), 0.55 + Math.random() * 0.4, 2.2 + Math.random() * 1.6);
+        const j = () => (Math.random() - 0.5) * 10;
+        emit(x - dx * f, y - dy * f, (-dx / d) * 8 + j(), (-dy / d) * 8 + j(), 0.4 + Math.random() * 0.3, 1.6 + Math.random() * 0.9);
       }
       if (n) kick();
     },
     burst(x, y) {
-      for (let k = 0; k < 10; k++) {
-        const a = (k / 10) * Math.PI * 2 + Math.random() * 0.5, s = 28 + Math.random() * 24;
-        emit(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.4 + Math.random() * 0.2, 1.8 + Math.random());
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + Math.random() * 0.5, s = 16 + Math.random() * 12;
+        emit(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.35 + Math.random() * 0.15, 1.4 + Math.random() * 0.6);
       }
       kick();
     },

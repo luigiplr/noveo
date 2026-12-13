@@ -26,10 +26,11 @@ const loadTrail = () => (trailLoad ??= import("./pilotTrail").then((m) => { trai
 /** The badge's side: "left" when the right edge is near, "up" when the bottom is (see place). */
 let flipX = false, flipY = false;
 
-// A soft dart with its tip at (3, 3), lit from the tip (cua-driver's pointer).
+// A soft dart with its tip at (3, 3), lit from the tip (cua-driver's pointer). The stops take
+// their colour by style: a stop-color attribute doesn't resolve var(), and the dart drew empty.
 const CURSOR_SVG = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
   <defs><linearGradient id="pilot-fill" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="color-mix(in oklch, var(--pilot) 55%, white)"/><stop offset="1" stop-color="var(--pilot)"/>
+    <stop offset="0" style="stop-color: color-mix(in oklch, var(--pilot) 70%, white)"/><stop offset="1" style="stop-color: var(--pilot)"/>
   </linearGradient></defs>
   <path d="M3 3 L22.5 10.6 Q14.6 14.6 10.6 22.5 Z" fill="url(#pilot-fill)" stroke="#fff" stroke-width="1.75" stroke-linejoin="round"/>
 </svg>`;
@@ -327,8 +328,8 @@ export type WindowState = { snapshot_id: string; route: string; text: string; el
 /** cua-driver's get_window_state for the preview: a screenshot of the viewport and its numbered elements. */
 export async function windowState(opts: WindowStateOptions = {}): Promise<WindowState> {
   ready();
+  // Looking moves nothing: the cursor stays where it last acted.
   say("looking");
-  await moveTo(pane.clientWidth - 60, 40);
   const d = doc(), w = win();
   const vw = w.innerWidth, vh = w.innerHeight;
   const els: Element[] = [];
