@@ -19,6 +19,7 @@ import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 import { anthropicMessagesFetch } from "./ui/oauth/anthropicMessages";
+import { relayIsUp } from "./ui/modelNetwork";
 import type { HostTool } from "./tools/types";
 import { historyTools } from "./tools/history";
 import { getSelectionTool } from "./tools/selection";
@@ -237,7 +238,11 @@ function providerOptions(route: ModelRoute, model?: string) {
     return { provider: "codex" as const, credentials: () => route.credentials(), fetch: retryingFetch(openAIResponsesFetch) };
   }
   // A moment's failure (429, 5xx, a dropped connection) is tried again (src/modelRetry.ts).
-  const net: typeof fetch = retryingFetch(route.forceRelay ? relayedFetch : route.tunnel ? tunnelFetch : (i, n) => fetch(i, n));
+  // Read the Relay default per request: a cached agent starts using it as soon as it connects.
+  const routedFetch: typeof fetch = (input, init) => route.forceRelay || relayIsUp()
+    ? relayedFetch(input, init)
+    : route.tunnel ? tunnelFetch(input, init) : fetch(input, init);
+  const net: typeof fetch = retryingFetch(routedFetch);
   if (route.kind === "gateway") {
     const token = route.token;
     if (!token) return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };

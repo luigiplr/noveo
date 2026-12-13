@@ -1,6 +1,7 @@
 import { codexModels, signedIn as chatgptSignedIn } from "./chatgpt";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
 import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
+export { relayIsUp, setRelayUp } from "./modelNetwork";
 
 // Where model calls go: an OpenAI-compatible base URL, an optional key, custom headers
 // and a model id. Saved in this browser's localStorage. The Vercel AI Gateway preset
@@ -24,11 +25,6 @@ export type ModelSettings = {
   /** Automatic/direct-first, or always through the extension or paired Relay app. */
   network?: SavedModelNetwork;
 };
-
-/** Whether the relay behind the tunnel answers (set once at start). */
-let relayUp: boolean | null = null; // null until checked
-export const setRelayUp = (up: boolean) => { relayUp = up; };
-export const relayIsUp = () => relayUp !== false;
 
 export type Preset = {
   id: PresetId;

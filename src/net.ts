@@ -1,7 +1,9 @@
-// Direct browser fetch first. If CORS blocks the request, the Noveo Network browser extension
+// Direct browser fetch first, unless the paired desktop Relay is the session default. Without
+// that default, a CORS failure uses the Noveo Network browser extension
 // (src/extension.ts, apps/extension) makes it when it is installed; otherwise the optional Rust
 // companion (src/relay.ts, desktop/) retries it over a paired loopback socket. Either way it
 // goes from the visitor's own browser or machine. Nothing goes through Noveo's infrastructure.
+import { relayIsUp } from "./ui/modelNetwork";
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {
@@ -12,10 +14,11 @@ export class BlockedByBrowser extends Error {
 }
 
 /**
- * The browser's fetch, with one change: a network/CORS failure becomes a
+ * The browser's fetch when Relay is not the default. A network/CORS failure becomes a
  * `BlockedByBrowser` naming the host, so callers can say plainly what can't be reached.
  */
 export const netFetch: typeof fetch = async (input, init) => {
+  if (relayIsUp()) return relayedFetch(input, init);
   try {
     return await fetch(input, init);
   } catch (err) {
@@ -63,9 +66,11 @@ export function blockedLine(url: string, err: unknown): string {
  * sign-in and model APIs are explicitly relay-only.
  */
 export const relayedFetch: typeof fetch = async (input, init) => {
+  const relay = await import("./relay");
+  if (relayIsUp() && await relay.relayToken()) return relay.relayFetch(input, init);
   const ext = await import("./extension");
   if (await ext.extensionPresent()) return ext.extensionFetch(input, init);
-  return (await import("./relay")).relayFetch(input, init);
+  return relay.relayFetch(input, init);
 };
 
 /**

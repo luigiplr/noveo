@@ -422,11 +422,11 @@ export async function bootLinux(status: Status) {
     // The tab's changes are kept in IndexedDB, one store per baked image (a new bake
     // starts clean instead of laying old writes over new blocks).
     disks: [{ kind: "http", url: dataUrl(manifest), persist: storeName(manifest) }],
-    // Plain HTTP to NET_ROUTES' hosts is answered with the page's own fetch() (unkernel's
-    // fetchRoutes), for disks baked before the guest's proxy (src/guestNet.ts). Other TCP goes
-    // to a paired Relay's Wisp server, or fails without one. The bake's snapshot has a network
-    // card too (the default MAC), so this must stay given; its backend is this boot's.
-    net: { kind: "net", backend: { kind: "wisp", servers: wisp?.servers ?? [], routes: NET_ROUTES } },
+    // Without Relay, plain HTTP to NET_ROUTES' hosts is answered with the page's own fetch()
+    // (unkernel's fetchRoutes), for disks baked before the guest's proxy (src/guestNet.ts).
+    // With Relay every connection, including those hosts, uses Wisp. The bake's snapshot has a
+    // network card too (the default MAC), so this must stay given; its backend is this boot's.
+    net: { kind: "net", backend: { kind: "wisp", servers: wisp?.servers ?? [], routes: wisp ? [] : NET_ROUTES } },
     ...(r ? { restore: r.snap, transferRestore: true } : {}),
     onProgress: (p: unknown) => {
       const line = describeProgress(p);

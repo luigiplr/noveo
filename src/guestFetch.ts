@@ -15,6 +15,8 @@ export type FetchDeps = {
   fetch: typeof fetch;
   /** What netFetch does when the browser can't: the extension, then the paired Relay (src/net.ts). */
   beyond: typeof fetch;
+  /** Whether the paired Relay is the default, so Linux HTTP skips the browser attempt. */
+  preferBeyond?: () => boolean;
   /** The one line a blocked request answers with (src/net.ts blockedLine). */
   blocked: (url: string, err: unknown) => string;
   /** Whether the page is https: then it can't fetch plain http (mixed content), except loopback. */
@@ -144,7 +146,7 @@ async function readBody(reader: ReadableStreamDefaultReader<Uint8Array>, parts: 
 
 const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
 
-/** Browser first (with a preflight-free retry for a plain GET), then the extension or Relay. */
+/** Relay first when one is the default; otherwise browser, preflight-free retry, then fallback. */
 export async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps: FetchDeps, signal: AbortSignal): Promise<Response> {
   const url = targetUrl(req.url, deps.secure);
   const headers = sendable(req.method, req.headers);
@@ -152,6 +154,7 @@ export async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps:
     method: req.method, headers: h, body: body as BodyInit | null, signal,
     credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow",
   });
+  if (deps.preferBeyond?.()) return deps.beyond(url, init(headers));
   try {
     return await deps.fetch(url, init(headers));
   } catch (e) {

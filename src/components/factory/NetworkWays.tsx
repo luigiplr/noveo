@@ -3,9 +3,10 @@
 // extension (src/extension.ts) and the Noveo Relay app (src/relay.ts), side by side, each with its
 // state and its setup in place. The points picture above them (networkScene.ts) shows the wall and
 // the way each one goes around it, the one in use brightest; pointing at a card lights its way.
-// net.ts tries the extension first, then the Relay.
+// A paired desktop Relay is the session's default network. Without one, the extension handles
+// requests the browser blocks.
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Loader2, Monitor, PlugZap, Puzzle, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Loader2, Monitor, PlugZap, Puzzle, RefreshCw, RotateCw, Sparkles } from "lucide-react";
 // simple-icons has no Windows logo (Microsoft asked for it to be removed), so all three come from Phosphor, in one style.
 import { AppleLogo, LinuxLogo, WindowsLogo } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
@@ -76,7 +77,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
     });
   }, []);
 
-  const using: Way | null = ext ? "extension" : relay ? "relay" : null;
+  const using: Way | null = relay ? "relay" : ext ? "extension" : null;
   // How strongly each way runs: in use or pointed at, bright; set up but second, faint; not set up, a trace.
   const over = hover === "extension" || (!hover && using === "extension") ? 1 : hover ? 0.1 : ext ? 0.5 : 0.15;
   const under = hover === "relay" || (!hover && using === "relay") ? 1 : hover ? 0.1 : relay ? 0.45 : 0.15;
@@ -99,7 +100,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
       <div className={cn("grid gap-3", !compact && "sm:grid-cols-2")}>
         <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />
         <RelayCard
-          up={relay} inUse={using === "relay"} second={!!ext && !!relay} onHover={(on) => setHover(on ? "relay" : null)}
+          up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
           onUp={(up) => { setRelay(up); setRelayUp(up); if (up) onReady?.("relay"); }}
         />
       </div>
@@ -209,7 +210,7 @@ function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: b
   );
 }
 
-function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; inUse: boolean; second: boolean; onUp: (up: boolean) => void; onHover: (on: boolean) => void }) {
+function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: boolean; onUp: (up: boolean) => void; onHover: (on: boolean) => void }) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -262,16 +263,23 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
   }
   async function check() { setBusy(true); const ok = await relayHealthy(undefined, true); setBusy(false); onUp(ok); }
   async function disconnect() { await saveRelayToken(""); setToken(""); onUp(false); }
+  async function restart() {
+    setBusy(true);
+    try { await (await import("@/linux")).restartLinux(); } catch { setBusy(false); }
+  }
 
-  const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">{second ? "Fallback" : "Connected"}</Badge> : <Badge tone="muted">Not connected</Badge>;
+  const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">Connected</Badge> : <Badge tone="muted">Not connected</Badge>;
   const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground";
   return (
     <Card icon={<Monitor className="size-3.5" />} title="Desktop app" badge={badge} on={!!up} onHover={onHover}>
       {!up && <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
       {up ? (
-        <Connected line={second ? "Connected, as the fallback" : "Connected to this computer"} detail={RELAY_URL} gives={["Any website", "Databases and servers", "Linux, from its next start"]}>
+        <Connected line="Connected to this computer" detail={RELAY_URL} gives={["All session network", "Linux sockets after restart"]}>
           <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void check()} disabled={busy}>
             <RefreshCw className={cn("size-3", busy && "animate-spin")} /> Check again
+          </Button>
+          <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs" title="Save the project and restart Linux with Relay sockets" onClick={() => void restart()} disabled={busy}>
+            <RotateCw className="size-3" /> Restart Linux
           </Button>
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive" onClick={() => void disconnect()}>Disconnect</Button>
         </Connected>

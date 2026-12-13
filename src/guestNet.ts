@@ -7,7 +7,8 @@
 // Wisp server paired (src/guestWisp.ts), the proxy tunnels straight out on real sockets instead.
 // A disk baked before the proxy existed is left exactly as it was.
 import { answerGuest } from "./guestFetch";
-import { beyondBrowser, blockedLine } from "./net";
+import { relayedFetch, blockedLine } from "./net";
+import { relayIsUp } from "./ui/modelNetwork";
 
 export const PROXY_PORT = 41800;
 const COMMAND = "noveo-net-fetch";
@@ -62,7 +63,8 @@ export async function startGuestNet(vm: Guest, note: (line: string) => void, { d
   try {
     await vm.addCommand(COMMAND, (ctx) => answerGuest(ctx, {
       fetch: (input, init) => fetch(input, init),
-      beyond: beyondBrowser,
+      beyond: relayedFetch,
+      preferBeyond: relayIsUp,
       blocked: blockedLine,
       secure: location.protocol === "https:",
     }));
@@ -72,7 +74,9 @@ export async function startGuestNet(vm: Guest, note: (line: string) => void, { d
   }
   const r = await vm.exec("sh", ["-lc", SETUP, "sh", direct ? "direct" : "gateway", PROFILE]).catch((e: Error) => ({ exitCode: 1, stdout: "", stderr: e.message }));
   if (r.exitCode === 3) {
-    note("guest network: this disk has no proxy yet (a re-bake adds it); only the npm registry is reachable");
+    note(direct
+      ? "guest network: real sockets through Noveo Relay; this disk has no HTTP proxy"
+      : "guest network: this disk has no proxy yet (a re-bake adds it); only the npm registry is reachable");
     return false;
   }
   if (r.exitCode !== 0) {

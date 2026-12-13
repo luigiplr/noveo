@@ -94,6 +94,19 @@ test("the answer streams back with its head; a blocked site gets one line", asyn
   assert.equal(blocked.body, "blocked.example blocks browser requests; pair Noveo Relay to reach it.\n");
 });
 
+test("a paired Relay is the guest HTTP default, without a direct browser attempt", async () => {
+  const answer = await run(new TextEncoder().encode('{"method":"GET","url":"https://api.example/v1","headers":[["authorization","Bearer t"]]}\n'), {
+    preferBeyond: () => true,
+    fetch: async () => assert.fail("the browser must not be tried"),
+    beyond: async (_url, init) => {
+      assert.deepEqual(init.headers, [["authorization", "Bearer t"]]);
+      return new Response("through relay");
+    },
+  });
+  assert.equal(answer.head.status, 200);
+  assert.equal(answer.body, "through relay");
+});
+
 test("the guest's proxy: https and http through the page, curl sees the blocked line", { skip: !existsSync(join(root, "guest/net/node_modules/@peculiar/x509")) && "run npm ci in guest/net" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "noveo-net-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -30,7 +30,7 @@ import { AgentSettings } from "./AgentSettings";
 import { errorText } from "@/ui/staleBuild";
 import { useSignIn } from "@/ui/useSignIn";
 import { LinuxSettings } from "./LinuxSettings";
-import { relayRequired, viaRelay } from "@/ui/modelNetwork";
+import { relayRequired } from "@/ui/modelNetwork";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -267,7 +267,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                 <div className="flex items-center justify-between gap-4">
                   <Label htmlFor="provider-network" className="text-[13px]">Connection</Label>
                   <Select
-                    value={viaRelay(draft) ? "relay" : "direct"}
+                    value={relayRequired(draft) || draft.network === "relay" ? "relay" : "direct"}
                     disabled={relayRequired(draft)}
                     onValueChange={(network) => patch({ network: network as "direct" | "relay" })}
                   >

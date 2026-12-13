@@ -1,6 +1,13 @@
 // How a model source reaches its API. Automatic is the browser first, with the extension or
 // paired Relay as a CORS fallback. Relay skips the browser attempt and works for any public
 // provider, including a custom OpenAI-compatible server. A few sign-ins always require it.
+// Once the desktop Relay is paired it is the default for every source.
+
+let relayUp: boolean | null = null;
+/** Set after a paired health check. Null is unknown; only true makes Relay the default. */
+export function setRelayUp(next: boolean | null): void { relayUp = next; }
+/** A connected Relay, rather than an unchecked or unavailable one. */
+export function relayIsUp(): boolean { return relayUp === true; }
 
 export type ModelNetwork = "direct" | "relay";
 /** "tunnel": an older saved choice, from when a hosted tunnel was used only while it was up. It means Automatic now (the browser first, the relay as a fallback), so a visitor without the extension or Relay keeps working. */
@@ -14,7 +21,7 @@ export function relayRequired(s: Pick<NetworkSettings, "preset">): boolean {
 
 /** Whether every model request uses the extension or paired Relay app. */
 export function viaRelay(s: NetworkSettings): boolean {
-  return relayRequired(s) || s.network === "relay";
+  return relayRequired(s) || s.network === "relay" || relayIsUp();
 }
 
 export function isCrossOrigin(s: NetworkSettings): boolean {
