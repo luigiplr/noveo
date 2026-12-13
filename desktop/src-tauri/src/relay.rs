@@ -295,6 +295,8 @@ fn cors_headers(origin: Option<&str>) -> Vec<Header> {
         headers.push(Header::from_bytes("vary", "origin").unwrap());
         headers.push(Header::from_bytes("access-control-allow-methods", "GET, POST, OPTIONS").unwrap());
         headers.push(Header::from_bytes("access-control-allow-headers", "content-type,x-v0id-relay").unwrap());
+        // Chrome's Private Network Access check for a public HTTPS page reaching loopback.
+        headers.push(Header::from_bytes("access-control-allow-private-network", "true").unwrap());
     }
     headers
 }
@@ -337,6 +339,11 @@ mod tests {
         let ok = client.get(format!("http://127.0.0.1:{port}/auth/callback?code=abc&state=xyz")).header("host", format!("localhost:{port}")).send().unwrap();
         assert_eq!(ok.status(), 200);
         assert_eq!(waiter.join().unwrap().unwrap(), format!("http://localhost:{port}/auth/callback?code=abc&state=xyz"));
+    }
+
+    #[test]
+    fn answers_chromes_private_network_check() {
+        assert!(cors_headers(Some("https://noveo.dev")).iter().any(|h| h.field.equiv("access-control-allow-private-network")));
     }
 
     #[test]

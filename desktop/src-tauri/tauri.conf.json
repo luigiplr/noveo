@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Noveo Relay",
-  "version": "0.1.2",
-  "identifier": "dev.v0id.relay",
+  "version": "0.1.6",
+  "identifier": "dev.noveo.relay",
   "app": {},
   "bundle": {
     "active": true,
