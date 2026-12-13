@@ -100,6 +100,8 @@
 @layer base {
   * { @apply border-border outline-ring/50; }
   html, body, #root { height: 100%; }
+  /* No rubber-band bounce past the edges (Chrome and Safari on a trackpad): the app is a fixed window, not a page. */
+  html, body { overscroll-behavior: none; }
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
