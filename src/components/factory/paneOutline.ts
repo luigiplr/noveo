@@ -4,6 +4,7 @@
 // moved by where the iframe sits in the pane (a Tablet or Phone preview is centred). Same-origin in every lane; null when the page
 // can't be read or has nothing on it.
 import type { Outline } from "./paneField";
+import { frameScale } from "@/ui/previewDevice";
 
 const MAX_BOXES = 180, MAX_LINES = 360, MAX_ELEMENTS = 2500;
 const MEDIA = new Set(["img", "svg", "canvas", "video", "input", "textarea", "select", "button", "hr", "progress", "meter"]);
@@ -59,11 +60,12 @@ export function outlineOf(frame: HTMLIFrameElement | null): Outline | null {
     }
   }
   if (!boxes.length && !lines.length) return null;
-  const f = frame!.getBoundingClientRect(), p = frame!.parentElement?.getBoundingClientRect();
-  const dx = p ? f.left - p.left + frame!.clientLeft : 0, dy = p ? f.top - p.top + frame!.clientTop : 0;
-  if (dx || dy) {
-    for (const b of boxes) { b.x += dx; b.y += dy; }
-    for (const l of lines) { l.x0 += dx; l.x1 += dx; l.y += dy; }
+  // A Tablet or Phone frame sits centred in the pane, and can be scaled down: to pane pixels.
+  const f = frame!.getBoundingClientRect(), p = frame!.parentElement?.getBoundingClientRect(), s = frameScale(frame!);
+  const dx = p ? f.left - p.left + frame!.clientLeft * s : 0, dy = p ? f.top - p.top + frame!.clientTop * s : 0;
+  if (dx || dy || s !== 1) {
+    for (const b of boxes) { b.x = b.x * s + dx; b.y = b.y * s + dy; b.w *= s; b.h *= s; b.r *= s; }
+    for (const l of lines) { l.x0 = l.x0 * s + dx; l.x1 = l.x1 * s + dx; l.y = l.y * s + dy; l.h *= s; }
   }
   return { boxes, lines };
 }

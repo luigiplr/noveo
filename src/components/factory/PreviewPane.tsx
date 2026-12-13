@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, CircleAlert, Loader2, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
@@ -15,7 +15,8 @@ import { allowPilot } from "@/pilot";
 import { previewQuietMs } from "@/bridge";
 import { VoidScene } from "./VoidScene";
 import { FixItButton } from "./FixItButton";
-import { deviceStyle, useDeviceView } from "@/ui/previewDevice";
+import { deviceFit, deviceStyle, setDeviceScale, useDeviceView } from "@/ui/previewDevice";
+import { watchLayout } from "@/ui/popout";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -32,6 +33,23 @@ function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneM
   if (k === "disk-broken" || k === "disk-in-use" || k === "disk-moved" || k === "sw-timeout") return [<BootFailed forced={k} />, "failed"];
   if (k === "stopped") return [<PreviewStopped error={"PtyError: kwtty: ECONNREFUSED: connect to 127.0.0.1:3000: Connection refused"} onRestart={reload} />, "failed"];
   return [null, null];
+}
+
+/** The pane's CSS size, measured before paint and kept as it changes (in whichever window it is in). */
+function usePaneSize(ref: React.RefObject<HTMLDivElement | null>): [number, number] | null {
+  const [size, setSize] = useState<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h) return; // hidden (a phone's other tab): keep the last size
+      setSize((was) => (was && was[0] === w && was[1] === h ? was : [w, h]));
+    };
+    measure();
+    return watchLayout(el, measure);
+  }, [ref]);
+  return size;
 }
 
 /** The app's preview: the iframe the Service Worker serves, the agent's cursor, and the states around them. */
@@ -57,9 +75,15 @@ export function PreviewPane() {
   // `until` null: still covering (a reload: the old page's outline until the new one has painted).
   const [reveal, setReveal] = useState<{ outline: Outline; until: number | null } | null>(null);
   const showing = useRef(false); // the app is on screen with no scene over it
-  // Tablet or Phone: the iframe at that CSS width, centred in a light frame. The cursor and the
-  // overlays place themselves from the iframe's own rect (pilot.ts toPane), so they follow it.
-  const device = deviceStyle(useDeviceView());
+  // Tablet or Phone: the iframe at that CSS width, centred in a light frame and scaled down when
+  // the pane is narrower, so the page still lays out at the device's width. The cursor and the
+  // overlays place themselves from the iframe's drawn rect and scale (pilot.ts toPane), so they follow it.
+  const view = useDeviceView();
+  const paneSize = usePaneSize(pane);
+  const fit = paneSize ? deviceFit(view, paneSize[0], paneSize[1]) : null;
+  const device = fit ? deviceStyle(fit) : null;
+  useEffect(() => { setDeviceScale(fit ? fit.scale : null); }, [fit?.scale]);
+  useEffect(() => () => setDeviceScale(null), []);
 
   useEffect(() => {
     const f = frame.current!;
@@ -203,7 +227,7 @@ export function PreviewPane() {
           style={device ?? undefined}
           className={cn(
             "absolute bg-background transition-opacity ease-out",
-            device ? "inset-0 m-auto rounded-[18px] border shadow-sm" : "inset-0 size-full border-0",
+            device ? "origin-center rounded-[18px] border shadow-sm" : "inset-0 size-full border-0",
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />

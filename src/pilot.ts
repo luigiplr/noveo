@@ -7,6 +7,7 @@
 // Like cua-driver, a read (snapshot) numbers the page's interactive elements; actions take
 // an element_index (or element_token "<snapshot_id>:<index>") from the latest snapshot, or
 // x,y in screenshot pixels (= the preview's viewport CSS pixels).
+import { frameScale } from "./ui/previewDevice";
 // modern-screenshot loads with the first screenshot (get_window_state), not the page.
 const domToPng = async (node: Node, options?: import("modern-screenshot").Options) => (await import("modern-screenshot")).domToPng(node, options);
 
@@ -169,10 +170,10 @@ const doc = () => frame.contentDocument!;
 const win = () => frame.contentWindow as Window & typeof globalThis;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Viewport (screenshot) pixels of the preview to the cursor's pane coordinates. */
+/** Viewport (screenshot) pixels of the preview to the cursor's pane coordinates (a Tablet or Phone frame can be scaled down). */
 function toPane(x: number, y: number) {
-  const f = frame.getBoundingClientRect(), p = pane.getBoundingClientRect();
-  return { x: x + f.left - p.left + frame.clientLeft, y: y + f.top - p.top + frame.clientTop };
+  const f = frame.getBoundingClientRect(), p = pane.getBoundingClientRect(), s = frameScale(frame);
+  return { x: f.left - p.left + (frame.clientLeft + x) * s, y: f.top - p.top + (frame.clientTop + y) * s };
 }
 const glide = (x: number, y: number) => {
   const p = toPane(x, y);

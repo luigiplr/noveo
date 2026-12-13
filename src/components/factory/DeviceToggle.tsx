@@ -1,9 +1,10 @@
 // The preview toolbar's device switch: Desktop, Tablet or Phone, and a turn for the last two.
+// A frame scaled down to fit the pane shows its scale ("75%").
 import { Monitor, RotateCwSquare, Smartphone, Tablet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { setDeviceView, useDeviceView, type Device } from "@/ui/previewDevice";
+import { scaleLabel, setDeviceView, useDeviceScale, useDeviceView, type Device } from "@/ui/previewDevice";
 
 const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
   { id: "desktop", label: "Desktop", Icon: Monitor },
@@ -13,8 +14,10 @@ const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
 
 export function DeviceToggle() {
   const { device, rotated } = useDeviceView();
+  const scaled = scaleLabel(useDeviceScale());
   return (
     <div className="mr-1 flex items-center gap-0.5">
+      {device !== "desktop" && scaled && <span className="px-1 text-[11px] text-muted-foreground tabular-nums">{scaled}</span>}
       {device !== "desktop" && (
         <Tooltip>
           <TooltipTrigger asChild>

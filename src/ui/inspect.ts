@@ -13,6 +13,7 @@ import { wantSourceMaps } from "@/instant";
 import { readFile, writeFile } from "@/linux";
 import { fileChanged, getState, previewFrame, reload, send } from "./factory";
 import { planTextEdit } from "./quickEdit";
+import { frameScale } from "./previewDevice";
 import { appPath, currentPick, onPickChange, PICK_IMAGE, setPick, setPicking, type Picked } from "./selection";
 
 /** Next.js's and React's own wrappers: not what a person means by "this component". */
@@ -195,14 +196,17 @@ function box(pane: HTMLElement, kind: "hover" | "selected"): HTMLDivElement {
 function place(b: HTMLDivElement, el: Element, text: string) {
   const r = el.getBoundingClientRect();
   if (!el.isConnected || (!r.width && !r.height)) { b.hidden = true; return; }
-  // A Tablet or Phone preview is centred in the pane: the page's coordinates move with the frame.
-  const frame = el.ownerDocument.defaultView?.frameElement, f = frame?.getBoundingClientRect(), p = b.parentElement?.getBoundingClientRect();
-  const dx = f && p ? f.left - p.left + frame!.clientLeft : 0, dy = f && p ? f.top - p.top + frame!.clientTop : 0;
-  Object.assign(b.style, { left: `${r.left + dx}px`, top: `${r.top + dy}px`, width: `${r.width}px`, height: `${r.height}px` });
+  // A Tablet or Phone preview is centred in the pane and can be scaled down: the page's
+  // coordinates move and scale with the frame.
+  const frame = el.ownerDocument.defaultView?.frameElement as HTMLElement | null | undefined, f = frame?.getBoundingClientRect(), p = b.parentElement?.getBoundingClientRect();
+  const s = frame ? frameScale(frame) : 1;
+  const dx = f && p ? f.left - p.left + frame!.clientLeft * s : 0, dy = f && p ? f.top - p.top + frame!.clientTop * s : 0;
+  const top = r.top * s + dy;
+  Object.assign(b.style, { left: `${r.left * s + dx}px`, top: `${top}px`, width: `${r.width * s}px`, height: `${r.height * s}px` });
   const tag = b.firstChild as HTMLSpanElement;
   tag.textContent = text;
   // Near the top edge the label goes inside the box.
-  Object.assign(tag.style, r.top < 22 ? { bottom: "auto", top: "2px", left: "2px", marginBottom: "0" } : { top: "auto", bottom: "100%", left: "-2px", marginBottom: "3px" });
+  Object.assign(tag.style, top < 22 ? { bottom: "auto", top: "2px", left: "2px", marginBottom: "0" } : { top: "auto", bottom: "100%", left: "-2px", marginBottom: "3px" });
   b.hidden = false;
 }
 
