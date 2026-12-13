@@ -105,8 +105,8 @@ export function Landing() {
           <canvas className="l-scene" data-scene="bBoot" aria-hidden="true" />
           <div className="l-copy">
             <p className="l-eyebrow"><span aria-hidden="true" />Free and open source</p>
-            <h1 id="hero-title" className="l-h1">An AI app builder that never sees your code.</h1>
-            <p className="l-sub">Noveo runs a Next.js dev server on Linux inside this tab, and saves your project in this browser. When the agent needs a model, your browser calls OpenAI or Anthropic directly, with your own account or key.</p>
+            <h1 id="hero-title" className="l-h1">Make apps with AI, privately, in your browser.</h1>
+            <p className="l-sub">Describe what you want, like a booking page or a habit tracker, and watch it get built right here. Your projects are saved on your computer. Only what you type goes to ChatGPT or Claude, through the account you already have.</p>
             <div className="l-btns">
               <a className="l-btn primary" href="/app">Start building<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></a>
               <a className="l-btn" href="#how">How it works</a>
