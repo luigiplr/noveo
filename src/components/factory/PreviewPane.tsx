@@ -339,10 +339,10 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
     setBusy("save"); setNote(null);
     saveProjects().then((blob) => {
       const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: "v0id-projects.tar.gz" });
+      const a = Object.assign(document.createElement("a"), { href: url, download: "noveo-projects.tar.gz" });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setNote("Saved v0id-projects.tar.gz.");
+      setNote("Saved noveo-projects.tar.gz.");
     }, () => setNote("Nothing on the disk could be read.")).finally(() => setBusy(null));
   };
   const reset = () => { setBusy("reset"); void resetLinux().catch(() => setBusy(null)); };

@@ -3,7 +3,7 @@ export type ProviderId = "vercel" | "cloudflare" | "railway" | "zip";
 export type LogLevel = "info" | "step" | "warn" | "error" | "build" | "ok";
 export type LogLine = { t: number; level: LogLevel; text: string };
 
-/** The last deployment of a project to one provider (kept per v0id project). */
+/** The last deployment of a project to one provider (kept per Noveo project). */
 export type DeployRecord = {
   provider: ProviderId;
   url: string;
@@ -36,7 +36,7 @@ export type DeployContext = {
   signal: AbortSignal;
   net: typeof fetch;
   projectId: string;
-  /** The project's display name in v0id. */
+  /** The project's display name in Noveo. */
   projectName: string;
   /** The name to use on the provider (already slugged). */
   name: string;

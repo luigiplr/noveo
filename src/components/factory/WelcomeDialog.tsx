@@ -36,7 +36,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Use the AI you already pay for.",
-    body: "vøid doesn't sell AI credits. Use your own account or key, and you pay your provider directly.",
+    body: "Noveo doesn't sell AI credits. Use your own account or key, and you pay your provider directly.",
     note: "Your key stays in this browser.",
     art: () => <OwnModel />,
   },

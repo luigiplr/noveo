@@ -1,7 +1,7 @@
 [package]
-name = "v0id-relay"
+name = "noveo-relay"
 version = "0.1.0"
-description = "The local network companion for v0id"
+description = "The local network companion for Noveo"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"

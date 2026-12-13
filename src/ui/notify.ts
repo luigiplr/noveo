@@ -30,8 +30,8 @@ export type Asked = "turn" | "deploy";
 
 /** notify()'s own sonner stack (<Toaster id={TOASTER_ID} />), apart from any other Toaster in the app. */
 export const TOASTER_ID = "v0id-notify";
-const ICON = "/v0id-mark.png";
-const BADGE = "/v0id-badge.png";
+const ICON = "/noveo-mark.png";
+const BADGE = "/noveo-badge.png";
 const SAME_TAG_MS = 3000;
 /** At most this many system notifications a minute; the rest are dropped. */
 const PER_MINUTE = 6;

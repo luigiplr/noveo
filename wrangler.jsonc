@@ -1,10 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // v0id: the factory on Cloudflare Workers. `pnpm build` builds worker/index.ts and the
+  // Noveo: the factory on Cloudflare Workers. `pnpm build` builds worker/index.ts and the
   // client assets (vite build), then adds the Linux disk's pieces and `_headers`
   // (scripts/stage-assets.mjs).
-  "name": "v0id",
-  // The Cloudflare account v0id lives in (infra/terraform.tfvars has the same): a login that reaches
+  "name": "noveo",
+  // The Cloudflare account Noveo lives in (infra/terraform.tfvars has the same): a login that reaches
   // several accounts deploys here without asking which.
   "account_id": "265acb62852095888449294d69cab519",
   "main": "worker/index.ts",
@@ -16,8 +16,8 @@
     // without invoking the Worker, with the headers in `_headers`. The Worker runs only for
     // what no file answers (worker/index.ts).
   },
-  // vøid.dev (xn--vid-0na.dev) is the site; the other custom domain (v0id.build) 301s to it,
+  // noveo.dev is the site; the other custom domains (vøid.dev, v0id.build) 301 to it,
   // by a zone Redirect Rule (infra/redirects.tf), or by the Worker where there is none.
-  "vars": { "PRIMARY_HOST": "xn--vid-0na.dev" },
+  "vars": { "PRIMARY_HOST": "noveo.dev" },
   "observability": { "enabled": true }
 }

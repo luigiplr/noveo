@@ -25,7 +25,7 @@ export function useCredential<P extends CredentialProvider>(p: P): Credentials[P
 const CF_PERMISSIONS = encodeURIComponent(JSON.stringify([{ key: "workers_scripts", type: "edit" }, { key: "account_settings", type: "read" }]));
 const HELP: Record<CredentialProvider, { url: string; link: string; tip: string; placeholder: string }> = {
   vercel: { url: "https://vercel.com/account/settings/tokens", link: "Create a Vercel token", placeholder: "Vercel token", tip: "Scope: the team you deploy to, or Full Account." },
-  cloudflare: { url: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${CF_PERMISSIONS}&accountId=*&zoneId=all&name=v0id%20deploy`, link: "Create a Cloudflare token", placeholder: "Cloudflare API token", tip: "The link fills in Workers Scripts: Edit and Account Settings: Read." },
+  cloudflare: { url: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${CF_PERMISSIONS}&accountId=*&zoneId=all&name=Noveo%20deploy`, link: "Create a Cloudflare token", placeholder: "Cloudflare API token", tip: "The link fills in Workers Scripts: Edit and Account Settings: Read." },
   railway: { url: "https://railway.com/account/tokens", link: "Create a Railway token", placeholder: "Railway token", tip: "Workspace: No workspace, for an account token." },
 };
 

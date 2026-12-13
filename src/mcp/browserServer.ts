@@ -3,7 +3,7 @@
 // cua-driver's agent tools (get_window_state, click, type_text, set_value, press_key,
 // scroll, move_cursor), cut down to one web page: no pid/window_id, and an element is an
 // element_index from the latest get_window_state (or cua-driver's element_token form).
-// navigate and check_preview are v0id's own; web_fetch and web_search (webTools.ts) read the
+// navigate and check_preview are Noveo's own; web_fetch and web_search (webTools.ts) read the
 // public web with the tab's own fetch. A client reaches it over the
 // SDK's in-memory transport pair (connectBrowserMcp).
 import { Server } from "@modelcontextprotocol/sdk/server";
@@ -181,7 +181,7 @@ const text = (t: string): CallToolResult => ({ content: [{ type: "text", text: t
 
 export function createBrowserServer(host: BrowserHost): Server {
   const server = new Server(
-    { name: SERVER_NAME, title: "v0id preview browser", version: "1.0.0" },
+    { name: SERVER_NAME, title: "Noveo preview browser", version: "1.0.0" },
     { capabilities: { tools: {}, resources: {} }, instructions: GUIDE },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...TOOLS, ...WEB_TOOLS] }));

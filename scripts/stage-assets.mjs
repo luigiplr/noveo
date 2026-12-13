@@ -65,11 +65,11 @@ for (const block of vinextRules) lines.push(block, "");
 for (const [path, value] of CACHE_RULES) lines.push(path, "  ! Cache-Control", `  Cache-Control: ${value}`, "");
 writeFileSync(file, lines.join("\n"));
 
-// 3. The vøid Network extension (apps/extension) for installing by hand (NetworkRelayDialog):
+// 3. The Noveo Network extension (apps/extension) for installing by hand (NetworkRelayDialog):
 // its Chrome and Firefox zips at fixed names under /extension/, built fresh from this checkout.
 {
   const ext = join(root, "apps/extension");
-  const r = spawnSync("pnpm", ["--filter", "@v0id/extension", "zip"], { cwd: root, stdio: "pipe", encoding: "utf8" });
+  const r = spawnSync("pnpm", ["--filter", "@noveo/extension", "zip"], { cwd: root, stdio: "pipe", encoding: "utf8" });
   if (r.status !== 0) throw new Error(`the extension did not build:\n${r.stdout}${r.stderr}`);
   const out = join(ext, ".output");
   const zips = readdirSync(out).filter((f) => f.endsWith(".zip"));
@@ -78,7 +78,7 @@ writeFileSync(file, lines.join("\n"));
   for (const b of ["chrome", "firefox"]) {
     const f = pick(b);
     if (!f) throw new Error(`no ${b} zip in ${out}`);
-    cpSync(join(out, f), join(client, "extension", `v0id-network-${b}.zip`));
+    cpSync(join(out, f), join(client, "extension", `noveo-network-${b}.zip`));
   }
   // The one-line installer the dialog offers: curl -fsSL <site>/extension/install.sh | sh
   cpSync(join(ext, "install.sh"), join(client, "extension", "install.sh"));

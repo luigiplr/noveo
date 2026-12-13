@@ -83,7 +83,7 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
   let dep = await value(deploymentsCreateDeployment(v, {
     teamId,
     skipAutoDetectionConfirmation: "1",
-    requestBody: { name: ctx.name, project: ctx.name, target: "production", files: refs, projectSettings: { framework: "nextjs" }, meta: { source: "v0id" } },
+    requestBody: { name: ctx.name, project: ctx.name, target: "production", files: refs, projectSettings: { framework: "nextjs" }, meta: { source: "noveo" } },
   }, opts), signal);
   log(`Deployment ${dep.id}: ${dep.inspectorUrl ?? `https://${dep.url}`}`);
 

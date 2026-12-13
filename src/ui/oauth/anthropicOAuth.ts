@@ -1,6 +1,6 @@
 // Experimental Claude Pro/Max sign-in, after Pi's custom-provider-anthropic example.
 // This uses Claude Code's public OAuth client and Anthropic's copy-code callback. It is
-// not an Anthropic-issued v0id integration: Settings requires the visitor to accept that
+// not an Anthropic-issued Noveo integration: Settings requires the visitor to accept that
 // risk before every sign-in. When Anthropic's token host refuses browser CORS, the paired
 // local Relay companion exchanges and refreshes tokens; they are kept in IndexedDB.
 import { siAnthropic } from "simple-icons";
@@ -90,7 +90,7 @@ export const anthropic: OAuthProvider = {
   warning: {
     title: "Unofficial Anthropic sign-in",
     points: [
-      "This uses Claude Code's OAuth client, not a client Anthropic issued to v0id.",
+      "This uses Claude Code's OAuth client, not a client Anthropic issued to Noveo.",
       "Anthropic may reject or revoke the token, throttle your account, or suspend your Claude access. Your account status can change even if the sign-in works.",
       "By continuing, you assume responsibility and liability for this use and for any effect on your account, including loss of access.",
     ],

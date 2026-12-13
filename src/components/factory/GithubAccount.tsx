@@ -24,7 +24,7 @@ const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
 
 /**
  * Connect GitHub with a pasted fine-grained token. (GitHub's OAuth sign-in pages don't allow
- * requests from a browser tab, and v0id has no server to do it for the page.)
+ * requests from a browser tab, and Noveo has no server to do it for the page.)
  */
 export function GithubAccount({ compact }: { compact?: boolean }) {
   const who = useGithubAccount();

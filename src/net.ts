@@ -1,7 +1,7 @@
-// Direct browser fetch first. If CORS blocks the request, the vøid Network browser extension
+// Direct browser fetch first. If CORS blocks the request, the Noveo Network browser extension
 // (src/extension.ts, apps/extension) makes it when it is installed; otherwise the optional Rust
 // companion (src/relay.ts, desktop/) retries it over a paired loopback socket. Either way it
-// goes from the visitor's own browser or machine. Nothing goes through v0id's infrastructure.
+// goes from the visitor's own browser or machine. Nothing goes through Noveo's infrastructure.
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {

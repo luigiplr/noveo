@@ -3813,7 +3813,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "v0id-relay"
+name = "noveo-relay"
 version = "0.1.0"
 dependencies = [
  "arboard",

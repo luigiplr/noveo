@@ -1,5 +1,5 @@
 // One-click deploy from the tab: the targets, the run (one at a time, it keeps going when
-// the dialog closes) and a small store the dialog reads. No v0id backend: every call goes
+// the dialog closes) and a small store the dialog reads. No Noveo backend: every call goes
 // from this page to the provider's API with the browser's own fetch (src/net.ts), with the
 // user's own token from IndexedDB (./store). The run's state is in ./state.
 import { netFetch } from "@/net";
@@ -73,7 +73,7 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
   }
 }
 
-/** The project's source as a .zip, with a next.config and scripts that work outside v0id. */
+/** The project's source as a .zip, with a next.config and scripts that work outside Noveo. */
 async function exportZip(ctx: DeployContext): Promise<DeployOutcome> {
   ctx.log("Packing the project as a .zip", "step");
   const files = forHost(await ctx.guest.source(ctx), ctx.log);
@@ -91,7 +91,7 @@ export type ProviderInfo = {
   blurb: string;
   needsAccount: boolean;
   /**
-   * Why it can't be offered from a tab, when it can't. v0id has no servers, so a provider's
+   * Why it can't be offered from a tab, when it can't. Noveo has no servers, so a provider's
    * API must answer the browser (CORS). Checked 2026-12-12 with preflights from a page:
    * api.vercel.com allows any origin; api.cloudflare.com sends no CORS headers;
    * backboard.railway.com allows only https://railway.com. The code stays for the day they do.

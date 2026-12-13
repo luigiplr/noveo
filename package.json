@@ -1,5 +1,5 @@
 {
-  "name": "v0id",
+  "name": "noveo",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,13 +11,13 @@
     "disk:split": "node scripts/split-disk.mjs",
     "smoke": "node scripts/smoke.mjs",
     "lab": "vite --config vite.lab.config.ts",
-    "desktop": "pnpm --filter @v0id/relay-desktop dev",
-    "desktop:build": "pnpm --filter @v0id/relay-desktop build",
-    "desktop:test": "pnpm --filter @v0id/relay-desktop test",
+    "desktop": "pnpm --filter @noveo/relay-desktop dev",
+    "desktop:build": "pnpm --filter @noveo/relay-desktop build",
+    "desktop:test": "pnpm --filter @noveo/relay-desktop test",
     "typecheck": "tsc --noEmit -p . && pnpm -r --if-present typecheck",
-    "extension": "pnpm --filter @v0id/extension dev",
-    "extension:build": "pnpm --filter @v0id/extension build && pnpm --filter @v0id/extension build:firefox",
-    "extension:zip": "pnpm --filter @v0id/extension zip"
+    "extension": "pnpm --filter @noveo/extension dev",
+    "extension:build": "pnpm --filter @noveo/extension build && pnpm --filter @noveo/extension build:firefox",
+    "extension:zip": "pnpm --filter @noveo/extension zip"
   },
   "dependencies": {
     "@assistant-ui/react": "0.15.38",
@@ -27,12 +27,12 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@monaco-editor/react": "4.7.0",
     "@mozilla/readability": "0.6.0",
+    "@noveo/protocol": "workspace:*",
     "@octokit/rest": "22.0.1",
     "@orama/orama": "3.1.18",
     "@shikijs/monaco": "4.6.0",
     "@tailwindcss/browser": "4.3.5",
     "@tanstack/react-virtual": "3.14.28",
-    "@v0id/protocol": "workspace:*",
     "@vercel/sdk": "1.28.69",
     "@vinext/cloudflare": "1.5.0",
     "@xterm/addon-fit": "0.11.0",

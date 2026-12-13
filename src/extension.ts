@@ -1,8 +1,8 @@
-// The vøid Network browser extension (apps/extension): when it is installed, a request the
+// The Noveo Network browser extension (apps/extension): when it is installed, a request the
 // browser blocks (CORS) is made by the extension instead, from the same browser and network.
-// The page talks to it with window.postMessage (its content script runs on vøid's pages only;
+// The page talks to it with window.postMessage (its content script runs on Noveo's pages only;
 // packages/protocol has the messages). Responses stream back as they arrive.
-import { EXTENSION, PAGE, PROTOCOL_VERSION, fromBase64, toBase64, type ExtensionMessage, type PageMessage } from "@v0id/protocol";
+import { EXTENSION, PAGE, PROTOCOL_VERSION, fromBase64, toBase64, type ExtensionMessage, type PageMessage } from "@noveo/protocol";
 
 let found: { version: string; protocol: number } | null = null;
 let looking: Promise<boolean> | null = null;

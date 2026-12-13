@@ -1,11 +1,12 @@
-// The bridge on vøid's own pages: window.postMessage from the page (any browser) to a runtime
+// The bridge on Noveo's own pages: window.postMessage from the page (any browser) to a runtime
 // port to the background, one port per request, and the response back. It answers a ping with
 // "hello", so the page knows the extension is there and which protocol it speaks.
-import { EXTENSION, PAGE, PORT, PROTOCOL_VERSION, type ExtensionMessage, type FetchEvent, type PageMessage } from "@v0id/protocol";
+import { EXTENSION, PAGE, PORT, PROTOCOL_VERSION, type ExtensionMessage, type FetchEvent, type PageMessage } from "@noveo/protocol";
 
 export default defineContentScript({
-  // vøid.dev (punycode, as browsers match it), v0id.build, and local development on any port.
-  matches: ["https://xn--vid-0na.dev/*", "https://v0id.build/*", "http://localhost/*", "http://127.0.0.1/*"],
+  // noveo.dev; vøid.dev (punycode, as browsers match it) and v0id.build, which redirect to it; and
+  // local development on any port.
+  matches: ["https://noveo.dev/*", "https://xn--vid-0na.dev/*", "https://v0id.build/*", "http://localhost/*", "http://127.0.0.1/*"],
   runAt: "document_start",
   main() {
     const post = (m: ExtensionMessage) => window.postMessage(m, location.origin);

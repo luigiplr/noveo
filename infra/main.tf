@@ -1,4 +1,4 @@
-# What v0id needs on Cloudflare. The Worker's code and its static assets (the app and the
+# What Noveo needs on Cloudflare. The Worker's code and its static assets (the app and the
 # Linux disk's pieces) are deployed by wrangler (pnpm deploy); Terraform owns everything
 # around it: the zones, the Worker's domains and the redirects. There is no R2 bucket: the
 # disk fits in Workers Static Assets (scripts/split-disk.mjs), which is free to serve.
@@ -22,7 +22,7 @@ resource "terraform_data" "registration" {
 }
 
 # Every domain we serve or redirect is a zone on this account. A domain registered
-# elsewhere (vøid.dev at Vercel: Cloudflare Registrar has no IDNs) points its nameservers
+# elsewhere (vøid.dev, a redirect domain, at Vercel: Cloudflare Registrar has no IDNs) points its nameservers
 # at the ones in the `nameservers` output.
 locals {
   domains = compact(concat([var.primary_domain], var.redirect_domains))

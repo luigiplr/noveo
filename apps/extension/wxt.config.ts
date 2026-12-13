@@ -8,12 +8,13 @@ import { defineConfig } from "wxt";
 export default defineConfig({
   vite: () => ({ plugins: [react(), tailwindcss()] }),
   manifest: ({ browser }) => ({
-    name: "vøid Network",
-    description: "Lets vøid reach sites that block requests from a browser tab: model providers and pages its agent opens. Only vøid's own pages can use it.",
+    name: "Noveo Network",
+    description: "Lets Noveo reach sites that block requests from a browser tab: model providers and pages its agent opens. Only Noveo's own pages can use it.",
     // Any site: the agent's model provider and the pages it fetches are the person's choice.
     host_permissions: ["<all_urls>"],
     permissions: ["storage"],
-    action: { default_title: "vøid Network" },
+    action: { default_title: "Noveo Network" },
+    // The Firefox id stays the one it shipped with, so an installed copy keeps updating.
     ...(browser === "firefox"
       ? { browser_specific_settings: { gecko: { id: "network@v0id.build", strict_min_version: "115.0" } } }
       : {}),

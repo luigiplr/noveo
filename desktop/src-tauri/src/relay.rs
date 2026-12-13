@@ -14,7 +14,9 @@ use url::Url;
 pub const PORT: u16 = 47832;
 const MAX_REQUEST_BODY: usize = 8 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
+// noveo.dev, and the old domains that now redirect to it (vøid.dev in punycode, v0id.build).
 const ALLOWED_ORIGINS: &[&str] = &[
+    "https://noveo.dev",
     "https://v0id.build",
     "https://xn--vid-0na.dev",
     "http://localhost:5173",
@@ -54,6 +56,7 @@ impl RelayState {
 }
 
 fn load_or_create_token() -> Result<String, String> {
+    // The folder keeps its first name, so an updated Relay keeps its pairing token.
     let dir = dirs::config_dir().ok_or("No application config directory")?.join("v0id");
     let path = dir.join("relay.json");
     if let Ok(text) = std::fs::read_to_string(&path) {
@@ -245,6 +248,16 @@ mod tests {
         for url in ["http://localhost:5173", "http://127.0.0.1:80", "http://10.0.0.2", "http://169.254.169.254", "http://[::1]", "https://foo.ts.net", "file:///etc/passwd"] {
             let parsed = Url::parse(url).unwrap();
             assert!(validate_public_url(&parsed).is_err(), "accepted {url}");
+        }
+    }
+
+    #[test]
+    fn allows_noveo_and_the_old_domains_only() {
+        for origin in ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost:5173"] {
+            assert!(ALLOWED_ORIGINS.contains(&origin), "refused {origin}");
+        }
+        for origin in ["https://noveo.dev.example.com", "http://noveo.dev", "https://evil.dev"] {
+            assert!(!ALLOWED_ORIGINS.contains(&origin), "allowed {origin}");
         }
     }
 

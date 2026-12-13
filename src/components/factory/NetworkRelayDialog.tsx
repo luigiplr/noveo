@@ -7,36 +7,36 @@ import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 
 const DOWNLOADS = {
-  mac: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.zip",
-  windows: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-windows.exe",
+  mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
+  windows: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe",
 };
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
-const EXTENSION = { chrome: "/extension/v0id-network-chrome.zip", firefox: "/extension/v0id-network-firefox.zip" };
-const VOID = "https://xn--vid-0na.dev";
+const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
+const SITE = "https://noveo.dev";
 
 /** The one-line installer (apps/extension/install.sh), from this site; for Firefox it says so. */
 function installCommand(firefox: boolean) {
   const site = location.origin;
-  const env = site === VOID ? "" : `V0ID_SITE=${site} `;
+  const env = site === SITE ? "" : `NOVEO_SITE=${site} `;
   return `curl -fsSL ${site}/extension/install.sh | ${env}sh${firefox ? " -s -- firefox" : ""}`;
 }
 /** A prompt for the person's own coding agent (Claude Code, Codex...) to set the extension up with them. */
 function aiPrompt(firefox: boolean) {
   return [
-    "Help me install the vøid Network browser extension by hand (it isn't in the stores yet).",
+    "Help me install the Noveo Network browser extension by hand (it isn't in the stores yet).",
     `1. Read this script, then run it: ${installCommand(firefox)}`,
-    "   It downloads the extension, unpacks it under ~/.v0id/network-extension, copies the folder's path and opens my browser's extensions page.",
+    "   It downloads the extension, unpacks it under ~/.noveo/network-extension, copies the folder's path and opens my browser's extensions page.",
     firefox
       ? "2. Walk me through Load Temporary Add-on in about:debugging, picking the manifest.json it printed."
       : "2. Walk me through turning on Developer mode and choosing Load unpacked with the folder it printed.",
-    "3. Then tell me to reload vøid. Don't change anything else on my computer.",
+    "3. Then tell me to reload Noveo. Don't change anything else on my computer.",
   ].join("\n");
 }
 
 /**
  * Appears when a site blocks requests from the tab and nothing can make them instead: the two
- * ways through, the vøid Network browser extension (coming to the stores; power users can install
- * it by hand now) or the vøid Relay app.
+ * ways through, the Noveo Network browser extension (coming to the stores; power users can install
+ * it by hand now) or the Noveo Relay app.
  */
 export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [host, setHost] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
         <DialogHeader>
           <DialogTitle className="text-[17px]">{host} blocks browser tabs</DialogTitle>
           <DialogDescription className="text-[13px] leading-relaxed">
-            It doesn't accept requests from a web page. vøid can make them from your own browser or computer instead. Nothing goes through our servers.
+            It doesn't accept requests from a web page. Noveo can make them from your own browser or computer instead. Nothing goes through our servers.
           </DialogDescription>
         </DialogHeader>
 
@@ -74,7 +74,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
               <p className="text-[13.5px] font-medium">Browser extension</p>
               <span className="rounded-full bg-agent/10 px-2 py-0.5 text-[11px] font-medium text-agent">Coming soon</span>
             </div>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">vøid Network, for Chrome, Edge, Firefox and Safari. One click from the store, soon.</p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">Noveo Network, for Chrome, Edge, Firefox and Safari. One click from the store, soon.</p>
             <button
               type="button"
               onClick={() => setManual((m) => !m)}
@@ -98,14 +98,14 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
                   <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
                     <li>Open <code className="font-mono text-foreground">about:debugging#/runtime/this-firefox</code>.</li>
                     <li>Load Temporary Add-on, and pick the downloaded .zip. It stays until Firefox restarts.</li>
-                    <li>Reload vøid.</li>
+                    <li>Reload Noveo.</li>
                   </ol>
                 ) : (
                   <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
                     <li>Unzip the download.</li>
                     <li>Open <code className="font-mono text-foreground">chrome://extensions</code> and turn on Developer mode.</li>
                     <li>Load unpacked, and pick the unzipped folder.</li>
-                    <li>Reload vøid.</li>
+                    <li>Reload Noveo.</li>
                   </ol>
                 )}
               </div>
@@ -113,7 +113,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </div>
 
           <div className="rounded-xl border px-3.5 py-3">
-            <p className="text-[13.5px] font-medium">vøid Relay</p>
+            <p className="text-[13.5px] font-medium">Noveo Relay</p>
             <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
               A small menu-bar app for Mac and Windows that makes the request from your computer. Install it, then paste its pairing token in <strong className="font-medium text-foreground">Settings → Network</strong>.
             </p>

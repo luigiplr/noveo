@@ -31,7 +31,7 @@ export async function authorizeUrl(state: string, verifier: string, nonce: strin
   const u = new URL(AUTHORIZE);
   for (const [k, v] of Object.entries({
     client_id: "dynamic_agent_client",
-    agent_name_hint: "v0id",
+    agent_name_hint: "Noveo",
     ext_agent_host_id: `urn:uuid:${installation.toLowerCase()}`,
     response_type: "code",
     redirect_uri: redirectUri(),

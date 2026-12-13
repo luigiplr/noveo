@@ -39,7 +39,7 @@ function publicForBuild(): Plugin {
       this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
       // Where sign-in popups come back (src/ui/oauth/core.ts).
       this.emitFile({ type: "asset", fileName: "oauth/callback.html", source: readFileSync(new URL("./public/oauth/callback.html", import.meta.url)) });
-      // Hugging Face sign-in's client id on vøid.dev (src/ui/oauth/huggingface.ts).
+      // Hugging Face sign-in's client id on noveo.dev (src/ui/oauth/huggingface.ts).
       this.emitFile({ type: "asset", fileName: ".well-known/oauth-cimd", source: readFileSync(new URL("./public/.well-known/oauth-cimd", import.meta.url)) });
     },
   };

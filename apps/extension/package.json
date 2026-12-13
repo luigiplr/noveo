@@ -1,5 +1,5 @@
 {
-  "name": "@v0id/extension",
+  "name": "@noveo/extension",
   "version": "0.1.0",
   "description": "v\u00f8id Network: the browser extension that lets v\u00f8id reach sites that block requests from a tab.",
   "private": true,
@@ -15,7 +15,7 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
-    "@v0id/protocol": "workspace:*",
+    "@noveo/protocol": "workspace:*",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.83.0",

@@ -1,4 +1,4 @@
-// v0id's Worker (wrangler.jsonc `main`, built by `vite build` with @cloudflare/vite-plugin).
+// Noveo's Worker (wrangler.jsonc `main`, built by `vite build` with @cloudflare/vite-plugin).
 //
 // It runs only for requests no static asset answers: Workers Static Assets serves every
 // file in the build (the page, /_next/static, the Service Worker, the disk's pieces under
@@ -19,7 +19,7 @@ type Env = {
 };
 
 /**
- * A request on another of our hostnames (v0id.build...) goes to the primary one (vøid.dev). A zone
+ * A request on another of our hostnames (vøid.dev, v0id.build...) goes to the primary one (noveo.dev). A zone
  * Redirect Rule does this before the Worker or the assets (infra/redirects.tf); this is the
  * fallback for a zone without one. workers.dev and local hosts stay.
  */

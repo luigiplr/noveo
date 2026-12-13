@@ -7,7 +7,7 @@ export const settings = {
     return { ...DEFAULTS, ...((await browser.storage.local.get(["enabled", "requests"])) as Partial<Settings>) };
   },
   set: (patch: Partial<Settings>) => browser.storage.local.set(patch),
-  /** One more request made for vøid. */
+  /** One more request made for Noveo. */
   async count() {
     const { requests } = await settings.get();
     await browser.storage.local.set({ requests: requests + 1 });

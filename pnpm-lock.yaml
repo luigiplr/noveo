@@ -32,6 +32,9 @@ importers:
       '@mozilla/readability':
         specifier: 0.6.0
         version: 0.6.0
+      '@noveo/protocol':
+        specifier: workspace:*
+        version: link:packages/protocol
       '@octokit/rest':
         specifier: 22.0.1
         version: 22.0.1
@@ -47,9 +50,6 @@ importers:
       '@tanstack/react-virtual':
         specifier: 3.14.28
         version: 3.14.28(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@v0id/protocol':
-        specifier: workspace:*
-        version: link:packages/protocol
       '@vercel/sdk':
         specifier: 1.28.69
         version: 1.28.69
@@ -222,7 +222,7 @@ importers:
 
   apps/extension:
     dependencies:
-      '@v0id/protocol':
+      '@noveo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       class-variance-authority:

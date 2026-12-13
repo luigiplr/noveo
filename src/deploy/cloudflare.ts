@@ -19,7 +19,7 @@ const PERMISSIONS = [
   { key: "account_settings", type: "read" },
 ];
 /** The dashboard's token form, pre-filled with the permissions a deploy needs. */
-export const CLOUDFLARE_TOKEN_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&accountId=*&zoneId=all&name=${encodeURIComponent("v0id deploy")}`;
+export const CLOUDFLARE_TOKEN_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&accountId=*&zoneId=all&name=${encodeURIComponent("Noveo deploy")}`;
 
 const client = (net: typeof fetch, token: string) => new Cloudflare({ apiToken: token, fetch: net, maxRetries: 1 });
 

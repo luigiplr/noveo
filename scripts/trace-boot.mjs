@@ -5,7 +5,7 @@
 // next dev answers, asks the Service Worker for the pieces the page needed in first-use
 // order, and writes dist-disk/<version>/boot.json: { version, pieces[], bytes }.
 //
-//   node scripts/trace-boot.mjs [url]     # default https://xn--vid-0na.dev/ (the bake must be deployed there)
+//   node scripts/trace-boot.mjs [url]     # default https://noveo.dev/ (the bake must be deployed there)
 //
 // After a new bake: split-disk.mjs, pnpm deploy, this, pnpm deploy again (boot.json ships).
 import { chromium } from "playwright-core";
@@ -14,9 +14,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE = process.argv[2] ?? "https://xn--vid-0na.dev/";
+const BASE = process.argv[2] ?? "https://noveo.dev/";
 const disks = fileURLToPath(new URL("../dist-disk/", import.meta.url));
-const profile = mkdtempSync(join(tmpdir(), "v0id-trace-"));
+const profile = mkdtempSync(join(tmpdir(), "noveo-trace-"));
 const ctx = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: true });
 try {
   const page = await ctx.newPage();

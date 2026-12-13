@@ -76,7 +76,7 @@ export function useWelcomePhase() {
   return useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => phase);
 }
 
-registerSlashCommand({ id: "about", description: "What v0id is, in three steps", icon: CircleHelp, run: () => openWelcome() });
+registerSlashCommand({ id: "about", description: "What Noveo is, in three steps", icon: CircleHelp, run: () => openWelcome() });
 Object.assign(window, { v0idWelcome: { open: openWelcome, close: () => closeWelcome() } });
 
 // Development only: ⌘⇧U (Ctrl+Shift+U elsewhere) forgets the welcome was seen and shows it
@@ -110,11 +110,11 @@ export function AboutButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={openWelcome} aria-label="About v0id">
+        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={openWelcome} aria-label="About Noveo">
           <CircleHelp className="size-4" />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>About v0id</TooltipContent>
+      <TooltipContent>About Noveo</TooltipContent>
     </Tooltip>
   );
 }

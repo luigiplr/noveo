@@ -364,10 +364,10 @@ function LaneDot({ warming, ready }: { warming: boolean; ready: boolean }) {
   );
 }
 
-/** The tab's title follows the open project: "My app · vøid.dev" (ø, the Latin letter, like the wordmark). */
+/** The tab's title follows the open project: "My app · noveo.dev". */
 function usePageTitle() {
   const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
-  useEffect(() => { document.title = name ? `${name} · vøid.dev` : "vøid.dev"; }, [name]);
+  useEffect(() => { document.title = name ? `${name} · noveo.dev` : "noveo.dev"; }, [name]);
 }
 
 /** True once Linux is up and the preview has loaded once; it stays true after that. */

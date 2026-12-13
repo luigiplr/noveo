@@ -1,6 +1,6 @@
 // What a turn cost, from models.dev's price catalogue (https://models.dev/api.json, CORS-open):
 // fetched at most once a day and kept in this browser, with a pinned copy bundled for offline
-// (prices.json, models.dev of 2026-12-12, the providers v0id offers). Prices are USD per
+// (prices.json, models.dev of 2026-12-12, the providers Noveo offers). Prices are USD per
 // million tokens. An unknown model (a self-hosted server, a custom one) has no price.
 import bundled from "./prices.json";
 
@@ -17,7 +17,7 @@ try {
   if (saved?.data) catalogue = saved.data;
 } catch {}
 
-/** Refreshes the catalogue from models.dev once a day (only the providers v0id offers are kept). */
+/** Refreshes the catalogue from models.dev once a day (only the providers Noveo offers are kept). */
 export async function refreshPrices() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { at: number } | null;
@@ -36,7 +36,7 @@ export async function refreshPrices() {
   }
 }
 
-/** The list price for a model id as v0id names it ("anthropic/claude-haiku-5.5", "gpt-5.2"...). */
+/** The list price for a model id as Noveo names it ("anthropic/claude-haiku-5.5", "gpt-5.2"...). */
 export function priceOf(model: string, preset: string): Price | null {
   const id = model.trim().toLowerCase();
   const [vendor, name] = id.includes("/") ? [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)] : ["", id];

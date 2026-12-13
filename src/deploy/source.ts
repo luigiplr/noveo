@@ -132,5 +132,5 @@ export function forHost(files: SourceFile[], log: DeployContext["log"], configEx
 /** Lowercase letters, digits and dashes, as every host's project names allow. */
 export function slug(name: string, max = 58) {
   const s = name.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").replace(/[\s_]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
-  return (s || "v0id-app").slice(0, max).replace(/-$/, "");
+  return (s || "noveo-app").slice(0, max).replace(/-$/, "");
 }
