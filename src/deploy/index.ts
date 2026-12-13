@@ -61,8 +61,10 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
     if (provider === "zip") {
       out = await exportZip(ctx);
     } else {
-      const cred = await credentials.get(provider);
-      if (!cred) throw new DeployError(`Connect your ${PROVIDERS[provider].label} account first.`);
+      const saved = await credentials.get(provider);
+      if (!saved) throw new DeployError(`Connect your ${PROVIDERS[provider].label} account first.`);
+      // A sign-in's access token, renewed first when it is close to expiry (./signIn).
+      const cred = await (await import("./signIn")).freshCredential(provider, saved);
       // Each provider's SDK loads only when it deploys.
       out =
         provider === "vercel" ? await (await import("./vercel")).deployVercel(ctx, await (await import("./vercelSignIn")).freshVercelCredential(cred as any)) :

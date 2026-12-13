@@ -31,11 +31,13 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 
 /** What each provider keeps: the token and the account it acts on. */
 export type Choice = { id: string | null; name: string };
+/** A sign-in's access token (in `token`) renews with these (./signIn.ts); a pasted token has neither. */
+export type Renewal = { refreshToken?: string; expiresAt?: number };
 export type Credentials = {
-  /** A pasted token has no refreshToken or expiresAt; a Vercel sign-in (./vercelSignIn) has both. */
-  vercel: { token: string; teamId?: string; teamName?: string; user?: string; choices?: Choice[]; refreshToken?: string; expiresAt?: number };
-  cloudflare: { token: string; accountId: string; accountName?: string; choices?: Choice[] };
-  railway: { token: string; workspaceId?: string; workspaceName?: string; user?: string; choices?: Choice[] };
+  /** A pasted token has no refreshToken or expiresAt; a sign-in (./vercelSignIn, ./signIn) has both. */
+  vercel: { token: string; teamId?: string; teamName?: string; user?: string; choices?: Choice[] } & Renewal;
+  cloudflare: { token: string; accountId: string; accountName?: string; user?: string; choices?: Choice[] } & Renewal;
+  railway: { token: string; workspaceId?: string; workspaceName?: string; user?: string; choices?: Choice[] } & Renewal;
 };
 export type CredentialProvider = keyof Credentials;
 

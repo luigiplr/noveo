@@ -172,8 +172,8 @@ const tokensOf = (r: OAuthLib.TokenEndpointResponse, keep?: Partial<Tokens>): To
   detail: keep?.detail,
 });
 
-/** A public client (no secret) of one authorization server. */
-export function publicClient(as: OAuthServer, clientId: () => string, { fetch: send }: { fetch?: typeof fetch } = {}) {
+/** A public client (no secret) of one authorization server. `redirect`: where its sign-in returns (this page's callback by default). */
+export function publicClient(as: OAuthServer, clientId: () => string, { fetch: send, redirect = redirectUri }: { fetch?: typeof fetch; redirect?: () => string } = {}) {
   const client = () => ({ client_id: clientId() }) satisfies OAuthLib.Client;
   /** The library, no client authentication (a public client), and its requests: the browser's fetch (netFetch names a blocked one). */
   const setup = async () => {
@@ -188,7 +188,7 @@ export function publicClient(as: OAuthServer, clientId: () => string, { fetch: s
       for (const [k, v] of Object.entries({
         response_type: "code",
         client_id: clientId(),
-        redirect_uri: redirectUri(),
+        redirect_uri: redirect(),
         scope,
         state,
         code_challenge: await challengeOf(verifier),
@@ -203,15 +203,19 @@ export function publicClient(as: OAuthServer, clientId: () => string, { fetch: s
       // The window opens first (inside the click); the verifier is made once it has.
       let sent = "", verifier = "";
       const back = await popupSignIn(async (state) => { sent = state; verifier = await randomSecret(); return this.authorizeUrl(state, verifier, scope, extra); }, { signal });
+      return this.finish(back, sent, verifier, signal);
+    },
+
+    /** The callback's fields, checked against the `state` that was sent, then the code grant. */
+    async finish(back: URLSearchParams, state: string, verifier: string, signal?: AbortSignal) {
       const { oauth } = await setup();
-      const params = oauth.validateAuthResponse(as, client(), back, sent);
-      return this.exchange(params, verifier, signal);
+      return this.exchange(oauth.validateAuthResponse(as, client(), back, state), verifier, signal);
     },
 
     /** The code grant (exported for the e2e check of a bad code). */
     async exchange(params: URLSearchParams, verifier: string, signal?: AbortSignal) {
       const { oauth, auth, net } = await setup();
-      const r = await oauth.authorizationCodeGrantRequest(as, client(), auth, params, redirectUri(), verifier, { ...net, signal });
+      const r = await oauth.authorizationCodeGrantRequest(as, client(), auth, params, redirect(), verifier, { ...net, signal });
       const t = await oauth.processAuthorizationCodeResponse(as, client(), r);
       return { tokens: tokensOf(t), claims: oauth.getValidatedIdTokenClaims(t) };
     },

@@ -9,6 +9,7 @@ import { credentials, onCredentialsChange, type Choice, type CredentialProvider,
 import { DeployError } from "@/deploy/types";
 import { revokeVercel } from "@/deploy/vercelSignIn";
 import { VercelSignIn } from "./VercelSignIn";
+import { DeploySignIn } from "./SignIn";
 
 /** The saved credential of a provider, kept in sync with Connect/Forget anywhere. */
 export function useCredential<P extends CredentialProvider>(p: P): Credentials[P] | null | undefined {
@@ -77,6 +78,7 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
 
   return (
     <form id={id} className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+      <DeploySignIn provider={provider} place="top" />
       <Tooltip>
         <TooltipTrigger asChild>
           <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-2 hover:underline">
@@ -112,6 +114,7 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
         />
       )}
       {provider === "vercel" && <VercelSignIn />}
+      <DeploySignIn provider={provider} place="below" />
       {error && (
         <p className="flex items-start gap-1.5 text-xs text-destructive">
           <CircleAlert className="mt-0.5 size-3 shrink-0" />

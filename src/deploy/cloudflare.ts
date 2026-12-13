@@ -55,12 +55,20 @@ export async function cloudflareConnect(net: typeof fetch, token: string, accoun
     if (!(e instanceof ApiError) || !accountId) throw e;
     await call(cf.accounts.tokens.verify({ account_id: accountId }));
   }
+  // No Account Settings read: the account id is pasted instead.
+  return cloudflareAccounts(net, token).catch(() => []);
+}
+
+/** The accounts a token can see. A sign-in's token (./signIn.ts) has no token to verify, so it starts here. */
+export async function cloudflareAccounts(net: typeof fetch, token: string): Promise<CfAccount[]> {
   const accounts: CfAccount[] = [];
-  try {
-    for await (const a of cf.accounts.list({ per_page: 50 })) accounts.push({ id: a.id, name: a.name });
-  } catch { /* no Account Settings read: the account id is pasted instead */ }
+  for await (const a of client(net, token).accounts.list({ per_page: 50 })) accounts.push({ id: a.id, name: a.name });
   return accounts;
 }
+
+/** Who a sign-in is: the account's email (scope user:read), or undefined. */
+export const cloudflareUser = (net: typeof fetch, token: string): Promise<string | undefined> =>
+  client(net, token).user.get().then((u) => (u as { email?: string }).email, () => undefined);
 
 const ext = (p: string) => (p.match(/\.([^./]+)$/)?.[1] ?? "").toLowerCase();
 

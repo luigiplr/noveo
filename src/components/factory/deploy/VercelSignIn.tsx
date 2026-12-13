@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Divider } from "./SignIn";
 import { Check, CircleAlert, Copy, ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OAuthWarningDialog } from "@/components/factory/OAuthWarningDialog";
@@ -59,7 +60,10 @@ export function VercelSignIn() {
           <button type="button" className="ml-auto hover:text-foreground" onClick={() => abort.current?.abort()}>Cancel</button>
         </div>
       ) : (
-        <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setWarning(true)}>Sign in with Vercel</Button>
+        <>
+          <Divider>or</Divider>
+          <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setWarning(true)}>Sign in with Vercel</Button>
+        </>
       )}
       {error && (
         <p className="flex items-start gap-1.5 text-xs text-destructive">
