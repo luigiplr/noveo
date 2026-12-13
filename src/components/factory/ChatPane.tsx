@@ -35,6 +35,8 @@ import { BtwAsides, useBtw } from "./chat/Btw";
 import { EditQueued, QueuedMessages } from "./chat/Queued";
 import { PlanCard, PlanToggle } from "./chat/PlanCard";
 import { usePlanMode } from "@/ui/planMode";
+import { AskedBy, RoomTurn, roomPlaceholder } from "./collab/ChatBits";
+import { useCollab } from "@/collab/session";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
@@ -220,11 +222,13 @@ function Composer() {
   const setup = useSetup();
   const running = useAuiState((s) => s.thread.isRunning);
   const planning = usePlanMode();
+  const waitTurn = useCollab(roomPlaceholder);
   return (
     <SlashProvider>
       {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
       <QuestionCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
+      <RoomTurn />
       <QueuedMessages />
       <SlashHelp />
       <SlashCost />
@@ -245,7 +249,7 @@ function Composer() {
               autoFocus
               submitMode="enter"
               addAttachmentOnPaste
-              placeholder={running ? "Queue a message" : planning ? "What should it plan?" : "What should it build?"}
+              placeholder={waitTurn ?? (running ? "Queue a message" : planning ? "What should it plan?" : "What should it build?")}
               aria-label="Message"
               onKeyDown={(e) => {
                 // /btw asks on the side, even while a turn runs; it never becomes a turn.
@@ -402,6 +406,7 @@ function UserMessage() {
   return (
     <MessagePrimitive.Root className="group/user relative flex flex-col items-end pl-10" data-role="user">
       <div className="flex max-w-full flex-col items-end gap-2">
+        <AskedBy />
         <MessagePrimitive.Parts components={{ Text: UserText, Image: UserImage, data: { by_name: { files: UserFiles } } }} />
       </div>
       {last && (

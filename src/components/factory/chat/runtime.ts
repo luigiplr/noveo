@@ -17,6 +17,7 @@ import type { Cost } from "@/ui/prices";
 import type { PlanCardState } from "@/plan";
 import { createChatQueue } from "./queue";
 import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type PromptImage } from "@/ui/factory";
+import { ask as askRoom, live } from "@/collab/session";
 
 /** What a tool-call part carries for the row that shows it. */
 export type ToolArtifact = { arg: string; state: "run" | "done" | "error"; image?: string; steps?: { id: string; name: string; arg: string; state: "run" | "done" | "error" }[] };
@@ -72,6 +73,7 @@ function useMessages(chat: ChatItem[], busy: boolean): ThreadMessageLike[] {
         msg = {
           id: g.key,
           role: "user",
+          ...(u.by ? { metadata: { custom: { by: u.by, ...(u.ai ? { ai: u.ai } : {}) } } } : {}),
           content: [
             ...(u.text ? [{ type: "text" as const, text: u.text }] : []),
             ...(u.images ?? []).map((im) => ({ type: "image" as const, image: im.url, ...(im.name ? { filename: im.name } : {}) })),
@@ -206,16 +208,21 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
     queue: queue.controller.adapter,
     onNew: async (m) => {
       const p = promptOf(m);
+      // In a shared session every ask goes through the room's queue (src/collab/turns.ts).
+      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) refused.current(why, p); return; }
       const why = await started(send(p.text, p.images, p.files));
       if (why) refused.current(why, p);
     },
     // Only the last prompt can be edited: the conversation goes back to before it.
     onEdit: async (m) => {
       const p = promptOf(m);
+      // A shared transcript isn't rewound: the edited ask is asked again, after the others.
+      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) refused.current(why, p); return; }
       const why = await started(redoLast(p.text, p.images.length ? p.images : undefined, p.files.length ? p.files : undefined));
       if (why) refused.current(why, p);
     },
     onReload: async () => {
+      if (live()) return;
       const why = await started(redoLast());
       if (why) refused.current(why, { text: "" });
     },

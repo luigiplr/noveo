@@ -13,8 +13,14 @@ import { setupOf, type Setup } from "./setupCheck";
 export { setupOf, type Setup };
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
+import { onOwnersAi, useCollab } from "@/collab/session";
 
-export const useSetup = () => setupOf(useFactory((s) => s.settings));
+export const useSetup = () => {
+  const setup = setupOf(useFactory((s) => s.settings));
+  // In someone's session on their AI, there's nothing to set up here.
+  const owners = useCollab(onOwnersAi);
+  return owners ? null : setup;
+};
 
 /** Above the composer while no model is ready. */
 export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; waiting?: string; onOpenSettings: () => void }) {

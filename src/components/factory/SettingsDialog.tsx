@@ -32,6 +32,8 @@ import { useSignIn } from "@/ui/useSignIn";
 import { LinuxSettings } from "./LinuxSettings";
 import { BackendSettings } from "./BackendSettings";
 import { relayRequired } from "@/ui/modelNetwork";
+import { onOwnersAi, useCollab } from "@/collab/session";
+import { SetByOwner } from "./collab/SetByOwner";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -103,6 +105,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   }, [open]);
 
   const isProvider = section === "model";
+  // In someone's session on their AI, only they change it.
+  const locked = useCollab(onOwnersAi);
   const preset = presetOf(provider ?? "custom");
   // A provider whose form belongs to the other way stays chosen but out of sight until it is switched back.
   const chosen = isProvider && provider !== null && (presetOf(provider).group === "signin") === (via === "signin");
@@ -168,6 +172,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <SetByOwner on={section === "model" || section === "agent"}>
             {section === "github" ? (
               <div className="space-y-4">
                 <Header id="github" title="GitHub" />
@@ -311,12 +316,13 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                 </>)}
               </div>
             )}
+            </SetByOwner>
           </div>
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t px-6 py-3">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>{isProvider ? "Cancel" : "Close"}</Button>
             {isProvider && (
-              <Button onClick={use} disabled={!chosen} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
+              <Button onClick={use} disabled={!chosen || locked} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
                 {!chosen ? "Use" : provider === active ? "Save" : `Use ${shortLabel(preset.label)}`}
               </Button>
             )}

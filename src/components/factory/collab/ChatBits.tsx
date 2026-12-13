@@ -1,0 +1,95 @@
+// The shared chat's own pieces: who asked, the turn someone else's tab is running, your asks
+// waiting in the room's queue, and the composer's words while you wait.
+import { X } from "lucide-react";
+import { useAuiState } from "@assistant-ui/react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useCollab, unask, chooseOwnerAi, type CollabState } from "@/collab/session";
+import { waiting } from "@/collab/turns";
+import { useElapsed } from "../useElapsed";
+import { Avatar } from "./People";
+
+/** Above a shared chat's message: who asked, and on whose AI when it wasn't theirs. */
+export function AskedBy() {
+  const by = useAuiState((s) => (s.message.metadata?.custom as { by?: { name: string; color: string } } | undefined)?.by);
+  const ai = useAuiState((s) => (s.message.metadata?.custom as { ai?: string } | undefined)?.ai);
+  const me = useCollab((s) => s.me?.name);
+  if (!by) return null;
+  const mine = by.name === me;
+  return (
+    <span className="flex items-center gap-1.5 text-[11.5px]" style={mine ? undefined : { color: by.color }}>
+      {!mine && <Avatar name={by.name} color={by.color} size={16} className="shadow-none" />}
+      <span className={mine ? "text-muted-foreground" : "font-medium"}>{mine ? "You" : by.name}</span>
+      {ai && <span className="text-muted-foreground">· on {ai}'s AI</span>}
+    </span>
+  );
+}
+
+/** The turn running in someone else's tab, the asks you queued, and asks waiting on the owner's AI. */
+export function RoomTurn() {
+  const live = useCollab((s) => s.phase === "live");
+  const turns = useCollab((s) => s.turns);
+  const me = useCollab((s) => s.me?.id);
+  const peers = useCollab((s) => s.peers);
+  const owner = useCollab((s) => s.owner);
+  const ownerAi = useCollab((s) => s.ownerAi);
+  const running = turns.running;
+  const elapsed = useElapsed(running && running.runner.id !== me ? running.startedAt : null);
+  if (!live) return null;
+  const room = { owner: owner?.id ?? -1, sharing: !!ownerAi?.sharing, present: new Set(peers.map((p) => p.id)) };
+  const stuck = waiting(turns, room).filter((a) => a.by.id === me);
+  // An ask that starts at once never shows as queued.
+  const mine = turns.queue.filter((a) => a.by.id === me && !stuck.includes(a)).filter((_, i) => running || i > 0);
+  const doing = running ? peers.find((p) => p.id === running.runner.id)?.doing : null;
+  const color = running?.ask.by.color ?? "var(--agent)";
+  return (
+    <>
+      {running && running.runner.id !== me && (
+        <div className="mb-2 flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-[12.5px]" style={{ borderColor: `color-mix(in oklch, ${color} 30%, transparent)`, background: `color-mix(in oklch, ${color} 8%, transparent)` }}>
+          <span className="size-[7px] shrink-0 rounded-full motion-safe:animate-pulse" style={{ background: color }} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            Working on {running.ask.by.id === me ? "your" : `${running.ask.by.name}'s`} ask
+            {running.ask.ai === "shared" && running.ask.by.id !== running.runner.id ? ` · on ${running.runner.name}'s AI` : ""}
+            {doing ? ` · ${doing}` : ""}
+          </span>
+          <span className="font-mono text-muted-foreground tabular-nums">{elapsed}</span>
+        </div>
+      )}
+      {stuck.length > 0 && (
+        <div className="mb-2 rounded-xl border border-warn/30 bg-warn/8 px-3 py-2.5 text-[12.5px]">{owner?.name}'s AI isn't available. Use your own, or wait.</div>
+      )}
+      {mine.map((a) => (
+        <div key={a.id} className="mb-2 flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-[12.5px] text-muted-foreground">
+          <span className="shrink-0">Queued</span>
+          <span className="min-w-0 flex-1 truncate text-foreground">{a.text}</span>
+          <button type="button" onClick={() => unask(a.id)} aria-label="Take it back" className="rounded p-0.5 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** The composer's placeholder while someone else's turn runs, or null. */
+export const roomPlaceholder = (s: CollabState): string | null => {
+  const r = s.turns.running;
+  if (s.phase !== "live" || !r || r.runner.id === s.me?.id) return null;
+  return `Ask next. It runs after ${r.ask.by.id === s.me?.id ? "your" : `${r.ask.by.name}'s`} turn.`;
+};
+
+/** The composer's model label on the owner's AI: their model, read-only; "Use my own AI" if you have one. */
+export function OwnersModel({ hasOwn }: { hasOwn: boolean }) {
+  const ai = useCollab((s) => s.ownerAi);
+  const owner = useCollab((s) => s.owner?.name ?? "");
+  const text = `${ai?.model ?? "Model"} · ${owner}'s AI`;
+  const cls = "min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground";
+  if (!hasOwn) return <span className={cls} title={`Only ${owner} can change it`}>{text}</span>;
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={`${cls} transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent`}>{text}</button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuItem onSelect={() => chooseOwnerAi(false)} className="text-[13px]">Use my own AI</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

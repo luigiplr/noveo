@@ -3,7 +3,7 @@
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
 import {
-  Check, CircleHelp, ListChecks, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
+  Check, CircleHelp, ListChecks, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, Users, X, type LucideIcon,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -20,6 +20,8 @@ import { APERTURE_CLAUDE } from "../SettingsDialog";
 import { planMode, setPlanMode } from "@/ui/planMode";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
 import { setHistoryOpen } from "@/ui/checkpoints";
+import { onOwnersAi, useCollab, chooseOwnerAi } from "@/collab/session";
+import { OwnersModel } from "../collab/ChatBits";
 
 const BUILTIN: SlashCommand[] = [
   { id: "new", description: "New project", icon: MessageSquarePlus, run: () => void newProjectCommand() },
@@ -146,6 +148,9 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
     const costs = s.chat.flatMap((c) => (c.kind === "meta" && c.cost ? [c.cost] : []));
     return costs.length ? formatUsd({ usd: costs.reduce((n, c) => n + c.usd, 0), approx: costs.some((c) => c.approx), detail: "" }) : "";
   });
+  // In someone's session on their AI: their model, which only they can change.
+  const ownersAi = useCollab(onOwnersAi);
+  const sharedBy = useCollab((s) => (s.role === "guest" && s.ownerAi?.sharing ? s.owner?.name ?? null : null));
   const row = (m: string, hint?: string) => (
     <CommandItem key={m} value={m} keywords={[modelLabel(m)]} title={m} onSelect={() => choose(m)}>
       <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
@@ -153,6 +158,7 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
       <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
     </CommandItem>
   );
+  if (ownersAi) return <OwnersModel hasOwn={!setup} />;
   return (
     <Popover open={open} onOpenChange={(o) => { setPicker(o ? "model" : null); if (o) setQ(""); }}>
       <PopoverTrigger asChild>
@@ -178,6 +184,11 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
             <CommandEmpty>No match. Type the model's id to use it.</CommandEmpty>
             <CommandSeparator />
             <CommandGroup>
+              {sharedBy && (
+                <CommandItem value="__owners" onSelect={() => { chooseOwnerAi(true); close(); }}>
+                  <Users className="size-3.5" /> Use {sharedBy}'s AI
+                </CommandItem>
+              )}
               <CommandItem value="__provider" onSelect={() => { setPicker(null); onOpenSettings(); }}>
                 <KeyRound className="size-3.5" /> Change AI provider
               </CommandItem>

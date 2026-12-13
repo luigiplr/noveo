@@ -625,7 +625,7 @@ export function shareAi(on: boolean) {
 export const sharesAi = () => sharingAi;
 
 /** A guest asks on the owner's AI, or their own. */
-export function useOwnerAi(on: boolean) { set({ onOwnerAi: on }); }
+export function chooseOwnerAi(on: boolean) { set({ onOwnerAi: on }); }
 
 /** Whether this tab's asks run on the owner's AI now (the model can't be changed here then). */
 export const onOwnersAi = (st: CollabState = state) => st.phase === "live" && st.role === "guest" && !!st.ownerAi?.sharing && (st.onOwnerAi || !setupDone());
