@@ -9,6 +9,8 @@ import { viaRelay, viaTunnel } from "./modelNetwork";
 import { relayedFetch, tunnelFetch } from "@/net";
 import { anthropicMessagesFetch } from "./oauth/anthropicMessages";
 import { oauthOf } from "./oauth";
+import { listModels } from "./modelList";
+import { latestModels, modelLabel } from "./modelNames";
 
 type Json = Record<string, any>;
 const enc = new TextEncoder();
@@ -240,14 +242,21 @@ export function bridgeFetch(s: ModelSettings): typeof fetch {
   const catalog = () => (listed ??= (async () => {
     const headers = await authorized();
     if (s.preset === "anthropic" && s.apiKey.trim()) Object.assign(headers, { "x-api-key": s.apiKey.trim(), "anthropic-version": "2023-06-01", ...ANTHROPIC_BROWSER });
-    let ids: string[] = [];
-    try {
-      const r = await send(`${base}/models`, { headers });
-      if (r.ok) ids = ((await r.json()).data ?? []).map((m: { id: string }) => m.id).filter(Boolean);
-    } catch {}
+    // The same list the Chat's model menu reads (it knows each source's quirks, Anthropic's key check
+    // included); the source's /models directly only when that fails.
+    let ids: string[] = await listModels(s).catch(() => []);
+    if (!ids.length) {
+      try {
+        const r = await send(`${base}/models`, { headers });
+        if (r.ok) ids = ((await r.json()).data ?? []).map((m: { id: string }) => m.id).filter(Boolean);
+      } catch {}
+    }
     if (s.model.trim() && !ids.includes(s.model.trim())) ids.unshift(s.model.trim());
-    const data = ids.slice(0, 400).map((id) => ({
-      id, object: "model", created: 0, released: 0, owned_by: s.preset, name: id, description: "",
+    // As the Chat's menu orders them: the newest of each family, most capable first, then the older ones.
+    const { latest, older } = latestModels(ids);
+    const hints = new Map(latest.map((m) => [m.id, m.hint ?? ""]));
+    const data = [...latest.map((m) => m.id), ...older].slice(0, 400).map((id) => ({
+      id, object: "model", created: 0, released: 0, owned_by: s.preset, name: modelLabel(id), description: hints.get(id) ?? "",
       context_window: 200_000, max_tokens: 32_000, type: "language", tags: ["tool-use", "vision"],
       supported_specifications: ["v2", "v3", "v4"], modalities: { input: ["text", "image"], output: ["text"] },
       supported_parameters: ["max_tokens", "temperature", "tools", "tool_choice"], pricing: { input: "0", output: "0" },
