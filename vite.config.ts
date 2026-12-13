@@ -1,6 +1,9 @@
 import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
-import { RUNNER_PORT, turboRunner } from "./runner/plugin";
+import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
 // vercel.json sends the same headers when this is deployed as static files.
@@ -18,12 +21,22 @@ const isolation = {
 const aperture = process.env.APERTURE_URL?.replace(/\/+$/, "");
 const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
 
-// TURBO=off skips the turbo runner (real next dev --turbopack on this machine).
-const turbo = process.env.TURBO !== "off";
-
 export default defineConfig({
   plugins: [
-    ...(turbo ? [turboRunner(import.meta.dirname)] : []),
+    {
+      // The Wisp relay for src/net.ts (fetch with no CORS) and, later, the guest's network:
+      // WebSocket upgrades on /wisp/ become TCP connections from this machine. Public
+      // addresses only (no private or loopback IPs), TCP only.
+      name: "wisp-relay",
+      configureServer(server) {
+        Object.assign(wisp.options, { allow_udp_streams: false, allow_private_ips: false, allow_loopback_ips: false });
+        server.httpServer?.on("upgrade", (req, socket, head) => {
+          if (req.url?.startsWith("/wisp/")) wisp.routeRequest(req, socket, head);
+        });
+      },
+    },
+    react(),
+    tailwindcss(),
     {
       // Aperture refuses any request that carries a browser Origin ("cross-origin request
       // rejected"). The hop is on this machine, so drop what the browser added before the
@@ -37,15 +50,14 @@ export default defineConfig({
       },
     },
   ],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     headers: isolation,
     port: 5173,
     strictPort: true,
-    // The runner's files and the smoke tests' browser profile are not the factory's source.
-    watch: { ignored: ["**/.runner/**", "**/.smoke-profile/**"] },
+    // The smoke tests' browser profile and the Linux disk images are not the factory's source.
+    watch: { ignored: ["**/.smoke-profile/**", "**/.ui-profile/**", "**/.ui-shots/**"] },
     proxy: {
-      // Host stays the factory's, so Next's server-action origin check sees one origin.
-      ...(turbo ? { "/turbo": { target: `http://127.0.0.1:${RUNNER_PORT}`, ws: true, changeOrigin: false } } : {}),
       ...(aperture
       ? {
           "/aperture": {
@@ -60,10 +72,9 @@ export default defineConfig({
     },
   },
   preview: { headers: isolation, port: 4173, strictPort: true },
-  define: { __APERTURE__: JSON.stringify(Boolean(aperture)), __TURBO__: JSON.stringify(turbo) },
-  // libfx finds fx-core.wasm with `new URL(..., import.meta.url)`, and BrowserPod's
-  // loader imports its runtime from the CDN with top-level await: keep both out of
-  // the dependency pre-bundle so neither is rewritten.
-  optimizeDeps: { exclude: ["libfx", "@leaningtech/browserpod"] },
+  define: { __APERTURE__: JSON.stringify(Boolean(aperture)) },
+  // libfx and unkernel find their .wasm next to their entry (`new URL(..., import.meta.url)`):
+  // keep both out of the dependency pre-bundle so neither is moved away from it.
+  optimizeDeps: { exclude: ["libfx", "unkernel"] },
   build: { target: "es2022" },
 });

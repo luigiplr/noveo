@@ -1,17 +1,13 @@
-// The agent: fx's engine on WebAssembly in this tab (libfx/browser). Its tools act
-// on the pod's disk and shell, so everything it does happens in the browser; only
-// the model requests go out, straight to AI Gateway.
+// The agent: fx's engine on WebAssembly in this tab (libfx/browser). Its tools act on
+// the in-tab Linux (src/linux.ts) and on the panel, so everything it does happens in
+// the browser; only the model requests go out.
 import { createFxAgent, supportsJspi } from "libfx/browser";
 import type { FxAgent, FxSession } from "libfx/browser";
-import { exec, listFiles, readFile, writeFile } from "./pod";
-import { mirror } from "./runner";
+import { exec, listFiles, readFile, writeFile } from "./linux";
 import type { BrowserInput, BrowserResult } from "./pilot";
+import { tunnelFetch } from "./net";
 
-/** Writes to the pod (the source of truth) and to the turbo runner, when there is one. */
-async function save(path: string, content: string) {
-  await writeFile(path, content);
-  await mirror({ [path.replace(/^\/+/, "").replace(/^home\/user\/app\//, "")]: content });
-}
+const save = writeFile;
 
 export type AgentUi = {
   text(delta: string): void;
@@ -26,8 +22,9 @@ export type AgentUi = {
 
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
-- Files live on a Linux pod in the user's browser tab. \`run\` gives you bash, Node 22, git and curl there, but it is slow: use it only when you need it.
-- Style with app/globals.css or *.module.css (Tailwind is not set up). Leave next.config.mjs alone.`;
+- It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
+- The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss) and plain code.
+- Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone.`;
 
 const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
@@ -36,21 +33,20 @@ const LOOP = `Loop
 4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
-/** The panel runs real next dev --turbopack: the whole of Next.js is available. */
-const FULL = `You build a Next.js app for the person in this chat. The side panel runs it with real \`next dev --turbopack\` and hot-reloads each file you write within a second.
+/** The panel runs real next dev --turbopack in the tab: the whole of Next.js is available. */
+const FULL = `You build a Next.js app for the person in this chat. The side panel runs it with real \`next dev --turbopack\` on that Linux and reloads after each file you write (a recompile takes well under a second once warm).
 
 ${COMMON}
-- Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/image, next/font.
-- npm packages: add them to package.json "dependencies" with edit_file; the panel installs them by itself. Keep them few and pure JavaScript.
+- Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/font/local. Server state in module memory lasts until next dev restarts.
 
 ${LOOP}`;
 
-/** The panel bundles the app in the tab (no runner): client rendering only. */
+/** Turbopack is still starting: the panel bundles the app in the page (client rendering only). */
 const INSTANT = `You build a Next.js app for the person in this chat. The side panel renders it in the browser and rebuilds about 0.2 s after each file you write.
 
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
-- Not available here: async server components, server actions, route handlers, Node APIs. Fetch data in the browser and keep state in React or localStorage. No new npm packages unless asked.
+- Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
 
 ${LOOP}`;
 
@@ -61,23 +57,41 @@ ${LOOP}`;
 const GATEWAY_CORS_HEADERS = new Set(
   "content-type content-encoding authorization dpop ai-gateway-auth-method ai-gateway-protocol-version ai-model-id ai-language-model-id ai-language-model-specification-version ai-language-model-streaming ai-reporting-tags ai-reporting-user http-referer x-title x-ai-gateway-api-key x-api-key anthropic-beta anthropic-version idempotency-key x-vercel-ai-gateway-team x-vercel-gateway-extended-time x-session-id x-session-affinity accept".split(" "),
 );
-const gatewayFetch: typeof fetch = (input, init) => {
+const gatewayFetch = (net: typeof fetch): typeof fetch => (input, init) => {
   const req = new Request(input, init);
   const headers = new Headers();
   const dropped: string[] = [];
   req.headers.forEach((v, k) => (GATEWAY_CORS_HEADERS.has(k) ? headers.set(k, v) : dropped.push(k)));
   if (dropped.length) console.debug("[factory] dropped headers the gateway's CORS does not allow:", dropped.join(", "));
-  return fetch(new Request(req, { headers, redirect: "manual" }));
+  return net(new Request(req, { headers, redirect: "manual" }));
 };
 
 export function canRunAgent() {
   return supportsJspi();
 }
 
-/** Where model calls go: AI Gateway with a key, or Tailscale Aperture through the dev server's /aperture proxy. */
-export type ModelRoute = { kind: "gateway"; apiKey: string } | { kind: "aperture" };
+/**
+ * Where model calls go. `gateway` is AI Gateway on libfx's own path (a key, CORS-filtered
+ * headers); `openai` is any OpenAI Chat Completions server, as a libfx custom provider:
+ * Tailscale Aperture through the dev server's /aperture proxy, OpenRouter, LiteLLM...
+ */
+export type ModelRoute =
+  | { kind: "gateway"; apiKey: string; headers?: Record<string, string>; tunnel?: boolean }
+  | { kind: "openai"; name: string; baseUrl: string; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean };
 
-const APERTURE_DEFAULTS = { contextWindow: 200_000, maxOutputTokens: 32_000, supportsToolUse: true, supportsVision: true };
+/** Adds the user's custom headers to every request, without replacing what libfx set. */
+function withHeaders(base: typeof fetch, extra: Record<string, string> | undefined): typeof fetch {
+  const entries = Object.entries(extra ?? {}).filter(([k]) => k.trim());
+  if (!entries.length) return base;
+  return (input, init) => {
+    const req = new Request(input, init);
+    const headers = new Headers(req.headers);
+    for (const [k, v] of entries) if (!headers.has(k)) headers.set(k, v);
+    return base(new Request(req, { headers, redirect: "manual" }));
+  };
+}
+
+const OPENAI_DEFAULTS = { contextWindow: 200_000, maxOutputTokens: 32_000, supportsToolUse: true, supportsVision: true };
 
 // libfx sends nothing of a tool's images to an OpenAI-compatible provider (a Chat
 // Completions tool message carries text only). So a screenshot's tool text carries a
@@ -92,9 +106,10 @@ export function rememberScreenshot(png: string): string {
   return `[${id}]`;
 }
 
-const apertureFetch: typeof fetch = async (input, init) => {
+/** Every OpenAI-compatible provider: puts the remembered screenshots back after their tool results. */
+export const imageFetch = (net: typeof fetch): typeof fetch => async (input, init) => {
   const req = new Request(input, init);
-  if (req.method !== "POST" || !req.url.endsWith("/chat/completions")) return fetch(req);
+  if (req.method !== "POST" || !req.url.endsWith("/chat/completions")) return net(req);
   const body = JSON.parse(await req.text());
   const msgs: any[] = body.messages ?? [];
   const found: Array<{ after: number; id: string }> = [];
@@ -122,28 +137,33 @@ const apertureFetch: typeof fetch = async (input, init) => {
       ],
     });
   }
-  return fetch(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body), signal: req.signal, redirect: "manual" });
+  return net(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body), signal: req.signal, redirect: "manual" });
 };
 
 function providerOptions(route: ModelRoute) {
-  if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: gatewayFetch };
+  // Through the tunnel (src/net.ts), a request is curl in the page over a WebSocket to our own
+  // origin: no CORS. Directly, it is the browser's fetch.
+  const net: typeof fetch = route.tunnel ? tunnelFetch : (i, n) => fetch(i, n);
+  if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };
+  const apiKey = route.apiKey?.trim();
   return {
-    // libfx takes HTTPS, or HTTP on localhost: the dev server's same-origin proxy is the latter.
-    provider: { name: "aperture", baseUrl: `${location.origin}/aperture/v1`, modelDefaults: APERTURE_DEFAULTS },
-    fetch: apertureFetch,
+    // libfx takes HTTPS, or HTTP on localhost (the dev server's same-origin proxies are the latter).
+    provider: { name: route.name, baseUrl: route.baseUrl.replace(/\/+$/, ""), modelDefaults: OPENAI_DEFAULTS },
+    ...(apiKey ? { credentials: () => ({ apiKey }) } : {}),
+    fetch: withHeaders(imageFetch(net), route.headers),
   };
 }
 
-/** The model ids Aperture serves, from its OpenAI-compatible /v1/models. */
-export async function apertureModels(): Promise<string[]> {
-  const r = await fetch("/aperture/v1/models");
-  if (!r.ok) throw new Error(`Aperture /v1/models answered ${r.status}`);
-  const body = await r.json();
-  return (body.data ?? []).map((m: { id: string }) => m.id).sort();
-}
+/** Whether tool images must travel by marker (see imageFetch): every provider but AI Gateway. */
+export const needsImageMarkers = (route: ModelRoute) => route.kind === "openai";
 
-export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean): { agent: FxAgent; session: () => FxSession } {
+let agentSeq = 0;
+export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): { agent: FxAgent; session: () => FxSession } {
   const agent = createFxAgent({
+    // A saved conversation (after a reload, or another model source): new sessions continue it.
+    ...(checkpoint ? { checkpoint } : {}),
+    // A new agent per provider, model or prompt: agents sharing a name must share a configuration.
+    name: `chat-${++agentSeq}`,
     ...providerOptions(route),
     model,
     instructions: full ? FULL : INSTANT,
@@ -230,12 +250,13 @@ export function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: b
       },
       {
         name: "run",
-        description: "Runs a bash command in /home/user/app inside the pod (Linux, Node 22, npm, git, curl) and returns its output (60 s limit).",
+        description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",
         idempotent: false,
         inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
-        async execute({ command }: { command: string }) {
-          const r = await exec(command, 60_000);
-          return r.code === null ? `${r.output}\n[still running after 60 s; left in the background]` : `${r.output}\n[exit ${r.code}]`;
+        async execute({ command }: { command: string }, { signal }: { signal: AbortSignal }) {
+          // Stop (a cancelled turn) kills the command in the guest too.
+          const r = await exec(command, 60_000, signal);
+          return r.code === null ? `${r.output}\n[stopped after 60 s]` : `${r.output}\n[exit ${r.code}]`;
         },
       },
     ],

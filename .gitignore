@@ -10,3 +10,5 @@ dist
 public/unk/
 .ui-profile
 .ui-shots
+.lab-profile
+dist-disk/

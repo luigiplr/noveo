@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { deleteProject, newProject, openProject, renameProject, useFactory } from "@/ui/factory";
+import { cn } from "@/ui/utils";
+
+function ago(ms: number) {
+  if (!ms) return "not edited yet";
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return "edited just now";
+  if (s < 3600) return `edited ${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `edited ${Math.floor(s / 3600)} h ago`;
+  return `edited ${Math.floor(s / 86400)} d ago`;
+}
+
+/** The open project, and the others on the guest's disk: open, new, rename, delete. */
+export function ProjectSwitcher() {
+  const projects = useFactory((s) => s.projects);
+  const projectId = useFactory((s) => s.projectId);
+  const busy = useFactory((s) => s.busy);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null); // a project id, or "new"
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const current = projects.find((p) => p.id === projectId);
+
+  useEffect(() => {
+    if (!open) { setEditing(null); setConfirm(null); }
+  }, [open]);
+
+  if (!projects.length) return null;
+
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setWorking(label);
+    try { await fn(); } catch (e) { console.error("[factory] project", e); } finally { setWorking(null); }
+  };
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-[13px] text-foreground hover:bg-accent data-[state=open]:bg-accent">
+          {working ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
+          <span className="truncate">{current?.name ?? "Project"}</span>
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72 p-1">
+        <div className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">Projects</div>
+        <div className="max-h-72 overflow-y-auto">
+          {projects.map((p) =>
+            editing === p.id ? (
+              <NameInput
+                key={p.id}
+                initial={p.name}
+                onDone={(name) => { setEditing(null); if (name && name !== p.name) void run("rename", () => renameProject(p.id, name)); }}
+              />
+            ) : (
+              <DropdownMenuItem
+                key={p.id}
+                onSelect={(e) => {
+                  if (confirm === p.id) { e.preventDefault(); return; }
+                  if (p.id !== projectId && !busy) void run("open", () => openProject(p.id));
+                }}
+                disabled={busy && p.id !== projectId}
+                className="group items-start gap-2 py-1.5"
+              >
+                <Check className={cn("mt-0.5 size-3.5 shrink-0", p.id === projectId ? "opacity-100" : "opacity-0")} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px]">{p.name}</div>
+                  <div className="text-[11px] text-muted-foreground">{ago(p.updatedAt)}</div>
+                </div>
+                {confirm === p.id ? (
+                  <span className="flex shrink-0 items-center gap-1 self-center">
+                    <button
+                      className="rounded px-1.5 py-0.5 text-[11px] text-destructive hover:bg-destructive/10"
+                      onClick={(e) => { e.stopPropagation(); setConfirm(null); void run("delete", () => deleteProject(p.id)); }}
+                    >
+                      Delete
+                    </button>
+                    <button className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
+                      Keep
+                    </button>
+                  </span>
+                ) : (
+                  <span className="flex shrink-0 items-center gap-0.5 self-center opacity-0 group-hover:opacity-100 group-focus:opacity-100">
+                    <button
+                      aria-label={`Rename ${p.name}`}
+                      className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(p.id); }}
+                    >
+                      <Pencil className="size-3" />
+                    </button>
+                    {p.id !== projectId && (
+                      <button
+                        aria-label={`Delete ${p.name}`}
+                        className="rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirm(p.id); }}
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    )}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            ),
+          )}
+        </div>
+        <DropdownMenuSeparator />
+        {editing === "new" ? (
+          <NameInput
+            initial=""
+            placeholder="Project name"
+            onDone={(name) => { setEditing(null); if (name) { setOpen(false); void run("new", () => newProject(name)); } }}
+          />
+        ) : (
+          <DropdownMenuItem disabled={busy} onSelect={(e) => { e.preventDefault(); setEditing("new"); }} className="gap-2 text-[13px]">
+            <Plus className="size-3.5" /> New project
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function NameInput({ initial, placeholder, onDone: done }: { initial: string; placeholder?: string; onDone: (name: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  // Enter, Escape and the blur that follows them (the menu closes) finish once only.
+  const finished = useRef(false);
+  const onDone = (name: string) => {
+    if (finished.current) return;
+    finished.current = true;
+    done(name);
+  };
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  return (
+    <div className="px-1 py-1">
+      <input
+        ref={ref}
+        defaultValue={initial}
+        placeholder={placeholder}
+        spellCheck={false}
+        onKeyDown={(e) => {
+          e.stopPropagation(); // the menu's typeahead would take the keys
+          if (e.key === "Enter") onDone(e.currentTarget.value.trim());
+          if (e.key === "Escape") onDone("");
+        }}
+        onBlur={(e) => onDone(e.currentTarget.value.trim() === initial ? "" : e.currentTarget.value.trim())}
+        className="h-7 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:border-ring"
+      />
+    </div>
+  );
+}

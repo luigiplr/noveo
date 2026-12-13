@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useRef } from "react";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { useTheme, useXtermTheme } from "@/ui/theme";
+import { cn } from "@/ui/utils";
+
+/** An xterm.js terminal that fills its box and follows the theme. `onReady` runs once. */
+export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal) => void | (() => void); onResize?: (t: Terminal) => void; className?: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const ready = useRef(onReady);
+  const resized = useRef(onResize);
+  const { resolved } = useTheme();
+  const mode = useRef(resolved);
+  resized.current = onResize;
+
+  useEffect(() => {
+    const el = host.current!;
+    const term = new Terminal({
+      fontFamily: '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: 12.5,
+      lineHeight: 1.25,
+      cursorBlink: true,
+      allowProposedApi: true,
+      scrollback: 5000,
+      macOptionIsMeta: true,
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    termRef.current = term;
+    answerColorQueries(term, () => mode.current);
+    let cleanup: void | (() => void);
+    let disposed = false;
+    let opened = false;
+    // Open once the box is visible and sized (a hidden pane has none), with Geist Mono loaded,
+    // so the program in it starts with real columns and rows.
+    const fonts = document.fonts.load('12.5px "Geist Mono Variable"').catch(() => {});
+    const tryOpen = () => {
+      if (opened || disposed || el.clientWidth < 40 || el.clientHeight < 60) return;
+      opened = true;
+      void fonts.then(() => {
+        if (disposed) return;
+        term.open(el);
+        try { fit.fit(); } catch {}
+        cleanup = ready.current(term);
+      });
+    };
+    const ro = new ResizeObserver(() => {
+      if (!opened) return tryOpen();
+      if (!term.element || el.clientWidth < 40 || el.clientHeight < 60) return;
+      const { cols, rows } = term;
+      try { fit.fit(); } catch {}
+      if (term.cols !== cols || term.rows !== rows) resized.current?.(term);
+    });
+    ro.observe(el);
+    tryOpen();
+    return () => {
+      disposed = true;
+      ro.disconnect();
+      cleanup?.();
+      term.dispose();
+    };
+  }, []);
+
+  useXtermTheme(useCallback((theme, dark) => {
+    const t = termRef.current;
+    if (!t) return;
+    t.options.theme = theme;
+    // Any colour a program picks (truecolor included) is lifted to readable contrast.
+    t.options.minimumContrastRatio = dark ? 3 : 4.5;
+  }, []));
+
+  // Tell a program that asked (mode 2031, as fx does) that the colour scheme changed.
+  useEffect(() => {
+    if (mode.current === resolved) return;
+    mode.current = resolved;
+    const t = termRef.current as (Terminal & { __scheme2031?: boolean }) | null;
+    if (t?.__scheme2031) t.input(`\x1b[?997;${resolved === "dark" ? 1 : 2}n`, false);
+  }, [resolved]);
+
+  return <div ref={host} className={cn("xterm-host h-full w-full overflow-hidden", className)} />;
+}
+
+/** Any CSS colour as an X11 "rgb:rrrr/gggg/bbbb" (drawn on a canvas, so oklch works too). */
+function hex4(css: string) {
+  const c = document.createElement("canvas").getContext("2d")!;
+  c.fillStyle = css.trim() || "#000";
+  c.fillRect(0, 0, 1, 1);
+  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  const h = (n: number) => n.toString(16).padStart(2, "0").repeat(2);
+  return `rgb:${h(r)}/${h(g)}/${h(b)}`;
+}
+
+/**
+ * Answers the colour queries a program sends to learn whether the terminal is light or dark:
+ * OSC 10/11 (foreground/background) and CSI ? 996 n (colour scheme), and keeps track of
+ * mode 2031 (colour scheme updates), which the theme effect above reports to.
+ */
+function answerColorQueries(term: Terminal, scheme: () => "light" | "dark") {
+  const css = () => getComputedStyle(document.documentElement);
+  const reply = (s: string) => term.input(s, false);
+  term.parser.registerOscHandler(10, (d) => (d === "?" ? (reply(`\x1b]10;${hex4(css().getPropertyValue("--foreground"))}\x1b\\`), true) : false));
+  term.parser.registerOscHandler(11, (d) => (d === "?" ? (reply(`\x1b]11;${hex4(css().getPropertyValue("--term-bg"))}\x1b\\`), true) : false));
+  term.parser.registerCsiHandler({ prefix: "?", final: "n" }, (params) => {
+    if (params[0] !== 996) return false;
+    reply(`\x1b[?997;${scheme() === "dark" ? 1 : 2}n`);
+    return true;
+  });
+  const t = term as Terminal & { __scheme2031?: boolean };
+  term.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => { if (params.includes(2031)) t.__scheme2031 = true; return false; });
+  term.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => { if (params.includes(2031)) t.__scheme2031 = false; return false; });
+}

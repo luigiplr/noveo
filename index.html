@@ -3,66 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Client factory</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 22V10h8M9 16h6' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="/src/style.css" />
+    <title>v0id</title>
+    <meta name="description" content="Describe a small app; an agent builds it as a Next.js project on Linux running in this tab." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke-width='6' stroke-linecap='round'%3E%3Cstyle%3E*%7Bstroke:%2318191c%7D@media (prefers-color-scheme:dark)%7B*%7Bstroke:%23f2f4f7%7D%7D%3C/style%3E%3Ccircle cx='32' cy='32' r='17'/%3E%3Cpath d='M47.5 8.5 16.5 55.5'/%3E%3C/svg%3E" />
+    <script>
+      // The theme before first paint, so a dark system never flashes white.
+      try {
+        var m = localStorage.getItem("factory.theme") || "system";
+        if (m === "dark" || (m === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
   </head>
   <body>
-    <header class="bar">
-      <div class="brand"><span class="dot"></span> Client factory <span class="sub">fx + Linux, in this tab</span></div>
-      <div class="status" id="status"><span class="pip"></span><span id="status-text">loading</span></div>
-      <div class="cfg">
-        <select id="model" title="Model (through AI Gateway)">
-          <option value="anthropic/claude-sonnet-5.5">Sonnet 5.5</option>
-          <option value="anthropic/claude-opus-5.5">Opus 5.5</option>
-          <option value="anthropic/claude-haiku-5.5">Haiku 5.5</option>
-          <option value="anthropic/claude-fable-5.2">Fable 5.2</option>
-        </select>
-        <input id="key" type="password" placeholder="AI Gateway key" autocomplete="off" spellcheck="false" />
-        <span class="route" id="route"></span>
-      </div>
-    </header>
-
-    <main class="split">
-      <section class="chat">
-        <div class="log" id="log">
-          <div class="hint">
-            <p><strong>Describe a small app.</strong> fx writes it into a Next.js project on a Linux pod running in this tab, and the panel on the right shows it live.</p>
-            <p class="eg">Try: <button class="chip" data-eg="A pomodoro timer with a big circular progress ring and a log of finished sessions.">pomodoro timer</button><button class="chip" data-eg="A tip calculator with a split-the-bill slider and a receipt-style summary.">tip calculator</button><button class="chip" data-eg="A kanban board with three columns, drag and drop, saved to localStorage.">kanban board</button></p>
-          </div>
-        </div>
-        <form class="composer" id="composer">
-          <textarea id="prompt" rows="3" placeholder="What should it build?"></textarea>
-          <div class="row">
-            <span class="meta" id="meta"></span>
-            <button type="button" id="stop" class="ghost" hidden>Stop</button>
-            <button type="submit" id="send">Build</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="side">
-        <nav class="tabs">
-          <button class="tab on" data-tab="preview">Preview</button>
-          <button class="tab" data-tab="terminal">Terminal</button>
-          <div class="versions" id="versions" title="Each turn is a version; click to view it"></div>
-          <div class="lane" role="group" aria-label="Preview lane">
-            <button class="on" data-lane="turbo" title="Real next dev --turbopack on this machine: all of Next.js, hot reload">Turbo</button>
-            <button data-lane="instant" title="Bundled in this tab with esbuild-wasm: client rendering only">In-tab</button>
-            <button data-lane="pod" title="next dev (webpack) inside the pod: experimental, hangs on first compile">pod</button>
-          </div>
-          <span class="url" id="url">/instant</span>
-          <button class="ghost small" id="reload" title="Rebuild preview">↻</button>
-        </nav>
-        <div class="pane" id="pane-preview">
-          <div class="boot" id="boot"><div class="spinner"></div><p id="boot-text">Booting the pod…</p></div>
-          <iframe id="preview" title="App preview"></iframe>
-        </div>
-        <div class="pane" id="pane-terminal" hidden><div id="console"></div></div>
-      </section>
-    </main>
-
-    <footer class="foot">Linux in the tab: <a href="https://browserpod.io" target="_blank" rel="noopener">Powered by BrowserPod</a> · Agent: <a href="https://github.com/vercel-labs/fx" target="_blank" rel="noopener">fx</a> (libfx, WebAssembly)</footer>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
