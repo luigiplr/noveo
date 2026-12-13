@@ -45,7 +45,7 @@ type Section = "model" | "appearance" | "notifications" | "search" | "agent" | "
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
-/** page "providers": opens on Model with the provider list already open (the welcome's "Use an API key instead"). */
+/** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: "providers" | "network" }) {
   // The source really in use; a fresh visitor has none.
   const active = useFactory((s) => (s.settings.unset ? null : s.settings.preset));
@@ -86,7 +86,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
     if (page === "network") { setProvider(null); setSection("network"); return; }
-    setVia(!s.unset && presetOf(s.preset).group !== "signin" ? "key" : "signin");
+    setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");
     setAutoStart(null);
     if (!s.unset && presetOf(s.preset).group !== "selfhosted") pick(s.preset);
     else { setProvider(null); setSection("model"); setModels(null); setLoadError(null); setTouched(new Set()); setTried(false); }
@@ -216,21 +216,9 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                   }}
                 />}
 
-                {via === "key" && <div className="space-y-1.5">
-                  <Label className="text-[13px]">Provider</Label>
-                  <ProviderSelect value={provider && presetOf(provider).group !== "signin" ? provider : null} active={active} onChange={pick} autoOpen={open && page === "providers"} />
-                  {chosen && (preset.note || preset.keyUrl) && (
-                    <p className="text-xs text-muted-foreground">
-                      {preset.note}
-                      {preset.note && preset.keyUrl && " "}
-                      {preset.keyUrl && (
-                        <a href={preset.keyUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
-                          Get a key<ArrowUpRight className="size-3" />
-                        </a>
-                      )}
-                    </p>
-                  )}
-                </div>}
+                {via === "key" && (chosen
+                  ? <ChosenProvider id={provider!} active={active} onChange={() => setProvider(null)} />
+                  : <ProviderGrid active={active} onChange={pick} />)}
 
                 {chosen && (<>
                 {provider === "chatgpt" ? (
@@ -498,52 +486,67 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
   );
 }
 
-/** Every model source in one dropdown: shadcn's combobox (Popover + cmdk Command), grouped, with logos. */
-function ProviderSelect({ value, active, onChange, autoOpen }: { value: PresetId | null; active: PresetId | null; onChange: (id: PresetId) => void; autoOpen?: boolean }) {
-  const [open, setOpen] = useState(false);
-  // After the dialog has opened and taken focus, so the list keeps it.
-  useEffect(() => { if (!autoOpen) return; const t = setTimeout(() => setOpen(true), 180); return () => clearTimeout(t); }, [autoOpen]);
+/** Every key and self-hosted source as tiles, grouped, like the sign-in tiles: one click opens its form. */
+function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange: (id: PresetId) => void }) {
+  const groups = GROUPS.filter(([g]) => g !== "signin")
+    .map(([g, title]) => [g, title, PRESETS.filter((p) => p.group === g && (p.available?.() ?? true))] as const)
+    .filter(([, , list]) => list.length);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          className="flex h-9 w-full items-center gap-2.5 rounded-md border bg-background px-3 text-left text-[13.5px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 dark:bg-input/30"
-        >
-          {value && <ProviderIcon id={value} />}
-          <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{value ? shortLabel(presetOf(value).label) : "Choose a provider"}</span>
-          {value && value === active && <span className="text-[11px] text-muted-foreground">Active</span>}
-          <ChevronDown className="size-3.5 text-muted-foreground" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
-        <Command>
-          <CommandInput placeholder="Search" />
-          <CommandList className="max-h-80">
-            <CommandEmpty>No match.</CommandEmpty>
-            {GROUPS.filter(([g]) => g !== "signin" && PRESETS.some((p) => p.group === g && (p.available?.() ?? true))).map(([g, title]) => (
-              <CommandGroup key={g} heading={title}>
-                {PRESETS.filter((p) => p.group === g && (p.available?.() ?? true)).map((p) => (
-                  <CommandItem
-                    key={p.id}
-                    value={`${p.label} ${p.id}`}
-                    onSelect={() => { onChange(p.id); setOpen(false); }}
-                    className="h-8 gap-2.5 text-[13px]"
-                  >
-                    <ProviderIcon id={p.id} className="size-3.5" />
-                    <span className="min-w-0 flex-1 truncate">{shortLabel(p.label)}</span>
-                    {p.id === active ? <span className="size-1.5 rounded-full bg-ok" aria-label="Active" /> : isConfigured(p.id) ? <span className="size-1.5 rounded-full bg-muted-foreground/50" aria-label="Set up" /> : null}
-                    <Check className={cn("size-3.5", p.id === value ? "opacity-100" : "opacity-0")} />
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <div className="space-y-5">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">Bring a key from any of these providers. It stays in this browser and is only sent to that provider.</p>
+      {groups.map(([g, title, list]) => (
+        <section key={g} className="space-y-2">
+          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{g === "selfhosted" ? "Your own server" : title}</h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {list.map((p) => {
+              const on = p.id === active, saved = !on && isConfigured(p.id);
+              const line = on ? "In use" : saved ? "Key saved" : p.note || p.model;
+              return (
+                <button
+                  key={p.id} type="button" onClick={() => onChange(p.id)} title={p.label}
+                  className={cn(
+                    "group flex h-14 min-w-0 items-center gap-3 rounded-lg border px-3 text-left outline-none transition-[border-color,background-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    on ? "border-agent/55 bg-agent/[0.06]" : "hover:border-foreground/25 hover:bg-accent/50",
+                  )}
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-background"><ProviderIcon id={p.id} className="size-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] leading-tight font-medium">{shortLabel(p.label)}</span>
+                    <span className={cn("mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground", !on && !saved && !p.note && "font-mono text-[11px]")}>{line}</span>
+                  </span>
+                  {on ? <Check className="size-4 shrink-0 text-agent" />
+                    : saved ? <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Key saved" />
+                    : <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** The provider whose form shows below: what it is, where to get a key, and a way back to the list. */
+function ChosenProvider({ id, active, onChange }: { id: PresetId; active: PresetId | null; onChange: () => void }) {
+  const p = presetOf(id);
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-surface/50 p-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-md border bg-background"><ProviderIcon id={id} className="size-5" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-[14px] font-medium tracking-tight">{shortLabel(p.label)}</span>
+          {id === active && <span className="rounded-full border border-agent/40 bg-agent/10 px-1.5 py-px text-[10.5px] text-agent">In use</span>}
+        </div>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {p.note || (p.group === "key" ? "Paste a key below; its models load by themselves." : "Point it at your server below.")}
+          {p.keyUrl && (
+            <> <a href={p.keyUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Get a key<ArrowUpRight className="size-3" /></a></>
+          )}
+        </p>
+      </div>
+      <Button variant="ghost" size="sm" className="h-8 shrink-0" onClick={onChange}>Change</Button>
+    </div>
   );
 }
 
