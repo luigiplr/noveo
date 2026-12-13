@@ -98,6 +98,8 @@ export const CSS = `
 .l-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; border-top: 1px solid var(--l-line); padding: 22px var(--gut) calc(22px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: var(--l-muted); }
 .l-foot nav { display: flex; gap: 20px; }
 .l-foot a:hover { color: var(--l-ink); }
+.l-foot .l-credit { color: var(--l-ink); text-decoration: underline; text-decoration-color: var(--l-line); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.l-foot .l-credit:hover { text-decoration-color: var(--l-ink); }
 
 @media (max-width: 1100px) { .l-rail ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 900px) {

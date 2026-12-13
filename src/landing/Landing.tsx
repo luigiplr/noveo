@@ -194,7 +194,7 @@ export function Landing() {
       </main>
 
       <footer className="l-foot">
-        <span>Noveo is open source under Apache-2.0.</span>
+        <span>Made by <a className="l-credit" href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a className="l-credit" href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0</span>
         <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
       </footer>
     </div>
