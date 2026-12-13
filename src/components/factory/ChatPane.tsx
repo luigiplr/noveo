@@ -17,6 +17,7 @@ import {
   type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import {
+  Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
   Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, TextCursorInput, Wrench, X,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getState, send, useFactory } from "@/ui/factory";
 import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
+import { QuestionCard } from "./chat/Question";
 import { cn } from "@/ui/utils";
 import { MarkdownText, useCopy } from "./chat/Markdown";
 import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
@@ -204,6 +206,7 @@ function Composer() {
   return (
     <SlashProvider>
       {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
+      <QuestionCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <SlashHelp />
       <SlashCost />
@@ -552,9 +555,54 @@ function ToolGroup({ startIndex, endIndex, children }: PropsWithChildren<{ start
   );
 }
 
+/** A sub-agent (spawn_agent): its task, live while it works (its current step), then its steps and report on a click. */
+function SubAgentRow({ args, result, a }: { args: unknown; result: unknown; a: ToolArtifact }) {
+  const [open, setOpen] = useState(false);
+  const desc = String((args as { description?: string })?.description ?? "sub-agent");
+  const steps = a.steps ?? [];
+  const now = [...steps].reverse().find((s) => s.state === "run");
+  const report = typeof result === "string" ? result : "";
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+      >
+        {a.state === "run" ? (
+          <span className="relative flex size-3.5 shrink-0 items-center justify-center"><span className="absolute size-2 animate-ping rounded-full bg-agent/50" /><span className="size-1.5 rounded-full bg-agent" /></span>
+        ) : (
+          <Bot className="size-3.5 shrink-0 opacity-70" />
+        )}
+        <span className="shrink-0 font-medium text-foreground/85">{desc}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">
+          {a.state === "run" ? (now ? `${bare(now.name)} ${now.arg}` : "starting…") : `${steps.length} step${steps.length === 1 ? "" : "s"}`}
+        </span>
+        {a.state === "done" && <Check className="size-3.5 shrink-0 text-ok" aria-label="done" />}
+        {a.state === "error" && <X className="size-3.5 shrink-0 text-destructive" aria-label="failed" />}
+        <ChevronRight className={cn("size-3 shrink-0 opacity-0 transition group-hover:opacity-60", open && "rotate-90 opacity-60")} />
+      </button>
+      {open && (
+        <div className="mt-1 mb-2 ml-[0.85rem] space-y-2 border-l pl-3">
+          {steps.map((s) => (
+            <div key={s.id} className="flex items-center gap-2 font-mono text-[11.5px] text-muted-foreground">
+              <span className="shrink-0 text-foreground/80">{bare(s.name)}</span>
+              <span className="min-w-0 flex-1 truncate">{s.arg}</span>
+              {s.state === "error" && <X className="size-3 shrink-0 text-destructive" />}
+            </div>
+          ))}
+          {report && <Block label={a.state === "error" ? "Error" : "Report"} text={report} tone={a.state === "error" ? "error" : undefined} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ToolRow({ toolName, args, result, artifact }: ToolCallMessagePartProps) {
   const a = (artifact ?? { arg: "", state: "done" }) as ToolArtifact;
   const [open, setOpen] = useState(false);
+  if (bare(toolName) === "spawn_agent") return <SubAgentRow args={args} result={result} a={a} />;
   // A step that runs shows as the reply's live status line (Step) until it is done.
   if (a.state === "run") return null;
   const Icon = TOOL_ICON[bare(toolName)] ?? Wrench;

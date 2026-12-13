@@ -26,7 +26,14 @@ export type AgentUi = {
   navigate(path: string): Promise<string>;
   /** A get_window_state screenshot, for the transcript. */
   screenshot?(image: { data: string; mimeType: string }): void | Promise<void>;
+  /** A sub-agent's progress (spawn_agent), for its row in the chat: each step as it starts and ends. */
+  subagent?(callId: string, step: { id: string; name: string; arg: string; state: "run" | "done" | "error" }): void;
+  /** Asks the person in the chat (ask_user) and waits for their answers, one per question. */
+  ask?(questions: AskQuestion[], signal?: AbortSignal): Promise<string[]>;
 };
+
+/** One question for the person: up to five short options, and they can always answer in their own words. */
+export type AskQuestion = { question: string; options?: { label: string; description?: string }[] };
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
 const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "web_search", "search_docs"]);
@@ -45,6 +52,9 @@ const LOOP = `Loop
 4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
+const ASK = `Questions
+- ask_user asks the person in the chat and waits for the answer. Use it when a choice is theirs and changes what you build (a style, which of two readings of the request, what to include), not for things you can decide well yourself, and not to confirm a plan. Ask once, up front, before building, with everything you need in one call (1-4 questions); give short options (1-5 words each) when there are natural choices. They can also answer in their own words.`;
+
 const DELEGATE = `Sub-agents
 - spawn_agent hands a self-contained piece of work to a sub-agent with your tools (files, run, docs, web, check_preview; not clicking through the page). Several run at once, so use it for independent work: separate components or routes, research in the docs, a review of what you wrote.
 - Give each one everything it needs in the task: the goal, the files it owns (and may write), the conventions to follow. Two sub-agents must never write the same file. Each answers with a short report; you integrate and check the result.
@@ -56,6 +66,8 @@ const FULL = `You build a Next.js app for the person in this chat. The side pane
 ${COMMON}
 - Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/font/local. Server state in module memory lasts until next dev restarts.
 
+${ASK}
+
 ${DELEGATE}
 
 ${LOOP}`;
@@ -66,6 +78,8 @@ const INSTANT = `You build a Next.js app for the person in this chat. The side p
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
 - Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
+
+${ASK}
 
 ${DELEGATE}
 
@@ -343,7 +357,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
       },
       required: ["description", "task"],
     },
-    async execute({ task }: { description: string; task: string }, { signal }: { signal?: AbortSignal }) {
+    async execute({ task }: { description: string; task: string }, { signal, executionId }: { signal?: AbortSignal; executionId?: string }) {
       if (subRunning >= MAX_SUB) await new Promise<void>((r) => subQueue.push(r));
       subRunning++;
       const agent = createFxAgent({
@@ -356,7 +370,14 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
       let text = "";
       try {
         const turn = agent.session().prompt(task, { signal });
-        for await (const ev of turn as AsyncIterable<any>) if (ev.type === "text_delta") text += ev.delta;
+        for await (const ev of turn as AsyncIterable<any>) {
+          if (ev.type === "text_delta") text += ev.delta;
+          // Its steps show under its row in the chat, as they happen.
+          else if (executionId && ev.type === "tool_start") {
+            const i = (ev.input ?? ev.inputPreview ?? {}) as Record<string, unknown>;
+            ui.subagent?.(executionId, { id: ev.id, name: ev.name, arg: String(i.path ?? i.command ?? i.query ?? i.url ?? "").slice(0, 120), state: "run" });
+          } else if (executionId && ev.type === "tool_end") ui.subagent?.(executionId, { id: ev.id, name: ev.name, arg: "", state: ev.isError ? "error" : "done" });
+        }
         const r = await turn.result;
         if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
         return text.trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
@@ -365,6 +386,50 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         subQueue.shift()?.();
         void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
       }
+    },
+  };
+}
+
+/**
+ * ask_user: the question card in the chat (factory.ts askUser). The turn waits for the answers;
+ * Stop cancels the wait. Offered only where a person can answer (not to sub-agents).
+ */
+function askUser(ui: AgentUi) {
+  return {
+    name: "ask_user",
+    description: "Asks the person in the chat one to four questions and waits for their answers (one line each, in order). Each question can offer up to five short options; they can always answer in their own words instead.",
+    idempotent: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        questions: {
+          type: "array",
+          minItems: 1,
+          maxItems: 4,
+          items: {
+            type: "object",
+            properties: {
+              question: { type: "string", description: "The question, one or two sentences." },
+              options: {
+                type: "array",
+                maxItems: 5,
+                items: { type: "object", properties: { label: { type: "string", description: "1-5 words." }, description: { type: "string" } }, required: ["label"] },
+              },
+            },
+            required: ["question"],
+          },
+        },
+      },
+      required: ["questions"],
+    },
+    async execute({ questions }: { questions: AskQuestion[] }, ctx: { signal?: AbortSignal; observation?: any }) {
+      const qs = (questions ?? []).slice(0, 4).map((q) => ({ question: String(q.question ?? "").slice(0, 600), options: (q.options ?? []).slice(0, 5).map((o) => ({ label: String(o.label ?? "").slice(0, 60), ...(o.description ? { description: String(o.description).slice(0, 200) } : {}) })) }));
+      if (!qs.length || qs.some((q) => !q.question)) throw new Error("ask_user needs at least one question");
+      const run = async () => ({ outcome: "accepted" as const, answers: await ui.ask!(qs, ctx.signal) });
+      // libfx's observation (when on) records the wait as a question; the answers come from the card either way.
+      const r = ctx.observation?.wait ? await ctx.observation.wait({ kind: "question", questions: qs }, run) : await run();
+      const answers: string[] = r.answers ?? [];
+      return qs.map((q, i) => `${q.question}\n→ ${answers[i]?.trim() || "(no answer)"}`).join("\n\n");
     },
   };
 }
@@ -380,7 +445,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     instructions: [full ? FULL : INSTANT, browser.instructions].filter(Boolean).join("\n\n"),
-    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full)],
+    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : [])],
   });
 
   let current: FxSession | undefined;

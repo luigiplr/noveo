@@ -46,6 +46,8 @@ export type ChatItem =
       input?: Record<string, unknown>;
       /** A browser screenshot's thumbnail (a JPEG data URL). */
       image?: string;
+      /** A sub-agent's steps (spawn_agent), as they happen. */
+      steps?: { id: string; name: string; arg: string; state: "run" | "done" | "error" }[];
     }
   | { kind: "meta"; id: number; text: string; tone?: "error" | "muted"; cost?: Cost };
 
@@ -80,6 +82,8 @@ export type State = {
   turnStartedAt: number | null;
   chat: ChatItem[];
   notice: string | null;
+  /** The agent's questions waiting for the person's answers (ask_user), or null. */
+  question: { id: number; questions: import("@/agent").AskQuestion[] } | null;
   filesRev: number;
   settings: ModelSettings;
   /** The app projects on the guest's disk, newest first, and the open one. */
@@ -127,6 +131,7 @@ let state: State = {
   turnStartedAt: null,
   chat: [],
   notice: null,
+  question: null,
   filesRev: 0,
   settings: loadSettings(),
   projects: [],
@@ -536,6 +541,7 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "check_preview": return `checking ${s("path") || "the page"}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;
     case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
+    case "ask_user": return "waiting for your answer";
     default: return null;
   }
 }
@@ -574,6 +580,8 @@ async function thumbnail(data: string, mimeType: string, width = 560): Promise<s
 
 /** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
 export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = []): Promise<string | null> {
+  // A question is open: what they type is the answer (to the first question; the card takes several).
+  if (asking && state.question && text.trim()) { answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
   text = text.trim();
   if ((!text && !images.length && !files.length) || state.busy) return null;
   const why = cannotSend();
@@ -627,6 +635,21 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     changed,
     check,
     navigate,
+    ask: askUser,
+    subagent(callId, step) {
+      const id = tools.get(callId);
+      if (!id) return;
+      set((st) => ({
+        chat: st.chat.map((c) => {
+          if (c.id !== id || c.kind !== "tool") return c;
+          const steps = [...(c.steps ?? [])];
+          const at = steps.findIndex((x) => x.id === step.id);
+          if (at >= 0) steps[at] = { ...steps[at], state: step.state };
+          else steps.push(step);
+          return { ...c, steps: steps.slice(-60) };
+        }),
+      }));
+    },
     async screenshot(img) {
       const thumb = await thumbnail(img.data, img.mimeType);
       if (thumb) shotThumbs.push(thumb);
@@ -820,6 +843,25 @@ export async function redoLast(text?: string, images?: PromptImage[], files?: Pr
   return send(text ?? last.text, images ?? last.images ?? [], files ?? last.files ?? []);
 }
 export const clearNotice = () => set({ notice: null });
+
+// --- the agent's questions (ask_user) ---------------------------------------------------
+let asking: { id: number; resolve: (answers: string[]) => void; reject: (e: unknown) => void } | null = null;
+/** Shows the agent's questions in the chat and resolves with the person's answers. */
+function askUser(questions: import("@/agent").AskQuestion[], signal?: AbortSignal): Promise<string[]> {
+  asking?.reject(new DOMException("Replaced by newer questions", "AbortError"));
+  const id = nextId();
+  set({ question: { id, questions }, activity: "waiting for your answer" });
+  if (document.visibilityState === "hidden") void import("./notify").then((n) => n.agentPing(questions[0].question.slice(0, 200), "question")).catch(() => {});
+  return new Promise<string[]>((resolve, reject) => {
+    const done = () => { if (asking?.id === id) asking = null; if (state.question?.id === id) set({ question: null }); };
+    asking = { id, resolve: (a) => { done(); resolve(a); }, reject: (e) => { done(); reject(e); } };
+    signal?.addEventListener("abort", () => { if (asking?.id === id) asking.reject(new DOMException("Stopped", "AbortError")); }, { once: true });
+  });
+}
+/** The person's answers to the open questions, one per question, in order. */
+export function answerQuestion(answers: string[]) {
+  asking?.resolve(answers);
+}
 
 // --- boot ------------------------------------------------------------------------------
 export async function start() {
@@ -1020,6 +1062,8 @@ Object.assign(window, {
     },
     rebuild: (at?: string) => show(at),
     restartPreview, repairDisk, saveProjects, resetLinux, useDiskHere,
+    /** The agent's question card, for scripts: resolves with the answers. */
+    ask: (questions: import("@/agent").AskQuestion[]) => askUser(questions),
     get phase() { return state.phase === "booting" ? "loading" : state.phase; },
     get lane() { return state.lane; },
     get turboReady() { return state.turboReady; },
