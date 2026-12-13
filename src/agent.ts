@@ -45,11 +45,18 @@ const LOOP = `Loop
 4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
+const DELEGATE = `Sub-agents
+- spawn_agent hands a self-contained piece of work to a sub-agent with your tools (files, run, docs, web, check_preview; not clicking through the page). Several run at once, so use it for independent work: separate components or routes, research in the docs, a review of what you wrote.
+- Give each one everything it needs in the task: the goal, the files it owns (and may write), the conventions to follow. Two sub-agents must never write the same file. Each answers with a short report; you integrate and check the result.
+- Don't delegate small steps or anything that depends on a result you don't have yet.`;
+
 /** The panel runs real next dev --turbopack in the tab: the whole of Next.js is available. */
 const FULL = `You build a Next.js app for the person in this chat. The side panel runs it with real \`next dev --turbopack\` on that Linux and reloads after each file you write (a recompile takes well under a second once warm).
 
 ${COMMON}
 - Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/font/local. Server state in module memory lasts until next dev restarts.
+
+${DELEGATE}
 
 ${LOOP}`;
 
@@ -59,6 +66,8 @@ const INSTANT = `You build a Next.js app for the person in this chat. The side p
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
 - Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
+
+${DELEGATE}
 
 ${LOOP}`;
 
@@ -215,6 +224,151 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
   return { tools, instructions: mcp.instructions, close: async () => { await mcp.close(); await conn.server.close(); } };
 }
 
+/** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user. */
+function hostTools(browser: any[], ui: AgentUi): any[] {
+  return [
+    ...browser,
+    {
+      name: "list_files",
+      description: "Lists the app's files (without node_modules and .next).",
+      idempotent: true,
+      inputSchema: { type: "object", properties: {} },
+      async execute() {
+        return (await listFiles()).join("\n");
+      },
+    },
+    {
+      name: "read_file",
+      description: "Reads a file. Paths are relative to /home/user/app.",
+      idempotent: true,
+      inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      async execute({ path }: { path: string }) {
+        const text = await readFile(path);
+        if (text === null) throw new Error(`${path} does not exist`);
+        return text;
+      },
+    },
+    {
+      name: "write_file",
+      description: "Creates or replaces a file with the full content given. Paths are relative to /home/user/app.",
+      idempotent: true,
+      inputSchema: {
+        type: "object",
+        properties: { path: { type: "string" }, content: { type: "string" } },
+        required: ["path", "content"],
+      },
+      async execute({ path, content }: { path: string; content: string }) {
+        await save(path, content);
+        ui.changed(path);
+        return `wrote ${path} (${content.length} chars)`;
+      },
+    },
+    {
+      name: "edit_file",
+      description: "Replaces one exact occurrence of old_text with new_text in a file.",
+      idempotent: false,
+      inputSchema: {
+        type: "object",
+        properties: { path: { type: "string" }, old_text: { type: "string" }, new_text: { type: "string" } },
+        required: ["path", "old_text", "new_text"],
+      },
+      async execute({ path, old_text, new_text }: { path: string; old_text: string; new_text: string }) {
+        const text = await readFile(path);
+        if (text === null) throw new Error(`${path} does not exist`);
+        const at = text.indexOf(old_text);
+        if (at < 0) throw new Error("old_text was not found; read the file again");
+        if (text.indexOf(old_text, at + 1) >= 0) throw new Error("old_text occurs more than once; include more context");
+        await save(path, text.slice(0, at) + new_text + text.slice(at + old_text.length));
+        ui.changed(path);
+        return `edited ${path}`;
+      },
+    },
+    {
+      name: "notify_user",
+      description:
+        "Sends the user a notification (a system notification if they are in another tab). Only for two cases: you are blocked on a question only they can answer, or a long task (several minutes) is finished. Never for progress, small steps, or a turn that ends normally: they are told when a turn ends. At most once per turn. Keep message to one short sentence.",
+      idempotent: false,
+      inputSchema: {
+        type: "object",
+        properties: {
+          message: { type: "string", description: "One short sentence: the question, or what is done." },
+          kind: { type: "string", enum: ["question", "done"] },
+        },
+        required: ["message", "kind"],
+      },
+      async execute({ message, kind }: { message: string; kind: "question" | "done" }) {
+        const how = await agentPing(String(message).slice(0, 200), kind === "question" ? "question" : "done");
+        return how === "skipped" ? "Not sent (sent one moments ago)." : "Sent.";
+      },
+    },
+    {
+      name: "run",
+      description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",
+      idempotent: false,
+      inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+      async execute({ command }: { command: string }, { signal }: { signal: AbortSignal }) {
+        // Stop (a cancelled turn) kills the command in the guest too.
+        const r = await exec(command, 60_000, signal);
+        return r.code === null ? `${r.output}\n[stopped after 60 s]` : `${r.output}\n[exit ${r.code}]`;
+      },
+    },
+  ];
+}
+
+/** Tools that drive the one shared preview (the cursor, the page's state): the main agent's alone. */
+const DRIVING_TOOLS = new Set(["click", "type_text", "set_value", "press_key", "scroll", "move_cursor", "navigate"]);
+const SUB = `You are a sub-agent. Another agent gave you one task; do it fully with your tools, then answer with a short report: what you did, the files you wrote, anything left open or that the caller must know. No greetings, no code in the report unless asked.
+- Other sub-agents may work at the same time: write only the files your task gives you. Read anything.
+- You can't click through the page or message the user; check_preview tells you whether it builds.`;
+/** Sub-agents running now, across the turn: more wait for a free slot. */
+let subRunning = 0;
+const subQueue: (() => void)[] = [];
+const MAX_SUB = 4;
+
+/**
+ * spawn_agent: a child fx agent with the same model and the shared tools (not the ones that
+ * drive the preview, not notify_user, not spawn_agent: no nesting), run to the end on one task.
+ * Its report is the tool's result. Stop (the turn's signal) stops it too.
+ */
+function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentUi, full: boolean) {
+  return {
+    name: "spawn_agent",
+    description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
+    idempotent: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        description: { type: "string", description: "3-6 words on what it does, shown to the user." },
+        task: { type: "string", description: "The complete task." },
+      },
+      required: ["description", "task"],
+    },
+    async execute({ task }: { description: string; task: string }, { signal }: { signal?: AbortSignal }) {
+      if (subRunning >= MAX_SUB) await new Promise<void>((r) => subQueue.push(r));
+      subRunning++;
+      const agent = createFxAgent({
+        name: `sub-${++agentSeq}`,
+        ...providerOptions(route, model),
+        model,
+        instructions: [SUB, COMMON, full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].join("\n\n"),
+        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user"),
+      });
+      let text = "";
+      try {
+        const turn = agent.session().prompt(task, { signal });
+        for await (const ev of turn as AsyncIterable<any>) if (ev.type === "text_delta") text += ev.delta;
+        const r = await turn.result;
+        if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
+        return text.trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
+      } finally {
+        subRunning--;
+        subQueue.shift()?.();
+        void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
+      }
+    },
+  };
+}
+
 let agentSeq = 0;
 export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): Promise<AgentPair> {
   const browser = await browserTools(route, ui);
@@ -226,93 +380,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     instructions: [full ? FULL : INSTANT, browser.instructions].filter(Boolean).join("\n\n"),
-    tools: [
-      ...browser.tools,
-      {
-        name: "list_files",
-        description: "Lists the app's files (without node_modules and .next).",
-        idempotent: true,
-        inputSchema: { type: "object", properties: {} },
-        async execute() {
-          return (await listFiles()).join("\n");
-        },
-      },
-      {
-        name: "read_file",
-        description: "Reads a file. Paths are relative to /home/user/app.",
-        idempotent: true,
-        inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
-        async execute({ path }: { path: string }) {
-          const text = await readFile(path);
-          if (text === null) throw new Error(`${path} does not exist`);
-          return text;
-        },
-      },
-      {
-        name: "write_file",
-        description: "Creates or replaces a file with the full content given. Paths are relative to /home/user/app.",
-        idempotent: true,
-        inputSchema: {
-          type: "object",
-          properties: { path: { type: "string" }, content: { type: "string" } },
-          required: ["path", "content"],
-        },
-        async execute({ path, content }: { path: string; content: string }) {
-          await save(path, content);
-          ui.changed(path);
-          return `wrote ${path} (${content.length} chars)`;
-        },
-      },
-      {
-        name: "edit_file",
-        description: "Replaces one exact occurrence of old_text with new_text in a file.",
-        idempotent: false,
-        inputSchema: {
-          type: "object",
-          properties: { path: { type: "string" }, old_text: { type: "string" }, new_text: { type: "string" } },
-          required: ["path", "old_text", "new_text"],
-        },
-        async execute({ path, old_text, new_text }: { path: string; old_text: string; new_text: string }) {
-          const text = await readFile(path);
-          if (text === null) throw new Error(`${path} does not exist`);
-          const at = text.indexOf(old_text);
-          if (at < 0) throw new Error("old_text was not found; read the file again");
-          if (text.indexOf(old_text, at + 1) >= 0) throw new Error("old_text occurs more than once; include more context");
-          await save(path, text.slice(0, at) + new_text + text.slice(at + old_text.length));
-          ui.changed(path);
-          return `edited ${path}`;
-        },
-      },
-      {
-        name: "notify_user",
-        description:
-          "Sends the user a notification (a system notification if they are in another tab). Only for two cases: you are blocked on a question only they can answer, or a long task (several minutes) is finished. Never for progress, small steps, or a turn that ends normally: they are told when a turn ends. At most once per turn. Keep message to one short sentence.",
-        idempotent: false,
-        inputSchema: {
-          type: "object",
-          properties: {
-            message: { type: "string", description: "One short sentence: the question, or what is done." },
-            kind: { type: "string", enum: ["question", "done"] },
-          },
-          required: ["message", "kind"],
-        },
-        async execute({ message, kind }: { message: string; kind: "question" | "done" }) {
-          const how = await agentPing(String(message).slice(0, 200), kind === "question" ? "question" : "done");
-          return how === "skipped" ? "Not sent (sent one moments ago)." : "Sent.";
-        },
-      },
-      {
-        name: "run",
-        description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",
-        idempotent: false,
-        inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
-        async execute({ command }: { command: string }, { signal }: { signal: AbortSignal }) {
-          // Stop (a cancelled turn) kills the command in the guest too.
-          const r = await exec(command, 60_000, signal);
-          return r.code === null ? `${r.output}\n[stopped after 60 s]` : `${r.output}\n[exit ${r.code}]`;
-        },
-      },
-    ],
+    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full)],
   });
 
   let current: FxSession | undefined;
