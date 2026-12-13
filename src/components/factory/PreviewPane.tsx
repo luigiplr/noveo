@@ -17,6 +17,8 @@ import { VoidScene } from "./VoidScene";
 import { FixItButton } from "./FixItButton";
 import { deviceFit, deviceStyle, setDeviceScale, useDeviceView } from "@/ui/previewDevice";
 import { watchLayout } from "@/ui/popout";
+import { RemotePointers } from "./collab/Pointers";
+import { SessionBadge } from "./collab/People";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -231,6 +233,8 @@ export function PreviewPane() {
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
+        <RemotePointers />
+        <SessionBadge />
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}

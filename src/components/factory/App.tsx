@@ -30,6 +30,7 @@ import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { OPEN_SETTINGS_EVENT } from "@/backend/command";
 import { LiveBar, ShareButton } from "./collab/People";
+import { FollowButton } from "./collab/Pointers";
 import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
@@ -496,6 +497,7 @@ function PreviewToolbar() {
             <TooltipContent className="max-w-64">Quick preview until the full app is ready.</TooltipContent>
           </Tooltip>
         )}
+        <FollowButton />
         <DeviceToggle />
         <PickButton />
         <DevtoolsButton />
