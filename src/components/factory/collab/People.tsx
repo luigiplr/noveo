@@ -197,3 +197,18 @@ export function SessionBadge() {
     </div>
   );
 }
+
+/** In the file tree: a dot for each person with the file open, and "agent" while a turn edits it. */
+export function FileDots({ path }: { path: string }) {
+  // A string from the store, so the selector's result stays the same between renders.
+  const here = useCollab((s) => (s.phase === "live" ? JSON.stringify(s.peers.filter((p) => p.file === path).map((p) => [p.id, p.color, p.self ? "You" : p.name])) : ""));
+  const agent = useCollab((s) => s.phase === "live" && s.peers.some((p) => !!p.doing && p.doing.endsWith(` ${path}`)));
+  const people = here ? (JSON.parse(here) as [number, string, string][]) : [];
+  if (!people.length && !agent) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {agent && <span className="text-[10.5px] text-agent">agent</span>}
+      {people.map(([id, color, name]) => <span key={id} title={name} className="size-2 rounded-full" style={{ background: color }} />)}
+    </span>
+  );
+}

@@ -424,8 +424,10 @@ function peersChanged() {
   const peers: Peer[] = [];
   session.awareness.getStates().forEach((st: Presence, id) => {
     if (!st.user) return;
+    // Names and colours come from other browsers: kept to plain text and one of our colours.
+    const color = COLORS.includes(st.user.color) ? st.user.color : COLORS[id % COLORS.length];
     peers.push({
-      id, name: st.user.name, color: st.user.color, self: id === session.doc.clientID, owner: id === owner,
+      id, name: String(st.user.name ?? "Guest").slice(0, 40) || "Guest", color, self: id === session.doc.clientID, owner: id === owner,
       tab: st.tab ?? null, route: st.route ?? null, file: st.file ?? null, pointer: st.pointer ?? null, following: st.following ?? null,
       typing: !!st.typing, doing: st.doing ?? null, link: id === session.doc.clientID ? null : links[id] ?? "connecting", ai: st.ai ?? null,
     });

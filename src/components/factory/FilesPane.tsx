@@ -6,6 +6,7 @@ import { exec, writeFile } from "@/linux";
 import { fileChanged, filesForView, prefs, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import type { EditorApi } from "./CodeEditor";
+import { FileDots } from "./collab/People";
 import { useFolderDrop } from "./FolderDrop";
 import { NO_AUTOFILL } from "@/components/ui/input";
 import { VersionsPane } from "./VersionsPane";
@@ -394,6 +395,7 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
       <Icon className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{node.name}</span>
       {dirty.has(node.path) && <span className="size-1.5 shrink-0 rounded-full bg-foreground/60" />}
+      <FileDots path={node.path} />
       {onDelete && (
         <button
           onClick={(e) => { e.stopPropagation(); if (confirm) onDelete(node.path); else setConfirm(true); }}

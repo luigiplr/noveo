@@ -1,10 +1,11 @@
 // The Files tab's editor: Monaco through @monaco-editor/react, one model per open file.
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { editor as MonacoEditor } from "monaco-editor";
 import { defineThemes, languageOf, monaco, shikiReady } from "./monaco";
 import { useTheme } from "@/ui/theme";
 import { watchLayout } from "@/ui/popout";
+import { useSharedModel } from "./collab/sharedEditor";
 
 const uri = (path: string) => monaco.Uri.parse(`file:///home/user/app/${path}`);
 
@@ -33,6 +34,9 @@ export default function CodeEditor({ path, text, readOnly, onChange, onSave, onR
   save.current = onSave;
   const pathRef = useRef(path);
   pathRef.current = path;
+  // In a shared session the model is the room's text, saved for everyone as it changes.
+  const [mounted, setMounted] = useState<MonacoEditor.IStandaloneCodeEditor | null>(null);
+  const shared = useSharedModel(mounted, useCallback(() => monaco.editor.getModel(uri(path)), [path]), path);
 
   useEffect(() => {
     // Monaco's own theme at once; Shiki's grammars and theme as soon as they've loaded.
@@ -71,9 +75,10 @@ export default function CodeEditor({ path, text, readOnly, onChange, onSave, onR
         smoothScrolling: true,
         bracketPairColorization: { enabled: true },
       }}
-      onChange={(value) => onChange(pathRef.current, value ?? "")}
+      onChange={(value) => { if (!shared.current) onChange(pathRef.current, value ?? ""); }}
       onMount={(ed) => {
         editorRef.current = ed;
+        setMounted(ed);
         // automaticLayout's ResizeObserver only sees this window: follow the pane into a popup.
         const box = ed.getContainerDomNode();
         const stop = watchLayout(box, () => ed.layout());

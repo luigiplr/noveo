@@ -137,7 +137,14 @@ export default defineConfig(({ command }) => ({
       },
     },
   ],
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // y-monaco imports Monaco's API by a path monaco-editor's exports map no longer resolves:
+      // point it at the same module the editor loads, so there is one Monaco.
+      "monaco-editor/esm/vs/editor/editor.api.js": fileURLToPath(new URL("./node_modules/monaco-editor/esm/vs/editor/editor.api.js", import.meta.url)),
+    },
+  },
   server: {
     headers: isolation,
     port: 5173,
