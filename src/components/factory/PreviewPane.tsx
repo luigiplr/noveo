@@ -104,7 +104,10 @@ export function PreviewPane() {
   // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
   const touchedKnown = useFactory((s) => s.touchedKnown);
   const untouched = touchedKnown && !touched && viewing === null;
-  const blank = settled || starter || untouched;
+  // Next's own 404 mid-turn: the route's page isn't written yet (or the agent is moving it). The
+  // building scene, not a 404; after the turn a 404 is real and shows as the page.
+  const notFound = useNotFound(frame, loaded && !booting);
+  const blank = settled || starter || untouched || (notFound && busy);
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
   const painted = useRef(false);
@@ -498,6 +501,23 @@ function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
     return () => clearInterval(t);
   }, [frame, on]);
   return error;
+}
+
+/** Whether the preview shows Next's built-in 404 page (its `.next-error-h1` heading), looked at every 300 ms. */
+function useNotFound(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+  const [hit, setHit] = useState(false);
+  useEffect(() => {
+    if (!on) { setHit(false); return; }
+    const look = () => {
+      let v = false;
+      try { v = frame.current?.contentDocument?.querySelector(".next-error-h1")?.textContent?.trim() === "404"; } catch {}
+      setHit(v);
+    };
+    look();
+    const t = setInterval(look, 300);
+    return () => clearInterval(t);
+  }, [frame, on]);
+  return hit;
 }
 
 /** Whether the preview has had no request in flight for `ms` (src/bridge.ts), looked at twice a second. */
