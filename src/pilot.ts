@@ -121,6 +121,10 @@ export function moveTo(x: number, y: number): Promise<void> {
   // Follow-through: overshoot along the arrival direction, then settle.
   const over = Math.min(10, dist * 0.04);
   const ux = (x - cx) / Math.hypot(x - cx, y - cy || 1), uy = (y - cy) / Math.hypot(x - cx, y - cy || 1);
+  const dart = cursor.querySelector("svg")!;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  cursor.classList.add("moving");
+  let last = { ...from };
   return new Promise((done) => {
     const t0 = performance.now();
     const step = (now: number) => {
@@ -133,10 +137,15 @@ export function moveTo(x: number, y: number): Promise<void> {
       px += ux * o;
       py += uy * o;
       place(px, py);
+      // A slight lean into the motion: sideways speed tilts the dart a few degrees, easing back as it lands.
+      if (!still) dart.style.rotate = `${Math.max(-12, Math.min(12, (px - last.x) * 0.9 - (py - last.y) * 0.25)).toFixed(1)}deg`;
+      last = { x: px, y: py };
       if (t < 1) frameIn(step);
       else {
         pos = { x, y };
         place(x, y);
+        dart.style.rotate = "";
+        cursor.classList.remove("moving");
         done();
       }
     };

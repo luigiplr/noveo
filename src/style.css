@@ -129,7 +129,11 @@
 
 /* The agent's cursor on the panel (after cua-driver's: arrow, badge beneath, arc motion). */
 .pilot { --pilot: var(--agent); position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 5px rgb(10 20 50 / .28)); }
-.pilot svg { display: block; transform-origin: 3px 3px; transition: transform .12s ease-out; }
+.pilot svg { display: block; transform-origin: 3px 3px; transition: transform .12s ease-out, rotate .22s ease-out; }
+/* At rest it hovers in place, a couple of pixels, like cua-driver's cursor waiting; moving, it leans into the turn (pilot.ts). */
+.pilot:not(.moving) { animation: pilot-hover 3.8s ease-in-out infinite; }
+@keyframes pilot-hover { 0%, 100% { translate: 0 0; } 30% { translate: 1.5px -2px; } 65% { translate: -1px 1.5px; } }
+@media (prefers-reduced-motion: reduce) { .pilot:not(.moving) { animation: none; } .pilot svg { transition: transform .12s ease-out; } }
 .pilot.press svg { transform: scale(.82); }
 .pilot-badge {
   position: absolute; left: 15px; top: 25px; display: flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 22rem;
