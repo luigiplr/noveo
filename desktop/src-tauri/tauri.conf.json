@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "vøid Relay",
-  "version": "0.1.3",
-  "identifier": "dev.v0id.relay",
+  "productName": "Noveo Relay",
+  "version": "0.1.4",
+  "identifier": "dev.noveo.relay",
   "app": {},
   "bundle": {
     "active": true,
@@ -10,7 +10,7 @@
     "macOS": { "infoPlist": "Info.plist" },
     "icon": ["icons/icon.png"],
     "copyright": "MIT",
-    "shortDescription": "Local networking for v0id",
-    "longDescription": "A tiny local companion that lets v0id reach sites that block browser requests. It runs only on your computer."
+    "shortDescription": "Local networking for Noveo",
+    "longDescription": "A tiny local companion that lets Noveo reach sites that block browser requests. It runs only on your computer."
   }
 }

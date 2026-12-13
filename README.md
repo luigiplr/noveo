@@ -51,12 +51,12 @@ pnpm dev          # http://localhost:5173
 
 Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a model in Settings.
 
-- **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page.
+- **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page. Put the line `APERTURE_URL=…` in `.env.local` (gitignored) and a plain `pnpm dev` uses it.
 - **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
 
-## Getting past CORS: the vøid Network extension, or vøid Relay
+## Getting past CORS: the vøid Network extension, or Noveo Relay
 
-Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, vøid uses the **vøid Network** browser extension if it's installed, and otherwise **vøid Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
+Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, vøid uses the **vøid Network** browser extension if it's installed, and otherwise **Noveo Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
 
 ### vøid Network (browser extension)
 
@@ -79,9 +79,9 @@ The script (`apps/extension/install.sh`) unpacks the build to `~/.v0id/network-e
 
 To try a local build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
 
-### vøid Relay for Mac and Windows
+### Noveo Relay for Mac and Windows
 
-**vøid Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only v0id origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
+**Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only v0id origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
 
 ```sh
 pnpm desktop        # run the tray app
@@ -95,7 +95,7 @@ pnpm desktop:build  # build the Mac .dmg; the GitHub workflow builds Mac and Win
 Settings keeps OAuth tokens in this browser's IndexedDB.
 
 - **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
-- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so the paired local vøid Relay companion exchanges and refreshes them on the user's machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
+- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued Noveo integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so the paired local Noveo Relay companion exchanges and refreshes them on the user's machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
 - **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
 - **Kimi** takes an API key. Its account sign-in is for Kimi's own apps, not third-party OAuth clients.
 

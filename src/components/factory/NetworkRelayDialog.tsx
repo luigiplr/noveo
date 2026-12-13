@@ -7,8 +7,8 @@ import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 
 const DOWNLOADS = {
-  mac: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.zip",
-  windows: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-windows.exe",
+  mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
+  windows: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe",
 };
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
 const EXTENSION = { chrome: "/extension/v0id-network-chrome.zip", firefox: "/extension/v0id-network-firefox.zip" };
@@ -36,7 +36,7 @@ function aiPrompt(firefox: boolean) {
 /**
  * Appears when a site blocks requests from the tab and nothing can make them instead: the two
  * ways through, the vøid Network browser extension (coming to the stores; power users can install
- * it by hand now) or the vøid Relay app.
+ * it by hand now) or the Noveo Relay app.
  */
 export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [host, setHost] = useState<string | null>(null);
@@ -113,7 +113,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </div>
 
           <div className="rounded-xl border px-3.5 py-3">
-            <p className="text-[13.5px] font-medium">vøid Relay</p>
+            <p className="text-[13.5px] font-medium">Noveo Relay</p>
             <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
               A small menu-bar app for Mac and Windows that makes the request from your computer. Install it, then paste its pairing token in <strong className="font-medium text-foreground">Settings → Network</strong>.
             </p>

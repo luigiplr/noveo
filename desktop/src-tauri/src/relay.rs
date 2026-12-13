@@ -15,6 +15,7 @@ pub const PORT: u16 = 47832;
 const MAX_REQUEST_BODY: usize = 8 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 const ALLOWED_ORIGINS: &[&str] = &[
+    "https://noveo.dev",
     "https://v0id.build",
     "https://xn--vid-0na.dev",
     "http://localhost:5173",
@@ -252,6 +253,11 @@ mod tests {
     fn refuses_url_credentials() {
         let url = Url::parse("https://user:pass@example.com").unwrap();
         assert!(validate_public_url(&url).is_err());
+    }
+
+    #[test]
+    fn accepts_the_current_production_origin() {
+        assert!(ALLOWED_ORIGINS.contains(&"https://noveo.dev"));
     }
 
     #[test]

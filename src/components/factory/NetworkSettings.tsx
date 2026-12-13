@@ -6,8 +6,8 @@ import { Label } from "@/components/ui/label";
 import { RELAY_URL, relayHealthy, relayToken, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 
-const MAC = "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.zip";
-const WINDOWS = "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-windows.exe";
+const MAC = "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip";
+const WINDOWS = "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe";
 
 /** Settings → Network: pair this browser with the Rust companion on the same computer. */
 export function NetworkSettings() {
@@ -30,9 +30,9 @@ export function NetworkSettings() {
     setFailure(null);
     setChecking(true);
     const next = token.trim();
-    if (!next) { setFailure("Paste the token shown in vøid Relay."); setChecking(false); return; }
+    if (!next) { setFailure("Paste the token shown in Noveo Relay."); setChecking(false); return; }
     const up = await relayHealthy(next);
-    if (!up) { setFailure("Couldn't pair. Start vøid Relay and check the token."); setConnected(false); setRelayUp(false); setChecking(false); return; }
+    if (!up) { setFailure("Couldn't pair. Start Noveo Relay and check the token."); setConnected(false); setRelayUp(false); setChecking(false); return; }
     await saveRelayToken(next);
     setConnected(true);
     setRelayUp(true);
@@ -43,7 +43,7 @@ export function NetworkSettings() {
     <div className="space-y-5">
       <div className="space-y-1">
         <h2 className="text-[15px] font-medium tracking-tight">Network</h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">For sites that don't accept browser requests. vøid Relay sends those requests from this computer, never through our servers.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">For sites that don't accept browser requests. Noveo Relay sends those requests from this computer, never through our servers.</p>
       </div>
 
       <div className="rounded-lg border p-3">
@@ -68,11 +68,11 @@ export function NetworkSettings() {
           <Button disabled={checking} onClick={() => void connect()}>{checking ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Connect</Button>
         </div>
         {failure && <p className="text-xs text-destructive">{failure}</p>}
-        <p className="text-xs text-muted-foreground">Your browser will ask to let vøid reach apps on this device. That's only to talk to vøid Relay. The token stays in this browser.</p>
+        <p className="text-xs text-muted-foreground">Your browser will ask to let vøid reach apps on this device. That's only to talk to Noveo Relay. The token stays in this browser.</p>
       </div>
 
       <div className="space-y-2 border-t pt-4">
-        <p className="text-xs font-medium">Get vøid Relay</p>
+        <p className="text-xs font-medium">Get Noveo Relay</p>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm"><a href={MAC} target="_blank" rel="noopener">macOS <ArrowUpRight className="size-3.5" /></a></Button>
           <Button asChild variant="outline" size="sm"><a href={WINDOWS} target="_blank" rel="noopener">Windows <ArrowUpRight className="size-3.5" /></a></Button>

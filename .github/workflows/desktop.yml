@@ -1,4 +1,4 @@
-name: vøid Relay desktop
+name: Noveo Relay desktop
 
 on:
   workflow_dispatch:
@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: macOS, artifact: v0id-relay-macos-unsigned.app.tar.gz }
-          - { os: windows-latest, name: Windows, artifact: v0id-relay-windows.exe }
+          - { os: macos-latest, name: macOS, artifact: noveo-relay-macos-unsigned.app.tar.gz }
+          - { os: windows-latest, name: Windows, artifact: noveo-relay-windows.exe }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -30,14 +30,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install the workspace
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Build vøid Relay
+      - name: Build Noveo Relay
         run: pnpm --filter @v0id/relay-desktop build
       - name: Name the download
         shell: bash
         run: |
           mkdir -p artifacts
           if [ "${{ matrix.name }}" = "macOS" ]; then
-            tar -czf "artifacts/${{ matrix.artifact }}" -C desktop/src-tauri/target/release/bundle/macos "vøid Relay.app"
+            tar -czf "artifacts/${{ matrix.artifact }}" -C desktop/src-tauri/target/release/bundle/macos "Noveo Relay.app"
           else
             cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/${{ matrix.artifact }}"
           fi

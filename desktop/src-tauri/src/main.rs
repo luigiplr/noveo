@@ -19,7 +19,7 @@ fn start_relay(state: tauri::State<'_, RelayState>) -> Result<(), String> { stat
 fn stop_relay(state: tauri::State<'_, RelayState>) { state.stop() }
 
 fn main() {
-    let state = RelayState::new().expect("could not initialize vøid Relay");
+    let state = RelayState::new().expect("could not initialize Noveo Relay");
     tauri::Builder::default()
         .manage(state)
         .invoke_handler(tauri::generate_handler![relay_status, start_relay, stop_relay])
@@ -36,9 +36,9 @@ fn main() {
             let copy = MenuItemBuilder::with_id("copy", "Copy pairing token").build(app)?;
             let start = MenuItemBuilder::with_id("start", "Start relay").build(app)?;
             let stop = MenuItemBuilder::with_id("stop", "Stop relay").build(app)?;
-            let quit = MenuItemBuilder::with_id("quit", "Quit vøid Relay").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", "Quit Noveo Relay").build(app)?;
             let menu = MenuBuilder::new(app).items(&[&copy, &start, &stop]).separator().item(&quit).build()?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("vøid Relay");
+            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay");
             if let Some(icon) = app.default_window_icon().cloned() { tray = tray.icon(icon); }
             tray.on_menu_event(|app, event| {
                 let relay = app.state::<RelayState>();
@@ -57,5 +57,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running vøid Relay");
+        .expect("error while running Noveo Relay");
 }
