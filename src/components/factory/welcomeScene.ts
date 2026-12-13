@@ -133,8 +133,8 @@ varying float vTint;
 varying float vAlpha;
 void main() {
   float r = length(gl_PointCoord - 0.5);
-  float a = smoothstep(0.5, 0.08, r);
-  float core = smoothstep(0.22, 0.0, r);
+  float a = 1.0 - smoothstep(0.08, 0.5, r); // edges in order: reversed ones are undefined in GLSL
+  float core = 1.0 - smoothstep(0.0, 0.22, r);
   vec3 c = mix(uColor, uAccent, vTint);
   gl_FragColor = vec4(c + core * 0.25 * vTint, a * vAlpha * uOpacity);
   if (gl_FragColor.a < 0.004) discard;
