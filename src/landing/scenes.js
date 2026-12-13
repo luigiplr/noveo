@@ -448,6 +448,8 @@ export function mountScenes(root, logos) {
   const PW = 2.4, PD = 1.5;
   function stack3D() {
     const pts = [];
+    // Your AI provider: out to the left, above the agent's layer, where the pulses from fx arc to.
+    const prov = [-2.3, 1.6, 0.2];
     const put = (x, z, kind, layerY) => pts.push({ x, y: 0, z, kind, open: layerY, from: [(rand() - 0.5) * 8, (rand() - 0.5) * 5, (rand() - 0.5) * 6], ph: rand(), delay: rand() });
     const outline = (layerY, n) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(-PW / 2, -PD / 2, PW, PD, 0.12, rand()); put(x, z, 0, layerY); } };
     const rectFill = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) put(x0 + rand() * w, z0 + rand() * d, kind, layerY); };
