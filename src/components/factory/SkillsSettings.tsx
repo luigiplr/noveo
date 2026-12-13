@@ -33,14 +33,14 @@ function useSkills(): Skill[] {
   return listSkills();
 }
 
-export function SkillsSettings() {
+export function SkillsSettings({ embedded = false }: { embedded?: boolean }) {
   const [view, setView] = useState<View>({ kind: "list" });
   const back = () => setView({ kind: "list" });
   if (view.kind === "github") return <FromGithub onBack={back} onDraft={(draft) => setView({ kind: "preview", draft, from: "github" })} />;
   if (view.kind === "new") return <NewSkill onBack={back} onDone={back} />;
   if (view.kind === "preview") return <Preview draft={view.draft} from={view.from} onBack={back} onDone={back} />;
   if (view.kind === "read") return <Reader id={view.id} onBack={back} />;
-  return <List onView={setView} />;
+  return <List onView={setView} embedded={embedded} />;
 }
 
 function Title({ children, note, onBack }: { children: React.ReactNode; note?: string; onBack?: () => void }) {
@@ -60,12 +60,16 @@ function Title({ children, note, onBack }: { children: React.ReactNode; note?: s
 }
 
 // --- the list ----------------------------------------------------------------------------------
-function List({ onView }: { onView: (v: View) => void }) {
-  const skills = useSkills();
+function List({ onView, embedded }: { onView: (v: View) => void; embedded: boolean }) {
+  const all = useSkills();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const skills = q ? all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)) : all;
   const builtIn = skills.filter((s) => s.builtIn);
   const added = skills.filter((s) => !s.builtIn);
+  const on = all.filter((s) => s.enabled).length;
 
   async function upload(folder: boolean) {
     const input = Object.assign(document.createElement("input"), { type: "file", multiple: folder, accept: folder ? undefined : ".zip,.md" });
@@ -87,9 +91,11 @@ function List({ onView }: { onView: (v: View) => void }) {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <Title note="Guides the agent can read. Turn off what you don't want.">Skills</Title>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {embedded ? (
+          <p className="text-xs text-muted-foreground">Guides it reads when they fit the task. {on} of {all.length} on.</p>
+        ) : <Title note="Guides the agent can read. Turn off what you don't want.">Skills</Title>}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={busy}>
@@ -107,9 +113,12 @@ function List({ onView }: { onView: (v: View) => void }) {
       </div>
 
       {error && <Problem text={error} />}
-
-      <Group label="Built in" skills={builtIn} onRead={(id) => onView({ kind: "read", id })} />
-      {added.length > 0 ? (
+      {all.length > 6 && (
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a skill" aria-label="Find a skill" className="h-8 text-[13px]" />
+      )}
+      {q && !skills.length && <p className="py-6 text-center text-xs text-muted-foreground">No skill matches “{query.trim()}”.</p>}
+      {builtIn.length > 0 && <Group label="Built in" skills={builtIn} onRead={(id) => onView({ kind: "read", id })} />}
+      {q ? added.length > 0 && <Group label="Added" skills={added} onRead={(id) => onView({ kind: "read", id })} /> : added.length > 0 ? (
         <Group label="Added" skills={added} onRead={(id) => onView({ kind: "read", id })} />
       ) : (
         <div className="space-y-2">
@@ -148,25 +157,25 @@ function Row({ skill: s, onRead }: { skill: Skill; onRead: () => void }) {
   const src = sourceOf(s);
   const switchId = `skill-${s.id.replace("/", "-")}`;
   return (
-    <li className={cn("flex items-start gap-3 px-3 py-2.5 transition-opacity", !s.enabled && "opacity-60")} data-skill={s.id}>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <button onClick={onRead} className="min-w-0 truncate text-left text-[13px] font-medium hover:underline hover:decoration-border hover:underline-offset-2">
+    <li className={cn("flex items-center gap-3 px-3 py-2 transition-opacity", !s.enabled && "opacity-55")} data-skill={s.id}>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <button onClick={onRead} className="min-w-0 shrink-0 truncate text-left text-[13px] font-medium hover:underline hover:decoration-border hover:underline-offset-2">
             {s.name}
           </button>
-        </div>
-        <p className="line-clamp-2 text-xs text-muted-foreground">{s.description || "No description."}</p>
-        <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
+          <p className="hidden min-w-0 items-center gap-x-1.5 truncate text-[11px] text-muted-foreground sm:flex">
           {src.url ? (
             <a href={src.url} target="_blank" rel="noopener" className="inline-flex min-w-0 items-center gap-0.5 hover:text-foreground">
               <span className="truncate">{src.label}</span><ArrowUpRight className="size-3 shrink-0" />
             </a>
           ) : <span className="truncate">{src.label}</span>}
           <span aria-hidden>·</span>
-          <span>{s.license ?? "No licence stated"}</span>
-        </p>
+          <span className="truncate">{s.license ?? "No licence stated"}</span>
+          </p>
+        </div>
+        <p className="truncate text-xs text-muted-foreground" title={s.description}>{s.description || "No description."}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         {confirm ? (
           <>
             <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setConfirm(false)}>Keep</Button>

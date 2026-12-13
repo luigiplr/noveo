@@ -165,22 +165,25 @@ export async function clearFx(project: string) {
 /** Whether the fx terminal runs on AI Gateway itself, or on another source through the bridge (gatewayBridge.ts). */
 export const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway" && s.preset !== "chatgpt";
 
+/** The commands the factory takes from the terminal instead of fx. */
+export type TerminalCommand = "/login" | "/logout" | "/new" | "/clear";
 /**
- * The terminal's input, with `/login` and `/logout` sent to Settings instead of fx: the model
- * source is chosen there. When the line typed so far is exactly one of them and Enter comes,
- * the Enter is swallowed and the line erased, and `onCommand` opens Settings.
+ * The terminal's input, with some commands handled by the factory instead of fx: `/login` and
+ * `/logout` open Settings (the model source is chosen there), `/new` makes a new project and
+ * `/clear` resets this one (after asking), as in the Chat. When the line typed so far is exactly
+ * one of `commands` and Enter comes, the Enter is swallowed, the line erased, and `onCommand` runs.
  */
-function withCommands(base: FxTerminalAdapter, onCommand: (cmd: "/login" | "/logout") => void): FxTerminalAdapter {
+function withCommands(base: FxTerminalAdapter, onCommand: (cmd: TerminalCommand) => void, commands: readonly TerminalCommand[]): FxTerminalAdapter {
   let line = "";
   let known = true; // false once cursor keys or a paste make the line unknowable, until the next Enter
   const filter = (cb: (d: string | Uint8Array) => void) => (d: string | Uint8Array) => {
     if (typeof d !== "string") return cb(d);
     if (d === "\r") {
       const cmd = line.trim();
-      if (known && (cmd === "/login" || cmd === "/logout")) {
+      if (known && (commands as readonly string[]).includes(cmd)) {
         cb("\x7f".repeat(line.length));
         line = "";
-        onCommand(cmd);
+        onCommand(cmd as TerminalCommand);
         return;
       }
       line = "";
@@ -206,7 +209,7 @@ function withCommands(base: FxTerminalAdapter, onCommand: (cmd: "/login" | "/log
   };
 }
 
-export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd: "/login" | "/logout") => void): Promise<FxTerminal> {
+export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd: TerminalCommand) => void): Promise<FxTerminal> {
   const env: Record<string, string> = {};
   const bridged = terminalViaBridge(s);
   // Bridged, fx still believes it talks to AI Gateway: it needs a key to send at all, and
@@ -226,7 +229,7 @@ export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd
   const shared = await sharedSessionId(pid());
   const fx = await createFxTerminal({
     // ChatGPT keeps fx's own /login (it signs fx in to Codex); every other source is chosen in Settings.
-    terminal: onCommand && !codex ? withCommands(xtermAdapter(term), onCommand) : xtermAdapter(term),
+    terminal: onCommand ? withCommands(xtermAdapter(term), onCommand, codex ? ["/new", "/clear"] : ["/login", "/logout", "/new", "/clear"]) : xtermAdapter(term),
     env,
     ...(shared ? { args: ["--resume", shared] } : {}),
     workspace,

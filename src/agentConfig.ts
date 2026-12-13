@@ -1,0 +1,96 @@
+// Settings → Agent: what the person changed about the agent. Their own instructions (added to
+// every chat), the built-in prompt if they rewrote it, and the tools they turned off. Kept in
+// IndexedDB like the rest of Settings; a change makes the next turn start a new agent
+// (src/ui/factory.ts compares agentConfigKey), and src/agent.ts reads it when it makes one.
+import { kv } from "@/ui/kv";
+
+export type AgentConfig = {
+  /** Added after the built-in prompt, in every chat. */
+  extra: string;
+  /** The built-in prompt as the person rewrote it; empty keeps the built-in one. */
+  base: string;
+  /** Tool names turned off. */
+  off: string[];
+};
+
+const KEY = "agent.config";
+const EMPTY: AgentConfig = { extra: "", base: "", off: [] };
+
+/** The tools, grouped as Settings shows them. `locked`: the agent can't build without it. */
+export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: string; tools: { name: string; label: string; locked?: boolean }[] }[] = [
+  {
+    id: "files", label: "Files", note: "Read and write the app's code",
+    tools: [
+      { name: "list_files", label: "List files", locked: true },
+      { name: "read_file", label: "Read a file", locked: true },
+      { name: "write_file", label: "Write a file", locked: true },
+      { name: "edit_file", label: "Edit a file", locked: true },
+      { name: "restore", label: "Go back to a version" },
+    ],
+  },
+  { id: "linux", label: "Linux", note: "A shell on the Linux in this tab", tools: [{ name: "run", label: "Run commands" }, { name: "diagnostics", label: "Read the dev server's log" }] },
+  {
+    id: "database", label: "Database", note: "The app's own Postgres",
+    tools: [{ name: "db_schema", label: "Read the schema" }, { name: "db_query", label: "Run a query" }, { name: "migrate", label: "Migrate" }],
+  },
+  {
+    id: "browser", label: "Browser", note: "Look at the preview and use it", mcp: "v0id-browser",
+    tools: [
+      { name: "check_preview", label: "Check for errors" },
+      { name: "get_window_state", label: "Screenshot" },
+      { name: "navigate", label: "Open a page" },
+      { name: "click", label: "Click" },
+      { name: "type_text", label: "Type" },
+      { name: "set_value", label: "Set a field" },
+      { name: "press_key", label: "Press a key" },
+      { name: "scroll", label: "Scroll" },
+      { name: "move_cursor", label: "Move the cursor" },
+    ],
+  },
+  {
+    id: "review", label: "Review", note: "Check the page before calling it done",
+    tools: [{ name: "audit_page", label: "Accessibility check" }, { name: "design_review", label: "Design review" }],
+  },
+  {
+    id: "web", label: "Web and docs", note: "Search the docs and the web", mcp: "v0id-browser",
+    tools: [
+      { name: "search_docs", label: "Search the docs" },
+      { name: "web_fetch", label: "Fetch a page" },
+      { name: "web_search", label: "Search the web" },
+    ],
+  },
+  {
+    id: "helpers", label: "Helpers", note: "Ways to work with you",
+    tools: [
+      { name: "spawn_agent", label: "Sub-agents" },
+      { name: "generate_image", label: "Make images" },
+      { name: "ask_user", label: "Ask you questions" },
+      { name: "notify_user", label: "Notifications" },
+    ],
+  },
+];
+const LOCKED = new Set(TOOL_GROUPS.flatMap((g) => g.tools.filter((t) => t.locked).map((t) => t.name)));
+
+let config: AgentConfig = EMPTY;
+let loaded: Promise<AgentConfig> | null = null;
+const listeners = new Set<() => void>();
+
+export function loadAgentConfig(): Promise<AgentConfig> {
+  return (loaded ??= kv.get<AgentConfig>(KEY).then((c) => (config = { ...EMPTY, ...c, off: (c?.off ?? []).filter((n) => !LOCKED.has(n)) }), () => config));
+}
+/** The config as last loaded (EMPTY before the first load). */
+export const agentConfig = () => config;
+export function onAgentConfigChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
+
+export async function saveAgentConfig(patch: Partial<AgentConfig>): Promise<void> {
+  await loadAgentConfig();
+  config = { ...config, ...patch, off: (patch.off ?? config.off).filter((n) => !LOCKED.has(n)) };
+  loaded = Promise.resolve(config);
+  listeners.forEach((f) => f());
+  await kv.set(KEY, config);
+}
+
+export const toolOn = (c: AgentConfig, name: string) => !c.off.includes(name);
+
+/** Changes when anything here does: a new agent for the next turn. */
+export const agentConfigKey = async () => JSON.stringify(await loadAgentConfig());

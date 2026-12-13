@@ -25,9 +25,8 @@ import { WebSearchSettings } from "./WebSearchSettings";
 import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
-import { SkillsSettings } from "./SkillsSettings";
+import { AgentSettings } from "./AgentSettings";
 import { LinuxSettings } from "./LinuxSettings";
-import { ConnectionsSettings } from "./ConnectionsSettings";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -39,7 +38,7 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "appearance" | "notifications" | "search" | "skills" | "connections" | "linux" | "network" | "github";
+type Section = "model" | "appearance" | "notifications" | "search" | "agent" | "linux" | "network" | "github";
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
@@ -48,6 +47,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   // The source really in use; a fresh visitor has none.
   const active = useFactory((s) => (s.settings.unset ? null : s.settings.preset));
   const [section, setSection] = useState<Section>("model");
+  const [agentTab, setAgentTab] = useState("instructions");
   const [provider, setProvider] = useState<PresetId | null>(null);
   const [draft, setDraft] = useState<ModelSettings>(() => getState().settings);
   const [advanced, setAdvanced] = useState(false);
@@ -162,10 +162,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <Appearance />
             ) : section === "search" ? (
               <WebSearchSettings />
-            ) : section === "skills" ? (
-              <SkillsSettings />
-            ) : section === "connections" ? (
-              <ConnectionsSettings />
+            ) : section === "agent" ? (
+              <AgentSettings tab={agentTab} onTab={setAgentTab} />
             ) : section === "linux" ? (
               <LinuxSettings />
             ) : section === "network" ? (
@@ -306,8 +304,7 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
           <RailTab value="appearance" icon="appearance" label="Appearance" />
           <RailTab value="notifications" icon="notifications" label="Notifications" />
           <RailTab value="search" icon="search" label="Web search" />
-          <RailTab value="skills" icon="skills" label="Skills" />
-          <RailTab value="connections" icon="connections" label="Connections" />
+          <RailTab value="agent" icon="agent" label="Agent" />
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
           <p className="mt-4 px-2 pb-1 text-[11px] font-medium text-muted-foreground">Account</p>
@@ -352,8 +349,7 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         <option value="appearance">Appearance</option>
         <option value="notifications">Notifications</option>
         <option value="search">Web search</option>
-        <option value="skills">Skills</option>
-        <option value="connections">Connections</option>
+        <option value="agent">Agent</option>
         <option value="linux">Linux</option>
         <option value="network">Network</option>
         {ACCOUNTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}

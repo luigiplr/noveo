@@ -8,7 +8,7 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getState, newChat, newProject, openProject, updateSettings, useFactory } from "@/ui/factory";
+import { getState, newProject, newProjectCommand, openProject, requestClear, updateSettings, useFactory } from "@/ui/factory";
 import { modelLabel, presetOf, providerLabel } from "@/ui/settings";
 import { formatUsd } from "@/ui/prices";
 import { setupOf } from "./Setup";
@@ -17,8 +17,8 @@ import { APERTURE_CLAUDE } from "../SettingsDialog";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
 
 const BUILTIN: SlashCommand[] = [
-  { id: "new", description: "New chat", icon: MessageSquarePlus, run: () => void newChat() },
-  { id: "clear", description: "Clear the chat", icon: Eraser, run: () => void newChat() },
+  { id: "new", description: "New project", icon: MessageSquarePlus, run: () => void newProjectCommand() },
+  { id: "clear", description: "Reset this project to the starter", icon: Eraser, run: () => requestClear() },
   { id: "btw", description: "Ask a side question", icon: MessageCircleQuestion, run: (c) => void setTimeout(() => { c.setText("/btw "); document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(); }, 0) },
   { id: "model", description: "Switch model", icon: Sparkles, run: (c) => c.openPicker("model") },
   { id: "login", description: "Sign in or add a key", icon: KeyRound, run: (c) => c.openSettings() },

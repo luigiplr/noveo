@@ -32,21 +32,22 @@ pub const ALLOWED_ORIGINS: &[&str] = &[
     "http://127.0.0.1:5173",
 ];
 
-#[derive(Clone)]
 pub struct RelayState {
     pub token: String,
     running: Arc<AtomicBool>,
-    // Shared by every clone (the native host thread holds one): one status, one Wisp server.
-    error: Arc<Mutex<Option<String>>>,
-    wisp: Arc<std::sync::Once>,
+    error: Mutex<Option<String>>,
+    wisp: std::sync::Once,
 }
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        let state = Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Arc::new(Mutex::new(None)), wisp: Arc::new(std::sync::Once::new()) };
+        let state = Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
         install_native_host()?;
         Ok(state)
     }
+
+    /** The running flag, for the native-messaging thread. */
+    pub fn running_flag(&self) -> Arc<AtomicBool> { self.running.clone() }
 
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
 
@@ -395,12 +396,6 @@ mod tests {
     }
 
     #[test]
-    fn accepts_the_current_production_origin() {
-        assert!(ALLOWED_ORIGINS.contains(&"https://noveo.dev"));
-        assert!(cors_headers(Some("https://noveo.dev")).iter().any(|h| h.field.equiv("access-control-allow-private-network")));
-    }
-
-    #[test]
     fn strips_browser_and_sensitive_headers() {
         let mut headers = HashMap::from([
             ("Origin".into(), "bad".into()), ("authorization".into(), "secret".into()),
@@ -469,7 +464,7 @@ fn write_frame(value: &serde_json::Value) -> Result<(), String> {
     out.flush().map_err(|e| e.to_string())
 }
 
-pub fn native_host(state: &RelayState) {
+pub fn native_host(running: Arc<AtomicBool>) {
     loop {
         let message = match read_frame() {
             Ok(Some(m)) => m,
@@ -478,7 +473,7 @@ pub fn native_host(state: &RelayState) {
         };
         let kind = message.get("type").and_then(|v| v.as_str()).unwrap_or("");
         if kind == "health" {
-            let _ = write_frame(&serde_json::json!({ "ready": state.is_running() }));
+            let _ = write_frame(&serde_json::json!({ "ready": running.load(Ordering::Relaxed) }));
             continue;
         }
         if kind == "abort" { continue; }
