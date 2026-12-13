@@ -31,9 +31,9 @@ const GITHUB = "https://github.com/luigiplr/noveo";
 const TONE_KEY = "noveo.landing.tone";
 type Tone = "dark" | "light";
 
-// A visitor who has used the app, or a link meant for it (?intro=1, ?preview=…), goes straight
-// to /app. ?home keeps anyone here.
-const ROUTE = `try{var q=location.search;if(!/[?&]home\\b/.test(q)&&(q||localStorage.getItem("v0id.introSeen")))location.replace("/app"+q+location.hash)}catch(e){}`;
+// A link meant for the app (?intro=1, ?preview=…, from before it moved to /app) goes on to /app.
+// Everyone else sees this page; ?home keeps anyone here.
+const ROUTE = `try{var q=location.search;if(q&&!/[?&]home\\b/.test(q))location.replace("/app"+q+location.hash)}catch(e){}`;
 
 function Mark({ className }: { className?: string }) {
   return (
