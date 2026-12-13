@@ -2,16 +2,19 @@
 // the extension or Relay app to connect when the provider needs one (its sign-in and model calls
 // can't come from a page; the same NetworkWays as Settings → Network), the provider opened in a
 // new tab (that click opens it, so the browser lets it), and the code it shows pasted here.
-// OAuthAccount runs the flow; this only shows it.
+// OAuthAccount runs the flow; this only shows it. A wide dialog with the steps down the left and a
+// picture over each: the warning, the network (its wall gone once Noveo is connected), and the
+// sign-in itself going between the two tabs.
 import { useEffect, useState } from "react";
 import { Check, ExternalLink, Loader2 } from "lucide-react";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { extensionPresent } from "@/extension";
 import { relayHealthy } from "@/relay";
 import type { OAuthWarning } from "@/ui/oauth";
-import { NetworkWays } from "./NetworkWays";
+import { NetworkPicture, NetworkWays } from "./NetworkWays";
 import { WarningPicture } from "./OAuthWarningDialog";
+import { SignInPicture } from "./SignInPicture";
 import { Stepper, type Step } from "./Stepper";
 
 export function PasteSignInDialog({ label, warning, needsNetwork = false, opened, url, placeholder, value, onValue, onOpen, onFinish, onCancel, finishing, failure }: {
@@ -46,9 +49,10 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
   if (warning) steps.push({
     id: "consent",
     title: warning.title,
+    label: "Accept the risk",
+    picture: <WarningPicture className="absolute inset-0 bg-warn/[0.03]" />,
     content: (
       <div className="space-y-3">
-        <WarningPicture className="relative h-28 overflow-hidden rounded-lg border bg-warn/[0.03]" />
         <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
           {warning.points.map((p, k) => <li key={k} className="flex gap-2.5"><span aria-hidden className="mt-[0.6em] size-1 shrink-0 rounded-full bg-warn" />{p}</li>)}
         </ul>
@@ -63,10 +67,15 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
   if (needsNetwork) steps.push({
     id: "network",
     title: net ? "Noveo is connected" : "Connect Noveo",
+    label: "Connect Noveo",
+    picture: <NetworkPicture open connected={net === true} className="absolute inset-0" />,
     content: net === null ? (
       <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Checking</p>
     ) : net ? (
-      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-[13px] text-ok"><Check className="size-4 shrink-0" /> The extension or the Relay app is set up. {label} will go through it.</p>
+      <div className="space-y-3">
+        <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-[13px] text-ok"><Check className="size-4 shrink-0" /> The extension or the Relay app is set up.</p>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{label}'s sign-in and your model calls go through it, so nothing is blocked. Nothing else to set up here.</p>
+      </div>
     ) : (
       <div className="space-y-3">
         <p className="text-[13px] leading-relaxed text-muted-foreground">{label} doesn't accept sign-ins from a web page. Set up one of these and Noveo signs in from your browser or computer instead.</p>
@@ -79,12 +88,20 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
   steps.push({
     id: "open",
     title: `Open ${label}`,
-    content: <p className="text-[13px] leading-relaxed text-muted-foreground">{label} opens in a new tab. Sign in there and it shows you a code. Copy it and come back to this tab.</p>,
+    picture: <SignInPicture className="absolute inset-0" />,
+    content: (
+      <ol className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+        {[`${label} opens in a new tab.`, "Sign in there, and it shows you a code.", "Copy the code and come back to this tab."].map((t, k) => (
+          <li key={k} className="flex gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[10.5px] font-medium text-foreground tabular-nums">{k + 1}</span>{t}</li>
+        ))}
+      </ol>
+    ),
     action: { label: <>Open {label} <ExternalLink className="size-3.5" /></>, onClick: () => { onOpen(); setAt(openAt + 1); } },
   });
   steps.push({
     id: "paste",
     title: "Paste the code",
+    picture: <SignInPicture className="absolute inset-0" />,
     content: (
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (opened && value.trim()) onFinish(); }}>
         <Input
@@ -105,12 +122,13 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent nested size={steps[at]?.id === "network" && net === false ? "lg" : "md"} onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogHeader className="pb-2">
-          <DialogTitle className="text-[13px] text-muted-foreground">Connect {label}</DialogTitle>
-          <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
-        </DialogHeader>
-        <Stepper steps={steps} at={at} onAt={setAt} onCancel={onCancel} Body={DialogBody} Nav={DialogFooter} />
+      <DialogContent nested className="sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogTitle className="sr-only">Connect {label}</DialogTitle>
+        <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
+        <Stepper
+          layout="rail" steps={steps} at={at} onAt={setAt} onCancel={onCancel}
+          heading={<div className="space-y-1"><p className="text-[15px] font-medium tracking-tight">Connect {label}</p><p className="text-xs leading-relaxed text-muted-foreground">Use your {label} account for the agent. About a minute.</p></div>}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -285,12 +285,18 @@ export function CopyButton({ text, done, children }: { text: string; done: strin
   );
 }
 
-/** The picture (networkScene.ts): loaded when it shows, gone when it goes. Nothing without WebGL. `over`, `under`: how strongly each way runs. */
-export function NetworkPicture({ open, className, over = 1, under = 1, children }: { open: boolean; className?: string; over?: number; under?: number; children?: React.ReactNode }) {
+/**
+ * The picture (networkScene.ts): loaded when it shows, gone when it goes. Nothing without WebGL.
+ * `over`, `under`: how strongly each way runs; `connected`: the wall gone and every stream landing.
+ */
+export function NetworkPicture({ open, className, over = 1, under = 1, connected = false, children }: { open: boolean; className?: string; over?: number; under?: number; connected?: boolean; children?: React.ReactNode }) {
   const scene = useRef<import("./networkScene").NetworkScene | null>(null);
   const routes = useRef([over, under]);
   routes.current = [over, under];
+  const through = useRef(connected);
+  through.current = connected;
   useEffect(() => { scene.current?.setRoutes(over, under); }, [over, under]);
+  useEffect(() => { scene.current?.setConnected(connected); }, [connected]);
   const box = useRef<HTMLDivElement>(null);
   const { resolved } = useTheme();
   useEffect(() => {
@@ -303,7 +309,7 @@ export function NetworkPicture({ open, className, over = 1, under = 1, children 
       const v = (k: string) => css.getPropertyValue(k).trim();
       try {
         scene.current = createNetworkScene(el, {
-          over: routes.current[0], under: routes.current[1],
+          over: routes.current[0], under: routes.current[1], connected: through.current,
           still: matchMedia("(prefers-reduced-motion: reduce)").matches,
           dark: resolved === "dark",
           fg: v("--foreground"), accent: v("--agent"), danger: v("--destructive"),
