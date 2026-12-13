@@ -1,0 +1,41 @@
+// The project's git history (src/gitHistory.ts) on the guest's git, in the app folder.
+import { APP_DIR, guestExec, readFile, writeFile } from "@/linux";
+import * as g from "@/gitHistory";
+
+const dec = new TextDecoder();
+export const gitHost: g.GitHost = {
+  async git(args, input) {
+    const r = await guestExec("git", args, { cwd: APP_DIR, timeoutMs: 60_000, ...(input !== undefined ? { input } : {}) });
+    return { code: r.exitCode ?? 1, stdout: r.stdout, stderr: dec.decode(r.stderr) };
+  },
+  read: readFile,
+  write: writeFile,
+};
+
+/** Whether the open project has a repository (false on a disk without git): set by openRepo. */
+let usable: Promise<boolean> = Promise.resolve(false);
+/** One git command at a time: a commit and an agent's diff never race for the index lock. */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const next = queue.then(fn, fn);
+  queue = next.catch(() => {});
+  return next;
+}
+
+/** On opening a project: git init and a first commit if needed. */
+export function openRepo(): Promise<boolean> {
+  usable = serial(() => g.ensureRepo(gitHost)).catch((e) => { console.warn("[history] no git history for this project:", e); return false; });
+  return usable;
+}
+export const hasRepo = () => usable;
+
+/** After a turn: one commit with the turn's summary, or null when nothing changed. */
+export async function commitTurn(prompt: string, reply: string) {
+  if (!(await usable)) return null;
+  return serial(() => g.commitAll(gitHost, g.turnMessage(prompt, reply)));
+}
+
+export const commits = async (n = 100) => ((await usable) ? serial(() => g.log(gitHost, n)) : []);
+export const filesAt = (ref: string) => serial(() => g.filesAt(gitHost, ref));
+export const diffSince = (opts: Parameters<typeof g.diffSince>[1]) => serial(() => g.diffSince(gitHost, opts));
+export const restoreTo = (ref: string) => serial(() => g.restore(gitHost, ref));

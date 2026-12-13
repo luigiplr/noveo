@@ -17,6 +17,8 @@ import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
+import type { HostTool } from "./tools/types";
+import { historyTools } from "./tools/history";
 
 const save = writeFile;
 
@@ -45,8 +47,7 @@ export type AskQuestion = { question: string; options?: { label: string; descrip
 /** v0id-browser's tools that only look: safe for libfx to run again. */
 const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "web_search", "search_docs"]);
 
-/** Host tools that live in files of their own (src/agentTools/*), given the same ui. */
-type HostTool = { name: string; description: string; idempotent: boolean; inputSchema: object; execute(input: any, ctx: any): Promise<unknown> };
+
 
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
@@ -355,6 +356,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
       inputSchema: { type: "object", properties: {} },
       execute: () => ui.diagnose!(),
     } satisfies HostTool] : []),
+    ...historyTools((p) => ui.changed(p)),
     {
       name: "run",
       description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",
@@ -410,7 +412,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         ...providerOptions(route, model),
         model,
         instructions: [SUB, COMMON, await guidesPrompt(), full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].filter(Boolean).join("\n\n"),
-        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user"),
+        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user" && t.name !== "restore"),
       });
       let text = "";
       try {

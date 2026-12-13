@@ -36,7 +36,8 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | **Preview** | The running app, with DevTools |
 | **Linux** | A shell in the guest |
 | **Files** | A Monaco editor over the project |
-| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
+| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
+| **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
 | **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel |
 
 The right-hand panes can pop out into their own windows.

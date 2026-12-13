@@ -263,7 +263,10 @@ function watchFrame() {
 }
 
 // --- app files: the live disk, or a saved version ---------------------------------------
-type Version = { n: number; label: string; files: Map<string, string> };
+// Versions are the project's git commits (src/ui/history.ts), one per turn; their files are read
+// from git when one is viewed. Versions saved in IndexedDB before that (store.ts) still show,
+// first, read-only; new ones are no longer written there. A disk without git keeps the old way.
+type Version = { n: number; label: string; files: Map<string, string>; sha?: string };
 let versions: Version[] = [];
 const viewingVersion = () => versions.find((v) => v.n === state.viewing) ?? null;
 
@@ -287,7 +290,34 @@ const versionSource = (v: Version): Source => ({
 
 const publishVersions = () => set({ versions: versions.map((v) => ({ n: v.n, label: v.label })) });
 
-async function snapshot(label: string) {
+/** The versions list: the saved ones from before git, then the project's commits, oldest first. */
+let legacy: Version[] = [];
+async function loadVersionList() {
+  const saved = await loadVersions(state.projectId ?? "default");
+  legacy = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
+  await refreshGitVersions();
+}
+async function refreshGitVersions() {
+  const h = await import("./history");
+  const list = await h.commits().catch(() => []);
+  const known = new Map(versions.filter((v) => v.sha).map((v) => [v.sha!, v.files]));
+  versions = [...legacy, ...list.reverse().map((c) => ({ n: 0, label: c.subject, sha: c.sha, files: known.get(c.sha) ?? new Map<string, string>() }))].map((v, i) => ({ ...v, n: i + 1 }));
+  publishVersions();
+}
+
+/** On opening a project: its repository (git init on first open) and its versions. */
+async function openHistory() {
+  const git = await (await import("./history")).openRepo();
+  await loadVersionList();
+  if (!git) await snapshot("starter app");
+}
+
+async function snapshot(label: string, reply = "") {
+  const h = await import("./history");
+  if (await h.hasRepo()) {
+    await h.commitTurn(label, reply).catch((e) => console.warn("[factory] could not commit the turn", e));
+    return refreshGitVersions();
+  }
   const files = await appFiles();
   const prev = versions.at(-1);
   if (prev && prev.files.size === files.size && [...files].every(([k, v]) => prev.files.get(k) === v)) return;
@@ -297,8 +327,10 @@ async function snapshot(label: string) {
 }
 
 /** Views a saved version (null: the live files). The newest version is the live one. */
-export function viewVersion(n: number | null) {
+export async function viewVersion(n: number | null) {
   const live = n === null || n === versions.at(-1)?.n;
+  const v = versions.find((x) => x.n === n);
+  if (!live && v?.sha && !v.files.size) v.files = await (await import("./history")).filesAt(v.sha);
   set({ viewing: live ? null : n });
   void show();
 }
@@ -638,6 +670,8 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "list_files": return "looking at the files";
     case "check_preview": return `checking ${s("path") || "the page"}`;
     case "diagnostics": return "checking for problems";
+    case "diff_since": return "looking at what changed";
+    case "restore": return `going back to ${s("ref")}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;
     case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
     case "ask_user": return "waiting for your answer";
@@ -824,10 +858,20 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     set({ busy: false, activity: "", turnStartedAt: null });
     rest();
     await show();
-    await snapshot(text);
+    await snapshot(text, lastReply());
     set((st) => ({ filesRev: st.filesRev + 1 }));
   }
   return null;
+}
+
+/** The agent's last words in the newest turn (its summary), for the turn's commit. */
+function lastReply(): string {
+  for (let i = state.chat.length - 1; i >= 0; i--) {
+    const c = state.chat[i];
+    if (c.kind === "user") return "";
+    if (c.kind === "agent" && c.text.trim()) return c.text;
+  }
+  return "";
 }
 
 // A model request waiting to be tried again says so in the turn's status line.
@@ -1072,11 +1116,8 @@ export async function start() {
     // Already read for this project before Linux was up: only read again if it is another one.
     if (loadedFor !== state.projectId) await loadChat();
 
-    const saved = await loadVersions(state.projectId ?? "default");
-    if (saved.length) {
-      versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
-      publishVersions();
-    }
+    // Beside the first build, not before it: git runs on the emulated CPU.
+    void openHistory();
     const t1 = performance.now();
     step("build", { state: "active" });
     await show(prefs.get("route", "/"));
@@ -1087,7 +1128,6 @@ export async function start() {
     if (!packagesKept()) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => { if (!packagesKept()) void buildInstant(liveSource).then((b) => (b.ok ? rememberPackages() : undefined)).catch(() => {}); }, { timeout: 15_000 });
     // The first turn's code, fetched and parsed while nothing else is going on.
     (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000)))(() => void agentModule().catch(() => {}), { timeout: 10_000 });
-    void snapshot("starter app");
 
   } catch (err) {
     console.error(err);
@@ -1151,12 +1191,9 @@ async function opened() {
   await refreshProjects();
   set({ chatReady: false });
   await loadChat();
-  const saved = await loadVersions(state.projectId ?? "default");
-  versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
-  publishVersions();
+  await openHistory();
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
   await show("/", true);
-  void snapshot("starter app");
 }
 
 export async function openProject(id: string) {

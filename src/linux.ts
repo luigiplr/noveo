@@ -821,11 +821,11 @@ export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Pr
   })().finally(() => { restarting = null; }));
 }
 
-/** True when the open project's files differ from the baked starter's (node_modules and .next aside). */
+/** True when the open project's files differ from the baked starter's (node_modules, .next and git's files aside). */
 export async function projectTouched(): Promise<boolean> {
   // BusyBox diff has no -x: compare the two trees' checksum lists instead.
   const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 0
-h() { cd "$1" && find . \\( -path ./node_modules -o -path ./.next -o -path ./.git \\) -prune -o -type f ! -name next-env.d.ts -print | sort | xargs -r md5sum; }
+h() { cd "$1" && find . \\( -path ./node_modules -o -path ./.next -o -path ./.git \\) -prune -o -type f ! -name next-env.d.ts ! -path ./.gitignore -print | sort | xargs -r md5sum; }
 [ "$(h ~/.factory/starter)" = "$(h ${APP_DIR})" ] && exit 1 || exit 0`]);
   return r.exitCode === 0;
 }
