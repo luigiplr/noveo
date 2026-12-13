@@ -125,7 +125,13 @@ function viaPage(req, res, url, body) {
       else headers[k] = headers[k] === undefined ? v : `${headers[k]}, ${v}`;
     }
     const rest = head.subarray(nl + 1);
-    res.writeHead(meta.status, line(meta.statusText || ""), headers);
+    try {
+      res.writeHead(meta.status, line(meta.statusText || ""), headers);
+    } catch {
+      // A status text or header Node won't send as is: the status alone, and the headers it takes.
+      for (const k of Object.keys(headers)) try { res.setHeader(k, headers[k]); } catch { delete headers[k]; }
+      res.writeHead(meta.status);
+    }
     if (req.method === "HEAD" || meta.status === 204 || meta.status === 304) { stop(); return res.end(); }
     if (rest.length) res.write(rest);
     child.stdout.pipe(res);
@@ -220,7 +226,10 @@ server.on("connect", async (req, client, head) => {
 });
 server.on("clientError", (_e, socket) => socket.destroy());
 server.keepAliveTimeout = 30_000;
+// One bad request must not take the network away from every program: say so and go on.
+process.on("uncaughtException", (e) => console.error(`noveo-net: ${e?.message ?? e}`));
 
+server.on("error", (e) => { console.error(`noveo-net: ${e.message}`); process.exit(1); });
 mkdirSync(RUN, { recursive: true });
 server.listen(PORT, "127.0.0.1", () => {
   writeFileSync(join(RUN, "proxy.pid"), String(process.pid));
