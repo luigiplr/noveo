@@ -21,7 +21,8 @@ import { kv } from "./kv";
 import { guidesPrompt, syncUserSkills } from "@/skillsCatalog";
 import { agentConfigKey } from "@/agentConfig";
 import { costOf, formatUsd, refreshPrices, type Cost } from "./prices";
-import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpoint, type FxHistory } from "./fxSync";
+import { finishedHistory, readCheckpoint, sameTurn, type FxHistory } from "./fxSync";
+import { checkpointOf, drawnOf, fxItems, inStep, readConversation, runningActivity, writeConversation, type CheckpointMeta, type Drawn } from "./fxConversation";
 import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
@@ -861,7 +862,6 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   }
   if (!resume) {
     beforeCheckpoint = savedCheckpoint;
-    void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
     push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...from });
     // Kept at once: a reload mid-turn still shows what was asked.
     void kv.set(chatKey("items"), state.chat).catch(() => {});
@@ -1002,8 +1002,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     setPlanTurn(false);
     set({ turnNote: null });
     try {
+      // Kept in fx's session, the project's conversation (toTerminal below).
       savedCheckpoint = await pair.session().checkpoint();
-      await kv.set(chatKey("checkpoint"), savedCheckpoint);
     } catch (e) {
       console.warn("[factory] could not save the chat session", e);
     }
@@ -1085,7 +1085,7 @@ export async function newChat() {
   dropAgent();
   savedCheckpoint = beforeCheckpoint = undefined;
   set({ chat: [] });
-  await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("checkpoint")), kv.del(chatKey("before"))]).catch(() => {});
+  await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("drawn"))]).catch(() => {});
   await toTerminal();
 }
 
@@ -1136,75 +1136,61 @@ export async function askBtw(question: string, onText: (text: string) => void, s
 
 // --- the fx terminal, the same conversation (fxSync.ts) -----------------------------------
 
-/** The Chat's conversation becomes the terminal's session; the terminal reopens on it. */
+/** What the Chat's transcript shows of fx's conversation, and where its last turn started (retry). */
+type ChatDrawn = Drawn & { before?: number; meta?: CheckpointMeta };
+/** The Chat agent's checkpoint meta, kept for the checkpoints made from fx's history. */
+let cpMeta: CheckpointMeta | undefined;
+const metaNow = (): CheckpointMeta => cpMeta ?? { libfxVersion: "2", toolSchemaHash: "", model: state.settings.model };
+
+const saveDrawn = (history: FxHistory) =>
+  kv.set(chatKey("drawn"), { ...drawnOf(history), before: readCheckpoint(beforeCheckpoint)?.history.length ?? 0, meta: cpMeta } satisfies ChatDrawn);
+
+/** A Chat turn (or a new chat) goes into fx's session, the project's conversation; the terminal reopens on it. */
 async function toTerminal() {
   try {
-    await chatToTerminal(state.projectId ?? "default", savedCheckpoint, state.settings.model);
+    const cp = readCheckpoint(savedCheckpoint);
+    cpMeta = cp?.meta ?? cpMeta;
+    const history = cp?.history ?? [];
+    await writeConversation(state.projectId ?? "default", history, state.settings.model);
+    await saveDrawn(history);
   } catch (e) {
-    console.warn("[factory] could not share the conversation with the fx terminal", e);
+    console.warn("[factory] could not keep the conversation in fx's session", e);
   }
   set((s) => ({ fxRev: s.fxRev + 1 }));
 }
 
-/** A turn's tool call in a few words, from fx's saved arguments. */
-function fxArg(name: string, json: string | undefined): string {
-  try {
-    const a = JSON.parse(json ?? "{}") as Record<string, unknown>;
-    const v = a.path ?? a.command ?? a.file_path ?? a.pattern ?? a.query ?? a.url ?? "";
-    return String(v).split("\n")[0].slice(0, 120);
-  } catch {
-    return "";
-  }
-}
-
-/** fx's history entries as Chat items. */
-function itemsOf(history: FxHistory, from: string, open = false): ChatItem[] {
-  const items: ChatItem[] = [];
-  for (const t of history) {
-    items.push({ kind: "user", id: nextId(), text: t.user?.text ?? "" });
-    for (const step of t.execution?.tool_steps ?? []) {
-      if (step.assistant?.trim()) items.push({ kind: "agent", id: nextId(), text: step.assistant });
-      for (const call of step.tool_calls ?? []) {
-        const result = step.tool_results?.find((r) => r.tool_call_id === call.id);
-        let input: Record<string, unknown> | undefined;
-        try { input = JSON.parse(call.arguments_json ?? "{}"); } catch {}
-        items.push({
-          kind: "tool", id: nextId(), callId: call.id, name: call.name, arg: fxArg(call.name, call.arguments_json),
-          state: !result ? (open ? "run" : "done") : result.status !== "success" ? "error" : "done", detail: result?.output?.slice(0, 4000), input,
-        });
-      }
-    }
-    if (t.assistant?.trim()) items.push({ kind: "agent", id: nextId(), text: t.assistant });
-    if (open) { items.push({ kind: "meta", id: nextId(), text: "Working in the fx terminal", tone: "muted" }); continue; }
-    const sum = t.execution?.turn_summary;
-    const secs = sum?.turn_duration_ms ? ` in ${(sum.turn_duration_ms / 1000).toFixed(1)} s` : "";
-    items.push({ kind: "meta", id: nextId(), text: `Done${secs} · ${from}`, tone: "muted" });
-  }
-  return items;
-}
-
-const NO_USAGE = { input_tokens: null, output_tokens: null, cache_read_tokens: null, cache_write_tokens: null, reasoning_tokens: null };
-
 /** The Chat before an fx turn's steps were shown in it (terminalStep), or null when none show. */
 let chatBeforeFx: ChatItem[] | null = null;
+/** The running fx turn's items' ids, by slot, so it redraws in place as it grows. */
+const fxIds = new Map<string, number>();
+const fxId = (key: string) => { let id = fxIds.get(key); if (id === undefined) fxIds.set(key, (id = nextId())); return id; };
+const fxModel = (json: Record<string, any> | null) => (json?.preferences?.model as string | undefined) || state.settings.model.trim() || undefined;
 
 /**
- * fx saved a step of a turn still running: the Chat shows the turn so far, as the fx tab shows
- * a Chat turn (FxMirror), and holds its own sends until the turn ends (cannotSend). Nothing is
- * saved here; fromTerminal keeps the turn once it is done.
+ * fx saved a step of a turn still running: the Chat shows the turn so far, with its status
+ * line, as the fx tab shows a Chat turn (FxMirror), and holds its own sends until the turn
+ * ends (cannotSend). Nothing is saved here; fromTerminal keeps the turn once it is done.
  */
 export function terminalStep(project: string, bytes: Uint8Array) {
   if (project !== (state.projectId ?? "default") || state.busy) return;
-  let history: FxHistory;
-  try { history = JSON.parse(new TextDecoder().decode(bytes))?.history ?? []; } catch { return; }
+  let json: Record<string, any> | null = null;
+  try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch { return; }
+  const history: FxHistory = Array.isArray(json?.history) ? json!.history : [];
   const last = history.at(-1);
   if (!last || last.execution?.turn_summary?.completed_at_ms) return;
   const mine = readCheckpoint(savedCheckpoint)?.history ?? [];
   const prior = history.slice(0, -1);
   const continues = prior.length === mine.length && mine.every((t, i) => sameTurn(t, prior[i]));
+  if (!chatBeforeFx) fxIds.clear();
   chatBeforeFx ??= state.chat;
-  const base = continues ? chatBeforeFx : itemsOf(prior, "in the fx terminal, without browser tools");
-  set({ fxTurn: true, chat: [...base, ...itemsOf([last], "", true)] });
+  const opts = { preset: state.settings.preset, model: fxModel(json) };
+  const base = continues ? chatBeforeFx : fxItems(prior, { ...opts, id: (k) => fxId(`p${k}`) });
+  set({
+    fxTurn: true,
+    activity: runningActivity(last),
+    turnStartedAt: state.turnStartedAt ?? Date.now(),
+    chat: [...base, ...fxItems([last], { ...opts, id: fxId, open: true })],
+  });
 }
 
 /** fx restarted or exited without finishing its turn: the Chat goes back to what it had. */
@@ -1212,37 +1198,39 @@ export function terminalIdle() {
   if (!state.fxTurn && !chatBeforeFx) return;
   const base = chatBeforeFx ?? state.chat;
   chatBeforeFx = null;
-  set({ fxTurn: false, chat: base });
+  fxIds.clear();
+  set({ fxTurn: false, chat: base, ...(state.busy ? {} : { activity: "", turnStartedAt: null }) });
 }
 
 /**
- * A turn finished in the fx terminal: its session becomes the Chat's checkpoint and transcript,
- * so the Chat shows it and its next turn continues from it.
+ * A turn finished in the fx terminal: fx's session is the conversation, so the Chat's agent
+ * continues from it and the transcript draws the turn (in place of its live steps).
  */
 export async function fromTerminal(project: string, bytes: Uint8Array) {
   if (project !== (state.projectId ?? "default") || state.busy) return;
   const history = finishedHistory(bytes);
   if (!history?.length) return;
-  const cp = readCheckpoint(savedCheckpoint);
-  const mine = cp?.history ?? [];
+  let json: Record<string, any> | null = null;
+  try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch {}
+  const mine = readCheckpoint(savedCheckpoint)?.history ?? [];
   // The Chat as it was before the turn's steps showed (terminalStep), to add the turn to.
   const base = chatBeforeFx ?? state.chat;
+  const live = chatBeforeFx !== null;
   chatBeforeFx = null;
-  if (state.fxTurn) set({ fxTurn: false, chat: base });
-  if (history.length === mine.length && sameTurn(history.at(-1), mine.at(-1))) return; // in step already
-  // The terminal went on from this conversation, or started another one (/new, /resume).
+  if (state.fxTurn) set({ fxTurn: false, activity: "", turnStartedAt: null });
+  if (history.length === mine.length && sameTurn(history.at(-1), mine.at(-1))) { fxIds.clear(); if (live) set({ chat: base }); return; } // in step already
+  // The terminal went on from this conversation, or started another one (/resume).
   const continues = mine.length < history.length && mine.every((t, i) => sameTurn(t, history[i]));
-  const meta = cp?.meta ?? { libfxVersion: "2", toolSchemaHash: "", model: state.settings.model };
-  savedCheckpoint = await writeCheckpoint({ history, usage: NO_USAGE, meta });
-  beforeCheckpoint = await writeCheckpoint({ history: history.slice(0, -1), usage: NO_USAGE, meta });
+  savedCheckpoint = await checkpointOf(history, metaNow());
+  beforeCheckpoint = await checkpointOf(history.slice(0, -1), metaNow());
   dropAgent();
-  const added = itemsOf(continues ? history.slice(mine.length) : history, "in the fx terminal, without browser tools");
-  set({ chat: continues ? [...base, ...added] : added });
-  await Promise.all([
-    kv.set(chatKey("checkpoint"), savedCheckpoint),
-    kv.set(chatKey("before"), beforeCheckpoint),
-    kv.set(chatKey("items"), state.chat),
-  ]).catch(() => {});
+  const added = continues ? history.slice(mine.length) : history;
+  // One new turn keeps the ids its live steps had, so it doesn't redraw.
+  const id = added.length === 1 && live ? fxId : () => nextId();
+  const items = fxItems(added, { id, preset: state.settings.preset, model: fxModel(json) });
+  fxIds.clear();
+  set({ chat: continues ? [...base, ...items] : items });
+  await Promise.all([saveDrawn(history), kv.set(chatKey("items"), state.chat)]).catch(() => {});
 }
 
 /**
@@ -1391,41 +1379,70 @@ export async function start() {
 }
 
 // --- projects ---------------------------------------------------------------------------
-/** Where the open project's Chat transcript and session are kept. */
-const chatKey = (what: "items" | "checkpoint" | "before") => `chat.${state.projectId ?? "default"}.${what}`;
+/** Where the open project's Chat transcript is kept ("checkpoint" and "before" only in older versions). */
+const chatKey = (what: "items" | "drawn" | "checkpoint" | "before") => `chat.${state.projectId ?? "default"}.${what}`;
 
 let loadedFor: string | null = null;
 async function loadChat() {
   const project = state.projectId;
-  const [items, cp, before, cut] = await Promise.all([
+  const p = project ?? "default";
+  const [items, conv, drawn, legacyCp, legacyBefore, cut] = await Promise.all([
     kv.get<ChatItem[]>(chatKey("items")),
-    kv.get<Uint8Array>(chatKey("checkpoint")),
+    readConversation(p),
+    kv.get<ChatDrawn>(chatKey("drawn")).catch(() => undefined),
+    kv.get<Uint8Array>(chatKey("checkpoint")).catch(() => undefined),
     kv.get<Uint8Array | null>(chatKey("before")).catch(() => undefined),
-    cutTurn(project ?? "default"),
+    cutTurn(p),
   ]);
-  seq = Math.max(seq, 0, ...(items ?? []).map((c) => c.id));
-  savedCheckpoint = cp ?? undefined;
-  beforeCheckpoint = before ?? undefined;
+  let history = conv.history;
+  let shown = drawn ?? null;
+  let before = drawn?.before;
+  cpMeta = drawn?.meta;
+  // The Chat once kept a copy of the conversation of its own: it moves into fx's session, once.
+  const legacy = readCheckpoint(legacyCp ?? undefined);
+  if (legacy) {
+    if (!history.length && legacy.history.length) {
+      history = legacy.history;
+      await writeConversation(p, history, legacy.meta?.model ?? state.settings.model).catch(() => {});
+    }
+    shown ??= drawnOf(legacy.history);
+    before ??= readCheckpoint(legacyBefore ?? undefined)?.history.length;
+    cpMeta ??= legacy.meta;
+    void Promise.all([kv.del(chatKey("checkpoint")), kv.del(chatKey("before"))]).catch(() => {});
+  }
+  // fx's session is the conversation: a transcript drawn from another one is drawn again from it.
+  let list = items ?? [];
+  const redrawn = !inStep(shown, drawnOf(history)) && (history.length > 0 || list.length > 0);
+  if (redrawn) {
+    list = fxItems(history, { id: () => nextId(), preset: state.settings.preset, model: conv.model });
+    void dropTurn(p);
+  }
+  seq = Math.max(seq, 0, ...list.map((c) => c.id));
+  savedCheckpoint = history.length ? await checkpointOf(history, metaNow()) : undefined;
   // An fx turn shown from the project before is not this one's (terminalStep).
   chatBeforeFx = null;
+  fxIds.clear();
   if (state.fxTurn) set({ fxTurn: false });
   // A turn a reload cut short: it carries on once Linux is up (resumeAfterReload), unless it
   // has had its tries. Nothing of it still runs.
-  const asked = items?.findLast((c) => c.kind === "user");
-  const stopped = !!asked && (items!.at(-1)!.kind !== "meta" || cut !== "none");
-  if (items && stopped) {
-    items.splice(0, items.length, ...items.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" as const } : c)));
+  const asked = list.findLast((c) => c.kind === "user");
+  const stopped = !redrawn && !!asked && (list.at(-1)!.kind !== "meta" || cut !== "none");
+  // Retry starts the last Chat turn again from where it began; a cut turn, from all of it.
+  beforeCheckpoint = stopped ? savedCheckpoint : history.length ? await checkpointOf(history.slice(0, Math.min(before ?? history.length - 1, history.length)), metaNow()) : undefined;
+  if (stopped) {
+    list = list.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" as const } : c));
     if (cut === "spent") {
-      items.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
-      void dropTurn(project ?? "default");
+      list.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
+      void dropTurn(p);
     }
-    void kv.set(chatKey("items"), items).catch(() => {});
   }
+  if (stopped || redrawn) void kv.set(chatKey("items"), list).catch(() => {});
+  if (redrawn || legacy) void saveDrawn(history).catch(() => {});
   agentPair = undefined;
   if (state.projectId !== project) return; // another project opened meanwhile: its read wins
   loadedFor = project;
-  set({ chat: items ?? [], chatReady: true });
-  if (stopped && cut !== "spent") resumeAfterReload(project ?? "default", asked as Extract<ChatItem, { kind: "user" }>);
+  set({ chat: list, chatReady: true });
+  if (stopped && cut !== "spent") resumeAfterReload(p, asked as Extract<ChatItem, { kind: "user" }>);
 }
 
 /**
@@ -1518,7 +1535,7 @@ export async function renameProject(id: string, name: string) {
 
 export async function deleteProject(id: string) {
   await linux.deleteProject(id);
-  await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
+  await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.drawn`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
   void import("./checkpoints").then((m) => m.dropCheckpoints(id)).catch(() => {});
   void import("@/secrets").then((s) => s.dropSecrets(id)).catch(() => {});

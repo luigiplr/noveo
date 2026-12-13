@@ -193,7 +193,9 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
   // priority and skips stale versions, so typing and the rest of the page stay responsive.
   const chat = useDeferredValue(useFactory((s) => s.chat));
   const busy = useFactory((s) => s.busy);
-  const messages = useMessages(chat, busy);
+  // A turn running in the fx terminal shows as running too (its live status line); Stop and the queue stay the Chat's.
+  const fxTurn = useFactory((s) => s.fxTurn);
+  const messages = useMessages(chat, busy || fxTurn);
   const attachments = useMemo(() => new CompositeAttachmentAdapter([new ImageAttachments(), new TextAttachments()]), []);
   const refused = useRef(onRefused);
   refused.current = onRefused;

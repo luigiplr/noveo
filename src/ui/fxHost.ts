@@ -12,7 +12,7 @@ import type { ModelSettings } from "./settings";
 import { bridgeFetch } from "./gatewayBridge";
 import { viaRelay, viaTunnel } from "./modelNetwork";
 import { relayedFetch, relayFirstFetch, tunnelFetch } from "@/net";
-import { sharedSessionId } from "./fxSync";
+import { followSession, forgetSession, resumeId } from "./fxConversation";
 
 const HOME = "/home/user";
 
@@ -92,6 +92,8 @@ const sessionStore = {
     ids.add(id);
     await kv.set(`fx.${pid()}.sessions`, [...ids]);
     const project = pid();
+    // The session fx saved last is the project's conversation (fxConversation.ts).
+    await followSession(project, id);
     for (const l of commitListeners) { try { l(project, id, bytes); } catch (e) { console.warn("[fx terminal] session listener", e); } }
     return { revision };
   },
@@ -105,6 +107,7 @@ const sessionStore = {
     return out;
   },
   async remove(id: string) {
+    await forgetSession(pid(), id);
     await kv.del(`fx.${pid()}.session.${id}`);
     await kv.set(`fx.${pid()}.sessions`, ((await kv.get<string[]>(`fx.${pid()}.sessions`)) ?? []).filter((x) => x !== id));
   },
@@ -157,6 +160,7 @@ const openaiFetch: typeof fetch = (input, init) => {
 export async function clearFx(project: string) {
   for (const id of (await kv.get<string[]>(`fx.${project}.sessions`)) ?? []) await kv.del(`fx.${project}.session.${id}`);
   await kv.del(`fx.${project}.sessions`);
+  await kv.del(`fx.${project}.current`);
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(`fx.history.${project}.`)) localStorage.removeItem(k);
   } catch {}
@@ -243,8 +247,8 @@ export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd
   }
   else if (s.apiKey.trim()) env.AI_GATEWAY_API_KEY = s.apiKey.trim();
   if (s.model.trim() && (bridged || codex || s.apiKey.trim())) env.FX_MODEL = s.model.trim();
-  // The conversation it shares with the Chat (fxSync.ts), when there is one.
-  const shared = await sharedSessionId(pid());
+  // The project's conversation (fxConversation.ts), when there is one.
+  const shared = await resumeId(pid());
   const fx = await createFxTerminal({
     // ChatGPT keeps fx's own /login (it signs fx in to Codex); every other source is chosen in Settings.
     terminal: onCommand ? withCommands(xtermAdapter(term), onCommand, codex ? ["/new", "/clear"] : ["/login", "/logout", "/new", "/clear"]) : xtermAdapter(term),

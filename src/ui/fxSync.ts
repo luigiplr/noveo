@@ -1,15 +1,12 @@
-// One conversation per project in the Chat and the fx terminal, synced at turn boundaries.
-//
-// libfx 0.0.20's terminal (createFxTerminal) takes no tools, prompts or events from the page,
-// but its saved session and the Chat agent's checkpoint carry fx's history in the same shape.
-// So after a Chat turn its checkpoint becomes the terminal's session (fx resumes it), and after
-// a terminal turn the terminal's session becomes the Chat's checkpoint and transcript.
+// fx's history in the shapes the Chat and the fx terminal keep it. libfx 0.0.20's terminal
+// (createFxTerminal) takes no tools, prompts or events from the page, but its saved session and
+// the Chat agent's checkpoint carry fx's history in the same shape, so the conversation is
+// fx's session (fxConversation.ts) and the Chat's agent starts from a checkpoint made of it.
 //
 // A checkpoint is "FXCP", u32 version (2), u32 payload length, SHA-256 of the payload, then
 // the payload: u32 JSON length, the JSON, u32 0.
-import { kv } from "./kv";
 
-/** The terminal's copy of the shared conversation, in each project's session store. */
+/** The session the Chat starts a conversation in (fx names its own). */
 export const SHARED_ID = "v0idchat0001";
 
 export type FxHistory = Array<{
@@ -55,48 +52,6 @@ export async function writeCheckpoint(json: CheckpointJson): Promise<Uint8Array>
   out.set(hash, 12);
   out.set(payload, 44);
   return out;
-}
-
-const sessionKey = (project: string, id: string) => `fx.${project}.session.${id}`;
-const listKey = (project: string) => `fx.${project}.sessions`;
-type Rec = { bytes: Uint8Array; revision: string; updatedAtMs: number };
-
-/** The session the terminal opens on, or null for a fresh one. */
-export async function sharedSessionId(project: string): Promise<string | null> {
-  return (await kv.get(sessionKey(project, SHARED_ID))) ? SHARED_ID : null;
-}
-
-/** After a Chat turn (or a new chat): the terminal's shared session holds the same history. */
-export async function chatToTerminal(project: string, checkpoint: Uint8Array | undefined, model: string) {
-  const json = readCheckpoint(checkpoint);
-  const ids = ((await kv.get<string[]>(listKey(project))) ?? []).filter((x) => x !== SHARED_ID);
-  if (!json || json.history.length === 0) {
-    await kv.del(sessionKey(project, SHARED_ID));
-    await kv.set(listKey(project), ids);
-    return;
-  }
-  const prev = await kv.get<Rec>(sessionKey(project, SHARED_ID));
-  const now = Date.now();
-  const record = {
-    id: SHARED_ID,
-    origin_workspace_root: "/",
-    workspace_root: "/",
-    created_at_ms: now,
-    updated_at_ms: now,
-    conversation_language: "und-Latn",
-    preferences: { model: json.meta?.model ?? model, effort: "auto", fast_mode: false, provider: "gateway" },
-    history: json.history,
-    total_input_tokens: 0,
-    total_output_tokens: 0,
-    context_history_start: 0,
-    permission_state: { schema_version: 2, next_generation: 1, rules: [] },
-  };
-  await kv.set(sessionKey(project, SHARED_ID), {
-    bytes: new TextEncoder().encode(JSON.stringify(record)),
-    revision: String(Number(prev?.revision ?? 0) + 1),
-    updatedAtMs: now,
-  } satisfies Rec);
-  await kv.set(listKey(project), [...ids, SHARED_ID]);
 }
 
 /** A terminal session's history, if the commit holds a finished turn. */
