@@ -44,8 +44,8 @@ const STEPS: Step[] = [
     art: () => <OwnModel />,
   },
   {
-    title: "The ground rules.",
-    body: "You use your own AI account under its terms, and you’re responsible for what you build and deploy. Noveo is free, open source, and comes with no warranty.",
+    title: "Before you start.",
+    body: "Your AI account runs under your provider's terms. What you build and deploy is your responsibility, and Noveo comes with no warranty.",
     art: () => <TermsArt />,
   },
   {
@@ -156,7 +156,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
           </header>
 
           <main className="relative mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-6 pt-2 pb-10">
-            <div ref={stage} aria-hidden className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i === CONNECT ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
+            <div ref={stage} aria-hidden className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i >= TERMS ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
               {gl === "off" && <div key={i} className="wl-step absolute inset-0">{step.art()}</div>}
             </div>
             <div
@@ -177,7 +177,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} />}
             </div>
 
-            <div className={cn("flex items-center gap-3", i === CONNECT ? "mt-7" : "mt-10")}>
+            <div className={cn("flex items-center gap-3", i >= TERMS ? "mt-7" : "mt-10")}>
               {/* The step indicator is Radix Tabs: roving focus and arrow keys come with it. */}
               <TabsPrimitive.Root value={String(i)} onValueChange={(v) => go(Number(v))} activationMode="automatic">
               <TabsPrimitive.List className="flex items-center gap-1.5" aria-label="Steps">
@@ -221,7 +221,12 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                     </Button>
                   )
                 ) : (
-                  <Button ref={primary} className="h-10 px-5" onClick={() => go(i + 1)} disabled={i === TERMS && !agreed}>
+                  <Button
+                    ref={primary}
+                    className="h-10 px-5 transition-colors disabled:border disabled:border-border disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-100"
+                    onClick={() => go(i + 1)}
+                    disabled={i === TERMS && !agreed}
+                  >
                     {i === TERMS ? "Continue" : "Next"} <ArrowRight />
                   </Button>
                 )}
@@ -238,27 +243,23 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
 function Agree({ agreed, onChange }: { agreed: boolean; onChange: (on: boolean) => void }) {
   const link = "font-medium text-foreground underline decoration-foreground/25 underline-offset-[3px] transition-colors hover:decoration-foreground/70";
   return (
-    <div className="mt-6 space-y-2.5">
-      <label data-on={agreed || undefined} className="wl-conn wl-agree flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5 transition-[border-color,box-shadow] duration-300">
-        <CheckboxPrimitive.Root
-          checked={agreed}
-          onCheckedChange={(v) => onChange(v === true)}
-          aria-describedby="welcome-terms-note"
-          className="peer mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-foreground/30 bg-background outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-agent data-[state=checked]:bg-agent"
-        >
-          <CheckboxPrimitive.Indicator forceMount className="wl-tick text-white data-[state=unchecked]:opacity-0">
-            <Check className="size-3" strokeWidth={3.2} />
-          </CheckboxPrimitive.Indicator>
-        </CheckboxPrimitive.Root>
-        <span className="text-[13.5px] leading-snug text-foreground/90">
-          I agree to the{" "}
-          <a href="/terms" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Terms of Use</a>
-          {" "}and{" "}
-          <a href="/privacy" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
-        </span>
-      </label>
-      <p id="welcome-terms-note" className="px-1 text-[12px] text-muted-foreground/85">They cover sign-ins, costs from your provider, and what the agent does for you.</p>
-    </div>
+    <label className="-mx-3 mt-6 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-200 hover:bg-foreground/[0.04]">
+      <CheckboxPrimitive.Root
+        checked={agreed}
+        onCheckedChange={(v) => onChange(v === true)}
+        className="peer grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-foreground/30 bg-background outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-agent data-[state=checked]:bg-agent"
+      >
+        <CheckboxPrimitive.Indicator forceMount className="wl-tick text-white data-[state=unchecked]:opacity-0">
+          <Check className="size-3" strokeWidth={3.2} />
+        </CheckboxPrimitive.Indicator>
+      </CheckboxPrimitive.Root>
+      <span className="text-[14px] leading-snug text-muted-foreground transition-colors peer-data-[state=checked]:text-foreground/90">
+        I agree to the{" "}
+        <a href="/terms" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Terms</a>
+        {" "}and the{" "}
+        <a href="/privacy" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
+      </span>
+    </label>
   );
 }
 
@@ -536,10 +537,6 @@ const CSS = `
   box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 6%, transparent), 0 10px 24px -18px rgb(0 0 0 / .5);
 }
 .wl-conn:hover:not(:disabled) { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); }
-.wl-agree[data-on] {
-  border-color: color-mix(in oklch, var(--agent) 50%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 8%, transparent), 0 0 0 3px color-mix(in oklch, var(--agent) 10%, transparent);
-}
 .wl-tick { display: grid; transition: opacity .15s, transform .25s cubic-bezier(.3,1.6,.5,1); }
 .wl-tick[data-state="unchecked"] { transform: scale(.4); }
 .wl-conn[data-on] {
