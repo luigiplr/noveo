@@ -24,6 +24,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
 
 const PREFIX = "/preview"; // next dev on Linux in the tab
 const INSTANT = "/instant"; // the page's own in-tab build
+const IMAGE_PROXY = "/preview-image"; // a third-party image through the page's extension/Relay
 const HOP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
 const IMAGES = "linux-images-v1";
 
@@ -33,6 +34,7 @@ self.addEventListener("fetch", (event) => {
   const under = (p) => url.pathname === p || url.pathname.startsWith(p + "/");
   if (under(PREFIX)) event.respondWith(viaPage(event.request, url, "preview-request"));
   else if (under(INSTANT)) event.respondWith(viaPage(event.request, url, "instant-request"));
+  else if (url.pathname === IMAGE_PROXY && event.request.method === "GET") event.respondWith(viaPage(event.request, url, "image-proxy-request"));
   else if (url.pathname.startsWith("/unk/") && (event.request.method === "GET" || event.request.method === "HEAD")) event.respondWith(self.diskFetch(event.request, url));
   else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event.request, url));
 });

@@ -9,7 +9,7 @@ import { fetchRemoteImage } from "./imageAsset";
 export function downloadImageTool(changed: (path: string) => void): HostTool {
   return {
     name: "download_image",
-    description: "Downloads a public image URL into public/images/ and returns the local import to use. Use this instead of hotlinking a third-party image. It omits cookies and Referer; if the host refuses a hotlink (401/403), it retries through the visitor's extension or paired Noveo Relay. The saved local image also works after deployment.",
+    description: "Downloads a public image URL (up to 20 MiB) into public/images/ and returns the local import to use. Prefer this over hotlinking because the saved image also works after deployment. For a massive image over 20 MiB, use the /preview-image proxy instead. Downloads omit cookies and Referer; if the host refuses a hotlink (401/403), they retry through the visitor's extension or paired Noveo Relay.",
     idempotent: false,
     writes: true,
     inputSchema: {

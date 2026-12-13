@@ -75,7 +75,7 @@ const COMMON = `Environment
 - Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. A site that blocks browser requests fails with one line saying so: don't retry it.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
-- Never leave a third-party image hotlinked in the app. download_image saves it under public/images/, retrying hotlink refusals through the visitor's extension or paired Relay; use the local import it returns. generate_image makes a new image when no suitable source image exists.
+- Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) under public/images/, retrying hotlink refusals through the visitor's extension or paired Relay; use the local import it returns. This is the default because it also works after deployment. For a massive image over 20 MiB, use a plain <img> with the session-only same-origin proxy \`/preview-image?url=\${encodeURIComponent(url)}\` (not next/image); the proxy allows up to 100 MiB. generate_image makes a new image when no suitable source image exists.
 - ${LOGS_GUIDE}
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
 

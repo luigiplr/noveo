@@ -3,6 +3,8 @@
 // /preview over vsock to the guest and /instant from the page's latest build.
 
 import { WS_SHIM } from "./guestws";
+import { beyondBrowser, netFetch } from "./net";
+import { fetchRemoteImage } from "./tools/imageAsset";
 
 export type Answer = { status: number; headers: Record<string, string>; body: ArrayBuffer | string };
 export type PreviewRequest = { method: string; path: string; headers: Record<string, string>; body: ArrayBuffer | null };
@@ -18,6 +20,7 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
   navigator.serviceWorker.addEventListener("message", async (e: MessageEvent) => {
     const port = e.ports[0];
     if (e.data?.type === "instant-request") return port.postMessage(instant(e.data.path));
+    if (e.data?.type === "image-proxy-request") return port.postMessage(await proxiedImage(e.data.path));
     if (e.data?.type !== "preview-request") return;
     previewRequests++;
     inflight++;
@@ -47,6 +50,27 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** A same-origin image for a generated app's <img>; no request transits Noveo's hosted Worker. */
+async function proxiedImage(path: string): Promise<Answer> {
+  try {
+    const target = new URL(path, location.origin).searchParams.get("url");
+    if (!target) return { status: 400, headers: { "content-type": "text/plain" }, body: "Missing image URL." };
+    const image = await fetchRemoteImage(target, netFetch, beyondBrowser, undefined, 100 * 2 ** 20);
+    return {
+      status: 200,
+      headers: {
+        "content-type": image.contentType,
+        "cache-control": "private, max-age=3600",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+      },
+      body: image.bytes.buffer as ArrayBuffer,
+    };
+  } catch (error) {
+    return { status: 502, headers: { "content-type": "text/plain; charset=utf-8" }, body: `Image proxy: ${(error as Error).message}` };
+  }
+}
 
 /** The guest's dev server refused: a quiet page in the app's own ground colour, the error folded away. */
 function downPage(error: string) {

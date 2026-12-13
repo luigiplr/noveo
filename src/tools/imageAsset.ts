@@ -2,6 +2,12 @@
 // scripts/image-download.test.mjs can prove the hotlink fallback with ordinary Responses.
 
 export const MAX_REMOTE_IMAGE_BYTES = 20 * 2 ** 20;
+export const IMAGE_PROXY_PATH = "/preview-image";
+
+/** The session-only, same-origin URL a generated app's plain <img> can use. */
+export function imageProxyUrl(url: string): string {
+  return `${IMAGE_PROXY_PATH}?url=${encodeURIComponent(new URL(url).href)}`;
+}
 
 export type RemoteImage = { bytes: Uint8Array; contentType: string; extension: string };
 
@@ -27,6 +33,7 @@ export async function fetchRemoteImage(
   automatic: typeof fetch,
   beyond: typeof fetch,
   signal?: AbortSignal,
+  maxBytes = MAX_REMOTE_IMAGE_BYTES,
 ): Promise<RemoteImage> {
   const target = new URL(url);
   if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("Only public http(s) images can be downloaded.");
@@ -49,13 +56,14 @@ export async function fetchRemoteImage(
     await response.body?.cancel().catch(() => {});
     throw new Error(`The URL returned ${contentType || "an unknown type"}, not an image.`);
   }
+  const tooLarge = () => new Error(`The image is over ${Math.floor(maxBytes / 2 ** 20)} MiB.${maxBytes === MAX_REMOTE_IMAGE_BYTES ? " Use the preview-image proxy for a massive image." : ""}`);
   const declared = Number(response.headers.get("content-length") ?? 0);
-  if (declared > MAX_REMOTE_IMAGE_BYTES) {
+  if (declared > maxBytes) {
     await response.body?.cancel().catch(() => {});
-    throw new Error("The image is over 20 MiB.");
+    throw tooLarge();
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > MAX_REMOTE_IMAGE_BYTES) throw new Error("The image is over 20 MiB.");
+  if (bytes.length > maxBytes) throw tooLarge();
   if (!bytes.length) throw new Error("The image host returned an empty file.");
   return { bytes, contentType, extension };
 }
