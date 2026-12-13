@@ -5,7 +5,7 @@
 // Files cross into the guest as zips (fflate) unpacked by busybox `unzip` (one exec per
 // ~16 MiB, not one per file), and come out as one busybox `tar c` read back with modern-tar.
 import type { Zippable } from "fflate";
-import { APP_DIR, createProject, ensureNextConfig, guestExec } from "@/linux";
+import { APP_DIR, INSTALL_COMMAND, createProject, ensureNextConfig, guestExec } from "@/linux";
 import { projectChanged } from "@/ui/factory";
 import { fetchFiles, repoTree, setLink } from "@/github";
 import { dialogOpen, notifyAfter } from "@/ui/notify";
@@ -154,12 +154,12 @@ export async function newProjectFrom(name: string, fill: (log: Log, projectId: s
   await ensureNextConfig();
   const hasPkg = (await guestExec("test", ["-f", `${APP_DIR}/package.json`])).exitCode === 0;
   if (opts.install && hasPkg) {
-    log("pnpm install (this can take a few minutes on the emulated CPU)…");
-    const r = await guestExec("sh", ["-lc", "CI=1 pnpm install --config.node-linker=hoisted --no-frozen-lockfile --config.confirmModulesPurge=false --reporter=append-only 2>&1 | tail -n 15"], { timeoutMs: 1_800_000 });
+    log("Installing packages (bun reads the project's own lockfile, pnpm's or npm's included)…");
+    const r = await guestExec("sh", ["-lc", `cd ${APP_DIR} && export CI=1 && (${INSTALL_COMMAND}) 2>&1 | tail -n 15`], { timeoutMs: 1_800_000 });
     for (const l of dec.decode(r.stdout).trim().split("\n").slice(-6)) if (l.trim()) log(l);
-    if (r.exitCode !== 0) log("pnpm install failed; the files are in place. Run it again from the Linux tab.");
+    if (r.exitCode !== 0) log("Installing failed; the files are in place. Run `bun install` from the Linux tab.");
   } else if (hasPkg) {
-    log("Skipped pnpm install: the project uses the shared node_modules as they are.");
+    log("Skipped installing: the project uses the shared node_modules as they are.");
   }
   // The views follow the new project; the preview's first render (which a repository that
   // is not a Next.js app never finishes) is not waited for past a few seconds.

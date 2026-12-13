@@ -12,7 +12,7 @@ export const FX_ENVIRONMENT = `# This machine
 - \`next dev --turbopack\` starts with Linux, on port ${NEXT_PORT} with basePath /preview, and the user's preview panel shows it; until it answers, the panel renders the app in the browser. It hot-reloads every file you save. Don't stop or kill it: the factory restarts it within seconds if it goes down. If it stays down, run \`pnpm dev\` (it brings next dev back, or says it already runs).
 - \`curl -s localhost:${NEXT_PORT}/preview\` (or /preview/<route>) shows what a page renders.
 - ${LOGS_GUIDE}
-- \`git\` is installed for local history. The only network is the npm registry: \`pnpm add <pkg>\` works, slowly, so prefer what is installed. Other hosts are unreachable.
+- \`git\` is installed for local history. The only network is the npm registry: \`bun add <pkg>\` works (bun is the package manager; \`pnpm\` maps onto it), but prefer what is installed. Other hosts are unreachable.
 
 ## Guides (~/.factory/skills)
 

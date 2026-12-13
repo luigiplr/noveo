@@ -17,7 +17,7 @@ type Saved = { disk: string; files: Map<string, string | null> };
 const diskVersion = async () => (await diskManifest())?.version ?? null;
 
 // The read cache only grows (an entry is set once), so its size says whether there is anything
-// new to keep, `pnpm add` included. Unchanged, a build costs a size compare here.
+// new to keep, `bun add` included. Unchanged, a build costs a size compare here.
 let savedSize = 0;
 /** True once this visit has kept the packages (the idle build in factory.ts is then not needed). */
 export const packagesKept = () => savedSize > 0;

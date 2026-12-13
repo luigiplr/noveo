@@ -1,0 +1,25 @@
+#!/bin/sh
+# pnpm on Noveo's Linux is bun (~/.local/bin/bun), which installs about 13 times faster here.
+# The common commands map across; flags only pnpm knows are dropped.
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+count=$#
+while [ "$count" -gt 0 ]; do
+  arg=$1
+  shift
+  count=$((count - 1))
+  case "$arg" in
+    --config.*|--reporter=*|--no-frozen-lockfile|--frozen-lockfile=false|--prefer-offline|--shamefully-hoist|-w|--workspace-root|--store-dir=*) ;;
+    *) set -- "$@" "$arg" ;;
+  esac
+done
+case "$cmd" in
+  -v|--version|version) echo "bun $(bun --version) (pnpm is bun here)" ;;
+  add|install|i|remove|rm|update|outdated|link) exec bun "$cmd" "$@" ;;
+  uninstall|un) exec bun remove "$@" ;;
+  up|upgrade) exec bun update "$@" ;;
+  run) exec bun run "$@" ;;
+  exec|dlx) exec bun x "$@" ;;
+  "") exec bun --help ;;
+  *) exec bun run "$cmd" "$@" ;;
+esac

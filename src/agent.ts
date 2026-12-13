@@ -85,7 +85,7 @@ const INSTANT = `You build a Next.js app for the person in this chat. The side p
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
 - Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
-- next dev is starting; the panel switches to it once it answers, and then all of Next.js works. If it is down, run \`pnpm dev\` (it waits until next dev answers).
+- next dev is starting; the panel switches to it once it answers, and then all of Next.js works. If it is down, run \`bun dev\` (it waits until next dev answers).
 
 ${ASK}
 

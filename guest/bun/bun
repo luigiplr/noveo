@@ -1,0 +1,17 @@
+#!/bin/sh
+# bun on Noveo's Linux (~/.local/bin/bun): the real one is ~/.local/share/bun/bun. For the
+# commands that fetch packages, the registry proxy (~/.local/share/bun/registry-proxy.mjs, the
+# registry ~/.bunfig.toml names) is started first, when it isn't running.
+real="$HOME/.local/share/bun/bun"
+pid=/tmp/noveo-registry.pid
+case "${1:-}" in
+  add|a|install|i|remove|rm|update|outdated|link|x|create|pm|upgrade)
+    if ! { [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; }; then
+      rm -f "$pid"
+      setsid nohup node "$HOME/.local/share/bun/registry-proxy.mjs" >/tmp/noveo-registry.log 2>&1 </dev/null &
+      n=0
+      while [ ! -f "$pid" ] && [ "$n" -lt 150 ]; do sleep 0.1; n=$((n + 1)); done
+      [ -f "$pid" ] || echo "bun: the registry proxy didn't start (see /tmp/noveo-registry.log)" >&2
+    fi ;;
+esac
+exec "$real" "$@"

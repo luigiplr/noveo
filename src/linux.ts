@@ -28,7 +28,7 @@ export type Status = (phase: string, detail?: string) => void;
  * Hosts the guest reaches over plain HTTP, through the page's fetch(). The npm registry
  * allows CORS (checked 2026-12-12; so do nodejs.org/dist/index.json and pypi.org/simple, but
  * not the files they point at, nor GitHub release assets or Alpine's mirrors), so
- * `pnpm add` works: the disk's ~/.npmrc names http://registry.npmjs.org/.
+ * `bun add` works: the disk's registry proxy (guest/bun) reaches http://registry.npmjs.org/.
  */
 const NET_ROUTES: Record<string, string> = { "registry.npmjs.org": "https://registry.npmjs.org" };
 
@@ -659,18 +659,22 @@ async function missingDeps(): Promise<string[]> {
   return r?.exitCode === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
 }
 
+/** Installs what package.json lists: bun on a disk that has it (scripts/bake-disk.mjs), pnpm on an older one. */
+export const INSTALL_COMMAND = "if command -v bun >/dev/null 2>&1; then bun install; else pnpm install --config.node-linker=hoisted --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only; fi";
+
 /**
- * `pnpm install` in the app: puts back what package.json lists and node_modules lacks. The
- * registry is reached over plain HTTP through the page (NET_ROUTES). One at a time.
+ * Installs in the app: puts back what package.json lists and node_modules lacks. The registry is
+ * reached over plain HTTP through the page (NET_ROUTES; bun through the disk's registry proxy).
+ * One at a time.
  */
 let installing: Promise<boolean> | null = null;
 function installPackages(why: string): Promise<boolean> {
   return (installing ??= (async () => {
-    bootNote(`running pnpm install (${why})`);
+    bootNote(`installing packages (${why})`);
     const t0 = performance.now();
-    const r = await exec("pnpm install --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only > /tmp/pnpm-install.log 2>&1; c=$?; tail -15 /tmp/pnpm-install.log; exit $c", 300_000);
-    const ok = r.code === 0 && !/ERR_PNPM|ERR!/.test(r.output);
-    bootNote(`pnpm install ${ok ? "finished" : "failed"} in ${((performance.now() - t0) / 1000).toFixed(1)} s${ok ? "" : `: ${r.output.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`}`);
+    const r = await exec(`(${INSTALL_COMMAND}) > /tmp/install.log 2>&1; c=$?; tail -15 /tmp/install.log; exit $c`, 300_000);
+    const ok = r.code === 0 && !/ERR_PNPM|ERR!|^error:/m.test(r.output);
+    bootNote(`installing packages ${ok ? "finished" : "failed"} in ${((performance.now() - t0) / 1000).toFixed(1)} s${ok ? "" : `: ${r.output.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`}`);
     return ok;
   })().finally(() => { installing = null; }));
 }
