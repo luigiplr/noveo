@@ -8,6 +8,7 @@
 //   bStack   the browser tab taken apart in 3D: your app, fx, Node and Next.js, Linux, your files
 //   bModels  provider logos round the mark, a stream of points from the active one
 //   bWall    requests breaking on a wall; the extension and the Relay app going round it to a globe
+//   bDeploy  your app's window streaming out to each place it can go, one at a time (the list lights too)
 //   bClose   "Build in private." in points over the page's own heading, a padlock beside it
 import * as THREE from "three";
 
@@ -246,7 +247,8 @@ export function mountScenes(root, logos) {
     bBoot(w, h) {
       const narrow = w < 720;
       const sx = narrow ? 18 : w * 0.53, sy = narrow ? h * 0.6 : h * 0.22;
-      const sw = narrow ? w - 36 : w * 0.47 - 40, sh = narrow ? h * 0.34 : h * 0.62;
+      // Wide: from just past the middle to well clear of the right edge (8% of the width, 64 px at least).
+      const sw = narrow ? w - 36 : w - sx - Math.max(64, w * 0.08), sh = narrow ? h * 0.34 : h * 0.62;
       const BOOT = [
         ["noveo: starting Linux in this tab", 0], ["[ ok ] kernel up (WebAssembly)", 0], ["[ ok ] node, pnpm, turbopack", 0],
         ["$ next dev", 1], ["  ready on localhost:3000", 0], ["agent: building a booking page", 1],
@@ -397,6 +399,30 @@ export function mountScenes(root, logos) {
       field(w, h, Math.round(w * h / 3200), pts);
       return { pts, px: 1.05, cycle: { n: N, every: 2.6 } };
     },
+    bDeploy(w, h) {
+      const pts = [];
+      // Your app: a window with a header, a heading, a line, a button and two cards.
+      const W = Math.min(w * 0.36, 230), H = W * 0.74, ax = w * 0.08, ay = h / 2 - H / 2;
+      roundRectPoints(ax, ay, W, H, 12, Math.round((W + H) * 2.2), pts);
+      linePoints(ax, ay + H * 0.17, ax + W, ay + H * 0.17, Math.round(W * 0.9), pts);
+      const fill = (x, y, fw, fh, n, kind) => { for (let i = 0; i < n; i++) { const px = x + rand() * fw, py = y + rand() * fh; pts.push({ x: px, y: py, kind, delay: rand(), from: [px + (rand() - 0.5) * 160, py + (rand() - 0.5) * 120] }); } };
+      fill(ax + W * 0.1, ay + H * 0.3, W * 0.55, H * 0.08, 140, 0);
+      fill(ax + W * 0.1, ay + H * 0.44, W * 0.38, H * 0.04, 60, 0);
+      fill(ax + W * 0.1, ay + H * 0.55, W * 0.26, H * 0.1, 110, 1);
+      fill(ax + W * 0.1, ay + H * 0.72, W * 0.36, H * 0.18, 70, 0);
+      fill(ax + W * 0.54, ay + H * 0.72, W * 0.36, H * 0.18, 70, 0);
+      // Where it goes: five tiles down the right, each with its mark, and a stream to the one deploying.
+      const N = logos.targets.length, tile = Math.min(h * 0.13, 54), tx = w * 0.86;
+      const out = [ax + W, ay + H / 2];
+      for (let i = 0; i < N; i++) {
+        const ty = h * (0.14 + (i / (N - 1)) * 0.72);
+        roundRectPoints(tx - tile / 2, ty - tile / 2, tile, tile, tile * 0.26, Math.round(tile * 3.2), pts);
+        pathPoints(logos.targets[i], tx, ty, tile * 0.5, 0.75).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 17, ord: i }));
+        for (let k = 0; k < 120; k++) pts.push({ x: out[0], y: out[1], kind: 11, ord: i, from: [tx - tile / 2 - 6, ty] });
+      }
+      field(w, h, Math.round(w * h / 3200), pts);
+      return { pts, px: 1.05, cycle: { n: N, every: 2.2 } };
+    },
     bClose(w, h) {
       // "Build in private." in points, laid exactly over the page's own heading (its words are
       // [data-close-word] spans: their boxes and font size set where each goes); "private." glows.
@@ -448,8 +474,8 @@ export function mountScenes(root, logos) {
   const PW = 2.4, PD = 1.5;
   function stack3D() {
     const pts = [];
-    // Your AI provider: out to the left, above the agent's layer, where the pulses from fx arc to.
-    const prov = [-2.3, 1.6, 0.2];
+    // Your AI provider: above the stack, in the labels' column, where the pulses from fx arc out to.
+    const prov = [2.15, 2.05, PD / 2];
     const put = (x, z, kind, layerY) => pts.push({ x, y: 0, z, kind, open: layerY, from: [(rand() - 0.5) * 8, (rand() - 0.5) * 5, (rand() - 0.5) * 6], ph: rand(), delay: rand() });
     const outline = (layerY, n) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(-PW / 2, -PD / 2, PW, PD, 0.12, rand()); put(x, z, 0, layerY); } };
     const rectFill = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) put(x0 + rand() * w, z0 + rand() * d, kind, layerY); };
@@ -560,7 +586,10 @@ export function mountScenes(root, logos) {
 
   const views = [...root.querySelectorAll("canvas[data-scene]")].map((canvas) => {
     const name = canvas.dataset.scene;
-    return { canvas, name, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), labels: root.querySelector(`[data-labels="${name}"]`), pointer: [0, 0], lean: [0, 0] };
+    // A list that lights with the scene's cycle (the deploy targets under their scene).
+    const cycleEls = [...root.querySelectorAll(`[data-cycle="${name}"] > *`)];
+    cycleEls[0]?.classList.add("on");
+    return { canvas, name, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), labels: root.querySelector(`[data-labels="${name}"]`), pointer: [0, 0], lean: [0, 0], cycleEls };
   });
   const toneOf = (el) => TONES[el.closest("[data-tone]")?.dataset.tone ?? "dark"];
   function fit(v, force) {
@@ -617,7 +646,11 @@ export function mountScenes(root, logos) {
         }
         u.uBlink.value = head < 0.99 || Math.sin(t * 6) > -0.2 ? 1 : 0.15;
       }
-      if (s.cycle) u.uActive.value = Math.floor(t / s.cycle.every) % s.cycle.n;
+      if (s.cycle) {
+        const act = Math.floor(t / s.cycle.every) % s.cycle.n;
+        if (act !== u.uActive.value) v.cycleEls?.forEach((el, i) => el.classList.toggle("on", i === act));
+        u.uActive.value = act;
+      }
       if (s.boot) {
         const c = reduced ? 8 : t % s.boot.period;
         u.uHead.value = Math.min(1.01, c / 3.6);

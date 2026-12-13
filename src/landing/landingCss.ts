@@ -52,10 +52,13 @@ export const CSS = `
 .l-btn.primary { background: var(--l-ink); color: var(--l-btn-ink); border-color: var(--l-ink); }
 .l-btn.small { min-height: 38px; padding: 0 16px; font-size: 13.5px; }
 /* Where it can go: the deploy targets */
-.l-targets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.l-targets li { display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 0 22px; border: 1px solid var(--l-line); border-radius: 16px; background: color-mix(in oklch, var(--l-panel) 80%, transparent); font-size: 16px; font-weight: 600; letter-spacing: -0.015em; transition: transform .15s ease, border-color .15s; }
-.l-targets li:hover { transform: translateY(-2px); border-color: var(--l-muted); }
-.l-targets svg { width: 24px; height: 24px; flex: none; }
+.l-deploy-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.l-scene-box.short { min-height: 340px; }
+.l-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.l-targets li { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--l-line); border-radius: 999px; background: color-mix(in oklch, var(--l-panel) 80%, transparent); color: var(--l-muted); font-size: 14px; font-weight: 500; transition: color .3s, border-color .3s, background-color .3s, transform .15s; }
+.l-targets li:hover { transform: translateY(-1px); color: var(--l-ink); }
+.l-targets li.on { color: var(--l-ink); border-color: color-mix(in oklch, var(--l-accent) 55%, transparent); background: color-mix(in oklch, var(--l-accent) 10%, var(--l-panel)); }
+.l-targets svg { width: 16px; height: 16px; flex: none; }
 .l-s.deploy { min-height: min(640px, 90svh); }
 
 /* Sections */
@@ -79,6 +82,14 @@ export const CSS = `
 .l-sub { margin: 0; color: var(--l-muted); font-size: 17px; line-height: 1.55; max-width: 46ch; }
 .l-meta { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12px; color: var(--l-muted); }
 .l-meta li::before { content: "·"; color: var(--l-accent); margin-right: 6px; }
+/* The hero's scroll nudge: a word, and a hairline a light runs down. */
+.l-scroll { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 10px; color: var(--l-muted); font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; transition: color .2s; }
+.l-scroll:hover { color: var(--l-ink); }
+.l-scroll i { position: relative; width: 1px; height: 36px; overflow: hidden; background: color-mix(in oklch, var(--l-muted) 30%, transparent); }
+.l-scroll i::after { content: ""; position: absolute; left: 0; top: -40%; width: 1px; height: 40%; background: linear-gradient(transparent, var(--l-accent)); animation: l-scroll 1.8s cubic-bezier(.6,0,.3,1) infinite; }
+@keyframes l-scroll { to { top: 100%; } }
+@media (prefers-reduced-motion: reduce) { .l-scroll i::after { animation: none; top: 30%; } }
+@media (max-height: 640px) { .l-scroll { display: none; } }
 .l-stage { position: absolute; right: var(--gut); bottom: 28px; display: flex; gap: 16px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12px; color: var(--l-muted); }
 .l-stage span.on { color: var(--l-accent); }
 .l-stage span::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; opacity: .7; }
@@ -115,7 +126,6 @@ export const CSS = `
 @media (max-width: 900px) {
   .l-nav { grid-template-columns: 1fr auto; }
   .l-nav nav { display: none; }
-  .l-targets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .l-s.split, .l-s.split.flip { grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
   .l-s.split.flip .l-scene-box { order: 2; }
   .l-scene-box { min-height: 420px; }

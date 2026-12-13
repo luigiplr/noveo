@@ -29,6 +29,8 @@ const LOGOS = {
     "M3 5h7v2H5v4h4v2H5v4h5v2H3zm9 0h2v10a3 3 0 0 0 6 0V5h2v10a5 5 0 0 1-10 0z",
   ],
   // The layers of the tab in 3D: fx (FxLogo's path, in its own viewBox), Next.js, Node.js, WebAssembly.
+  // Where the deploy scene sends the app, in the order of the list under it.
+  targets: [pathOf(vercel), pathOf(cloudflare), pathOf(railway), pathOf(github), "M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17zM4 19h16v2H4z"],
   fx: FX_PATH, next: pathOf(nextjs), node: pathOf(nodejs), wasm: pathOf(wasm),
 };
 const GITHUB = "https://github.com/luigiplr/noveo";
@@ -130,12 +132,13 @@ export function Landing() {
             <p className="l-note">No sign-up, nothing to install.</p>
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
+          <a className="l-scroll" href="#how" aria-label="Scroll to how it works"><span>Scroll</span><i aria-hidden="true" /></a>
         </section>
 
         <section id="how" className="l-s split" aria-labelledby="how-title">
           <div className="l-copy narrow">
             <h2 id="how-title" className="l-h2">Watch it write the code, and the page appear</h2>
-            <p className="l-sub">You see every line the AI writes. As soon as a line is saved, that part of your app appears next to it, live.</p>
+            <p className="l-sub">Every line it writes shows up in your app, live.</p>
           </div>
           <div className="l-scene-box wide"><canvas className="l-scene" data-scene="bBuild" aria-hidden="true" /></div>
         </section>
@@ -143,12 +146,12 @@ export function Landing() {
         <section className="l-s lift split" aria-labelledby="tab-title">
           <div className="l-copy">
             <h2 id="tab-title" className="l-h2">What is running inside this tab</h2>
-            <p className="l-sub">Building an app usually needs a computer set up just for it, often one rented in the cloud. Noveo puts that whole computer inside the page you have open.</p>
+            <p className="l-sub">No cloud machine. The whole computer runs in this page.</p>
             <ul className="l-facts">
-              <li><b>Linux</b><span>A real operating system, running inside the page</span></li>
-              <li><b>Node, Next.js</b><span>The tools that run your app, restarting on every change</span></li>
-              <li><b>The AI agent</b><span>Writes the code, runs it, and checks the result</span></li>
-              <li><b>Your files</b><span>Saved in this browser, never uploaded</span></li>
+              <li><b>Linux</b><span>A real OS, in the page</span></li>
+              <li><b>Node, Next.js</b><span>Run your app, live on every change</span></li>
+              <li><b>The AI agent</b><span>Writes, runs and checks the code</span></li>
+              <li><b>Your files</b><span>Kept in your browser</span></li>
             </ul>
           </div>
           <div className="l-scene-box"><canvas className="l-scene" data-scene="bStack" aria-hidden="true" /><div data-labels="bStack" aria-hidden="true" /></div>
@@ -158,28 +161,31 @@ export function Landing() {
           <div className="l-scene-box"><canvas className="l-scene" data-scene="bModels" aria-hidden="true" /></div>
           <div className="l-copy">
             <h2 id="models-title" className="l-h2">Use the AI you already pay for</h2>
-            <p className="l-sub">Sign in with an account you have, or paste a key. Noveo sells no AI credits, and calls go from your tab straight to your provider.</p>
+            <p className="l-sub">Sign in or paste a key. Calls go straight to your provider.</p>
           </div>
         </section>
 
         <section id="deploy" className="l-s split deploy" aria-labelledby="deploy-title">
           <div className="l-copy">
             <h2 id="deploy-title" className="l-h2">Put it online when it's ready</h2>
-            <p className="l-sub">Deploy to your own Vercel, Cloudflare or Railway account, push it to GitHub, or download a .zip. It's your code, wherever it goes.</p>
+            <p className="l-sub">Deploy to your own account, push to GitHub, or take a .zip.</p>
           </div>
-          <ul className="l-targets" aria-label="Where it can go">
+          <div className="l-deploy-side">
+          <div className="l-scene-box short"><canvas className="l-scene" data-scene="bDeploy" aria-hidden="true" /></div>
+          <ul className="l-targets" aria-label="Where it can go" data-cycle="bDeploy">
             <li><Icon svg={vercel} label="Vercel" /><span>Vercel</span></li>
             <li><Icon svg={cloudflare} label="Cloudflare" /><span>Cloudflare</span></li>
             <li><Icon svg={railway} label="Railway" /><span>Railway</span></li>
             <li><Icon svg={github} label="GitHub" /><span>GitHub</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16" /></svg><span>.zip</span></li>
           </ul>
+          </div>
         </section>
 
         <section id="privacy" className="l-s lift split" aria-labelledby="privacy-title">
           <div className="l-copy">
             <h2 id="privacy-title" className="l-h2">Private, and still reachable</h2>
-            <p className="l-sub">Your code, chats and keys stay in your browser. Browsers only let a page talk to sites that allow it, a safety rule called CORS, and many sites don't. For those, the browser extension or the Relay app makes the request from your own computer, never through ours.</p>
+            <p className="l-sub">Code, chats and keys stay in your browser. Sites that block browsers go through the extension or Relay app, on your own computer.</p>
           </div>
           <div className="l-scene-box">
             <canvas className="l-scene" data-scene="bWall" aria-hidden="true" />
@@ -206,7 +212,7 @@ export function Landing() {
         <section className="l-close" aria-labelledby="close-title">
           <canvas className="l-scene" data-scene="bClose" aria-hidden="true" />
           <h2 id="close-title" className="l-giant"><span data-close-word="">Build in</span> <em data-close-word="lit">private.</em></h2>
-          <p className="l-sub">Your code, your chats and your keys never leave your browser.</p>
+          <p className="l-sub">Nothing leaves your browser.</p>
           <div className="l-btns"><a className="l-btn primary" href="/app">Start building</a><a className="l-btn" href={GITHUB} target="_blank" rel="noopener">Star it on GitHub</a></div>
         </section>
       </main>
