@@ -63,8 +63,8 @@ export const CSS = `
 .l-copy { position: relative; z-index: 1; display: grid; gap: 22px; max-width: 560px; }
 .l-copy.narrow { max-width: 440px; }
 .l-h1 { margin: 0; max-width: 15ch; font-size: clamp(38px, 5.2vw, 72px); line-height: 1.0; letter-spacing: -0.045em; font-weight: 650; text-wrap: balance; }
-.l-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 5px 12px 5px 10px; border: 1px solid var(--l-line); border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--l-muted); background: color-mix(in oklch, var(--l-panel) 60%, transparent); }
-.l-eyebrow span { width: 6px; height: 6px; border-radius: 50%; background: var(--l-accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--l-accent) 22%, transparent); }
+.l-eyebrow { justify-self: start; display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 3px 10px 3px 9px; border: 1px solid color-mix(in oklch, var(--l-line) 80%, transparent); border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: 0.01em; line-height: 18px; color: var(--l-muted); background: color-mix(in oklch, var(--l-muted) 6%, transparent); }
+.l-eyebrow span { width: 5px; height: 5px; border-radius: 50%; background: var(--l-accent); }
 .l-note { margin: 0; font-size: 13px; color: var(--l-muted); }
 .l-btn svg { width: 15px; height: 15px; margin-left: 8px; margin-right: -4px; transition: transform .15s; }
 .l-btn:hover svg { transform: translateX(2px); }
