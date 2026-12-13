@@ -1,5 +1,6 @@
 {
   "name": "@noveo/relay-desktop",
+  "license": "Apache-2.0",
   "version": "0.1.13",
   "private": true,
   "type": "module",

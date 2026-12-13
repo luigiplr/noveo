@@ -79,9 +79,9 @@ const BUNDLED = import.meta.glob("../guest/skills/*/SKILL.md", { query: "?raw", 
 
 /** Where each came from and its licence (guest/skills/README.md), and its line in the agent's index. */
 const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; license: string }> = {
-  design: { hint: "read once before designing a new app or page, and follow it", label: "Noveo", license: "MIT" },
-  nextjs: { hint: "where to check a Next.js 16 API you're unsure of", label: "Noveo", license: "MIT" },
-  database: { hint: "a local Postgres (PGlite) with Drizzle, and deploying with Supabase or Neon", label: "Noveo", license: "MIT" },
+  design: { hint: "read once before designing a new app or page, and follow it", label: "Noveo", license: "Apache-2.0" },
+  nextjs: { hint: "where to check a Next.js 16 API you're unsure of", label: "Noveo", license: "Apache-2.0" },
+  database: { hint: "a local Postgres (PGlite) with Drizzle, and deploying with Supabase or Neon", label: "Noveo", license: "Apache-2.0" },
   "frontend-design": { hint: "Anthropic's guide to a distinctive visual direction", label: "Anthropic", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" },
   "web-design-guidelines": { hint: "Vercel's checklist for reviewing UI, accessibility and UX", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines", license: "MIT" },
   "react-best-practices": { hint: "Vercel's React and Next.js performance rules", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices", license: "MIT" },

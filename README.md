@@ -14,7 +14,7 @@
   &nbsp;·&nbsp;
   <a href="#run-it-locally">Run it locally</a>
   &nbsp;·&nbsp;
-  <a href="LICENSE">MIT</a>
+  <a href="LICENSE">Apache-2.0</a>
 </p>
 
 ---
@@ -124,7 +124,7 @@ Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
 ## Licence
 
-[MIT](LICENSE). The bundled docs keep their own licences, and each search result names its source:
+[Apache-2.0](LICENSE). If you redistribute Noveo or build on it, keep the licence and the [NOTICE](NOTICE) file, and mark the files you changed. The bundled docs keep their own licences, and each search result names its source:
 
 - Next.js (vercel/next.js) and shadcn/ui (shadcn-ui/ui): MIT.
 - Radix Primitives (radix-ui/website): MIT, © 2024 WorkOS.

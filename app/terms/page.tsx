@@ -11,7 +11,7 @@ export default function Terms() {
 
       <Section n={1} title="What Noveo is">
         <p>Noveo is open-source software that runs in your browser. An AI agent, using a model account you connect, writes and runs apps on a Linux system inside the tab. We host the site’s files. We don’t run servers that see your code, chats or keys.</p>
-        <p>The source code is available under the MIT License at <a href="https://github.com/luigiplr/noveo">github.com/luigiplr/noveo</a>. That license governs the code. These terms govern your use of the service we host.</p>
+        <p>The source code is available under the Apache License 2.0 at <a href="https://github.com/luigiplr/noveo">github.com/luigiplr/noveo</a>. That license governs the code. These terms govern your use of the service we host.</p>
       </Section>
 
       <Section n={2} title="Your AI provider and other services">
