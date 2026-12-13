@@ -29,3 +29,5 @@ next-env.d.ts
 .deploy/
 desktop/src-tauri/target/
 desktop/dist/
+apps/extension/.output/
+apps/extension/.wxt/

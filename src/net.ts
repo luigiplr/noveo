@@ -1,6 +1,7 @@
-// Direct browser fetch first. If CORS blocks the request, the optional Rust companion
-// (src/relay.ts, desktop/) retries it over a paired loopback socket, from the visitor's
-// own network. Nothing goes through v0id's infrastructure.
+// Direct browser fetch first. If CORS blocks the request, the vøid Network browser extension
+// (src/extension.ts, apps/extension) makes it when it is installed; otherwise the optional Rust
+// companion (src/relay.ts, desktop/) retries it over a paired loopback socket. Either way it
+// goes from the visitor's own browser or machine. Nothing goes through v0id's infrastructure.
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {
@@ -20,6 +21,15 @@ export const netFetch: typeof fetch = async (input, init) => {
     return await fetch(input, init);
   } catch (err) {
     if ((err as Error)?.name === "AbortError") throw err;
+    const ext = await import("./extension");
+    if (await ext.extensionPresent()) {
+      try {
+        return await ext.extensionFetch(input, init);
+      } catch (extensionError) {
+        if ((extensionError as Error)?.name === "AbortError") throw extensionError;
+        throw new BlockedByBrowser(url, extensionError);
+      }
+    }
     try {
       return await (await import("./relay")).relayFetch(input, init);
     } catch (relayError) {

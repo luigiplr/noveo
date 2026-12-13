@@ -54,9 +54,23 @@ Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a m
 - **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page.
 - **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
 
-## vøid Relay for Mac and Windows
+## Getting past CORS: the vøid Network extension, or vøid Relay
 
-Some sites block browser requests with CORS. The browser tries direct first; when one blocks a call, a dialog explains the problem and links to the Mac and Windows downloads.
+Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, vøid uses the **vøid Network** browser extension if it's installed, and otherwise **vøid Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
+
+### vøid Network (browser extension)
+
+`apps/extension` is a [WXT](https://wxt.dev) extension: one source for Chrome, Edge, Brave and Arc (Manifest V3), Firefox and Safari. Its content script runs only on vøid's pages and passes the page's requests to the extension's background, which can fetch any site without a CORS check and streams the response back. It sends no cookies, and like the Relay it refuses addresses on your computer or local network. The page and the extension share their message format through `packages/protocol`.
+
+```sh
+pnpm extension         # run it in a fresh Chrome with live reload
+pnpm extension:build   # apps/extension/.output/{chrome-mv3,firefox-mv2}
+pnpm extension:zip     # store-ready zips
+```
+
+To try a build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
+
+### vøid Relay for Mac and Windows
 
 **vøid Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only v0id origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
 
@@ -87,7 +101,7 @@ Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 ## Limits
 
 - It needs Chrome or another browser with WebAssembly JSPI.
-- The tab can only reach sites that allow browser requests (CORS). Features that need any other site are hidden.
+- Without the extension or the Relay, the tab can only reach sites that allow browser requests (CORS).
 - Linux in the tab has no general network access, so it can only install what's already in the image.
 
 ## Licence

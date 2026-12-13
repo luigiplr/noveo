@@ -1,18 +1,28 @@
-import { useEffect, useState } from "react";
-import { ArrowDownToLine, ArrowUpRight, Network } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowUpRight, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RELAY_EVENT } from "@/relay";
+import { useTheme } from "@/ui/theme";
+import { cn } from "@/ui/utils";
 
 const DOWNLOADS = {
   mac: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-macos.zip",
   windows: "https://github.com/luigiplr/v0id/releases/latest/download/v0id-relay-windows.exe",
 };
+/** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
+const EXTENSION = { chrome: "/extension/v0id-network-chrome.zip", firefox: "/extension/v0id-network-firefox.zip" };
 
-/** Appears when a CORS-blocked request needs the optional local companion. */
+/**
+ * Appears when a site blocks requests from the tab and nothing can make them instead: the two
+ * ways through, the vøid Network browser extension (coming to the stores; power users can install
+ * it by hand now) or the vøid Relay app.
+ */
 export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [host, setHost] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
   const windows = /Windows/i.test(navigator.userAgent);
+  const firefox = /Firefox\//.test(navigator.userAgent);
   const primary = windows ? "windows" : "mac";
 
   useEffect(() => {
@@ -21,6 +31,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
       let name = "This site";
       try { if (url) name = new URL(url).host; } catch {}
       setHost(name);
+      setManual(false);
     };
     window.addEventListener(RELAY_EVENT, needed);
     return () => window.removeEventListener(RELAY_EVENT, needed);
@@ -28,28 +39,95 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
 
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open) setHost(null); }}>
-      <DialogContent overlayClassName="z-[70]" className="z-[80] sm:max-w-md">
+      <DialogContent overlayClassName="z-[70]" className="z-[80] gap-5 overflow-hidden sm:max-w-md">
+        <Scene open={!!host} />
         <DialogHeader>
-          <span className="grid size-10 place-items-center rounded-xl border bg-surface text-foreground"><Network className="size-5" /></span>
-          <DialogTitle className="text-[17px]">Connect this computer</DialogTitle>
+          <DialogTitle className="text-[17px]">{host} blocks browser tabs</DialogTitle>
           <DialogDescription className="text-[13px] leading-relaxed">
-            <strong className="font-medium text-foreground">{host}</strong> doesn't accept requests from browser tabs.
+            It doesn't accept requests from a web page. vøid can make them from your own browser or computer instead. Nothing goes through our servers.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 text-[13px] leading-relaxed text-muted-foreground">
-          <p><strong className="font-medium text-foreground">vøid Relay</strong> is a small menu-bar app that sends the request from your computer instead.</p>
-          <p>It runs only on your machine. Nothing goes through our servers, and the app works only with v0id after you pair it.</p>
+
+        <div className="space-y-2.5">
+          <div className="rounded-xl border px-3.5 py-3">
+            <div className="flex items-center gap-2">
+              <p className="text-[13.5px] font-medium">Browser extension</p>
+              <span className="rounded-full bg-agent/10 px-2 py-0.5 text-[11px] font-medium text-agent">Coming soon</span>
+            </div>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">vøid Network, for Chrome, Edge, Firefox and Safari. One click from the store, soon.</p>
+            <button
+              type="button"
+              onClick={() => setManual((m) => !m)}
+              aria-expanded={manual}
+              className="mt-2 flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
+            >
+              <ChevronRight className={cn("size-3 transition-transform", manual && "rotate-90")} /> For power users: install it by hand
+            </button>
+            {manual && (
+              <div className="mt-2.5 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant={firefox ? "outline" : "default"} className="h-8"><a href={EXTENSION.chrome} download><ArrowDownToLine className="size-3.5" /> Chrome, Edge, Brave, Arc</a></Button>
+                  <Button asChild size="sm" variant={firefox ? "default" : "outline"} className="h-8"><a href={EXTENSION.firefox} download><ArrowDownToLine className="size-3.5" /> Firefox</a></Button>
+                </div>
+                {firefox ? (
+                  <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+                    <li>Open <code className="font-mono text-foreground">about:debugging#/runtime/this-firefox</code>.</li>
+                    <li>Load Temporary Add-on, and pick the downloaded .zip. It stays until Firefox restarts.</li>
+                    <li>Reload vøid.</li>
+                  </ol>
+                ) : (
+                  <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+                    <li>Unzip the download.</li>
+                    <li>Open <code className="font-mono text-foreground">chrome://extensions</code> and turn on Developer mode.</li>
+                    <li>Load unpacked, and pick the unzipped folder.</li>
+                    <li>Reload vøid.</li>
+                  </ol>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border px-3.5 py-3">
+            <p className="text-[13.5px] font-medium">vøid Relay</p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+              A small menu-bar app for Mac and Windows that makes the request from your computer. Install it, then paste its pairing token in <strong className="font-medium text-foreground">Settings → Network</strong>.
+            </p>
+          </div>
         </div>
-        <div className="rounded-lg border bg-surface px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-          Install it, copy its pairing token, then paste it in <strong className="font-medium text-foreground">Settings → Network</strong>.
-        </div>
+
         <DialogFooter className="items-center">
           <Button variant="ghost" onClick={() => { setHost(null); onOpenSettings(); }}>Open Network Settings</Button>
           <Button asChild>
-            <a href={DOWNLOADS[primary]} target="_blank" rel="noopener"><ArrowDownToLine className="size-4" /> Download for {windows ? "Windows" : "macOS"}<ArrowUpRight className="size-3.5" /></a>
+            <a href={DOWNLOADS[primary]} target="_blank" rel="noopener"><ArrowDownToLine className="size-4" /> Relay for {windows ? "Windows" : "macOS"}<ArrowUpRight className="size-3.5" /></a>
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The dialog's picture (networkScene.ts): loaded with the dialog, gone when it closes. Nothing without WebGL. */
+function Scene({ open }: { open: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { resolved } = useTheme();
+  useEffect(() => {
+    if (!open || !box.current) return;
+    let gone = false;
+    let scene: { dispose(): void } | null = null;
+    const el = box.current;
+    void import("./networkScene").then(({ createNetworkScene }) => {
+      if (gone || !el.isConnected) return;
+      const css = getComputedStyle(document.documentElement);
+      const v = (k: string) => css.getPropertyValue(k).trim();
+      try {
+        scene = createNetworkScene(el, {
+          still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+          dark: resolved === "dark",
+          fg: v("--foreground"), accent: v("--agent"), danger: v("--destructive"),
+        });
+      } catch {} // no WebGL: the dialog reads the same without its picture
+    });
+    return () => { gone = true; scene?.dispose(); };
+  }, [open, resolved]);
+  return <div ref={box} aria-hidden className="-mx-6 -mt-6 h-36 border-b bg-surface/40 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" />;
 }

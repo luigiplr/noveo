@@ -1,5 +1,7 @@
 packages:
   - desktop
+  - apps/*
+  - packages/*
 
 # @octokit/rest resolves @octokit/request to its newest 10.x; this keeps it at a release
 # at least two weeks old (10.0.19 came out 2026-11-29).
