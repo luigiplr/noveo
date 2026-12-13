@@ -14,7 +14,9 @@ terraform output nameservers                     # set these at your registrar f
 
 The Worker must exist before its custom domains: deploy once with `pnpm deploy`, then apply.
 
-`turn.tf` makes the Cloudflare Realtime TURN key that shared sessions fall back to, and puts its
-id and token on the Worker as secrets (`turn-secrets.sh`, through wrangler, so the token in the
-environment needs Workers Scripts edit as well as Calls edit).
+`turn.tf` makes the Cloudflare Realtime TURN key that shared sessions fall back to, with
+`turn-key.sh`: Cloudflare returns a key's token only when it is created, so the script creates the
+key and puts its id and token on the Worker as secrets in one step (through wrangler, so the token
+in the environment needs Workers Scripts edit as well as Calls edit). Bump `turn_key_rotation` to
+replace the key.
 State is local (`terraform.tfstate`, not committed); move it to a remote backend for a team.
