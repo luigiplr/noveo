@@ -39,6 +39,12 @@ export async function commitTurn(prompt: string, reply: string) {
 export const commits = async (n = 100) => ((await usable) ? serial(() => g.log(gitHost, n)) : []);
 export const filesAt = (ref: string) => serial(() => g.filesAt(gitHost, ref));
 export const diffSince = (opts: Parameters<typeof g.diffSince>[1]) => serial(() => g.diffSince(gitHost, opts));
-export const restoreTo = (ref: string) => serial(() => g.restore(gitHost, ref));
+export const restoreTo = (ref: string, message?: string) => serial(() => g.restore(gitHost, ref, message));
+export const changedSince = (ref: string) => serial(() => g.changedSince(gitHost, ref));
 export const changesIn = async (ref: string | null) => ((await usable) ? serial(() => g.changesIn(gitHost, ref)) : []);
 export const sidesOf = (ref: string | null, path: string) => serial(() => g.sidesOf(gitHost, ref, path));
+/** A commit's size for the History panel: files and lines it changed. */
+export async function statOf(ref: string) {
+  const c = await changesIn(ref);
+  return { files: c.length, added: c.reduce((n, x) => n + x.added, 0), removed: c.reduce((n, x) => n + x.removed, 0) };
+}

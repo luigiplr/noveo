@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { prefs, reload, setLane, start, useFactory, viewVersion, type Lane } from "@/ui/factory";
+import { prefs, reload, setLane, start, useFactory, type Lane } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
@@ -25,6 +25,8 @@ import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
 import { ClearProjectDialog } from "./ClearProjectDialog";
+import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
+import { setHistoryOpen } from "@/ui/checkpoints";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -181,6 +183,7 @@ export function App() {
           <MobileTopBar onOpenSettings={openSettings} />
           <MobileTabs value={mtab} onChange={setMtab} appUp={appUp} />
           {mtab === "preview" && <div className="flex h-11 shrink-0 items-center border-b px-2"><PreviewToolbar /></div>}
+          {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
             <div className="absolute inset-0" hidden={mtab !== "chat"}>
               <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={openSettings} />}</Suspense>
@@ -188,6 +191,8 @@ export function App() {
             <div className="absolute inset-0" hidden={mtab !== "preview"}><PreviewPane /></div>
             <div className="absolute inset-0" hidden={mtab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={mtab === "linux"} />}</Suspense></div>
             <div className="absolute inset-0" hidden={mtab !== "files"}><FilesPane active={mtab === "files"} /></div>
+            {/* Over every tab; a picked version shows in the preview, so the panel steps aside. */}
+            <HistoryPanel onView={() => { setHistoryOpen(false); setMtab("preview"); }} />
           </div>
         </div>
         {dialogs}
@@ -214,6 +219,7 @@ export function App() {
                 options={[["terminal", "fx", null], ["chat", "Chat", MessageSquare]]}
               />
               <span className="flex-1" />
+              <HistoryButton />
               <MaxButton on={max === "left"} onClick={() => toggleMax("left")} />
             </PaneHeader>
             <div className="relative min-h-0 flex-1">
@@ -223,6 +229,7 @@ export function App() {
               <div className="absolute inset-0" hidden={view !== "chat"}>
                 <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
               </div>
+              <HistoryPanel onView={() => setTab("preview")} />
             </div>
           </ResizablePanel>
           <ResizableHandle className={cn((max || rightOut) && "hidden")} />
@@ -242,6 +249,7 @@ export function App() {
                 <MaxButton on={max === "right"} onClick={() => toggleMax("right")} />
               </div>
             </PaneHeader>
+            <ViewingBanner />
             <div className="relative min-h-0 flex-1">
               <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<PreviewToolbar />}><PreviewPane /></PopoutSlot>
               <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
@@ -268,6 +276,7 @@ function MobileTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         <div className="min-w-0 [&_button]:text-[15px] [&_button]:font-semibold"><ProjectSwitcher /></div>
       </div>
       <div className="[&_button]:h-8 [&_button]:rounded-full [&_button]:border [&_button]:px-3 [&_button]:text-foreground"><DeployButton /></div>
+      <HistoryButton className="size-11 [&_svg]:size-[18px]" />
       <Button variant="ghost" size="icon" className="size-11 text-muted-foreground hover:text-foreground" onClick={onOpenSettings} aria-label="Settings">
         <Settings2 className="size-[18px]" />
       </Button>
@@ -473,11 +482,6 @@ function PreviewToolbar() {
             </TooltipTrigger>
             <TooltipContent className="max-w-64">Quick preview until the full app is ready.</TooltipContent>
           </Tooltip>
-        )}
-        {viewing !== null && (
-          <Button variant="ghost" size="sm" className="mr-1 h-7 gap-1.5 px-2 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => void viewVersion(null)}>
-            Version {viewing} · Back to latest
-          </Button>
         )}
         <PickButton />
         <DevtoolsButton />

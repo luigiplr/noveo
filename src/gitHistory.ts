@@ -123,7 +123,7 @@ export async function diffSince(h: GitHost, opts: { ref?: string; turns?: number
  * lost: restore again to undo it.
  * Returns the paths that changed.
  */
-export async function restore(h: GitHost, ref: string): Promise<{ commit: Commit | null; changed: string[] }> {
+export async function restore(h: GitHost, ref: string, message?: string): Promise<{ commit: Commit | null; changed: string[] }> {
   const sha = await resolve(h, ref);
   const subject = (await out(h, ["log", "-1", "--format=%s", sha])).trim();
   // Work not yet committed is committed first, so the restore can be undone too. It also puts files
@@ -131,8 +131,18 @@ export async function restore(h: GitHost, ref: string): Promise<{ commit: Commit
   await commitAll(h, `Before restoring ${sha.slice(0, 7)}`);
   const changed = (await out(h, ["diff", "--name-only", sha, "HEAD"])).split("\n").filter(Boolean);
   await out(h, ["read-tree", "-u", "--reset", sha]);
-  const commit = await commitAll(h, `Restore ${sha.slice(0, 7)}: ${subject}`);
+  const commit = await commitAll(h, message?.trim() || `Restore ${sha.slice(0, 7)}: ${subject}`);
   return { commit, changed };
+}
+
+/** The paths that differ between a commit and the working tree, with their line counts. */
+export async function changedSince(h: GitHost, ref: string): Promise<{ path: string; added: number; removed: number }[]> {
+  const sha = await resolve(h, ref);
+  await h.git(["add", "-N", "."]);
+  return (await out(h, ["diff", "--numstat", sha])).split("\n").filter(Boolean).map((l) => {
+    const [a, r, ...p] = l.split("\t");
+    return { path: p.join("\t"), added: Number(a) || 0, removed: Number(r) || 0 };
+  });
 }
 
 /**

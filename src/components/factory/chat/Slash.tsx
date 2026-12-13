@@ -3,7 +3,7 @@
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
 import {
-  Check, CircleHelp, Coins, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
+  Check, CircleHelp, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -18,6 +18,7 @@ import { setupOf } from "./Setup";
 import { cn } from "@/ui/utils";
 import { APERTURE_CLAUDE } from "../SettingsDialog";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
+import { setHistoryOpen } from "@/ui/checkpoints";
 
 const BUILTIN: SlashCommand[] = [
   { id: "new", description: "New project", icon: MessageSquarePlus, run: () => void newProjectCommand() },
@@ -27,6 +28,7 @@ const BUILTIN: SlashCommand[] = [
   { id: "login", description: "Sign in or add a key", icon: KeyRound, run: (c) => c.openSettings() },
   { id: "project", description: "Switch project", icon: FolderGit2, run: (c) => c.openPicker("project") },
   { id: "cost", description: "Cost of this chat", icon: Coins, run: (c) => c.showCost() },
+  { id: "history", description: "Show past versions", icon: History, run: () => setHistoryOpen(true) },
   { id: "help", description: "List commands", icon: CircleHelp, run: (c) => c.showHelp() },
 ];
 

@@ -20,13 +20,13 @@ import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type 
 /** What a tool-call part carries for the row that shows it. */
 export type ToolArtifact = { arg: string; state: "run" | "done" | "error"; image?: string; steps?: { id: string; name: string; arg: string; state: "run" | "done" | "error" }[] };
 /** A meta line (the turn's timing and tokens, or an error) as a data part. */
-export type MetaData = { text: string; tone?: "error" | "muted"; cost?: Cost };
+export type MetaData = { text: string; tone?: "error" | "muted"; cost?: Cost; checkpoint?: string };
 
 type Part = Exclude<ThreadMessageLike["content"], string>[number];
 
 function partOf(item: Exclude<ChatItem, { kind: "user" }>): Part {
   if (item.kind === "agent") return { type: "text", text: item.text };
-  if (item.kind === "meta") return { type: "data-meta", data: { text: item.text, tone: item.tone, ...(item.cost ? { cost: item.cost } : {}) } satisfies MetaData };
+  if (item.kind === "meta") return { type: "data-meta", data: { text: item.text, tone: item.tone, ...(item.cost ? { cost: item.cost } : {}), ...(item.checkpoint ? { checkpoint: item.checkpoint } : {}) } satisfies MetaData };
   const artifact: ToolArtifact = { arg: item.arg, state: item.state, ...(item.image ? { image: item.image } : {}), ...(item.steps ? { steps: item.steps } : {}) };
   return {
     type: "tool-call",

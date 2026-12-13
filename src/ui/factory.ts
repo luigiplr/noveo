@@ -60,7 +60,7 @@ export type ChatItem =
       /** A sub-agent's steps (spawn_agent), as they happen. */
       steps?: { id: string; name: string; arg: string; state: "run" | "done" | "error" }[];
     }
-  | { kind: "meta"; id: number; text: string; tone?: "error" | "muted"; cost?: Cost };
+  | { kind: "meta"; id: number; text: string; tone?: "error" | "muted"; cost?: Cost; /** The turn's commit, when it changed files (Restore to here). */ checkpoint?: string };
 
 export type State = {
   phase: "booting" | "ready" | "error";
@@ -325,6 +325,7 @@ async function openHistory() {
   void import("@/secrets").then((m) => m.openSecrets());
   // The project's database server, if it has one (src/db/guestDb.ts).
   void import("@/db/guestDb").then((m) => m.startIfUsed()).catch((e) => console.warn("[factory] database", e));
+  void import("./checkpoints").then((m) => m.loadCheckpoints(state.projectId ?? "default"));
   const git = await (await import("./history")).openRepo();
   await loadVersionList();
   if (!git) await snapshot("starter app");
@@ -333,8 +334,9 @@ async function openHistory() {
 async function snapshot(label: string, reply = "") {
   const h = await import("./history");
   if (await h.hasRepo()) {
-    await h.commitTurn(label, reply).catch((e) => console.warn("[factory] could not commit the turn", e));
-    return refreshGitVersions();
+    const commit = await h.commitTurn(label, reply).catch((e) => { console.warn("[factory] could not commit the turn", e); return null; });
+    await refreshGitVersions();
+    return commit;
   }
   const files = await appFiles();
   const prev = versions.at(-1);
@@ -342,19 +344,38 @@ async function snapshot(label: string, reply = "") {
   versions.push({ n: versions.length + 1, label, files });
   publishVersions();
   void saveVersions(state.projectId ?? "default", versions.map((v) => ({ n: v.n, label: v.label, files: Object.fromEntries(v.files) })));
+  return null;
 }
 
 /** The Versions panel's "Save version": the hand edits since the last turn, as a version. */
 export const saveVersion = (label: string) => snapshot(label);
 
-/** The Versions panel's "Go back": the files as they were at a version, as a new version. */
-export async function restoreVersion(sha: string) {
-  const r = await (await import("./history")).restoreTo(sha);
-  if (state.viewing !== null) set({ viewing: null });
-  if (r.changed.length) changed();
-  await refreshGitVersions();
-  return r;
+/** Puts the project's files back as they were at a version (a commit), as a new commit of its own. */
+export async function restoreVersion(sha: string, title?: string) {
+  if (state.busy || restoring) throw new Error("Wait for the agent to finish.");
+  const v = versions.find((x) => x.sha === sha);
+  title ??= (await import("./checkpoints")).checkpointTitle(sha) ?? (v?.label === "Start" ? "Starter app" : v?.label ?? sha.slice(0, 7));
+  restoring = true;
+  set({ viewing: null });
+  try {
+    const h = await import("./history");
+    const label = `Restored ${title}`;
+    const r = await h.restoreTo(sha, label);
+    await refreshGitVersions();
+    // The same as a write: the saved copy follows (touchProject) and the preview rebuilds.
+    if (r.changed.length) {
+      changed();
+      restoredNote = `(The user restored the app's files to "${title}" (${sha.slice(0, 7)}). Read a file again before editing it.)`;
+    } else void show();
+    if (r.commit) void (await import("./checkpoints")).checkpointTurn(state.projectId ?? "default", r.commit.sha, label);
+    return r;
+  } finally {
+    restoring = false;
+  }
 }
+let restoring = false;
+/** Told to the agent with the next prompt after a restore from the History panel. */
+let restoredNote = "";
 
 /** Views a saved version (null: the live files). The newest version is the live one. */
 export async function viewVersion(n: number | null) {
@@ -870,7 +891,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   newTurn();
   const t0 = performance.now();
   // Attached files go along as text, each in its own fenced block.
-  const withFiles = [text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  const withFiles = [resume ? "" : restoredNote, text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  if (!resume) restoredNote = "";
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
@@ -919,8 +941,15 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     set({ busy: false, activity: "", turnStartedAt: null });
     rest();
     await show();
-    await snapshot(text, lastReply());
+    const commit = await snapshot(text, lastReply());
     set((st) => ({ filesRev: st.filesRev + 1 }));
+    // A turn that changed files is a checkpoint in the History panel, and its last line in the chat can go back to it.
+    if (commit) {
+      const turn = state.chat.slice(state.chat.findLastIndex((c) => c.kind === "user") + 1).reverse();
+      const meta = turn.find((c) => c.kind === "meta" && c.tone !== "error") ?? turn.find((c) => c.kind === "meta");
+      if (meta && meta.kind === "meta") { patchItem(meta.id, { checkpoint: commit.sha }); void kv.set(chatKey("items"), state.chat).catch(() => {}); }
+      void (await import("./checkpoints")).checkpointTurn(state.projectId ?? "default", commit.sha, text);
+    }
   }
   return null;
 }
@@ -1377,6 +1406,7 @@ export async function deleteProject(id: string) {
   await linux.deleteProject(id);
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
+  void import("./checkpoints").then((m) => m.dropCheckpoints(id)).catch(() => {});
   void import("@/secrets").then((s) => s.dropSecrets(id)).catch(() => {});
   const { clearFx } = await import("./fxHost");
   await clearFx(id);

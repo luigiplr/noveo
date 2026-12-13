@@ -38,6 +38,7 @@ import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
 import { ChatScene } from "./chat/ChatScene";
 import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
+import { restoreCheckpoint } from "./HistoryPanel";
 
 const EXAMPLES: Array<[string, string]> = [
   ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
@@ -516,16 +517,36 @@ function TurnError({ text }: { text: string }) {
 
 const Meta: FC<DataMessagePartProps<MetaData>> = ({ data }) =>
   data.tone === "error" ? (
-    <TurnError text={data.text} />
+    <>
+      <TurnError text={data.text} />
+      {data.checkpoint && <div className="flex"><RestoreHere sha={data.checkpoint} /></div>}
+    </>
   ) : (
-    data.cost ? (
-      <Tip label={data.cost.detail}>
-        <div className="w-fit cursor-default text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
-      </Tip>
-    ) : (
-      <div className="text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
-    )
+    <div className="flex flex-wrap items-center gap-x-2">
+      {data.cost ? (
+        <Tip label={data.cost.detail}>
+          <div className="w-fit cursor-default text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+        </Tip>
+      ) : (
+        <div className="text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+      )}
+      {data.checkpoint && <RestoreHere sha={data.checkpoint} />}
+    </div>
   );
+
+/** Under a finished turn that changed files: puts them back as they were then. Not on the newest one. */
+function RestoreHere({ sha }: { sha: string }) {
+  const latest = useFactory((s) => s.versions.at(-1)?.sha === sha);
+  const known = useFactory((s) => s.versions.some((v) => v.sha === sha));
+  const busy = useFactory((s) => s.busy);
+  if (latest || !known) return null;
+  return (
+    <button type="button" disabled={busy} onClick={() => void restoreCheckpoint(sha)} className="flex items-center gap-1 rounded text-[11.5px] text-muted-foreground/80 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50">
+      <RotateCcw className="size-3" />
+      Restore to here
+    </button>
+  );
+}
 
 // --- tool calls ----------------------------------------------------------------------------
 
