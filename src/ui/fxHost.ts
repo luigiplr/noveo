@@ -179,8 +179,10 @@ function withCommands(base: FxTerminalAdapter, onCommand: (cmd: TerminalCommand)
   const filter = (cb: (d: string | Uint8Array) => void) => (d: string | Uint8Array) => {
     if (typeof d !== "string") return cb(d);
     if (d === "\r") {
-      const cmd = line.trim();
-      if (known && (commands as readonly string[]).includes(cmd)) {
+      // fx completes a command from its first letters ("/lo" Enter runs /login), so a prefix of ours counts too.
+      const typed = line.trim();
+      const cmd = (commands as readonly string[]).includes(typed) ? typed : typed.length > 3 ? commands.find((c) => c.startsWith(typed)) : undefined;
+      if (known && cmd) {
         cb("\x7f".repeat(line.length));
         line = "";
         onCommand(cmd as TerminalCommand);
@@ -209,6 +211,22 @@ function withCommands(base: FxTerminalAdapter, onCommand: (cmd: TerminalCommand)
   };
 }
 
+/**
+ * fx's own sign-in is Vercel's (AI Gateway). Here the model source is chosen in Settings, so
+ * however fx gets to its sign-in (its menu, a completion we didn't see), its Vercel requests are
+ * refused with a line saying where to sign in, and Settings opens.
+ */
+function noVercelSignIn(next: typeof fetch, openSettings: () => void): typeof fetch {
+  return (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (/(^|\.)vercel\.com$/.test(url.hostname) && /^\/(login|registration|oauth)\b|\/oauth\//.test(url.pathname)) {
+      openSettings();
+      return Promise.resolve(new Response(JSON.stringify({ error: "sign_in_in_settings", error_description: "Noveo signs in to your model in Settings, which is open now." }), { status: 403, headers: { "content-type": "application/json" } }));
+    }
+    return next(input, init);
+  };
+}
+
 export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd: TerminalCommand) => void): Promise<FxTerminal> {
   const env: Record<string, string> = {};
   const bridged = terminalViaBridge(s);
@@ -233,12 +251,14 @@ export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd
     env,
     ...(shared ? { args: ["--resume", shared] } : {}),
     workspace,
-    fetch: codex ? openaiFetch : bridged ? bridgeFetch(s) : terminalFetch(viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)),
+    fetch: codex ? openaiFetch : noVercelSignIn(bridged ? bridgeFetch(s) : terminalFetch(viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)), () => onCommand?.("/login")),
     configStore,
     promptHistoryStore,
     sessionStore,
     oauthSessionStore,
     openUrl(url: string) {
+      // Vercel's sign-in page: Settings instead (noVercelSignIn above).
+      if (!codex && /^https:\/\/([\w-]+\.)?vercel\.com\//.test(url)) { onCommand?.("/login"); return true; }
       const w = window.open(url, "_blank");
       if (w) w.opener = null;
       return w !== null;
