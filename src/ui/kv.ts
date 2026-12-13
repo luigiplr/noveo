@@ -15,14 +15,33 @@ function open(): Promise<IDBDatabase> {
 async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const d = await open();
   return new Promise((resolve, reject) => {
-    const r = fn(d.transaction(STORE, mode).objectStore(STORE));
-    r.onsuccess = () => resolve(r.result);
+    const tx = d.transaction(STORE, mode);
+    const r = fn(tx.objectStore(STORE));
     r.onerror = () => reject(r.error);
+    // A write is done when its transaction commits: a full disk (QuotaExceededError) shows up
+    // only there, as an abort.
+    if (mode === "readonly") r.onsuccess = () => resolve(r.result);
+    else {
+      tx.oncomplete = () => resolve(r.result);
+      tx.onabort = () => reject(tx.error ?? r.error);
+    }
   });
+}
+
+/** A write that ran out of room makes some (src/storage.ts) and is tried once more. */
+async function write<T>(fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  try {
+    return await run("readwrite", fn);
+  } catch (e) {
+    const { freeSpace, isQuotaError } = await import("@/storage");
+    if (!isQuotaError(e)) throw e;
+    await freeSpace((l) => console.warn("[factory]", l));
+    return run("readwrite", fn);
+  }
 }
 
 export const kv = {
   get: <T>(key: string) => run<T | undefined>("readonly", (s) => s.get(key) as IDBRequest<T | undefined>),
-  set: (key: string, value: unknown) => run("readwrite", (s) => s.put(value, key)).then(() => {}),
-  del: (key: string) => run("readwrite", (s) => s.delete(key)).then(() => {}),
+  set: (key: string, value: unknown) => write((s) => s.put(value, key)).then(() => {}),
+  del: (key: string) => write((s) => s.delete(key)).then(() => {}),
 };

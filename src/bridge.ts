@@ -7,6 +7,10 @@ import { WS_SHIM } from "./guestws";
 export type Answer = { status: number; headers: Record<string, string>; body: ArrayBuffer | string };
 export type PreviewRequest = { method: string; path: string; headers: Record<string, string>; body: ArrayBuffer | null };
 export let previewRequests = 0;
+/** Preview requests being answered now, and when the last one ended (ms, performance.now()). */
+let inflight = 0, lastEnded = 0;
+/** ms since the preview last had a request in flight (0 while one is). A page still loading its chunks is not "blank". */
+export const previewQuietMs = () => (inflight > 0 ? 0 : performance.now() - lastEnded);
 
 const HOP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive", "host"]);
 
@@ -16,6 +20,7 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
     if (e.data?.type === "instant-request") return port.postMessage(instant(e.data.path));
     if (e.data?.type !== "preview-request") return;
     previewRequests++;
+    inflight++;
     try {
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(e.data.headers as Record<string, string>)) if (!HOP.has(k)) headers[k] = v;
@@ -34,6 +39,9 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
     } catch (err) {
       // The preview pane shows its own state over this (PreviewPane.tsx reads the marker); the page is for anyone who opens it directly.
       port.postMessage({ status: 502, headers: { "content-type": "text/html; charset=utf-8", "x-v0id-preview": "down" }, body: downPage(String(err)) } satisfies Answer);
+    } finally {
+      inflight--;
+      lastEnded = performance.now();
     }
   });
 }

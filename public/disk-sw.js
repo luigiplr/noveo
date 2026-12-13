@@ -71,6 +71,28 @@ async function resolveDisk(name) {
 const ram = new Map(); // url → Uint8Array, in use order
 const inflight = new Map(); // url → Promise<Uint8Array>
 
+/**
+ * A piece's bytes from the network, tried again on a dropped connection (before or during
+ * the body) or a 5xx/429, after 0.5, 1, 2 and 4 s: a piece that fails reaches the kernel as
+ * an I/O error on its disk. Other statuses (a 404: a deploy removed the bake) fail at once.
+ */
+async function fetchPiece(url, init) {
+  for (let attempt = 0; ; attempt++) {
+    let error;
+    try {
+      const res = await fetch(url, init);
+      if (res.ok) return new Uint8Array(await res.arrayBuffer());
+      error = new Error(`${new URL(url).pathname}: HTTP ${res.status}`);
+      if (res.status < 500 && res.status !== 429) throw error;
+    } catch (e) {
+      if (e === error) throw e;
+      error = e;
+    }
+    if (attempt >= 4) throw error;
+    await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+  }
+}
+
 /** Unpacks a gzipped piece (DecompressionStream: no library). */
 async function gunzip(bytes) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
@@ -96,9 +118,7 @@ async function diskPiece(url, gzipped = false) {
       const abs = new URL(url, self.location.origin).href;
       const res = await cache.match(abs);
       if (res) return new Uint8Array(await res.arrayBuffer());
-      const net = await fetch(abs);
-      if (!net.ok) throw new Error(`${url}: HTTP ${net.status}`);
-      const body = new Uint8Array(await net.arrayBuffer());
+      const body = await fetchPiece(abs);
       await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
       return body;
     })();
@@ -226,9 +246,7 @@ async function warmPiece(url) {
   if (await cache.match(abs)) return 0;
   if (inflight.has(url)) { await inflight.get(url).catch(() => {}); return 0; }
   const p = (async () => {
-    const net = await fetch(abs, { priority: "low" });
-    if (!net.ok) throw new Error(`${url}: HTTP ${net.status}`);
-    const body = new Uint8Array(await net.arrayBuffer());
+    const body = await fetchPiece(abs, { priority: "low" });
     await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
     return body;
   })();

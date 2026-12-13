@@ -10,6 +10,7 @@ import { PaneScene } from "./PaneScene";
 import type { Outline, PaneMode } from "./paneField";
 import { outlineOf } from "./paneOutline";
 import { allowPilot } from "@/pilot";
+import { previewQuietMs } from "@/bridge";
 import { VoidScene } from "./VoidScene";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,6 +46,8 @@ export function PreviewPane() {
   // is up), a turn has made a version, or anyone has asked for anything.
   const touched = useFactory((s) => s.projectTouched || s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
   const health = useFactory((s) => s.previewHealth);
+  // What the watchdog is doing to bring it back ("Clearing the build cache"), or when it tries again.
+  const note = useFactory((s) => s.previewNote);
   const [visible, setVisible] = useState(false);
   // The reveal (paneField.ts): the page's outline in points, held, then dissolved as the page comes up.
   // `until` null: still covering (a reload: the old page's outline until the new one has painted).
@@ -103,8 +106,12 @@ export function PreviewPane() {
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
   if (useSettled(visible && !booting, 400)) painted.current = true;
   const firstLoad = !FORCED && !painted.current && phase === "ready" && !blank;
-  // A project with files of its own that shows the starter, or nothing, has a preview that stopped.
-  const stopped = blank && touched && viewing === null;
+  // A project with files of its own that shows the starter, or nothing, has a preview that
+  // stopped; unless next dev is up and the page is still loading (its first compile can take a
+  // while): that is loading. The factory reloads one that stays blank (previewDoctor.ts).
+  const quiet = usePreviewQuiet(5000);
+  const loadingPage = blank && touched && viewing === null && health === "up" && !quiet;
+  const stopped = blank && touched && viewing === null && !loadingPage;
   // The bridge's page for a dev server that refused (bridge.ts): next dev is still starting, restarting, or down.
   const down = usePreviewDown(frame, loaded);
   // Next's own error overlay in the page, kept hidden: mid-turn a build error is most likely
@@ -118,7 +125,7 @@ export function PreviewPane() {
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
   const broken = down !== null || (stopped && !busy);
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
-  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : loadingPage && !busy ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
   const before = useRef<PaneMode | null>(null);
@@ -150,8 +157,9 @@ export function PreviewPane() {
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
-  else if (broken && (health === "starting" || health === "restarting")) [overlay, scene] = [<Booting word={restarting ? "Restarting" : "Starting"} />, "boot"];
-  else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} onRestart={restart} />, "failed"];
+  else if (broken && (health === "starting" || health === "restarting")) [overlay, scene] = [<Booting word={restarting ? "Restarting" : "Starting"} note={note} />, "boot"];
+  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" />, "boot"];
+  else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
   else if (blank) [overlay, scene] = [<Idle viewing={viewing} />, "idle"];
   showing.current = !scene && visible && phase === "ready";
@@ -170,7 +178,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} word={restarting ? "Restarting" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} word={restarting ? "Restarting" : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         <Toast />
@@ -242,7 +250,7 @@ function Center({ children, className }: { children: React.ReactNode; className?
  * transparent DOM copy of it (its box is the glyphs'; screen readers read it). The time joins the
  * word after 5 s, muted; a step shows, as one line, only once it has failed or is stuck.
  */
-function Booting({ word = "Starting" }: { word?: string }) {
+function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
@@ -265,7 +273,8 @@ function Booting({ word = "Starting" }: { word?: string }) {
               {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
             </p>
           )}
-          {!waiting && stuck && (
+          {!waiting && note && <p data-void-text="tight" role="status" className="text-xs text-muted-foreground animate-in fade-in">{note}</p>}
+          {!waiting && !note && stuck && (
             <p data-void-text="tight" className="flex items-center gap-1.5 text-xs text-muted-foreground animate-in fade-in">
               <StepIcon step={stuck} />
               {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
@@ -385,6 +394,8 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
 
 function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
   const lane = useFactory((s) => s.lane);
+  // The watchdog fixing it (a missing package being installed): say so instead.
+  const fixing = useFactory((s) => (s.previewHealth === "restarting" ? s.previewNote : null));
   const [first, ...rest] = errors.trim().split("\n");
   return (
     <Center className="items-start pt-14">
@@ -395,7 +406,7 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
           <span className="ml-auto text-xs text-muted-foreground">{lane === "turbo" ? "Turbopack" : "Instant"}</span>
         </div>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {busy ? "The agent sees it too." : "Ask the agent to fix it."}
+          {fixing ? `${fixing}…` : busy ? "The agent sees it too." : "Ask the agent to fix it."}
         </p>
         <div className="mt-4 overflow-hidden rounded-lg border">
           <div className="border-b bg-destructive/5 px-4 py-2.5 font-mono text-[12.5px] text-destructive">{first}</div>
@@ -439,7 +450,7 @@ function Working(props: { activity?: string; started?: number }) {
  * project with files of its own shows the starter. One line of why, Restart, the log, and the
  * raw error folded away. A faint still scatter behind it at most, nothing behind the text.
  */
-function PreviewStopped({ error, onRestart }: { error?: string; onRestart: () => void }) {
+function PreviewStopped({ error, note, onRestart }: { error?: string; note?: string | null; onRestart: () => void }) {
   const [open, setOpen] = useState(false);
   // App.tsx opens the tab: Linux, its Dev server log.
   const viewLog = () => window.dispatchEvent(new CustomEvent("v0id:open-tab", { detail: { tab: "linux", sub: "devserver" } }));
@@ -447,7 +458,7 @@ function PreviewStopped({ error, onRestart }: { error?: string; onRestart: () =>
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
         <p className="text-[15px] font-medium tracking-tight">Preview stopped</p>
-        <p className="mt-1 text-[13px] text-muted-foreground">The dev server isn't answering.</p>
+        <p className="mt-1 text-[13px] text-muted-foreground" role="status">{note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering."}</p>
         <div className="mt-4 flex justify-center gap-2">
           <Button size="sm" onClick={onRestart}><RotateCw className="size-3.5" /> Restart preview</Button>
           <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={viewLog}>View log</Button>
@@ -494,6 +505,16 @@ function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
     return () => clearInterval(t);
   }, [frame, on]);
   return error;
+}
+
+/** Whether the preview has had no request in flight for `ms` (src/bridge.ts), looked at twice a second. */
+function usePreviewQuiet(ms: number) {
+  const [quiet, setQuiet] = useState(true);
+  useEffect(() => {
+    const t = setInterval(() => setQuiet(previewQuietMs() >= ms), 500);
+    return () => clearInterval(t);
+  }, [ms]);
+  return quiet;
 }
 
 /** The error text when the frame shows the bridge's page for a dev server that refused (bridge.ts), else null. */

@@ -5,10 +5,11 @@ import { useSyncExternalStore } from "react";
 // The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
 import type { AgentPair, AgentUi, ModelRoute } from "@/agent";
 import type { BrowserMcp } from "@/mcp/browserServer";
-import { listenForPreview, previewRequests, type Answer } from "@/bridge";
+import { listenForPreview, previewQuietMs, previewRequests, type Answer } from "@/bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "@/instant";
 import { bootLinux, exec, fetchApp, listFiles, nextLog, readFile, startNext, writeFile } from "@/linux";
 import { moveTo, mountPilot, rest, say } from "@/pilot";
+import { watchPreviewFrame } from "./previewDoctor";
 import { loadVersions, saveVersions } from "@/store";
 import * as linux from "@/linux";
 import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
@@ -60,6 +61,8 @@ export type State = {
   turboReady: boolean;
   /** next dev's health once started (linux.ts watches it): "restarting" while it is brought back, "down" when it gave up. */
   previewHealth: linux.PreviewHealth;
+  /** While next dev is being brought back (or waits to try again): what is being done, in a few words. */
+  previewNote: string | null;
   /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
   projectTouched: boolean;
   /** Why Linux could not start, when it is one the user can act on: "disk-broken" (repairDisk/saveProjects/resetLinux) or "disk-in-use" (another tab has it). */
@@ -114,6 +117,7 @@ let state: State = {
   linuxReady: false,
   turboReady: false,
   previewHealth: "starting",
+  previewNote: null,
   projectTouched: false,
   bootProblem: null,
   bootWaiting: null,
@@ -172,6 +176,17 @@ export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   pane = paneEl;
   iframe = frameEl;
   mountPilot(pane, iframe);
+  // A frame left on the refused page, or not going through the Service Worker, reloads by itself.
+  watchPreviewFrame({
+    frame: iframe,
+    health: () => state.previewHealth,
+    onTurbo: () => state.linuxReady && state.lane === "turbo" && state.viewing === null,
+    blank: () => state.frame.blank && state.projectTouched && !state.busy,
+    quietMs: previewQuietMs,
+    answers: () => fetchApp("/preview", { method: "HEAD", signal: AbortSignal.timeout(30_000) }).then((r) => (void r.arrayBuffer().catch(() => {}), true), () => false),
+    reload: () => show(undefined, true),
+    log: (l) => console.info("[recover]", l),
+  });
   iframe.addEventListener("load", () => {
     set({ frame: { loaded: true, blank: isBlank() } });
     watchFrame();
@@ -386,6 +401,7 @@ let touchTimer: number | undefined;
 const changed = () => {
   set((s) => ({ filesRev: s.filesRev + 1 }));
   void refreshTouched();
+  linux.nudgePreview();
   clearTimeout(touchTimer);
   // The project's files are saved outside the disk (src/projects.ts) right after a write settles,
   // so another tab or a closed one never misses it.
@@ -916,9 +932,9 @@ export async function start() {
     // a second); nothing below waits for it until the preview switches to it.
     step("turbo", { state: "active" });
     set({ turboStartedAt: Date.now() });
-    linux.onPreviewHealth((h) => {
+    linux.onPreviewHealth((h, note) => {
       const was = state.previewHealth;
-      set({ previewHealth: h });
+      set({ previewHealth: h, previewNote: note ?? null });
       // Brought back by the watchdog: load the preview on it again.
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });

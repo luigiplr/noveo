@@ -162,5 +162,8 @@ export function guestWebSocket(connect: Connect, port: number, base: string) {
     };
 }
 
-/** The script the panel's HTML gets first, so Next's client sees the guest WebSocket. */
-export const WS_SHIM = `<script>try{if(parent.__factoryWS)window.WebSocket=parent.__factoryWS(window.WebSocket,window)}catch(e){}</script>`;
+/**
+ * The script the panel's HTML gets first, so Next's client sees the guest WebSocket. It also
+ * marks the page as one that came through the bridge (src/ui/previewDoctor.ts looks for it).
+ */
+export const WS_SHIM = `<script>window.__v0idBridged=1;try{if(parent.__factoryWS)window.WebSocket=parent.__factoryWS(window.WebSocket,window)}catch(e){}</script>`;

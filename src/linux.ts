@@ -6,6 +6,7 @@
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
 import type { createKernel } from "unkernel/web";
 import { guestWebSocket } from "./guestws";
+import { checkSpace, freeSpace } from "./storage";
 import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
 import * as projects from "./projects";
 
@@ -45,7 +46,15 @@ const bootLines: string[] = [];
 const bootListeners = new Set<(line: string) => void>();
 let bootT0 = performance.now();
 let consoleTail = "";
+// The guest has no HTTPS (only NET_ROUTES' plain HTTP), so each HTTPS connect fails at once and
+// unkernel logs it: next dev's version check (registry.npmjs.org:443, by its fake address) does
+// this once per start, harmlessly. Each such line is kept once.
+const netSeen = new Set<string>();
 function bootNote(line: string) {
+  if (line.startsWith("[net] ")) {
+    if (netSeen.has(line)) return;
+    netSeen.add(line);
+  }
   const text = `[${((performance.now() - bootT0) / 1000).toFixed(3).padStart(8)}] ${line}`;
   bootLines.push(text);
   if (bootLines.length > 2000) bootLines.splice(0, bootLines.length - 2000);
@@ -308,6 +317,13 @@ export async function bootLinux(status: Status) {
       const t = performance.now();
       try {
         vm = await createKernel(options(restore));
+        // A machine that resumed but doesn't answer is stopped, and Linux boots cold instead.
+        // (Development: sessionStorage v0id.fault=hung-restore acts as if it didn't.)
+        const hung = import.meta.env.DEV && sessionStorage.getItem("v0id.fault") === "hung-restore";
+        if (hung || !(await Promise.race([vm.exec("true").then((r) => r.exitCode === 0, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 20_000))]))) {
+          try { await vm.stop?.(); } catch {}
+          throw new Error("the restored machine did not answer");
+        }
         restored = restore.source;
         bootNote(`restored the ${restore.source === "tab" ? "tab's" : "bake's"} snapshot (${(restore.bytes / 2 ** 20).toFixed(0)} MiB, loaded in ${(restore.ms / 1000).toFixed(1)} s, resumed in ${((performance.now() - t) / 1000).toFixed(1)} s): next dev is already running`);
       } catch (e) {
@@ -414,91 +430,130 @@ export async function listFiles(): Promise<string[]> {
   return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts").sort();
 }
 
+// next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there).
+// Node's compile cache is on the disk, warm.
+const NEXT_START = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
+// Stops next dev and whatever else is in its way: a process still on its port (a stray
+// `node server.js`, a second next dev the agent started) or one holding its .next/dev/lock
+// ("Another next dev server is already running"). A shell whose own command line holds the
+// start command would match the pattern, so this runs as its own call.
+const NEXT_STOP = `pkill -9 -f 'next-serve[r]|bin/nex[t] dev|[p]ool_entry'; fuser -k -9 ${NEXT_PORT}/tcp ${APP_DIR}/.next/dev/lock >/dev/null 2>&1; true`;
+
 let nextUp: Promise<number> | undefined;
 /**
  * Starts next dev --turbopack in the guest (unless a restored snapshot has it running);
- * resolves with ms until its first page. scripts/bake-disk.mjs starts it the same way
- * (START_NEXT there): Node's compile cache is on the disk, warm.
+ * resolves with ms until its first page. If it keeps exiting or never answers, the repairs
+ * in restartPreview run before this gives up.
  */
 export function startNext(onLog?: (line: string) => void): Promise<number> {
   return (nextUp ??= startNextOnce(onLog).catch((e) => { nextUp = undefined; throw e; }));
 }
 async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
-  return (async () => {
-    const start = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
-    const t0 = performance.now();
-    if (!restored) await vm.exec("sh", ["-lc", start]);
-    bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
-    let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
-    for (;;) {
-      if (onLog) {
-        const lines = (await nextLog()).split("\n");
-        for (const l of lines.slice(seen)) if (l.trim()) onLog(l);
-        seen = lines.length;
-      }
-      try {
-        const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview`);
-        await r.arrayBuffer();
-        break; // any answer, even an error page, means next dev is up
-      } catch {
-        await new Promise((r) => setTimeout(r, 300));
-      }
-      // The emulated CPU can kill a Node process outright (a kwemu trap, "unhandled trap
-      // sig=7" in dmesg, seen once in ~15 cold starts): if next dev's server is gone,
-      // start it again rather than wait forever.
-      if (performance.now() - lastCheck > 5000) {
-        lastCheck = performance.now();
-        const alive = await vm.exec("sh", ["-lc", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]);
-        const now = alive.exitCode === 0;
-        if (!now && wasAlive && restarts >= 2) throw new Error("next dev keeps exiting before its first page (see /tmp/next.log in the Linux tab)");
-        if (performance.now() - t0 > 300_000) throw new Error("next dev did not answer within 5 minutes (see /tmp/next.log in the Linux tab)");
-        if (!now && wasAlive && restarts < 2) {
-          restarts++;
-          const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i trap | tail -1"])).stdout.trim();
-          bootNote(`next dev exited before its first page${trap ? ` (${trap})` : ""}; starting it again`);
-          // Two calls: a shell whose own command line holds the start command would match the pattern.
-          await vm.exec("sh", ["-lc", "pkill -9 -f 'next-serve[r]|bin/nex[t] dev'; true"]);
-          await vm.exec("sh", ["-lc", start]);
-        }
-        wasAlive = now || !wasAlive;
-      }
+  const t0 = performance.now();
+  try {
+    await firstStart(onLog);
+  } catch (e) {
+    bootNote(`next dev did not come up (${(e as Error).message}); repairing it`);
+    // Down after the repairs: the watchdog tries again later, and this resolves once it is up.
+    // Meanwhile the preview stays on the in-tab build.
+    await restartPreview().catch(() => {
+      watchNext();
+      return new Promise<void>((resolve) => { const off = onPreviewHealth((h) => { if (h === "up") { off(); resolve(); } }); });
+    });
+  }
+  const ms = Math.round(performance.now() - t0);
+  bootNote(`next dev answered its first page after ${(ms / 1000).toFixed(1)} s`);
+  // From now on keep a snapshot of the warm machine for the next visit.
+  if (disk) keepSnapshot(disk);
+  void checkSpace(bootNote);
+  setHealth("up");
+  watchNext();
+  return ms;
+}
+
+async function firstStart(onLog?: (line: string) => void) {
+  if (!restored) await vm.exec("sh", ["-lc", NEXT_START]);
+  bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
+  const t0 = performance.now();
+  let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
+  for (;;) {
+    if (onLog) {
+      const lines = (await nextLog()).split("\n");
+      for (const l of lines.slice(seen)) if (l.trim()) onLog(l);
+      seen = lines.length;
     }
-    const ms = Math.round(performance.now() - t0);
-    bootNote(`next dev answered its first page after ${(ms / 1000).toFixed(1)} s`);
-    // From now on keep a snapshot of the warm machine for the next visit.
-    if (disk) keepSnapshotFresh(vm, disk, NEXT_PORT, { busy: () => inflight > 0, log: bootNote, snapshotted: restored !== null });
-    setHealth("up");
-    watchNext();
-    return ms;
-  })();
+    // Any answer, even an error page, means next dev is up. Bounded: a server that takes the
+    // connection and never answers must not hold the boot forever.
+    if (await nextAnswers(90_000, "GET")) return;
+    await new Promise((r) => setTimeout(r, 300));
+    // The emulated CPU can kill a Node process outright (a kwemu trap, "unhandled trap
+    // sig=7" in dmesg, seen once in ~15 cold starts): if next dev's server is gone,
+    // start it again rather than wait forever.
+    if (performance.now() - lastCheck > 5000) {
+      lastCheck = performance.now();
+      const now = await nextProcessAlive();
+      if (!now && wasAlive && restarts >= 2) throw new Error("it keeps exiting before its first page");
+      if (performance.now() - t0 > 300_000) throw new Error("no answer within 5 minutes");
+      if (!now && wasAlive && restarts < 2) {
+        restarts++;
+        const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i trap | tail -1"])).stdout.trim();
+        bootNote(`next dev exited before its first page${trap ? ` (${trap})` : ""}; starting it again`);
+        await vm.exec("sh", ["-lc", NEXT_STOP]);
+        await vm.exec("sh", ["-lc", NEXT_START]);
+      }
+      wasAlive = now || !wasAlive;
+    }
+  }
+}
+
+/** The tab's snapshot keeper; a full disk (quota) makes room once, and stops it the second time. */
+function keepSnapshot(m: DiskManifest) {
+  let full = 0;
+  const stop = keepSnapshotFresh(vm, m, NEXT_PORT, {
+    busy: () => inflight > 0,
+    snapshotted: restored !== null,
+    log: (line) => {
+      bootNote(line);
+      if (!/quota/i.test(line)) return;
+      if (++full >= 2) { stop(); bootNote("snapshots stopped: this browser is out of storage"); return; }
+      void freeSpace(bootNote);
+    },
+  });
 }
 
 // --- next dev's health ---------------------------------------------------------------
 // Once up, next dev is watched: if its process is gone or it stops answering (an emulator
-// trap, an agent's `rm -rf .next`, a crash), it is started again, with backoff, and the
-// page hears "restarting" / "up" / "down" (onPreviewHealth) instead of a stale preview.
+// trap, an agent's `rm -rf .next`, a crash), it is started again, with backoff and
+// repairs, and the page hears "restarting" / "up" / "down" (onPreviewHealth), with a line
+// saying what is being done, instead of a stale preview.
 
 export type PreviewHealth = "starting" | "up" | "restarting" | "down";
 let health: PreviewHealth = "starting";
+let healthNote: string | undefined;
 const healthListeners = new Set<(h: PreviewHealth, detail?: string) => void>();
 function setHealth(h: PreviewHealth, detail?: string) {
-  if (h === health && !detail) return;
+  if (h === health && detail === healthNote) return;
   health = h;
+  healthNote = detail;
   for (const l of healthListeners) l(h, detail);
 }
 /** The preview's next dev: starting, up, restarting, or down (gave up; restartPreview() tries again). */
 export const previewHealth = () => health;
-/** Calls `listener` whenever next dev's health changes; returns the unsubscribe. */
+/**
+ * Calls `listener` whenever next dev's health changes; returns the unsubscribe. `detail` is
+ * a short line for the user while it is restarting or down ("Clearing the build cache").
+ */
 export function onPreviewHealth(listener: (h: PreviewHealth, detail?: string) => void) {
   healthListeners.add(listener);
   return () => healthListeners.delete(listener);
 }
 
-async function nextAnswers(timeoutMs = 8000): Promise<boolean> {
+/** Whether next dev answers an HTTP request (any status) within `timeoutMs`. */
+async function nextAnswers(timeoutMs = 8000, method: "HEAD" | "GET" = "HEAD"): Promise<boolean> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview`, { method: "HEAD", signal: ctl.signal });
+    const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview`, { method, signal: ctl.signal });
     await r.arrayBuffer().catch(() => {});
     return true;
   } catch {
@@ -507,40 +562,130 @@ async function nextAnswers(timeoutMs = 8000): Promise<boolean> {
     clearTimeout(timer);
   }
 }
-/** A TCP connect to next dev's port, no request (no render, no log line, no disk write). */
-async function nextListening(timeoutMs = 4000): Promise<boolean> {
+/**
+ * A TCP connect to next dev's port, no request (no render, no log line, no disk write):
+ * "ok", "refused" (nothing listens), or "slow" (no word from the guest in time: it is busy,
+ * a big compile on a slow device; that says nothing about next dev).
+ */
+async function nextListening(timeoutMs = 15_000): Promise<"ok" | "refused" | "slow"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const sock = await Promise.race([vm.connect(NEXT_PORT), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs))]);
+    const sock = await Promise.race([
+      vm.connect(NEXT_PORT, { timeout: timeoutMs } as never),
+      new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("timeout")), timeoutMs + 1000); }),
+    ]);
     void Promise.resolve((sock as { close(): unknown }).close()).catch(() => {});
+    return "ok";
+  } catch (e) {
+    return (e as { code?: string })?.code === "ECONNREFUSED" || /ECONNREFUSED/.test(String((e as Error)?.message)) ? "refused" : "slow";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/**
+ * Whether next dev's event loop answers: a request for a static file that isn't there is a
+ * 404 from its static handler, with no render and no log line. A TCP connect alone succeeds
+ * even when the server is stuck, since the kernel accepts for it.
+ */
+async function nextResponsive(timeoutMs = 20_000): Promise<boolean> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview/_next/static/v0id-ping.js`, { method: "HEAD", signal: ctl.signal });
+    await r.arrayBuffer().catch(() => {});
     return true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
+/** Whether next dev's process is there. A guest too busy to say within 20 s counts as yes. */
 async function nextProcessAlive(): Promise<boolean> {
-  const r = await vm.exec("sh", ["-lc", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]);
-  return r.exitCode === 0;
+  const r = await Promise.race([
+    vm.exec("sh", ["-lc", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]).then((x) => x.exitCode, () => 0),
+    new Promise<number>((res) => setTimeout(() => res(0), 20_000)),
+  ]);
+  return r === 0;
 }
 
+/** Packages in the app's package.json that node_modules doesn't have (run with node in the guest). */
+const MISSING_DEPS = `const p = require("./package.json"), fs = require("fs");
+for (const n of Object.keys({ ...p.dependencies, ...p.devDependencies })) if (!fs.existsSync("node_modules/" + n + "/package.json")) console.log(n);`;
+async function missingDeps(): Promise<string[]> {
+  // Through a login shell: node is on its PATH (~/.local/bin), not on exec's own.
+  const r = await vm.exec("sh", ["-lc", 'node -e "$1"', "sh", MISSING_DEPS], { cwd: APP_DIR }).catch(() => null);
+  return r?.exitCode === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
+}
+
+/**
+ * `pnpm install` in the app: puts back what package.json lists and node_modules lacks. The
+ * registry is reached over plain HTTP through the page (NET_ROUTES). One at a time.
+ */
+let installing: Promise<boolean> | null = null;
+function installPackages(why: string): Promise<boolean> {
+  return (installing ??= (async () => {
+    bootNote(`running pnpm install (${why})`);
+    const t0 = performance.now();
+    const r = await exec("pnpm install --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only > /tmp/pnpm-install.log 2>&1; c=$?; tail -15 /tmp/pnpm-install.log; exit $c", 300_000);
+    const ok = r.code === 0 && !/ERR_PNPM|ERR!/.test(r.output);
+    bootNote(`pnpm install ${ok ? "finished" : "failed"} in ${((performance.now() - t0) / 1000).toFixed(1)} s${ok ? "" : `: ${r.output.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`}`);
+    return ok;
+  })().finally(() => { installing = null; }));
+}
+
+// The watchdog. It looks every 3 s while the tab is visible; after the repairs fail ("down") it
+// tries again after 30 s, then 2 min, then 5 min, and after that only when asked
+// (restartPreview, or nudgePreview after a file changes).
+const RETRY_DOWN = [30_000, 120_000, 300_000];
 let watching = false, restarting: Promise<number> | null = null;
+let downRounds = 0, retryAt = Infinity;
+/** Bare packages whose "Module not found" already led to an install, so one failure installs once. */
+const installedFor = new Set<string>();
+let logSeen = 0;
+
 function watchNext() {
   if (watching) return;
   watching = true;
-  let misses = 0;
+  // refused: connects refused in a row. lastAnswer: when next dev last answered an HTTP ping.
+  let refused = 0, lastPing = 0, lastAnswer = performance.now(), failedPings = 0;
+  let lastListening: "ok" | "refused" | "slow" = "ok";
   const tick = async () => {
     if (diskGone) return;
-    if (!restarting && document.visibilityState !== "hidden") {
-      // A process that is gone is down at once; one that is there but not listening, after
-      // 3 misses in a row.
-      const alive = await nextProcessAlive().catch(() => true);
-      const answers = alive && (await nextListening());
-      misses = !alive ? 3 : answers ? 0 : misses + 1;
-      if (misses >= 3) {
-        misses = 0;
-        const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i 'unhandled trap' | tail -1; tail -3 /tmp/next.log"]).catch(() => ({ stdout: "" }))).stdout.trim();
-        bootNote(`next dev is ${alive ? "not answering" : "gone"}; restarting it${trap ? ` (${trap.replace(/\s+/g, " ").slice(0, 300)})` : ""}`);
-        await restartPreview().catch(() => {});
+    try {
+      if (!restarting && !installing && document.visibilityState !== "hidden") {
+        if (health === "down") {
+          if (performance.now() >= retryAt) await restartPreview({ auto: true }).catch(() => {});
+          refused = failedPings = 0;
+          lastAnswer = performance.now();
+        } else {
+          // Restarted only for what says it is broken, never for slowness: a process that is gone
+          // (looked at twice, 2 s apart), a port refused 3 times in a row, or a server that hasn't
+          // answered a ping for 3 minutes. A busy guest (a cold compile) answers late, not never.
+          let gone = !(await nextProcessAlive());
+          if (gone) { await new Promise((r) => setTimeout(r, 2000)); gone = !(await nextProcessAlive()); }
+          const listening = gone ? "refused" : await nextListening();
+          if (listening !== lastListening) bootNote(`watchdog: next dev's port is ${lastListening = listening}${gone ? " (its process is gone)" : ""}`);
+          refused = gone ? 3 : listening === "refused" ? refused + 1 : 0;
+          if (listening === "ok" && performance.now() - lastPing > 20_000) {
+            lastPing = performance.now();
+            if (await nextResponsive()) { lastAnswer = performance.now(); failedPings = 0; } else failedPings++;
+          }
+          const stuck = failedPings >= 3 && performance.now() - lastAnswer > 180_000;
+          if (refused >= 3 || stuck) {
+            const why = gone ? "gone" : stuck ? "stuck (no answer for 3 minutes)" : "not listening";
+            refused = failedPings = 0;
+            lastAnswer = performance.now();
+            const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i 'unhandled trap' | tail -1; tail -3 /tmp/next.log"]).catch(() => ({ stdout: "" }))).stdout.trim();
+            bootNote(`next dev is ${why}; restarting it${trap ? ` (${trap.replace(/\s+/g, " ").slice(0, 300)})` : ""}`);
+            await restartPreview({ auto: true }).catch(() => {});
+          } else if (listening === "ok") {
+            await watchForMissingPackages();
+          }
+        }
       }
+    } catch (e) {
+      bootNote(`watchdog: ${(e as Error).message}`);
     }
     setTimeout(() => void tick(), 3000);
   };
@@ -548,34 +693,78 @@ function watchNext() {
 }
 
 /**
- * Stops next dev (if it is still there) and starts it again; resolves with ms until it
- * answers. Retries after 1 s, then 3 s, before it gives up ("down"). The factory's
- * "Restart preview" calls it; the watchdog does too.
+ * A page that imports a package its package.json lists but node_modules lacks (a project
+ * imported or switched in, a `pnpm add` cut short): next dev logs "Module not found: Can't
+ * resolve 'x'". The watchdog installs it, then restarts next dev so Turbopack resolves again.
  */
-export function restartPreview(): Promise<number> {
+async function watchForMissingPackages() {
+  const r = await vm.exec("sh", ["-lc", `s=$(wc -c < /tmp/next.log); echo $s; [ "$s" -gt ${logSeen} ] 2>/dev/null && tail -c +$(( ${logSeen} + 1 )) /tmp/next.log | grep -o "Can't resolve '[^']*'" | tail -20`]);
+  const [size, ...hits] = r.stdout.trim().split("\n");
+  const n = Number(size);
+  if (!Number.isFinite(n)) return;
+  logSeen = n < logSeen ? 0 : n; // a restart empties the log
+  const bare = new Set(hits.map((h) => /resolve '([^']+)'/.exec(h)?.[1] ?? "").filter((s) => s && !/^[./~#]|^@\//.test(s)).map((s) => s.split("/").slice(0, s.startsWith("@") ? 2 : 1).join("/")));
+  const fresh = [...bare].filter((p) => !installedFor.has(p));
+  if (!fresh.length) return;
+  const missing = new Set(await missingDeps());
+  const wanted = fresh.filter((p) => missing.has(p));
+  for (const p of fresh) installedFor.add(p);
+  if (!wanted.length) return; // not in package.json: the agent's to add
+  setHealth("restarting", "Installing missing packages");
+  const ok = await installPackages(`missing ${wanted.join(", ")}`);
+  if (!ok) { setHealth("up"); return; }
+  await restartPreview({ auto: true, note: "Restarting the preview" }).catch(() => {});
+}
+
+/** After a file changes: a preview that gave up tries again (the change may be the fix). */
+export function nudgePreview() {
+  if (health === "down" && !restarting) retryAt = Math.min(retryAt, performance.now() + 2000);
+}
+
+/**
+ * Stops next dev (if it is still there) and starts it again; resolves with ms until it
+ * answers. Each attempt repairs a little more: the first only restarts it (freeing its port
+ * and lock), the second also clears Turbopack's cache, the third the whole .next and runs
+ * `pnpm install`; packages missing from node_modules are installed as soon as they are seen.
+ * Then it is "down". The factory's "Restart preview" calls it; the watchdog does too
+ * (`auto`), and after the third time down it waits to be asked.
+ */
+export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Promise<number> {
+  if (!opts.auto) downRounds = 0;
   return (restarting ??= (async () => {
     const t0 = performance.now();
-    const start = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
-    // Short gaps: the restart itself is the slow part (next dev's start, ~5-20 s with the warm cache).
-    for (const [attempt, backoff] of [[1, 0], [2, 1000], [3, 3000]] as const) {
-      setHealth("restarting", `attempt ${attempt}`);
-      await new Promise((r) => setTimeout(r, backoff));
-      // Two calls: a shell whose own command line holds the start command would match the pattern.
-      await vm.exec("sh", ["-lc", "pkill -9 -f 'next-serve[r]|bin/nex[t] dev|[p]ool_entry'; true"]);
-      await vm.exec("sh", ["-lc", start]);
+    for (const attempt of [1, 2, 3] as const) {
+      const missing = attempt === 1 ? [] : await missingDeps();
+      const note = missing.length ? "Installing missing packages" : attempt === 1 ? opts.note ?? "Restarting the preview" : attempt === 2 ? "Clearing the build cache" : "Repairing the app's packages";
+      setHealth("restarting", note);
+      if (attempt > 1) await new Promise((r) => setTimeout(r, attempt === 2 ? 1000 : 3000));
+      await vm.exec("sh", ["-lc", NEXT_STOP]);
+      if (attempt === 2) await vm.exec("sh", ["-lc", `rm -rf ${APP_DIR}/.next/cache ${APP_DIR}/.next/dev/cache`]);
+      if (attempt === 3) await vm.exec("sh", ["-lc", `rm -rf ${APP_DIR}/.next`]);
+      if (missing.length || attempt === 3) await installPackages(missing.length ? `missing ${missing.join(", ")}` : "next dev keeps failing");
+      await vm.exec("sh", ["-lc", NEXT_START]);
       const until = performance.now() + 180_000;
       while (performance.now() < until) {
         if (await nextAnswers(5000)) {
           const ms = Math.round(performance.now() - t0);
-          bootNote(`next dev restarted; it answered after ${(ms / 1000).toFixed(1)} s`);
+          bootNote(`next dev restarted (attempt ${attempt}); it answered after ${(ms / 1000).toFixed(1)} s`);
+          downRounds = 0;
+          retryAt = Infinity;
           setHealth("up");
           return ms;
         }
-        if (!(await nextProcessAlive())) break; // died again: next attempt
+        if (!(await nextProcessAlive())) {
+          const tail = (await nextLog().catch(() => "")).trim().split("\n").slice(-3).join(" ").slice(0, 300);
+          bootNote(`next dev exited on attempt ${attempt}${tail ? `: ${tail}` : ""}`);
+          break; // died again: next attempt
+        }
         await new Promise((r) => setTimeout(r, 500));
       }
     }
-    setHealth("down", "next dev keeps exiting (see /tmp/next.log in the Linux tab)");
+    const wait = RETRY_DOWN[downRounds++];
+    retryAt = wait === undefined ? Infinity : performance.now() + wait;
+    setHealth("down", wait === undefined ? undefined : `Trying again in ${wait < 60_000 ? `${wait / 1000} s` : `${wait / 60_000} min`}`);
+    bootNote(`next dev did not come back${wait === undefined ? "" : `; trying again in ${Math.round(wait / 1000)} s`}`);
     throw new Error("next dev keeps exiting (see /tmp/next.log in the Linux tab)");
   })().finally(() => { restarting = null; }));
 }
