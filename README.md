@@ -52,7 +52,7 @@ pnpm dev          # http://localhost:5173
 
 Open it in Chrome, which supports WebAssembly JSPI (Noveo needs it), and add a model in Settings.
 
-- **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page.
+- **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page. Put the line `APERTURE_URL=…` in `.env.local` (gitignored) and a plain `pnpm dev` uses it.
 - **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
 
 ## Getting past CORS: the Noveo Network extension, or Noveo Relay

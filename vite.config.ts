@@ -20,6 +20,10 @@ const isolation = {
 // machine's tailnet identity, and no key is in the page. Tailnet names resolve only
 // through Tailfuse's router, so the proxy goes through its SOCKS port
 // (TAILFUSE_SOCKS, default the router's 127.0.0.1:43100; "off" to connect directly).
+// APERTURE_URL can live in a gitignored .env.local, so a plain `pnpm dev` uses Aperture
+// (Node's own loader; a variable already set in the shell wins). Never for `vite build`: a
+// production bundle must not think a dev proxy is there (__APERTURE__ below).
+if (!process.argv.slice(2).includes("build")) try { process.loadEnvFile(fileURLToPath(new URL("./.env.local", import.meta.url))); } catch {}
 const aperture = process.env.APERTURE_URL?.replace(/\/+$/, "");
 const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
 
