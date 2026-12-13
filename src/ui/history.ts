@@ -45,6 +45,15 @@ export const changesSince = (ref: string) => serial(() => g.changesSince(gitHost
 /** Commits whatever changed under `message`; null when nothing did or there is no repository. */
 export const commitAs = async (message: string) => ((await usable) ? serial(() => g.commitAll(gitHost, message)) : null);
 export const sidesOf = (ref: string | null, path: string) => serial(() => g.sidesOf(gitHost, ref, path));
+// Directions (branches): src/ui/directions.ts decides when they may change.
+export const directions = async () => ((await usable) ? serial(() => g.directions(gitHost)) : []);
+export const startDirection = (ref: string, label?: string) => serial(() => g.startDirection(gitHost, ref, label));
+export const switchDirection = (name: string) => serial(() => g.switchDirection(gitHost, name));
+export const renameDirection = (name: string, label: string) => serial(() => g.renameDirection(gitHost, name, label));
+export const removeDirection = (name: string) => serial(() => g.removeDirection(gitHost, name));
+export const keepDirection = (name: string) => serial(() => g.keepDirection(gitHost, name));
+export const compareDirections = (a: string, b: string) => serial(() => g.compareDirections(gitHost, a, b));
+export const sidesBetween = (a: string, b: string, path: string) => serial(() => g.sidesBetween(gitHost, a, b, path));
 /** A commit's size for the History panel: files and lines it changed. */
 export async function statOf(ref: string) {
   const c = await changesIn(ref);

@@ -21,7 +21,7 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
+  GitCompare, History, Split, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -569,6 +569,7 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   check_preview: Eye,
   diagnostics: Stethoscope,
   diff_since: GitCompare,
+  directions: Split,
   restore: History,
   get_selection: SquareDashedMousePointer,
   db_schema: Database,

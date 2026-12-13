@@ -418,6 +418,14 @@ let restoring = false;
 /** Told to the agent with the next prompt after a restore from the History panel. */
 let restoredNote = "";
 
+/** After git put other files in place (a switch of direction, src/ui/directions.ts): the versions and the preview follow. */
+export async function filesSwitched(count: number, note = "") {
+  set({ viewing: null });
+  await refreshGitVersions();
+  if (count) changed(); else void show();
+  if (note) restoredNote = note;
+}
+
 /** Views a saved version (null: the live files). The newest version is the live one. */
 export async function viewVersion(n: number | null) {
   const live = n === null || n === versions.at(-1)?.n;
@@ -786,6 +794,7 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "generate_image": return "making an image";
     case "diff_since": return "looking at what changed";
     case "restore": return `going back to ${s("ref")}`;
+    case "directions": return s("action") === "start" ? "trying another way" : s("action") === "switch" ? `switching to ${s("name")}` : "looking at the directions";
     case "run": return `$ ${s("command").slice(0, 40)}`;
     case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
     case "ask_user": return "waiting for your answer";

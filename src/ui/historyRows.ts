@@ -33,6 +33,8 @@ export function versionTitle(v: VersionLike, cps: Map<string, Checkpoint>): stri
     return `Restored ${was?.title ?? versionTitle({ n: 0, label: m[2] }, cps)}`;
   }
   if (/^Before restoring /.test(l)) return "Before a restore";
+  // Work kept before a switch of direction (src/gitHistory.ts).
+  if (/^Before (switching to|trying|keeping) /.test(l)) return "Edits before switching";
   return l || "Changes";
 }
 

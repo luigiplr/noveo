@@ -36,5 +36,30 @@ export function historyTools(changed: (path: string) => void): HostTool[] {
         return `Restored ${r.changed.length} file${r.changed.length === 1 ? "" : "s"} to ${ref} (${r.commit?.short ?? "no new commit"}):\n${r.changed.slice(0, 60).join("\n")}`;
       },
     },
+    {
+      name: "directions",
+      description: "Directions are the user's side-by-side ways of building the app (git branches; your commits go to the current one). Without action, lists them. Start or switch only when the user asks; the user says \"direction\", never \"branch\".",
+      idempotent: false,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "start", "switch"] },
+          name: { type: "string", description: "start: its name. switch: the direction to go to." },
+          from: { type: "string", description: "start: the commit to start from (default HEAD)." },
+        },
+      },
+      async execute(input: { action?: string; name?: string; from?: string }) {
+        const d = await import("@/ui/directions");
+        const listed = async () => (await d.loadDirections()).map((x) => `${x.current ? "* " : "  "}${x.label}${x.main ? " (main line)" : ""}: ${x.tip.short} ${x.tip.subject}`).join("\n");
+        if (input.action === "start" || input.action === "switch") {
+          const r = input.action === "start"
+            ? await d.tryFrom(String(input.from || "HEAD"), input.name, "agent")
+            : await d.switchTo(String(input.name ?? ""), "agent");
+          for (const p of r.changed) changed(p);
+          return `On "${r.direction.label}" now; ${r.changed.length} file${r.changed.length === 1 ? "" : "s"} changed. Read files again before editing.\n${await listed()}`;
+        }
+        return (await listed()) || "No history in this project.";
+      },
+    },
   ];
 }

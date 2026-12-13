@@ -173,7 +173,7 @@ function SharedProject({ owner, name }: { owner: string; name: string }) {
   );
 }
 
-function NameInput({ initial, placeholder, onDone: done }: { initial: string; placeholder?: string; onDone: (name: string) => void }) {
+export function NameInput({ initial, placeholder, onDone: done }: { initial: string; placeholder?: string; onDone: (name: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   // Enter, Escape and the blur that follows them (the menu closes) finish once only.
   const finished = useRef(false);
