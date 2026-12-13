@@ -29,6 +29,7 @@ import { NetworkSettings } from "./NetworkSettings";
 import type { TileGlow } from "./tileGlow";
 import { AgentSettings } from "./AgentSettings";
 import { errorText } from "@/ui/staleBuild";
+import { useSignIn } from "@/ui/useSignIn";
 import { LinuxSettings } from "./LinuxSettings";
 import { relayRequired, viaRelay } from "@/ui/modelNetwork";
 
@@ -416,8 +417,8 @@ function Appearance() {
 function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null; onChoose: (id: string) => void; onSignedIn: (id: string) => void }) {
   const providers = signInProviders();
   const [, setTick] = useState(0);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  // The shared sign-in start (src/ui/useSignIn.ts): it lets go if the pop-up is closed unfinished.
+  const { busy, failure, start, cancel } = useSignIn((p) => onSignedIn(p.id));
   useEffect(() => {
     const offs = providers.map((p) => p.onChange(() => setTick((t) => t + 1)));
     return () => offs.forEach((off) => off());
@@ -430,12 +431,7 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
     if (p.status().signedIn) return onSignedIn(p.id);
     // Copy-code sign-ins need the form below; its button shows the consent warning.
     if (p.flow === "paste") return onChoose(p.id);
-    setFailure(null);
-    setBusy(p.id);
-    p.start()
-      .then((st) => { if (st.signedIn) onSignedIn(p.id); })
-      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(`${p.label}: ${errorText(e)}`); })
-      .finally(() => setBusy(null));
+    start(p);
   }
 
   return (
@@ -451,7 +447,7 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
               key={p.id}
               type="button"
               onClick={() => signIn(p)}
-              disabled={busy !== null && busy !== p.id}
+              aria-busy={busy === p.id}
               aria-label={on ? `${p.label}: in use` : st.signedIn ? `Use ${p.label}` : `Sign in with ${p.label}`}
               title={line}
               className={cn(
@@ -477,6 +473,12 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
           );
         })}
       </div>
+      {busy && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          Finish signing in in the window that opened.
+          <button type="button" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" onClick={cancel}>Cancel</button>
+        </p>
+      )}
       {failure && <p className="text-xs text-destructive">{failure}</p>}
     </div>
   );

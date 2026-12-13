@@ -6,6 +6,7 @@ import { AlertTriangle, KeyRound, RotateCcw, Unplug, WifiOff, X, type LucideIcon
 import { Button } from "@/components/ui/button";
 import { redoLast, updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders } from "@/ui/oauth";
+import { useSignIn } from "@/ui/useSignIn";
 import { fromPreset, type PresetId } from "@/ui/settings";
 import { setupOf, type Setup } from "./setupCheck";
 
@@ -17,8 +18,9 @@ export const useSetup = () => setupOf(useFactory((s) => s.settings));
 
 /** Above the composer while no model is ready. */
 export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; waiting?: string; onOpenSettings: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The shared sign-in start: it lets go if the pop-up is closed unfinished (src/ui/useSignIn.ts).
+  const signIn = useSignIn((p) => updateSettings(fromPreset(p.id as PresetId)));
+  const busy = signIn.busy;
   // One-click sign-ins: the ones that open a window (a device code needs Settings to show it).
   const tiles = setup.preset === null ? signInProviders().filter((p) => p.flow === "popup").slice(0, 3) : [];
   return (
@@ -40,16 +42,9 @@ export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; wa
             <button
               key={p.id}
               type="button"
-              disabled={busy !== null}
-              onClick={() => {
-                setBusy(p.id);
-                setError(null);
-                // Straight from the click: popup sign-ins need it.
-                p.start().then(
-                  () => updateSettings(fromPreset(p.id as PresetId)),
-                  (e: unknown) => { if ((e as Error)?.name !== "AbortError") setError(String((e as Error)?.message ?? e).split("\n")[0]); },
-                ).finally(() => setBusy(null));
-              }}
+              aria-busy={busy === p.id}
+              // Straight from the click: popup sign-ins need it (src/ui/useSignIn.ts).
+              onClick={() => signIn.start(p)}
               className="flex h-8 items-center gap-2 rounded-lg border bg-background px-3 text-[12.5px] transition-colors hover:border-foreground/25 disabled:opacity-60"
             >
               <svg viewBox="0 0 24 24" className="size-3.5 fill-current" aria-hidden><path d={p.logo.path} /></svg>
@@ -58,7 +53,7 @@ export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; wa
           ))}
         </div>
       )}
-      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+      {signIn.failure && <p className="mt-2 text-xs text-destructive">{signIn.failure.split("\n")[0]}</p>}
     </div>
   );
 }

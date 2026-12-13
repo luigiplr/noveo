@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DeviceCode, OAuthProvider, PasteRequest } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
+import { useSignIn } from "@/ui/useSignIn";
 import { errorText } from "@/ui/staleBuild";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
 import { PasteSignInDialog } from "./PasteSignInDialog";
@@ -14,6 +15,9 @@ import { relayRequired } from "@/ui/modelNetwork";
 export function OAuthAccount({ provider, error, autoStart, onStarted }: { provider: OAuthProvider; error?: string; autoStart?: boolean; onStarted?: () => void }) {
   const [status, setStatus] = useState(() => provider.status());
   const [busy, setBusy] = useState(false);
+  // Pop-up sign-ins go through the shared start (src/ui/useSignIn.ts): it lets go if the pop-up closes unfinished.
+  const popup = useSignIn((_, st) => setStatus(st));
+  const spinning = busy || popup.busy === provider.id;
   const [code, setCode] = useState<DeviceCode | null>(null);
   const [paste, setPaste] = useState<PasteRequest | null>(null);
   const [pasteInput, setPasteInput] = useState("");
@@ -55,12 +59,13 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
 
   // For a pop-up flow, start() must run in the click itself (it opens the window before any await).
   function begin() {
+    if (provider.flow === "popup") { setWarning(false); setFailure(null); popup.start(provider); return; }
     setWarning(false);
     setFailure(null);
     setBusy(true);
     abort.current = new AbortController();
     // The provider's page opens with this click, not from a small link after (popup flows open their own window).
-    const tab = provider.flow === "popup" ? null : reserveTab();
+    const tab = reserveTab(); // device and copy-code flows: the page opens from this click
     provider
       .start({
         signal: abort.current.signal,
@@ -92,6 +97,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
   }
 
   function cancel() {
+    popup.cancel();
     pasteWait.current?.reject(new DOMException("Sign-in cancelled.", "AbortError"));
     pasteWait.current = null;
     setPaste(null);
@@ -149,11 +155,11 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
           </div>
         ) : (
           <Button variant="outline" className="w-full gap-2" disabled={busy} onClick={signIn}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />} Sign in with {provider.label}
+            {spinning && <Loader2 className="size-3.5 animate-spin" />} Sign in with {provider.label}
           </Button>
         )}
-        {busy && !guide && !code && !paste && <button className="text-xs text-muted-foreground hover:text-foreground" onClick={cancel}>Cancel</button>}
-        {(failure || error) && <p className="text-xs text-destructive">{failure ?? error}</p>}
+        {spinning && !guide && !code && !paste && <button className="text-xs text-muted-foreground hover:text-foreground" onClick={cancel}>Cancel</button>}
+        {(failure || popup.failure || error) && <p className="text-xs text-destructive">{failure ?? popup.failure ?? error}</p>}
       </div>
       {warning && provider.warning && <OAuthWarningDialog warning={provider.warning} onCancel={() => setWarning(false)} onAccept={accepted} />}
       {guide && (

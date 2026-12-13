@@ -12,6 +12,7 @@ import { acceptTerms, termsAccepted } from "@/legal";
 import { Button } from "@/components/ui/button";
 import { updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders, type DeviceCode, type OAuthProvider } from "@/ui/oauth";
+import { useSignIn } from "@/ui/useSignIn";
 import { useTheme } from "@/ui/theme";
 import { configFor, PRESETS, problems, providerLabel, saveProviderConfig, type PresetId } from "@/ui/settings";
 import { cn } from "@/ui/utils";
@@ -286,9 +287,7 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
   const settings = useFactory((s) => s.settings);
   const active = settings.unset ? null : settings.preset;
   const [, setTick] = useState(0);
-  const [busy, setBusy] = useState<string | null>(null);
   const [code, setCode] = useState<DeviceCode | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     const offs = providers.map((p) => p.onChange(() => setTick((t) => t + 1)));
     return () => offs.forEach((off) => off());
@@ -302,17 +301,14 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
     saveProviderConfig(next);
     onConnected();
   };
-  // start() runs inside the click itself, so the browser lets its pop-up open.
+  // The shared sign-in start (src/ui/useSignIn.ts): straight from the click, so its pop-up opens;
+  // it lets go if the pop-up is closed unfinished, and another click starts over.
+  const { busy, failure: failed, start } = useSignIn((p) => activate(p.id));
+  const failure = failed && busy === null ? failed : null;
   function signIn(p: OAuthProvider) {
-    if (busy) return;
     if (p.status().signedIn) return activate(p.id);
-    setFailure(null);
     setCode(null);
-    setBusy(p.id);
-    p.start({ onDeviceCode: setCode })
-      .then((st) => { if (st.signedIn) activate(p.id); })
-      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(`${p.label}: ${e.message}`); })
-      .finally(() => { setBusy(null); setCode(null); });
+    start(p, { onDeviceCode: setCode });
   }
 
   // The source in use leads the grid, connected; a source that isn't a sign-in (Aperture
@@ -351,7 +347,7 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
         key={p.id}
         type="button"
         onClick={() => signIn(p)}
-        disabled={busy !== null && busy !== p.id}
+        aria-busy={busy === p.id}
         data-on={on || undefined}
         aria-label={on ? `${p.label}: connected` : `Sign in with ${p.label}`}
         className={cn(tileClass, "hover:-translate-y-px motion-reduce:hover:translate-y-0")}
