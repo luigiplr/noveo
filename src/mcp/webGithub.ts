@@ -45,15 +45,18 @@ export function githubTarget(raw: string): GithubTarget | null {
 export const rawUrl = (t: Extract<GithubTarget, { kind: "blob" }>) =>
   `https://raw.githubusercontent.com/${t.owner}/${t.repo}/${t.rest.split("/").map(encodeURIComponent).join("/")}`;
 
-let token: string | null | undefined;
+// Asked each time: an app's installation token lasts an hour (auth-app caches and renews it),
+// and a connect or disconnect in Settings shows at once.
 async function auth(): Promise<Record<string, string>> {
-  token ??= (await import("@/github").then((m) => m.loadGithub()).catch(() => null))?.token ?? null;
+  const token = await import("@/github").then((m) => m.githubToken()).catch(() => null);
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
 async function api<T = any>(path: string): Promise<T> {
+  const authed = await auth();
+  const token = !!authed.authorization;
   const res = await netFetch(`${API}${path}`, {
-    headers: { accept: "application/vnd.github+json", ...(await auth()) },
+    headers: { accept: "application/vnd.github+json", ...authed },
     credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) {

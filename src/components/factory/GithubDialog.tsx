@@ -10,7 +10,8 @@ import { getState, useFactory } from "@/ui/factory";
 import { dialogOpen, notifyAfter } from "@/ui/notify";
 import { openSource, useSourceDialog } from "@/ui/sources";
 import { cn } from "@/ui/utils";
-import { Avatar, GithubAccount, useGithubAccount } from "./GithubAccount";
+import { Avatar, GithubAccount, useGithub } from "./GithubAccount";
+import { installationSettingsUrl } from "@/githubApp";
 
 /** Lines of a running import or push. */
 export function useLog() {
@@ -65,7 +66,9 @@ function ago(iso: string) {
 }
 
 function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
-  const who = useGithubAccount();
+  const gh = useGithub();
+  const who = gh === undefined ? undefined : gh?.account ?? null;
+  const app = gh?.mode?.kind === "app" ? gh.mode : null;
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<{ owner: string; name: string; label: string } | null>(null);
@@ -108,7 +111,7 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
         <DialogDescription>Its files at the default branch, copied into a new project in this tab's Linux. Push sends changes back as a commit.</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-3">
-        {who === null && (
+        {(who === null || (app && !app.installationId)) && (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">Connect GitHub to pick from your repositories, or paste a public one's URL.</p>
             <GithubAccount compact />
@@ -126,7 +129,14 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
         {who && (
           <div className="h-56 overflow-y-auto rounded-md border p-1">
             {!repos && !error && <p className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Loading repositories…</p>}
-            {repos && !filtered.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">{pasted ? `Import ${pasted.owner}/${pasted.name} from the URL.` : "No repository matches."}</p>}
+            {repos && !filtered.length && (
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                {pasted ? `Import ${pasted.owner}/${pasted.name} from the URL.` : app && !repos.length ? "Your Noveo app has no repositories yet." : "No repository matches."}
+                {app?.installationId && !pasted && (
+                  <> <a href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">Add repositories</a></>
+                )}
+              </p>
+            )}
             {filtered.map((r) => (
               <button
                 key={r.fullName}
@@ -156,11 +166,16 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
 }
 
 function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
-  const who = useGithubAccount();
+  const gh = useGithub();
+  const who = gh === undefined ? undefined : gh?.account ?? null;
+  const app = gh?.mode?.kind === "app" ? gh.mode : null;
   const projectId = useFactory((s) => s.projectId);
   const project = useFactory((s) => s.projects.find((p) => p.id === s.projectId));
   const [link, setLinkState] = useState<Link | null | undefined>(undefined);
   const [mode, setMode] = useState<"new" | "existing">("new");
+  // The app can't create repositories in a personal account: it pushes to one made on GitHub.
+  const viaApp = !!app;
+  useEffect(() => { if (viaApp) setMode("existing"); }, [viaApp]);
   const [name, setName] = useState(() => slug(project?.name ?? "app"));
   const [existing, setExisting] = useState("");
   const [priv, setPriv] = useState(true);
@@ -223,17 +238,17 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
         <DialogDescription>One commit with “{project?.name ?? "this project"}”'s files (less .gitignore's, node_modules and .next), through GitHub's API.</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        {who === null ? (
+        {who === null || (app && !app.installationId) ? (
           <GithubAccount compact />
         ) : who ? (
           <>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            {!app && <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
               {([["new", "New repository"], ["existing", "Existing repository"]] as const).map(([v, label]) => (
                 <button key={v} disabled={busy} onClick={() => setMode(v)} className={cn("rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors", mode === v ? "bg-background shadow-xs" : "text-muted-foreground hover:text-foreground")}>
                   {label}
                 </button>
               ))}
-            </div>
+            </div>}
             {mode === "new" ? (
               <div className="space-y-1.5">
                 <Label htmlFor="gh-name" className="text-[13px]">Repository</Label>
@@ -250,6 +265,12 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
                 <Label htmlFor="gh-existing" className="text-[13px]">Repository</Label>
                 <Input id="gh-existing" value={existing} onChange={(e) => setExisting(e.target.value)} disabled={busy} placeholder="owner/name or https://github.com/owner/name" spellCheck={false} className="h-8 font-mono text-[12.5px]" />
                 <p className="text-[11px] text-muted-foreground">{link ? `Imported from ${link.owner}/${link.name} at ${link.sha.slice(0, 7)}.` : "The branch's files become this project's; its history stays."}</p>
+                {app?.installationId && !link && (
+                  <p className="text-[11px] text-muted-foreground">
+                    For a new one, <a href="https://github.com/new" target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">make it on GitHub</a>, then{" "}
+                    <a href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">add it to your Noveo app</a>.
+                  </p>
+                )}
               </div>
             )}
             <div className="grid grid-cols-[1fr_2fr] gap-2">

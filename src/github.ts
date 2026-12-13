@@ -1,9 +1,10 @@
 // GitHub for the factory, from the tab alone: Noveo runs no servers, so everything here is
 // the browser's own fetch to what GitHub serves with CORS.
 //
-// - Connect: a pasted fine-grained token, checked against /user and kept in this browser
-//   (IndexedDB) only. GitHub's OAuth device flow (github.com/login/*) has no CORS, so there
-//   is no "sign in with GitHub" button.
+// - Connect: the visitor's own GitHub App (src/githubApp.ts: made from a manifest, installed on
+//   the repositories they pick), or a pasted fine-grained token checked against /user. Either
+//   is kept in this browser (IndexedDB) only. GitHub's OAuth device flow (github.com/login/*)
+//   has no CORS, so there is no plain "sign in with GitHub".
 // - The API is Octokit (@octokit/rest) on api.github.com, which allows CORS.
 // - Import: the git tree API lists a commit's files; each file comes from the blobs API (with
 //   a token) or raw.githubusercontent.com (a public repository, no token, no API quota).
@@ -14,9 +15,13 @@
 //   when the branch has commits the project didn't start from, unless asked to push anyway.
 import type { Octokit } from "@octokit/rest";
 import { kv } from "@/ui/kv";
+import type { GithubApp } from "@/githubApp";
 
 export type GithubAccount = { login: string; name: string | null; avatarUrl: string; id: number };
-type Saved = { token: string; account: GithubAccount; scopes?: string };
+/** A pasted token, or the visitor's GitHub App and (once they've picked repositories) its installation. */
+type Saved =
+  | { token: string; account: GithubAccount; scopes?: string; app?: undefined }
+  | { app: GithubApp; installationId: number | null; account: GithubAccount; token?: undefined };
 
 const KEY = "github.credentials";
 
@@ -32,11 +37,29 @@ export async function loadGithub(): Promise<Saved | null> {
 /** The connected account, once loadGithub() has run. */
 export const githubAccount = () => cached?.account ?? null;
 
-/** An Octokit with the saved token (or none: public data only, 60 requests an hour). Loaded on first use, not with the page. */
+/** How GitHub is connected: the visitor's app (and whether it has repositories yet), a token, or not at all. */
+export type GithubMode = { kind: "app"; app: GithubApp; installationId: number | null } | { kind: "token" } | null;
+export const githubMode = (): GithubMode =>
+  cached?.app ? { kind: "app", app: cached.app, installationId: cached.installationId } : cached ? { kind: "token" } : null;
+
+/**
+ * An Octokit with the saved token or the app's installation (null: anonymous; with neither: public data only, 60
+ * requests an hour). Loaded on first use, not with the page; the installation's one is kept,
+ * since it holds the installation token it renews.
+ */
 let OctokitClass: Promise<typeof Octokit> | undefined;
-const octokit = async (withToken?: string) => {
+let appClient: { key: string; ok: Promise<Octokit> } | null = null;
+const octokit = async (withToken?: string | null) => {
+  if (withToken === undefined && cached?.app && cached.installationId) {
+    const key = `${cached.app.id}:${cached.installationId}`;
+    if (appClient?.key !== key) {
+      const { app, installationId } = cached;
+      appClient = { key, ok: import("@/githubApp").then((m) => m.installationOctokit(app, installationId)) };
+    }
+    return appClient.ok;
+  }
   const C = await (OctokitClass ??= import("@octokit/rest").then((m) => m.Octokit));
-  return new C({ auth: withToken ?? cached?.token ?? undefined });
+  return new C({ auth: withToken === null ? undefined : withToken ?? cached?.token ?? undefined });
 };
 /** GitHub's HTTP status of a failed call (Octokit's RequestError, an "HttpError" with a status), if it was one. */
 export const statusOf = (e: unknown) => {
@@ -61,8 +84,58 @@ export async function useToken(t: string): Promise<GithubAccount> {
   return cached.account;
 }
 
+/**
+ * Step 1 of the app: GitHub creates the visitor's app (in a popup, inside the click), and it is
+ * kept here. Step 2, installApp, gives it repositories.
+ */
+export async function connectApp(signal?: AbortSignal): Promise<GithubAccount> {
+  const m = await import("@/githubApp");
+  const app = await m.createApp(signal);
+  // The owner's display name is public; without it the login stands in.
+  const name = await (await octokit(null)).rest.users.getByUsername({ username: app.owner.login }).then((r) => r.data.name ?? null, () => null);
+  cached = { app, installationId: null, account: { login: app.owner.login, name, avatarUrl: app.owner.avatarUrl, id: app.owner.id } };
+  await kv.set(KEY, cached);
+  changed();
+  return cached.account;
+}
+
+/** Step 2 of the app: the visitor picks repositories on GitHub (a popup, inside the click). */
+export async function installApp(signal?: AbortSignal): Promise<void> {
+  if (!cached?.app) throw new Error("Create the GitHub app first.");
+  const installationId = await (await import("@/githubApp")).installApp(cached.app, signal);
+  cached = { ...cached, installationId };
+  await kv.set(KEY, cached);
+  changed();
+}
+
+/** An install whose return was missed (the window closed early): look it up. True when found. */
+export async function findAppInstall(): Promise<boolean> {
+  if (!cached?.app) return false;
+  if (cached.installationId) return true;
+  const id = await (await import("@/githubApp")).findInstallation(cached.app).catch(() => null);
+  if (!id) return false;
+  cached = { ...cached, installationId: id };
+  await kv.set(KEY, cached);
+  changed();
+  return true;
+}
+
+/**
+ * A bearer token for code that calls GitHub without Octokit: the pasted token, or an
+ * installation token from the app (an hour's, renewed by auth-app). Null when not connected.
+ */
+export async function githubToken(): Promise<string | null> {
+  const s = await loadGithub();
+  if (!s) return null;
+  if (s.token) return s.token;
+  if (!s.app || !s.installationId) return null;
+  const a = (await (await octokit()).auth({ type: "installation" })) as { token?: string };
+  return a.token ?? null;
+}
+
 export async function disconnect() {
   cached = null;
+  appClient = null;
   await kv.del(KEY);
   changed();
 }
@@ -72,10 +145,18 @@ export type Repo = { owner: string; name: string; fullName: string; private: boo
 type ApiRepo = { owner: { login: string }; full_name: string; name: string; private: boolean; description: string | null; html_url: string; pushed_at?: string | null; updated_at?: string | null; default_branch: string };
 const toRepo = (r: ApiRepo): Repo => ({ owner: r.owner.login, name: r.name, fullName: r.full_name, private: r.private, description: r.description, htmlUrl: r.html_url, updatedAt: r.pushed_at ?? r.updated_at ?? "", defaultBranch: r.default_branch });
 
-/** The user's repositories (their own, collaborations and organisations'), most recently pushed first; at most 300. */
+/** The user's repositories (their own, collaborations and organisations'), most recently pushed first; at most 300. With the app: the ones it was given. */
 export async function listRepos(): Promise<Repo[]> {
   const ok = await octokit();
   let pages = 0;
+  if (cached?.app) {
+    if (!cached.installationId) return [];
+    const all = await ok.paginate(ok.rest.apps.listReposAccessibleToInstallation, { per_page: 100 }, (res, done) => {
+      if (++pages >= 3) done();
+      return res.data as unknown as ApiRepo[];
+    });
+    return all.map(toRepo).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
   const all = await ok.paginate(ok.rest.repos.listForAuthenticatedUser, { per_page: 100, sort: "pushed" }, (res, done) => {
     if (++pages >= 3) done();
     return res.data;
@@ -97,6 +178,7 @@ export function parseRepo(input: string): { owner: string; name: string } | null
 
 /** A new repository for the user, with a first commit (the git data API can't write to an empty one). */
 export async function createRepo(name: string, priv: boolean, description?: string): Promise<Repo> {
+  if (cached?.app) throw new Error("Make the repository on GitHub, then add it to your Noveo app.");
   return toRepo((await (await octokit()).rest.repos.createForAuthenticatedUser({ name, private: priv, description, auto_init: true })).data);
 }
 
@@ -186,7 +268,10 @@ export async function pushFiles(opts: { owner: string; name: string; branch: str
   });
   log(`Writing ${entries.length} files to ${owner}/${repo}…`);
   const tree = (await ok.rest.git.createTree({ owner, repo, tree: entries })).data.sha;
-  const commit = (await ok.rest.git.createCommit({ owner, repo, message: opts.message, tree, parents: [parent] })).data;
+  // Through the app the committer is the app; the author is the visitor, as with a token.
+  const me = cached?.app ? cached.account : null;
+  const author = me ? { name: me.name ?? me.login, email: `${me.id}+${me.login}@users.noreply.github.com` } : undefined;
+  const commit = (await ok.rest.git.createCommit({ owner, repo, message: opts.message, tree, parents: [parent], ...(author ? { author } : {}) })).data;
   if (head) await ok.rest.git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit.sha, force: !!opts.anyway });
   else await ok.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: commit.sha });
   log(`Pushed ${commit.sha.slice(0, 7)} to ${branch}.`);

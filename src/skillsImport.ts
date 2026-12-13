@@ -7,7 +7,7 @@
 // licence comes from /repos/{o}/{r}/license. The user's GitHub token goes along when they have
 // connected one; without it GitHub allows 60 API requests an hour.
 import { unzipSync } from "fflate";
-import { loadGithub } from "./github";
+import { githubToken } from "./github";
 import { netFetch } from "./net";
 import { prepareSkill, type UserSkill } from "./skillsCatalog";
 
@@ -77,7 +77,7 @@ export function parseSkillUrl(input: string): GhLink | null {
 }
 
 async function gh(path: string): Promise<Response> {
-  const token = (await loadGithub().catch(() => null))?.token;
+  const token = (await githubToken().catch(() => null)) ?? undefined;
   return netFetch(`https://api.github.com${path}`, {
     headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) },
   });

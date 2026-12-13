@@ -39,13 +39,21 @@ const oauthError = (e: unknown): { error: string; error_description?: string } |
  * browser blocks it), then sends it to the address `url` resolves to and waits for the
  * callback page's reply with this `state`. Resolves with the callback's query fields.
  */
-export function popupSignIn(url: (state: string) => Promise<string>, { signal, timeoutMs = 10 * 60_000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
-  const w = window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
-  if (!w) return Promise.reject(new Error("Allow pop-ups to sign in."));
-  return oauthLib().then((o) => waitForCallback(w, o.generateRandomState(), url, signal, timeoutMs), (e) => { try { w.close(); } catch {} throw e; });
+export function popupSignIn(url: (state: string) => Promise<string>, opts: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+  return popupFlow(async (w, state) => { w.location.href = await url(state); }, opts);
 }
 
-function waitForCallback(w: Window, state: string, url: (state: string) => Promise<string>, signal: AbortSignal | undefined, timeoutMs: number) {
+/**
+ * popupSignIn with the window's first page up to `go`, for a flow that starts with something
+ * other than a link (GitHub's app manifest is a form POST). The same callback and state.
+ */
+export function popupFlow(go: (w: Window, state: string) => Promise<void>, { signal, timeoutMs = 10 * 60_000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+  const w = window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
+  if (!w) return Promise.reject(new Error("Allow pop-ups to sign in."));
+  return oauthLib().then((o) => waitForCallback(w, o.generateRandomState(), go, signal, timeoutMs), (e) => { try { w.close(); } catch {} throw e; });
+}
+
+function waitForCallback(w: Window, state: string, go: (w: Window, state: string) => Promise<void>, signal: AbortSignal | undefined, timeoutMs: number) {
   return new Promise<URLSearchParams>((resolve, reject) => {
     const ch = new BroadcastChannel(CHANNEL);
     const done = (fn: () => void) => {
@@ -62,10 +70,7 @@ function waitForCallback(w: Window, state: string, url: (state: string) => Promi
       if (!p || p.state !== state) return;
       done(() => resolve(new URLSearchParams(p)));
     };
-    url(state).then(
-      (href) => { w.location.href = href; },
-      (e) => done(() => { try { w.close(); } catch {} reject(e); }),
-    );
+    go(w, state).catch((e) => done(() => { try { w.close(); } catch {} reject(e); }));
   });
 }
 
