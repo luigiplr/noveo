@@ -3,7 +3,8 @@
 // dist/: a build that starts while another build or a deploy's upload reads dist/ empties it
 // under them. So:
 //   1. take .build.lock (wait while another build holds it; a lock whose process is gone is stale),
-//   2. vite build + scripts/stage-assets.mjs into dist/,
+//   2. vite build + scripts/stage-assets.mjs into dist/, and for a deploy scripts/keep-assets.mjs
+//      (the live site's hashed files that this build renamed, so open tabs keep loading theirs),
 //   3. clone dist/ to .deploy/<time>/ (copy-on-write on APFS) and let the lock go,
 //   4. `wrangler deploy` from the clone, so later builds can't touch what is uploading.
 //
@@ -54,6 +55,7 @@ try {
   run("pnpm", ["exec", "vite", "build"]);
   run("node", ["scripts/stage-assets.mjs"]);
   if (deploy) {
+    run("node", ["scripts/keep-assets.mjs"]);
     clone = join(root, ".deploy", new Date().toISOString().replace(/[:.]/g, "-"));
     mkdirSync(clone, { recursive: true });
     try { execFileSync("cp", ["-cR", join(root, "dist"), clone]); } // APFS clone: instant, no extra space
