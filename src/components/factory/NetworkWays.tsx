@@ -19,6 +19,7 @@ import { NET_LAYOUT } from "./netLayout";
 export const DOWNLOADS = {
   mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
   windows: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe",
+  linux: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-linux.AppImage",
 };
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
 export const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
@@ -171,6 +172,7 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const windows = /Windows/i.test(navigator.userAgent);
+  const linux = /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
   useEffect(() => { void relayToken().then(setToken); }, []);
 
   async function connect() {
@@ -190,7 +192,7 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
   const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">{second ? "Fallback" : "Connected"}</Badge> : <Badge tone="muted">Not connected</Badge>;
   return (
     <Card icon={<Monitor className="size-3.5" />} title="Relay app" badge={badge} onHover={onHover}>
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers. A small app for Mac and Windows.</p>
+      <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers. A small app for Mac, Windows and Linux.</p>
       {up ? (
         <div className="space-y-2">
           <p className="truncate font-mono text-[11.5px] text-muted-foreground">{RELAY_URL}</p>
@@ -207,9 +209,11 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
           <li className="space-y-1.5">
             <p className="text-xs font-medium"><span className="text-muted-foreground">1.</span> Get the app</p>
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant={windows ? "outline" : "default"} className="h-8"><a href={DOWNLOADS.mac} target="_blank" rel="noopener"><ArrowDownToLine className="size-3.5" /> macOS <ArrowUpRight className="size-3 opacity-60" /></a></Button>
+              <Button asChild size="sm" variant={windows || linux ? "outline" : "default"} className="h-8"><a href={DOWNLOADS.mac} target="_blank" rel="noopener"><ArrowDownToLine className="size-3.5" /> macOS <ArrowUpRight className="size-3 opacity-60" /></a></Button>
               <Button asChild size="sm" variant={windows ? "default" : "outline"} className="h-8"><a href={DOWNLOADS.windows} target="_blank" rel="noopener"><ArrowDownToLine className="size-3.5" /> Windows <ArrowUpRight className="size-3 opacity-60" /></a></Button>
+              <Button asChild size="sm" variant={linux ? "default" : "outline"} className="h-8"><a href={DOWNLOADS.linux} target="_blank" rel="noopener"><ArrowDownToLine className="size-3.5" /> Linux <ArrowUpRight className="size-3 opacity-60" /></a></Button>
             </div>
+            {linux && <p className="text-[11.5px] text-muted-foreground">Make the AppImage executable, then open it.</p>}
           </li>
           <li className="space-y-1.5">
             <Label htmlFor="relay-token" className="text-xs font-medium"><span className="text-muted-foreground">2.</span> Paste its pairing token</Label>
