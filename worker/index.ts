@@ -10,6 +10,7 @@
 // Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
 import { serveDisk } from "./disk";
+import { errorHtml, wantsHtml } from "./errorPage";
 import { SECURITY_HEADERS } from "./headers";
 
 type Env = {
@@ -29,6 +30,9 @@ function toPrimary(url: URL, primary: string | undefined): Response | null {
   return Response.redirect(`https://${primary}${url.pathname}${url.search}`, 301);
 }
 
+const page = (status: number, title: string, line: string) =>
+  new Response(errorHtml(status, title, line), { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
 function secured(res: Response): Response {
   const out = new Response(res.body, res); // a response from the ASSETS binding has immutable headers
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
@@ -44,8 +48,16 @@ export default {
       const disk = await serveDisk(request, env.ASSETS);
       if (disk) return secured(disk);
     } catch (e) {
+      if (wantsHtml(request)) return secured(page(503, "Linux is unavailable", "Its files didn't load. Try again in a minute."));
       return secured(new Response(`disk images unavailable: ${(e as Error).message}`, { status: 503, headers: { "cache-control": "no-store" } }));
     }
-    return secured(await handler.fetch(request, env, ctx));
+    try {
+      return secured(await handler.fetch(request, env, ctx));
+    } catch (e) {
+      // vinext renders app/error.tsx for a page that throws; this is for vinext itself failing.
+      console.error("[worker] render failed", e);
+      if (wantsHtml(request)) return secured(page(500, "Something went wrong", "Noveo hit an error. Your projects are still saved in this browser."));
+      return secured(new Response("internal error", { status: 500, headers: { "cache-control": "no-store" } }));
+    }
   },
 };
