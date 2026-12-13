@@ -619,7 +619,12 @@ export function mountScenes(root, logos) {
   let raf = 0;
   function loop(now) {
     raf = 0;
-    for (const v of views) if (v.visible) { fit(v); render(v, now); }
+    // One scene failing (a build that throws, a shader a GPU won't take) stops only that scene;
+    // it used to end the loop, and every scene with it.
+    for (const v of views) if (v.visible && !v.broken) {
+      try { fit(v); render(v, now); }
+      catch (e) { v.broken = true; console.warn(`[landing] the ${v.name} picture stopped`, e); }
+    }
     if (!reduced && document.visibilityState === "visible" && views.some((v) => v.visible)) raf = requestAnimationFrame(loop);
   }
   function kick() { if (!raf) raf = requestAnimationFrame(loop); }
@@ -636,6 +641,13 @@ export function mountScenes(root, logos) {
   const ro = new ResizeObserver(() => { views.forEach((v) => { if (v.visible) fit(v); }); kick(); });
   ro.observe(root);
   document.addEventListener("visibilitychange", kick);
+  // A context the browser takes back (the GPU reset, too many pages open) comes back empty:
+  // rebuild every scene on it then.
+  const canvasGL = renderer.domElement;
+  const onLost = (e) => { e.preventDefault(); if (raf) cancelAnimationFrame(raf); raf = 0; };
+  const onRestored = () => { bufW = bufH = 0; views.forEach((v) => { v.built = null; v.broken = false; }); kick(); };
+  canvasGL.addEventListener("webglcontextlost", onLost);
+  canvasGL.addEventListener("webglcontextrestored", onRestored);
   let gone = false;
   (document.fonts?.load('500 48px "Geist Mono Variable"') ?? Promise.resolve()).catch(() => {}).finally(() => { if (gone) return; views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } v.built = null; }); kick(); });
   return {
@@ -645,6 +657,8 @@ export function mountScenes(root, logos) {
       if (raf) cancelAnimationFrame(raf);
       io.disconnect(); ro.disconnect();
       document.removeEventListener("visibilitychange", kick);
+      canvasGL.removeEventListener("webglcontextlost", onLost);
+      canvasGL.removeEventListener("webglcontextrestored", onRestored);
       views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } });
       renderer.dispose(); renderer.forceContextLoss();
     },

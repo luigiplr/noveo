@@ -54,8 +54,12 @@ export const CSS = `
 .l-scene-box { position: relative; min-height: 540px; align-self: stretch; }
 .l-copy { position: relative; z-index: 1; display: grid; gap: 22px; max-width: 560px; }
 .l-copy.narrow { max-width: 440px; }
-.l-h1 { margin: 0; font-size: clamp(42px, 6.2vw, 84px); line-height: 0.95; letter-spacing: -0.05em; font-weight: 700; text-wrap: balance; }
-.l-h1 span { color: var(--l-muted); }
+.l-h1 { margin: 0; max-width: 13ch; font-size: clamp(40px, 5.6vw, 76px); line-height: 1.0; letter-spacing: -0.045em; font-weight: 650; text-wrap: balance; }
+.l-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 5px 12px 5px 10px; border: 1px solid var(--l-line); border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--l-muted); background: color-mix(in oklch, var(--l-panel) 60%, transparent); }
+.l-eyebrow span { width: 6px; height: 6px; border-radius: 50%; background: var(--l-accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--l-accent) 22%, transparent); }
+.l-note { margin: 0; font-size: 13px; color: var(--l-muted); }
+.l-btn svg { width: 15px; height: 15px; margin-left: 8px; margin-right: -4px; transition: transform .15s; }
+.l-btn:hover svg { transform: translateX(2px); }
 .l-h2 { margin: 0; font-size: clamp(32px, 4.2vw, 56px); line-height: 1.0; letter-spacing: -0.045em; font-weight: 700; text-wrap: balance; }
 .l-h3 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -0.035em; font-weight: 700; }
 .l-sub { margin: 0; color: var(--l-muted); font-size: 17px; line-height: 1.55; max-width: 46ch; }

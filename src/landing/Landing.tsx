@@ -102,12 +102,14 @@ export function Landing() {
         <section className="l-s lift hero" aria-labelledby="hero-title">
           <canvas className="l-scene" data-scene="bBoot" aria-hidden="true" />
           <div className="l-copy">
-            <h1 id="hero-title" className="l-h1">Describe an app. <span>Watch AI build it in your browser.</span></h1>
-            <p className="l-sub">Noveo runs a whole computer inside this tab, so the AI can write your app, run it and show it to you as it goes. Nothing to install, no account.</p>
-            <div className="l-btns"><a className="l-btn primary" href="/app">Start building</a><a className="l-btn" href="#how">How it works</a></div>
-            <ul className="l-meta" aria-label="In short">
-              <li>Works with ChatGPT, Claude and more</li><li>Your work stays on your computer</li><li>Free and open source</li>
-            </ul>
+            <p className="l-eyebrow"><span aria-hidden="true" />Open source, no sign-up</p>
+            <h1 id="hero-title" className="l-h1">Make a web app by asking for it.</h1>
+            <p className="l-sub">Noveo's agent writes a Next.js app and runs it on Linux inside this tab, so you see the page take shape while it works. Use the ChatGPT or Claude account you already have.</p>
+            <div className="l-btns">
+              <a className="l-btn primary" href="/app">Start building<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></a>
+              <a className="l-btn" href="#how">How it works</a>
+            </div>
+            <p className="l-note">Your code and keys stay in this browser. Nothing to install.</p>
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
         </section>
