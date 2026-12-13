@@ -5,7 +5,9 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, mulberry } from "./voidField";
 
-const RING = 150, DUST = 40;
+const RING = 90, DUST = 12;
+/** The ring sits this far inside the tile's border, round its rounded corners. */
+const INSET = 3, RADIUS = 6;
 
 const VERT = /* glsl */ `
 uniform float uTime;
@@ -19,22 +21,31 @@ void main() {
   float seed = aData.y;
   vec2 p; float a; float s;
   if (aData.x < 0.5) {
-    // Around the border, clockwise from the top left; the comet's head goes round every 2.6 s.
-    float w = uRect.z, h = uRect.w, per = 2.0 * (w + h);
-    float e = seed * per;
-    p = e < w ? vec2(e, 0.0) : e < w + h ? vec2(w, e - w) : e < 2.0 * w + h ? vec2(w - (e - w - h), h) : vec2(0.0, h - (e - 2.0 * w - h));
-    p += uRect.xy;
-    float d = fract(fract(uTime / 2.6) - seed);   // how far behind the head
-    a = pow(1.0 - d, 4.0) * 0.9 + 0.06;
-    s = 1.2 + 1.6 * pow(1.0 - d, 6.0);
-    p += vec2(sin(seed * 91.0 + uTime * 3.0), cos(seed * 57.0 + uTime * 2.6)) * 0.6 * (1.0 - d);
+    // Just inside the border, round its corners; a short comet whose head goes round every 3.4 s.
+    float r = ${RADIUS.toFixed(1)}, w = uRect.z - 2.0 * r, h = uRect.w - 2.0 * r, q = 1.5708 * r;
+    float e = seed * 2.0 * (w + h + 2.0 * q);
+    vec2 o = uRect.xy + r;
+    // Top, corner, right, corner, bottom, corner, left, corner: e walks along, each piece's start subtracted.
+    float c1 = w, c2 = c1 + q, c3 = c2 + h, c4 = c3 + q, c5 = c4 + w, c6 = c5 + q, c7 = c6 + h;
+    if (e < c1) p = o + vec2(e, -r);
+    else if (e < c2) { float t = (e - c1) / r - 1.5708; p = o + vec2(w, 0.0) + r * vec2(cos(t), sin(t)); }
+    else if (e < c3) p = o + vec2(w + r, e - c2);
+    else if (e < c4) { float t = (e - c3) / r; p = o + vec2(w, h) + r * vec2(cos(t), sin(t)); }
+    else if (e < c5) p = o + vec2(w - (e - c4), h + r);
+    else if (e < c6) { float t = (e - c5) / r + 1.5708; p = o + vec2(0.0, h) + r * vec2(cos(t), sin(t)); }
+    else if (e < c7) p = o + vec2(-r, h - (e - c6));
+    else { float t = (e - c7) / r + 3.1416; p = o + r * vec2(cos(t), sin(t)); }
+    float d = fract(fract(uTime / 3.4) - seed);   // how far behind the head
+    float tail = pow(max(0.0, 1.0 - d * 3.0), 2.0);  // only the last third of the ring shows
+    a = tail * 0.5;
+    s = 1.0 + 0.8 * tail;
   } else {
     // A little dust about the pointer, each mote rising and fading on its own clock.
     float k = fract(uTime * (0.35 + fract(seed * 7.0) * 0.4) + seed);
     float ang = seed * 6.2831 * 3.0;
-    p = uMouse + vec2(cos(ang), sin(ang)) * (6.0 + 22.0 * fract(seed * 13.0)) + vec2(0.0, -14.0 * k);
-    a = sin(k * 3.1416) * 0.45;
-    s = 1.0 + fract(seed * 5.0);
+    p = uMouse + vec2(cos(ang), sin(ang)) * (4.0 + 12.0 * fract(seed * 13.0)) + vec2(0.0, -8.0 * k);
+    a = sin(k * 3.1416) * 0.22;
+    s = 1.0 + 0.5 * fract(seed * 5.0);
   }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
   gl_PointSize = s * uDpr;
@@ -112,7 +123,7 @@ export function createTileGlow(container: HTMLElement, opts: { dark: boolean; co
     hover(rect, x, y) {
       if (!rect) { goal.on = 0; return; }
       const box = container.getBoundingClientRect();
-      goal.rect = [rect.left - box.left + 0.5, rect.top - box.top + 0.5, rect.width - 1, rect.height - 1];
+      goal.rect = [rect.left - box.left + INSET, rect.top - box.top + INSET, rect.width - 2 * INSET, rect.height - 2 * INSET];
       goal.mouse = [(x ?? rect.left + rect.width / 2) - box.left, (y ?? rect.top + rect.height / 2) - box.top];
       // The first tile is drawn where it is, not swept in from the corner.
       if (!placed || !uniforms.uOn.value) { uniforms.uRect.value = [...goal.rect]; uniforms.uMouse.value = [...goal.mouse]; placed = true; }

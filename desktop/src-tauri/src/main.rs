@@ -53,7 +53,12 @@ fn refresh_relay_menu(app: &AppHandle) {
     };
     let _ = menu.status.set_text(status);
     let _ = menu.toggle.set_text(toggle);
-    let _ = menu.tray.set_icon(Some(tray_icon(running)));
+    let icon = tray_icon(running);
+    if running {
+        let _ = menu.tray.set_icon(Some(icon));
+    } else {
+        let _ = menu.tray.set_icon_templated(Some(icon));
+    }
     let _ = menu.tray.set_tooltip(Some(format!("Noveo Relay — {toggle}")));
 }
 
@@ -136,7 +141,7 @@ fn main() {
                 .separator()
                 .item(&quit)
                 .build()?;
-            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon(tray_icon(false)).build(app)?;
+            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon(false)).build(app)?;
             tray.on_menu_event(|app, event| {
                 match event.id().as_ref() {
                     "copy" => {

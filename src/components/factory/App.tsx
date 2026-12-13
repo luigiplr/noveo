@@ -3,7 +3,7 @@ import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { FxLogo } from "./FxLogo";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
-import { Eye, FileCode2, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
+import { CodeXml, Eye, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -182,7 +182,7 @@ export function App() {
                 <HeaderTabs
                   value={tab}
                   onChange={setTab}
-                  options={[["preview", "Preview", Eye], ["linux", "Linux", SquareTerminal], ["files", "Files", FileCode2]]}
+                  options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]]}
                   popped={pops.has}
                 />
                 {tab === "preview" ? <PreviewToolbar /> : <span className="flex-1" />}
@@ -235,7 +235,8 @@ function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {
 /** Text tabs with a hairline under the active one, sitting on the header's bottom border. */
 function HeaderTabs<T extends string>({ value, onChange, options, popped }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean }) {
   return (
-    <div role="tablist" className="flex h-full shrink-0 items-stretch">
+    // A segmented control: the tabs sit in a quiet track, the open one raised in it.
+    <div role="tablist" className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5 dark:bg-muted/40">
       {options.map(([v, label, Icon]) => {
         const on = value === v;
         return (
@@ -245,9 +246,8 @@ function HeaderTabs<T extends string>({ value, onChange, options, popped }: { va
             aria-selected={on}
             onClick={() => onChange(v)}
             className={cn(
-              "relative flex items-center gap-1.5 px-2.5 text-[12.5px] font-medium outline-none transition-colors focus-visible:text-foreground",
-              "after:absolute after:inset-x-2 after:-bottom-px after:h-px after:rounded-full after:transition-colors",
-              on ? "text-foreground after:bg-foreground" : "text-muted-foreground after:bg-transparent hover:text-foreground",
+              "flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium outline-none transition-[color,background-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
+              on ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {Icon ? (

@@ -167,10 +167,16 @@ void main() {
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
 const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
 
+type CodeVerb = "new" | "edit" | "open";
+const MONO = `"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace`;
+/** The changed block in an edit: four lines, starting somewhere in the file's body. */
+const editStart = (variant: number) => Math.min(CODE_LINES - 5, 3 + (variant % 8));
+
 type Layout =
   | { kind: "boot"; word: string }
   | { kind: "idle"; ui: number }
-  | { kind: "code"; variant: number; file: string }
+  // verb: new (typed from the top), edit (the rest there, a few lines typed in as a change), open (all there).
+  | { kind: "code"; variant: number; file: string; verb: CodeVerb }
   | { kind: "failed" }
   | { kind: "outline"; v: number };
 const same = (a: Layout | null, b: Layout | null) => JSON.stringify(a) === JSON.stringify(b);
@@ -399,20 +405,60 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
       fillPic(strokePoints(ui.svg, NS, rand, jitter).map(([sx, sy, accent]) => [...toBox(b, sx, sy), 0, UI, accent]));
     } else {
+      // An editor: a window with the file's tab (and what is happening to it), a gutter of line
+      // numbers, and the code. New: typed from the top. Edit: the file is there and a block of
+      // lines is typed in as the change, marked in the gutter. Open: all of it there.
       const b = pic(), page = code(l.variant);
-      lines = page.lines.map((ln) => { const [x0, y] = toBox(b, ln.x0, ln.y); return { y, x0, x1: toBox(b, ln.x1, ln.y)[0] }; });
-      const [nx, ny] = toBox(b, CODE.left, CODE.nameY);
-      fillText(textPoints(l.file, { x: nx, y: ny, px: Math.max(13, b.h * 0.045), align: "left" }, Math.round(NT * 0.75), rand));
-      const caretH = (CODE.bar / 620) * b.h * 1.5, NC = 40;
-      const bars = fillPoints(page.svg, NS - NC, rand).map(([sx, sy, accent]): [number, number, number, number, number] => {
+      const all = page.lines.map((ln) => { const [x0, y] = toBox(b, ln.x0, ln.y); return { y, x0, x1: toBox(b, ln.x1, ln.y)[0] }; });
+      const s0 = editStart(l.variant), changed = (line: number) => l.verb === "edit" && line >= s0 && line < s0 + 4;
+      // The caret goes where the typing is: the whole file, the changed block, or the end.
+      lines = l.verb === "edit" ? all.slice(s0, s0 + 4) : l.verb === "open" ? all.slice(-1) : all;
+      const namePx = Math.max(12, b.h * 0.04);
+      const [nx, ny] = toBox(b, 44, CODE.nameY);
+      const name = textPoints(l.file, { x: nx, y: ny, px: namePx, align: "left" }, Math.round(NT * 0.58), rand);
+      const nameEnd = name.reduce((m, p) => Math.max(m, p[0]), nx);
+      const badge = l.verb === "new" ? "New file" : l.verb === "edit" ? "Edited" : "Open";
+      const badgePts = textPoints(badge, { x: nameEnd + namePx * 0.9, y: ny, px: namePx * 0.78, align: "left" }, Math.round(NT * 0.14), rand, 500);
+      // Line numbers, small and quiet, in the gutter.
+      const nums: [number, number][] = [];
+      page.lines.forEach((ln, i) => {
+        const [gx, gy] = toBox(b, 40, ln.y);
+        nums.push(...textPoints(String(i + 1), { x: gx - namePx * 0.35 * String(i + 1).length, y: gy, px: namePx * 0.72, align: "left" }, Math.round((NT * 0.24) / CODE_LINES), rand, 400, MONO));
+      });
+      name.slice(0, NT).forEach(([x, y], i) => put(i, x, y, 0, TEXT));
+      let t = name.length;
+      badgePts.forEach(([x, y]) => { if (t < NT) put(t++, x, y, 0, UI, 1); });
+      nums.forEach(([x, y]) => { if (t < NT) put(t++, x, y, 0, UI); });
+
+      // The window: its frame, the tab bar's line with the tab open over it, the gutter's edge, and an edit's mark.
+      const px = (sx: number, sy: number) => toBox(b, sx, sy);
+      const tabR = Math.min(1000, (nameEnd - b.x) / b.w * 1000 + (badgePts.length ? (badge.length * namePx * 0.5 + namePx * 1.6) / b.w * 1000 : 0) + 28);
+      const paths: { pts: [number, number][]; accent: number }[] = [
+        { pts: roundedPath({ x: b.x, y: b.y, w: b.w, h: b.h, r: Math.min(14, b.h * 0.03) }), accent: 0 },
+        { pts: [px(0, 84), px(16, 84)], accent: 0 },
+        { pts: [px(16, 84), px(16, 22), px(tabR, 22), px(tabR, 84)], accent: 0 },
+        { pts: [px(tabR, 84), px(1000, 84)], accent: 0 },
+        { pts: [px(58, 96), px(58, 600)], accent: 0 },
+      ];
+      if (l.verb === "edit") {
+        const top = page.lines[s0].y - CODE.step / 2, bottom = page.lines[s0 + 3].y + CODE.step / 2;
+        paths.push({ pts: [px(62, top), px(62, bottom)], accent: 1 }, { pts: [px(64, top), px(64, bottom)], accent: 1 });
+      }
+      const NF = Math.round(NS * 0.16), NC = 40;
+      const chrome = alongPaths(paths, NF, rand).map(([x, y, accent]): [number, number, number, number, number] => [x, y, 0, UI, accent]);
+
+      const caretH = (CODE.bar / 620) * b.h * 1.5;
+      const bars = fillPoints(page.svg, NS - NC - chrome.length, rand).map(([sx, sy, accent]): [number, number, number, number, number] => {
         const line = Math.min(CODE_LINES - 1, Math.max(0, Math.round((sy - CODE.top) / CODE.step)));
         const ln = page.lines[line];
         const f = ln.x1 > ln.x0 ? Math.min(1, Math.max(0, (sx - ln.x0) / (ln.x1 - ln.x0))) : 0;
-        return [...toBox(b, sx, sy), (line + f) / CODE_LINES, CODEBAR, accent];
+        // When it is typed: a new file in order, an edit's block in order and the rest at once, an open file all at once.
+        const z = l.verb === "new" ? (line + f) / CODE_LINES : changed(line) ? (line - s0 + f) / 4 : 0;
+        return [...toBox(b, sx, sy), z, CODEBAR, changed(line) ? 1 : accent];
       });
       const caret = Array.from({ length: NC }, (): [number, number, number, number, number] => [(rand() - 0.5) * 2.4, (rand() - 0.5) * caretH, 0, CARET, 1]);
       bars.sort((p, q) => p[2] - q[2]);
-      bars.concat(caret).slice(0, NS).forEach(([x, y, z, kind, accent], i) => put(NT + i, x, y, z, kind, accent));
+      bars.concat(chrome, caret).slice(0, NS).forEach(([x, y, z, kind, accent], i) => put(NT + i, x, y, z, kind, accent));
     }
     return lines;
   }
@@ -467,7 +513,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   function enter(next: PaneMode | null) {
     if (next === "boot") want({ kind: "boot", word });
     else if (next === "idle") want(last === "boot" ? { kind: "boot", word: "Ready" } : { kind: "idle", ui: 0 });
-    else if (next === "working") want({ kind: "code", variant, file: layoutB?.kind === "code" ? layoutB.file : FILES[fileN % FILES.length] });
+    else if (next === "working") want(layoutB?.kind === "code" ? layoutB : { kind: "code", variant, file: FILES[fileN % FILES.length], verb: "new" });
     else if (next === "failed") want({ kind: "failed" });
     else if (next === "reveal") want({ kind: "outline", v: outlineV });
   }
@@ -550,7 +596,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         U.uHeadB.value = Math.min(1, U.uHeadB.value + (step / TYPE_FILE) * (1 + 0.8 * burst));
         held = 0;
       }
-      if (mode === "working" && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile() });
+      if (mode === "working" && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile(), verb: "new" });
       U.uCaretB.value = caretAt(linesB, U.uHeadB.value);
       const typing = U.uHeadB.value < 1 && U.uMix.value > 0.5;
       U.uBlink.value = typing || Math.sin(U.uTime.value * 6) > -0.2 ? 1 : 0.12;
@@ -614,7 +660,9 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       burst = 1;
       // A file the agent names: its own page of code.
       const file = activity.match(/[\w@~.-]+(?:\/[\w@~.-]+)*\.(?:jsx?|tsx?|mjs|cjs|css|json|md|html)\b/)?.[0];
-      if (file && mode === "working" && !(layoutB?.kind === "code" && layoutB.file === file)) want({ kind: "code", variant: ++variant, file });
+      // What the agent is doing to it (the factory's activity: "writing …", "editing …", "reading …").
+      const verb: CodeVerb = /^writing\b/.test(activity) ? "new" : /^editing\b/.test(activity) ? "edit" : /^reading\b/.test(activity) ? "open" : "new";
+      if (file && mode === "working" && !(layoutB?.kind === "code" && layoutB.file === file && layoutB.verb === verb)) want({ kind: "code", variant: ++variant, file, verb });
     },
     setOutline(o) {
       if (o === outline) return;
