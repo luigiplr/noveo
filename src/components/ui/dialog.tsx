@@ -1,3 +1,11 @@
+// shadcn's dialog (Radix), with one layout for every dialog in the app, so none sets its own
+// padding, widths or layers:
+//   <DialogContent size nested>     sm 420 · md 480 · lg 560 px (or a className for more); nested
+//                                   puts a dialog opened from another one above it
+//     <DialogMedia>                 an optional full-bleed picture on top (a points scene)
+//     <DialogHeader>                title and description, clear of the close button
+//     <DialogBody>                  the content; it scrolls when the window is short
+//     <DialogFooter>                the buttons, on a bordered bar
 import * as React from "react"
 import { cn } from "@/ui/utils"
 import { XIcon } from "lucide-react"
@@ -45,24 +53,32 @@ function DialogOverlay({
   )
 }
 
+const SIZES = { sm: "sm:max-w-[420px]", md: "sm:max-w-[480px]", lg: "sm:max-w-[560px]" } as const
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  size = "md",
+  nested = false,
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  /** Raise a nested dialog and its overlay above the dialog that owns it. */
+  size?: keyof typeof SIZES
+  /** Opened from another dialog (or over Settings): it and its overlay sit above that one. */
+  nested?: boolean
   overlayClassName?: string
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay className={overlayClassName} />
+      <DialogOverlay className={cn(nested && "z-[70]", overlayClassName)} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-xl border bg-background shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          SIZES[size],
+          nested && "z-[80]",
           className
         )}
         {...props}
@@ -71,7 +87,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-4 right-4 z-10 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -82,14 +98,24 @@ function DialogContent({
   )
 }
 
+/** A full-bleed picture over the header (a points scene); it sets its own height. */
+function DialogMedia({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="dialog-media" aria-hidden className={cn("relative shrink-0 overflow-hidden border-b bg-surface/40", className)} {...props} />
+}
+
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex shrink-0 flex-col gap-1.5 px-6 pt-5 pr-12 pb-4 text-left", className)}
       {...props}
     />
   )
+}
+
+/** The dialog's content, between header and footer; it scrolls when the window is short. */
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="dialog-body" className={cn("min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pb-5", className)} {...props} />
 }
 
 function DialogFooter({
@@ -104,7 +130,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-2 border-t px-6 py-3.5 sm:flex-row sm:items-center sm:justify-end",
         className
       )}
       {...props}
@@ -112,7 +138,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="ghost">Close</Button>
         </DialogPrimitive.Close>
       )}
     </div>
@@ -126,7 +152,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn("text-[15px] leading-snug font-medium tracking-tight", className)}
       {...props}
     />
   )
@@ -139,7 +165,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-[13px] leading-relaxed text-muted-foreground", className)}
       {...props}
     />
   )
@@ -147,11 +173,13 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogMedia,
   DialogOverlay,
   DialogPortal,
   DialogTitle,

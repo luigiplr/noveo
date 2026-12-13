@@ -5,7 +5,9 @@
 // under it, through this computer (the Relay app). Each way has a strength (setRoutes): one in use
 // runs bright, one set up but not needed runs faint, one not set up is a dim trace. One
 // THREE.Points draw call; the motion is all in the shader. A renderer of its own, made when the
-// picture shows and let go when it goes. Imported only with it.
+// picture shows and let go when it goes. Imported only with it. Connected (setConnected), the wall
+// fades away and the straight stream runs all the way to the site in the agent's blue: the state
+// when the extension or the Relay is already set up.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, markPoint, mulberry } from "./voidField";
 import { NET_LAYOUT } from "./netLayout";
@@ -22,6 +24,7 @@ uniform float uDpr;
 uniform vec2 uSize;
 uniform float uOver;     // the extension's way: 0 none, ~0.15 a trace, 1 in use
 uniform float uUnder;    // the Relay's way
+uniform float uConnected; // 0 blocked, 1 through: the wall gone and every stream landing
 attribute vec4 aData;    // x, y (nodes: offsets; the wall and field: fractions), z: kind, w: seed
 varying float vAlpha;
 varying float vTint;
@@ -37,18 +40,23 @@ void main() {
   if (kind < 0.5) {            // the tab: the mark, breathing a little
     p = tab + aData.xy * (1.0 + 0.03 * sin(uTime * 1.6 + seed * 6.0)); a = 0.85; s = 1.8;
   } else if (kind < 1.5) {     // the site: a ring, brighter once something reaches it
-    p = site + aData.xy; a = 0.5 + 0.35 * ways; s = 1.7;
+    // Connected, it takes the blue of what reaches it, pulsing gently as the points land.
+    p = site + aData.xy; a = 0.5 + 0.35 * max(ways, uConnected); s = 1.7 + 0.3 * uConnected;
+    vTint = uConnected * (0.55 + 0.25 * sin(uTime * 2.2 + seed * 3.0));
   } else if (kind < 2.5) {     // the wall, faintly red, shimmering where it is hit
     float y = mix(uSize.y * ${g(L.wallTop)}, uSize.y * ${g(L.wallBottom)}, aData.y);
     float hit = exp(-pow((y - tab.y) / 10.0, 2.0)) * (0.5 + 0.5 * sin(uTime * 9.0 + seed * 20.0));
-    p = vec2(wallX + aData.x, y); a = 0.35 + 0.45 * hit; s = 1.5; vDanger = 0.6 + 0.4 * hit;
+    p = vec2(wallX + aData.x, y + uConnected * (fract(seed * 9.1) - 0.5) * 40.0); a = (0.35 + 0.45 * hit) * (1.0 - uConnected); s = 1.5; vDanger = 0.6 + 0.4 * hit;
   } else if (kind < 3.5) {     // straight at the site, stopped at the wall: it scatters and fades
+    // Connected, it no longer stops: it runs on to the site, in the agent's blue.
     float stopAt = (wallX - tab.x - 6.0) / (site.x - tab.x);
-    float along = min(t, stopAt);
-    p = mix(tab, site, along) + vec2(0.0, (fract(seed * 13.7) - 0.5) * 6.0);
-    float past = max(0.0, t - stopAt) / (1.0 - stopAt);
+    float along = mix(min(t, stopAt), t, uConnected);
+    p = mix(tab, site, along) + vec2(0.0, (fract(seed * 13.7) - 0.5) * 6.0 + sin(t * 9.0 + seed * 6.0) * 2.0 * uConnected);
+    float past = max(0.0, t - stopAt) / (1.0 - stopAt) * (1.0 - uConnected);
     p += vec2(-past * 26.0, (fract(seed * 3.3) - 0.5) * past * 60.0);
-    a = 0.7 * (1.0 - smoothstep(0.0, 0.6, past)) * smoothstep(0.0, 0.08, t) * (1.0 - 0.4 * ways); s = 1.5; vDanger = smoothstep(0.0, 0.2, past) * 0.7;
+    float landed = smoothstep(0.9, 1.0, t) * uConnected;
+    a = 0.7 * (1.0 - smoothstep(0.0, 0.6, past)) * smoothstep(0.0, 0.08, t) * (1.0 - 0.4 * ways * (1.0 - uConnected)) * (1.0 - landed);
+    s = 1.5 + 0.4 * uConnected; vDanger = smoothstep(0.0, 0.2, past) * 0.7; vTint = uConnected;
   } else if (kind < 4.5 || (kind > 5.5 && kind < 6.5)) {
     // A way around: over the wall (the extension) or under it, through this computer (the Relay).
     bool over = kind < 4.5;
@@ -88,10 +96,12 @@ void main() {
 export type NetworkScene = {
   /** How strongly each way runs, 0..1 (eased to). */
   setRoutes(over: number, under: number): void;
+  /** Through (the extension or the Relay is set up): the wall fades and every stream lands (eased to). */
+  setConnected(on: boolean): void;
   dispose(): void;
 };
 
-export function createNetworkScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; accent: string; danger: string; over?: number; under?: number }): NetworkScene {
+export function createNetworkScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; accent: string; danger: string; over?: number; under?: number; connected?: boolean }): NetworkScene {
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
   renderer.setClearColor(0x000000, 0);
   container.appendChild(renderer.domElement);
@@ -125,10 +135,10 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
   const geometry = new BufferGeometry();
   geometry.setAttribute("aData", new BufferAttribute(new Float32Array(data), 4));
   geometry.setAttribute("position", new BufferAttribute(new Float32Array((data.length / 4) * 3), 3));
-  const goal = { over: opts.over ?? 1, under: opts.under ?? 1 };
+  const goal = { over: opts.over ?? 1, under: opts.under ?? 1, connected: opts.connected ? 1 : 0 };
   const uniforms = {
     uTime: { value: 3 }, uDpr: { value: dpr }, uSize: { value: [1, 1] as [number, number] },
-    uOver: { value: goal.over }, uUnder: { value: goal.under },
+    uOver: { value: goal.over }, uUnder: { value: goal.under }, uConnected: { value: goal.connected },
     uColor: { value: cssColor(opts.fg) as Color }, uAccent: { value: cssColor(opts.accent) as Color }, uDanger: { value: cssColor(opts.danger) as Color },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: opts.dark ? AdditiveBlending : NormalBlending });
@@ -159,6 +169,7 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
     uniforms.uTime.value += dt;
     uniforms.uOver.value = MathUtils.damp(uniforms.uOver.value, goal.over, 4, dt);
     uniforms.uUnder.value = MathUtils.damp(uniforms.uUnder.value, goal.under, 4, dt);
+    uniforms.uConnected.value = MathUtils.damp(uniforms.uConnected.value, goal.connected, 2.5, dt);
     draw();
     // A hidden tab: no frames until it shows again.
     raf = document.visibilityState === "visible" ? requestAnimationFrame(frame) : 0;
@@ -170,6 +181,10 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
     setRoutes(over, under) {
       goal.over = over; goal.under = under;
       if (opts.still) { uniforms.uOver.value = over; uniforms.uUnder.value = under; draw(); }
+    },
+    setConnected(on) {
+      goal.connected = on ? 1 : 0;
+      if (opts.still) { uniforms.uConnected.value = goal.connected; draw(); }
     },
     dispose() {
       cancelAnimationFrame(raf);

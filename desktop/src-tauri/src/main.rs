@@ -4,7 +4,6 @@ mod relay;
 mod wisp;
 
 use relay::{PORT, RelayState};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, MenuItem};
@@ -29,15 +28,14 @@ struct TrayMenu {
     toggle: MenuItem<Wry>,
     update: MenuItem<Wry>,
     tray: tauri::tray::TrayIcon<Wry>,
-    theme: Mutex<tauri::Theme>,
     checking: AtomicBool,
 }
 
-fn tray_icon(running: bool, dark: bool) -> tauri::image::Image<'static> {
-    let bytes: &[u8] = match (running, dark) {
-        (true, true) => include_bytes!("../icons/trayRunningDark.png"),
-        (true, false) => include_bytes!("../icons/trayRunningLight.png"),
-        (false, _) => include_bytes!("../icons/trayTemplate.png"),
+fn tray_icon(running: bool) -> tauri::image::Image<'static> {
+    let bytes: &[u8] = if running {
+        include_bytes!("../icons/trayRunning.png")
+    } else {
+        include_bytes!("../icons/trayStopped.png")
     };
     tauri::image::Image::from_bytes(bytes).expect("valid tray icon")
 }
@@ -46,7 +44,6 @@ fn refresh_relay_menu(app: &AppHandle) {
     let Some(menu) = app.try_state::<TrayMenu>() else { return };
     let relay = app.state::<RelayState>();
     let running = relay.is_running();
-    let dark = menu.theme.lock().map(|t| *t == tauri::Theme::Dark).unwrap_or(false);
     let (status, toggle) = if running {
         (format!("Running on 127.0.0.1:{PORT}"), "Stop relay")
     } else if let Some(error) = relay.error() {
@@ -56,8 +53,7 @@ fn refresh_relay_menu(app: &AppHandle) {
     };
     let _ = menu.status.set_text(status);
     let _ = menu.toggle.set_text(toggle);
-    let icon = tray_icon(running, dark);
-    if running { let _ = menu.tray.set_icon(Some(icon)); } else { let _ = menu.tray.set_icon_templated(Some(icon)); }
+    let _ = menu.tray.set_icon(Some(tray_icon(running)));
     let _ = menu.tray.set_tooltip(Some(format!("Noveo Relay — {toggle}")));
 }
 
@@ -126,10 +122,9 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             // Tauri's macOS runtime still dereferences a window on startup. Keep this one
             // permanently hidden: the user only ever sees the menu-bar / tray icon.
-            let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("about:blank".into()))
+            tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("about:blank".into()))
                 .visible(false)
                 .build()?;
-            let theme = window.theme().unwrap_or(tauri::Theme::Light);
 
             let status = MenuItemBuilder::with_id("status", "Stopped").enabled(false).build(app)?;
             let copy = MenuItemBuilder::with_id("copy", "Copy pairing token").build(app)?;
@@ -141,8 +136,7 @@ fn main() {
                 .separator()
                 .item(&quit)
                 .build()?;
-            let dark = theme == tauri::Theme::Dark;
-            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon(false, dark)).build(app)?;
+            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon(tray_icon(false)).build(app)?;
             tray.on_menu_event(|app, event| {
                 match event.id().as_ref() {
                     "copy" => {
@@ -161,18 +155,8 @@ fn main() {
                     _ => {}
                 }
             });
-            app.manage(TrayMenu { status, toggle, update, tray, theme: Mutex::new(theme), checking: AtomicBool::new(false) });
+            app.manage(TrayMenu { status, toggle, update, tray, checking: AtomicBool::new(false) });
             refresh_relay_menu(app.handle());
-
-            let theme_handle = app.handle().clone();
-            window.on_window_event(move |event| {
-                if let tauri::WindowEvent::ThemeChanged(theme) = event {
-                    if let Some(menu) = theme_handle.try_state::<TrayMenu>() {
-                        if let Ok(mut current) = menu.theme.lock() { *current = *theme; }
-                    }
-                    refresh_relay_menu(&theme_handle);
-                }
-            });
             // Check shortly after launch, then every six hours while the Relay stays in the tray.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
