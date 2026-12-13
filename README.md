@@ -40,7 +40,7 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
 | **Secrets** | When the app needs an API key, the agent asks for it in a masked field. It's kept per project in this browser and given to the app as `.env.local` only while it runs: never in the project's files, commits or downloads, and never shown to the model |
 | **Connections** | Add your own MCP servers in Settings (an address, plus a token or a sign-in) and the agent can use their tools. The tab calls them directly; the list and tokens stay in this browser |
-| **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel |
+| **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel (Cloudflare and Railway through the extension or Noveo Relay). Keep in sync redeploys after each change, and a deploy sets the live site's `DATABASE_URL` to your own Postgres, kept in this browser |
 
 The right-hand panes can pop out into their own windows.
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleAlert, ExternalLink, Eye, EyeOff, Loader2 } from "lucide-react";
+import { CircleAlert, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,8 +29,9 @@ const HELP: Record<CredentialProvider, { url: string; link: string; tip: string;
   railway: { url: "https://railway.com/account/tokens", link: "Create a Railway token", placeholder: "Railway token", tip: "Workspace: No workspace, for an account token." },
 };
 
-/** Paste a token, check it against the provider, keep it in this browser. */
-export function ConnectForm({ provider }: { provider: CredentialProvider }) {
+/** Paste a token, check it against the provider, keep it in this browser. The dialog's footer
+ *  button submits it (`<Button form={id}>`), so Connect and Deploy share one place. */
+export function ConnectForm({ provider, id, onBusyChange }: { provider: CredentialProvider; id: string; onBusyChange?: (busy: boolean) => void }) {
   const [token, setToken] = useState("");
   const [accountId, setAccountId] = useState("");
   const [show, setShow] = useState(false);
@@ -38,6 +39,8 @@ export function ConnectForm({ provider }: { provider: CredentialProvider }) {
   const [error, setError] = useState<{ message: string; hint?: string } | null>(null);
   const help = HELP[provider];
   useEffect(() => { setToken(""); setAccountId(""); setError(null); setShow(false); }, [provider]);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
   async function connect() {
     const t = token.trim();
@@ -71,7 +74,7 @@ export function ConnectForm({ provider }: { provider: CredentialProvider }) {
   }
 
   return (
-    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+    <form id={id} className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
       <Tooltip>
         <TooltipTrigger asChild>
           <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-2 hover:underline">
@@ -80,25 +83,21 @@ export function ConnectForm({ provider }: { provider: CredentialProvider }) {
         </TooltipTrigger>
         <TooltipContent>{help.tip}</TooltipContent>
       </Tooltip>
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Input
-            aria-label={help.placeholder}
-            type={show ? "text" : "password"}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder={help.placeholder}
-            autoComplete="off"
-            spellCheck={false}
-            className="pr-9 font-mono text-[12.5px]"
-          />
-          <button type="button" onClick={() => setShow((s) => !s)} className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label={show ? "Hide token" : "Show token"}>
-            {show ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          </button>
-        </div>
-        <Button type="submit" variant="outline" disabled={busy}>
-          {busy && <Loader2 className="size-3.5 animate-spin" />} Connect
-        </Button>
+      <div className="relative">
+        <Input
+          aria-label={help.placeholder}
+          type={show ? "text" : "password"}
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder={help.placeholder}
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          className="pr-9 font-mono text-[12.5px]"
+        />
+        <button type="button" onClick={() => setShow((s) => !s)} className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label={show ? "Hide token" : "Show token"}>
+          {show ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+        </button>
       </div>
       {provider === "cloudflare" && (
         <Input

@@ -13,6 +13,8 @@ export type DeployRecord = {
   dashboard?: string;
   /** Cloudflare: which build ran ("vinext" or "static"). */
   mode?: string;
+  /** The fingerprint of the shipped files when it started (Guest.fingerprint), for Keep in sync. */
+  hash?: string;
 };
 
 export type ProjectDeployPrefs = {
@@ -23,6 +25,8 @@ export type ProjectDeployPrefs = {
   last: Partial<Record<ProviderId, DeployRecord>>;
   /** Provider-side ids to reuse (Railway's project, environment and service). */
   ids: { railway?: { projectId: string; environmentId: string; serviceId: string; domain?: string } };
+  /** Keep in sync: the provider this project redeploys to after its files change (./sync). */
+  link?: { provider: ProviderId; since: number } | null;
 };
 
 export type SourceFile = { path: string; bytes: Uint8Array };
@@ -40,6 +44,8 @@ export type DeployContext = {
   projectName: string;
   /** The name to use on the provider (already slugged). */
   name: string;
+  /** Variables the live app gets (DATABASE_URL): secrets, never logged. */
+  env: Record<string, string>;
 };
 
 export type DeployOutcome = { url: string; id?: string; dashboard?: string; mode?: string };
@@ -56,6 +62,8 @@ export type Guest = {
   source(ctx: Pick<DeployContext, "log" | "progress" | "signal">): Promise<SourceFile[]>;
   /** Whether vinext and @cloudflare/vite-plugin are installed in the app's node_modules. */
   hasVinext(): Promise<boolean>;
+  /** One hash over the files a deploy ships, or undefined when it can't tell (always deploy). */
+  fingerprint?(): Promise<string | undefined>;
   /** Builds a copy of the app in the guest; returns the output's files (paths relative to `out`). */
   build(kind: "static" | "vinext", opts: { name: string; ctx: Pick<DeployContext, "log" | "progress" | "signal"> }): Promise<BuildOutput>;
 };

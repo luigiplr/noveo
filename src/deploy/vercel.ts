@@ -8,6 +8,7 @@ import { deploymentsGetDeployment } from "@vercel/sdk/funcs/deploymentsGetDeploy
 import { deploymentsGetDeploymentEvents } from "@vercel/sdk/funcs/deploymentsGetDeploymentEvents.js";
 import { deploymentsUploadFile } from "@vercel/sdk/funcs/deploymentsUploadFile.js";
 import { projectsCreateProject } from "@vercel/sdk/funcs/projectsCreateProject.js";
+import { projectsCreateProjectEnv } from "@vercel/sdk/funcs/projectsCreateProjectEnv.js";
 import { projectsGetProject } from "@vercel/sdk/funcs/projectsGetProject.js";
 import { teamsGetTeams } from "@vercel/sdk/funcs/teamsGetTeams.js";
 import { userGetAuthUser } from "@vercel/sdk/funcs/userGetAuthUser.js";
@@ -75,7 +76,18 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
     log("Created the project.", "ok");
   }
 
-  const files = forHost(await ctx.guest.source(ctx), log);
+  // The live app's variables (DATABASE_URL), encrypted on the project: a new deployment reads them.
+  for (const [key, val] of Object.entries(ctx.env)) {
+    await value(projectsCreateProjectEnv(v, { idOrName: ctx.name, teamId, upsert: "true", requestBody: { key, value: val, type: "encrypted", target: ["production", "preview"] } }, opts), signal);
+    log(`Set ${key} on the project.`);
+  }
+
+  const source = await ctx.guest.source(ctx);
+  // The app's database (src/db/guestDb.ts): local PGlite here, the visitor's own Postgres live.
+  const migrations = source.filter((f) => /^db\/migrations\/.+\.sql$/.test(f.path)).length;
+  if (source.some((f) => f.path === "lib/db.js") && !ctx.env.DATABASE_URL) log("The app has a database, but no database URL is set. Add one in Deploy so the live site can store data.", "warn");
+  else if (ctx.env.DATABASE_URL && migrations) log(`Your database needs the tables from db/migrations (${migrations} file${migrations === 1 ? "" : "s"}): run them in its SQL editor, in order, if they aren't there yet.`, "warn");
+  const files = forHost(source, log);
   const total = files.reduce((n, f) => n + f.bytes.length, 0);
   const refs = total <= INLINE_MAX ? inline(files) : await uploadBySha(ctx, v, teamId, files);
 

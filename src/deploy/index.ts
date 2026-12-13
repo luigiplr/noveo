@@ -6,7 +6,7 @@ import { netFetch } from "@/net";
 import { fixtureGuest, fixtureNet, fixtureMode } from "./fixtures";
 import { forHost, slug } from "./source";
 import { deployRun, setRun as set } from "./state";
-import { credentials, projectPrefs } from "./store";
+import { credentials, deployKey, projectPrefs, projectSecrets } from "./store";
 import { DeployError, type DeployContext, type DeployOutcome, type DeployRecord, type LogLevel, type ProviderId } from "./types";
 
 export type { ProviderId } from "./types";
@@ -22,12 +22,13 @@ export const deployNet = (): typeof fetch => (fixtureMode() ? fixtureNet : netFe
 /** Name rules per provider: Vercel ≤100, Worker names ≤63, Railway is free-form. */
 export const nameFor = (provider: ProviderId, projectName: string) => slug(projectName, provider === "cloudflare" ? 54 : 58);
 
-export async function runDeploy(provider: ProviderId, opts: { projectId: string; projectName: string; name: string }): Promise<DeployOutcome | null> {
+/** `hash`: the deployKey Keep in sync already took (./sync); otherwise it is taken here. */
+export async function runDeploy(provider: ProviderId, opts: { projectId: string; projectName: string; name: string; auto?: boolean; hash?: string }): Promise<DeployOutcome | null> {
   if (deployRun().status === "running") return null;
   controller = new AbortController();
   const signal = controller.signal;
   const t0 = Date.now();
-  set({ status: "running", provider, projectId: opts.projectId, lines: [], phase: "Starting", fraction: null, startedAt: t0, result: null, error: null });
+  set({ status: "running", provider, projectId: opts.projectId, lines: [], phase: "Starting", fraction: null, startedAt: t0, result: null, error: null, auto: !!opts.auto });
   const log = (text: string, level: LogLevel = "info") => set((s) => ({ lines: s.lines.length > 4000 ? [...s.lines.slice(-3000), { t: Date.now() - t0, level, text }] : [...s.lines, { t: Date.now() - t0, level, text }] }));
   const ctx: DeployContext = {
     // The guest side (reading the app, builds) loads with the first deploy.
@@ -39,9 +40,15 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
     projectId: opts.projectId,
     projectName: opts.projectName,
     name: opts.name,
+    env: {},
   };
   try {
     await projectPrefs.patch(opts.projectId, (p) => ({ ...p, target: provider, names: { ...p.names, [provider]: opts.name } }));
+    const { databaseUrl } = await projectSecrets.get(opts.projectId).catch(() => ({ databaseUrl: undefined }));
+    if (databaseUrl) ctx.env.DATABASE_URL = databaseUrl;
+    if (databaseUrl && provider !== "vercel" && provider !== "zip") log(`Set DATABASE_URL in ${PROVIDERS[provider].label}'s dashboard: Noveo sets it on Vercel only, for now.`, "warn");
+    // Taken before the files are read: a change made during the deploy makes it stale.
+    const hash = provider === "zip" ? undefined : opts.hash ?? (await deployKey(await ctx.guest.fingerprint?.().catch(() => undefined), ctx.env));
     let out: DeployOutcome;
     if (provider === "zip") {
       out = await exportZip(ctx);
@@ -55,7 +62,7 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
         await (await import("./railway")).deployRailway(ctx, cred as any);
     }
     if (provider !== "zip") {
-      const rec: DeployRecord = { provider, url: out.url, at: Date.now(), id: out.id, dashboard: out.dashboard, mode: out.mode };
+      const rec: DeployRecord = { provider, url: out.url, at: Date.now(), id: out.id, dashboard: out.dashboard, mode: out.mode, hash };
       await projectPrefs.record(opts.projectId, rec);
       log(`Live at ${out.url} (${Math.round((Date.now() - t0) / 1000)} s)`, "ok");
     }
@@ -110,3 +117,7 @@ const showAll = () => { try { return new URLSearchParams(location.search).get("d
 /** The targets offered. */
 export const offered = (): ProviderId[] => (["vercel", "cloudflare", "railway", "zip"] as ProviderId[]).filter((p) => showAll() || !PROVIDERS[p].blocked);
 export const blockedProviders = (): ProviderId[] => (showAll() ? [] : (["cloudflare", "railway"] as ProviderId[]).filter((p) => PROVIDERS[p].blocked));
+/** Every target the Deploy dialog shows; a blocked one works once the extension or a Relay can reach it (./reach). */
+export const TARGETS: ProviderId[] = ["vercel", "cloudflare", "railway", "zip"];
+/** Whether a target needs the extension or a Relay to deploy from here. */
+export const needsBridge = (p: ProviderId) => !showAll() && !!PROVIDERS[p].blocked;

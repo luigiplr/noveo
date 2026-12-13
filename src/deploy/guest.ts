@@ -107,8 +107,21 @@ async function runBuild(kind: "static" | "vinext", name: string, ctx: Pick<Deplo
   }
 }
 
+// The files collectSource ships (node_modules, build output, VCS, logs and .env left out),
+// hashed in the guest in one call: paths and contents, so a rename counts too.
+const PRUNE = ["node_modules", ".next", ".git", "out", "dist", "build", ".vercel", ".wrangler", ".turbo", ".factory", ".next-deploy"];
+const FINGERPRINT =
+  `find . \\( ${PRUNE.map((d) => `-path ./${d}`).join(" -o ")} \\) -prune -o -type f ` +
+  `! -name '*.log' ! -name .DS_Store ! -name '.env' ! -name '.env.*' ! -name package-lock.json ! -name next-env.d.ts -print ` +
+  `| LC_ALL=C sort | tr '\\n' '\\0' | xargs -0 -r md5sum | md5sum`;
+
 export const linuxGuest: Guest = {
   source: (ctx) => collectSource(ctx),
+  async fingerprint() {
+    const r = await exec(FINGERPRINT, 60_000);
+    const hash = r.output.trim().split("\n").at(-1)?.split(/\s/)[0];
+    return r.code === 0 && hash && /^[0-9a-f]{32}$/.test(hash) ? hash : undefined;
+  },
   async hasVinext() {
     const r = await exec("test -x node_modules/.bin/vinext && test -d node_modules/@cloudflare/vite-plugin && test -d node_modules/vite", 20_000);
     return r.code === 0;
