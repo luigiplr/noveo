@@ -155,8 +155,8 @@ export const CSS = `
   .l-scene-box { min-height: 420px; }
   .l-s.hero { align-items: flex-start; min-height: max(680px, calc(100svh - 64px)); }
   .l-stage { left: var(--gut); right: auto; }
-  /* The stages take the bottom left here: the nudge goes to the right, clear of them. */
-  .l-scroll { left: auto; right: var(--gut); translate: 0 0; bottom: 30px; }
+  /* No scroll nudge on a phone or a narrow window: the page scrolls by thumb, and the scene fills the space. */
+  .l-scroll { display: none; }
 }
 @media (max-width: 560px) {
   .l-rail ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
