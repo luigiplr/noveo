@@ -35,6 +35,8 @@ export type AgentUi = {
   subagent?(callId: string, step: { id: string; name: string; arg: string; state: "run" | "done" | "error" }): void;
   /** Asks the person in the chat (ask_user) and waits for their answers, one per question. */
   ask?(questions: AskQuestion[], signal?: AbortSignal): Promise<string[]>;
+  /** The project's problems as text (src/diagnostics.ts): tsc, ESLint, next dev, the preview's console. */
+  diagnose?(): Promise<string>;
 };
 
 /** One question for the person: up to five short options, and they can always answer in their own words. */
@@ -42,6 +44,9 @@ export type AskQuestion = { question: string; options?: { label: string; descrip
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
 const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "web_search", "search_docs"]);
+
+/** Host tools that live in files of their own (src/agentTools/*), given the same ui. */
+type HostTool = { name: string; description: string; idempotent: boolean; inputSchema: object; execute(input: any, ctx: any): Promise<unknown> };
 
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
@@ -343,6 +348,13 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
         return how === "skipped" ? "Not sent (sent one moments ago)." : "Sent.";
       },
     },
+    ...(ui.diagnose ? [{
+      name: "diagnostics",
+      description: "Lists the project's problems in one go: TypeScript (tsc --noEmit) and ESLint when the project has them, next dev's compile errors, and the preview's runtime console errors and hydration warnings, each with file:line where known. Reloads the preview to read its console. Slower than check_preview (tsc and ESLint run on the emulated CPU): use it before you finish a larger change.",
+      idempotent: true,
+      inputSchema: { type: "object", properties: {} },
+      execute: () => ui.diagnose!(),
+    } satisfies HostTool] : []),
     {
       name: "run",
       description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",

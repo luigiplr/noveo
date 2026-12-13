@@ -19,7 +19,7 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, TextCursorInput, Wrench, X,
+  Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, Stethoscope, TextCursorInput, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -507,6 +507,7 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   read_file: FileText,
   list_files: FolderTree,
   check_preview: Eye,
+  diagnostics: Stethoscope,
   run: SquareTerminal,
   // v0id-browser (src/mcp/browserServer.ts)
   get_window_state: Camera,

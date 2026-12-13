@@ -24,6 +24,7 @@ import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
+import type { DiagnosticsResult } from "@/diagnostics";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -530,6 +531,22 @@ export async function check(path?: string): Promise<string> {
   return `Built in the tab in ${build.ms} ms (instant preview; Turbopack is still starting).\n\n${errors}\n\nRendered text (${route}):\n${text.slice(0, 3000) || "(empty page)"}`;
 }
 
+/** The diagnostics tool's checks (src/diagnostics.ts), on a freshly loaded preview. */
+async function diagnose(): Promise<DiagnosticsResult> {
+  const { runDiagnostics } = await import("@/diagnostics");
+  return runDiagnostics({
+    exec: (c, ms) => exec(c, ms),
+    nextLog: async () => (state.turboReady ? nextLog() : null),
+    buildErrors: () => (state.lane === "instant" && build && !build.ok ? build.errors : null),
+    runtimeErrors: async () => {
+      if (state.viewing !== null) set({ viewing: null });
+      await show(undefined, true);
+      await sleep(1500); // hydration and effects
+      return runtimeErrors.slice();
+    },
+  });
+}
+
 // --- settings --------------------------------------------------------------------------
 export function updateSettings(next: ModelSettings) {
   saveSettings(next);
@@ -620,6 +637,7 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "read_file": return `reading ${s("path")}`;
     case "list_files": return "looking at the files";
     case "check_preview": return `checking ${s("path") || "the page"}`;
+    case "diagnostics": return "checking for problems";
     case "run": return `$ ${s("command").slice(0, 40)}`;
     case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
     case "ask_user": return "waiting for your answer";
@@ -681,6 +699,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (state.viewing !== null) { set({ viewing: null }); void show(); }
 
   let reply: number | null = null;
+  /** Whether the agent wrote a file this turn (the fix-it pass checks only then). */
+  let wrote = false;
   const tools = new Map<string, number>();
   const ui: AgentUi = {
     text(delta) {
@@ -715,10 +735,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       // next dev may have come up meanwhile (restart-next after a crash): take it on.
       if (name === "run" && !state.turboReady) void adoptNext();
     },
-    changed,
+    changed() { wrote = true; changed(); },
     check,
     navigate,
     ask: askUser,
+    diagnose: () => diagnose().then(async (d) => (await import("@/diagnostics")).formatDiagnostics(d)),
     subagent(callId, step) {
       const id = tools.get(callId);
       if (!id) return;
@@ -759,15 +780,32 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const prompt = images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
-  try {
-    const r = await runTurn(pair.session(), prompt, ui, controller.signal);
-    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  const done = (r: Awaited<ReturnType<typeof runTurn>>, since: number) => {
+    const secs = ((performance.now() - since) / 1000).toFixed(1);
     const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
     push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
     const trouble = takeModelTrouble();
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
+  };
+  try {
+    let r = await runTurn(pair.session(), prompt, ui, controller.signal);
+    done(r, t0);
+    // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
+    // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
+    const { FIX_ROUNDS, errorsOf, fixPrompt } = await import("@/diagnostics");
+    for (let round = 0; round < FIX_ROUNDS && wrote && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
+      wrote = false;
+      set({ activity: "checking for problems" });
+      const d = await diagnose().catch(() => null);
+      const errors = d ? errorsOf(d).length : 0;
+      if (!d || !errors || controller.signal.aborted) break;
+      push({ kind: "meta", id: nextId(), text: `Found ${errors} problem${errors === 1 ? "" : "s"}. Fixing ${errors === 1 ? "it" : "them"}.`, tone: "muted" });
+      const t1 = performance.now();
+      r = await runTurn(pair.session(), fixPrompt(d), ui, controller.signal);
+      done(r, t1);
+    }
   } catch (err) {
     const trouble = takeModelTrouble();
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
