@@ -14,9 +14,11 @@ import * as linux from "@/linux";
 import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
 import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
+import { costOf, formatUsd, refreshPrices, type Cost } from "./prices";
 import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpoint, type FxHistory } from "./fxSync";
 import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
+import { openAICredentials } from "./oauth/openai";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -33,8 +35,10 @@ export type StepState = "pending" | "active" | "done" | "error";
 export type BootStep = { id: "sw" | "kernel" | "build" | "turbo"; label: string; detail: string; state: StepState; ms?: number };
 /** An image the user attached to a prompt: base64 bytes and a data URL to show. */
 export type PromptImage = { data: string; mimeType: string; url: string; name?: string };
+/** A text or code file the user attached (or a long paste): it goes to the model as text. */
+export type PromptFile = { name: string; text: string };
 export type ChatItem =
-  | { kind: "user"; id: number; text: string; images?: PromptImage[] }
+  | { kind: "user"; id: number; text: string; images?: PromptImage[]; files?: PromptFile[] }
   | { kind: "agent"; id: number; text: string }
   | {
       kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string;
@@ -43,7 +47,7 @@ export type ChatItem =
       /** A browser screenshot's thumbnail (a JPEG data URL). */
       image?: string;
     }
-  | { kind: "meta"; id: number; text: string; tone?: "error" | "muted" };
+  | { kind: "meta"; id: number; text: string; tone?: "error" | "muted"; cost?: Cost };
 
 export type State = {
   phase: "booting" | "ready" | "error";
@@ -52,6 +56,10 @@ export type State = {
   bootMs: number | null;
   linuxReady: boolean;
   turboReady: boolean;
+  /** next dev's health once started (linux.ts watches it): "restarting" while it is brought back, "down" when it gave up. */
+  previewHealth: linux.PreviewHealth;
+  /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
+  projectTouched: boolean;
   turboStartedAt: number | null;
   turboMs: number | null;
   lane: Lane;
@@ -75,6 +83,8 @@ export type State = {
   projectId: string | null;
   /** Bumps when another project opens: the terminal and the editor start over. */
   projectRev: number;
+  /** Whether the open project's conversation has been read back (the Chat shows a placeholder until then). */
+  chatReady: boolean;
   /** Bumps when the Chat changed the shared conversation: the fx terminal reopens on it (fxSync.ts). */
   fxRev: number;
   /** Whether the no-CORS tunnel's relay answers (null: not checked yet). */
@@ -95,6 +105,8 @@ let state: State = {
   bootMs: null,
   linuxReady: false,
   turboReady: false,
+  previewHealth: "starting",
+  projectTouched: false,
   turboStartedAt: null,
   turboMs: null,
   lane: "instant", // until Turbopack's first compile is done
@@ -115,6 +127,7 @@ let state: State = {
   projectId: null,
   projectRev: 0,
   fxRev: 0,
+  chatReady: false,
   relay: null,
 };
 
@@ -286,6 +299,23 @@ function load(src: string): Promise<void> {
   return Promise.race([loaded, sleep(120_000).then(() => {})]);
 }
 
+let touchedTimer: number | undefined;
+/** Re-reads state.projectTouched (debounced; a `diff` against ~/.factory/starter in the guest). */
+function refreshTouched() {
+  clearTimeout(touchedTimer);
+  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t }), () => {}), 400);
+}
+
+/**
+ * Restarts the preview's next dev and reloads the preview on it; resolves once it answers
+ * (rejects if it keeps exiting: state.previewHealth is then "down").
+ */
+export async function restartPreview(): Promise<void> {
+  await linux.restartPreview();
+  set({ turboReady: true, lane: "turbo" });
+  await show(undefined, true);
+}
+
 let chain = Promise.resolve();
 /**
  * Shows the app: a saved version (instant), or the live files in the lane chosen. In the
@@ -328,6 +358,7 @@ let showTimer: number | undefined;
 let touchTimer: number | undefined;
 const changed = () => {
   set((s) => ({ filesRev: s.filesRev + 1 }));
+  void refreshTouched();
   clearTimeout(touchTimer);
   touchTimer = window.setTimeout(() => void linux.touchProject?.().then(refreshProjects).catch(() => {}), 1500);
   if (state.lane === "turbo" && state.viewing === null) return;
@@ -415,6 +446,8 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
       onCredentials: saveCredentials,
     };
   }
+  // OpenAI's account token uses Responses, not the Chat Completions route below.
+  if (s.preset === "oauth-openai") return { kind: "openai-responses", credentials: openAICredentials };
   // A provider signed in with OAuth (src/ui/oauth): its token and headers, always through the tunnel.
   const signIn = oauthOf(s.preset);
   if (signIn) {
@@ -515,9 +548,9 @@ async function thumbnail(data: string, mimeType: string, width = 560): Promise<s
 }
 
 /** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
-export async function send(text: string, images: PromptImage[] = []): Promise<string | null> {
+export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = []): Promise<string | null> {
   text = text.trim();
-  if ((!text && !images.length) || state.busy) return null;
+  if ((!text && !images.length && !files.length) || state.busy) return null;
   const why = cannotSend();
   if (why) return why;
   const s = state.settings;
@@ -525,7 +558,7 @@ export async function send(text: string, images: PromptImage[] = []): Promise<st
   beforeCheckpoint = savedCheckpoint;
   void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
 
-  push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}) });
+  push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) });
   // Kept at once: a reload mid-turn still shows what was asked.
   void kv.set(chatKey("items"), state.chat).catch(() => {});
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
@@ -585,15 +618,18 @@ export async function send(text: string, images: PromptImage[] = []): Promise<st
   controller = new AbortController();
   shotThumbs.length = 0;
   const t0 = performance.now();
+  // Attached files go along as text, each in its own fenced block.
+  const withFiles = [text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
   const prompt = images.length
-    ? [...(text ? [{ type: "text" as const, text }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
-    : text;
+    ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
+    : withFiles;
   try {
     const r = await runTurn(agentPair.session(), prompt, ui, controller.signal);
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
-    const usage = r.usage ? ` · ${r.usage.inputTokens ?? "?"} in / ${r.usage.outputTokens ?? "?"} out` : "";
+    const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
+    const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
-    push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: err ? "error" : "muted" });
+    push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: err ? "error" : "muted", ...(cost ? { cost } : {}) });
     if (err) push({ kind: "meta", id: nextId(), text: explain(err, s), tone: "error" });
   } catch (err) {
     push({ kind: "meta", id: nextId(), text: explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
@@ -650,6 +686,22 @@ export async function newChat() {
   set({ chat: [] });
   await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("checkpoint")), kv.del(chatKey("before"))]).catch(() => {});
   await toTerminal();
+}
+
+// --- /btw --------------------------------------------------------------------------------
+
+/**
+ * /btw: a side question about the conversation, answered with no tools by a model call of its
+ * own. It can run while a turn does, and nothing of it joins the conversation or the terminal.
+ */
+export async function askBtw(question: string, onText: (text: string) => void, signal?: AbortSignal): Promise<string> {
+  const why = cannotSend();
+  if (why) throw new Error(why);
+  const s = state.settings;
+  const working = state.busy ? [...state.chat].reverse().find((c) => c.kind === "user") : undefined;
+  const q = working && working.kind === "user" ? `(The agent is working on this right now: "${working.text.slice(0, 500)}")\n\n${question}` : question;
+  const { askAside } = await agentModule();
+  return askAside(routeOf(s)!, s.model.trim(), savedCheckpoint, q, onText, signal);
 }
 
 // --- the fx terminal, the same conversation (fxSync.ts) -----------------------------------
@@ -733,7 +785,7 @@ export async function fromTerminal(project: string, bytes: Uint8Array) {
  * prompt) or edit-and-resend (`text` and `images` replace it). The app's files stay as the
  * last turn left them. Returns why it can't, or null.
  */
-export async function redoLast(text?: string, images?: PromptImage[]): Promise<string | null> {
+export async function redoLast(text?: string, images?: PromptImage[], files?: PromptFile[]): Promise<string | null> {
   if (state.busy) return null;
   const at = state.chat.findLastIndex((c) => c.kind === "user");
   if (at < 0) return null;
@@ -743,12 +795,13 @@ export async function redoLast(text?: string, images?: PromptImage[]): Promise<s
   savedCheckpoint = beforeCheckpoint;
   dropAgent();
   set((s) => ({ chat: s.chat.slice(0, at) }));
-  return send(text ?? last.text, images ?? last.images ?? []);
+  return send(text ?? last.text, images ?? last.images ?? [], files ?? last.files ?? []);
 }
 export const clearNotice = () => set({ notice: null });
 
 // --- boot ------------------------------------------------------------------------------
 export async function start() {
+  void refreshPrices();
   void loadCredentials(); // so Settings knows whether ChatGPT is signed in
   void loadSignIns(); // and the other sign-ins (src/ui/oauth)
   void relayAvailable().then((up) => {
@@ -781,6 +834,13 @@ export async function start() {
     // a second); nothing below waits for it until the preview switches to it.
     step("turbo", { state: "active" });
     set({ turboStartedAt: Date.now() });
+    linux.onPreviewHealth((h) => {
+      const was = state.previewHealth;
+      set({ previewHealth: h });
+      // Brought back by the watchdog: load the preview on it again.
+      if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
+    });
+    void refreshTouched();
     void startNext().then(async (ms) => {
       step("turbo", { state: "done", ms });
       set({ turboReady: true, turboMs: ms, phase: state.phase === "error" ? "error" : "ready" });
@@ -814,7 +874,7 @@ export async function start() {
   } catch (err) {
     console.error(err);
     const message = err instanceof Error ? err.message : String(err);
-    set((s) => ({ phase: "error", error: message, projectId: s.projectId ?? "default", steps: s.steps.map((x) => (x.state === "active" ? { ...x, state: "error" } : x)) }));
+    set((s) => ({ chatReady: true, phase: "error", error: message, projectId: s.projectId ?? "default", steps: s.steps.map((x) => (x.state === "active" ? { ...x, state: "error" } : x)) }));
   }
 }
 
@@ -839,7 +899,7 @@ async function loadChat() {
     void kv.set(chatKey("items"), items).catch(() => {});
   }
   agentPair = undefined;
-  set({ chat: items ?? [] });
+  set({ chat: items ?? [], chatReady: true });
 }
 
 export async function refreshProjects() {
@@ -860,6 +920,7 @@ async function opened() {
   publishVersions();
   prefs.set("route", "/");
   await refreshProjects();
+  set({ chatReady: false });
   await loadChat();
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
   await show("/", true);
@@ -903,6 +964,7 @@ Object.assign(window, {
       call: async (name: string, args: Record<string, unknown> = {}) => (await browserMcp()).client.callTool({ name, arguments: args }),
     },
     rebuild: (at?: string) => show(at),
+    restartPreview,
     get phase() { return state.phase === "booting" ? "loading" : state.phase; },
     get lane() { return state.lane; },
     get turboReady() { return state.turboReady; },

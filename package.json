@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/stage-assets.mjs",
+    "build": "node scripts/deploy.mjs --no-deploy",
     "preview": "wrangler dev",
-    "deploy": "pnpm build && wrangler deploy",
+    "deploy": "node scripts/deploy.mjs",
     "disk:bake": "node scripts/bake-disk.mjs",
     "disk:split": "node scripts/split-disk.mjs",
     "smoke": "node scripts/smoke.mjs",

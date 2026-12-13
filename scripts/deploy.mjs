@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// Builds and deploys v0id, one build at a time. Several agents share this checkout and its
+// dist/: a build that starts while another build or a deploy's upload reads dist/ empties it
+// under them. So:
+//   1. take .build.lock (wait while another build holds it; a lock whose process is gone is stale),
+//   2. vite build + scripts/stage-assets.mjs into dist/,
+//   3. clone dist/ to .deploy/<time>/ (copy-on-write on APFS) and let the lock go,
+//   4. `wrangler deploy` from the clone, so later builds can't touch what is uploading.
+//
+//   node scripts/deploy.mjs              # pnpm deploy: build, then deploy (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)
+//   node scripts/deploy.mjs --no-deploy  # pnpm build: build under the lock only
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const LOCK = join(root, ".build.lock");
+const deploy = !process.argv.includes("--no-deploy");
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
+}
+
+async function lock() {
+  let said = false;
+  for (;;) {
+    try {
+      const fd = openSync(LOCK, "wx");
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, at: new Date().toISOString(), deploy }));
+      closeSync(fd);
+      return;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      let holder = null;
+      try { holder = JSON.parse(readFileSync(LOCK, "utf8")); } catch {}
+      if (holder && !alive(holder.pid)) { rmSync(LOCK, { force: true }); continue; }
+      if (!said) { console.log(`waiting for the build that holds .build.lock (pid ${holder?.pid ?? "?"}, since ${holder?.at ?? "?"})`); said = true; }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+const unlock = () => rmSync(LOCK, { force: true });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { unlock(); process.exit(130); });
+
+const run = (cmd, args, opts = {}) => {
+  const r = spawnSync(cmd, args, { cwd: root, stdio: "inherit", ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} exited with ${r.status}`);
+};
+
+await lock();
+let clone = null;
+try {
+  run("pnpm", ["exec", "vite", "build"]);
+  run("node", ["scripts/stage-assets.mjs"]);
+  if (deploy) {
+    clone = join(root, ".deploy", new Date().toISOString().replace(/[:.]/g, "-"));
+    mkdirSync(clone, { recursive: true });
+    try { execFileSync("cp", ["-cR", join(root, "dist"), clone]); } // APFS clone: instant, no extra space
+    catch { cpSync(join(root, "dist"), join(clone, "dist"), { recursive: true }); }
+  }
+} finally {
+  unlock();
+}
+if (clone) {
+  try {
+    run("pnpm", ["exec", "wrangler", "deploy", "-c", join(clone, "dist/server/wrangler.json")]);
+  } finally {
+    rmSync(clone, { recursive: true, force: true });
+  }
+}

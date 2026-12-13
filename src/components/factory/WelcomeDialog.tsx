@@ -25,7 +25,7 @@ function providerCopy() {
   const names = ([["openai", "OpenAI"], ["anthropic", "Anthropic"], ["moonshot", "Kimi"], ["openrouter", "OpenRouter"]] as const)
     .filter(([id]) => ids.includes(id))
     .map(([, name]) => name);
-  const how = ids.includes("chatgpt") ? "Sign in with ChatGPT or paste a key" : "Paste a key";
+  const how = ids.includes("oauth-openai") ? "Sign in with ChatGPT or paste a key" : "Paste a key";
   return `v0id doesn't sell AI credits. ${how} from ${[...names, "any OpenAI-compatible server"].join(", ").replace(/, ([^,]+)$/, " or $1")}.`;
 }
 

@@ -1,55 +1,66 @@
-// The preview pane's states after boot, in the boot scene's points (voidField.ts):
-//   empty    the ∅'s points drift loose in a calm field that breathes and leans toward the pointer.
-//   working  the points build a wireframe page (paneSkeleton.ts) top to bottom, hold it,
-//            let it go and build the next one; points glow agent blue as they land.
+// Everything the preview pane shows around the app, in one field of points:
+//   boot     the ∅ forming as Linux boots, with the word ("Starting", then "Ready") in points under it.
+//   idle     nothing built yet: the points morph through kinds of app (paneShapes.ts UIS), each
+//            held for a beat with its name under it, to show what you can build.
+//   working  the agent at work: lines of code typed out bar by bar behind a caret, the file it is
+//            in named above them; each write or edit streams more, and a new file starts a new page.
 //   failed   a faint red scatter, still: nothing moves behind an error.
-// One THREE.Points draw call on the pane's one renderer (paneGl.ts). Every state's layout
-// is computed in the vertex shader from per-point attributes, and the states blend by
-// weight, so a change of state is a morph of the points' targets, never a new scene.
-// Imported only when one of these states shows (it pulls in three).
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, Timer } from "three";
+// One THREE.Points draw call on the pane's one renderer (paneGl.ts). Every picture is a layout:
+// one target per point (where it goes, what kind of point it is), sampled on the CPU from SVG
+// (three's SVGLoader, MeshSurfaceSampler) and text (the browser's own text rendering, in the UI's
+// font). The shader blends the last layout into the next, so every change is a morph of the same
+// points. Imported only when the pane needs it (it pulls in three).
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, MathUtils, Mesh, NormalBlending,
+  OrthographicCamera, Points, Scene, ShaderMaterial, ShapeGeometry, Timer, Vector3,
+} from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
+import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { watchLayout } from "@/ui/popout";
 import { borrowRenderer } from "./paneGl";
-import { handoff } from "./paneHandoff";
-import { PAGES } from "./paneSkeleton";
+import { CODE, CODE_LINES, FILES, UIS, code } from "./paneShapes";
 import { cssColor, markPoint } from "./voidField";
 
-export type PaneMode = "empty" | "working" | "failed";
+export type PaneMode = "boot" | "idle" | "working" | "failed";
+/** A DOM box in the pane, CSS pixels. */
+export type Box = { x: number; y: number; w: number; h: number };
+/** Where the DOM leaves room: the mark (centre, radius), the word under it, the picture, the words under that. */
+export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box };
 
 export type PaneField = {
   /** The state to morph to; null fades the points out (the caller disposes after). */
   setMode(mode: PaneMode | null): void;
-  /** Where the empty state's mark sits: centre and ring radius, CSS pixels in the container. */
-  setMark(x: number, y: number, r: number): void;
-  /** The working state's page: its top left and width, CSS pixels (height is width × ASPECT). */
-  setBox(x: number, y: number, w: number): void;
+  setLayout(layout: PaneLayout): void;
+  /** Boot progress (0..1) and the word under the mark. */
+  setBoot(progress: number, word: string): void;
+  /** What the agent is doing (the factory's activity): a write streams lines, a file name starts that file. */
+  setActivity(activity: string): void;
   setColors(fg: string, accent: string, danger: string, dark: boolean): void;
   /** False while the pane is out of sight (another tab, another pane fullscreen): no frames. */
   setVisible(visible: boolean): void;
   dispose(): void;
 };
 
+// Kinds of point, as the shader reads them (a target's w: kind, plus 0.5 for the accent).
+const FIELD = 0, MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6;
+
 const VERT = /* glsl */ `
 uniform float uTime;
 uniform float uDpr;
 uniform vec2 uHalf;
-uniform vec3 uW;          // weights: empty, working, failed
-uniform vec2 uCenter;     // the mark
-uniform float uRadius;
-uniform vec3 uBox;        // the page: x, y, width
-uniform float uCycle;     // where the build is, 0..1
-uniform float uVariant;   // which page: 0 or 1
+uniform float uMix;       // last layout (A) to next (B)
+uniform float uBootP;     // how far the mark has formed
+uniform float uHeadA;     // how far each layout's code is typed, 0..1
+uniform float uHeadB;
+uniform vec2 uCaretA;
+uniform vec2 uCaretB;
+uniform float uBlink;
 uniform vec2 uPointer;
 uniform float uPointerOn;
-uniform float uGather;    // 1: still as the boot scene left the points (handover), 0: the empty state
-uniform float uBootP;     // how far the boot's mark has formed
-uniform vec3 uFrom;       // the boot's mark: x, y, radius
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
-attribute vec4 aSeed;     // x: phase, y: drift speed, z: size, w: arc side
-attribute vec4 aMark;     // xy: a point of the mark (ring radius 1), z: on the mark (0/1), w: accent
-attribute vec4 aPageA;    // xy: a point of page A (box units), z: when it lands (-1: not on the page), w: accent
-attribute vec4 aPageB;
+attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
+attribute vec4 aA;        // a target in the last layout: x, y (CSS px), z: when (a threshold or a typing order), w: kind (+0.5 accent)
+attribute vec4 aB;        // the same in the next
 varying float vAlpha;
 varying float vTint;
 varying float vDanger;
@@ -60,67 +71,55 @@ vec2 wander(float t, float ph) {
   return vec2(sin(t + ph) + 0.5 * sin(1.7 * t + 2.0 * ph), cos(0.8 * t + 1.3 * ph) + 0.5 * cos(1.3 * t + ph));
 }
 
+// One layout's say for this point: where, how strong, how big, how blue, how red, how firm (no pointer lean).
+void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, out float a, out float s, out float tint, out float danger, out float firm) {
+  float kind = floor(T.w + 0.01);
+  float acc = step(0.25, fract(T.w));
+  vec2 shim = vec2(sin(uTime * 1.3 + aSeed.x * 7.0), cos(uTime * 1.1 + aSeed.x * 5.0));
+  p = drift; a = 0.07 + 0.2 * depth; s = (0.9 + 1.2 * aSeed.z) * mix(0.75, 1.0, depth);
+  tint = step(0.95, fract(aSeed.x * 5.3)) * 0.8; danger = 0.0; firm = 0.0;
+  if (kind == ${MARK}.0) {
+    float c = smoothstep(T.z - 0.16, T.z + 0.02, uBootP);
+    c = c * c * (3.0 - 2.0 * c);
+    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, 0.92, c); s = mix(s, 2.3, c); tint = acc * 0.85 * c;
+  } else if (kind == ${TEXT}.0) {
+    // Type: still on its grid, as strong as the mark.
+    p = T.xy; a = 0.92; s = 1.75; tint = 0.0; firm = 1.0;
+  } else if (kind == ${UI}.0) {
+    p = T.xy + shim * 0.45; a = 0.8; s = 1.75; tint = acc * 0.9;
+  } else if (kind == ${CODEBAR}.0) {
+    float typed = smoothstep(T.z, T.z + 0.012, head);
+    float fresh = typed - smoothstep(T.z + 0.012, T.z + 0.07, head);
+    p = mix(drift, T.xy + shim * 0.2, typed); a = mix(a * 0.8, 0.86, typed); s = mix(s, 1.7, typed) + fresh * 0.9;
+    tint = max(acc * 0.9 * typed, fresh); firm = typed;
+  } else if (kind == ${CARET}.0) {
+    p = caret + T.xy; a = 0.95 * uBlink; s = 1.9; tint = 1.0; firm = 1.0;
+  } else if (kind == ${SCATTER}.0) {
+    p = aStart.xy * uHalf; a = (0.07 + 0.15 * depth) * step(0.5, fract(aSeed.x * 3.17)); danger = 1.0; tint = 0.0;
+  }
+}
+
 void main() {
   float depth = 0.45 + 0.55 * aStart.z;
   float t = uTime * aSeed.y;
-  vec2 home = aStart.xy * uHalf;
-  vec2 drift = home + wander(t, aSeed.x) * 18.0 * depth;
-  float sum = max(uW.x + uW.y + uW.z, 1e-4);
-
-  // Empty: the mark, loose and breathing, in a field that leans toward the pointer.
-  float breath = 1.0 + 0.045 * sin(uTime * 0.55);
-  float ang = uTime * 0.025;
-  mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-  vec2 center = uCenter + (uPointer - uCenter) * 0.035 * uPointerOn;
-  vec2 onMark = center + rot * aMark.xy * uRadius * breath + wander(t * 1.4, aSeed.x * 3.0) * uRadius * 0.11;
-  vec2 posE = mix(drift, onMark, aMark.z);
-  vec2 toP = uPointer - posE;
-  posE += toP * 0.14 * depth * uPointerOn * exp(-dot(toP, toP) / (2.0 * 230.0 * 230.0));
-  float alphaE = mix(0.1 + 0.26 * depth, 0.42 + 0.4 * depth, aMark.z);
-  float sizeE = mix(0.9 + 1.3 * aSeed.z, 1.5 + 1.0 * aSeed.z, aMark.z);
-  // Handed over from the boot scene: every point on its mark as far as it had formed (as
-  // voidField.ts draws it), the rest completing, then the whole mark breathes out into this.
-  float th = pow(fract(aSeed.x * 0.159 + aSeed.z * 0.731), 0.85) * 0.92 + 0.04;
-  float cnd = smoothstep(th - 0.16, th + 0.02, uBootP);
-  cnd = cnd * cnd * (3.0 - 2.0 * cnd);
-  vec2 tight = uFrom.xy + aMark.xy * uFrom.z + vec2(sin(uTime * 1.3 + aSeed.x * 7.0), cos(uTime * 1.1 + aSeed.x * 5.0)) * 0.9;
-  posE = mix(posE, mix(drift, tight, cnd), uGather);
-  alphaE = mix(alphaE, mix(0.16 + 0.3 * depth, 0.92, cnd), uGather);
-  sizeE = mix(sizeE, mix(0.9 + 1.4 * aSeed.z, 2.4, cnd), uGather);
-
-  // Working: each point lands on the page when the build reaches it, and leaves at the end.
-  vec4 pg = mix(aPageA, aPageB, uVariant);
-  float c = uCycle;
-  float head = c / 0.6;
-  float on = step(0.0, pg.z);
-  float land = smoothstep(pg.z, pg.z + 0.1, head) * on;
-  float leave = smoothstep(0.86 + pg.z * 0.06, 0.92 + pg.z * 0.08, c);
-  float a = land * (1.0 - leave);
-  a = a * a * (3.0 - 2.0 * a);
-  // Fresh: just landed, the agent's colour for a moment.
-  float fresh = (land - smoothstep(pg.z + 0.1, pg.z + 0.32, head)) * (1.0 - leave);
-  vec2 target = uBox.xy + pg.xy * uBox.z + vec2(sin(uTime * 1.3 + aSeed.x * 7.0), cos(uTime * 1.1 + aSeed.x * 5.0)) * 0.6;
-  // Waiting points gather loosely about the page, and go back to the field between builds.
-  float gather = smoothstep(0.0, 0.15, c) * (1.0 - smoothstep(0.88, 1.0, c)) * on;
-  vec2 wait = mix(drift, target, 0.3 * gather) + wander(t * 1.2, aSeed.x * 2.0) * 10.0 * gather;
-  vec2 d = target - wait;
+  vec2 drift = aStart.xy * uHalf + wander(t, aSeed.x) * 18.0 * depth;
+  vec2 pa, pb; float aa, ab, sa, sb, ta, tb, da, db, fa, fb;
+  place(aA, uHeadA, uCaretA, drift, depth, pa, aa, sa, ta, da, fa);
+  place(aB, uHeadB, uCaretB, drift, depth, pb, ab, sb, tb, db, fb);
+  // Each point leaves a little later than the last, and travels on an arc.
+  float m = clamp((uMix - fract(aSeed.y * 7.13) * 0.35) / 0.65, 0.0, 1.0);
+  m = m * m * (3.0 - 2.0 * m);
+  vec2 d = pb - pa;
   vec2 side = normalize(vec2(-d.y, d.x) + 1e-5);
-  vec2 posW = mix(wait, target, a) + side * sin(a * PI) * length(d) * 0.2 * (aSeed.w - 0.5);
-  float alphaW = mix(mix(0.06 + 0.16 * depth, 0.14 + 0.2 * depth, on), 0.9, a);
-  float sizeW = mix(0.9 + 1.1 * aSeed.z, 1.9, a) + fresh * 0.9;
-  float tintW = max(fresh, pg.w * a * 0.85);
-
-  // Failed: where it rests, faint and red; only about half the points show.
-  vec2 posF = home;
-  float alphaF = (0.07 + 0.15 * depth) * step(0.5, fract(aSeed.x * 3.17));
-  float sizeF = 0.9 + 1.1 * aSeed.z;
-
-  vec2 pos = (posE * uW.x + posW * uW.y + posF * uW.z) / sum;
+  vec2 pos = mix(pa, pb, m) + side * sin(m * PI) * length(d) * 0.18 * (aSeed.w - 0.5);
+  // The idle field leans toward the pointer; words and code stay put.
+  vec2 toP = uPointer - pos;
+  pos += toP * 0.1 * depth * uPointerOn * (1.0 - mix(fa, fb, m)) * exp(-dot(toP, toP) / (2.0 * 200.0 * 200.0));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
-  gl_PointSize = (sizeE * uW.x + sizeW * uW.y + sizeF * uW.z) / sum * mix(0.75, 1.0, depth) * uDpr;
-  vAlpha = (alphaE * uW.x + alphaW * uW.y + alphaF * uW.z) / sum;
-  vTint = (aMark.w * 0.8 * uW.x + tintW * uW.y) / sum;
-  vDanger = uW.z / sum;
+  gl_PointSize = mix(sa, sb, m) * uDpr;
+  vAlpha = mix(aa, ab, m);
+  vTint = mix(ta, tb, m);
+  vDanger = mix(da, db, m);
 }`;
 
 const FRAG = /* glsl */ `
@@ -138,92 +137,140 @@ void main() {
   gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger * 0.85), alpha);
 }`;
 
-/** How long one page takes: built over the first 60%, held, let go in the last 14%. */
-const PERIOD = 11;
-const MODES: PaneMode[] = ["empty", "working", "failed"];
+/** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held. */
+const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 7, HOLD_FILE = 1.1;
+
+type Layout =
+  | { kind: "boot"; word: string }
+  | { kind: "idle"; ui: number }
+  | { kind: "code"; variant: number; file: string }
+  | { kind: "failed" };
+const same = (a: Layout | null, b: Layout | null) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * `count` points along the page's strokes (three's SVGLoader parses the SVG; Path.getSpacedPoints
- * spaces them), shared out by stroke length: [x, y, when it lands, accent], in box units.
+ * `n` points evenly over the ink of `text` in the UI's font, rasterised by the browser: at a scale
+ * that gives about one ink pixel per point, so the points sit on a fine even grid (solid stems,
+ * clean edges), in CSS px.
  */
-function pagePoints(svg: string, count: number, rand: () => number) {
+function textPoints(text: string, at: { x: number; y: number; px: number; align: "center" | "left" }, n: number, rand: () => number, weight = 500) {
+  const raster = (S: number) => {
+    const px = Math.max(8, at.px) * S;
+    const cv = document.createElement("canvas");
+    const ctx = cv.getContext("2d", { willReadFrequently: true })!;
+    const font = `${weight} ${px}px "Geist Variable", ui-sans-serif, system-ui, sans-serif`;
+    const setup = () => { ctx.font = font; ctx.letterSpacing = `${(-0.02 * px).toFixed(2)}px`; };
+    setup();
+    const w = Math.ceil(ctx.measureText(text).width) + 4 * S, h = Math.ceil(px * 1.5);
+    cv.width = w; cv.height = h;
+    setup();
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 2 * S, h / 2);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const ink: number[] = [];
+    for (let i = 3; i < data.length; i += 4) if (data[i] >= 110) ink.push((i - 3) / 4);
+    return { ink, w, h };
+  };
+  const first = raster(1);
+  if (!first.ink.length) return [];
+  const S = Math.min(5, Math.max(1, Math.sqrt(n / first.ink.length)));
+  const { ink, w, h } = raster(S);
+  // Every ink pixel once, at its centre; a random few left out (or doubled) to make up `n`.
+  for (let i = ink.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [ink[i], ink[j]] = [ink[j], ink[i]]; }
+  const left = at.align === "center" ? at.x - w / S / 2 : at.x - 2;
+  const top = at.y - h / S / 2;
+  const out: [number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const p = ink[k % ink.length];
+    const extra = k >= ink.length ? 0.35 : 0;
+    out.push([left + ((p % w) + 0.5 + (rand() - 0.5) * extra) / S, top + (Math.floor(p / w) + 0.5 + (rand() - 0.5) * extra) / S]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** Points along an SVG's strokes (three's SVGLoader; Path.getSpacedPoints), shared out by length, in SVG units: [x, y, accent]. */
+const strokeCache = new Map<string, [number, number, number][]>();
+function strokePoints(svg: string, n: number, rand: () => number) {
+  const key = `${n}:${svg}`;
+  const hit = strokeCache.get(key);
+  if (hit) return hit;
   const strokes = new SVGLoader().parse(svg).paths.flatMap((p) => {
     const node = p.userData?.node as Element;
-    const order = Number(node.getAttribute("data-order") ?? 0), accent = node.hasAttribute("data-accent") ? 1 : 0;
     const width = Number(node.getAttribute("stroke-width") ?? 2.5);
-    return p.subPaths.map((path) => ({ path, order, accent, width, len: path.getLength() * (1 + width / 8) }));
+    const accent = node.hasAttribute("data-accent") ? 1 : 0;
+    return p.subPaths.map((path) => ({ path, width, accent, len: path.getLength() * (1 + width / 8) }));
   });
   const total = strokes.reduce((a, s) => a + s.len, 0);
-  const out: [number, number, number, number][] = [];
+  const out: [number, number, number][] = [];
   for (const s of strokes) {
-    const n = Math.max(2, Math.round((s.len / total) * count));
-    s.path.getSpacedPoints(n - 1).forEach((v, k) => {
-      const across = (rand() - 0.5) * (s.width * 0.8);
-      // Along a stroke the build sweeps in its direction.
-      out.push([(v.x + (rand() - 0.5) * 0.6) / 1000, (v.y + across) / 1000, s.order + (k / n) * 0.04, s.accent]);
-    });
+    const k = Math.max(2, Math.round((s.len / total) * n));
+    for (const v of s.path.getSpacedPoints(k - 1)) out.push([v.x + (rand() - 0.5) * 0.6, v.y + (rand() - 0.5) * s.width * 0.8, s.accent]);
   }
-  // Shuffled, so the two pages don't hand the same points out in the same order.
-  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  strokeCache.set(key, out);
+  return out;
+}
+
+/** Points over an SVG's filled shapes (three's SVGLoader.createShapes, ShapeGeometry, MeshSurfaceSampler), by area, in SVG units: [x, y, accent]. */
+const fillCache = new Map<string, [number, number, number][]>();
+function fillPoints(svg: string, n: number, rand: () => number) {
+  const key = `${n}:${svg}`;
+  const hit = fillCache.get(key);
+  if (hit) return hit;
+  const parts = new SVGLoader().parse(svg).paths.map((p) => {
+    const geometry = new ShapeGeometry(SVGLoader.createShapes(p));
+    geometry.computeBoundingBox();
+    const b = geometry.boundingBox!;
+    return { geometry, accent: (p.userData?.node as Element).hasAttribute("data-accent") ? 1 : 0, area: (b.max.x - b.min.x) * (b.max.y - b.min.y) };
+  });
+  const total = parts.reduce((a, p) => a + p.area, 0);
+  const v = new Vector3();
+  const out: [number, number, number][] = [];
+  for (const part of parts) {
+    const sampler = new MeshSurfaceSampler(new Mesh(part.geometry));
+    // Seeded, so a file looks the same each time (three has setRandomGenerator; its types lag).
+    (sampler as unknown as { setRandomGenerator(f: () => number): void }).setRandomGenerator(rand);
+    sampler.build();
+    const k = Math.max(1, Math.round((part.area / total) * n));
+    for (let i = 0; i < k; i++) { sampler.sample(v); out.push([v.x, v.y, part.accent]); }
+    part.geometry.dispose();
+  }
+  fillCache.set(key, out);
   return out;
 }
 
 export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null }): PaneField {
-  // Straight after the boot scene: carry on from its points. Read before the renderer is taken from it.
-  let intro = handoff.active && handoff.mark && !opts.still ? { mark: handoff.mark, p: handoff.progress } : null;
   let alive = true, revoked = false;
   const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); }, "pane");
   const renderer = lease.renderer;
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -10, 10);
-  const count = opts.count;
-  // Seeded, so the field looks the same every time.
-  MathUtils.seededRandom(0x0e0e);
+  const N = opts.count;
+  // The points are in blocks, so a morph keeps them local: words to words, pictures to pictures.
+  const NT = Math.round(N * 0.42), NS = Math.round(N * 0.45);
   const rand = () => MathUtils.seededRandom();
 
-  const start = new Float32Array(count * 3);
-  const seed = new Float32Array(count * 4);
-  const mark = new Float32Array(count * 4);
-  const pageA = new Float32Array(count * 4);
-  const pageB = new Float32Array(count * 4);
-  const onPage = Math.round(count * 0.78);
-  const [ptsA, ptsB] = PAGES.map((s) => pagePoints(s, onPage, rand));
-  for (let i = 0; i < count; i++) {
+  MathUtils.seededRandom(0x0e0e);
+  const start = new Float32Array(N * 3);
+  const seed = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
     start.set([rand() * 2.2 - 0.1, rand() * 2.2 - 0.1, rand()], i * 3);
     seed.set([rand() * 6.283, 0.08 + rand() * 0.22, rand(), rand()], i * 4);
-    const [mx, my] = markPoint(rand);
-    // About half the points make the loose mark; the rest stay in the field. y flips: the camera's y points down.
-    mark.set([mx, -my, rand() < 0.5 ? 1 : 0, rand() < 0.05 ? 1 : 0], i * 4);
-    pageA.set(ptsA[i] ?? [0, 0, -1, 0], i * 4);
-    pageB.set(ptsB[i] ?? [0, 0, -1, 0], i * 4);
   }
+  const A = new Float32Array(N * 4), B = new Float32Array(N * 4);
+  const aA = new BufferAttribute(A, 4).setUsage(DynamicDrawUsage), aB = new BufferAttribute(B, 4).setUsage(DynamicDrawUsage);
   const geometry = new BufferGeometry();
   geometry.setAttribute("aStart", new BufferAttribute(start, 3));
   geometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
-  geometry.setAttribute("aMark", new BufferAttribute(mark, 4));
-  geometry.setAttribute("aPageA", new BufferAttribute(pageA, 4));
-  geometry.setAttribute("aPageB", new BufferAttribute(pageB, 4));
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(count * 3), 3));
+  geometry.setAttribute("aA", aA);
+  geometry.setAttribute("aB", aB);
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(N * 3), 3));
   geometry.boundingSphere = null;
 
   const uniforms = {
-    uTime: { value: 8 },
-    uDpr: { value: 1 },
-    uHalf: { value: [1, 1] as [number, number] },
-    uW: { value: [0, 0, 0] as [number, number, number] },
-    uCenter: { value: [0, 0] as [number, number] },
-    uRadius: { value: 50 },
-    uBox: { value: [0, 0, 1] as [number, number, number] },
-    uCycle: { value: 0 },
-    uVariant: { value: 0 },
-    uPointer: { value: [0, 0] as [number, number] },
-    uPointerOn: { value: 0 },
-    uGather: { value: 0 },
-    uBootP: { value: 1 },
-    uFrom: { value: [0, 0, 1] as [number, number, number] },
-    uColor: { value: new Color(0x222222) },
-    uAccent: { value: new Color(0x3b6ff5) },
-    uDanger: { value: new Color(0xd04030) },
+    uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
+    uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
+    uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 },
+    uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) },
     uOpacity: { value: 0 },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: NormalBlending });
@@ -231,11 +278,114 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   points.frustumCulled = false;
   scene.add(points);
 
-  let mode: PaneMode | null = null;
+  // --- layouts --------------------------------------------------------------------------
   let w = 0, h = 0, visible = true;
-  let mark0: [number, number, number] | null = null;
+  let boxes: PaneLayout = {};
+  const markAt = () => boxes.mark ?? [w / 2, h * 0.4, Math.min(w, h) * 0.09];
+  const pic = (): Box => boxes.box ?? { x: w * 0.15, y: h * 0.2, w: w * 0.7, h: w * 0.7 * 0.62 };
+  const toBox = (b: Box, sx: number, sy: number): [number, number] => [b.x + (sx / 1000) * b.w, b.y + (sy / 620) * b.h];
+  /** Each code layout's lines in CSS px, for the caret. */
+  let linesA: { y: number; x0: number; x1: number }[] = [], linesB: typeof linesA = [];
+
+  function build(l: Layout, into: Float32Array) {
+    into.fill(0); // FIELD everywhere to begin with
+    MathUtils.seededRandom(0x5eed);
+    const put = (i: number, x: number, y: number, z: number, kind: number, accent = 0) => into.set([x, y, z, kind + accent * 0.5], i * 4);
+    const fillText = (pts: [number, number][]) => pts.slice(0, NT).forEach(([x, y], i) => put(i, x, y, 0, TEXT));
+    /** The picture block, sorted top to bottom and left to right, so a morph moves each point a short way. */
+    const fillPic = (pts: [number, number, number, number, number][]) => {
+      pts.sort((p, q) => Math.floor(p[1] / 28) - Math.floor(q[1] / 28) || p[0] - q[0]);
+      pts.slice(0, NS).forEach(([x, y, z, kind, accent], i) => put(NT + i, x, y, z, kind, accent));
+    };
+    let lines: typeof linesA = [];
+    if (l.kind === "failed") {
+      for (let i = 0; i < N; i++) put(i, 0, 0, 0, SCATTER);
+    } else if (l.kind === "boot") {
+      const [cx, cy, r] = markAt();
+      const wb = boxes.word ?? { x: cx - 100, y: cy + r * 1.9, w: 200, h: 34 };
+      fillText(textPoints(l.word, { x: wb.x + wb.w / 2, y: wb.y + wb.h / 2, px: wb.h * 0.7, align: "center" }, NT, rand));
+      fillPic(Array.from({ length: NS }, () => {
+        const [mx, my] = markPoint(rand);
+        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, rand() < 0.05 ? 1 : 0];
+      }));
+    } else if (l.kind === "idle") {
+      const b = pic(), ui = UIS[l.ui % UIS.length];
+      const cb = boxes.caption ?? { x: b.x, y: b.y + b.h + 16, w: b.w, h: 30 };
+      fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
+      fillPic(strokePoints(ui.svg, NS, rand).map(([sx, sy, accent]) => [...toBox(b, sx, sy), 0, UI, accent]));
+    } else {
+      const b = pic(), page = code(l.variant);
+      lines = page.lines.map((ln) => { const [x0, y] = toBox(b, ln.x0, ln.y); return { y, x0, x1: toBox(b, ln.x1, ln.y)[0] }; });
+      const [nx, ny] = toBox(b, CODE.left, CODE.nameY);
+      fillText(textPoints(l.file, { x: nx, y: ny, px: Math.max(13, b.h * 0.045), align: "left" }, Math.round(NT * 0.75), rand));
+      const caretH = (CODE.bar / 620) * b.h * 1.5, NC = 40;
+      const bars = fillPoints(page.svg, NS - NC, rand).map(([sx, sy, accent]): [number, number, number, number, number] => {
+        const line = Math.min(CODE_LINES - 1, Math.max(0, Math.round((sy - CODE.top) / CODE.step)));
+        const ln = page.lines[line];
+        const f = ln.x1 > ln.x0 ? Math.min(1, Math.max(0, (sx - ln.x0) / (ln.x1 - ln.x0))) : 0;
+        return [...toBox(b, sx, sy), (line + f) / CODE_LINES, CODEBAR, accent];
+      });
+      const caret = Array.from({ length: NC }, (): [number, number, number, number, number] => [(rand() - 0.5) * 2.4, (rand() - 0.5) * caretH, 0, CARET, 1]);
+      bars.sort((p, q) => p[2] - q[2]);
+      bars.concat(caret).slice(0, NS).forEach(([x, y, z, kind, accent], i) => put(NT + i, x, y, z, kind, accent));
+    }
+    return lines;
+  }
+
+  let layoutA: Layout | null = null, layoutB: Layout | null = null, pending: Layout | null = null;
+  let held = 0; // seconds the next layout has been fully in place
+  const upload = () => { aA.needsUpdate = true; aB.needsUpdate = true; };
+  /** Morph to `l` (after the morph in hand, if there is one; the latest wish wins). */
+  function want(l: Layout) {
+    if (same(l, pending) || (!pending && same(l, layoutB))) return;
+    pending = l;
+    if (opts.still || !layoutB) {
+      // Nothing to morph from (or no motion): the layout, at once.
+      layoutA = layoutB = l; pending = null;
+      linesA = linesB = build(l, B); A.set(B);
+      uniforms.uMix.value = 1; uniforms.uHeadA.value = uniforms.uHeadB.value = opts.still ? 1 : 0;
+      upload(); held = 0; wake();
+      return;
+    }
+    if (uniforms.uMix.value >= 1) advance();
+    wake();
+  }
+  function advance() {
+    if (!pending) return;
+    A.set(B); layoutA = layoutB; linesA = linesB;
+    uniforms.uHeadA.value = uniforms.uHeadB.value; uniforms.uCaretA.value = [...uniforms.uCaretB.value];
+    linesB = build(pending, B); layoutB = pending; pending = null;
+    uniforms.uHeadB.value = 0;
+    uniforms.uMix.value = 0;
+    held = 0;
+    upload();
+  }
+  /** The DOM moved or the pane resized: both layouts again, where they now are. */
+  function relayout() {
+    if (layoutA) linesA = build(layoutA, A);
+    if (layoutB) linesB = build(layoutB, B);
+    if (opts.still && layoutB) A.set(B);
+    upload(); wake();
+  }
+
+  // --- the states -------------------------------------------------------------------------
+  let mode: PaneMode | null = null, last: PaneMode | null = null;
+  let bootGoal = 0, word = "Starting", fileN = 0, variant = 0, burst = 0;
   let pointerGoal = 0;
-  let exhale = 0; // 1..0: the handover's breath out, once the mark is whole
+  const caretAt = (lines: typeof linesA, head: number): [number, number] => {
+    if (!lines.length) return [0, 0];
+    const p = Math.min(0.9999, head) * lines.length, i = Math.floor(p), ln = lines[i];
+    return [ln.x0 + (p - i) * (ln.x1 - ln.x0) + 3, ln.y];
+  };
+  const nextFile = () => FILES[++fileN % FILES.length];
+  function enter(next: PaneMode | null) {
+    if (next === "boot") want({ kind: "boot", word });
+    else if (next === "idle") want(last === "boot" ? { kind: "boot", word: "Ready" } : { kind: "idle", ui: 0 });
+    else if (next === "working") want({ kind: "code", variant, file: layoutB?.kind === "code" ? layoutB.file : FILES[fileN % FILES.length] });
+    else if (next === "failed") want({ kind: "failed" });
+  }
+
+  // --- frames -----------------------------------------------------------------------------
   const resize = () => {
     if (revoked) return;
     const nw = container.clientWidth, nh = container.clientHeight;
@@ -248,8 +398,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     camera.left = 0; camera.right = w; camera.top = 0; camera.bottom = h;
     camera.updateProjectionMatrix();
     uniforms.uHalf.value = [w / 2, h / 2];
-    if (!mark0) uniforms.uCenter.value = [w / 2, h * 0.4];
-    wake();
+    relayout();
   };
   // The pane can move into its own window (src/ui/popout.ts): frames, listeners and the size come from the window it is in.
   const view = () => (container.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
@@ -266,19 +415,17 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   };
   const unwatch = watchLayout(container, () => { bind(); resize(); });
 
-  // Frames: at most ~60 a second, none while out of sight, none once the scene is at rest.
   let raf = 0, rafIn: Window | null = null, acc = 0, resting = false;
   const timer = new Timer();
-  const goalW = () => MODES.map((m) => (m === mode ? 1 : 0));
-  const settle = () => {
-    // Reduced motion: the state as it ends up, with a page fully built.
-    const g = goalW();
-    if (mode) uniforms.uW.value = g as [number, number, number];
-    uniforms.uOpacity.value = mode ? 1 : 0;
-    uniforms.uCycle.value = 0.75;
-    uniforms.uPointerOn.value = 0;
+  const draw = () => {
+    if (!w || !h || revoked) return;
+    if (opts.still) {
+      uniforms.uOpacity.value = mode ? 1 : 0;
+      uniforms.uBootP.value = bootGoal;
+      uniforms.uCaretA.value = uniforms.uCaretB.value = caretAt(linesB, 1);
+    }
+    renderer.render(scene, camera);
   };
-  const draw = () => { if (w && h && !revoked) renderer.render(scene, camera); };
   const frame = () => {
     raf = rafIn!.requestAnimationFrame(frame);
     timer.update(); // its own clock: a popped-out pane's frame times count from another origin
@@ -286,36 +433,43 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     if (acc < 1 / 62) return;
     const step = acc; acc = 0;
     if (!w || !h) return;
-    const g = goalW();
-    const W = uniforms.uW.value;
     let moving = false;
-    if (mode) for (let i = 0; i < 3; i++) { W[i] = MathUtils.damp(W[i], g[i], 2.2, step); if (Math.abs(g[i] - W[i]) > 0.002) moving = true; else W[i] = g[i]; }
+    const U = uniforms;
+    // The morph in hand, then the next one.
+    if (U.uMix.value < 1) { U.uMix.value = Math.min(1, U.uMix.value + step / MORPH); moving = true; }
+    else if (pending) { advance(); moving = true; }
+    else held += step;
     const op = mode ? 1 : 0;
-    uniforms.uOpacity.value = MathUtils.damp(uniforms.uOpacity.value, op, mode ? 2.5 : 6, step);
-    if (Math.abs(op - uniforms.uOpacity.value) > 0.002) moving = true;
-    uniforms.uPointerOn.value = MathUtils.damp(uniforms.uPointerOn.value, pointerGoal, 1.5, step);
-    if (uniforms.uGather.value > 0) {
-      // The handover: the boot's mark completes (quickly; the boot is done), then breathes out over ~2.6 s.
-      uniforms.uBootP.value = MathUtils.damp(uniforms.uBootP.value, 1, 4, step);
-      if (uniforms.uBootP.value > 0.97) exhale = Math.max(0, exhale - step / 2.6);
-      uniforms.uGather.value = exhale > 0 ? MathUtils.smoothstep(exhale, 0, 1) : 0;
-      moving = true;
+    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 6, step);
+    if (Math.abs(op - U.uOpacity.value) > 0.002) moving = true;
+    U.uBootP.value = MathUtils.damp(U.uBootP.value, bootGoal, mode === "boot" ? 3 : 5, step);
+    U.uPointerOn.value = MathUtils.damp(U.uPointerOn.value, pointerGoal, 1.5, step);
+    burst = Math.max(0, burst - step / 2.2);
+    // Idle: "Ready" for a moment, then one app after another.
+    if (mode === "idle" && U.uMix.value >= 1 && !pending && layoutB) {
+      if (layoutB.kind === "boot" && held > HOLD_READY) want({ kind: "idle", ui: 0 });
+      else if (layoutB.kind === "idle" && held > HOLD_UI) want({ kind: "idle", ui: layoutB.ui + 1 });
     }
-    if (W[1] > 0) {
-      uniforms.uCycle.value += step / PERIOD;
-      if (uniforms.uCycle.value >= 1) { uniforms.uCycle.value -= 1; uniforms.uVariant.value = 1 - uniforms.uVariant.value; }
+    // Working: type the file out (faster while the agent writes), hold it, then the next file.
+    if (layoutB?.kind === "code") {
+      if (U.uMix.value > 0.5 && U.uHeadB.value < 1) {
+        U.uHeadB.value = Math.min(1, U.uHeadB.value + (step / TYPE_FILE) * (1 + 2.5 * burst));
+        held = 0;
+      }
+      if (mode === "working" && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile() });
+      U.uCaretB.value = caretAt(linesB, U.uHeadB.value);
+      const typing = U.uHeadB.value < 1 && U.uMix.value > 0.5;
+      U.uBlink.value = typing || Math.sin(U.uTime.value * 6) > -0.2 ? 1 : 0.12;
     }
     // A still state at rest: draw this frame and stop until something changes.
     const still = mode === "failed" || !mode;
-    if (still) {
-      if (moving) uniforms.uTime.value += step * (1 - W[2]);
-    } else uniforms.uTime.value += step;
+    if (!still || moving) U.uTime.value += step;
     draw();
-    if (still && !moving) { resting = true; pause(); }
+    if (still && !moving && !pending) { resting = true; pause(); }
   };
   function run() {
     if (!alive || raf || !visible || view().document.visibilityState !== "visible") return;
-    if (opts.still) { settle(); draw(); return; }
+    if (opts.still) { draw(); return; }
     if (resting) return;
     rafIn = view();
     // three's Timer: frame deltas, reset after a hidden page so the first one isn't huge.
@@ -333,37 +487,45 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     const x = e.clientX - r.left, y = e.clientY - r.top;
     const inside = x >= 0 && y >= 0 && x <= r.width && y <= r.height;
     if (inside) uniforms.uPointer.value = [x, y];
-    pointerGoal = inside && mode === "empty" ? 1 : 0;
+    pointerGoal = inside && mode === "idle" ? 1 : 0;
   }
+  // The UI's font may still be loading: lay the words out again once it is in.
+  void document.fonts?.ready.then(() => { if (alive) relayout(); });
+
   const api: PaneField = {
     setMode(next) {
       if (next === mode) return;
-      if (intro) {
-        const from = intro;
-        intro = null;
-        if (next === "empty") {
-          // Seamless: the same mark in the same place at full strength, this very frame.
-          uniforms.uW.value = [1, 0, 0];
-          uniforms.uOpacity.value = 1;
-          uniforms.uFrom.value = [...from.mark];
-          uniforms.uBootP.value = from.p;
-          uniforms.uGather.value = 1;
-          exhale = 1;
-        }
-      }
-      if (next === "working" && mode !== "working") { uniforms.uCycle.value = 0; }
-      // From nothing, start in the new state's layout rather than morphing out of the last one.
-      if (next && uniforms.uOpacity.value < 0.02) uniforms.uW.value = MODES.map((m) => (m === next ? 1 : 0)) as [number, number, number];
+      last = mode;
       mode = next;
-      if (mode !== "empty") pointerGoal = 0;
+      if (mode !== "idle") pointerGoal = 0;
+      enter(mode);
       wake();
     },
-    setMark(x, y, r) { mark0 = [x, y, r]; uniforms.uCenter.value = [x, y]; uniforms.uRadius.value = r; if (opts.still) wake(); },
-    setBox(x, y, bw) { uniforms.uBox.value = [x, y, bw]; if (opts.still || mode === "failed") wake(); },
+    setLayout(l) {
+      // A state's DOM leaves only its own boxes: keep the last of the others, so a morph out of a state stays where it was.
+      const next: PaneLayout = { ...boxes };
+      for (const k of ["mark", "word", "box", "caption"] as const) if (l[k]) (next as Record<string, unknown>)[k] = l[k];
+      if (JSON.stringify(next) === JSON.stringify(boxes)) return;
+      boxes = next;
+      relayout();
+    },
+    setBoot(p, next) {
+      bootGoal = Math.max(bootGoal, Math.min(1, p));
+      if (next !== word) { word = next; if (mode === "boot") want({ kind: "boot", word }); }
+      if (opts.still) wake();
+    },
+    setActivity(activity) {
+      if (!activity) return;
+      burst = 1;
+      // A file the agent names: its own page of code.
+      const file = activity.match(/[\w@~.-]+(?:\/[\w@~.-]+)*\.(?:jsx?|tsx?|mjs|cjs|css|json|md|html)\b/)?.[0];
+      if (file && mode === "working" && !(layoutB?.kind === "code" && layoutB.file === file)) want({ kind: "code", variant: ++variant, file });
+    },
     setColors(fg, accent, danger, dark) {
       uniforms.uColor.value.copy(cssColor(fg));
       uniforms.uAccent.value.copy(cssColor(accent));
       uniforms.uDanger.value.copy(cssColor(danger));
+      // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
       material.needsUpdate = true;
       wake();
@@ -382,9 +544,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     },
   };
   // The first state before the first frame, so no frame is ever drawn without it.
-  api.setMode(opts.mode);
   bind();
   resize();
+  api.setMode(opts.mode);
   return api;
 }
-

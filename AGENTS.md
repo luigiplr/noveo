@@ -35,3 +35,5 @@ pnpm lab                    # unkernel lab on :5190
 ```
 
 Use a cheap model (Haiku) for real agent turns in checks.
+
+**Build and deploy only through `pnpm build` and `pnpm deploy`** (`scripts/deploy.mjs`), never `vite build` or `wrangler deploy` directly. Agents share `dist/`, and a second build empties it under a running build or upload. The script holds `.build.lock` while it builds (another build waits for it), then deploys from a private copy of `dist/`. Deploying needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment.

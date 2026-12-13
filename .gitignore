@@ -25,3 +25,5 @@ next-env.d.ts
 .mcp-shot.png
 .mcp-cursor.png
 .deploy-profile
+.build.lock
+.deploy/

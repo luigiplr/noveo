@@ -15,7 +15,6 @@ import {
   ShaderMaterial,
 } from "three";
 import { borrowRenderer } from "./paneGl";
-import { handoff } from "./paneHandoff";
 
 export type VoidScene = {
   /** Boot progress, 0..1: how much of the mark has formed. Eased toward on every frame. */
@@ -128,8 +127,7 @@ export function cssColor(css: string): Color {
 export function createVoidScene(container: HTMLElement, opts: { count?: number } = {}): VoidScene {
   // The pane's one WebGL context (paneGl.ts): the pane's other states take it over from here.
   let revoked = false;
-  const lease = borrowRenderer(container, () => { revoked = true; alive = false; handoff.active = false; pause(); ro.disconnect(); }, "boot");
-  handoff.active = true;
+  const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); ro.disconnect(); }, "boot");
   const renderer = lease.renderer;
 
   const scene = new Scene();
@@ -196,7 +194,6 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     const [x, y, r] = anchor ?? [w / 2, h * 0.36, Math.min(w, h) * 0.12];
     uniforms.uCenter.value = [x, y];
     uniforms.uRadius.value = r;
-    handoff.mark = [x, y, r];
   };
   const ro = new ResizeObserver(resize);
   ro.observe(container);
@@ -212,8 +209,7 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     const step = acc; acc = 0;
     if (!w || !h) return;
     uniforms.uTime.value += step;
-    uniforms.uProgress.value += (goal - uniforms.uProgress.value) * (1 - Math.exp(-step * 4));
-    handoff.progress = uniforms.uProgress.value;
+    uniforms.uProgress.value += (goal - uniforms.uProgress.value) * (1 - Math.exp(-step * 1.6));
     uniforms.uOpacity.value += (1 - uniforms.uOpacity.value) * (1 - Math.exp(-step * 2.5));
     renderer.render(scene, camera);
   };
@@ -235,7 +231,6 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     },
     dispose() {
       alive = false;
-      if (!revoked) handoff.active = false;
       pause();
       document.removeEventListener("visibilitychange", onVis);
       ro.disconnect();

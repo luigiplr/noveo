@@ -3,21 +3,22 @@ import { Check, ChevronRight, CircleAlert, Loader2, RotateCw, X } from "lucide-r
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
-import { attachPreview, clearNotice, reload, useFactory, type BootStep } from "@/ui/factory";
+import { attachPreview, clearNotice, reload, restartPreview, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { useElapsed, useSeconds } from "./useElapsed";
-import { PaneScene, preloadPaneScene } from "./PaneScene";
+import { PaneScene } from "./PaneScene";
 import type { PaneMode } from "./paneField";
 import { VoidScene } from "./VoidScene";
 
-/** Development only: `?preview=booting|working|empty|build-error|boot-error` shows that state over the preview, to look at it. */
+/** Development only: `?preview=booting|idle|working|build-error|boot-error|stopped` shows that state over the preview, to look at it. */
 const FORCED = import.meta.env.DEV ? new URLSearchParams(location.search).get("preview") : null;
 function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneMode | null] {
-  if (k === "booting") return [<Booting />, null];
+  if (k === "booting") return [<Booting />, "boot"];
   if (k === "working") return [<Working activity="writing app/page.jsx" started={Date.now() - 23_000} />, "working"];
-  if (k === "empty") return [<EmptyPage viewing={viewing} />, "empty"];
+  if (k === "idle" || k === "empty") return [<Idle viewing={viewing} />, "idle"];
   if (k === "build-error") return [<BuildFailed errors={"Module not found: Can't resolve './Timer'\n  1 | import Timer from './Timer';\n> 2 | export default function Page() {\n    |                ^\n\nhttps://nextjs.org/docs/messages/module-not-found"} busy={false} />, "failed"];
   if (k === "boot-error") return [<BootFailed />, "failed"];
+  if (k === "stopped") return [<PreviewStopped error={"PtyError: kwtty: ECONNREFUSED: connect to 127.0.0.1:3000: Connection refused"} onRestart={reload} />, "failed"];
   return [null, null];
 }
 
@@ -32,6 +33,12 @@ export function PreviewPane() {
   const busy = useFactory((s) => s.busy);
   const buildError = useFactory((s) => s.buildError);
   const viewing = useFactory((s) => s.viewing);
+  const activity = useFactory((s) => s.activity);
+  // Touched: a turn has made a version past the starter's, or anyone has asked for anything.
+  // (state.projectTouched, the factory's diff against the starter, reads true on a fresh
+  // project for now; add it here once it doesn't.)
+  const touched = useFactory((s) => s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
+  const health = useFactory((s) => s.previewHealth);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -69,16 +76,32 @@ export function PreviewPane() {
   if (phase === "ready" && loaded) shown.current = true;
   const booting = !FORCED && (phase === "booting" || (phase === "ready" && !loaded && !shown.current));
   const settled = useSettled(rawBlank && !booting && loaded, 1200);
-  // The untouched starter is known, not a guess: the empty state shows over it at once.
+  // The starter on screen is known, not a guess: no need to wait.
   const starter = useStarter(frame, loaded && !booting);
   const blank = settled || starter;
-  useEffect(() => { if (booting) preloadPaneScene(); }, [booting]);
+  // Until the first page has painted (or is known to be the starter), it is still starting:
+  // the boot scene stays, and hands over to the page itself.
+  const painted = useRef(false);
+  if (visible && !booting) painted.current = true;
+  const firstLoad = !FORCED && !painted.current && phase === "ready" && !blank;
+  // A project with files of its own that shows the starter, or nothing, has a preview that stopped.
+  const stopped = blank && touched && viewing === null;
+  // The bridge's page for a dev server that refused (bridge.ts): next dev is still starting, restarting, or down.
+  const down = usePreviewDown(frame, loaded);
+  // next dev's health (the factory's watchdog restarts it when it dies; "down" once it gave up).
+  const restarting = health === "restarting";
+  const restart = () => void restartPreview().catch(() => {});
+  // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
+  const broken = down !== null || (stopped && !busy);
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
-  else if (booting) overlay = <Booting />;
+  else if (booting || firstLoad) [overlay, scene] = [<Booting />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (buildError) [overlay, scene] = [<BuildFailed errors={buildError} busy={busy} />, "failed"];
+  // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
+  else if (broken && (health === "starting" || health === "restarting")) [overlay, scene] = [<Booting word={restarting ? "Restarting" : "Starting"} />, "boot"];
+  else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
-  else if (blank) [overlay, scene] = [<EmptyPage viewing={viewing} />, "empty"];
+  else if (blank) [overlay, scene] = [<Idle viewing={viewing} />, "idle"];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -89,11 +112,10 @@ export function PreviewPane() {
           title="App preview"
           className={cn("absolute inset-0 size-full border-0 bg-background transition-opacity ease-out", visible ? "opacity-100 duration-300" : "opacity-0 duration-100")}
         />
-        {/* Only while Linux boots: once it's up, the instant preview shows right away. */}
-        {/* Also while a page is loading and the frame is still hidden: never an empty pane. */}
-        <VoidScene active={booting || FORCED === "booting" || (!FORCED && phase === "ready" && !visible)} />
-        {/* The states after boot: their ground and points, one scene that morphs between them. */}
-        <PaneScene mode={scene} />
+        {/* While a page is loading and the frame is still hidden: never an empty pane. */}
+        <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
+        {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
+        <PaneScene mode={scene} word={restarting ? "Restarting" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : activity} />
         {overlay && <div className="absolute inset-0 z-20">{overlay}</div>}
         <Toast />
       </div>
@@ -160,10 +182,11 @@ function Center({ children, className }: { children: React.ReactNode; className?
 }
 
 /**
- * Linux starting: the ∅ forming out of the points (VoidScene) and one line under it. The time
- * shows after 5 s; after 10 s, or when a step fails, the steps and the boot log too.
+ * Linux starting: the ∅ forming out of the points, and the word under it in points too (the
+ * scene's; the DOM keeps it for screen readers). The time shows after 5 s; after 10 s, or when a
+ * step fails, the steps and the boot log too.
  */
-function Booting() {
+function Booting({ word = "Starting" }: { word?: string }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
@@ -172,17 +195,15 @@ function Booting() {
   return (
     <Center>
       <div className="flex w-full max-w-md flex-col items-center text-center">
-        <div data-void-anchor className="mb-9 size-36" />
-        <div data-void-text className="flex flex-col items-center">
-          <p className="text-[15px] font-medium tracking-tight">
-            <span className="text-shimmer">Starting</span>
-            {secs >= 5 && <span className="font-normal text-muted-foreground tabular-nums"> · {Math.floor(secs)}s</span>}
-          </p>
-          {/* As tall as the empty state's subline and Reload, so its ∅ sits where this one forms and the handover doesn't move it. */}
-          {!long && <div aria-hidden className="h-[4.6rem]" />}
+        <div data-scene-mark className="mb-7 size-36" />
+        <div data-scene-word className="h-11 w-64">
+          <span className="sr-only" role="status">{word}</span>
+        </div>
+        <div data-void-text className="flex min-h-5 flex-col items-center">
+          <p className={cn("text-xs text-muted-foreground tabular-nums transition-opacity duration-500", secs >= 5 ? "opacity-100" : "opacity-0")}>{Math.floor(secs)} s</p>
           {long && (
             <>
-              <ol className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12.5px] animate-in fade-in">
+              <ol className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12.5px] animate-in fade-in">
                 {steps.map((s) => (
                   <li key={s.id} className={cn("flex items-center gap-1.5", s.state === "pending" ? "text-muted-foreground" : "text-foreground")}>
                     <StepIcon step={s} />
@@ -318,23 +339,72 @@ function Working(props: { activity?: string; started?: number }) {
   );
 }
 
-function EmptyPage({ viewing }: { viewing: number | null }) {
-  const route = useFactory((s) => s.route);
+/**
+ * The preview isn't running: the dev server refused (bridge.ts's page, with its error) or a
+ * project with files of its own shows the starter. One line of why, Restart, the log, and the
+ * raw error folded away. A faint still scatter behind it at most, nothing behind the text.
+ */
+function PreviewStopped({ error, onRestart }: { error?: string; onRestart: () => void }) {
+  const [open, setOpen] = useState(false);
+  // App.tsx opens the tab: Linux, its Dev server log.
+  const viewLog = () => window.dispatchEvent(new CustomEvent("v0id:open-tab", { detail: { tab: "linux", sub: "devserver" } }));
   return (
     <Center>
-      <div className="flex max-w-xs flex-col items-center text-center">
-        {/* The scene's ∅ drifts here. */}
-        <div data-scene-mark className="mb-9 size-36" />
-        <div data-void-text className="flex flex-col items-center">
-          <p className="text-[15px] font-medium tracking-tight">{route === "/" ? "Nothing here yet" : `Nothing at ${route} yet`}</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-            {viewing !== null ? `Version ${viewing} is empty.` : "Describe an app in the chat."}
-          </p>
-          <Button className="mt-4 text-muted-foreground" size="sm" variant="ghost" onClick={reload}>
-            <RotateCw className="size-3.5" /> Reload
-          </Button>
+      <div data-void-text className="w-full max-w-md text-center">
+        <p className="text-[15px] font-medium tracking-tight">Preview stopped</p>
+        <p className="mt-1 text-[13px] text-muted-foreground">The dev server isn't answering.</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Button size="sm" onClick={onRestart}><RotateCw className="size-3.5" /> Restart preview</Button>
+          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={viewLog}>View log</Button>
         </div>
+        {error && (
+          <div className="mt-5 text-left">
+            <button onClick={() => setOpen((o) => !o)} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} /> Details
+            </button>
+            {open && <pre className="mt-2 max-h-48 overflow-auto rounded-md border bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{error}</pre>}
+          </div>
+        )}
       </div>
     </Center>
+  );
+}
+
+/** The error text when the frame shows the bridge's page for a dev server that refused (bridge.ts), else null. */
+function usePreviewDown(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+  const [down, setDown] = useState<string | null>(null);
+  useEffect(() => {
+    if (!on) { setDown(null); return; }
+    const look = () => {
+      let v: string | null = null;
+      try {
+        const doc = frame.current?.contentDocument;
+        if (doc?.documentElement.hasAttribute("data-v0id-preview-down")) v = doc.getElementById("v0id-preview-error")?.textContent ?? "";
+      } catch {}
+      setDown(v);
+    };
+    look();
+    const t = setInterval(look, 300);
+    return () => clearInterval(t);
+  }, [frame, on]);
+  return down;
+}
+
+/**
+ * Nothing built yet: the scene morphs through kinds of app, each named under it in points (the
+ * DOM keeps a line for screen readers), and one line of DOM says what to do.
+ */
+function Idle({ viewing }: { viewing: number | null }) {
+  const route = useFactory((s) => s.route);
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-4 px-6 py-10 [container-type:size]">
+      <div data-scene-box className="shrink-0" style={{ width: "min(560px, 100cqw - 64px, (100cqh - 190px) / 0.62)", aspectRatio: "1 / 0.62" }} />
+      <div data-scene-caption className="mt-2 h-10 w-[min(28rem,100%)]">
+        <span className="sr-only">{route === "/" ? "Nothing here yet" : `Nothing at ${route} yet`}</span>
+      </div>
+      <p data-void-text className="text-[13px] text-muted-foreground">
+        {viewing !== null ? `Version ${viewing} is empty.` : route === "/" ? "Describe an app in the chat." : `Nothing at ${route} yet. Describe it in the chat.`}
+      </p>
+    </div>
   );
 }

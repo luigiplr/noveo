@@ -3,13 +3,14 @@
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
 import {
-  Check, CircleHelp, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
+  Check, CircleHelp, Coins, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getState, newChat, newProject, openProject, updateSettings, useFactory } from "@/ui/factory";
 import { modelLabel, presetOf, providerLabel } from "@/ui/settings";
+import { formatUsd } from "@/ui/prices";
 import { cn } from "@/ui/utils";
 import { APERTURE_CLAUDE } from "../SettingsDialog";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
@@ -17,27 +18,30 @@ import { useRegisteredCommands, type CommandContext, type SlashCommand } from ".
 const BUILTIN: SlashCommand[] = [
   { id: "new", description: "New chat", icon: MessageSquarePlus, run: () => void newChat() },
   { id: "clear", description: "Clear the chat", icon: Eraser, run: () => void newChat() },
+  { id: "btw", description: "Ask a side question", icon: MessageCircleQuestion, run: (c) => void setTimeout(() => { c.setText("/btw "); document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(); }, 0) },
   { id: "model", description: "Switch model", icon: Sparkles, run: (c) => c.openPicker("model") },
   { id: "login", description: "Sign in or add a key", icon: KeyRound, run: (c) => c.openSettings() },
   { id: "project", description: "Switch project", icon: FolderGit2, run: (c) => c.openPicker("project") },
+  { id: "cost", description: "Cost of this chat", icon: Coins, run: (c) => c.showCost() },
   { id: "help", description: "List commands", icon: CircleHelp, run: (c) => c.showHelp() },
 ];
 
-type Slash = { picker: "model" | "project" | null; setPicker(p: "model" | "project" | null): void; help: boolean; setHelp(h: boolean): void; commands: SlashCommand[] };
+type Slash = { picker: "model" | "project" | null; setPicker(p: "model" | "project" | null): void; help: boolean; setHelp(h: boolean): void; cost: boolean; setCost(c: boolean): void; commands: SlashCommand[] };
 const SlashState = createContext<Slash | null>(null);
 const useSlash = () => useContext(SlashState)!;
 
 export function SlashProvider({ children }: PropsWithChildren) {
   const [picker, setPicker] = useState<"model" | "project" | null>(null);
   const [help, setHelp] = useState(false);
+  const [cost, setCost] = useState(false);
   const extra = useRegisteredCommands();
   const commands = useMemo(() => [...BUILTIN, ...extra.filter((e) => !BUILTIN.some((b) => b.id === e.id))], [extra]);
-  return <SlashState.Provider value={{ picker, setPicker, help, setHelp, commands }}>{children}</SlashState.Provider>;
+  return <SlashState.Provider value={{ picker, setPicker, help, setHelp, cost, setCost, commands }}>{children}</SlashState.Provider>;
 }
 
 /** The menu "/" opens, above the composer. Must sit inside ComposerPrimitive.Root. */
 export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { commands, setPicker, setHelp } = useSlash();
+  const { commands, setPicker, setHelp, setCost } = useSlash();
   const aui = useAui();
   const items = useMemo<TriggerItem[]>(
     () => commands.map((c) => ({ id: c.id, type: "command", label: `/${c.id}`, description: c.description })),
@@ -55,6 +59,7 @@ export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
     openSettings: onOpenSettings,
     openPicker: (p) => setTimeout(() => setPicker(p), 0),
     showHelp: () => setHelp(true),
+    showCost: () => setCost(true),
     setText: (t) => aui.composer().setText(t),
   };
   const icons = Object.fromEntries(commands.map((c) => [c.id, c.icon ?? SquareSlash])) as Record<string, LucideIcon>;
@@ -112,10 +117,15 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
   const { picker, setPicker } = useSlash();
   const settings = useFactory((s) => s.settings);
   const models = useModels();
+  // A string from the store, so the selector's result stays the same between renders.
+  const total = useFactory((s) => {
+    const costs = s.chat.flatMap((c) => (c.kind === "meta" && c.cost ? [c.cost] : []));
+    return costs.length ? formatUsd({ usd: costs.reduce((n, c) => n + c.usd, 0), approx: costs.some((c) => c.approx), detail: "" }) : "";
+  });
   return (
     <DropdownMenu open={picker === "model"} onOpenChange={(o) => setPicker(o ? "model" : null)}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
+        <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
           {modelLabel(settings.model)} · {providerLabel(settings)}
         </button>
       </DropdownMenuTrigger>
@@ -186,6 +196,30 @@ export function SlashHelp() {
         ))}
       </dl>
       <p className="mt-2 text-muted-foreground">Shift+Enter for a new line. Paste or drop images.</p>
+    </div>
+  );
+}
+
+/** /cost: what this chat has cost, from each turn's tokens and the model's list price. */
+export function SlashCost() {
+  const { cost, setCost } = useSlash();
+  const chat = useFactory((s) => s.chat);
+  if (!cost) return null;
+  const costs = chat.flatMap((c) => (c.kind === "meta" && c.cost ? [c.cost] : []));
+  const turns = chat.filter((c) => c.kind === "user").length;
+  const total = costs.reduce((n, c) => n + c.usd, 0);
+  const approx = costs.some((c) => c.approx);
+  return (
+    <div className="mb-2 flex items-start rounded-xl border bg-surface px-3.5 py-2.5 text-[12.5px]" role="region" aria-label="Chat cost">
+      <div>
+        <span className="font-medium">{costs.length ? formatUsd({ usd: total, approx, detail: "" }) : "No cost yet"}</span>
+        <span className="ml-2 text-muted-foreground">
+          {costs.length ? `over ${costs.length} of ${turns} turn${turns === 1 ? "" : "s"}, at list prices` : "Turns on a model with a known price show their cost."}
+        </span>
+      </div>
+      <button type="button" onClick={() => setCost(false)} className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Close">
+        <X className="size-3.5" />
+      </button>
     </div>
   );
 }

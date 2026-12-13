@@ -3,14 +3,13 @@
 //
 // - COOP same-origin + COEP require-corp: cross-origin isolation, so the page gets
 //   SharedArrayBuffer (unkernel's threads, libfx). CORP same-origin keeps our files ours.
-// - The CSP is enforced only where it cannot break anything (no plugins, no <base>, no
-//   framing by other sites). The full policy is report-only: the page calls whatever model
-//   provider the visitor picks (connect-src is open for that), and its violations show in
-//   the console without blocking anything.
-const CSP_ENFORCED = "object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
-const CSP_REPORT_ONLY = [
+// - The CSP is enforced. It ran report-only first and a live boot (Linux, next dev, the
+//   preview) reported nothing (2026-12-13). connect-src is open because the page calls
+//   whatever model provider the visitor picks. 'unsafe-eval' is for libfx and esbuild-wasm;
+//   'wasm-unsafe-eval' for unkernel's Wasm and its JIT. The preview's own pages come from
+//   the Service Worker, which sets their headers itself, so this policy doesn't reach them.
+const CSP = [
   "default-src 'self'",
-  // 'unsafe-eval': something in the page evaluates strings (seen live, 2026-12-13).
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
@@ -32,8 +31,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Strict-Transport-Security": "max-age=31536000",
-  "Content-Security-Policy": CSP_ENFORCED,
-  "Content-Security-Policy-Report-Only": CSP_REPORT_ONLY,
+  "Content-Security-Policy": CSP,
 };
 
 /** Cache-Control by path, for `_headers` (later rules replace earlier ones' value). */

@@ -8,6 +8,7 @@ import { useFactory } from "@/ui/factory";
 import { watchLayout } from "@/ui/popout";
 import * as T from "@/ui/termLayout";
 import { BootLogView } from "./BootLog";
+import { DevServerView, HealthDot } from "./DevServerPane";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -20,7 +21,7 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 const KEYS = mac
   ? { add: "⌃⇧`", right: "⌘D", down: "⌘⇧D", close: "⌃⇧W", clear: "⌘K", copy: "⌘C", paste: "⌘V" }
   : { add: "Ctrl+Shift+`", right: "Ctrl+Shift+D", down: "Ctrl+Shift+E", close: "Alt+Shift+W", clear: "Ctrl+Shift+K", copy: "", paste: "" };
-type Action = "add" | "right" | "down" | "close" | "clear";
+type Action = "add" | "right" | "down" | "dev" | "close" | "clear";
 type Arrow = "left" | "right" | "up" | "down";
 function keyAction(e: KeyboardEvent): Action | `focus-${Arrow}` | null {
   const k = e.key.toLowerCase();
@@ -50,7 +51,9 @@ export function LinuxPane({ active }: { active: boolean }) {
   const linuxReady = useFactory((s) => s.linuxReady);
   const projectId = useFactory((s) => s.projectId) ?? "default";
   const [layout, setLayout] = useState(() => T.loadLayout(projectId));
-  const [shown, setShown] = useState<"shells" | "log">("shells");
+  const [shown, setShown] = useState<"shells" | "dev" | "log">("shells");
+  const [devSeen, setDevSeen] = useState(false);
+  useEffect(() => { if (shown === "dev") setDevSeen(true); }, [shown]);
   const [modes, setModes] = useState<Record<string, Attached["mode"]>>({});
   const [narrow, setNarrow] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -99,9 +102,9 @@ export function LinuxPane({ active }: { active: boolean }) {
       return;
     }
     const id = leafId ?? t.focus;
-    if (a === "right" || a === "down") {
+    if (a === "right" || a === "down" || a === "dev") {
       const src = T.leaves(t.root).find((x) => x.id === id);
-      const next = T.splitLeaf(l, t.id, id, a === "right" ? "row" : "col", src?.cwd);
+      const next = T.splitLeaf(l, t.id, id, a === "down" ? "col" : "row", src?.cwd, a === "dev" ? "dev" : undefined);
       setLayout(next);
       focusTerm(next.tabs.find((x) => x.id === t.id)!.focus);
     } else if (a === "close") {
@@ -229,15 +232,21 @@ export function LinuxPane({ active }: { active: boolean }) {
         <IconButton label="Split right" keys={KEYS.right} disabled={!tab || shown !== "shells"} onClick={() => act("right")}><Columns2 /></IconButton>
         <IconButton label="Split down" keys={KEYS.down} disabled={!tab || shown !== "shells"} onClick={() => act("down")}><Rows2 /></IconButton>
         <span className="mx-1 h-4 w-px shrink-0 bg-border" />
-        <button
-          onClick={() => setShown((v) => (v === "log" ? "shells" : "log"))}
-          className={cn(
-            "shrink-0 rounded px-2 py-0.5 text-[12px] transition-colors",
-            shown === "log" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          Boot log
-        </button>
+        {(["dev", "log"] as const).map((v) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={shown === v}
+            onClick={() => setShown((s) => (s === v ? "shells" : v))}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-[12px] whitespace-nowrap transition-colors",
+              shown === v ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {v === "dev" && <HealthDot />}
+            {v === "dev" ? "Dev server" : "Boot log"}
+          </button>
+        ))}
       </div>
       <div className="relative min-h-0 flex-1 bg-term">
         {layout.tabs.map((t) => (
@@ -261,16 +270,22 @@ export function LinuxPane({ active }: { active: boolean }) {
             <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Starting Linux…</span>
           </div>
         )}
+        {devSeen && <DevServerView className="absolute inset-0 bg-term" hidden={shown !== "dev"} />}
         {shown === "log" && <BootLogView className="absolute inset-0" />}
       </div>
       {all.map(({ leaf, tab: tabId }) => createPortal(
-        <ShellView
-          onReady={(t) => onReady(leaf.id, tabId, leaf.cwd, t)}
-          onResize={() => live.current.get(leaf.id)?.shell?.resize()}
+        <PaneMenu
+          dev={leaf.view === "dev"}
           onFocus={() => setLayout((l) => (l.active === tabId ? T.focusLeaf(l, tabId, leaf.id) : l))}
           term={() => live.current.get(leaf.id)?.term}
           act={(a) => { setLayout((l) => T.focusLeaf(l, tabId, leaf.id)); act(a, leaf.id); }}
-        />,
+        >
+          {leaf.view === "dev" ? (
+            <DevServerView onTerm={(t) => { if (t) live.current.set(leaf.id, { term: t }); else live.current.delete(leaf.id); }} />
+          ) : (
+            <XTerm onReady={(t) => onReady(leaf.id, tabId, leaf.cwd, t)} onResize={() => live.current.get(leaf.id)?.shell?.resize()} />
+          )}
+        </PaneMenu>,
         hostFor(leaf.id),
         leaf.id,
       ))}
@@ -326,13 +341,13 @@ function Slot({ id, host, focused }: { id: string; host: HTMLDivElement; focused
   );
 }
 
-/** One shell: xterm, with its context menu. */
-function ShellView({ onReady, onResize, onFocus, term, act }: {
-  onReady: (t: Terminal) => () => void;
-  onResize: () => void;
+/** One pane (a shell, or the dev server's log) with its context menu. */
+function PaneMenu({ dev, onFocus, term, act, children }: {
+  dev: boolean;
   onFocus: () => void;
   term: () => Terminal | undefined;
   act: (a: Action) => void;
+  children: ReactNode;
 }) {
   const [selection, setSelection] = useState(false);
   const clip = () => (term()?.element?.ownerDocument.defaultView ?? window).navigator.clipboard;
@@ -340,15 +355,16 @@ function ShellView({ onReady, onResize, onFocus, term, act }: {
     <ContextMenu onOpenChange={(open) => { if (open) setSelection(!!term()?.hasSelection()); }}>
       <ContextMenuTrigger asChild>
         <div className="absolute inset-0" onFocusCapture={onFocus} onPointerDownCapture={onFocus}>
-          <XTerm onReady={onReady} onResize={onResize} />
+          {children}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-44" onCloseAutoFocus={(e) => { e.preventDefault(); term()?.focus(); }}>
         <Item keys={KEYS.right} onSelect={() => act("right")}>Split right</Item>
         <Item keys={KEYS.down} onSelect={() => act("down")}>Split down</Item>
+        {!dev && <Item keys="" onSelect={() => act("dev")}>Show dev server</Item>}
         <ContextMenuSeparator />
         <Item keys={KEYS.copy} disabled={!selection} onSelect={() => { const s = term()?.getSelection(); if (s) void clip().writeText(s).catch(() => {}); }}>Copy</Item>
-        <Item keys={KEYS.paste} onSelect={() => void clip().readText().then((s) => { if (s) term()?.paste(s); }, () => {})}>Paste</Item>
+        {!dev && <Item keys={KEYS.paste} onSelect={() => void clip().readText().then((s) => { if (s) term()?.paste(s); }, () => {})}>Paste</Item>}
         <Item keys={KEYS.clear} onSelect={() => act("clear")}>Clear</Item>
         <ContextMenuSeparator />
         <Item keys={KEYS.close} variant="destructive" onSelect={() => act("close")}>Close</Item>

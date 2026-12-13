@@ -1,27 +1,23 @@
-// The ground and the points behind the preview's states after boot (paneField.ts): the empty
-// page, the agent building, an error. One scene for all of them: a change of state morphs the
-// points, and when the app's page has something on it the scene fades out and lets go of its
+// The ground and the points around the app's preview (paneField.ts): Linux starting, nothing
+// built yet, the agent at work, an error. One scene for all of them: a change of state morphs
+// the points, and when the app's page has something on it the scene fades out and lets go of its
 // WebGL context. It reads the state's layout from the DOM: [data-scene-mark] (where the ∅
-// drifts), [data-scene-box] (where the page is built) and [data-void-text] (kept clear of
-// points, as the boot scene does). Paused while the pane is out of sight (checked with the
-// layout, four times a second); with reduced motion
-// one still frame; without WebGL a dotted SVG.
+// forms), [data-scene-word] (the word under it), [data-scene-box] (the picture: an app, or
+// code), [data-scene-caption] (the words under that), and [data-void-text] (DOM text, kept clear
+// of points, as the boot scene does). Paused while the pane is out of sight (checked with the
+// layout, four times a second); with reduced motion one still frame; without WebGL, dotted SVG.
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
-import type { PaneField, PaneMode } from "./paneField";
-import { handoff } from "./paneHandoff";
-import { ASPECT, PAGES } from "./paneSkeleton";
-
-/** Starts loading the scene (and three) ahead of time: the boot screen calls it, so the handover from it is instant. */
-export const preloadPaneScene = () => void import("./paneField").catch(() => {});
+import type { Box, PaneField, PaneLayout, PaneMode } from "./paneField";
+import { ASPECT, UIS, code } from "./paneShapes";
+import { useBootProgress } from "./VoidScene";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type Layout = { mark: [number, number, number] | null; box: [number, number, number] | null; mask: string };
-const same = (a: Layout, b: Layout) => a.mask === b.mask && JSON.stringify([a.mark, a.box]) === JSON.stringify([b.mark, b.box]);
+type Found = PaneLayout & { mask: string };
 
-/** A hole in the points over each text block: an ellipse that holds the whole box, fading out past it. */
+/** A hole in the points over each DOM text block: an ellipse that holds the whole box, fading out past it. */
 function holes(texts: DOMRect[], box: DOMRect): string {
   const g = texts.filter((t) => t.width && t.height).map((t) => {
     const cx = t.left - box.left + t.width / 2, cy = t.top - box.top + t.height / 2;
@@ -33,22 +29,20 @@ function holes(texts: DOMRect[], box: DOMRect): string {
   return g.length ? g.join(", ") : "none";
 }
 
-export function PaneScene({ mode }: { mode: PaneMode | null }) {
+export function PaneScene({ mode, activity = "", word = "Starting" }: { mode: PaneMode | null; activity?: string; word?: string }) {
   const [mounted, setMounted] = useState(mode !== null);
   const [shown, setShown] = useState<PaneMode | null>(mode);
   const [leaving, setLeaving] = useState(false);
   const [still] = useState(reduced);
   const [gl, setGl] = useState<"pending" | "ok" | "none">("pending");
-  const [layout, setLayout] = useState<Layout>({ mark: null, box: null, mask: "none" });
+  const [found, setFound] = useState<Found>({ mask: "none" });
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const scene = useRef<PaneField | null>(null);
   const { resolved } = useTheme();
   const modeNow = useRef(mode);
   modeNow.current = mode;
-  // Straight after boot the boot scene's ground and points are still up: ours shows once the
-  // scene has taken them over, so the mark never blinks.
-  const [handover] = useState(() => handoff.active && mode !== null);
+  const progress = useBootProgress(mode === "boot");
 
   // In with the state at once (the ground covers the app straight away); out with a fade.
   useEffect(() => {
@@ -65,20 +59,24 @@ export function PaneScene({ mode }: { mode: PaneMode | null }) {
     if (!mounted) return;
     const find = () => {
       if (!host.current?.isConnected) return;
-      const root = host.current?.parentElement, box = host.current?.getBoundingClientRect();
-      if (!root || !box?.width) return;
-      const m = root.querySelector<HTMLElement>("[data-scene-mark]")?.getBoundingClientRect();
-      const b = root.querySelector<HTMLElement>("[data-scene-box]")?.getBoundingClientRect();
-      const texts = [...root.querySelectorAll<HTMLElement>("[data-void-text]")].map((e) => e.getBoundingClientRect());
-      const next: Layout = {
-        mark: m?.width ? [m.left - box.left + m.width / 2, m.top - box.top + m.height / 2, (m.width / 2) * 0.7] : null,
-        box: b?.width ? [b.left - box.left, b.top - box.top, b.width] : null,
-        mask: holes(texts, box),
+      const root = host.current.parentElement, pane = host.current.getBoundingClientRect();
+      if (!root || !pane.width) return;
+      const rel = (sel: string): Box | undefined => {
+        const r = root.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
+        return r?.width ? { x: r.left - pane.left, y: r.top - pane.top, w: r.width, h: r.height } : undefined;
       };
-      setLayout((l) => (same(l, next) ? l : next));
+      const m = rel("[data-scene-mark]");
+      const next: Found = {
+        mark: m && [m.x + m.w / 2, m.y + m.h / 2, (m.w / 2) * 0.7],
+        word: rel("[data-scene-word]"),
+        box: rel("[data-scene-box]"),
+        caption: rel("[data-scene-caption]"),
+        mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")].map((e) => e.getBoundingClientRect()), pane),
+      };
+      setFound((f) => (JSON.stringify(f) === JSON.stringify(next) ? f : next));
       // Out of sight (the Linux or Files tab, the other pane fullscreen, a hidden ancestor): no frames.
-      const fs = host.current!.ownerDocument.fullscreenElement;
-      scene.current?.setVisible(host.current!.getClientRects().length > 0 && !(fs && !fs.contains(host.current)));
+      const fs = host.current.ownerDocument.fullscreenElement;
+      scene.current?.setVisible(host.current.getClientRects().length > 0 && !(fs && !fs.contains(host.current)));
     };
     find();
     const t = setInterval(find, 250);
@@ -93,7 +91,7 @@ export function PaneScene({ mode }: { mode: PaneMode | null }) {
       if (gone || !canvas.current || !host.current) return;
       try {
         const area = host.current.clientWidth * host.current.clientHeight;
-        scene.current = createPaneField(canvas.current, { count: Math.round(Math.min(4200, Math.max(2000, area / 200))), still, mode: modeNow.current });
+        scene.current = createPaneField(canvas.current, { count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: modeNow.current });
         setGl("ok");
       } catch (e) {
         console.warn("[factory] the pane scene has no WebGL", e);
@@ -108,53 +106,57 @@ export function PaneScene({ mode }: { mode: PaneMode | null }) {
     };
   }, [mounted, still]);
 
+  const { mask, ...boxes } = found;
+  const layoutKey = JSON.stringify(boxes);
+  useEffect(() => { if (gl === "ok") scene.current?.setLayout(JSON.parse(layoutKey)); }, [gl, layoutKey]);
   useEffect(() => { if (gl === "ok" && mode) scene.current?.setMode(mode); }, [gl, mode]);
-  useEffect(() => { if (gl === "ok" && layout.mark) scene.current?.setMark(...layout.mark); }, [gl, layout.mark]);
-  useEffect(() => { if (gl === "ok" && layout.box) scene.current?.setBox(...layout.box); }, [gl, layout.box]);
+  useEffect(() => { if (gl === "ok") scene.current?.setBoot(progress, word); }, [gl, progress, word]);
+  useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => {
     if (gl !== "ok") return;
-    const doc = host.current?.ownerDocument ?? document;
-    const css = getComputedStyle(doc.documentElement);
+    const css = getComputedStyle((host.current?.ownerDocument ?? document).documentElement);
     const v = (k: string) => css.getPropertyValue(k).trim();
     scene.current?.setColors(v("--foreground"), v("--agent"), v("--destructive"), resolved === "dark");
   }, [gl, resolved]);
 
   if (!mounted) return null;
-  const mask = layout.mask;
   return (
     <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")}>
-      <div className={cn("absolute inset-0 bg-background", handover && gl === "pending" && "opacity-0")} />
-      <div
-        ref={canvas}
-        className="absolute inset-0"
-        style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}
-      >
-        {gl === "none" && <Fallback mode={shown} layout={layout} still={still} />}
+      <div className="absolute inset-0 bg-background" />
+      <div ref={canvas} className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}>
+        {gl === "none" && <Fallback mode={shown} found={found} word={word} />}
       </div>
     </div>
   );
 }
 
-/** Without WebGL: the mark, or the page being built, in dots. Nothing behind an error. */
-function Fallback({ mode, layout, still }: { mode: PaneMode | null; layout: Layout; still: boolean }) {
-  if (mode === "empty" && layout.mark) {
-    const [x, y, r] = layout.mark, s = r * (64 / 17);
+/** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */
+function Fallback({ mode, found, word }: { mode: PaneMode | null; found: Found; word: string }) {
+  if (mode === "boot" && found.mark) {
+    const [x, y, r] = found.mark, s = r * (64 / 17), wb = found.word;
     return (
-      <svg viewBox="0 0 64 64" className="absolute text-foreground/35" style={{ left: x - s / 2, top: y - s / 2, width: s, height: s }} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="0 4.5">
-        <circle cx="32" cy="32" r="17" />
-        <path d="M47.5 8.5 16.5 55.5" />
-      </svg>
+      <>
+        <svg viewBox="0 0 64 64" className="absolute text-foreground/40" style={{ left: x - s / 2, top: y - s / 2, width: s, height: s }} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="0 4.5">
+          <circle cx="32" cy="32" r="17" />
+          <path d="M47.5 8.5 16.5 55.5" />
+        </svg>
+        {wb && <p className="absolute text-center text-[22px] font-medium tracking-tight" style={{ left: wb.x, top: wb.y, width: wb.w, lineHeight: `${wb.h}px` }}>{word}</p>}
+      </>
     );
   }
-  if (mode === "working" && layout.box) {
-    const [x, y, w] = layout.box;
-    // The same SVG the points are sampled from (paneSkeleton.ts), our own static markup.
+  const b = found.box;
+  if ((mode === "idle" || mode === "working") && b) {
+    const c = found.caption;
     return (
-      <div
-        className={cn("pane-scene-build absolute text-foreground/45", still && "pane-scene-still")}
-        style={{ left: x, top: y, width: w, height: w * ASPECT }}
-        dangerouslySetInnerHTML={{ __html: PAGES[0] }}
-      />
+      <>
+        <div
+          className={cn("pane-scene-dots absolute text-foreground/45", mode === "working" && "pane-scene-code")}
+          style={{ left: b.x, top: b.y, width: b.w, height: b.w * ASPECT }}
+          // Our own static markup (paneShapes.ts).
+          dangerouslySetInnerHTML={{ __html: mode === "idle" ? UIS[0].svg : code(0).svg }}
+        />
+        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{UIS[0].name}</p>}
+      </>
     );
   }
   return null;

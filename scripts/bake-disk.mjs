@@ -46,8 +46,10 @@ It runs on Linux inside the user's browser tab (unkernel: Alpine, aarch64, emula
 is correct but several times slower than a laptop).
 
 - \`next dev --turbopack\` is already running on port ${PORT} with basePath /preview, and the
-  user's preview panel hot-reloads every file you save (about 0.1 s once warm). Never start,
-  stop or restart it.
+  user's preview panel hot-reloads every file you save (about 0.1 s once warm). Do not start
+  a second one. If it is down (\`curl -s localhost:${PORT}/preview\` fails), the factory
+  restarts it within a few seconds; if it stays down, run \`restart-next\` (it waits until
+  next dev answers).
 - Its log is /tmp/next.log: read the end of it after a change to see compile and runtime
   errors. \`curl -s localhost:${PORT}/preview\` (or /preview/<route>) shows what a page renders.
 - \`git\` is installed for local history. The only network is the npm registry:
@@ -226,6 +228,18 @@ await warmPage();
 await settle("first start");
 await sh("pkill -INT -f '[n]ext dev'; for i in $(seq 120); do pgrep -f '[n]ext-server|[n]ext dev|[p]ool_entry' >/dev/null || break; sleep 0.5; done; pkill -9 -f '[n]ext-server|[p]ool_entry'; rm -f /tmp/next.log; sync");
 console.log(T(), "caches:", (await sh("du -sh /home/user/app/.next/dev/cache/turbopack /home/user/.cache/node | tr '\\n' ' '")).trim());
+
+// restart-next: what an agent runs when next dev is down (the factory's watchdog does the same).
+await sh("cat > ~/.local/bin/restart-next && chmod +x ~/.local/bin/restart-next", `#!/bin/sh
+# Stops next dev (if it is still there) and starts it again, as the factory does; waits until it answers.
+pkill -9 -f 'next-serve[r]|bin/nex[t] dev|[p]ool_entry'
+cd /home/user/app && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${PORT} >> /tmp/next.log 2>&1 &)
+for i in $(seq 240); do
+  curl -s -o /dev/null -m 5 localhost:${PORT}/preview && { echo "next dev is up"; exit 0; }
+  sleep 1
+done
+echo "next dev did not come up; see /tmp/next.log" >&2; tail -20 /tmp/next.log >&2; exit 1
+`);
 
 // The npm registry over plain HTTP: the tab answers http://registry.npmjs.org with the page's
 // own fetch() (unkernel's fetchRoutes; the registry allows CORS), so \`pnpm add\` works there.

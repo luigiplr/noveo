@@ -202,14 +202,11 @@
 @keyframes text-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { .text-shimmer { animation: none; color: var(--muted-foreground); -webkit-text-fill-color: currentColor; background: none; } }
 
-/* The preview's states after boot (src/components/factory/PaneScene.tsx). Without WebGL the
-   page being built is dotted SVG: its strokes come and go in build order. */
-.pane-scene-build svg { display: block; width: 100%; height: 100%; overflow: visible; stroke-dasharray: 0 9; }
-.pane-scene-build svg [data-order] { opacity: 0; animation: pane-build 7s ease-out infinite both; }
-.pane-scene-build svg [data-accent] { stroke: var(--agent); }
-@keyframes pane-build { 0% { opacity: 0; } 6% { opacity: 1; } 78% { opacity: 1; } 90%, 100% { opacity: 0; } }
-.pane-scene-still svg [data-order] { animation: none; opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .pane-scene-build svg [data-order] { animation: none; opacity: 1; } }
+/* The preview's scene without WebGL (src/components/factory/PaneScene.tsx): its pictures, dotted. */
+.pane-scene-dots svg { display: block; width: 100%; height: 100%; overflow: visible; stroke-dasharray: 0 9; }
+.pane-scene-dots svg [data-accent] { stroke: var(--agent); }
+.pane-scene-code svg { opacity: 0.5; }
+.pane-scene-code svg [data-accent] { fill: var(--agent); }
 
 /* A reply that streams ends in a soft caret (ChatPane's AssistantMessage, data-streaming). */
 [data-streaming] .chat-md > :is(p, h1, h2, h3, h4, blockquote):last-child::after,

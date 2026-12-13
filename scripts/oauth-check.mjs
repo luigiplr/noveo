@@ -15,7 +15,7 @@ let failed = 0;
 const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${info ? `: ${info}` : ""}`); if (!ok) failed++; };
 
 /** Starts a sign-in in the page, takes over its popup and sends it back to the callback with a bad code. */
-async function popupWithBadCode(name, startExpr, stateOf) {
+async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
   const popup = ctx.waitForEvent("page");
   const result = page.evaluate(startExpr).then((v) => ({ ok: true, v }), (e) => ({ ok: false, e: String(e?.message ?? e) }));
   const w = await popup;
@@ -23,9 +23,29 @@ async function popupWithBadCode(name, startExpr, stateOf) {
   const authorize = new URL(w.url());
   const state = stateOf(authorize);
   check(`${name}: popup went to the provider`, !!state, authorize.origin);
-  await w.goto(`${URL_}oauth/callback?code=not-a-real-code&state=${encodeURIComponent(state)}`);
+  await w.goto(`${URL_}oauth/callback?code=not-a-real-code&state=${encodeURIComponent(state)}${callbackExtra}`);
   const r = await result;
   return { authorize, r };
+}
+
+// --- ChatGPT: OpenAI's dynamic public client, PKCE, and the Responses API ------------------
+{
+  const installation = "00000000-0000-0000-0000-000000000001";
+  const u = new URL(await page.evaluate(async (id) => (await import("/src/ui/oauth/openai.ts")).authorizeUrl("openai-state", "v".repeat(43), "n".repeat(43), id), installation));
+  check("openai: authorize URL", u.origin + u.pathname === "https://auth.openai.com/api/accounts/authorize" && u.searchParams.get("client_id") === "dynamic_agent_client" && u.searchParams.get("redirect_uri") === `${URL_}oauth/callback` && u.searchParams.get("resource") === "https://api.openai.com/v1" && u.searchParams.get("code_challenge_method") === "S256" && u.searchParams.get("ext_agent_host_id") === `urn:uuid:${installation}`, u.search);
+  const { r } = await popupWithBadCode(
+    "openai",
+    async () => (await import("/src/ui/oauth/openai.ts")).openai.start(),
+    (a) => a.searchParams.get("state"),
+    "&client_id=opaque-issued-client-id",
+  );
+  check("openai: callback relayed, bad code refused", !r.ok && /invalid|grant|client|code/i.test(r.e), r.e ?? JSON.stringify(r.v));
+  const responses = await page.evaluate(async () => {
+    const { openAIResponsesFetch } = await import("/src/ui/oauth/openaiResponses.ts");
+    const r = await openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", headers: { authorization: "Bearer invalid-oauth-probe", "content-type": "application/json", "chatgpt-account-id": "not-sent" }, body: "{}" });
+    return r.status;
+  });
+  check("openai: Codex protocol reaches the public Responses API", responses === 401, `HTTP ${responses}`);
 }
 
 // --- OpenRouter: no client id, a code for a key -------------------------------------------

@@ -11,6 +11,7 @@ import { createMcpAdapter, type McpClient } from "libfx/mcp";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { tunnelFetch } from "./net";
 import { agentPing } from "./ui/notify";
+import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 
 const save = writeFile;
 
@@ -93,6 +94,8 @@ export type ModelRoute =
       /** A signed-in provider (src/ui/oauth): a fresh access token per request, in place of apiKey. */
       token?: () => Promise<string>;
     }
+  /** ChatGPT's official dynamic-client sign-in, on OpenAI's public Responses API. */
+  | { kind: "openai-responses"; credentials: () => Promise<FxProviderCredentials> }
   /** The user's ChatGPT plan through Codex. Codex refuses requests from web pages, so they always go through the tunnel. */
   | {
       kind: "codex";
@@ -161,11 +164,14 @@ export const imageFetch = (net: typeof fetch): typeof fetch => async (input, ini
   return net(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body), signal: req.signal, redirect: "manual" });
 };
 
-function providerOptions(route: ModelRoute) {
+function providerOptions(route: ModelRoute, model?: string) {
   // Through the tunnel (src/net.ts), a request is curl in the page over a WebSocket to our own
   // origin: no CORS. Directly, it is the browser's fetch.
   if (route.kind === "codex") {
     return { provider: "codex" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: tunnelFetch };
+  }
+  if (route.kind === "openai-responses") {
+    return { provider: "codex" as const, credentials: () => route.credentials(), fetch: openAIResponsesFetch };
   }
   const net: typeof fetch = route.tunnel ? tunnelFetch : (i, n) => fetch(i, n);
   if (route.kind === "gateway") return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };
@@ -173,7 +179,8 @@ function providerOptions(route: ModelRoute) {
   const token = route.token;
   return {
     // libfx takes HTTPS, or HTTP on localhost (the dev server's same-origin proxies are the latter).
-    provider: { name: route.name, baseUrl: route.baseUrl.replace(/\/+$/, ""), modelDefaults: OPENAI_DEFAULTS },
+    // The model is listed too: fx takes image prompts only for a model it knows can read them.
+    provider: { name: route.name, baseUrl: route.baseUrl.replace(/\/+$/, ""), modelDefaults: OPENAI_DEFAULTS, ...(model ? { models: { [model]: OPENAI_DEFAULTS } } : {}) },
     // libfx asks for credentials on every request, so a sign-in's token is refreshed here as it nears expiry.
     ...(token ? { credentials: async () => ({ apiKey: await token() }) } : apiKey ? { credentials: () => ({ apiKey }) } : {}),
     fetch: withHeaders(imageFetch(net), route.headers),
@@ -216,7 +223,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...(checkpoint ? { checkpoint } : {}),
     // A new agent per provider, model or prompt: agents sharing a name must share a configuration.
     name: `chat-${++agentSeq}`,
-    ...providerOptions(route),
+    ...providerOptions(route, model),
     model,
     instructions: [full ? FULL : INSTANT, browser.instructions].filter(Boolean).join("\n\n"),
     tools: [
@@ -327,4 +334,34 @@ export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentU
     else if (ev.type === "tool_end") ui.toolEnd(ev.id, ev.name, ev.isError, ev.content);
   }
   return turn.result;
+}
+
+const ASIDE = `The user asks a quick side question about the conversation so far. Answer it briefly and directly from what the conversation shows. You have no tools this time; if the answer needs one, say what you would check. This answer is not part of the conversation.`;
+
+/**
+ * /btw: a side question, answered from the conversation as it stands (its checkpoint) with no
+ * tools, by an agent of its own that is closed afterwards. Nothing of it reaches the main
+ * conversation. `onText` gets the answer as it streams.
+ */
+export async function askAside(route: ModelRoute, model: string, checkpoint: Uint8Array | undefined, question: string, onText: (text: string) => void, signal?: AbortSignal): Promise<string> {
+  const agent = createFxAgent({
+    ...(checkpoint ? { checkpoint } : {}),
+    name: `btw-${++agentSeq}`,
+    ...providerOptions(route, model),
+    model,
+    instructions: ASIDE,
+    tools: [],
+  });
+  let text = "";
+  try {
+    const turn = agent.session().prompt(question, { signal });
+    for await (const ev of turn as AsyncIterable<any>) {
+      if (ev.type === "text_delta") { text += ev.delta; onText(text); }
+    }
+    const r = await turn.result;
+    if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
+    return text;
+  } finally {
+    void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
+  }
 }

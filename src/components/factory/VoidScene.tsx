@@ -35,7 +35,7 @@ function stageOf(line: string): number | null {
 }
 
 /** Boot progress from the log and the boot steps; kernel console lines and next dev's compile time nudge it along. */
-function useBootProgress(active: boolean) {
+export function useBootProgress(active: boolean) {
   const [p, setP] = useState(0);
   const build = useFactory((s) => s.steps.find((x) => x.id === "build")?.state);
   const phase = useFactory((s) => s.phase);

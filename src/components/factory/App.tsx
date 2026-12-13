@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
+import { FxLogo } from "./FxLogo";
 import { Wordmark } from "./Wordmark";
 import { Eye, FileCode2, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,7 +54,7 @@ export function App() {
       const saved = localStorage.getItem(VIEW_KEY) as AgentView | null;
       if (saved) return saved;
     } catch {}
-    return "terminal";
+    return "chat";
   });
   const [tab, setTab] = usePref<SideTab>("tab", "preview");
   const [linuxSeen, setLinuxSeen] = useState(tab === "linux");
@@ -144,19 +146,19 @@ export function App() {
               <HeaderTabs
                 value={view}
                 onChange={pickView}
-                options={[["terminal", "fx terminal", SquareTerminal], ["chat", "Chat", MessageSquare]]}
+                options={[["terminal", "fx", null], ["chat", "Chat", MessageSquare]]}
               />
               <button onClick={() => setSettingsOpen(true)} className="ml-auto h-7 min-w-0 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-                {modelLabel(settings.model)} · {providerLabel(settings)}
+                {settings.unset ? "Choose a model" : `${modelLabel(settings.model)} · ${providerLabel(settings)}`}
               </button>
               <MaxButton on={max === "left"} onClick={() => toggleMax("left")} />
             </PaneHeader>
             <div className="relative min-h-0 flex-1">
               <div className="absolute inset-0" hidden={view !== "terminal"}>
-                <Suspense fallback={null}><FxTerminalPane active={view === "terminal"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
+                <Suspense fallback={<TerminalSkeleton />}><FxTerminalPane active={view === "terminal"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
               </div>
               <div className="absolute inset-0" hidden={view !== "chat"}>
-                <Suspense fallback={null}>{chatSeen && <ChatPane onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
+                <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
               </div>
             </div>
           </ResizablePanel>
@@ -217,7 +219,7 @@ function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {
 }
 
 /** Text tabs with a hairline under the active one, sitting on the header's bottom border. */
-function HeaderTabs<T extends string>({ value, onChange, options, popped }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon]>; popped?: (v: T) => boolean }) {
+function HeaderTabs<T extends string>({ value, onChange, options, popped }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean }) {
   return (
     <div role="tablist" className="flex h-full shrink-0 items-stretch">
       {options.map(([v, label, Icon]) => {
@@ -234,8 +236,19 @@ function HeaderTabs<T extends string>({ value, onChange, options, popped }: { va
               on ? "text-foreground after:bg-foreground" : "text-muted-foreground after:bg-transparent hover:text-foreground",
             )}
           >
-            <Icon className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
-            {label}
+            {Icon ? (
+              <>
+                <Icon className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
+                {label}
+              </>
+            ) : v === "terminal" ? (
+              <>
+                <SquareTerminal className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
+                <FxLogo className="h-3" title={label} />
+              </>
+            ) : (
+              label
+            )}
             {popped?.(v) && <PictureInPicture2 className="size-3 opacity-60" aria-label="in its own window" />}
           </button>
         );
@@ -336,10 +349,10 @@ function LaneDot({ warming, ready }: { warming: boolean; ready: boolean }) {
   );
 }
 
-/** The tab's title follows the open project: "My app · v0id". */
+/** The tab's title follows the open project: "My app · vøid" (ø, the Latin letter, like the wordmark). */
 function usePageTitle() {
   const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
-  useEffect(() => { document.title = name ? `${name} · v0id` : "v0id"; }, [name]);
+  useEffect(() => { document.title = name ? `${name} · vøid` : "vøid"; }, [name]);
 }
 
 /** True once Linux is up and the preview has loaded once; it stays true after that. */

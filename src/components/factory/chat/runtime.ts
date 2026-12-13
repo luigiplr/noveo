@@ -4,6 +4,7 @@
 // per-project session, its checkpoints and the persisted transcript.
 import { useDeferredValue, useMemo, useRef } from "react";
 import {
+  CompositeAttachmentAdapter,
   SimpleImageAttachmentAdapter,
   useExternalStoreRuntime,
   type AppendMessage,
@@ -12,18 +13,19 @@ import {
   type CompleteAttachment,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { redoLast, send, stop, useFactory, type ChatItem, type PromptImage } from "@/ui/factory";
+import type { Cost } from "@/ui/prices";
+import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type PromptImage } from "@/ui/factory";
 
 /** What a tool-call part carries for the row that shows it. */
 export type ToolArtifact = { arg: string; state: "run" | "done" | "error"; image?: string };
 /** A meta line (the turn's timing and tokens, or an error) as a data part. */
-export type MetaData = { text: string; tone?: "error" | "muted" };
+export type MetaData = { text: string; tone?: "error" | "muted"; cost?: Cost };
 
 type Part = Exclude<ThreadMessageLike["content"], string>[number];
 
 function partOf(item: Exclude<ChatItem, { kind: "user" }>): Part {
   if (item.kind === "agent") return { type: "text", text: item.text };
-  if (item.kind === "meta") return { type: "data-meta", data: { text: item.text, tone: item.tone } satisfies MetaData };
+  if (item.kind === "meta") return { type: "data-meta", data: { text: item.text, tone: item.tone, ...(item.cost ? { cost: item.cost } : {}) } satisfies MetaData };
   const artifact: ToolArtifact = { arg: item.arg, state: item.state, ...(item.image ? { image: item.image } : {}) };
   return {
     type: "tool-call",
@@ -69,6 +71,7 @@ function useMessages(chat: ChatItem[], busy: boolean): ThreadMessageLike[] {
           content: [
             ...(u.text ? [{ type: "text" as const, text: u.text }] : []),
             ...(u.images ?? []).map((im) => ({ type: "image" as const, image: im.url, ...(im.name ? { filename: im.name } : {}) })),
+            ...(u.files?.length ? [{ type: "data-files" as const, data: u.files.map((f) => ({ name: f.name, lines: f.text.split("\n").length })) }] : []),
           ],
         };
       } else {
@@ -118,17 +121,46 @@ class ImageAttachments implements AttachmentAdapter {
   async remove() {}
 }
 
-/** A message's text and images, as the factory takes them. */
-function promptOf(m: AppendMessage): { text: string; images: PromptImage[] } {
+const TEXT_TYPES = /^(text\/|application\/(json|javascript|typescript|xml|x-sh|x-yaml|yaml|toml|sql|graphql))/;
+const TEXT_NAMES = /\.(txt|md|mdx|js|jsx|mjs|cjs|ts|tsx|mts|json|jsonc|css|scss|html|htm|xml|svg|csv|tsv|yaml|yml|toml|ini|env|sh|bash|zsh|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sql|graphql|gql|vue|svelte|astro|lock|log)$/i;
+const MAX_TEXT = 200_000;
+
+/** Why the composer refused a file: shown as the composer's hint (ChatPane). */
+export const attachRefusals = new Set<(why: string) => void>();
+const refuse = (why: string): never => {
+  for (const l of attachRefusals) l(why);
+  throw new Error(why);
+};
+
+/** Text and code files (and long pastes): sent to the model as text. PDFs are refused. */
+class TextAttachments implements AttachmentAdapter {
+  accept = "text/*,application/json,application/javascript,application/pdf,.md,.mdx,.js,.jsx,.mjs,.ts,.tsx,.json,.css,.html,.csv,.yaml,.yml,.toml,.sh,.py,.sql,.svg,.txt";
+  async add({ file }: { file: File }): Promise<PendingAttachment> {
+    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) refuse("PDFs can't be sent here yet. Paste the text instead.");
+    if (!TEXT_TYPES.test(file.type) && !TEXT_NAMES.test(file.name)) refuse(`${file.name} isn't a text file.`);
+    if (file.size > MAX_TEXT) refuse(`${file.name} is too big to send (over 200 KB).`);
+    return { id: `${file.name}-${file.size}-${file.lastModified}`, type: "document", name: file.name, contentType: file.type || "text/plain", file, status: { type: "requires-action", reason: "composer-send" } };
+  }
+  async send(attachment: PendingAttachment): Promise<CompleteAttachment> {
+    return { ...attachment, status: { type: "complete" }, content: [{ type: "text", text: await attachment.file.text() }] };
+  }
+  async remove() {}
+}
+
+/** A message's text, images and files, as the factory takes them. */
+function promptOf(m: AppendMessage): { text: string; images: PromptImage[]; files: PromptFile[] } {
+  const text = m.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n");
+  const files = (m.attachments ?? []).flatMap((a) =>
+    a.type === "image" ? [] : [{ name: a.name, text: (a.content ?? []).flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n") }],
+  );
   const parts = [...m.content, ...(m.attachments ?? []).flatMap((a) => a.content ?? [])];
-  const text = parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n");
   const images = parts.flatMap((p) => {
     if (p.type !== "image" || !p.image.startsWith("data:")) return [];
     const comma = p.image.indexOf(",");
     const mimeType = p.image.slice(5, p.image.indexOf(";"));
     return [{ url: p.image, data: p.image.slice(comma + 1), mimeType, ...(p.filename ? { name: p.filename } : {}) }];
   });
-  return { text, images };
+  return { text, images, files };
 }
 
 /** A turn that can't start says why within a moment; one that starts keeps running. */
@@ -143,7 +175,7 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: { text: strin
   const chat = useDeferredValue(useFactory((s) => s.chat));
   const busy = useFactory((s) => s.busy);
   const messages = useMessages(chat, busy);
-  const attachments = useMemo(() => new ImageAttachments(), []);
+  const attachments = useMemo(() => new CompositeAttachmentAdapter([new ImageAttachments(), new TextAttachments()]), []);
   const refused = useRef(onRefused);
   refused.current = onRefused;
 
@@ -153,13 +185,13 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: { text: strin
     isRunning: busy,
     onNew: async (m) => {
       const p = promptOf(m);
-      const why = await started(send(p.text, p.images));
+      const why = await started(send(p.text, p.images, p.files));
       if (why) refused.current(why, p);
     },
     // Only the last prompt can be edited: the conversation goes back to before it.
     onEdit: async (m) => {
       const p = promptOf(m);
-      const why = await started(redoLast(p.text, p.images.length ? p.images : undefined));
+      const why = await started(redoLast(p.text, p.images.length ? p.images : undefined, p.files.length ? p.files : undefined));
       if (why) refused.current(why, p);
     },
     onReload: async () => {

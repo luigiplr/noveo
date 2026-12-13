@@ -9,6 +9,8 @@ export type CommandContext = {
   /** Opens the composer's model or project picker. */
   openPicker(which: "model" | "project"): void;
   showHelp(): void;
+  /** What this conversation has cost so far. */
+  showCost(): void;
   /** Puts text in the composer. */
   setText(text: string): void;
 };

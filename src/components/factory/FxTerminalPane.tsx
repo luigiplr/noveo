@@ -17,6 +17,25 @@ import { fromTerminal, useFactory } from "@/ui/factory";
 export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; onOpenSettings?: () => void }) {
   const settings = useFactory((s) => s.settings);
   const [exit, setExit] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 4000);
+    return () => clearTimeout(t);
+  }, [note]);
+
+  /** Files dropped or pasted: text goes in as a paste; fx's terminal in a tab can't take images or PDFs. */
+  const takeFiles = (files: FileList | null) => {
+    if (!files?.length) return false;
+    const list = [...files];
+    const binary = list.filter((f) => /^image\/|^application\/pdf$/.test(f.type) || /\.(png|jpe?g|gif|webp|pdf)$/i.test(f.name));
+    if (binary.length) setNote("Images and PDFs work in Chat, not here.");
+    for (const f of list.filter((x) => !binary.includes(x))) {
+      void f.text().then((text) => fxRef.current?.write(`\x1b[200~${text}\x1b[201~`));
+    }
+    termRef.current?.focus();
+    return true;
+  };
   const fxRef = useRef<FxTerminal | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const boot = useRef<(() => void) | null>(null);
@@ -115,8 +134,14 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="relative min-h-0 flex-1">
+      <div
+        className="relative min-h-0 flex-1"
+        onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+        onDrop={(e) => { if (takeFiles(e.dataTransfer.files)) e.preventDefault(); }}
+        onPasteCapture={(e) => { if (e.clipboardData.files.length && takeFiles(e.clipboardData.files)) { e.preventDefault(); e.stopPropagation(); } }}
+      >
         {projectId !== null && <XTerm onReady={onReady} onResize={() => fxRef.current?.resize()} />}
+        {note && <div className="absolute top-2 right-3 rounded-md border bg-background/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm" role="status">{note}</div>}
         {exit !== null && (
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-2.5 text-xs backdrop-blur">
             <span className="text-muted-foreground">fx exited{exit ? ` with code ${exit}` : ""}.</span>

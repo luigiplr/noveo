@@ -83,7 +83,7 @@ export async function jsonOrThrow(r: Response): Promise<any> {
   try { body = JSON.parse(text); } catch {}
   if (!r.ok) {
     const msg = body?.error_description ?? body?.error?.message ?? (typeof body?.error === "string" ? body.error : null) ?? body?.message ?? `HTTP ${r.status}`;
-    throw Object.assign(new Error(String(msg)), { status: r.status, body });
+    throw Object.assign(new Error(String(msg)), { status: r.status, body, ...(typeof body?.error === "string" ? { error: body.error } : {}) });
   }
   return body ?? {};
 }
@@ -95,6 +95,8 @@ export type Tokens = {
   refreshToken?: string;
   /** Milliseconds since the epoch. */
   expiresAt?: number;
+  /** OpenAI's dynamic client issues this in the callback; its refresh grant needs it. */
+  clientId?: string;
   account?: string;
   detail?: string;
 };

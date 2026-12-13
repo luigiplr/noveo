@@ -1,9 +1,10 @@
-// Sign-in providers for Settings' "Sign in" group, besides ChatGPT (src/ui/chatgpt.ts).
+// Sign-in providers for Settings' "Sign in" group.
 // Each is an OAuthProvider (./types.ts): render `signInProviders()` generically. An entry
 // whose build lacks a client id (VITE_…, see README) reports available() false and is
 // left out.
 import { eurouter } from "./eurouter";
 import { huggingface } from "./huggingface";
+import { openai } from "./openai";
 import { openrouter } from "./openrouter";
 import { pollinations } from "./pollinations";
 import type { OAuthProvider } from "./types";
@@ -11,7 +12,7 @@ import type { OAuthProvider } from "./types";
 export type { DeviceCode, OAuthLogo, OAuthProvider, OAuthStatus, StartOptions } from "./types";
 
 /** Every provider this build knows, in display order (including unavailable ones). */
-export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [openrouter, huggingface, pollinations, eurouter];
+export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [openai, openrouter, huggingface, pollinations, eurouter];
 
 export type OAuthId = OAuthProvider["id"];
 

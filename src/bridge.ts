@@ -32,7 +32,20 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
       }
       port.postMessage({ status: res.status, headers: out, body } satisfies Answer, [body]);
     } catch (err) {
-      port.postMessage({ status: 502, headers: { "content-type": "text/plain; charset=utf-8" }, body: `next dev in the tab is not answering yet: ${err}` } satisfies Answer);
+      // The preview pane shows its own state over this (PreviewPane.tsx reads the marker); the page is for anyone who opens it directly.
+      port.postMessage({ status: 502, headers: { "content-type": "text/html; charset=utf-8", "x-v0id-preview": "down" }, body: downPage(String(err)) } satisfies Answer);
     }
   });
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** The guest's dev server refused: a quiet page in the app's own ground colour, the error folded away. */
+function downPage(error: string) {
+  return `<!doctype html><html lang="en" data-v0id-preview-down><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Preview isn't running</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:14px/1.5 ui-sans-serif,system-ui,sans-serif;background:oklch(0.993 0 0);color:oklch(0.2 0.005 260)}
+@media (prefers-color-scheme:dark){body{background:oklch(0.16 0.004 260);color:oklch(0.93 0.004 260)}}
+main{padding:2rem;text-align:center}details{margin-top:.5rem;font-size:12px;opacity:.65}summary{cursor:pointer}
+pre{max-width:36rem;margin:.5rem auto 0;text-align:left;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace}
+</style></head><body><main><p>Preview isn't running</p><details><summary>Details</summary><pre id="v0id-preview-error">${esc(error)}</pre></details></main></body></html>`;
 }

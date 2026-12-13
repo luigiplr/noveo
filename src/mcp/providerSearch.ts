@@ -1,8 +1,8 @@
 // The model provider's own web search, for web_search: no extra service or key, billed to the
 // provider the user already pays. One small request per search, from the tab (each API below
 // allows browser requests, checked 2026-12-12):
-// - Anthropic Messages + the web_search server tool: Tailscale Aperture (/aperture, our own
-//   origin) and api.anthropic.com with the user's key. A small model (Haiku) runs the search.
+// - Anthropic Messages + the web_search server tool: Tailscale Aperture (the dev proxy, or
+//   the visitor's own Aperture) and api.anthropic.com with the user's key. A small model (Haiku) runs the search.
 // - OpenAI and xAI: the Responses API's web_search tool, with the user's model.
 // - OpenRouter: the web plugin on Chat Completions, with the user's model.
 // - Google Gemini: generateContent with Google Search grounding, with the user's model.
@@ -34,7 +34,7 @@ export async function providerSearch(q: string, n: number): Promise<ProviderResu
   let hits: Hit[];
   switch (s.preset) {
     case "aperture":
-      hits = await anthropic(`${location.origin}/aperture/v1/messages`, { "x-api-key": "aperture" }, "anthropic/claude-haiku-5.5", q, n);
+      hits = await anthropic(`${base}/messages`, { "x-api-key": "aperture" }, "anthropic/claude-haiku-5.5", q, n);
       break;
     case "anthropic":
       hits = await anthropic("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-dangerous-direct-browser-access": "true" }, "claude-haiku-5-5", q, n);

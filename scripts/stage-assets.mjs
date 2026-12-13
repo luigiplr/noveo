@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // After `vite build`: puts the Linux disk into the static assets and writes `_headers`.
-// Run by `pnpm build`; `wrangler deploy` then uploads dist/client (only files whose hash
+// Run by `pnpm build` (scripts/deploy.mjs); `wrangler deploy` then uploads dist/client (only files whose hash
 // it has not seen, so an unchanged bake costs nothing to redeploy).
 //
 // - dist-disk/<version>/ (scripts/split-disk.mjs) → dist/client/unk/<version>/, for the

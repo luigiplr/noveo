@@ -17,7 +17,7 @@ import {
   type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import {
-  ArrowDown, ArrowDownUp, ArrowUp, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
+  ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
   Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, TextCursorInput, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,9 +25,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { MarkdownText, useCopy } from "./chat/Markdown";
-import { useFactoryRuntime, type MetaData, type ToolArtifact } from "./chat/runtime";
-import { ModelPicker, ProjectPicker, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
+import { attachRefusals, useFactoryRuntime, type MetaData, type ToolArtifact } from "./chat/runtime";
+import { BtwAsides, useBtw } from "./chat/Btw";
+import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
+import { ChatSkeleton } from "./LoadingSkeleton";
 
 const EXAMPLES: Array<[string, string]> = [
   ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
@@ -47,7 +49,13 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   });
   const chat = useFactory((s) => s.chat);
   useEffect(() => { if (chat.length) setHint(null); }, [chat.length]);
+  useEffect(() => {
+    attachRefusals.add(setHint);
+    return () => { attachRefusals.delete(setHint); };
+  }, []);
 
+  const ready = useFactory((s) => s.chatReady);
+  if (!ready) return <ChatSkeleton />;
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <Settings.Provider value={onOpenSettings}>
@@ -61,7 +69,7 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
 
 function Thread() {
   return (
-    <ThreadPrimitive.Root className="chat flex h-full min-h-0 flex-col">
+    <ThreadPrimitive.Root className="chat flex h-full min-h-0 flex-col animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
       <ThreadPrimitive.Viewport
         autoScroll
         scrollToBottomOnInitialize
@@ -130,13 +138,19 @@ function Empty() {
 
 // --- the composer ------------------------------------------------------------------------
 
+/** Pastes this long become a "Pasted text" attachment instead of filling the box. */
+const LONG_PASTE = { lines: 25, chars: 2500 };
+
 function Composer() {
-  const busy = useFactory((s) => s.busy);
   const hint = useContext(Hint);
   const openSettings = useContext(Settings);
+  const aui = useAui();
+  const btw = useBtw();
   return (
     <SlashProvider>
+      <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <SlashHelp />
+      <SlashCost />
       <ComposerPrimitive.TriggerPopoverRoot>
       <ComposerPrimitive.Root className="relative w-full">
         <SlashMenu onOpenSettings={openSettings} />
@@ -154,12 +168,28 @@ function Composer() {
               addAttachmentOnPaste
               placeholder="What should it build?"
               aria-label="Message"
+              onKeyDown={(e) => {
+                // /btw asks on the side, even while a turn runs; it never becomes a turn.
+                const text = e.currentTarget.value;
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !/^\/btw\s+\S/.test(text)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                btw.ask(text.replace(/^\/btw\s+/, ""));
+                aui.composer().setText("");
+              }}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text/plain");
+                const lines = text.split("\n").length;
+                if (e.clipboardData.files.length || (lines < LONG_PASTE.lines && text.length < LONG_PASTE.chars)) return;
+                e.preventDefault();
+                void aui.composer().addAttachment(new File([text], `Pasted text · ${lines} lines`, { type: "text/plain" }));
+              }}
             />
             <div className="flex items-center gap-1 px-2 pb-2">
-              <Tip label="Attach image">
+              <Tip label="Attach images or files">
                 <ComposerPrimitive.AddAttachment asChild>
-                  <Button type="button" variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Attach image">
-                    <ImagePlus className="size-4" />
+                  <Button type="button" variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Attach images or files">
+                    <Paperclip className="size-4" />
                   </Button>
                 </ComposerPrimitive.AddAttachment>
               </Tip>
@@ -190,6 +220,43 @@ function Composer() {
 }
 
 function ComposerAttachment() {
+  const doc = useAuiState((s) => (s.attachment.type === "image" ? null : s.attachment.name));
+  if (doc !== null) return <FileChip name={doc} removable />;
+  return <ImageAttachment />;
+}
+
+/** A text file or a long paste, as a chip. */
+function FileChip({ name, lines, removable }: { name: string; lines?: number; removable?: boolean }) {
+  const pasted = name.startsWith("Pasted text");
+  const body = (
+    <>
+      <FileText className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0">
+        <span className="block truncate text-[12.5px] font-medium">{pasted ? "Pasted text" : name}</span>
+        <span className="block text-[11px] text-muted-foreground">{pasted ? name.replace(/^Pasted text · /, "") : lines ? `${lines} lines` : "File"}</span>
+      </span>
+    </>
+  );
+  if (!removable) return <div className="flex h-12 max-w-[14rem] items-center gap-2 rounded-xl border bg-background px-3">{body}</div>;
+  return (
+    <AttachmentPrimitive.Root className="group relative flex h-14 max-w-[14rem] items-center gap-2 rounded-lg border bg-muted/40 px-3">
+      {body}
+      <AttachmentPrimitive.Remove asChild>
+        <button type="button" aria-label={`Remove ${name}`} className="absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-background/90 text-foreground opacity-0 shadow-sm transition group-hover:opacity-100 focus-visible:opacity-100">
+          <X className="size-3" />
+        </button>
+      </AttachmentPrimitive.Remove>
+    </AttachmentPrimitive.Root>
+  );
+}
+
+const UserFiles: FC<DataMessagePartProps<{ name: string; lines: number }[]>> = ({ data }) => (
+  <div className="flex flex-wrap justify-end gap-2">
+    {(data as { name: string; lines: number }[]).map((f: { name: string; lines: number }, i: number) => <FileChip key={i} name={f.name} lines={f.lines} />)}
+  </div>
+);
+
+function ImageAttachment() {
   const src = useAuiState((s) => {
     const img = s.attachment.content?.find((c) => c.type === "image");
     return img && img.type === "image" ? img.image : null;
@@ -241,7 +308,7 @@ function UserMessage() {
   return (
     <MessagePrimitive.Root className="group/user relative flex flex-col items-end pl-10" data-role="user">
       <div className="flex max-w-full flex-col items-end gap-2">
-        <MessagePrimitive.Parts components={{ Text: UserText, Image: UserImage }} />
+        <MessagePrimitive.Parts components={{ Text: UserText, Image: UserImage, data: { by_name: { files: UserFiles } } }} />
       </div>
       {last && (
         <ActionBarPrimitive.Root hideWhenRunning className="absolute top-full right-0 mt-0.5 flex gap-0.5 text-muted-foreground opacity-0 transition-opacity group-focus-within/user:opacity-100 group-hover/user:opacity-100">
@@ -351,7 +418,13 @@ const Meta: FC<DataMessagePartProps<MetaData>> = ({ data }) =>
   data.tone === "error" ? (
     <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{data.text}</div>
   ) : (
-    <div className="text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+    data.cost ? (
+      <Tip label={data.cost.detail}>
+        <div className="w-fit cursor-default text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+      </Tip>
+    ) : (
+      <div className="text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+    )
   );
 
 // --- tool calls ----------------------------------------------------------------------------

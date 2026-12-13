@@ -5,14 +5,15 @@
 import { prefs } from "./factory";
 
 export type Dir = "row" | "col"; // row: side by side (split right); col: stacked (split down)
-export type Leaf = { kind: "leaf"; id: string; cwd?: string };
+/** A pane: a shell (in `cwd`), or with `view: "dev"` the dev server's log. */
+export type Leaf = { kind: "leaf"; id: string; cwd?: string; view?: "dev" };
 export type Split = { kind: "split"; id: string; dir: Dir; children: Node[]; sizes: number[] };
 export type Node = Leaf | Split;
 export type Tab = { id: string; title: string; root: Node; focus: string };
 export type Layout = { tabs: Tab[]; active: string | null };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
-const leaf = (cwd?: string): Leaf => ({ kind: "leaf", id: uid(), ...(cwd ? { cwd } : {}) });
+const leaf = (cwd?: string, view?: "dev"): Leaf => ({ kind: "leaf", id: uid(), ...(cwd ? { cwd } : {}), ...(view ? { view } : {}) });
 
 export function leaves(n: Node): Leaf[] {
   return n.kind === "leaf" ? [n] : n.children.flatMap(leaves);
@@ -50,9 +51,9 @@ export const renameTab = (l: Layout, tabId: string, title: string) => mapTab(l, 
 export const focusLeaf = (l: Layout, tabId: string, leafId: string) =>
   l.tabs.some((t) => t.id === tabId && t.focus === leafId) ? l : mapTab(l, tabId, (t) => ({ ...t, focus: leafId }));
 
-/** Splits `leafId` in two along `dir`; the new shell starts in `cwd` and takes the focus. */
-export function splitLeaf(l: Layout, tabId: string, leafId: string, dir: Dir, cwd?: string): Layout {
-  const fresh = leaf(cwd);
+/** Splits `leafId` in two along `dir`; the new shell starts in `cwd` (or shows the dev server) and takes the focus. */
+export function splitLeaf(l: Layout, tabId: string, leafId: string, dir: Dir, cwd?: string, view?: "dev"): Layout {
+  const fresh = leaf(view ? undefined : cwd, view);
   const go = (n: Node): Node => {
     if (n.kind === "leaf") return n.id === leafId ? { kind: "split", id: uid(), dir, children: [n, fresh], sizes: [50, 50] } : n;
     const i = n.children.findIndex((c) => c.kind === "leaf" && c.id === leafId);

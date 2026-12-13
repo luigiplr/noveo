@@ -23,6 +23,7 @@ import { checkAnthropicKey } from "@/ui/oauth/anthropic";
 import { GithubAccount } from "./GithubAccount";
 import { WebSearchSettings } from "./WebSearchSettings";
 import { ProviderIcon } from "./ProviderIcon";
+import { ApertureSetup } from "./ApertureSetup";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -39,9 +40,10 @@ const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label:
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const active = useFactory((s) => s.settings.preset);
+  // The source really in use; a fresh visitor has none.
+  const active = useFactory((s) => (s.settings.unset ? null : s.settings.preset));
   const [section, setSection] = useState<Section>("model");
-  const [provider, setProvider] = useState<PresetId>(active);
+  const [provider, setProvider] = useState<PresetId | null>(null);
   const [draft, setDraft] = useState<ModelSettings>(() => getState().settings);
   const [advanced, setAdvanced] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -69,13 +71,17 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
   useEffect(() => {
     if (!open) return;
-    pick(getState().settings.preset);
+    // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
+    const s = getState().settings;
+    if (!s.unset && presetOf(s.preset).group !== "selfhosted") pick(s.preset);
+    else { setProvider(null); setSection("model"); setModels(null); setLoadError(null); setTouched(new Set()); setTried(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const isProvider = section === "model";
-  const preset = presetOf(provider);
-  const issues = isProvider ? problems(draft) : [];
+  const preset = presetOf(provider ?? "custom");
+  const chosen = isProvider && provider !== null;
+  const issues = chosen ? problems({ ...draft, unset: false }) : [];
   const blocking = issues.some((p) => p.level === "error");
   const touch = (f: string) => setTouched((t) => (t.has(f) ? t : new Set(t).add(f)));
   const errorOf = (f: "baseUrl" | "apiKey" | "model" | "account") =>
@@ -87,9 +93,9 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   };
 
   // Models load on their own once the source can answer: a key in, a URL set, or signed in.
-  const oauth = oauthOf(provider);
+  const oauth = provider ? oauthOf(provider) : undefined;
   const signsIn = provider === "chatgpt" || !!oauth;
-  const ready = isProvider && (provider === "chatgpt" ? chatgptSignedIn() : oauth ? oauth.status().signedIn : preset.group !== "key" || draft.apiKey.trim().length > 8) && !issues.some((p) => p.field === "baseUrl");
+  const ready = chosen && (provider === "chatgpt" ? chatgptSignedIn() : oauth ? oauth.status().signedIn : preset.group !== "key" || draft.apiKey.trim().length > 8) && !issues.some((p) => p.field === "baseUrl");
   async function load() {
     setLoading(true);
     setLoadError(null);
@@ -123,8 +129,9 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
   function use() {
     if (!isProvider) return onOpenChange(false);
+    if (!chosen) return;
     if (blocking) { setTried(true); return; }
-    const next = { ...draft, headers: draft.headers.filter((h) => h.key.trim()) };
+    const next = { ...draft, unset: false, headers: draft.headers.filter((h) => h.key.trim()) };
     updateSettings(next);
     saveProviderConfig(next);
     onOpenChange(false);
@@ -169,8 +176,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
                 <div className="space-y-1.5">
                   <Label className="text-[13px]">Provider</Label>
-                  <ProviderSelect value={provider} active={active} onChange={pick} />
-                  {(preset.note || preset.keyUrl) && (
+                  <ProviderSelect value={provider && presetOf(provider).group !== "signin" ? provider : null} active={active} onChange={pick} />
+                  {chosen && (preset.note || preset.keyUrl) && (
                     <p className="text-xs text-muted-foreground">
                       {preset.note}
                       {preset.note && preset.keyUrl && " "}
@@ -183,6 +190,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   )}
                 </div>
 
+                {chosen && (<>
                 {provider === "chatgpt" ? (
                   <ChatgptAccount error={errorOf("account")} onChange={() => setTick((t) => t + 1)} />
                 ) : oauth ? (
@@ -192,6 +200,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                     {preset.group === "selfhosted" && (
                       <BaseUrl draft={draft} patch={patch} touch={touch} error={errorOf("baseUrl")} />
                     )}
+                    {provider === "aperture" && <ApertureSetup baseUrl={draft.baseUrl} onFound={(baseUrl) => { patch({ baseUrl }); touch("baseUrl"); }} />}
                     {preset.keyHint !== null && (
                       <Field label="API key" htmlFor="api-key" error={errorOf("apiKey")}>
                         <div className="relative">
@@ -252,6 +261,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
                 {notes.length > 0 && <div className="space-y-2">{notes.map((p, i) => <Callout key={i} level={p.level} text={p.text} fix={p.fix} />)}</div>}
                 {provider === "chatgpt" && <p className="text-xs text-muted-foreground">In the fx terminal, sign in with /login.</p>}
+                </>)}
               </div>
             )}
           </div>
@@ -259,8 +269,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <div className="flex shrink-0 items-center justify-end gap-2 border-t px-6 py-3">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>{isProvider ? "Cancel" : "Close"}</Button>
             {isProvider && (
-              <Button onClick={use} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
-                {provider === active ? "Save" : `Use ${shortLabel(preset.label)}`}
+              <Button onClick={use} disabled={!chosen} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
+                {!chosen ? "Use" : provider === active ? "Save" : `Use ${shortLabel(preset.label)}`}
               </Button>
             )}
           </div>
@@ -271,13 +281,13 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 }
 
 /** The rail: Model, Appearance, then accounts. Radix Tabs (vertical) gives it ↑↓ and focus. */
-function Rail({ section, active, onSelect }: { section: Section; active: PresetId; onSelect: (s: Section) => void }) {
+function Rail({ section, active, onSelect }: { section: Section; active: PresetId | null; onSelect: (s: Section) => void }) {
   return (
     <aside className="hidden w-56 shrink-0 flex-col border-r bg-surface sm:flex">
       <div className="px-4 pt-5 pb-3 text-[13px] font-medium">Settings</div>
       <TabsPrimitive.Root orientation="vertical" value={section} onValueChange={(v) => onSelect(v as Section)} activationMode="automatic">
         <TabsPrimitive.List aria-label="Settings" className="flex flex-col px-2 pb-3">
-          <RailTab value="model" icon={active} label="Model" detail={shortLabel(presetOf(active).label)} dot />
+          <RailTab value="model" icon={active ?? "custom"} label="Model" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
           <RailTab value="appearance" icon="appearance" label="Appearance" />
           <RailTab value="notifications" icon="notifications" label="Notifications" />
           <RailTab value="search" icon="search" label="Web search" />
@@ -310,7 +320,7 @@ function RailTab({ value, icon, label, detail, dot }: { value: Section; icon: st
 }
 
 /** Under 640 px the rail is a select at the top. */
-function MobilePicker({ section, active, onSelect }: { section: Section; active: PresetId; onSelect: (s: Section) => void }) {
+function MobilePicker({ section, active, onSelect }: { section: Section; active: PresetId | null; onSelect: (s: Section) => void }) {
   return (
     <div className="flex items-center gap-2.5 border-b py-3 pr-12 pl-4 sm:hidden">
       <select
@@ -319,7 +329,7 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-[14px]"
         aria-label="Settings section"
       >
-        <option value="model">Model · {shortLabel(presetOf(active).label)}</option>
+        <option value="model">{active ? `Model · ${shortLabel(presetOf(active).label)}` : "Model"}</option>
         <option value="appearance">Appearance</option>
         <option value="notifications">Notifications</option>
         <option value="search">Web search</option>
@@ -355,9 +365,9 @@ function Appearance() {
   );
 }
 
-/** One-click sign-ins above the dropdown, OpenRouter first (the most models behind one sign-in). */
-function QuickSignIn({ active, onSignedIn }: { active: PresetId; onSignedIn: (id: string) => void }) {
-  const providers = [...signInProviders()].sort((a, b) => Number(b.id === "oauth-openrouter") - Number(a.id === "oauth-openrouter"));
+/** Account sign-ins above the dropdown, in registry order: the big labs first. */
+function QuickSignIn({ active, onSignedIn }: { active: PresetId | null; onSignedIn: (id: string) => void }) {
+  const providers = signInProviders();
   const [, setTick] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -382,7 +392,7 @@ function QuickSignIn({ active, onSignedIn }: { active: PresetId; onSignedIn: (id
   return (
     <div className="space-y-2">
       <Label className="text-[13px]">Sign in</Label>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-1.5">
         {providers.map((p) => {
           const st = p.status();
           const on = active === p.id;
@@ -394,7 +404,7 @@ function QuickSignIn({ active, onSignedIn }: { active: PresetId; onSignedIn: (id
               disabled={busy !== null && busy !== p.id}
               title={st.signedIn ? st.account ?? p.label : `Sign in with ${p.label}`}
               className={cn(
-                "flex h-9 min-w-0 flex-1 basis-36 items-center gap-2 rounded-md border px-2.5 text-left text-[13px] transition-colors disabled:opacity-50",
+                "flex h-9 min-w-0 items-center gap-2 rounded-md border px-2.5 text-left text-[13px] transition-colors disabled:opacity-50",
                 on ? "border-foreground/40 bg-accent" : "hover:bg-accent",
               )}
             >
@@ -420,7 +430,7 @@ function QuickSignIn({ active, onSignedIn }: { active: PresetId; onSignedIn: (id
 }
 
 /** Every model source in one dropdown: shadcn's combobox (Popover + cmdk Command), grouped, with logos. */
-function ProviderSelect({ value, active, onChange }: { value: PresetId; active: PresetId; onChange: (id: PresetId) => void }) {
+function ProviderSelect({ value, active, onChange }: { value: PresetId | null; active: PresetId | null; onChange: (id: PresetId) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -431,8 +441,8 @@ function ProviderSelect({ value, active, onChange }: { value: PresetId; active: 
           aria-expanded={open}
           className="flex h-9 w-full items-center gap-2.5 rounded-md border bg-background px-3 text-left text-[13.5px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 dark:bg-input/30"
         >
-          <ProviderIcon id={value} />
-          <span className="min-w-0 flex-1 truncate">{shortLabel(presetOf(value).label)}</span>
+          {value && <ProviderIcon id={value} />}
+          <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{value ? shortLabel(presetOf(value).label) : "Choose a provider"}</span>
           {value === active && <span className="text-[11px] text-muted-foreground">Active</span>}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </button>
@@ -442,7 +452,7 @@ function ProviderSelect({ value, active, onChange }: { value: PresetId; active: 
           <CommandInput placeholder="Search" />
           <CommandList className="max-h-80">
             <CommandEmpty>No match.</CommandEmpty>
-            {GROUPS.filter(([g]) => PRESETS.some((p) => p.group === g && (p.available?.() ?? true))).map(([g, title]) => (
+            {GROUPS.filter(([g]) => g !== "signin" && PRESETS.some((p) => p.group === g && (p.available?.() ?? true))).map(([g, title]) => (
               <CommandGroup key={g} heading={title}>
                 {PRESETS.filter((p) => p.group === g && (p.available?.() ?? true)).map((p) => (
                   <CommandItem

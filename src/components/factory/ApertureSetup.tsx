@@ -1,0 +1,140 @@
+import { useState } from "react";
+import { Check, ChevronDown, CircleAlert, Copy, Loader2, Search, Wifi } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  apertureCandidates, apertureOrigin, corsGrant, findAperture, probeAperture, saveTailnet, savedTailnet, tailnetName,
+  type Probe,
+} from "@/ui/aperture";
+import { cn } from "@/ui/utils";
+
+const hostOf = (url: string) => url.replace(/^https:\/\//, "");
+
+/** One line on what a probe found, and whether it is good news. */
+function say(p: Probe | null, tailnet: string): { ok: boolean; text: string } {
+  const site = location.host;
+  if (!p) return { ok: false, text: tailnet ? `Nothing answered at aperture.${tailnetName(tailnet)}.` : "Not on a tailnet with Aperture." };
+  const host = hostOf(p.url);
+  switch (p.result) {
+    case "works": return { ok: true, text: `Found ${host}` };
+    case "noaccess": return { ok: false, text: `Found ${host}, but your login has no models there. Ask your Aperture admin for a grant.` };
+    case "blocked":
+      return host.includes(".")
+        ? { ok: false, text: `Found it, but it blocks browser requests. Add ${site} to its allowed origins.` }
+        : { ok: false, text: "Something answers at aperture. Enter your tailnet name." };
+    case "denied": return { ok: false, text: "Chrome is keeping this site off your local network. Allow it in site settings." };
+    case "timeout": return { ok: false, text: `${host} didn't answer.` };
+    default: return { ok: false, text: "Not on a tailnet with Aperture." };
+  }
+}
+
+/** Aperture's page: find it on the tailnet, check it, and the grant an admin adds. */
+export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: (baseUrl: string) => void }) {
+  const fromUrl = /\.ts\.net/.test(baseUrl) ? tailnetName(baseUrl) : "";
+  const [tailnet, setTailnet] = useState(() => fromUrl || savedTailnet());
+  const [busy, setBusy] = useState<"find" | "check" | null>(null);
+  const [tried, setTried] = useState<string[]>([]);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [admin, setAdmin] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const proxied = __APERTURE__ && baseUrl.startsWith(location.origin);
+
+  async function find() {
+    setBusy("find");
+    setResult(null);
+    setTried(apertureCandidates(tailnet).map(hostOf));
+    if (tailnet.trim()) saveTailnet(tailnetName(tailnet));
+    const { pick } = await findAperture(tailnet);
+    const said = say(pick, tailnet);
+    setResult(said);
+    if (pick?.result === "blocked" && pick.url.includes(".")) setAdmin(true);
+    // Fill in what answered by its full name; under `pnpm dev` the proxy stays unless the direct URL works.
+    if (pick && pick.url.includes(".") && (pick.result === "works" || !proxied)) {
+      console.log("apdebug onFound", pick.url, proxied); onFound(`${pick.url}/v1`);
+      setTailnet(tailnetName(pick.url));
+    }
+    setBusy(null);
+  }
+
+  async function check() {
+    setBusy("check");
+    setResult(null);
+    setTried([hostOf(apertureOrigin(baseUrl))]);
+    const p = await probeAperture(baseUrl);
+    setResult(say(p, ""));
+    if (p.result === "blocked" && p.url.includes(".")) setAdmin(true);
+    setBusy(null);
+  }
+
+  const needsTailnet = !tailnet || (result && !result.ok && result.text.includes("tailnet name"));
+  let validBase = false;
+  try { validBase = !!new URL(baseUrl).hostname; } catch {}
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void find()} disabled={busy !== null}>
+          {busy === "find" ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />} Find Aperture
+        </Button>
+        {needsTailnet && (
+          <Input
+            value={tailnet}
+            onChange={(e) => setTailnet(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && busy === null) void find(); }}
+            placeholder="Tailnet name"
+            aria-label="Tailnet name"
+            spellCheck={false}
+            autoComplete="off"
+            className="h-8 min-w-0 flex-1 basis-40 font-mono text-[12.5px]"
+          />
+        )}
+        <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={() => void check()} disabled={busy !== null || !validBase}>
+          {busy === "check" ? <Loader2 className="size-3.5 animate-spin" /> : <Wifi className="size-3.5" />} Check connection
+        </Button>
+      </div>
+
+      {(busy || result) && (
+        <div className="space-y-0.5 text-xs" aria-live="polite">
+          {result && (
+            <p className={cn("flex items-start gap-1.5", result.ok ? "text-foreground" : "text-muted-foreground")}>
+              {result.ok ? <Check className="mt-px size-3.5 shrink-0 text-ok" /> : <CircleAlert className="mt-px size-3.5 shrink-0" />}
+              <span>{result.text}</span>
+            </p>
+          )}
+          {tried.length > 0 && <p className="font-mono text-[11px] text-muted-foreground">{busy ? "Trying" : "Tried"} {tried.join(", ")}</p>}
+        </div>
+      )}
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setAdmin((a) => !a)}
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          aria-expanded={admin}
+        >
+          <ChevronDown className={cn("size-3.5 transition-transform", !admin && "-rotate-90")} /> Setup for your admin
+        </button>
+        {admin && (
+          <div className="mt-2 space-y-2 border-l pl-4">
+            <p className="text-xs text-muted-foreground">
+              Aperture turns away browser requests until a grant allows this site. Add this in Aperture under Settings, Grants.{" "}
+              <a href="https://tailscale.com/docs/aperture/configuration" target="_blank" rel="noopener" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Docs</a>
+            </p>
+            <div className="relative">
+              <pre className="max-h-56 overflow-auto rounded-md border bg-surface p-3 font-mono text-[11.5px] leading-relaxed">{corsGrant()}</pre>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute top-1.5 right-1.5 size-7"
+                aria-label="Copy grant"
+                onClick={() => { void navigator.clipboard?.writeText(corsGrant()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}
+              >
+                {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -53,7 +53,7 @@ function bootNote(line: string) {
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
 // For scripts driving the page (timings): the same log, whatever module instance they reach.
-if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog() });
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms) });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -271,15 +271,17 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
       // start it again rather than wait forever.
       if (performance.now() - lastCheck > 5000) {
         lastCheck = performance.now();
-        const alive = await vm.exec("sh", ["-c", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]);
+        const alive = await vm.exec("sh", ["-lc", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]);
         const now = alive.exitCode === 0;
         if (!now && wasAlive && restarts >= 2) throw new Error("next dev keeps exiting before its first page (see /tmp/next.log in the Linux tab)");
         if (performance.now() - t0 > 300_000) throw new Error("next dev did not answer within 5 minutes (see /tmp/next.log in the Linux tab)");
         if (!now && wasAlive && restarts < 2) {
           restarts++;
-          const trap = (await vm.exec("sh", ["-c", "dmesg | grep -i trap | tail -1"])).stdout.trim();
+          const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i trap | tail -1"])).stdout.trim();
           bootNote(`next dev exited before its first page${trap ? ` (${trap})` : ""}; starting it again`);
-          await vm.exec("sh", ["-lc", `pkill -9 -f 'next-serve[r]|bin/nex[t] dev'; ${start}`]);
+          // Two calls: a shell whose own command line holds the start command would match the pattern.
+          await vm.exec("sh", ["-lc", "pkill -9 -f 'next-serve[r]|bin/nex[t] dev'; true"]);
+          await vm.exec("sh", ["-lc", start]);
         }
         wasAlive = now || !wasAlive;
       }
@@ -288,8 +290,121 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
     bootNote(`next dev answered its first page after ${(ms / 1000).toFixed(1)} s`);
     // From now on keep a snapshot of the warm machine for the next visit.
     if (disk) keepSnapshotFresh(vm, disk, NEXT_PORT, { busy: () => inflight > 0, log: bootNote, snapshotted: restored !== null });
+    setHealth("up");
+    watchNext();
     return ms;
   })();
+}
+
+// --- next dev's health ---------------------------------------------------------------
+// Once up, next dev is watched: if its process is gone or it stops answering (an emulator
+// trap, an agent's `rm -rf .next`, a crash), it is started again, with backoff, and the
+// page hears "restarting" / "up" / "down" (onPreviewHealth) instead of a stale preview.
+
+export type PreviewHealth = "starting" | "up" | "restarting" | "down";
+let health: PreviewHealth = "starting";
+const healthListeners = new Set<(h: PreviewHealth, detail?: string) => void>();
+function setHealth(h: PreviewHealth, detail?: string) {
+  if (h === health && !detail) return;
+  health = h;
+  for (const l of healthListeners) l(h, detail);
+}
+/** The preview's next dev: starting, up, restarting, or down (gave up; restartPreview() tries again). */
+export const previewHealth = () => health;
+/** Calls `listener` whenever next dev's health changes; returns the unsubscribe. */
+export function onPreviewHealth(listener: (h: PreviewHealth, detail?: string) => void) {
+  healthListeners.add(listener);
+  return () => healthListeners.delete(listener);
+}
+
+async function nextAnswers(timeoutMs = 8000): Promise<boolean> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview`, { method: "HEAD", signal: ctl.signal });
+    await r.arrayBuffer().catch(() => {});
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/** A TCP connect to next dev's port, no request (no render, no log line, no disk write). */
+async function nextListening(timeoutMs = 4000): Promise<boolean> {
+  try {
+    const sock = await Promise.race([vm.connect(NEXT_PORT), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs))]);
+    void Promise.resolve((sock as { close(): unknown }).close()).catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function nextProcessAlive(): Promise<boolean> {
+  const r = await vm.exec("sh", ["-lc", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]);
+  return r.exitCode === 0;
+}
+
+let watching = false, restarting: Promise<number> | null = null;
+function watchNext() {
+  if (watching) return;
+  watching = true;
+  let misses = 0;
+  const tick = async () => {
+    if (!restarting && document.visibilityState !== "hidden") {
+      // A process that is gone is down at once; one that is there but not listening, after
+      // 3 misses in a row.
+      const alive = await nextProcessAlive().catch(() => true);
+      const answers = alive && (await nextListening());
+      misses = !alive ? 3 : answers ? 0 : misses + 1;
+      if (misses >= 3) {
+        misses = 0;
+        const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i 'unhandled trap' | tail -1; tail -3 /tmp/next.log"]).catch(() => ({ stdout: "" }))).stdout.trim();
+        bootNote(`next dev is ${alive ? "not answering" : "gone"}; restarting it${trap ? ` (${trap.replace(/\s+/g, " ").slice(0, 300)})` : ""}`);
+        await restartPreview().catch(() => {});
+      }
+    }
+    setTimeout(() => void tick(), 3000);
+  };
+  setTimeout(() => void tick(), 3000);
+}
+
+/**
+ * Stops next dev (if it is still there) and starts it again; resolves with ms until it
+ * answers. Retries with backoff (2 s, 8 s) before it gives up ("down"). The factory's
+ * "Restart preview" calls it; the watchdog does too.
+ */
+export function restartPreview(): Promise<number> {
+  return (restarting ??= (async () => {
+    const t0 = performance.now();
+    const start = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
+    for (const [attempt, backoff] of [[1, 0], [2, 2000], [3, 8000]] as const) {
+      setHealth("restarting", `attempt ${attempt}`);
+      await new Promise((r) => setTimeout(r, backoff));
+      // Two calls: a shell whose own command line holds the start command would match the pattern.
+      await vm.exec("sh", ["-lc", "pkill -9 -f 'next-serve[r]|bin/nex[t] dev|[p]ool_entry'; true"]);
+      await vm.exec("sh", ["-lc", start]);
+      const until = performance.now() + 180_000;
+      while (performance.now() < until) {
+        if (await nextAnswers(5000)) {
+          const ms = Math.round(performance.now() - t0);
+          bootNote(`next dev restarted; it answered after ${(ms / 1000).toFixed(1)} s`);
+          setHealth("up");
+          return ms;
+        }
+        if (!(await nextProcessAlive())) break; // died again: next attempt
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+    setHealth("down", "next dev keeps exiting (see /tmp/next.log in the Linux tab)");
+    throw new Error("next dev keeps exiting (see /tmp/next.log in the Linux tab)");
+  })().finally(() => { restarting = null; }));
+}
+
+/** True when the open project's files differ from the baked starter's (node_modules and .next aside). */
+export async function projectTouched(): Promise<boolean> {
+  const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 0; diff -rq ~/.factory/starter ${APP_DIR} -x node_modules -x .next -x next-env.d.ts -x .git >/dev/null && exit 1 || exit 0`]);
+  return r.exitCode === 0;
 }
 
 /** next dev's log so far. */
@@ -320,6 +435,12 @@ export async function spawnShell({ cols = 100, rows = 30, cwd = APP_DIR }: { col
     close: () => void pty.close(),
     ended: pty.ended,
   };
+}
+
+/** next dev's log as it grows (`tail -F` on a pty), for the Linux tab's Dev server pane. */
+export async function followNextLog({ cols = 100, rows = 30 }: { cols?: number; rows?: number } = {}) {
+  const pty = await vm.spawn("tail", ["-n", "2000", "-F", "/tmp/next.log"], { cols, rows, cwd: APP_DIR });
+  return { output: pty.output, resize: (c: number, r: number) => pty.resize(c, r), close: () => void pty.close() };
 }
 
 /** A program in the guest with bytes in and out (imports, exports, GitHub setup); cwd defaults to the app. */

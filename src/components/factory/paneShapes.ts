@@ -1,59 +1,129 @@
-// The wireframe pages the Working state builds, as SVG: paneField.ts parses them with three's
-// SVGLoader and samples points along every stroke; without WebGL, PaneScene.tsx shows the
-// same SVG, dotted. No three here, so the fallback stays small.
-// Each element says when it is built (data-order, 0..1); the accent stroke is the agent's blue.
-// The box is 1000 × 620 (ASPECT), origin top left.
+// The pictures the pane's points form (paneField.ts), as SVG in a 1000 × 620 box (ASPECT):
+//   UIS   six kinds of app, as wireframes, that the idle pane morphs through: what you can build.
+//   code  lines of code as bars, which the working pane types out.
+// paneField.ts parses them with three's SVGLoader; without WebGL, PaneScene.tsx shows the same
+// SVG, dotted. No three here, so the fallback stays small. The accent strokes are the agent's blue.
 
 export const ASPECT = 0.62;
 
-const r = (x: number, y: number, w: number, h: number, o: number, accent = false) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" data-order="${o}"${accent ? " data-accent=\"1\"" : ""} style="animation-delay:${(o * 6.6).toFixed(2)}s" />`;
+const acc = (on: boolean) => (on ? ' data-accent="1"' : "");
+const r = (x: number, y: number, w: number, h: number, accent = false, rx = 6) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"${acc(accent)} />`;
+const c = (x: number, y: number, rad: number, accent = false) => `<circle cx="${x}" cy="${y}" r="${rad}"${acc(accent)} />`;
 /** A line of text: thicker for a heading. */
-const t = (x: number, y: number, w: number, o: number, sw = 4) =>
-  `<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y}" stroke-width="${sw}" data-order="${o}" style="animation-delay:${(o * 6.6).toFixed(2)}s" />`;
+const t = (x: number, y: number, w: number, sw = 4, accent = false) => `<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y}" stroke-width="${sw}"${acc(accent)} />`;
 /** An image placeholder: a frame and a diagonal cross. */
-const img = (x: number, y: number, w: number, h: number, o: number) =>
-  r(x, y, w, h, o) + `<path d="M${x} ${y}L${x + w} ${y + h}M${x + w} ${y}L${x} ${y + h}" data-order="${o + 0.06}" style="animation-delay:${((o + 0.06) * 6.6).toFixed(2)}s" />`;
-const svg = (body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${body}</svg>`;
+const img = (x: number, y: number, w: number, h: number) => r(x, y, w, h) + `<path d="M${x} ${y}L${x + w} ${y + h}M${x + w} ${y}L${x} ${y + h}" />`;
+const svg = (body: string[]) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${body.join("")}</svg>`;
+const range = (n: number) => [...Array(n).keys()];
 
-/** A landing page: nav, a hero with a call to action and a picture, three cards. */
-const landing = svg([
-  r(0, 0, 1000, 75, 0),
-  r(25, 20, 35, 35, 0.05),
-  t(75, 37.5, 110, 0.07, 6),
-  t(660, 37.5, 70, 0.1),
-  t(760, 37.5, 70, 0.11),
-  t(860, 37.5, 90, 0.12),
-  t(30, 160, 500, 0.2, 16),
-  t(30, 205, 380, 0.25, 16),
-  t(30, 255, 520, 0.3),
-  t(30, 280, 400, 0.32),
-  r(30, 315, 130, 42, 0.36, true),
-  img(640, 120, 330, 240, 0.3),
-  ...[0, 1, 2].map((i) => {
-    const x = i * 345, o = 0.5 + i * 0.08;
-    return r(x, 410, 310, 200, o) + img(x + 20, 425, 270, 90, o + 0.05) + t(x + 20, 545, 200, o + 0.1, 6) + t(x + 20, 575, 130, o + 0.12);
-  }),
-].join(""));
-
-/** A dashboard: a sidebar, stat tiles, a chart and a list. */
-const chart = [0.7, 0.55, 0.62, 0.38, 0.45, 0.22, 0.3, 0.12].map((v, i) => `${i ? "L" : "M"}${245 + (450 * i) / 7} ${300 + 280 * v}`).join("");
 const dashboard = svg([
-  r(0, 0, 190, 620, 0),
-  r(25, 25, 30, 30, 0.04),
-  ...[0, 1, 2, 3, 4].map((i) => t(30, 100 + i * 45, i % 2 ? 90 : 120, 0.06 + i * 0.02)),
-  r(220, 0, 780, 60, 0.12),
-  t(245, 30, 140, 0.15, 6),
-  ...[0, 1, 2].map((i) => {
-    const x = 220 + i * 265, o = 0.22 + i * 0.06;
-    return r(x, 90, 245, 110, o) + t(x + 20, 120, 80, o + 0.04) + t(x + 20, 165, 130, o + 0.05, 14);
-  }),
-  r(220, 230, 500, 390, 0.45),
-  t(245, 260, 120, 0.48, 6),
-  `<path d="${chart}" data-order="0.52" data-accent="1" style="animation-delay:${(0.52 * 6.6).toFixed(2)}s" />`,
-  r(750, 230, 250, 390, 0.6),
-  ...[0, 1, 2, 3, 4, 5].map((i) => t(770, 270 + i * 55, i % 3 === 1 ? 130 : 180, 0.64 + i * 0.035)),
-].join(""));
+  r(0, 0, 190, 620),
+  r(25, 25, 30, 30),
+  ...range(5).map((i) => t(30, 100 + i * 45, i % 2 ? 90 : 120)),
+  r(220, 0, 780, 60),
+  t(245, 30, 140, 6),
+  ...range(3).map((i) => r(220 + i * 265, 90, 245, 110) + t(240 + i * 265, 120, 80) + t(240 + i * 265, 165, 130, 14)),
+  r(220, 230, 500, 390),
+  t(245, 260, 120, 6),
+  `<path d="${[0.7, 0.55, 0.62, 0.38, 0.45, 0.22, 0.3, 0.12].map((v, i) => `${i ? "L" : "M"}${245 + (450 * i) / 7} ${300 + 280 * v}`).join("")}"${acc(true)} />`,
+  r(750, 230, 250, 390),
+  ...range(6).map((i) => t(770, 270 + i * 55, i % 3 === 1 ? 130 : 180)),
+]);
 
-export const PAGES = [landing, dashboard];
+const landing = svg([
+  r(0, 0, 1000, 75),
+  r(25, 20, 35, 35),
+  t(75, 37.5, 110, 6),
+  t(660, 37.5, 70), t(760, 37.5, 70), t(860, 37.5, 90),
+  t(30, 160, 500, 16),
+  t(30, 205, 380, 16),
+  t(30, 255, 520), t(30, 280, 400),
+  r(30, 315, 130, 42, true),
+  img(640, 120, 330, 240),
+  ...range(3).map((i) => r(i * 345, 410, 310, 200) + img(i * 345 + 20, 425, 270, 90) + t(i * 345 + 20, 545, 200, 6) + t(i * 345 + 20, 575, 130)),
+]);
+
+const form = svg([
+  r(300, 20, 400, 580, false, 14),
+  t(340, 80, 180, 14),
+  t(340, 112, 260),
+  ...range(3).map((i) => t(340, 165 + i * 95, 90) + r(340, 180 + i * 95, 320, 48)),
+  r(340, 465, 22, 22, false, 4),
+  t(378, 476, 200),
+  r(340, 520, 320, 52, true),
+]);
+
+const chat = svg([
+  r(0, 0, 250, 620),
+  ...range(6).map((i) => c(42, 50 + i * 95, 18) + t(76, 42 + i * 95, 120, 5) + t(76, 62 + i * 95, 90)),
+  r(280, 0, 720, 60),
+  t(305, 30, 160, 6),
+  r(305, 95, 330, 54, false, 18),
+  r(560, 175, 410, 54, true, 18),
+  r(305, 255, 260, 54, false, 18),
+  r(305, 325, 380, 84, false, 18),
+  r(650, 435, 320, 54, true, 18),
+  r(305, 545, 610, 52, false, 26),
+  c(945, 571, 22, true),
+]);
+
+const kanban = svg([
+  ...range(3).map((col) => {
+    const x = 20 + col * 330;
+    const cards = [3, 2, 4][col];
+    return r(x, 20, 300, 580, false, 12) + t(x + 22, 52, 110, 6) +
+      range(cards).map((k) => r(x + 16, 80 + k * 125, 268, 108, false, 8) + t(x + 36, 112 + k * 125, 170, 5, col === 1 && k === 0) + t(x + 36, 140 + k * 125, 120) + c(x + 254, 162 + k * 125, 10)).join("");
+  }),
+]);
+
+const calculator = svg([
+  r(350, 15, 300, 590, false, 22),
+  r(372, 38, 256, 110, false, 12),
+  t(470, 112, 135, 18),
+  t(545, 70, 60),
+  ...range(5).flatMap((row) => range(4).map((col) => c(405 + col * 63, 195 + row * 88, 25, col === 3))),
+]);
+
+/** What the idle pane shows, each with the words under it. */
+export const UIS = [
+  { name: "A dashboard", svg: dashboard },
+  { name: "A sign-up form", svg: form },
+  { name: "A chat", svg: chat },
+  { name: "A landing page", svg: landing },
+  { name: "A kanban board", svg: kanban },
+  { name: "A calculator", svg: calculator },
+];
+
+/** A source file's lines, by indent and token widths (in characters). */
+const LINES: [number, number[]][] = [
+  [0, [6, 4, 2, 9]], [0, [6, 12, 4, 7]], [0, []], [0, [6, 7, 8, 3]], [1, [5, 7, 3, 9]],
+  [1, [5, 10, 3]], [2, [4, 6, 2, 11]], [2, [2]], [1, [6, 3, 1]], [2, [4, 9, 6]],
+  [3, [5, 12, 4]], [3, [9, 6]], [2, [3]], [1, [2]], [0, [1]], [0, []],
+];
+export const CODE_LINES = LINES.length;
+/** Where the code sits in the box: the file's name above it, then the lines. */
+export const CODE = { top: 118, step: 31, left: 70, char: 13.5, bar: 12, nameY: 50 };
+
+/** A file's worth of code bars (variant: which file; the widths shift a little), and each line's extent for the caret. */
+export function code(variant: number) {
+  const lines: { y: number; x0: number; x1: number }[] = [];
+  const rects: string[] = [];
+  LINES.forEach(([indent, toks], i) => {
+    const y = CODE.top + i * CODE.step;
+    let x = CODE.left + indent * 4 * CODE.char;
+    const x0 = x;
+    toks.forEach((w0, j) => {
+      const w = Math.max(1, w0 + (((i * 7 + j * 3 + variant * 5) % 5) - 2));
+      // Keywords and strings: the accent.
+      const accent = (j === 0 && (i + variant) % 3 === 0) || (w > 8 && (i + j + variant) % 4 === 0);
+      rects.push(`<rect x="${x}" y="${y - CODE.bar / 2}" width="${w * CODE.char}" height="${CODE.bar}" rx="${CODE.bar / 2}"${acc(accent)} />`);
+      x += (w + 1) * CODE.char;
+    });
+    lines.push({ y, x0, x1: toks.length ? x - CODE.char : x0 });
+  });
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" fill="currentColor" stroke="none">${rects.join("")}</svg>`, lines };
+}
+
+/** Files to name while the agent's activity hasn't said which one it is in. */
+export const FILES = ["app/page.jsx", "app/layout.jsx", "app/globals.css", "app/components/Header.jsx", "app/lib/data.js"];

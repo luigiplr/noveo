@@ -18,6 +18,8 @@ export type ModelSettings = {
   apiKey: string;
   headers: Header[];
   model: string;
+  /** No source chosen yet (a fresh visitor with no dev Aperture): nothing is active until one is set. */
+  unset?: boolean;
   /** No longer used (requests always go through the tunnel); old saved settings may still carry it. */
   network?: "direct" | "tunnel";
 };
@@ -106,11 +108,12 @@ export const PRESETS: Preset[] = [
     label: "Tailscale Aperture",
     mark: "Ap",
     group: "selfhosted",
-    baseUrl: () => `${location.origin}/aperture/v1`,
+    // Under `pnpm dev` with APERTURE_URL, the dev server's proxy; elsewhere the visitor's
+    // own Aperture, called from the tab (src/ui/aperture.ts).
+    baseUrl: () => (__APERTURE__ ? `${location.origin}/aperture/v1` : "https://"),
     model: "anthropic/claude-sonnet-5.5",
     keyHint: null,
     note: "Your tailnet login. No key.",
-    available: () => __APERTURE__,
   },
   {
     id: "custom",
@@ -152,8 +155,9 @@ function defaults(): ModelSettings {
     legacyKey = localStorage.getItem("aiGatewayKey") ?? "";
     legacyModel = localStorage.getItem(__APERTURE__ ? "apertureModel" : "model") ?? "";
   } catch {}
-  // AI Gateway only for someone who already had a key in the old UI; otherwise Aperture here, or OpenAI.
-  const s = fromPreset(legacyKey ? "gateway" : __APERTURE__ ? "aperture" : "openai", { apiKey: legacyKey });
+  // AI Gateway only for someone who already had a key in the old UI; Aperture in dev; otherwise nothing yet.
+  if (!legacyKey && !__APERTURE__) return { ...fromPreset("openai"), unset: true };
+  const s = fromPreset(legacyKey ? "gateway" : "aperture", { apiKey: legacyKey });
   if (legacyModel) s.model = legacyModel;
   return s;
 }
@@ -165,13 +169,20 @@ export function loadSettings(): ModelSettings {
       const s = JSON.parse(raw) as ModelSettings;
       if (s && typeof s.baseUrl === "string" && Array.isArray(s.headers)) {
         // A saved Aperture preset follows the page's origin (the port can change).
-        if (s.preset === "aperture") s.baseUrl = presetOf("aperture").baseUrl();
-        // A source that can't run here (ChatGPT from a browser, Aperture outside dev) gives way to the default.
+        if (s.preset === "aperture") s.baseUrl = apertureBase(s.baseUrl);
+        // A source that can't run here (ChatGPT from a browser) gives way to the default.
         if (presetOf(s.preset).id === s.preset && (presetOf(s.preset).available?.() ?? true)) return s;
       }
     }
   } catch {}
   return defaults();
+}
+
+/** The dev proxy follows the page's origin (the port can change); a direct Aperture URL stays as saved. */
+function apertureBase(saved: string) {
+  let proxied = true;
+  try { const u = new URL(saved); proxied = u.hostname === location.hostname && u.pathname.replace(/\/+$/, "") === "/aperture/v1"; } catch {}
+  return proxied ? presetOf("aperture").baseUrl() : saved;
 }
 
 export function saveSettings(s: ModelSettings) {
@@ -193,7 +204,7 @@ export function saveProviderConfig(s: ModelSettings) {
 /** The provider's saved settings, or its preset's defaults. */
 export function configFor(id: PresetId): ModelSettings {
   const saved = configs()[id];
-  if (saved && saved.preset === id) return id === "aperture" ? { ...saved, baseUrl: presetOf("aperture").baseUrl() } : saved;
+  if (saved && saved.preset === id) return id === "aperture" ? { ...saved, baseUrl: apertureBase(saved.baseUrl) } : saved;
   return fromPreset(id);
 }
 /** Whether a provider has what it needs saved (a key, or nothing to need). */
@@ -213,7 +224,7 @@ export const ANTHROPIC_BROWSER = { "anthropic-dangerous-direct-browser-access": 
 export const headerRecord = (s: ModelSettings): Record<string, string> =>
   Object.fromEntries(s.headers.filter((h) => h.key.trim()).map((h) => [h.key.trim(), h.value]));
 
-export const providerLabel = (s: ModelSettings) => presetOf(s.preset).label;
+export const providerLabel = (s: ModelSettings) => s.unset ? "No model yet" : presetOf(s.preset).label;
 
 /** A short name for the model id, for the top bar. */
 export function modelLabel(id: string) {
@@ -228,6 +239,7 @@ export type Problem = { level: "error" | "warn" | "info"; text: string; fix?: st
 /** What would stop this configuration working from a browser tab, before any request. */
 export function problems(s: ModelSettings): Problem[] {
   const out: Problem[] = [];
+  if (s.unset) return [{ level: "error", text: "Choose a model source." }];
   if (s.preset === "chatgpt" || oauthOf(s.preset)) {
     const signedIn = s.preset === "chatgpt" ? chatgptSignedIn() : !!oauthOf(s.preset)?.status().signedIn;
     if (!signedIn) out.push({ level: "error", field: "account", text: "Sign in first." });
@@ -252,8 +264,6 @@ export function problems(s: ModelSettings): Problem[] {
   if (s.preset === "gateway") {
     if (!s.apiKey.trim()) out.push({ level: "error", field: "apiKey", text: "AI Gateway needs an API key." });
   }
-  if (s.preset === "aperture" && !__APERTURE__)
-    out.push({ level: "error", text: "Aperture isn't set up on this server.", fix: "Start it with APERTURE_URL=… pnpm dev." });
   if (!s.model.trim()) out.push({ level: "error", field: "model", text: "Enter a model." });
   return out;
 }
