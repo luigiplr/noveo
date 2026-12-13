@@ -133,8 +133,7 @@ export function Landing() {
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
           <a className="l-scroll" href="#how" aria-label="Scroll to how it works">
-            <span>Scroll</span>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg>
+            <i aria-hidden="true" />
           </a>
         </section>
 
