@@ -46,7 +46,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </p>
         )}
 
-        {host && <NetworkWays compact onReady={() => setReady(true)} />}
+        {host && <NetworkWays compact wide onReady={() => setReady(true)} />}
         </DialogBody>
 
         <DialogFooter className="items-center">

@@ -55,10 +55,10 @@ const OS_LABEL: Record<Os, string> = { mac: "macOS", windows: "Windows", linux: 
 const OS_LOGO: Record<Os, typeof AppleLogo> = { mac: AppleLogo, windows: WindowsLogo, linux: LinuxLogo };
 
 /**
- * The picture and both cards, side by side. `compact`: a shorter picture and the short install (the dialog).
+ * The picture and both cards. `compact`: a shorter picture, the short install, and one column unless `wide` (a dialog with room for two).
  * `onReady`: a way has just been set up (the dialog says to try again).
  */
-export function NetworkWays({ compact = false, onReady }: { compact?: boolean; onReady?: (way: Way) => void }) {
+export function NetworkWays({ compact = false, wide = false, onReady }: { compact?: boolean; wide?: boolean; onReady?: (way: Way) => void }) {
   const [ext, setExt] = useState<boolean | null>(null);
   const [relay, setRelay] = useState<boolean | null>(null);
   const [hover, setHover] = useState<Way | null>(null);
@@ -97,7 +97,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
         <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Desktop app</PictureLabel>
       </NetworkPicture>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={cn("grid gap-3", (!compact || wide) && "sm:grid-cols-2")}>
         <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />
         <RelayCard
           up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
