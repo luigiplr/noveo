@@ -35,8 +35,9 @@ const STEPS: Step[] = [
     art: () => <ChatToPreview />,
   },
   {
-    title: "Your work stays in your browser.",
-    body: "No sign-up. Your code and chats are saved here, and we never see them. The first start takes a moment.",
+    title: "It all runs in this tab.",
+    body: "Noveo starts a small computer inside your browser, and the AI builds your app on it. None of it runs on our servers, and your code and chats stay here.",
+    note: "No sign-up. The first start takes a moment.",
     art: () => <InTab />,
   },
   {
@@ -494,7 +495,7 @@ function ChatToPreview() {
   );
 }
 
-/** Step 2: the mark drawing itself inside a browser tab while a start-up bar fills. */
+/** Step 2: a small computer inside a browser tab, the AI typing on it: everything runs in the tab. */
 function InTab() {
   return (
     <div className="absolute inset-0 flex items-center justify-center p-3.5" aria-hidden>
@@ -508,11 +509,15 @@ function InTab() {
             <span className="h-1 flex-1 rounded-full bg-foreground/15" />
           </span>
         </div>
-        <div className="flex flex-1 flex-col items-center justify-center gap-4">
-          <Mark className="size-14" strokeWidth={5} stroke={{ className: "wl-draw", pathLength: 1 }} dot={{ className: "wl-dot" }} />
-          <span className="h-1 w-[46%] overflow-hidden rounded-full bg-foreground/10">
-            <span className="wl-fill block h-full rounded-full bg-agent" />
-          </span>
+        {/* Inside the tab: a small computer, the AI typing on it. */}
+        <div className="flex flex-1 flex-col items-center justify-center gap-1.5">
+          <div className="flex aspect-[1.6] w-[56%] flex-col justify-center gap-1.5 rounded-md border bg-surface px-2.5">
+            <span className="flex items-center gap-1"><span className="text-[8px] leading-none font-medium text-agent">$</span><span className="h-1 w-[58%] rounded-full bg-foreground/20" /></span>
+            <span className="h-1 w-[72%] rounded-full bg-foreground/12" />
+            <span className="flex items-center gap-1"><span className="h-1 w-[44%] rounded-full bg-agent/60" /><span className="wl-caret h-2 w-[3px] rounded-[1px] bg-agent" /></span>
+          </div>
+          <span className="h-1 w-[18%] rounded-full bg-foreground/15" />
+          <span className="mt-1 text-[10px] font-medium text-muted-foreground">Running in this tab</span>
         </div>
       </div>
     </div>
