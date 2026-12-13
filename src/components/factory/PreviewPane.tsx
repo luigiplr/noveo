@@ -14,6 +14,7 @@ import { outlineOf } from "./paneOutline";
 import { allowPilot } from "@/pilot";
 import { previewQuietMs } from "@/bridge";
 import { VoidScene } from "./VoidScene";
+import { FixItButton } from "./FixItButton";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -432,7 +433,7 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
           <span className="ml-auto text-xs text-muted-foreground">{lane === "turbo" ? "Turbopack" : "Instant"}</span>
         </div>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {fixing ? `${fixing}…` : busy ? "The agent sees it too." : "Ask the agent to fix it."}
+          {fixing ? `${fixing}…` : busy ? "The agent sees it too." : "The agent can fix it."}
         </p>
         <div className="mt-4 overflow-hidden rounded-lg border">
           <div className="border-b bg-destructive/5 px-4 py-2.5 font-mono text-[12.5px] text-destructive">{first}</div>
@@ -440,9 +441,12 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
             <pre className="max-h-[50vh] overflow-auto bg-surface px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{rest.join("\n")}</pre>
           )}
         </div>
-        <Button className="mt-4" size="sm" variant="outline" onClick={reload}>
-          <RotateCw className="size-3.5" /> Rebuild
-        </Button>
+        <div className="mt-4 flex gap-2">
+          {!fixing && <FixItButton error={errors} />}
+          <Button size="sm" variant="outline" onClick={reload}>
+            <RotateCw className="size-3.5" /> Rebuild
+          </Button>
+        </div>
       </div>
     </Center>
   );
@@ -480,7 +484,8 @@ function PreviewStopped({ error, note, onRestart }: { error?: string; note?: str
         <p className="text-[15px] font-medium tracking-tight">Preview stopped</p>
         <p className="mt-1 text-[13px] text-muted-foreground" role="status">{note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering."}</p>
         <div className="mt-4 flex justify-center gap-2">
-          <Button size="sm" onClick={onRestart}><RotateCw className="size-3.5" /> Restart preview</Button>
+          <FixItButton error={[note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering.", error].filter(Boolean).join("\n\n")} />
+          <Button size="sm" variant="outline" onClick={onRestart}><RotateCw className="size-3.5" /> Restart preview</Button>
           <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={viewLog}>View log</Button>
         </div>
         {error && (
