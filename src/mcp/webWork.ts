@@ -6,8 +6,8 @@
 /** A PDF's text, read with unpdf (PDF.js's serverless build): nothing is sent anywhere. Pages apart with "--- Page n ---". */
 export async function pdfText(bytes: Uint8Array): Promise<{ pages: number; text: string; title?: string }> {
   const { extractText, getDocumentProxy, getMeta } = await import("unpdf");
-  // PDF.js takes ownership of the buffer it is given: hand it a copy.
-  const doc = await getDocumentProxy(bytes.slice());
+  // PDF.js takes the buffer over: the caller moved it here (webWorker.ts), so it is ours to give.
+  const doc = await getDocumentProxy(bytes);
   try {
     const [{ totalPages, text }, meta] = await Promise.all([extractText(doc, { mergePages: false }), getMeta(doc).catch(() => null)]);
     const body = text.map((t, i) => `--- Page ${i + 1} ---\n${t.replace(/[ \t]+\n/g, "\n").trim()}`).join("\n\n");
@@ -56,24 +56,20 @@ export async function scaleImage(bytes: Uint8Array, type: string, side: number):
 const enc = new TextEncoder();
 
 export function tar(files: { path: string; data: Uint8Array; exec: boolean }[]): Uint8Array {
-  const blocks: Uint8Array[] = [];
-  let size = 0;
-  for (const f of files) {
-    const header = ustarHeader(f.path, f.data.length, f.exec);
-    if (!header) continue;
-    const pad = (512 - (f.data.length % 512)) % 512;
-    blocks.push(header, f.data, new Uint8Array(pad));
-    size += 512 + f.data.length + pad;
-  }
-  blocks.push(new Uint8Array(1024));
-  size += 1024;
-  const out = new Uint8Array(size);
+  // Sized first, then written once into one buffer (padding and the end blocks are its zeros).
+  const mtime = Math.floor(Date.now() / 1000);
+  const entries = files.flatMap((f) => { const h = ustarHeader(f.path, f.data.length, f.exec, mtime); return h ? [{ h, data: f.data }] : []; });
+  const out = new Uint8Array(entries.reduce((n, e) => n + 512 + Math.ceil(e.data.length / 512) * 512, 0) + 1024);
   let at = 0;
-  for (const b of blocks) { out.set(b, at); at += b.length; }
+  for (const e of entries) {
+    out.set(e.h, at);
+    out.set(e.data, at + 512);
+    at += 512 + Math.ceil(e.data.length / 512) * 512;
+  }
   return out;
 }
 
-function ustarHeader(path: string, length: number, exec: boolean): Uint8Array | null {
+function ustarHeader(path: string, length: number, exec: boolean, mtime: number): Uint8Array | null {
   const full = enc.encode(path);
   let name = full, prefix = new Uint8Array();
   if (full.length > 100) {
@@ -92,7 +88,7 @@ function ustarHeader(path: string, length: number, exec: boolean): Uint8Array | 
   put(oct(0, 8), 108);
   put(oct(0, 8), 116);
   put(oct(length, 12), 124);
-  put(oct(Math.floor(Date.now() / 1000), 12), 136);
+  put(oct(mtime, 12), 136);
   h.fill(0x20, 148, 156); // the checksum counts its own field as spaces
   h[156] = 0x30; // a regular file
   put(enc.encode("ustar\0"), 257);

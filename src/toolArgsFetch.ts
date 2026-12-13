@@ -35,6 +35,8 @@ function fillEmptyArgs(): TransformStream<Uint8Array, Uint8Array> {
     const data = /^data:\s?(.*)$/.exec(text)?.[1];
     if (data === undefined) return text + "\n";
     if (data.trim() === "[DONE]") return [...calls.keys()].map((c) => fill(c, last)).join("") + text + "\n";
+    // Most chunks are text deltas: only one that names a tool call or a finish is parsed.
+    if (!data.includes('"tool_calls"') && !/"finish_reason":\s*"/.test(data)) return text + "\n";
     let chunk: Json;
     try { chunk = JSON.parse(data); } catch { return text + "\n"; }
     let before = "";
