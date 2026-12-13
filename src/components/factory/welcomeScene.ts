@@ -2,7 +2,7 @@
 // steps, each step a group that fades in as the last fades out.
 //   1. A prompt is typed as words of light into a chat bubble, sent, then breaks into
 //      particles that fly over and assemble into an app window.
-//   2. A glowing wireframe browser tab with a small computer inside, code typing out on its
+//   2. A glowing wireframe browser tab with a Linux machine inside, code typing out on its
 //      screen (everything runs in the tab); loose particles bounce off the tab and never get out.
 //   3. The mark in points, with provider tiles round it; every few seconds (or on hover) one
 //      lights up and a stream of particles curves from it into the mark, which ripples.
@@ -100,6 +100,29 @@ const poly = (pts: P2[]) => new Path(pts.map(([x, y]) => new Vector2(x, y)));
 const rect = (x0: number, y0: number, x1: number, y1: number) => poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]);
 /** A point on a path, uniform by length. */
 const at = (p: Path, u = rand()): P2 => { const v = p.getPointAt(u); return [v.x, v.y]; };
+/**
+ * Points over a line of text's ink in the UI's mono font (the browser draws it), left-aligned at
+ * (x, y) in scene units, `h` units tall; `keep` thins the ink to about that share. Each point
+ * comes with how far along the line it sits (0..1), for typing it out.
+ */
+function textDots(text: string, x: number, y: number, h: number, keep: number, rand: () => number): Array<[number, number, number]> {
+  const px = 40, c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!c) return [];
+  const font = `500 ${px}px "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace`;
+  c.font = font;
+  const w = Math.ceil(c.measureText(text).width) + 4, hh = Math.ceil(px * 1.4);
+  c.canvas.width = w; c.canvas.height = hh;
+  c.font = font; c.textBaseline = "middle"; c.fillStyle = "#000";
+  c.fillText(text, 2, hh / 2);
+  const data = c.getImageData(0, 0, w, hh).data, k = h / px, out: Array<[number, number, number]> = [];
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 110 || rand() > keep) continue;
+    const p = (i - 3) / 4, cx = p % w, cy = Math.floor(p / w);
+    out.push([x + cx * k, y - (cy - hh / 2) * k, cx / w]);
+  }
+  return out;
+}
+
 /** Hairlines along paths, sharing one material. */
 function lines(paths: Path[], material: LineBasicMaterial): Group {
   const g = new Group();
@@ -526,16 +549,20 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   dotsGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array([0.5, 0.5, 0.5]), 1));
   dotsGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(3), 1));
   const tabDots = new Points(dotsGeo, soft(DOT_VERT, 3.2));
-  // Inside the tab, a small computer: a screen on a stand, its frame lit like the tab's, and
-  // lines of code typing out on it (the AI at work), a caret at the end of what is typed.
-  const screenFrame = roundRect(0, 0.06, 1.62, 1.0, 0.08);
-  const stand = poly([[-0.1, -0.44], [-0.16, -0.62], [0.16, -0.62], [0.1, -0.44]]);
-  const computerLines = lines([screenFrame, stand], lineMat(false, 0.5));
-  const PCN = 700;
+  // Inside the tab, a Linux machine: a screen on a stand, its frame lit like the tab's, a
+  // terminal on it with its title bar, and the session typing out line by line (the dev server
+  // starting, the AI writing a file, the page compiling), a caret where the typing is.
+  const SCR = { w: 2.3, h: 1.36, y: 0.0 };
+  const screenFrame = roundRect(0, SCR.y, SCR.w, SCR.h, 0.09);
+  const titleBar = poly([[-SCR.w / 2, SCR.y + SCR.h / 2 - 0.2], [SCR.w / 2, SCR.y + SCR.h / 2 - 0.2]]);
+  const neck = poly([[-0.07, SCR.y - SCR.h / 2], [-0.1, -0.86], [0.1, -0.86], [0.07, SCR.y - SCR.h / 2]]);
+  const base = roundRect(0, -0.88, 0.62, 0.05, 0.025);
+  const computerLines = lines([screenFrame, titleBar, neck, base], lineMat(false, 0.5));
+  const PCN = 820;
   const scrPos = new Float32Array(PCN * 3), scrS = new Float32Array(PCN), scrJ = new Float32Array(PCN);
   for (let k = 0; k < PCN; k++) {
-    const onStand = k >= PCN * 0.88, u = rand();
-    scrPos.set([...at(onStand ? stand : screenFrame, u), 0.001], k * 3);
+    const q = k / PCN, path = q < 0.8 ? screenFrame : q < 0.88 ? titleBar : q < 0.95 ? base : neck, u = rand();
+    scrPos.set([...at(path, u), 0.001], k * 3);
     scrS[k] = u; scrJ[k] = rand();
   }
   const scrGeo = new BufferGeometry();
@@ -543,29 +570,40 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   scrGeo.setAttribute("aS", new BufferAttribute(scrS, 1));
   scrGeo.setAttribute("aJit", new BufferAttribute(scrJ, 1));
   const screenEdges = new Points(scrGeo, soft(EDGE_VERT, 1.3));
-  // The code: rows of word-bars in points. Each point has its place in the typing order (0..1).
-  const ROWS: Array<{ y: number; x0: number; words: number[]; accent: boolean; prompt?: boolean }> = [
-    { y: 0.36, x0: -0.62, words: [0.1, 0.32, 0.18], accent: false, prompt: true },
-    { y: 0.17, x0: -0.5, words: [0.22, 0.4], accent: false },
-    { y: -0.02, x0: -0.5, words: [0.3, 0.14, 0.24], accent: false },
-    { y: -0.21, x0: -0.5, words: [0.18, 0.36], accent: true },
+  // The title bar: three dots and where the shell is.
+  const left = -SCR.w / 2 + 0.16, titleY = SCR.y + SCR.h / 2 - 0.1;
+  const title: Array<[number, number, number, number]> = [];
+  for (let d = 0; d < 3; d++) for (let k = 0; k < 14; k++) { const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 0.022; title.push([left + d * 0.075 + Math.cos(a) * r, titleY + Math.sin(a) * r, 0.35, 0]); }
+  for (const [x, y] of textDots("linux  ~/app", left + 0.36, titleY, 0.075, 0.5, rand)) title.push([x, y, 0.45, 0]);
+  // The session, a line at a time: [text, accent], typed in order.
+  const SESSION: Array<[string, boolean]> = [
+    ["$ npm run dev", false],
+    ["  ready on localhost:3000", false],
+    ["agent: writing app/page.jsx", true],
+    ["  compiled / in 412ms", false],
+    ["$ ", false],
   ];
-  const codeOrder: number[] = [], codeXY: number[] = [], codeTint: number[] = [];
-  const total = ROWS.reduce((a, r) => a + r.words.reduce((b, w) => b + w + 0.06, 0), 0);
-  let typedLen = 0;
-  for (const r of ROWS) {
-    let x = r.x0;
-    r.words.forEach((w, wi) => {
-      const n = Math.round(w * 210);
-      for (let k = 0; k < n; k++) {
-        const f = rand();
-        codeXY.push(x + f * w, r.y + (rand() - 0.5) * 0.045);
-        codeOrder.push((typedLen + f * w) / total);
-        codeTint.push(r.accent || (r.prompt && wi === 0) ? 1 : 0);
-      }
-      x += w + 0.06; typedLen += w + 0.06;
-    });
-  }
+  const lineH = 0.19, top = titleY - 0.26;
+  const codeXY: number[] = [], codeOrder: number[] = [], codeTint: number[] = [], codeAlpha: number[] = [];
+  const lineEnds: Array<[number, number]> = [];
+  const totalChars = SESSION.reduce((a, [t]) => a + t.length, 0);
+  let before = 0;
+  SESSION.forEach(([text, accent], row) => {
+    const y = top - row * lineH;
+    const dots = textDots(text, left, y, 0.088, 0.62, rand);
+    let end = left;
+    for (const [x, py, f] of dots) {
+      codeXY.push(x, py);
+      codeOrder.push((before + f * text.length) / totalChars);
+      // The prompt's $ in the accent; the AI's line all accent; output a little quieter.
+      const dollar = text.startsWith("$") && f * text.length < 1.2;
+      codeTint.push(accent || dollar ? 1 : 0);
+      codeAlpha.push(accent || dollar ? 0.95 : text.startsWith(" ") ? 0.5 : 0.8);
+      end = Math.max(end, x);
+    }
+    lineEnds.push([text.trim() ? end + 0.03 : left + 0.13, y]);
+    before += text.length;
+  });
   const CN = codeOrder.length;
   const codePos = new Float32Array(CN * 3), codeA = new Float32Array(CN), codeT = new Float32Array(codeTint);
   for (let k = 0; k < CN; k++) codePos.set([codeXY[k * 2], codeXY[k * 2 + 1], 0.002], k * 3);
@@ -573,19 +611,24 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   codeGeo.setAttribute("position", new BufferAttribute(codePos, 3));
   codeGeo.setAttribute("aAlpha", new BufferAttribute(codeA, 1));
   codeGeo.setAttribute("aTint", new BufferAttribute(codeT, 1));
-  const code = new Points(codeGeo, soft(DOT_VERT, 1.5));
-  // The caret: a short upright of accent points that rides the end of the typing and blinks.
-  const KN = 24;
+  const code = new Points(codeGeo, soft(DOT_VERT, 1.35));
+  const titleGeo = new BufferGeometry();
+  titleGeo.setAttribute("position", new BufferAttribute(new Float32Array(title.flatMap(([x, y]) => [x, y, 0.002])), 3));
+  titleGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array(title.map((p) => p[2])), 1));
+  titleGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(title.map((p) => p[3])), 1));
+  const titleDots = new Points(titleGeo, soft(DOT_VERT, 1.3));
+  // The caret: a short upright of accent points at the end of what is typed; it blinks while it waits.
+  const KN = 26;
   const caretPos = new Float32Array(KN * 3), caretBase = new Float32Array(KN * 2);
-  for (let k = 0; k < KN; k++) caretBase.set([(rand() - 0.5) * 0.012, (rand() - 0.5) * 0.09], k * 2);
+  for (let k = 0; k < KN; k++) caretBase.set([(rand() - 0.5) * 0.02, (rand() - 0.5) * 0.1], k * 2);
   const caretGeo = new BufferGeometry();
   caretGeo.setAttribute("position", new BufferAttribute(caretPos, 3));
   caretGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array(KN).fill(0.95), 1));
   caretGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(KN).fill(1), 1));
   const caretDots = new Points(caretGeo, soft(DOT_VERT, 1.8));
   caretDots.frustumCulled = false;
-  /** Where the typing is (0..1) at time t: types for 5 s, holds 1.5 s, clears, again. */
-  const typedAt = (t: number) => (opts.reduced ? 1 : Math.min(1, (t % 6.5) / 5));
+  /** Where the typing is (0..1) at time t: types for 6 s, holds 2 s, clears, again. */
+  const typedAt = (t: number) => (opts.reduced ? 1 : Math.min(1, (t % 8) / 6));
   // Particles loose inside the tab, bouncing off its walls.
   const BN = 220;
   const bPos = new Float32Array(BN * 3), bVel = new Float32Array(BN * 3), bA = new Float32Array(BN), bT = new Float32Array(BN);
@@ -603,7 +646,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   bGeo.setAttribute("aTint", new BufferAttribute(bT, 1));
   const bouncers = new Points(bGeo, soft(DOT_VERT, 1.8));
   bouncers.frustumCulled = false;
-  s2.add(frameLines, edges, tabDots, computerLines, screenEdges, code, caretDots, bouncers);
+  s2.add(frameLines, edges, tabDots, computerLines, screenEdges, titleDots, code, caretDots, bouncers);
   s2.rotation.x = -0.16;
   root.add(s2);
 
@@ -869,16 +912,16 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     }
     if (s2.visible) {
       s2.rotation.y = Math.sin(t * 0.35) * 0.22;
-      // The code types in, in order; what is typed shows, the rest waits.
+      // The session types in, in order; what is typed shows, the rest waits.
       const head = typedAt(t);
-      for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k] <= head ? (codeT[k] ? 0.95 : 0.7) : 0;
+      for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k] <= head ? codeAlpha[k] : 0;
       codeGeo.attributes.aAlpha.needsUpdate = true;
-      // The caret at the newest typed point's row and end; blinking while it waits.
-      let cx = ROWS[0].x0, cy = ROWS[0].y, best = -1;
-      for (let k = 0; k < CN; k++) if (codeOrder[k] <= head && codeOrder[k] > best) { best = codeOrder[k]; cx = codePos[k * 3]; cy = codePos[k * 3 + 1]; }
-      const row = ROWS.reduce((a, r) => (Math.abs(r.y - cy) < Math.abs(a.y - cy) ? r : a), ROWS[0]);
+      // The caret: after the newest typed point on its line, or at the start of the next line.
+      let cx = lineEnds[0][0], cy = lineEnds[0][1], best = -1;
+      for (let k = 0; k < CN; k++) if (codeOrder[k] <= head && codeOrder[k] > best) { best = codeOrder[k]; cx = codePos[k * 3] + 0.035; cy = lineEnds[Math.round((top - codePos[k * 3 + 1]) / lineH)]?.[1] ?? cy; }
+      if (head >= 1) [cx, cy] = lineEnds[lineEnds.length - 1];
       const blink = head < 1 || Math.sin(t * 6) > -0.2 ? 1 : 0.15;
-      for (let k = 0; k < KN; k++) caretPos.set([cx + 0.03 + caretBase[k * 2], row.y + caretBase[k * 2 + 1], 0.003], k * 3);
+      for (let k = 0; k < KN; k++) caretPos.set([cx + caretBase[k * 2], cy + caretBase[k * 2 + 1], 0.003], k * 3);
       caretGeo.attributes.position.needsUpdate = true;
       (caretDots.material as ShaderMaterial).uniforms.uOpacity.value *= blink;
       if (!opts.reduced) {

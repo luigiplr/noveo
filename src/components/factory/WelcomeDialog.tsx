@@ -36,7 +36,7 @@ const STEPS: Step[] = [
   },
   {
     title: "It all runs in this tab.",
-    body: "Noveo starts a small computer inside your browser, and the AI builds your app on it. None of it runs on our servers, and your code and chats stay here.",
+    body: "Noveo starts a Linux machine inside your browser, and the AI builds your app on it. None of it runs on our servers, and your code and chats stay here.",
     note: "No sign-up. The first start takes a moment.",
     art: () => <InTab />,
   },
@@ -495,7 +495,7 @@ function ChatToPreview() {
   );
 }
 
-/** Step 2: a small computer inside a browser tab, the AI typing on it: everything runs in the tab. */
+/** Step 2: a Linux machine inside a browser tab, the AI typing on it: everything runs in the tab. */
 function InTab() {
   return (
     <div className="absolute inset-0 flex items-center justify-center p-3.5" aria-hidden>
@@ -509,7 +509,7 @@ function InTab() {
             <span className="h-1 flex-1 rounded-full bg-foreground/15" />
           </span>
         </div>
-        {/* Inside the tab: a small computer, the AI typing on it. */}
+        {/* Inside the tab: a Linux machine, the AI typing on it. */}
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5">
           <div className="flex aspect-[1.6] w-[56%] flex-col justify-center gap-1.5 rounded-md border bg-surface px-2.5">
             <span className="flex items-center gap-1"><span className="text-[8px] leading-none font-medium text-agent">$</span><span className="h-1 w-[58%] rounded-full bg-foreground/20" /></span>
