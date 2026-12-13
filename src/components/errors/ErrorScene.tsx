@@ -1,5 +1,6 @@
 "use client";
-// The error pages' picture: the status code and the mark in points (errorPoints.ts), with
+// The error pages' picture: the status code in points (errorPoints.ts), and the mark in points
+// gathering into the header's logo slot ([data-error-logo], ErrorPage.tsx), with
 // `three` loaded only here. Until the scene draws, the box keeps its size and shows nothing,
 // so the page never jumps. Without WebGL (or if its context is lost) it shows the plain
 // digits instead. Reduced motion gets the settled picture, drawn once.
@@ -23,13 +24,16 @@ function useDarkClass() {
 }
 
 export function ErrorScene({ code, mood, className }: { code: string; mood: Mood; className?: string }) {
+  const anchor = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const dark = useDarkClass();
   const [plain, setPlain] = useState(false);
 
   useEffect(() => {
     const el = box.current;
-    if (!el || dark === null || plain) return;
+    const at = anchor.current;
+    if (!el || !at || dark === null || plain) return;
+    const logo = document.querySelector<HTMLElement>("[data-error-logo]");
     let gone = false, scene: { dispose(): void } | null = null;
     const font = import("./errorPoints").then(async (mod) => {
       // The digits are sampled from Geist: wait for it, but not for long.
@@ -42,36 +46,35 @@ export function ErrorScene({ code, mood, className }: { code: string; mood: Mood
       const v = (k: string) => css.getPropertyValue(k).trim();
       try {
         scene = createErrorScene(el, {
-          code, mood, dark,
+          code, mood, dark, box: at, logo,
           still: matchMedia("(prefers-reduced-motion: reduce)").matches,
           ink: v("--foreground"),
           accent: v(mood === "broken" ? "--destructive" : "--agent"),
           onLost: () => setPlain(true),
         });
+        // The drawn logo gives way as the points gather into its place.
+        logo?.setAttribute("data-live", "");
       } catch (e) {
         console.warn("[error page] no points without WebGL", e);
         setPlain(true);
       }
     }, () => { if (!gone) setPlain(true); });
-    return () => { gone = true; scene?.dispose(); };
+    return () => { gone = true; scene?.dispose(); logo?.removeAttribute("data-live"); };
   }, [code, mood, dark, plain]);
 
   return (
-    <div aria-hidden className={cn("relative h-[160px] w-full sm:h-[230px]", className)}>
-      {plain ? <PlainCode code={code} mood={mood} /> : <div ref={box} className="absolute inset-0" />}
+    <div ref={anchor} aria-hidden className={cn("relative h-[160px] w-full sm:h-[230px]", className)}>
+      {/* The canvas inside is fixed over the page (errorPoints.ts); this box is where the code goes. */}
+      {plain ? <PlainCode code={code} /> : <div ref={box} />}
     </div>
   );
 }
 
-/** The fallback: the code in large type and the mark beside it. */
-function PlainCode({ code, mood }: { code: string; mood: Mood }) {
+/** The fallback: the code in large type. */
+function PlainCode({ code }: { code: string }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center gap-[0.3em] text-[88px] leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-[140px]">
-      <span>{code}</span>
-      <svg viewBox="11 10 47 45" className="h-[0.72em] w-auto" aria-hidden>
-        <path d="M14 52V30a14 14 0 0 1 28 0v22" fill="none" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" />
-        <circle cx="52" cy="16" r="5.5" className={mood === "broken" ? "fill-destructive" : "fill-agent"} />
-      </svg>
+    <div className="absolute inset-0 flex items-center justify-center text-[88px] leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-[140px]">
+      {code}
     </div>
   );
 }
