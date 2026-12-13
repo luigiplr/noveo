@@ -59,7 +59,7 @@ Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a m
 Settings keeps OAuth tokens in this browser's IndexedDB.
 
 - **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
-- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. API keys remain available.
+- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so a stateless same-origin Cloudflare Worker exchanges and refreshes tokens. Codes and tokens transit it without storage or logging, then stay in the browser's IndexedDB. API keys remain available.
 - **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
 - **Kimi** takes an API key. Its account sign-in is for Kimi's own apps, not third-party OAuth clients.
 

@@ -2,12 +2,13 @@
 // the server's state, its port and Restart. It follows the end unless scrolled up, when a
 // "Jump to latest" button appears. Next writes its log to a file, so it prints no colours of
 // its own; lines are coloured here the way Next colours them in a terminal.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, Eraser, Loader2, RotateCw } from "lucide-react";
 import * as linux from "@/linux";
 import { linuxReady, restartPreview, useFactory } from "@/ui/factory";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/ui/utils";
 import { XTerm } from "./XTerm";
 
@@ -49,6 +50,8 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
   const health = useFactory((s) => s.previewHealth) ?? "starting";
   const [behind, setBehind] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Until next dev writes its first line, the pane says it is waiting instead of showing nothing.
+  const [got, setGot] = useState(false);
   const term = useRef<Terminal | null>(null);
   const follow = useRef<{ resize(c: number, r: number): void; close(): void } | null>(null);
   const onTermRef = useRef(onTerm);
@@ -79,6 +82,7 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
         tail = lines.pop() ?? "";
         // tail's own notes (the file is new, truncated, replaced) aren't Next's output.
         const shown = lines.filter((l) => !/^tail: /.test(l));
+        if (shown.some((l) => l.trim())) setGot(true);
         if (shown.length) t.write(shown.map(colour).join("\r\n") + "\r\n");
       }
     }).catch((e) => { if (!gone) t.write(`\x1b[31m${String((e as Error)?.message ?? e)}\x1b[0m\r\n`); });
@@ -95,7 +99,7 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
   // Every start truncates the log and tail starts it again from the top: so does the view.
   const was = useRef(health);
   useEffect(() => {
-    if (health === "restarting" && was.current !== "restarting") term.current?.reset(), term.current?.write("\x1b[?25l");
+    if (health === "restarting" && was.current !== "restarting") { term.current?.reset(); term.current?.write("\x1b[?25l"); setGot(false); }
     was.current = health;
   }, [health]);
 
@@ -109,19 +113,23 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)} hidden={hidden}>
       {/* A pane title, as tmux draws one on the border (pane-border-status top). */}
-      <div className="@container flex h-5 shrink-0 items-center gap-1.5 overflow-hidden border-b px-2 font-mono text-[11px] text-muted-foreground">
-        <span className="shrink-0">─</span>
+      <div className="@container flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-b pr-0.5 pl-2.5 font-mono text-[11.5px] text-muted-foreground">
         <span className={cn("size-1.5 shrink-0 rounded-full", h.dot)} aria-hidden />
         <span className="whitespace-nowrap text-foreground">{h.label.toLowerCase()}</span>
-        <span className="hidden truncate @[16rem]:inline">next :{linux.NEXT_PORT}</span>
-        <span className="flex-1 overflow-hidden whitespace-nowrap opacity-40">─────────────────────────────────────────────────────────────────────────────────────────</span>
-        <button className="shrink-0 hover:text-foreground disabled:opacity-50" disabled={restarting} onClick={restart} title="Restart next dev">
-          [{restarting ? "restarting…" : "restart"}]
-        </button>
-        <button className="shrink-0 hover:text-foreground" onClick={() => term.current?.clear()} title="Clear the view">[clear]</button>
+        <span className="hidden whitespace-nowrap @[15rem]:inline">next :{linux.NEXT_PORT}</span>
+        <span className="mx-1.5 h-px min-w-3 flex-1 bg-border" aria-hidden />
+        <TitleButton label={restarting ? "Restarting…" : "Restart next dev"} disabled={restarting} onClick={restart}>
+          <RotateCw className={cn(restarting && "animate-spin")} />
+        </TitleButton>
+        <TitleButton label="Clear" onClick={() => term.current?.clear()}><Eraser /></TitleButton>
       </div>
       <div className="relative min-h-0 flex-1">
         <XTerm onReady={onReady} onResize={(t) => follow.current?.resize(t.cols, t.rows)} />
+        {!got && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center text-xs text-muted-foreground">
+            <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Waiting for next dev…</span>
+          </div>
+        )}
         {behind && (
           <Button
             size="sm"
@@ -134,5 +142,18 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
         )}
       </div>
     </div>
+  );
+}
+
+function TitleButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick} className="size-7 shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-3.5">
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }

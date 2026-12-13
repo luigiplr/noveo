@@ -15,11 +15,17 @@ export type OAuthStatus = {
 
 /** A device code sign-in in progress: show the code and a link to the page that takes it. */
 export type DeviceCode = { userCode: string; verificationUrl: string; expiresAt: number };
+/** A provider's copy-code page and the input it needs back. */
+export type PasteRequest = { url: string; message: string; placeholder?: string };
+/** An experimental provider's warning. Settings shows it before every sign-in. */
+export type OAuthWarning = { title: string; points: string[]; acknowledge: string; confirm: string };
 
 export type StartOptions = {
   signal?: AbortSignal;
   /** Device flows call this with the code to show; popup flows never do. */
   onDeviceCode?: (code: DeviceCode) => void;
+  /** Copy-code flows ask their UI for the code shown after the visitor opens url. */
+  onPaste?: (request: PasteRequest) => Promise<string>;
 };
 
 export interface OAuthProvider {
@@ -27,8 +33,10 @@ export interface OAuthProvider {
   readonly id: `oauth-${string}`;
   readonly label: string;
   readonly logo: OAuthLogo;
-  /** "popup": start() opens a window, so call it straight from a click. "device": a code to enter elsewhere. */
-  readonly flow: "popup" | "device";
+  /** "popup": start() opens a window. "device": a code to enter elsewhere. "paste": open a page, then paste its code. */
+  readonly flow: "popup" | "device" | "paste";
+  /** Experimental flows require an explicit acknowledgement before start(). */
+  readonly warning?: OAuthWarning;
   /** False when this build lacks what it needs (a client id): hide the entry. */
   available(): boolean;
   /** One short line under the button, or "". */

@@ -26,7 +26,7 @@ import { cssColor, markPoint } from "./voidField";
 
 export type PaneMode = "boot" | "idle" | "working" | "failed" | "reveal";
 /** A DOM box in the pane, CSS pixels. */
-export type Box = { x: number; y: number; w: number; h: number };
+export type Box = { x: number; y: number; w: number; h: number; px?: number };
 /** A page's shape in pane CSS px: its boxes (corner radius, accent) and its lines of text. */
 export type Outline = { boxes: (Box & { r: number; accent: boolean })[]; lines: { x0: number; x1: number; y: number; h: number }[] };
 /** Where the DOM leaves room: the mark (centre, radius), the word under it, the picture, the words under that. */
@@ -64,6 +64,7 @@ uniform vec2 uCaretB;
 uniform float uBlink;
 uniform vec2 uPointer;
 uniform float uPointerOn;
+uniform float uTextAlpha; // type's strength: as strong as the mark in either theme
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
 attribute vec4 aA;        // a target in the last layout: x, y (CSS px), z: when (a threshold or a typing order), w: kind (+0.5 accent)
@@ -91,7 +92,7 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, 0.92, c); s = mix(s, 2.3, c); tint = acc * 0.85 * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
-    p = T.xy; a = 0.6; s = 1.5; tint = 0.0; firm = 1.0;
+    p = T.xy; a = uTextAlpha; s = 1.5; tint = 0.0; firm = 1.0;
   } else if (kind == ${UI}.0) {
     p = T.xy + shim * 0.45; a = 0.8; s = 1.75; tint = acc * 0.9;
   } else if (kind == ${CODEBAR}.0) {
@@ -140,7 +141,7 @@ varying float vDanger;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float alpha = smoothstep(0.5, 0.15, d) * vAlpha * uOpacity;
+  float alpha = (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
   gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger * 0.85), alpha);
 }`;
 
@@ -317,7 +318,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
-    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) },
     uOpacity: { value: 0 },
   };
@@ -363,7 +364,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     } else if (l.kind === "boot") {
       const [cx, cy, r] = markAt();
       const wb = boxes.word ?? { x: cx - 100, y: cy + r * 1.9, w: 200, h: 34 };
-      fillText(textPoints(l.word, { x: wb.x + wb.w / 2, y: wb.y + wb.h / 2, px: wb.h * 0.7, align: "center" }, NT, rand));
+      fillText(textPoints(l.word, { x: wb.x + wb.w / 2, y: wb.y + wb.h / 2, px: wb.px ?? wb.h * 0.7, align: "center" }, NT, rand));
       fillPic(Array.from({ length: NS }, () => {
         const [mx, my] = markPoint(rand);
         return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, rand() < 0.05 ? 1 : 0];
@@ -595,6 +596,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       uniforms.uDanger.value.copy(cssColor(danger));
       // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
+      uniforms.uTextAlpha.value = dark ? 0.6 : 0.85;
       material.needsUpdate = true;
       wake();
     },

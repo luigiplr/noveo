@@ -76,12 +76,17 @@ async function gunzip(bytes) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 
+/** Every piece the page asked for, in first-use order (scripts/trace-boot.mjs reads it). */
+const needed = [];
+const neededSet = new Set();
+
 /**
  * A piece's bytes; `gzipped` ones are kept packed in Cache Storage and unpacked in memory.
  * `inflight` holds a piece as shipped (packed), so anything else that fetches pieces can
  * join a fetch already running; unpacking happens after it.
  */
 async function diskPiece(url, gzipped = false) {
+  if (!neededSet.has(url)) { neededSet.add(url); needed.push(url); }
   const held = ram.get(url);
   if (held) { ram.delete(url); ram.set(url, held); return held; }
   let p = inflight.get(url);
@@ -200,3 +205,81 @@ self.diskKeepOnly = async function diskKeepOnly(version) {
   }
   for (const v of diskIndexes.keys()) if (v !== version) diskIndexes.delete(v);
 };
+
+// Warming: fetch the boot set into Cache Storage as soon as the Service Worker is up (its
+// activation, or a "warm" message from app/layout.tsx's first script), so a first visit
+// downloads Linux while the welcome is open. The boot set is what a traced first boot read,
+// in its order (/unk/<version>/boot.json, scripts/trace-boot.mjs), plus the distro and the
+// snapshot's parts if missing from it, WARM_PARALLEL at a time and at low priority. A
+// piece the page asks for meanwhile is fetched at once (diskPiece), and one already being
+// warmed is joined, not fetched twice. Nothing is warmed with Save-Data or on 2G.
+const WARM_PARALLEL = 3;
+let warming = null; // { version, promise }
+self.diskWarmState = null; // { version, done, total, bytes, totalBytes, state }
+
+/** Puts one piece in the cache without holding it in memory; joins a fetch already running. */
+async function warmPiece(url) {
+  if (ram.has(url)) return 0;
+  if (inflight.has(url)) { await inflight.get(url).catch(() => {}); return 0; }
+  const cache = await caches.open(DISK_CACHE);
+  const abs = new URL(url, self.location.origin).href;
+  if (await cache.match(abs)) return 0;
+  if (inflight.has(url)) { await inflight.get(url).catch(() => {}); return 0; }
+  const p = (async () => {
+    const net = await fetch(abs, { priority: "low" });
+    if (!net.ok) throw new Error(`${url}: HTTP ${net.status}`);
+    const body = new Uint8Array(await net.arrayBuffer());
+    await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
+    return body;
+  })();
+  inflight.set(url, p);
+  try { return (await p).length; } finally { if (inflight.get(url) === p) inflight.delete(url); }
+}
+
+function slowNetwork() {
+  const c = self.navigator?.connection;
+  return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType ?? "")));
+}
+
+async function tellPages(state) {
+  for (const c of await self.clients.matchAll({ type: "window" })) c.postMessage({ type: "disk-warm", ...state });
+}
+
+async function runWarm() {
+  if (slowNetwork()) { self.diskWarmState = { state: "skipped" }; return; }
+  const manifest = await diskJson().catch(() => null);
+  if (!manifest?.version) return;
+  currentDisk = manifest;
+  if (warming?.version === manifest.version) return warming.promise;
+  const promise = (async () => {
+    const index = await diskIndex(manifest.version);
+    if (!index) return; // dev, or a layout without pieces: nothing to warm
+    const base = `/unk/${index.version}/`;
+    let boot = null;
+    try { const r = await fetch(base + "boot.json"); if (r.ok) boot = await r.json(); } catch {}
+    // The traced order when there is one (the page's own first-use order), else the big known pieces.
+    const list = [...(boot?.pieces ?? [])];
+    for (const u of [base + index.distro, ...Array.from({ length: index.parts }, (_, i) => `${base}snap/${i}`)]) if (!list.includes(u)) list.push(u);
+    const st = { version: index.version, done: 0, total: list.length, bytes: 0, totalBytes: boot?.bytes ?? 0, state: "warming" };
+    self.diskWarmState = st;
+    let next = 0, lastTell = 0;
+    const worker = async () => {
+      while (next < list.length) {
+        const url = list[next++];
+        try { st.bytes += await warmPiece(url); } catch {}
+        st.done++;
+        if (Date.now() - lastTell > 250 || st.done === st.total) { lastTell = Date.now(); void tellPages(st); }
+      }
+    };
+    await Promise.all(Array.from({ length: WARM_PARALLEL }, worker));
+    st.state = "done";
+    void tellPages(st);
+  })();
+  warming = { version: manifest.version, promise };
+  return promise;
+}
+
+/** Starts (or joins) warming the current bake's boot set. Never throws. */
+self.diskWarm = () => runWarm().catch(() => {});
+/** The pieces the page has needed so far, and the warm state (scripts/trace-boot.mjs). */
+self.diskTrace = () => ({ needed: needed.slice(), warm: self.diskWarmState });

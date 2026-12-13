@@ -19,6 +19,11 @@ const THEME = `try{var m=localStorage.getItem("factory.theme")||"system";if(m===
 // ?intro=1, hides the app until the welcome is dismissed. ?intro=0 and automated browsers
 // (the smoke and ui scripts) never see it.
 const INTRO = `try{var q=new URLSearchParams(location.search).get("intro");if(q==="1"||(q!=="0"&&!navigator.webdriver&&!localStorage.getItem("v0id.introSeen")))document.documentElement.dataset.intro="on"}catch(e){}`;
+// The Linux disk, as early as possible (public/disk-sw.js): register the Service Worker
+// before React loads and ask it to start downloading the boot set, so a first visit fetches
+// Linux while the welcome is open. src/ui/factory.ts registers the same script again later.
+// window.__diskWarm holds the latest progress ({ done, total, bytes, totalBytes, state }).
+const DISK_WARM = `try{var sw=navigator.serviceWorker;if(sw){sw.addEventListener("message",function(e){if(e.data&&e.data.type==="disk-warm")window.__diskWarm=e.data});sw.register("/preview-sw.js",{scope:"/"}).then(function(){return sw.ready}).then(function(r){r.active&&r.active.postMessage({type:"disk-warm"})}).catch(function(){})}}catch(e){}`;
 const INTRO_CSS = `html[data-intro="on"] #root{opacity:0;visibility:hidden}html[data-intro="leaving"] #root{animation:v0id-app-in .56s cubic-bezier(.2,.7,.2,1) both}@keyframes v0id-app-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){html[data-intro="leaving"] #root{animation:none}}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -28,6 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="icon" href={ICON} />
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
         <script dangerouslySetInnerHTML={{ __html: INTRO }} />
+        <script dangerouslySetInnerHTML={{ __html: DISK_WARM }} />
         <style dangerouslySetInnerHTML={{ __html: INTRO_CSS }} />
       </head>
       <body>

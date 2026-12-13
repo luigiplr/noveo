@@ -1,0 +1,82 @@
+// The optional v0id Relay desktop companion. Only a browser/CORS failure comes here.
+// Requests go from this tab to 127.0.0.1, then from the user's own network to the target;
+// nothing goes through v0id's infrastructure. The random pairing token stays in IndexedDB.
+import { kv } from "@/ui/kv";
+
+export const RELAY_URL = "http://127.0.0.1:47832";
+export const RELAY_EVENT = "v0id:relay-needed";
+const TOKEN_KEY = "network.relayToken";
+
+export class RelayUnavailable extends Error {
+  constructor(message: string) { super(message); this.name = "RelayUnavailable"; }
+}
+
+const announce = (url: string) => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url } }));
+const token = () => kv.get<string>(TOKEN_KEY);
+
+export async function relayToken(): Promise<string> { return (await token())?.trim() ?? ""; }
+export async function saveRelayToken(value: string): Promise<void> {
+  const trimmed = value.trim();
+  if (trimmed) await kv.set(TOKEN_KEY, trimmed);
+  else await kv.del(TOKEN_KEY);
+}
+
+/** Whether the companion is running, optionally checking a pairing token too. */
+export async function relayHealthy(pairing?: string): Promise<boolean> {
+  try {
+    const t = pairing ?? await relayToken();
+    const r = await fetch(`${RELAY_URL}/health`, {
+      method: t ? "POST" : "GET",
+      headers: t ? { "x-v0id-relay": t } : {},
+      cache: "no-store",
+      signal: AbortSignal.timeout(1200),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+function base64(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+/** A request through the paired companion, or RelayUnavailable with a Settings prompt. */
+export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const req = new Request(input, init);
+  const pairing = await relayToken();
+  if (!pairing) {
+    announce(req.url);
+    throw new RelayUnavailable("Install v0id Relay and paste its pairing token in Settings.");
+  }
+  const headers: Record<string, string> = {};
+  req.headers.forEach((value, key) => { headers[key] = value; });
+  const bytes = req.method === "GET" || req.method === "HEAD" ? new Uint8Array() : new Uint8Array(await req.arrayBuffer());
+  let res: Response;
+  try {
+    res = await fetch(`${RELAY_URL}/fetch`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-v0id-relay": pairing },
+      body: JSON.stringify({ url: req.url, method: req.method, headers, bodyBase64: bytes.length ? base64(bytes) : undefined }),
+      signal: req.signal,
+    });
+  } catch (e) {
+    announce(req.url);
+    throw new RelayUnavailable("v0id Relay isn't running. Start it, or check its pairing token in Settings.");
+  }
+  if (res.status === 401 || res.status === 403) {
+    announce(req.url);
+    throw new RelayUnavailable("v0id Relay rejected the pairing token. Paste the current token from the app.");
+  }
+  if (!res.ok && res.status < 500) {
+    const message = await res.text().catch(() => "");
+    announce(req.url);
+    throw new RelayUnavailable(message || `v0id Relay answered ${res.status}.`);
+  }
+  // The companion streams upstream bytes through. Never carry its connection headers or cookies back.
+  const outHeaders = new Headers(res.headers);
+  for (const key of ["connection", "content-length", "content-encoding", "transfer-encoding", "set-cookie"]) outHeaders.delete(key);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: outHeaders });
+}

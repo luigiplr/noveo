@@ -8,7 +8,15 @@ import { dirname, extname, join, normalize } from "node:path";
 import type { Plugin } from "vite";
 
 const require = createRequire(import.meta.url);
-const pkgDir = (name: string) => { try { return dirname(require.resolve(`${name}/package.json`)); } catch { return null; } };
+/** A package's folder. Some (chobitsu) don't export package.json, so fall back to the entry file's package root. */
+const pkgDir = (name: string) => {
+  try { return dirname(require.resolve(`${name}/package.json`)); } catch {}
+  try {
+    const entry = require.resolve(name);
+    const at = entry.lastIndexOf(`/node_modules/${name}/`);
+    return at >= 0 ? entry.slice(0, at + `/node_modules/${name}`.length) : null;
+  } catch { return null; }
+};
 
 /** Published path under /devtools/ -> file on disk. */
 function sources(): { frontEnd: string | null; chobitsu: string | null } {

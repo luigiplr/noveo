@@ -53,7 +53,7 @@ function bootNote(line: string) {
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
 // For scripts driving the page (timings): the same log, whatever module instance they reach.
-if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT) : Promise.reject(new Error("not booted"))) });
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, useDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT) : Promise.reject(new Error("not booted"))) });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -177,19 +177,61 @@ export class DiskInUseError extends Error {
     this.name = "DiskInUseError";
   }
 }
+// Another tab can ask for the disk ("Use it here"): the holder syncs, stops its kernel and
+// lets go of the lock, and its page says Linux moved (onDiskReleased).
+const diskChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("v0id-disk") : null;
+let releaseLock: (() => void) | null = null;
+const releasedListeners = new Set<() => void>();
+/** Calls `listener` when this page gave its disk to another tab (it then has no Linux). */
+export function onDiskReleased(listener: () => void) {
+  releasedListeners.add(listener);
+  return () => releasedListeners.delete(listener);
+}
+diskChannel?.addEventListener("message", async (e: MessageEvent) => {
+  if (e.data?.type !== "release-request" || !releaseLock || e.data.name !== lockName) return;
+  bootNote("another tab asked for the disk: syncing, stopping Linux here and letting go of it");
+  try { await vm?.exec("sync"); } catch {}
+  try { await vm?.stop?.(); } catch {}
+  diskGone = true;
+  setHealth("down", "Linux moved to another tab");
+  const release = releaseLock;
+  releaseLock = null;
+  release();
+  for (const l of releasedListeners) l();
+});
+let lockName = "";
+/** This page gave its disk away: its kernel is stopped and nothing should run there. */
+let diskGone = false;
+
+/**
+ * "Use it here": asks the tab that holds the disk to let go of it, waits (at most 20 s) until
+ * it has, and reloads this page, which then boots with it.
+ */
+export async function useDiskHere(): Promise<void> {
+  const name = lockName || (disk ? `v0id-disk-${disk.version}` : "");
+  if (!name || !navigator.locks) { location.reload(); return; }
+  diskChannel?.postMessage({ type: "release-request", name });
+  const free = await new Promise<boolean>((resolve) => {
+    navigator.locks.request(name, { signal: AbortSignal.timeout(20_000) }, () => resolve(true)).catch(() => resolve(false));
+  });
+  if (!free) throw new Error("The other tab did not let go of the disk. Close it, then reload this one.");
+  location.reload();
+}
+
 /** Takes the disk's Web Lock for this page's life; waits a few seconds for a page being replaced, then throws DiskInUseError. */
 async function holdDiskLock(name: string, status: Status) {
   if (!navigator.locks) return; // no Web Locks: nothing to coordinate with
+  lockName = name;
   const take = (opts: LockOptions) => new Promise<boolean>((resolve) => {
     navigator.locks.request(name, opts, (lock) => {
       if (!lock) { resolve(false); return; }
       resolve(true);
-      return new Promise<never>(() => {}); // held until the page goes away
+      return new Promise<void>((r) => { releaseLock = r; }); // held until the page goes away, or "Use it here" elsewhere
     }).catch(() => resolve(false)); // aborted
   });
   if (await take({ ifAvailable: true })) return;
   bootNote("the disk is in use by another tab; waiting for it");
-  status("booting", "waiting for another tab to let go of the disk");
+  status("waiting", "disk-lock");
   const signal = AbortSignal.timeout(5000);
   if (!(await take({ signal }))) { bootNote("the disk is in use by another tab"); throw new DiskInUseError(); }
 }
@@ -214,6 +256,7 @@ export async function bootLinux(status: Status) {
   await holdDiskLock(`v0id-disk-${manifest.version}`, status);
   // The machine as it was with next dev up and warm, if there is one this disk can resume
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
+  status("booting", "Linux (unkernel)");
   const restore = await findRestore(manifest, NEXT_PORT, bootNote, (loaded, total) => {
     const line = describeProgress({ what: "snapshot", loaded, total, done: loaded >= total });
     if (line) bootNote(line);
@@ -464,6 +507,7 @@ function watchNext() {
   watching = true;
   let misses = 0;
   const tick = async () => {
+    if (diskGone) return;
     if (!restarting && document.visibilityState !== "hidden") {
       // A process that is gone is down at once; one that is there but not listening, after
       // 3 misses in a row.
@@ -484,14 +528,15 @@ function watchNext() {
 
 /**
  * Stops next dev (if it is still there) and starts it again; resolves with ms until it
- * answers. Retries with backoff (2 s, 8 s) before it gives up ("down"). The factory's
+ * answers. Retries after 1 s, then 3 s, before it gives up ("down"). The factory's
  * "Restart preview" calls it; the watchdog does too.
  */
 export function restartPreview(): Promise<number> {
   return (restarting ??= (async () => {
     const t0 = performance.now();
     const start = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
-    for (const [attempt, backoff] of [[1, 0], [2, 2000], [3, 8000]] as const) {
+    // Short gaps: the restart itself is the slow part (next dev's start, ~5-20 s with the warm cache).
+    for (const [attempt, backoff] of [[1, 0], [2, 1000], [3, 3000]] as const) {
       setHealth("restarting", `attempt ${attempt}`);
       await new Promise((r) => setTimeout(r, backoff));
       // Two calls: a shell whose own command line holds the start command would match the pattern.
@@ -553,9 +598,14 @@ export async function spawnShell({ cols = 100, rows = 30, cwd = APP_DIR }: { col
   };
 }
 
-/** next dev's log as it grows (`tail -F` on a pty), for the Linux tab's Dev server pane. */
+/**
+ * next dev's log as it grows (`tail -F` on a pty), for the Linux tab's Dev server pane: the
+ * last 2000 lines first, then each line as it is written. The file is made first if next dev
+ * hasn't started yet, so tail follows it from its first byte (a file that appears later is
+ * picked up at its end).
+ */
 export async function followNextLog({ cols = 100, rows = 30 }: { cols?: number; rows?: number } = {}) {
-  const pty = await vm.spawn("tail", ["-n", "2000", "-F", "/tmp/next.log"], { cols, rows, cwd: APP_DIR });
+  const pty = await vm.spawn("sh", ["-c", "touch /tmp/next.log; exec tail -n 2000 -F /tmp/next.log"], { cols, rows, cwd: APP_DIR });
   return { output: pty.output, resize: (c: number, r: number) => pty.resize(c, r), close: () => void pty.close() };
 }
 

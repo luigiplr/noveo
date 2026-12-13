@@ -18,10 +18,11 @@ const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-
 type Found = PaneLayout & { mask: string };
 
 /** A hole in the points over each DOM text block: an ellipse that holds the whole box, fading out past it. */
-function holes(texts: DOMRect[], box: DOMRect): string {
-  const g = texts.filter((t) => t.width && t.height).map((t) => {
+function holes(texts: HTMLElement[], box: DOMRect): string {
+  const g = texts.map((el) => [el.getBoundingClientRect(), el.dataset.voidText === "tight"] as const).filter(([t]) => t.width && t.height).map(([t, tight]) => {
     const cx = t.left - box.left + t.width / 2, cy = t.top - box.top + t.height / 2;
-    const rx = t.width / 2 * Math.SQRT2 + 56, ry = t.height / 2 * Math.SQRT2 + 32;
+    // A small line beside the scene's own words ("tight") gets a close fit, so it never bites into them.
+    const rx = tight ? t.width / 2 * 1.12 + 4 : t.width / 2 * Math.SQRT2 + 56, ry = tight ? t.height / 2 * 1.7 + 4 : t.height / 2 * Math.SQRT2 + 32;
     // The box's corner sits on the clear part's edge.
     const f = Math.min(0.94, Math.hypot(t.width / 2 / rx, t.height / 2 / ry));
     return `radial-gradient(${rx.toFixed(1)}px ${ry.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px, transparent ${(f * 100).toFixed(1)}%, black 100%)`;
@@ -68,8 +69,11 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
       const root = host.current.parentElement, pane = host.current.getBoundingClientRect();
       if (!root || !pane.width) return;
       const rel = (sel: string): Box | undefined => {
-        const r = root.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
-        return r?.width ? { x: r.left - pane.left, y: r.top - pane.top, w: r.width, h: r.height } : undefined;
+        const el = root.querySelector<HTMLElement>(sel), r = el?.getBoundingClientRect();
+        if (!el || !r?.width) return undefined;
+        // A DOM copy of the words sets their size: the points are drawn at its font size.
+        const px = el.textContent?.trim() ? parseFloat(getComputedStyle(el).fontSize) : undefined;
+        return { x: r.left - pane.left, y: r.top - pane.top, w: r.width, h: r.height, ...(px ? { px } : {}) };
       };
       const m = rel("[data-scene-mark]");
       const next: Found = {
@@ -77,7 +81,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         word: rel("[data-scene-word]"),
         box: rel("[data-scene-box]"),
         caption: rel("[data-scene-caption]"),
-        mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")].map((e) => e.getBoundingClientRect()), pane),
+        mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")], pane),
       };
       setFound((f) => (JSON.stringify(f) === JSON.stringify(next) ? f : next));
       // Out of sight (the Linux or Files tab, the other pane fullscreen, a hidden ancestor): no frames.

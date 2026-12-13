@@ -10,7 +10,10 @@
     "disk:bake": "node scripts/bake-disk.mjs",
     "disk:split": "node scripts/split-disk.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "lab": "vite --config vite.lab.config.ts"
+    "lab": "vite --config vite.lab.config.ts",
+    "desktop": "pnpm --filter @v0id/relay-desktop dev",
+    "desktop:build": "pnpm --filter @v0id/relay-desktop build",
+    "desktop:test": "pnpm --filter @v0id/relay-desktop test"
   },
   "dependencies": {
     "@assistant-ui/react": "0.15.38",
@@ -32,6 +35,8 @@
     "cloudflare": "7.3.0",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
+    "embla-carousel-fade": "8.6.0",
+    "embla-carousel-react": "8.6.0",
     "esbuild-wasm": "0.28.2",
     "fflate": "0.8.2",
     "graphql-request": "7.4.0",
@@ -47,6 +52,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-resizable-panels": "4.27.0",
+    "react-reverse-portal": "2.3.0",
     "react-server-dom-webpack": "19.3.1",
     "remark-gfm": "4.0.1",
     "shiki": "4.6.0",
@@ -70,6 +76,8 @@
     "@types/turndown": "5.0.6",
     "@vitejs/plugin-react": "6.3.0",
     "@vitejs/plugin-rsc": "0.5.39",
+    "chii": "1.15.5",
+    "chobitsu": "1.8.6",
     "oxc-transform-react": "0.156.0",
     "playwright-core": "1.66.0",
     "socks-proxy-agent": "10.1.0",

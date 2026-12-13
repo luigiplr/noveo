@@ -16,6 +16,10 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
   // The images used to be cached here by URL and range; disk-sw.js keeps them by piece now.
   const old = await caches.open(IMAGES);
   for (const req of await old.keys()) if (new URL(req.url).pathname.startsWith("/unk/")) await old.delete(req);
+  // Start downloading the disk's boot set now (disk-sw.js), while the page is still loading.
+  // Not awaited: fetch events wait until activation ends. The page's "disk-warm" message
+  // keeps the worker alive while it runs.
+  void self.diskWarm();
 })()));
 
 const PREFIX = "/preview"; // next dev on Linux in the tab
@@ -56,6 +60,9 @@ async function cachedImage(request, url) {
 
 // A new bake (disk.json's data disk changed) drops the old disk's pieces.
 self.addEventListener("message", (event) => {
+  // The page's first script asks for the boot set as early as it can (app/layout.tsx).
+  if (event.data?.type === "disk-warm") return event.waitUntil(self.diskWarm());
+  if (event.data?.type === "disk-trace") return event.ports[0]?.postMessage(self.diskTrace());
   if (event.data?.type !== "disk-version") return;
   const version = /^data-(.+)\.img$/.exec(event.data.data ?? "")?.[1];
   event.waitUntil(self.diskKeepOnly(version));

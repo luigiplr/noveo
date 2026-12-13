@@ -9,7 +9,7 @@ import { openrouter } from "./openrouter";
 import { pollinations } from "./pollinations";
 import type { OAuthProvider } from "./types";
 
-export type { DeviceCode, OAuthLogo, OAuthProvider, OAuthStatus, StartOptions } from "./types";
+export type { DeviceCode, OAuthLogo, OAuthProvider, OAuthStatus, OAuthWarning, PasteRequest, StartOptions } from "./types";
 
 /** Every provider this build knows, in display order (including unavailable ones). */
 export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [openai, openrouter, huggingface, pollinations, eurouter];

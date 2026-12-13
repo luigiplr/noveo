@@ -3,7 +3,9 @@
 // model. Without WebGL each step falls back to a small CSS picture. Loaded lazily by
 // Welcome.tsx; the app (and Linux) keeps starting behind it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, KeyRound, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound, Loader2 } from "lucide-react";
+import useEmblaCarousel from "embla-carousel-react";
+import Fade from "embla-carousel-fade";
 import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { updateSettings, useFactory } from "@/ui/factory";
@@ -258,49 +260,94 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
   const current = needsModel ? null : active;
   const other = current && !providers.some((p) => p.id === current) ? current : null;
   const ordered = [...providers].sort((a, b) => Number(b.id === current) - Number(a.id === current));
-  const count = ordered.length + (other ? 1 : 0);
-  const tileClass = "wl-conn group flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-[transform,background-color,border-color,box-shadow] duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-45 motion-reduce:transition-none";
-  // An odd count: the last tile spans both columns, so the grid has no hole.
-  const span = (n: number) => (count % 2 === 1 && n === count - 1 ? "col-span-2" : "");
+  // Four tiles a page (Embla: swipe and drag; Fade instead of the slide with reduced motion).
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [viewport, embla] = useEmblaCarousel({ align: "start", duration: 22, watchDrag: !reduced }, reduced ? [Fade()] : []);
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    if (!embla) return;
+    const on = () => setPage(embla.selectedScrollSnap());
+    embla.on("select", on);
+    return () => { embla.off("select", on); };
+  }, [embla]);
+  const tileClass = "wl-conn group flex h-[58px] min-w-0 items-center gap-2.5 rounded-xl border px-3 text-left outline-none transition-[transform,background-color,border-color,box-shadow] duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-45 motion-reduce:transition-none";
+  const tiles: ReactNode[] = [];
+  if (other)
+    tiles.push(
+      <div key="current" data-on className={tileClass} aria-label={`${providerLabel(settings)}: connected`}>
+        <ProviderIcon id={other} className="size-5 opacity-100" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium">{providerLabel(settings).replace("Tailscale ", "")}</span>
+          <span className="block truncate text-[11.5px] text-muted-foreground">Connected</span>
+        </span>
+        <Check className="size-4 shrink-0 text-ok" />
+      </div>,
+    );
+  for (const p of ordered) {
+    const st = p.status();
+    const on = current === p.id;
+    tiles.push(
+      <button
+        key={p.id}
+        type="button"
+        onClick={() => signIn(p)}
+        disabled={busy !== null && busy !== p.id}
+        data-on={on || undefined}
+        aria-label={on ? `${p.label}: connected` : `Sign in with ${p.label}`}
+        className={cn(tileClass, "hover:-translate-y-px motion-reduce:hover:translate-y-0")}
+      >
+        <svg viewBox="0 0 24 24" className="size-5 shrink-0 fill-current opacity-70 group-hover:opacity-100 group-data-[on]:opacity-100" aria-hidden><path d={p.logo.path} /></svg>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium">{p.label}</span>
+          <span className="block truncate text-[11.5px] text-muted-foreground">
+            {busy === p.id ? (code ? `Enter ${code.userCode}` : "Signing in…") : on ? st.account ?? "Connected" : st.signedIn ? st.account ?? "Signed in" : "Sign in"}
+          </span>
+        </span>
+        {busy === p.id ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+          : on ? <Check className="size-4 shrink-0 text-ok" /> : null}
+      </button>,
+    );
+  }
+  const pages: ReactNode[][] = [];
+  for (let k = 0; k < tiles.length; k += 4) pages.push(tiles.slice(k, k + 4));
+  const turn = (to: number) => {
+    if (!embla || to < 0 || to >= pages.length) return;
+    embla.scrollTo(to);
+    // Keep focus in the grid, on the new page's first tile.
+    setTimeout(() => (document.querySelector(`.wl-page[data-page="${to}"] button:not(:disabled)`) as HTMLElement | null)?.focus({ preventScroll: true }), 30);
+  };
+  // ←/→ turn pages only while focus is in the grid; elsewhere they move between steps.
+  const onGridKey = (e: React.KeyboardEvent) => {
+    if (pages.length < 2 || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      e.stopPropagation();
+      turn(page + (e.key === "ArrowRight" ? 1 : -1));
+    }
+  };
   return (
     <div className="mt-6 space-y-3">
-      <div className="wl-tiles-grid grid grid-cols-2 gap-2">
-        {other && (
-          <div data-on className={cn(tileClass, span(0))} aria-label={`${providerLabel(settings)}: connected`}>
-            <ProviderIcon id={other} className="size-5 opacity-100" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13.5px] font-medium">{providerLabel(settings).replace("Tailscale ", "")}</span>
-              <span className="block truncate text-[11.5px] text-muted-foreground">Connected</span>
-            </span>
-            <Check className="size-4 shrink-0 text-ok" />
-          </div>
-        )}
-        {ordered.map((p, k) => {
-          const st = p.status();
-          const on = current === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => signIn(p)}
-              disabled={busy !== null && busy !== p.id}
-              data-on={on || undefined}
-              aria-label={on ? `${p.label}: connected` : `Sign in with ${p.label}`}
-              className={cn(tileClass, "hover:-translate-y-px motion-reduce:hover:translate-y-0", span(k + (other ? 1 : 0)))}
-            >
-              <svg viewBox="0 0 24 24" className="size-5 shrink-0 fill-current opacity-70 group-hover:opacity-100 group-data-[on]:opacity-100" aria-hidden><path d={p.logo.path} /></svg>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium">{p.label}</span>
-                <span className="block truncate text-[11.5px] text-muted-foreground">
-                  {busy === p.id ? (code ? `Enter ${code.userCode}` : "Signing in…") : on ? st.account ?? "Connected" : st.signedIn ? st.account ?? "Signed in" : "Sign in"}
-                </span>
-              </span>
-              {busy === p.id ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-                : on ? <Check className="size-4 shrink-0 text-ok" /> : null}
-            </button>
-          );
-        })}
+      <div ref={viewport} className="wl-tiles-grid -m-1 overflow-hidden p-1" onKeyDown={onGridKey} role="group" aria-roledescription="carousel" aria-label="Sign-in providers">
+        <div className="-ml-2 flex touch-pan-y">
+          {pages.map((items, k) => (
+            <div key={k} data-page={k} className="wl-page grid min-w-0 shrink-0 grow-0 basis-full grid-cols-2 grid-rows-2 gap-2 pl-2" inert={k !== page} aria-label={`Page ${k + 1} of ${pages.length}`}>
+              {items}
+              {Array.from({ length: 4 - items.length }, (_, n) => <div key={`empty${n}`} aria-hidden className="invisible h-[58px]" />)}
+            </div>
+          ))}
+        </div>
       </div>
+      {pages.length > 1 && (
+        <div className="-mt-1 flex items-center justify-end gap-1 text-[11.5px] text-muted-foreground tabular-nums">
+          <button type="button" onClick={() => turn(page - 1)} disabled={page === 0} aria-label="Previous providers" className="grid size-6 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-35 disabled:hover:bg-transparent">
+            <ChevronLeft className="size-3.5" />
+          </button>
+          <span aria-live="polite">{page + 1} / {pages.length}</span>
+          <button type="button" onClick={() => turn(page + 1)} disabled={page === pages.length - 1} aria-label="More providers" className="grid size-6 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-35 disabled:hover:bg-transparent">
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
+      )}
       {code && (
         <p className="text-[12px] text-muted-foreground">
           Enter <span className="font-mono text-foreground">{code.userCode}</span> at{" "}

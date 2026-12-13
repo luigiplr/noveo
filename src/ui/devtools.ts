@@ -60,6 +60,8 @@ export function connectDevtools(frontend: HTMLIFrameElement, preview: () => HTML
     targetDoc = doc;
     const t = await loadTarget(w);
     if (!t || gone || targetDoc !== doc) return;
+    // The page before this one may still say something as it goes: only the new one talks now.
+    if (target && target !== t) target.setOnMessage(() => {});
     target = t;
     // Our own resync requests carry "tmp" ids; their answers are not for the frontend.
     t.setOnMessage((m) => { if (!m.includes('"id":"tmp')) toFrontend(m); });

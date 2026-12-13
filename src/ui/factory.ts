@@ -61,7 +61,9 @@ export type State = {
   /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
   projectTouched: boolean;
   /** Why Linux could not start, when it is one the user can act on: "disk-broken" (repairDisk/saveProjects/resetLinux) or "disk-in-use" (another tab has it). */
-  bootProblem: "disk-broken" | "disk-in-use" | null;
+  bootProblem: "disk-broken" | "disk-in-use" | "disk-moved" | "sw-timeout" | null;
+  /** What the boot is waiting on right now, while it waits (before any bootProblem): "service-worker" or "disk-lock" (another tab has Linux; at most 5 s, then bootProblem "disk-in-use"). */
+  bootWaiting: "service-worker" | "disk-lock" | null;
   turboStartedAt: number | null;
   turboMs: number | null;
   lane: Lane;
@@ -110,6 +112,7 @@ let state: State = {
   previewHealth: "starting",
   projectTouched: false,
   bootProblem: null,
+  bootWaiting: null,
   turboStartedAt: null,
   turboMs: null,
   lane: "instant", // until Turbopack's first compile is done
@@ -330,6 +333,10 @@ export async function restartPreview(): Promise<void> {
 export const repairDisk = () => linux.repairDisk();
 export const saveProjects = () => linux.saveProjects();
 export const resetLinux = () => linux.resetLinux();
+/** For "disk-in-use": asks the other tab to let go of Linux's disk, then reloads this one with it (rejects if it doesn't within 20 s). */
+export const useDiskHere = () => linux.useDiskHere();
+// This page gave its disk to another tab ("Use it here" there): it has no Linux now.
+linux.onDiskReleased(() => set({ phase: "error", bootProblem: "disk-moved", error: "Linux moved to another tab of this browser. Reload to use it here again (the other tab then stops)." }));
 
 let chain = Promise.resolve();
 /**
@@ -816,6 +823,10 @@ export const clearNotice = () => set({ notice: null });
 
 // --- boot ------------------------------------------------------------------------------
 export async function start() {
+  // The Chat reads its transcript at once, for the project open last time: it needs only
+  // IndexedDB, not Linux (which tells which project is open, and corrects this if it changed).
+  const lastProject = prefs.get<string | null>("project", null);
+  if (lastProject) { set({ projectId: lastProject }); void loadChat(); }
   void refreshPrices();
   void loadCredentials(); // so Settings knows whether ChatGPT is signed in
   void loadSignIns(); // and the other sign-ins (src/ui/oauth)
@@ -828,8 +839,16 @@ export async function start() {
   try {
     step("sw", { state: "active" });
     if (!("serviceWorker" in navigator)) throw new Error("Service Workers are unavailable in this browser.");
-    await navigator.serviceWorker.register("/preview-sw.js", { scope: "/" });
-    await navigator.serviceWorker.ready;
+    // Bounded: a Service Worker that fails to install never makes `ready` resolve.
+    const swTimeout = <T,>(p: Promise<T>, what: string) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(Object.assign(new Error(`The preview's Service Worker did not ${what} within 20 s. Retry, or reload with the cache cleared.`), { name: "ServiceWorkerTimeout" })), 20_000))]);
+    const slowSw = setTimeout(() => set({ bootWaiting: "service-worker" }), 2000);
+    try {
+      await swTimeout(navigator.serviceWorker.register("/preview-sw.js", { scope: "/" }), "register");
+      await swTimeout(navigator.serviceWorker.ready, "start");
+    } finally {
+      clearTimeout(slowSw);
+      set({ bootWaiting: null });
+    }
     // On a first visit the worker activates, then claims this page: wait for that, so the
     // disk is read through it (public/disk-sw.js) and not stitched by the Worker.
     if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener("controllerchange", r, { once: true }); setTimeout(r, 3000); });
@@ -841,7 +860,8 @@ export async function start() {
 
     const t0 = performance.now();
     step("kernel", { state: "active" });
-    await bootLinux(() => {});
+    await bootLinux((phase, detail) => set({ bootWaiting: phase === "waiting" && detail === "disk-lock" ? "disk-lock" : null }));
+    set({ bootWaiting: null });
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
@@ -870,7 +890,8 @@ export async function start() {
     });
 
     await refreshProjects();
-    await loadChat();
+    // Already read for this project before Linux was up: only read again if it is another one.
+    if (loadedFor !== state.projectId) await loadChat();
 
     const saved = await loadVersions();
     if (saved.length) {
@@ -890,7 +911,7 @@ export async function start() {
     console.error(err);
     const message = err instanceof Error ? err.message : String(err);
     const name = err instanceof Error ? err.name : "";
-    const bootProblem = name === "DiskBrokenError" ? "disk-broken" : name === "DiskInUseError" ? "disk-in-use" : null;
+    const bootProblem = name === "DiskBrokenError" ? "disk-broken" : name === "DiskInUseError" ? "disk-in-use" : name === "ServiceWorkerTimeout" ? "sw-timeout" : null;
     set((s) => ({ chatReady: true, phase: "error", error: message, bootProblem, projectId: s.projectId ?? "default", steps: s.steps.map((x) => (x.state === "active" ? { ...x, state: "error" } : x)) }));
   }
 }
@@ -899,7 +920,9 @@ export async function start() {
 /** Where the open project's Chat transcript and session are kept. */
 const chatKey = (what: "items" | "checkpoint" | "before") => `chat.${state.projectId ?? "default"}.${what}`;
 
+let loadedFor: string | null = null;
 async function loadChat() {
+  const project = state.projectId;
   const [items, cp, before] = await Promise.all([
     kv.get<ChatItem[]>(chatKey("items")),
     kv.get<Uint8Array>(chatKey("checkpoint")),
@@ -916,6 +939,8 @@ async function loadChat() {
     void kv.set(chatKey("items"), items).catch(() => {});
   }
   agentPair = undefined;
+  if (state.projectId !== project) return; // another project opened meanwhile: its read wins
+  loadedFor = project;
   set({ chat: items ?? [], chatReady: true });
 }
 
@@ -923,6 +948,7 @@ export async function refreshProjects() {
   try {
     const projects = linux.listProjects ? await linux.listProjects() : [];
     set({ projects, projectId: projects.find((p) => p.current)?.id ?? state.projectId ?? "default" });
+    prefs.set("project", state.projectId);
   } catch (e) {
     console.warn("[factory] projects", e);
     set({ projectId: state.projectId ?? "default" });
@@ -981,7 +1007,7 @@ Object.assign(window, {
       call: async (name: string, args: Record<string, unknown> = {}) => (await browserMcp()).client.callTool({ name, arguments: args }),
     },
     rebuild: (at?: string) => show(at),
-    restartPreview, repairDisk, saveProjects, resetLinux,
+    restartPreview, repairDisk, saveProjects, resetLinux, useDiskHere,
     get phase() { return state.phase === "booting" ? "loading" : state.phase; },
     get lane() { return state.lane; },
     get turboReady() { return state.turboReady; },

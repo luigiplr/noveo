@@ -11,6 +11,8 @@ const ctx = await browser.newContext();
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.log("  pageerror:", e.message));
 await page.goto(URL_);
+// Optional: exercise the Rust companion for Anthropic instead of its expected browser refusal.
+if (process.env.RELAY_TOKEN) await page.evaluate(async (token) => (await import("/src/relay.ts")).saveRelayToken(token), process.env.RELAY_TOKEN);
 let failed = 0;
 const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${info ? `: ${info}` : ""}`); if (!ok) failed++; };
 
@@ -48,28 +50,6 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
   check("openai: Codex protocol reaches the public Responses API", responses === 401, `HTTP ${responses}`);
 }
 
-// --- Anthropic: the Pi example's Claude Code client and copy-code grant -------------------
-{
-  const u = new URL(await page.evaluate(async () => (await import("/src/ui/oauth/anthropicOAuth.ts")).authorizeUrl("anthropic-state", "v".repeat(43))));
-  const result = await page.evaluate(async () => {
-    const { anthropic } = await import("/src/ui/oauth/anthropicOAuth.ts");
-    return anthropic.start({
-      onPaste: ({ url }) => Promise.resolve(`not-a-real-code#${new URL(url).searchParams.get("state")}`),
-    }).then(() => ({ ok: true }), (e) => ({ ok: false, error: String(e?.message ?? e) }));
-  });
-  check("anthropic oauth: bad code refused by token endpoint", !result.ok && /invalid|grant|code/i.test(result.error ?? ""), result.error ?? "");
-  const mismatch = await page.evaluate(async () => {
-    const { exchange } = await import("/src/ui/oauth/anthropicOAuth.ts");
-    return exchange("anything#wrong-state", "expected-state").then(() => "accepted", (e) => String(e?.message ?? e));
-  });
-  check("anthropic oauth: state mismatch refused", /different sign-in/.test(mismatch), mismatch);
-  const status = await page.evaluate(async () => {
-    const { anthropic } = await import("/src/ui/oauth/anthropicOAuth.ts");
-    const r = await fetch("https://api.anthropic.com/v1/models?limit=1000", { headers: { ...anthropic.headers(), authorization: "Bearer invalid-oauth-probe" } });
-    return r.status;
-  });
-  check("anthropic oauth: browser can reach the model endpoint", status === 401, `HTTP ${status}`);
-}
 
 // --- OpenRouter: no client id, a code for a key -------------------------------------------
 {

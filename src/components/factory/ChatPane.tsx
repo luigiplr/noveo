@@ -1,7 +1,7 @@
 // The Chat pane: assistant-ui's thread primitives over the factory's agent (chat/runtime.ts),
 // styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
 // compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
-import { createContext, useContext, useEffect, useState, type FC, type PropsWithChildren } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
 import {
   ActionBarPrimitive,
   AssistantRuntimeProvider,
@@ -31,6 +31,7 @@ import { BtwAsides, useBtw } from "./chat/Btw";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
+import { ChatScene } from "./chat/ChatScene";
 
 const EXAMPLES: Array<[string, string]> = [
   ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
@@ -73,9 +74,16 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   }, []);
 
   const ready = useFactory((s) => s.chatReady);
-  if (!ready) return <ChatSkeleton />;
+  // The loading scene stays a moment after the conversation arrives, fading out over it.
+  const [loading, setLoading] = useState(!ready);
+  useEffect(() => {
+    if (!ready) { setLoading(true); return; }
+    const t = setTimeout(() => setLoading(false), 320);
+    return () => clearTimeout(t);
+  }, [ready]);
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <div className="relative h-full">
+      {ready && <AssistantRuntimeProvider runtime={runtime}>
       <Settings.Provider value={onOpenSettings}>
         <Hint.Provider value={hint}>
           <SetHint.Provider value={setHint}>
@@ -85,13 +93,15 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
           </SetHint.Provider>
         </Hint.Provider>
       </Settings.Provider>
-    </AssistantRuntimeProvider>
+    </AssistantRuntimeProvider>}
+      {loading && <div className="pointer-events-none absolute inset-0"><ChatSkeleton leaving={ready} /></div>}
+    </div>
   );
 }
 
 function Thread() {
   return (
-    <ThreadPrimitive.Root className="chat flex h-full min-h-0 flex-col animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
+    <ThreadPrimitive.Root className="chat flex h-full min-h-0 flex-col animate-in fade-in slide-in-from-bottom-1 duration-300 ease-out motion-reduce:animate-none">
       <ThreadPrimitive.Viewport
         autoScroll
         scrollToBottomOnInitialize
@@ -133,8 +143,18 @@ function JumpToLatest() {
 
 function Empty() {
   const aui = useAui();
+  const box = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<[number, number, number] | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el) setMark([el.clientWidth / 2, el.clientHeight * 0.5, 22]);
+  }, []);
   return (
-    <div className="mx-auto flex w-full max-w-[44rem] flex-1 flex-col justify-end px-6 pb-4">
+    <div className="relative mx-auto flex w-full max-w-[44rem] flex-1 flex-col justify-end px-6 pb-4">
+      {/* The ∅ breathing over a still field, above the text and faded out before it. */}
+      <div ref={box} className="pointer-events-none absolute inset-x-0 top-0 bottom-40 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
+        {mark && <ChatScene mode="empty" delay={400} mark={mark} className="inset-0" />}
+      </div>
       <h2 className="text-[17px] font-medium tracking-tight">Describe a small app</h2>
       <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
         It's built as a Next.js app and shows up on the right.

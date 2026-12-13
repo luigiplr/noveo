@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Terminal } from "@xterm/xterm";
-import { Columns2, Loader2, Plus, Rows2 } from "lucide-react";
+import { CircleHelp, Columns2, Loader2, Plus, Rows2, X } from "lucide-react";
 import { XTerm } from "./XTerm";
 import { attachShell, type Attached } from "@/ui/linuxShell";
-import { useFactory } from "@/ui/factory";
+import { prefs, useFactory } from "@/ui/factory";
 import { NEXT_PORT } from "@/linux";
 import { watchLayout } from "@/ui/popout";
 import * as T from "@/ui/termLayout";
@@ -13,6 +13,7 @@ import { DevServerView, HEALTH } from "./DevServerPane";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/ui/utils";
 
@@ -320,8 +321,8 @@ export function LinuxPane({ active }: { active: boolean }) {
         armed={armed}
         prompt={prompt}
         lineMode={lineMode}
-        narrow={narrow}
         onSelect={selectTab}
+        onDone={() => { const t = current.current.tabs.find((x) => x.id === current.current.active); if (t) focusTerm(t.focus); }}
         onRename={(tabId) => setPrompt({ kind: "rename", tabId })}
         onRenamed={(tabId, title) => {
           setPrompt(null);
@@ -359,31 +360,59 @@ export function LinuxPane({ active }: { active: boolean }) {
 }
 
 // --- the status line -----------------------------------------------------------------------
-/** tmux's status line: `[v0id] 0:shell* 1:dev …` on the left; the dev server and the time on the right. */
-function StatusLine({ layout, zoomed, armed, prompt, lineMode, narrow, onSelect, onRename, onRenamed, act }: {
+// tmux's green, softened for the app: one hue for the bar, the current window and the active
+// pane's border, in light and dark.
+const TMUX = {
+  bar: "bg-[oklch(0.94_0.03_155)] text-[oklch(0.33_0.06_155)] dark:bg-[oklch(0.25_0.03_155)] dark:text-[oklch(0.86_0.045_155)]",
+  on: "bg-[oklch(0.5_0.1_155)] text-white dark:bg-[oklch(0.74_0.1_155)] dark:text-[oklch(0.2_0.03_155)]",
+  hover: "hover:bg-[oklch(0.5_0.1_155/0.1)] active:bg-[oklch(0.5_0.1_155/0.18)] dark:hover:bg-[oklch(0.74_0.1_155/0.12)] dark:active:bg-[oklch(0.74_0.1_155/0.2)]",
+  focus: "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[oklch(0.5_0.1_155)] dark:focus-visible:ring-[oklch(0.74_0.1_155)]",
+  border: "border-[oklch(0.55_0.1_155)] dark:border-[oklch(0.7_0.1_155)]",
+};
+
+/** tmux's status line: `[vøid] 0:shell* 1:dev …` on the left; the dev server, the time and the tools on the right. */
+function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRename, onRenamed, onDone, act }: {
   layout: T.Layout;
   zoomed: (tabId: string) => boolean;
   armed: boolean;
   prompt: Prompt | null;
   lineMode: boolean;
-  narrow: boolean;
   onSelect: (tabId: string) => void;
   onRename: (tabId: string) => void;
   onRenamed: (tabId: string, title: string | null) => void;
+  /** Focus goes back to the pane (after the keys sheet closes). */
+  onDone: () => void;
   act: (a: Action) => void;
 }) {
   const health = useFactory((s) => s.previewHealth) ?? "starting";
   const now = useClock();
+  const bar = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(800);
   const [more, setMore] = useState({ left: false, right: false });
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    return watchLayout(el, () => { if (el.clientWidth) setWidth(el.clientWidth); });
+  }, [prompt]);
+  // The first time the pane opens: a word on the prefix keys, once.
+  useEffect(() => {
+    if (prefs.get("linux.keysHint", false)) return;
+    prefs.set("linux.keysHint", true);
+    setHint(true);
+    const t = setTimeout(() => setHint(false), 12_000);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => { if (armed) setHint(false); }, [armed]);
   // The window list scrolls to keep the current one in view; < and > say there are more.
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
     const cur = el.querySelector<HTMLElement>("[aria-selected=true]");
     if (cur) {
-      if (cur.offsetLeft < el.scrollLeft) el.scrollLeft = cur.offsetLeft;
-      else if (cur.offsetLeft + cur.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = cur.offsetLeft + cur.offsetWidth - el.clientWidth;
+      if (cur.offsetLeft < el.scrollLeft + 4) el.scrollLeft = cur.offsetLeft - 4;
+      else if (cur.offsetLeft + cur.offsetWidth > el.scrollLeft + el.clientWidth - 4) el.scrollLeft = cur.offsetLeft + cur.offsetWidth - el.clientWidth + 4;
     }
     const m = { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 };
     if (m.left !== more.left || m.right !== more.right) setMore(m);
@@ -392,10 +421,10 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, narrow, onSelect,
   const renaming = prompt?.kind === "rename" ? layout.tabs.find((t) => t.id === prompt.tabId) : undefined;
   if (prompt?.kind === "confirm" || renaming) {
     return (
-      <div className="flex h-6 shrink-0 items-center gap-1 bg-amber-300 px-1.5 font-mono text-[11.5px] text-black">
+      <div className="flex h-7 shrink-0 items-center gap-2 bg-amber-200 px-3 font-mono text-[12px] text-amber-950 dark:bg-amber-300 dark:text-black">
         {renaming ? (
           <>
-            <span className="shrink-0">(rename-window)</span>
+            <span className="shrink-0 opacity-70">(rename-window)</span>
             <input
               autoFocus
               defaultValue={renaming.title}
@@ -419,11 +448,19 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, narrow, onSelect,
 
   const h = HEALTH[health];
   const cur = layout.tabs.findIndex((t) => t.id === layout.active);
+  // What fits: the port and date go first, then the time, then the split buttons (the keys sheet has them).
+  const roomy = width >= 640, mid = width >= 440, tight = width < 340;
   return (
-    <div className="flex h-6 shrink-0 items-center bg-emerald-100 font-mono text-[11.5px] text-emerald-950 select-none dark:bg-emerald-600 dark:text-black">
-      <span className="shrink-0 pr-1 pl-1.5">[v0id]</span>
-      {more.left && <span className="shrink-0 opacity-60">&lt;</span>}
-      <div ref={list} role="tablist" className="flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap">
+    <div ref={bar} className={cn("relative flex h-7 shrink-0 items-center gap-1 px-1 font-mono text-[12px] select-none", TMUX.bar)}>
+      {hint && (
+        <div className="absolute right-1.5 bottom-full z-30 mb-1.5 flex items-center gap-2 rounded-md border bg-popover py-1 pr-1 pl-2.5 font-sans text-xs text-popover-foreground shadow-sm animate-in fade-in slide-in-from-bottom-1">
+          <span><Kbd>⌃b</Kbd> then <Kbd>c</Kbd> <Kbd>%</Kbd> <Kbd>"</Kbd> … for windows and splits. <span className="text-muted-foreground">? lists them all.</span></span>
+          <button aria-label="Dismiss" onClick={() => setHint(false)} className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3" /></button>
+        </div>
+      )}
+      <span className="shrink-0 px-1.5 opacity-75">[vøid]</span>
+      {more.left && <span className="shrink-0 opacity-50" aria-hidden>‹</span>}
+      <div ref={list} role="tablist" aria-label="Windows" className="relative flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-hidden whitespace-nowrap">
         {layout.tabs.map((t, i) => {
           const on = i === cur;
           // tmux's flags: * the current window, - the one before it, Z a zoomed pane.
@@ -433,33 +470,90 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, narrow, onSelect,
               key={t.id}
               role="tab"
               aria-selected={on}
+              title="Double-click to rename"
               onClick={() => onSelect(t.id)}
               onDoubleClick={() => onRename(t.id)}
-              className={cn(
-                "shrink-0 px-1 leading-6 outline-none",
-                on ? "bg-emerald-700 text-white dark:bg-black/80 dark:text-emerald-300" : "hover:bg-black/5 dark:hover:bg-black/15",
-              )}
+              className={cn("h-6 shrink-0 rounded px-2 transition-colors", TMUX.focus, on ? TMUX.on : TMUX.hover)}
             >
-              {i}:{t.title}{flag}
+              {i}:{t.title}<span className={cn(!flag && "invisible")}>{flag || "*"}</span>
             </button>
           );
         })}
       </div>
-      {more.right && <span className="shrink-0 opacity-60">&gt;</span>}
-      {armed && <span className="ml-1 shrink-0 bg-emerald-950 px-1 text-emerald-100 dark:bg-black dark:text-emerald-300">^B</span>}
-      {lineMode && !narrow && <span className="ml-1.5 shrink-0 opacity-70">line mode</span>}
-      <span className="ml-1.5 flex shrink-0 items-center gap-1" title={h.label}>
-        <span className={cn("size-1.5 rounded-full ring-1 ring-black/15", h.dot)} aria-hidden />
-        {!narrow && <span>next :{NEXT_PORT}</span>}
+      {more.right && <span className="shrink-0 opacity-50" aria-hidden>›</span>}
+      {armed && <span className={cn("shrink-0 rounded px-1.5 leading-5", TMUX.on)}>⌃b</span>}
+      {lineMode && roomy && <span className="shrink-0 opacity-70">line mode</span>}
+      <span className="flex shrink-0 items-center gap-1.5 px-1" title={`next dev: ${h.label.toLowerCase()}`}>
+        <span className={cn("size-2 rounded-full", h.dot)} aria-hidden />
+        {mid && <span>next :{NEXT_PORT}</span>}
         <span className="sr-only">{h.label}</span>
       </span>
-      <span className="ml-1.5 shrink-0">{now.time}{!narrow && ` ${now.date}`}</span>
-      <span className="ml-1 flex shrink-0 items-center pr-0.5">
-        <BarButton label="New window" keys="Ctrl-b c" onClick={() => act("add")}><Plus /></BarButton>
-        <BarButton label="Split right" keys="Ctrl-b %" onClick={() => act("right")}><Columns2 /></BarButton>
-        <BarButton label="Split down" keys='Ctrl-b "' onClick={() => act("down")}><Rows2 /></BarButton>
+      {!tight && <span className="shrink-0 px-1 tabular-nums opacity-80">{now.time}{roomy && ` ${now.date}`}</span>}
+      <span className="flex shrink-0 items-center">
+        <BarButton label="New window" keys="⌃b c" onClick={() => act("add")}><Plus /></BarButton>
+        {mid && <BarButton label="Split right" keys="⌃b %" onClick={() => act("right")}><Columns2 /></BarButton>}
+        {mid && <BarButton label="Split down" keys='⌃b "' onClick={() => act("down")}><Rows2 /></BarButton>}
+        <KeysSheet act={act} onDone={onDone} />
       </span>
     </div>
+  );
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border bg-muted px-1 font-mono text-[11px] text-foreground">{children}</kbd>;
+}
+
+const PREFIX_KEYS: Array<[string, string]> = [
+  ["c", "New window"],
+  ["%", "Split right"],
+  ['"', "Split down"],
+  ["← ↑ → ↓", "Move between panes"],
+  ["o", "Next pane"],
+  ["z", "Zoom the pane"],
+  ["x", "Close the pane"],
+  ["n  p", "Next, previous window"],
+  ["0 – 9", "Go to a window"],
+  [",", "Rename the window"],
+  ["&", "Close the window"],
+  ["⌃b", "Send ⌃b to the shell"],
+];
+
+/** The ? in the status line: the prefix keys, and the split buttons when the bar has no room for them. */
+function KeysSheet({ act, onDone }: { act: (a: Action) => void; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const run = (a: Action) => { setOpen(false); act(a); };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button aria-label="Keys" className={cn("grid size-7 place-items-center rounded opacity-75 hover:opacity-100 [&_svg]:size-3.5", TMUX.hover, TMUX.focus)}>
+              <CircleHelp />
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">Keys</TooltipContent>
+      </Tooltip>
+      <PopoverContent side="top" align="end" className="w-72 p-0" onCloseAutoFocus={(e) => { e.preventDefault(); onDone(); }}>
+        <div className="flex items-center justify-between border-b px-3 py-2">
+          <span className="text-[13px] font-medium">Keys</span>
+          <span className="text-xs text-muted-foreground">Press <Kbd>⌃b</Kbd>, then</span>
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-[12.5px]">
+          {PREFIX_KEYS.map(([k, what]) => (
+            <Fragment key={k}>
+              <dt className="flex gap-1">{k.split(/\s{2}|(?<=[←↑→↓]) /).map((x) => <Kbd key={x}>{x}</Kbd>)}</dt>
+              <dd className="text-muted-foreground">{what}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        <div className="flex gap-1 border-t p-1.5">
+          <Button variant="ghost" size="sm" className="h-7 flex-1 gap-1.5 text-xs" onClick={() => run("add")}><Plus className="size-3.5" /> Window</Button>
+          <Button variant="ghost" size="sm" className="h-7 flex-1 gap-1.5 text-xs" onClick={() => run("right")}><Columns2 className="size-3.5" /> Right</Button>
+          <Button variant="ghost" size="sm" className="h-7 flex-1 gap-1.5 text-xs" onClick={() => run("down")}><Rows2 className="size-3.5" /> Down</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -482,7 +576,7 @@ function BarButton({ label, keys, onClick, children }: { label: string; keys: st
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button aria-label={label} onClick={onClick} className="grid size-5 place-items-center opacity-60 hover:bg-black/10 hover:opacity-100 [&_svg]:size-3">
+        <button aria-label={label} onClick={onClick} className={cn("grid size-7 place-items-center rounded opacity-75 hover:opacity-100 [&_svg]:size-3.5", TMUX.hover, TMUX.focus)}>
           {children}
         </button>
       </TooltipTrigger>
@@ -556,7 +650,7 @@ function Slot({ id, host, focused, claim }: { id: string; host: HTMLDivElement; 
       {focused && (
         <div
           className={cn(
-            "pointer-events-none absolute inset-0 z-10 border-emerald-600 dark:border-emerald-500",
+            cn("pointer-events-none absolute inset-0 z-10", TMUX.border),
             edges.l && "border-l", edges.r && "border-r", edges.t && "border-t", edges.b && "border-b",
           )}
         />

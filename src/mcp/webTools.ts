@@ -122,12 +122,12 @@ async function get(url: string, accept: string): Promise<Fetched> {
     res = await netFetch(url, { headers: { accept }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
     if (err instanceof BlockedByBrowser) {
-      throw new Error(`${new URL(url).host} blocks requests from a browser tab (no CORS), or is unreachable. It can't be read from here: try the project's GitHub repo (raw.githubusercontent.com), its npm package, search_docs, or ask the user to paste what you need.`);
+      throw new Error(`${new URL(url).host} blocks direct browser requests and couldn't be reached through v0id Relay. Install and connect the local companion, or try the project's GitHub repo, npm package, or search_docs.`);
     }
     if ((err as Error)?.name === "TimeoutError") throw new Error(`${url} took over ${TIMEOUT_MS / 1000} s`);
     throw err;
   }
-  const final = res.url || url;
+  const final = res.headers.get("x-v0id-final-url") || res.url || url;
   const whyFinal = final !== url ? refuseUrl(final) : null;
   if (whyFinal) { void res.body?.cancel().catch(() => {}); throw new Error(`redirected to ${final}: ${whyFinal}`); }
   const { bytes, truncated } = await readCapped(res);

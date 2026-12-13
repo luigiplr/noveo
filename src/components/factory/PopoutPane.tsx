@@ -3,11 +3,12 @@
 // popup; the popup also gets a slim header with the pane's own tools and "Bring back".
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { createHtmlPortalNode, InPortal, OutPortal } from "react-reverse-portal";
 import { AppWindow, PictureInPicture2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  PANE_TITLES, bringBack, dismissReopen, pipSupported, popOut, registerSlot, setSlotElement, usePopouts, type PaneId,
+  PANE_TITLES, afterMove, bringBack, dismissReopen, pipSupported, popOut, registerSlot, usePopouts, type PaneId,
 } from "@/ui/popout";
 import { PortalContainer } from "@/ui/portalContainer";
 
@@ -21,34 +22,31 @@ export function PopoutSlot({ id, hidden, className, chrome, windowOnly, children
   chrome?: ReactNode;
   children: ReactNode;
 }) {
-  const [host] = useState(() => {
-    const d = document.createElement("div");
-    d.className = "absolute inset-0";
-    d.dataset.popoutHost = id;
-    return d;
-  });
-  // A child's ref runs before this layout effect, so the slot element may already be here
-  // when the slot registers: place the host into it now, or the pane never mounts.
-  const slotEl = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const off = registerSlot(id, host);
-    if (slotEl.current) setSlotElement(id, slotEl.current);
-    return off;
-  }, [id, host]);
+  // react-reverse-portal renders the children once into this node; OutPortal places it on the
+  // page or in the popup, so moving never remounts them.
+  const [node] = useState(() => createHtmlPortalNode({ attributes: { class: "absolute inset-0", "data-popout-host": id } }));
+  useLayoutEffect(() => registerSlot(id, node.element), [id, node]);
   const pops = usePopouts();
   const out = pops.has(id);
   const header = pops.header(id);
-  const body = out ? pops.win(id)?.document.body ?? null : null;
+  const win = pops.win(id);
+  const body = out ? win?.document.body ?? null : null;
+  const popupBody = pops.body(id);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) { first.current = false; return; }
+    afterMove(id);
+  }, [id, out]);
 
   return (
     <>
+      <InPortal node={node}><PortalContainer.Provider value={body}>{children}</PortalContainer.Provider></InPortal>
       {!windowOnly && (
         <div className={className} hidden={hidden}>
-          <div ref={(el) => { slotEl.current = el; setSlotElement(id, el); }} className="absolute inset-0" />
-          {out && <Placeholder id={id} />}
+          {out ? <Placeholder id={id} /> : <OutPortal node={node} />}
         </div>
       )}
-      {createPortal(<PortalContainer.Provider value={body}>{children}</PortalContainer.Provider>, host)}
+      {popupBody && createPortal(<OutPortal node={node} />, popupBody)}
       {header && !windowOnly && createPortal(
         <PortalContainer.Provider value={body}>
           <PopoutHeader id={id}>{chrome}</PopoutHeader>

@@ -23,6 +23,7 @@ import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane"
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useElapsed, useSeconds } from "./useElapsed";
+import { NetworkRelayDialog } from "./NetworkRelayDialog";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -49,7 +50,7 @@ export function App() {
   const appUp = useAppUp();
   usePageTitle();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<"providers" | undefined>();
+  const [settingsPage, setSettingsPage] = useState<"providers" | "network" | undefined>();
   const settings = useFactory((s) => s.settings);
   const [view, setView] = useState<AgentView>(() => {
     try {
@@ -204,6 +205,7 @@ export function App() {
       <ReopenHint />
       <DevtoolsWindow />
       <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
+      <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
       <Toaster position="bottom-center" />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
@@ -212,8 +214,9 @@ export function App() {
 }
 
 /** Both panes' headers: one height, one look. */
+/** A pane's header row. It fades in once on first paint, with the pane's content (motion-safe only). */
 function PaneHeader({ children }: { children: React.ReactNode }) {
-  return <div className="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b pr-2 pl-1">{children}</div>;
+  return <div className="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b pr-2 pl-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">{children}</div>;
 }
 
 function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {

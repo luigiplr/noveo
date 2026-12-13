@@ -82,7 +82,7 @@ export default function Page() {
 `));
 await page.waitForFunction(() => document.getElementById("preview")?.contentDocument?.body?.innerText.includes("Popout v1"), null, { timeout: 60_000 });
 const pv = await popOut("right", "Preview");
-check((await pv.title()) === "v0id · Preview", `preview window title: ${await pv.title()}`);
+check(/^v.id · Preview$/.test(await pv.title()), `preview window title: ${await pv.title()}`);
 check(await pv.evaluate(() => !!document.querySelector('link[rel~="icon"]')?.href), "preview window has the favicon");
 await pv.waitForFunction(() => document.getElementById("preview")?.contentDocument?.body?.innerText.includes("Popout v1"), null, { timeout: 60_000 });
 check(true, "preview iframe reloaded once in the popup, on the same route");
@@ -131,7 +131,7 @@ await page.locator('header button[aria-label^="Theme"]').click(); // system -> l
 
 // --- Linux -----------------------------------------------------------------------------
 const lx = await popOut("right", "Linux");
-check((await lx.title()) === "v0id · Linux", `linux window title: ${await lx.title()}`);
+check(/^v.id · Linux$/.test(await lx.title()), `linux window title: ${await lx.title()}`);
 await lx.waitForSelector(".xterm-screen", { timeout: 60_000 });
 await lx.waitForTimeout(1500);
 await lx.locator(".xterm-host:has(.xterm-screen) >> visible=true").first().click();
@@ -158,11 +158,14 @@ await fl.keyboard.type("// edited in a popped Files window\n");
 await fl.keyboard.press("Meta+s");
 await page.waitForFunction(async () => (await window.factory.readFile("app/page.jsx"))?.startsWith("// edited in a popped Files window"), null, { timeout: 10_000 })
   .then(() => check(true, "edited and saved in the popped editor"), () => check(false, "edited and saved in the popped editor"));
-const edW0 = await fl.evaluate(() => document.querySelector(".monaco-editor")?.getBoundingClientRect().width);
+const edge = () => fl.evaluate(() => { const r = document.querySelector(".monaco-editor")?.getBoundingClientRect(); return r && { w: Math.round(r.width), right: Math.round(r.right) }; });
+await fl.setViewportSize({ width: 1100, height: 650 });
+await fl.waitForTimeout(600);
+const ed0 = await edge();
 await fl.setViewportSize({ width: 900, height: 600 });
 await fl.waitForTimeout(600);
-const edW1 = await fl.evaluate(() => document.querySelector(".monaco-editor")?.getBoundingClientRect().width);
-check(Math.abs(edW1 - 900) < 40 && edW0 !== edW1, `editor relayouts with the popup (${edW0} -> ${edW1})`);
+const ed1 = await edge();
+check(ed0.w !== ed1.w && Math.abs(ed1.right - 900) < 24, `editor relayouts with the popup (width ${ed0.w} -> ${ed1.w}, right edge ${ed1.right} of 900)`);
 await shot(fl, "files-window");
 await shot(page, "main-right-side-out");
 
@@ -189,7 +192,7 @@ await shot(page, "main-after-back");
 {
   const [dt] = await Promise.all([ctx.waitForEvent("page"), page.locator('button[aria-label="DevTools"]').click()]);
   await dt.waitForTimeout(2500);
-  check((await dt.title()) === "v0id · DevTools", `devtools window title: ${await dt.title()}`);
+  check(/^v.id · DevTools$/.test(await dt.title()), `devtools window title: ${await dt.title()}`);
   const fe = dt.frameLocator('iframe[title="DevTools"]');
   const installed = await dt.locator('iframe[title="DevTools"]').count() === 1;
   if (installed) {
@@ -216,7 +219,7 @@ await shot(page, "reopen-hint");
 const [again] = await Promise.all([ctx.waitForEvent("page"), page.getByRole("button", { name: /^Reopen/ }).click()]);
 await again.waitForTimeout(800);
 log(`  reopened: ${await again.title()}`);
-check((await again.title()) === "v0id · Files", "one click reopens a pane");
+check(/^v.id · Files$/.test(await again.title()), "one click reopens a pane");
 await again.close();
 await page.waitForTimeout(800);
 

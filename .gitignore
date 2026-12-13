@@ -27,3 +27,5 @@ next-env.d.ts
 .deploy-profile
 .build.lock
 .deploy/
+desktop/src-tauri/target/
+desktop/dist/

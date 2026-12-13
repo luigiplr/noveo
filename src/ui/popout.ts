@@ -4,6 +4,7 @@
 // closes. Nothing remounts, so the agent session, the terminals and the VM connection carry on.
 // The popup gets this page's stylesheets and theme class, kept in sync (HMR, theme toggles).
 import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 export type PaneId = "preview" | "linux" | "files" | "devtools";
 export type PopKind = "window" | "pip";
@@ -16,7 +17,7 @@ export const PANE_TITLES: Record<PaneId, string> = {
 };
 
 type Popped = { win: Window; kind: PopKind; header: HTMLElement; body: HTMLElement; stop: () => void };
-type Slot = { host: HTMLElement; slot: HTMLElement | null; before?: () => void };
+type Slot = { host: HTMLElement };
 
 const popped = new Map<PaneId, Popped>();
 const slots = new Map<PaneId, Slot>();
@@ -26,6 +27,8 @@ export type PopoutState = {
   has(id: PaneId): boolean;
   kind(id: PaneId): PopKind | null;
   header(id: PaneId): HTMLElement | null;
+  /** Where the pane goes in its popup. */
+  body(id: PaneId): HTMLElement | null;
   win(id: PaneId): Window | null;
   reopen: PaneId[];
 };
@@ -35,6 +38,7 @@ const snapshot = (): PopoutState => {
     has: (id) => now.has(id),
     kind: (id) => now.get(id)?.kind ?? null,
     header: (id) => now.get(id)?.header ?? null,
+    body: (id) => now.get(id)?.body ?? null,
     win: (id) => now.get(id)?.win ?? null,
     reopen: reopenable.filter((id) => !now.has(id)),
   };
@@ -68,19 +72,13 @@ export const poppedWindow = (id: PaneId) => popped.get(id)?.win ?? null;
 export const paneHost = (id: PaneId) => slots.get(id)?.host ?? null;
 export function dismissReopen() { reopenable = []; emit(); }
 
-/** A pane's stable host (what React renders into) and the slot it sits in on this page. */
-export function registerSlot(id: PaneId, host: HTMLElement, before?: () => void) {
-  const s: Slot = slots.get(id) ?? { host, slot: null };
-  s.host = host;
-  s.before = before;
-  slots.set(id, s);
+/**
+ * A pane's host element: react-reverse-portal's portal node, which PopoutSlot renders into
+ * once and places (OutPortal) on the page or in the popup.
+ */
+export function registerSlot(id: PaneId, host: HTMLElement) {
+  slots.set(id, { host });
   return () => { if (slots.get(id)?.host === host) slots.delete(id); };
-}
-export function setSlotElement(id: PaneId, el: HTMLElement | null) {
-  const s = slots.get(id);
-  if (!s) return;
-  s.slot = el;
-  if (el && !popped.has(id) && s.host.parentNode !== el) place(id, el);
 }
 
 // --- elements that care which window they are in -------------------------------------
@@ -113,22 +111,24 @@ function moved(host: HTMLElement) {
   }
 }
 
-function place(id: PaneId, parent: HTMLElement) {
-  const s = slots.get(id)!;
-  const crossing = s.host.ownerDocument !== parent.ownerDocument;
-  if (crossing) {
-    s.before?.();
-    // Moving an iframe to another document reloads it: from where it is now, not where it began.
-    for (const f of s.host.querySelectorAll("iframe")) {
-      try {
-        const href = f.contentWindow?.location.href;
-        if (href && href !== "about:blank" && href !== f.src) f.src = href;
-      } catch {}
-    }
+/** Before the host changes document: moving an iframe reloads it, so from where it is now, not where it began. */
+function beforeMove(id: PaneId) {
+  const host = slots.get(id)?.host;
+  if (!host) return;
+  for (const f of host.querySelectorAll("iframe")) {
+    try {
+      const href = f.contentWindow?.location.href;
+      if (href && href !== "about:blank" && href !== f.src) f.src = href;
+    } catch {}
   }
-  parent.append(s.host);
-  if (crossing) requestAnimationFrame(() => moved(s.host));
 }
+/** After PopoutSlot moved the host (its OutPortal mounted elsewhere): observers follow, layouts refit. */
+export function afterMove(id: PaneId) {
+  const host = slots.get(id)?.host;
+  if (host) requestAnimationFrame(() => moved(host));
+}
+/** Re-renders now, so the host has moved by the time the caller goes on (closes the window, say). */
+const emitNow = () => flushSync(emit);
 
 // --- opening and closing --------------------------------------------------------------
 const ICON = () => document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href ?? "";
@@ -140,7 +140,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   const open = popped.get(id);
   if (open) { open.win.focus(); return true; }
   const g = readJson<{ x?: number; y?: number; w: number; h: number } | null>(GEOM_KEY(id), null);
-  const rect = s.slot?.getBoundingClientRect();
+  const rect = s.host.getBoundingClientRect();
   const w = Math.round(g?.w ?? Math.max(480, rect?.width || 960));
   const h = Math.round(g?.h ?? Math.max(360, (rect?.height || 600) + 40));
   let win: Window | null = null;
@@ -161,7 +161,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   reopenable = reopenable.filter((r) => r !== id);
 
   const doc = win.document;
-  doc.title = `v0id · ${PANE_TITLES[id]}`;
+  doc.title = `vøid · ${PANE_TITLES[id]}`;
   const stopHead = mirrorHead(doc);
   const icon = doc.createElement("link");
   icon.rel = "icon";
@@ -220,9 +220,9 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
       try { win!.removeEventListener("pagehide", onGone); win!.removeEventListener("keydown", onKey, true); win!.removeEventListener("message", relay); } catch {}
     },
   });
-  place(id, body);
+  beforeMove(id);
   saveOpen();
-  emit();
+  emitNow();
   win.focus();
   return true;
 }
@@ -233,11 +233,10 @@ export function bringBack(id: PaneId) {
   if (!p) return;
   popped.delete(id);
   p.stop();
-  const s = slots.get(id);
-  if (s?.slot) place(id, s.slot);
-  try { if (!p.win.closed) p.win.close(); } catch {}
+  beforeMove(id);
   saveOpen();
-  emit();
+  emitNow();
+  try { if (!p.win.closed) p.win.close(); } catch {}
   window.focus();
 }
 

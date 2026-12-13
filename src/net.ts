@@ -1,10 +1,6 @@
-// Networking from the tab, and nothing else: v0id runs no servers of its own beyond
-// static hosting, so every request is the browser's own fetch, from the visitor's own
-// network. A site can be reached only if it allows browser requests (CORS). Most model
-// APIs, GitHub's REST API and npm's registry do; anything that doesn't is unavailable,
-// and the feature that needs it is hidden or says so.
-//
-// (There used to be a Wisp relay here. It was removed on purpose: no infra of ours.)
+// Direct browser fetch first. If CORS blocks the request, the optional Rust companion
+// (src/relay.ts, desktop/) retries it over a paired loopback socket, from the visitor's
+// own network. Nothing goes through v0id's infrastructure.
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {
@@ -24,15 +20,19 @@ export const netFetch: typeof fetch = async (input, init) => {
     return await fetch(input, init);
   } catch (err) {
     if ((err as Error)?.name === "AbortError") throw err;
-    throw new BlockedByBrowser(url, err);
+    try {
+      return await (await import("./relay")).relayFetch(input, init);
+    } catch (relayError) {
+      throw new BlockedByBrowser(url, relayError);
+    }
   }
 };
 
 /** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */
 export const tunnelFetch = netFetch;
 
-/** There is no relay any more. Always false; features that needed one stay hidden. */
-export const relayAvailable = (): Promise<boolean> => Promise.resolve(false);
+/** Whether the optional desktop companion is running. */
+export const relayAvailable = (): Promise<boolean> => import("./relay").then((m) => m.relayHealthy());
 
 /** @deprecated No relay: callers should not connect anywhere with this. */
 export const wispUrl = () => "";

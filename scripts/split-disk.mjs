@@ -3,6 +3,7 @@
 // can hold: no file over 25 MiB, all of them immutable under a versioned path.
 //
 //   node scripts/split-disk.mjs              # public/unk → dist-disk/<version>/
+//   then: pnpm deploy; node scripts/trace-boot.mjs; pnpm deploy   # boot.json: what the Service Worker downloads first
 //
 // dist-disk/<version>/
 //   index.json       { version, data, distro, snapshot, size, block, blocks[], part, parts, snapshotSize }

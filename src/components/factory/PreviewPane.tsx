@@ -3,7 +3,7 @@ import { Check, ChevronRight, CircleAlert, Loader2, RotateCw, X } from "lucide-r
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
-import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, useFactory, type BootStep } from "@/ui/factory";
+import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, useDiskHere, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { useElapsed, useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
@@ -22,7 +22,7 @@ function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneM
   if (k === "idle" || k === "empty") return [<Idle viewing={viewing} />, "idle"];
   if (k === "build-error") return [<BuildFailed errors={"Module not found: Can't resolve './Timer'\n  1 | import Timer from './Timer';\n> 2 | export default function Page() {\n    |                ^\n\nhttps://nextjs.org/docs/messages/module-not-found"} busy={false} />, "failed"];
   if (k === "boot-error") return [<BootFailed />, "failed"];
-  if (k === "disk-broken" || k === "disk-in-use") return [<BootFailed forced={k} />, "failed"];
+  if (k === "disk-broken" || k === "disk-in-use" || k === "disk-moved" || k === "sw-timeout") return [<BootFailed forced={k} />, "failed"];
   if (k === "stopped") return [<PreviewStopped error={"PtyError: kwtty: ECONNREFUSED: connect to 127.0.0.1:3000: Connection refused"} onRestart={reload} />, "failed"];
   return [null, null];
 }
@@ -230,41 +230,42 @@ function Center({ children, className }: { children: React.ReactNode; className?
 }
 
 /**
- * Linux starting: the ∅ forming out of the points, and the word under it in points too (the
- * scene's; the DOM keeps it for screen readers). The time shows after 5 s; after 10 s, or when a
- * step fails, the steps and the boot log too.
+ * Linux starting: the ∅ forming out of the points, and the word under it in points too, over a
+ * transparent DOM copy of it (its box is the glyphs'; screen readers read it). The time joins the
+ * word after 5 s, muted; a step shows, as one line, only once it has failed or is stuck.
  */
 function Booting({ word = "Starting" }: { word?: string }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
   const [log, setLog] = useState(false);
-  const long = secs > 10 || steps.some((s) => s.state === "error");
+  const waiting = useFactory((s) => s.bootWaiting);
+  const failed = steps.find((s) => s.state === "error");
+  const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined);
+  const time = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
   return (
     <Center>
       <div className="flex w-full max-w-md flex-col items-center text-center">
         <div data-scene-mark className="mb-7 size-36" />
-        <div data-scene-word className="h-11 w-64">
-          <span className="sr-only" role="status">{word}</span>
-        </div>
-        <div data-void-text className="flex min-h-5 flex-col items-center">
-          <p className={cn("text-xs text-muted-foreground tabular-nums transition-opacity duration-500", secs >= 5 ? "opacity-100" : "opacity-0")}>{Math.floor(secs)} s</p>
-          {long && (
-            <>
-              <ol className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12.5px] animate-in fade-in">
-                {steps.map((s) => (
-                  <li key={s.id} className={cn("flex items-center gap-1.5", s.state === "pending" ? "text-muted-foreground" : "text-foreground")}>
-                    <StepIcon step={s} />
-                    {s.label}
-                  </li>
-                ))}
-              </ol>
-              <button onClick={() => setLog((o) => !o)} className="mt-3 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                {log ? "Hide boot log" : "Boot log"}
-              </button>
-              {log && <BootLogView compact className="mt-2 h-56 w-[min(28rem,calc(100vw-4rem))] overflow-hidden rounded-md border text-left" />}
-            </>
+        <p role="status" className="relative leading-none">
+          <span data-scene-word className="inline-block px-1 text-[30px] leading-[44px] font-medium tracking-[-0.02em] text-transparent select-none">{word}</span>
+          {secs >= 5 && <span data-void-text="tight" className="absolute top-1/2 left-full ml-3 -translate-y-1/2 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums animate-in fade-in">· {time}</span>}
+        </p>
+        <div className="mt-2 flex min-h-5 flex-col items-center">
+          {waiting && (
+            <p data-void-text="tight" className="text-xs text-muted-foreground animate-in fade-in">
+              {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
+            </p>
           )}
+          {!waiting && stuck && (
+            <p data-void-text="tight" className="flex items-center gap-1.5 text-xs text-muted-foreground animate-in fade-in">
+              <StepIcon step={stuck} />
+              {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
+              <span aria-hidden>·</span>
+              <button onClick={() => setLog((o) => !o)} className="underline-offset-4 hover:text-foreground hover:underline">{log ? "Hide log" : "Boot log"}</button>
+            </p>
+          )}
+          {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
         </div>
       </div>
     </Center>
@@ -290,7 +291,7 @@ function bootCause(error: string): { why: string; dev: boolean } {
 }
 
 /** Linux (or next dev in it) didn't come up: calm and centred, as the preview's other errors. */
-function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" }) {
+function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk-moved" | "sw-timeout" }) {
   const error = useFactory((s) => s.error) ?? (forced ? "DiskBrokenError: EXT4-fs (wdb): bad geometry: block count exceeds size of device" : "");
   const problem = useFactory((s) => s.bootProblem) ?? forced ?? null;
   const [open, setOpen] = useState<"log" | "details" | null>(null);
@@ -300,8 +301,16 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" }) {
   const { why, dev } = problem === "disk-broken"
     ? { why: "The saved disk is damaged. Your projects can still be copied off it.", dev: false }
     : problem === "disk-in-use"
-      ? { why: "Linux is running in another tab of this browser. Close that tab, then try again.", dev: false }
-      : bootCause(error);
+      ? { why: "Linux is running in another tab of this browser.", dev: false }
+      : problem === "disk-moved"
+        ? { why: "Linux moved to another tab of this browser.", dev: false }
+        : problem === "sw-timeout"
+          ? { why: "The preview's worker didn't start.", dev: false }
+          : bootCause(error);
+  const useHere = () => {
+    setBusy("repair"); setNote(null);
+    void useDiskHere().catch((e: unknown) => { setBusy(null); setNote(e instanceof Error ? e.message : "The other tab didn't let go. Close it, then try again."); });
+  };
   const repair = () => { setBusy("repair"); void repairDisk().catch(() => { setBusy(null); setNote("The disk couldn't be repaired. Save your projects, then reset Linux."); }); };
   const save = () => {
     setBusy("save"); setNote(null);
@@ -320,7 +329,12 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" }) {
       <div data-void-text className="w-full max-w-md text-center">
         <p className="text-[15px] font-medium tracking-tight">Linux couldn't start</p>
         <p className="mt-1 text-[13px] text-balance text-muted-foreground">{why}</p>
-        {problem === "disk-broken" ? (
+        {problem === "disk-in-use" ? (
+          <div className="mt-4 flex justify-center gap-2">
+            <Button size="sm" onClick={useHere} disabled={busy !== null}>{spin("repair")} {busy === "repair" ? "Moving it here…" : "Use it here"}</Button>
+            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => window.close()} disabled={busy !== null}>Close</Button>
+          </div>
+        ) : problem === "disk-broken" ? (
           confirmReset ? (
             <div className="mt-4 rounded-lg border px-4 py-3">
               <p className="text-[13px]">Reset Linux? Projects you haven't saved are lost. Chats and versions stay.</p>
@@ -340,7 +354,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" }) {
           <div className="mt-4 flex justify-center gap-2">
             {dev
               ? <Button size="sm" onClick={() => void restartPreview().catch(() => {})}><RotateCw className="size-3.5" /> Restart preview</Button>
-              : <Button size="sm" onClick={() => location.reload()}><RotateCw className="size-3.5" /> Try again</Button>}
+              : <Button size="sm" onClick={() => location.reload()}><RotateCw className="size-3.5" /> {problem === "disk-moved" ? "Reload" : problem === "sw-timeout" ? "Retry" : "Try again"}</Button>}
             <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setOpen((o) => (o === "log" ? null : "log"))}>
               {open === "log" ? "Hide boot log" : "Boot log"}
             </Button>
