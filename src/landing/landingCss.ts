@@ -102,11 +102,20 @@ export const CSS = `
 @keyframes l-scroll-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .l-scroll i { animation: none; } }
 @media (max-height: 640px) { .l-scroll { display: none; } }
-.l-stage { position: absolute; right: var(--gut); bottom: 24px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid color-mix(in oklch, var(--l-line) 85%, transparent); background: color-mix(in oklch, var(--l-panel) 60%, transparent); backdrop-filter: blur(8px); font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.02em; color: color-mix(in oklch, var(--l-muted) 75%, transparent); }
-.l-stage span { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; transition: color .4s, background-color .4s; }
-.l-stage span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; transition: box-shadow .4s, opacity .4s; }
-.l-stage span.on { color: var(--l-ink); background: color-mix(in oklch, var(--l-accent) 14%, transparent); }
-.l-stage span.on::before { background: var(--l-accent); opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklch, var(--l-accent) 25%, transparent); }
+/* The boot scene's stages as a progress strip: a word over a hairline each; the current one fills
+   over its stage's length, the ones before it stay full. */
+.l-stage { position: absolute; right: var(--gut); bottom: 26px; display: grid; grid-template-columns: repeat(3, 64px); gap: 6px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; color: color-mix(in oklch, var(--l-muted) 70%, transparent); }
+.l-stage span { position: relative; padding-bottom: 10px; transition: color .4s; }
+.l-stage span::before, .l-stage span::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; }
+.l-stage span::before { background: color-mix(in oklch, var(--l-ink) 12%, transparent); }
+.l-stage span::after { background: var(--l-accent); transform: scaleX(0); transform-origin: left; }
+.l-stage span.on { color: var(--l-ink); }
+.l-stage span:has(~ span.on) { color: var(--l-muted); }
+.l-stage span:has(~ span.on)::after { transform: scaleX(1); background: color-mix(in oklch, var(--l-ink) 45%, transparent); }
+.l-stage span.on::after { animation: l-fill var(--d, 3s) linear both; }
+.l-stage span:nth-child(1) { --d: 3.8s; } .l-stage span:nth-child(2) { --d: 2.2s; } .l-stage span:nth-child(3) { --d: 5s; }
+@keyframes l-fill { to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .l-stage span.on::after { animation: none; transform: scaleX(1); } }
 .l-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .l-facts li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; font-size: 15px; border-top: 1px solid var(--l-line); padding-top: 11px; }
 .l-facts b { font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12.5px; font-weight: 500; color: var(--l-accent); padding-top: 2px; }
