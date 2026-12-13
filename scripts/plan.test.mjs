@@ -1,7 +1,8 @@
 // Plan mode's pure parts (src/plan.ts) and the project instructions' AGENTS.md section (src/projectGuide.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt, isReadOnlyCommand, parsePlan, planCommand, planRefusal } from "../src/plan.ts";
+import { buildPrompt, isReadOnlyCommand, keptSteps, parsePlan, planCard, planCommand, planRefusal } from "../src/plan.ts";
+import { isPlanTurn, recordTurns, resumeFrom } from "../src/ui/resumeTurn.ts";
 import { INSTRUCTIONS_CAP, instructionsIn, instructionsPrompt, PROJECT_AGENTS_MD, withInstructions } from "../src/projectGuide.ts";
 
 test("a checklist reply parses into a title, steps and questions", () => {
@@ -73,4 +74,51 @@ test("the prompt's copy is capped at 4 KB with a note", () => {
   assert.match(long, /Cut here/);
   assert.ok(new TextEncoder().encode(long).length < INSTRUCTIONS_CAP + 200);
   assert.ok(!long.includes("�"));
+});
+
+test("the plan card starts with every step checked, and keeps what was saved", () => {
+  const plan = parsePlan("# P\n- [ ] One\n- [ ] Two\n");
+  assert.deepEqual(planCard(plan), { steps: [{ text: "One", on: true }, { text: "Two", on: true }] });
+  const saved = { steps: [{ text: "One, edited", on: true }, { text: "Two", on: false }, { text: "  ", on: true }], built: true };
+  assert.equal(planCard(plan, saved), saved);
+  assert.deepEqual(keptSteps(saved), ["One, edited"]);
+  assert.deepEqual(planCard(null), { steps: [] });
+});
+
+const store = () => {
+  const s = { saves: [] };
+  return Object.assign(s, { save: async (j) => { s.saves.push(structuredClone(j)); }, savePrompt: async () => {}, clear: async () => {}, saveItems: () => {} });
+};
+const ui = { text() {}, toolStart() {}, toolEnd() {}, changed() {}, check: async () => "", navigate: async () => "" };
+
+test("a plan turn's journal says so, and the turn carried on after a reload is still one", async () => {
+  const st = store();
+  const rec = recordTurns(st, undefined, undefined, true);
+  const w = rec.wrap(ui);
+  rec.turn("Plan mode: ...\n\nA habit tracker");
+  w.toolStart("c1", "list_files", {});
+  w.toolEnd("c1", "list_files", false, "app/");
+  await new Promise((r) => setTimeout(r, 300)); // the journal is written as the turn goes
+  const saved = st.saves.at(-1);
+  await rec.end();
+  assert.equal(isPlanTurn(saved), true);
+
+  // After the reload: the journal it goes on from keeps the flag, and so does its next recording.
+  const resumed = await resumeFrom(undefined, { ...saved, attempts: 1 }, "Plan mode: ...\n\nA habit tracker", "m");
+  assert.equal(isPlanTurn(resumed.journal), true);
+  const again = recordTurns(store(), resumed.journal);
+  assert.equal(isPlanTurn(again.journal), true);
+  await again.end();
+
+  // Cut off before it did anything: it runs again from its prompt, still a plan turn.
+  const fresh = await resumeFrom(undefined, { v: 1, attempts: 1, turns: [], plan: true }, "x", "m");
+  assert.equal(isPlanTurn(fresh.journal), true);
+});
+
+test("a normal turn's journal is not a plan turn", async () => {
+  const rec = recordTurns(store());
+  assert.equal(isPlanTurn(rec.journal), false);
+  assert.equal("plan" in rec.journal, false);
+  await rec.end();
+  assert.equal(isPlanTurn(null), false);
 });

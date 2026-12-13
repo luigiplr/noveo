@@ -27,12 +27,12 @@ import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
 import { planMode, setPlanMode, setPlanTurn } from "./planMode";
-import { PLAN_NOTE, parsePlan, planCommand } from "@/plan";
+import { PLAN_NOTE, parsePlan, planCommand, type PlanCardState } from "@/plan";
 import { loadInstructions, syncInstructions } from "@/projectInstructions";
 import type { DiagnosticsResult } from "@/diagnostics";
 import { describePick, pickFileName, takePick } from "./selection";
 import { cutTurn, dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "./reloadResume";
-import type { Resume } from "./resumeTurn";
+import { isPlanTurn, type Resume } from "./resumeTurn";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -53,7 +53,7 @@ export type PromptImage = { data: string; mimeType: string; url: string; name?: 
 export type PromptFile = { name: string; text: string };
 export type ChatItem =
   | { kind: "user"; id: number; text: string; images?: PromptImage[]; files?: PromptFile[] }
-  | { kind: "agent"; id: number; text: string; /** A plan turn's reply that holds a plan: shown as the plan card. */ plan?: boolean }
+  | { kind: "agent"; id: number; text: string; /** A plan turn's reply that holds a plan: shown as the plan card. */ plan?: boolean; /** The card's edits and whether it was built. */ card?: PlanCardState }
   | {
       kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string;
       /** The tool's input as the model sent it. */
@@ -777,6 +777,12 @@ async function thumbnail(data: string, mimeType: string, width = 560): Promise<s
   }
 }
 
+/** The plan card's steps as edited, and whether it was built: kept with its reply in the transcript. */
+export function savePlanCard(id: number, card: PlanCardState) {
+  patchItem(id, { card });
+  void kv.set(chatKey("items"), state.chat).catch(() => {});
+}
+
 /** A plan turn's last reply that parses as a plan becomes the plan card. */
 function markPlan(since: number) {
   const reply = state.chat.slice(since).findLast((c) => c.kind === "agent");
@@ -812,8 +818,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // Kept at once: a reload mid-turn still shows what was asked.
     void kv.set(chatKey("items"), state.chat).catch(() => {});
   }
+  // Plan mode: the turn looks and answers with a plan (src/plan.ts); its tools can't change anything.
+  // Kept with the turn's journal, so one carried on after a reload stays read-only.
+  const planning = resume ? isPlanTurn(resume.journal) : planMode();
   // The turn's steps as they happen, so a reload can carry it on (src/ui/reloadResume.ts).
-  const rec = turnRecorder(state.projectId ?? "default", () => kv.set(chatKey("items"), state.chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined);
+  const rec = turnRecorder(state.projectId ?? "default", () => kv.set(chatKey("items"), state.chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined, planning);
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
   // The agent cursor appears only for actions on the page (pilot.ts); thinking and file
   // work show in the activity line instead.
@@ -903,9 +912,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   newTurn();
   const t0 = performance.now();
   // Attached files go along as text, each in its own fenced block.
-  // Plan mode: the turn looks and answers with a plan (src/plan.ts); its tools can't change anything.
-  const planning = !resume && planMode();
-  const withFiles = [resume ? "" : restoredNote, planning ? PLAN_NOTE : "", text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  const withFiles = [resume ? "" : restoredNote, planning && !resume ? PLAN_NOTE : "", text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
   if (!resume) restoredNote = "";
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]

@@ -14,6 +14,7 @@ import {
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import type { Cost } from "@/ui/prices";
+import type { PlanCardState } from "@/plan";
 import { createChatQueue } from "./queue";
 import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type PromptImage } from "@/ui/factory";
 
@@ -21,13 +22,13 @@ import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type 
 export type ToolArtifact = { arg: string; state: "run" | "done" | "error"; image?: string; steps?: { id: string; name: string; arg: string; state: "run" | "done" | "error" }[] };
 /** A meta line (the turn's timing and tokens, or an error) as a data part. */
 /** A plan turn's reply (src/plan.ts), shown as the plan card. */
-export type PlanData = { id: number; text: string };
+export type PlanData = { id: number; text: string; card?: PlanCardState };
 export type MetaData = { text: string; tone?: "error" | "muted"; cost?: Cost; checkpoint?: string };
 
 type Part = Exclude<ThreadMessageLike["content"], string>[number];
 
 function partOf(item: Exclude<ChatItem, { kind: "user" }>): Part {
-  if (item.kind === "agent") return item.plan ? { type: "data-plan", data: { id: item.id, text: item.text } satisfies PlanData } : { type: "text", text: item.text };
+  if (item.kind === "agent") return item.plan ? { type: "data-plan", data: { id: item.id, text: item.text, ...(item.card ? { card: item.card } : {}) } satisfies PlanData } : { type: "text", text: item.text };
   if (item.kind === "meta") return { type: "data-meta", data: { text: item.text, tone: item.tone, ...(item.cost ? { cost: item.cost } : {}), ...(item.checkpoint ? { checkpoint: item.checkpoint } : {}) } satisfies MetaData };
   const artifact: ToolArtifact = { arg: item.arg, state: item.state, ...(item.image ? { image: item.image } : {}), ...(item.steps ? { steps: item.steps } : {}) };
   return {

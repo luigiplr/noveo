@@ -51,6 +51,16 @@ export function parsePlan(text: string): Plan | null {
   return { title: title || "Plan", steps, questions };
 }
 
+/** The plan card as the person left it: each step's text and check, and whether it was built. */
+export type PlanCardState = { steps: { text: string; on: boolean }[]; built?: boolean };
+
+/** The card's state: what was saved with its reply, else every step of the plan, checked. */
+export const planCard = (plan: Plan | null, saved?: PlanCardState): PlanCardState =>
+  saved?.steps?.length ? saved : { steps: (plan?.steps ?? []).map((text) => ({ text, on: true })) };
+
+/** The steps a build sends: the checked ones that still say something. */
+export const keptSteps = (card: PlanCardState) => card.steps.filter((s) => s.on && s.text.trim()).map((s) => s.text);
+
 /** The normal turn that builds the steps the person kept. */
 export const buildPrompt = (steps: string[]) => `Build this plan:\n${steps.map((s) => `- ${s.trim()}`).join("\n")}`;
 

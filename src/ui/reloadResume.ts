@@ -16,13 +16,13 @@ const MAX_TRIES = 2;
 const BLOCKED_MS = 60_000;
 
 /** Records a turn of `project` as it runs (recordTurns, kept in IndexedDB). */
-export function turnRecorder(project: string, saveItems: () => Promise<unknown> | void, from?: TurnJournal, onFirstStep?: () => void) {
+export function turnRecorder(project: string, saveItems: () => Promise<unknown> | void, from?: TurnJournal, onFirstStep?: () => void, plan = false) {
   return recordTurns({
     save: (j) => kv.set(journalKey(project), j),
     savePrompt: (p) => kv.set(promptKey(project), p),
     clear: () => Promise.all([kv.del(journalKey(project)), kv.del(promptKey(project))]),
     saveItems,
-  }, from, onFirstStep);
+  }, from, onFirstStep, plan);
 }
 
 /** Drops a project's journal (a deleted project, a new chat). */
