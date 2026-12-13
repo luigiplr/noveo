@@ -533,6 +533,7 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "list_files": return "looking at the files";
     case "check_preview": return `checking ${s("path") || "the page"}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;
+    case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
     default: return null;
   }
 }
