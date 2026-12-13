@@ -5,7 +5,7 @@
 // land in the project's files, its saved tar, its commits (.gitignore keeps .env*.local out
 // too) or the Files pane, and tool output that would show a value is redacted. The model sees
 // names only (list_secrets).
-import { APP_DIR, guestExec, openProjectId } from "./linux";
+import { APP_DIR, guestExec, holdSnapshots, openProjectId } from "./linux";
 import { kv } from "./ui/kv";
 import { envLine, parseEnv, redactWith } from "./secretsFormat";
 
@@ -61,6 +61,7 @@ export async function writeEnv(p = project(), all?: Record<string, string>): Pro
   remember(all);
   const names = Object.keys(all);
   if (!names.length) return;
+  holdSnapshots(); // a snapshot would save them with the guest's memory
   const text = `# Written by Noveo from this browser at run time. Not part of the project.\n${names.sort().map((n) => envLine(n, all![n])).join("\n")}\n`;
   const file = RUNTIME(p);
   const r = await guestExec("sh", ["-c", 'umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1" && ln -sfn "$1" "$2/.env.local"', "sh", file, APP_DIR], { input: text });

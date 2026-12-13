@@ -553,10 +553,17 @@ async function firstStart(onLog?: (line: string) => void) {
 }
 
 /** The tab's snapshot keeper; a full disk (quota) makes room once, and stops it the second time. */
+// Secrets live in guest memory (src/secrets.ts), and a snapshot saves that memory: once any
+// were written this boot, no snapshot is taken until Linux starts again. Freed pages are not
+// wiped, so removing the file later would not be enough.
+let secretsInMemory = false;
+/** Called before secrets are written into the guest: snapshots stop for the rest of this boot. */
+export const holdSnapshots = () => { secretsInMemory = true; };
+
 function keepSnapshot(m: DiskManifest) {
   let full = 0;
   const stop = keepSnapshotFresh(vm, m, NEXT_PORT, machineOf(cfg), {
-    busy: () => inflight > 0,
+    busy: () => inflight > 0 || secretsInMemory,
     snapshotted: restored !== null,
     log: (line) => {
       bootNote(line);
