@@ -28,7 +28,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
 
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open) setHost(null); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent overlayClassName="z-[70]" className="z-[80] sm:max-w-md">
         <DialogHeader>
           <span className="grid size-10 place-items-center rounded-xl border bg-surface text-foreground"><Network className="size-5" /></span>
           <DialogTitle className="text-[17px]">Connect this computer</DialogTitle>

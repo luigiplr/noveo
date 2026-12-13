@@ -65,6 +65,8 @@ uniform float uBlink;
 uniform vec2 uPointer;
 uniform float uPointerOn;
 uniform float uTextAlpha; // type's strength: as strong as the mark in either theme
+uniform float uCalm;      // 1 while the agent works: the field nearly still, no stray blue
+uniform float uSwap;      // 1 for one file's code to the next: a fade, not a flight
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
 attribute vec4 aA;        // a target in the last layout: x, y (CSS px), z: when (a threshold or a typing order), w: kind (+0.5 accent)
@@ -85,7 +87,7 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
   float acc = step(0.25, fract(T.w));
   vec2 shim = vec2(sin(uTime * 1.3 + aSeed.x * 7.0), cos(uTime * 1.1 + aSeed.x * 5.0));
   p = drift; a = 0.07 + 0.2 * depth; s = (0.9 + 1.2 * aSeed.z) * mix(0.75, 1.0, depth);
-  tint = step(0.95, fract(aSeed.x * 5.3)) * 0.8; danger = 0.0; firm = 0.0;
+  tint = step(0.95, fract(aSeed.x * 5.3)) * 0.8 * (1.0 - uCalm); danger = 0.0; firm = 0.0;
   if (kind == ${MARK}.0) {
     float c = smoothstep(T.z - 0.16, T.z + 0.02, uBootP);
     c = c * c * (3.0 - 2.0 * c);
@@ -96,10 +98,9 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
   } else if (kind == ${UI}.0) {
     p = T.xy + shim * 0.45; a = 0.8; s = 1.75; tint = acc * 0.9;
   } else if (kind == ${CODEBAR}.0) {
-    float typed = smoothstep(T.z, T.z + 0.012, head);
-    float fresh = typed - smoothstep(T.z + 0.012, T.z + 0.07, head);
-    p = mix(drift, T.xy + shim * 0.2, typed); a = mix(a * 0.8, 0.86, typed); s = mix(s, 1.7, typed) + fresh * 0.9;
-    tint = max(acc * 0.9 * typed, fresh); firm = typed;
+    // Written in with the caret: a few px into place, left to right; nothing flies in.
+    float typed = smoothstep(T.z, T.z + 0.01, head);
+    p = T.xy + vec2(-5.0 * (1.0 - typed), 0.0); a = 0.86 * typed; s = 1.7; tint = acc * 0.55 * typed; firm = 1.0;
   } else if (kind == ${CARET}.0) {
     p = caret + T.xy; a = 0.95 * uBlink; s = 1.9; tint = 1.0; firm = 1.0;
   } else if (kind == ${SCATTER}.0) {
@@ -110,7 +111,7 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
 void main() {
   float depth = 0.45 + 0.55 * aStart.z;
   float t = uTime * aSeed.y;
-  vec2 drift = aStart.xy * uHalf + wander(t, aSeed.x) * 18.0 * depth;
+  vec2 drift = aStart.xy * uHalf + wander(t, aSeed.x) * 18.0 * depth * (1.0 - 0.85 * uCalm);
   vec2 pa, pb; float aa, ab, sa, sb, ta, tb, da, db, fa, fb;
   place(aA, uHeadA, uCaretA, drift, depth, pa, aa, sa, ta, da, fa);
   place(aB, uHeadB, uCaretB, drift, depth, pb, ab, sb, tb, db, fb);
@@ -120,13 +121,22 @@ void main() {
   vec2 d = pb - pa;
   vec2 side = normalize(vec2(-d.y, d.x) + 1e-5);
   vec2 pos = mix(pa, pb, m) + side * sin(m * PI) * length(d) * 0.18 * (aSeed.w - 0.5);
+  float alpha = mix(aa, ab, m), size = mix(sa, sb, m), tint = mix(ta, tb, m);
+  if (uSwap > 0.5) {
+    // One file to the next: the old lines and name fade where they are (~0.3 s), then the new appear in place.
+    float gone = clamp(uMix / 0.2, 0.0, 1.0), come = clamp((uMix - 0.2) / 0.2, 0.0, 1.0);
+    pos = gone < 1.0 ? pa : pb;
+    alpha = gone < 1.0 ? aa * (1.0 - gone) : ab * come;
+    size = gone < 1.0 ? sa : sb;
+    tint = gone < 1.0 ? ta : tb;
+  }
   // The idle field leans toward the pointer; words and code stay put.
   vec2 toP = uPointer - pos;
   pos += toP * 0.1 * depth * uPointerOn * (1.0 - mix(fa, fb, m)) * exp(-dot(toP, toP) / (2.0 * 200.0 * 200.0));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
-  gl_PointSize = mix(sa, sb, m) * uDpr;
-  vAlpha = mix(aa, ab, m);
-  vTint = mix(ta, tb, m);
+  gl_PointSize = size * uDpr;
+  vAlpha = alpha;
+  vTint = tint;
   vDanger = mix(da, db, m);
 }`;
 
@@ -146,7 +156,7 @@ void main() {
 }`;
 
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
-const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 7, HOLD_FILE = 1.1, MORPH_REVEAL = 1.15;
+const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 1.15;
 
 type Layout =
   | { kind: "boot"; word: string }
@@ -318,7 +328,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
-    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) },
     uOpacity: { value: 0 },
   };
@@ -415,6 +425,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     if (!pending) return;
     A.set(B); layoutA = layoutB; linesA = linesB;
     uniforms.uHeadA.value = uniforms.uHeadB.value; uniforms.uCaretA.value = [...uniforms.uCaretB.value];
+    uniforms.uSwap.value = layoutA?.kind === "code" && pending.kind === "code" ? 1 : 0;
     linesB = build(pending, B); layoutB = pending; pending = null;
     uniforms.uHeadB.value = 0;
     uniforms.uMix.value = 0;
@@ -507,6 +518,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     if (Math.abs(op - U.uOpacity.value) > 0.002) moving = true;
     U.uBootP.value = MathUtils.damp(U.uBootP.value, bootGoal, mode === "boot" ? 3 : 5, step);
     U.uPointerOn.value = MathUtils.damp(U.uPointerOn.value, pointerGoal, 1.5, step);
+    U.uCalm.value = MathUtils.damp(U.uCalm.value, mode === "working" ? 1 : 0, 1.5, step);
     burst = Math.max(0, burst - step / 2.2);
     // Idle: "Ready" for a moment, then one app after another.
     if (mode === "idle" && U.uMix.value >= 1 && !pending && layoutB) {
@@ -516,7 +528,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     // Working: type the file out (faster while the agent writes), hold it, then the next file.
     if (layoutB?.kind === "code") {
       if (U.uMix.value > 0.5 && U.uHeadB.value < 1) {
-        U.uHeadB.value = Math.min(1, U.uHeadB.value + (step / TYPE_FILE) * (1 + 2.5 * burst));
+        U.uHeadB.value = Math.min(1, U.uHeadB.value + (step / TYPE_FILE) * (1 + 0.8 * burst));
         held = 0;
       }
       if (mode === "working" && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile() });

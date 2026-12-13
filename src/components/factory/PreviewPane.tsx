@@ -16,6 +16,8 @@ const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduce
 
 /** Development only: `?preview=booting|idle|working|build-error|boot-error|disk-broken|disk-in-use|stopped` shows that state over the preview, to look at it. */
 const FORCED = import.meta.env.DEV ? new URLSearchParams(location.search).get("preview") : null;
+/** Development only: `?busy=1` acts as if a turn were running, to script a turn's writes. */
+const DEV_BUSY = import.meta.env.DEV && new URLSearchParams(location.search).has("busy");
 function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneMode | null] {
   if (k === "booting") return [<Booting />, "boot"];
   if (k === "working") return [<Working activity="writing app/page.jsx" started={Date.now() - 23_000} />, "working"];
@@ -35,7 +37,7 @@ export function PreviewPane() {
   const loaded = useFactory((s) => s.frame.loaded);
   // A page that is still rendering reads as blank for a moment: wait before calling it empty.
   const rawBlank = useFactory((s) => s.frame.blank);
-  const busy = useFactory((s) => s.busy);
+  const busy = useFactory((s) => s.busy) || DEV_BUSY;
   const buildError = useFactory((s) => s.buildError);
   const viewing = useFactory((s) => s.viewing);
   const activity = useFactory((s) => s.activity);
@@ -105,13 +107,18 @@ export function PreviewPane() {
   const stopped = blank && touched && viewing === null;
   // The bridge's page for a dev server that refused (bridge.ts): next dev is still starting, restarting, or down.
   const down = usePreviewDown(frame, loaded);
+  // Next's own error overlay in the page, kept hidden: mid-turn a build error is most likely
+  // passing (a module the agent is about to write, a half-written file), so the coding scene
+  // stays; after the turn it shows in our card. (check_preview still tells the agent.)
+  const nextError = useNextOverlay(frame, loaded);
+  const compileError = buildError ?? nextError;
   // next dev's health (the factory's watchdog restarts it when it dies; "down" once it gave up).
   const restarting = health === "restarting";
   const restart = () => void restartPreview().catch(() => {});
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
   const broken = down !== null || (stopped && !busy);
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
-  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || buildError ? "failed" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
   const before = useRef<PaneMode | null>(null);
@@ -140,7 +147,8 @@ export function PreviewPane() {
   else if (handingOver) [overlay, scene] = [null, before.current];
   else if (booting || firstLoad) [overlay, scene] = [<Booting />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
-  else if (buildError) [overlay, scene] = [<BuildFailed errors={buildError} busy={busy} />, "failed"];
+  else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
+  else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
   else if (broken && (health === "starting" || health === "restarting")) [overlay, scene] = [<Booting word={restarting ? "Restarting" : "Starting"} />, "boot"];
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} onRestart={restart} />, "failed"];
@@ -162,7 +170,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} word={restarting ? "Restarting" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} word={restarting ? "Restarting" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         <Toast />
@@ -455,6 +463,37 @@ function PreviewStopped({ error, onRestart }: { error?: string; onRestart: () =>
       </div>
     </Center>
   );
+}
+
+/**
+ * Next's dev overlay in the frame (its <nextjs-portal>): always hidden (the dialog and the issues
+ * pill), since the pane has its own states for errors. Returns the error it would show, or null.
+ */
+function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!on) { setError(null); return; }
+    const look = () => {
+      let v: string | null = null;
+      try {
+        const doc = frame.current?.contentDocument;
+        if (doc?.head && !doc.getElementById("v0id-no-next-overlay")) {
+          const st = doc.createElement("style");
+          st.id = "v0id-no-next-overlay";
+          st.textContent = "nextjs-portal { display: none !important; }";
+          doc.head.appendChild(st);
+        }
+        const root = doc?.querySelector("nextjs-portal")?.shadowRoot;
+        const dialog = root?.querySelector<HTMLElement>("[data-nextjs-dialog], [data-nextjs-dialog-overlay], [data-nextjs-dialog-content], [role=dialog]");
+        if (dialog) v = (dialog.textContent ?? "").trim().slice(0, 2000) || "Build error";
+      } catch {}
+      setError((e) => (e === v ? e : v));
+    };
+    look();
+    const t = setInterval(look, 300);
+    return () => clearInterval(t);
+  }, [frame, on]);
+  return error;
 }
 
 /** The error text when the frame shows the bridge's page for a dev server that refused (bridge.ts), else null. */

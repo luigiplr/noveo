@@ -584,7 +584,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // Kept at once: a reload mid-turn still shows what was asked.
   void kv.set(chatKey("items"), state.chat).catch(() => {});
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
-  say("thinking");
+  // The agent cursor appears only for actions on the page (pilot.ts); thinking and file
+  // work show in the activity line instead.
   if (state.viewing !== null) { set({ viewing: null }); void show(); }
 
   let reply: number | null = null;
@@ -604,10 +605,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       const i = (input ?? {}) as Record<string, unknown>;
       const d = doing(name, i);
       if (d) {
-        say(d);
         set({ activity: d });
-        // Off to the side while it works on files, so it never covers the page.
-        if (name !== "check_preview" && iframe) void moveTo(Math.max(40, iframe.clientWidth - 230), 28);
       } else if (BROWSER_TOOLS.has(name)) {
         set({ activity: name === "get_window_state" ? "looking at the page" : name.replace(/_/g, " ") });
       }
@@ -667,7 +665,6 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // The transcript as it renders, with no tool still spinning.
     void kv.set(chatKey("items"), state.chat.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" } : c)));
     set({ busy: false, activity: "", turnStartedAt: null });
-    say("done");
     rest();
     await show();
     await snapshot(text);

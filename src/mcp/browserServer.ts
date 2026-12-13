@@ -215,7 +215,6 @@ export function createBrowserServer(host: BrowserHost): Server {
         case "web_fetch":
         case "web_search":
         case "search_docs":
-          say(params.name !== "web_fetch" ? `search "${String(a.query ?? "").slice(0, 40)}"` : `fetch ${String(a.url ?? "").replace(/^https?:\/\//, "").slice(0, 48)}`);
           return await callWebTool(params.name, a);
         default:
           return { isError: true, content: [{ type: "text", text: `unknown_tool: ${params.name}` }] };

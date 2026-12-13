@@ -10,7 +10,6 @@
 // modern-screenshot loads with the first screenshot (get_window_state), not the page.
 const domToPng = async (node: Node, options?: import("modern-screenshot").Options) => (await import("modern-screenshot")).domToPng(node, options);
 
-const LABEL = "fx";
 let pane: HTMLElement;
 let frame: HTMLIFrameElement;
 let cursor: HTMLDivElement;
@@ -33,7 +32,7 @@ export function mountPilot(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   cursor = document.createElement("div");
   cursor.className = "pilot";
   cursor.hidden = true;
-  cursor.innerHTML = `${CURSOR_SVG}<div class="pilot-badge"><b>${LABEL[0].toUpperCase()}</b><span></span></div>`;
+  cursor.innerHTML = `${CURSOR_SVG}<div class="pilot-badge"><span></span></div>`;
   badgeText = cursor.querySelector(".pilot-badge span")!;
   pane.append(cursor);
   pos = { x: pane.clientWidth * 0.5, y: pane.clientHeight * 0.4 };

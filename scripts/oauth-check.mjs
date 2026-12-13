@@ -51,6 +51,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
 }
 
 
+
 // --- OpenRouter: no client id, a code for a key -------------------------------------------
 {
   const u = new URL(await page.evaluate(async () => (await import("/src/ui/oauth/openrouter.ts")).authorizeUrl("s1", "v".repeat(43))));

@@ -70,11 +70,6 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
     announce(req.url);
     throw new RelayUnavailable("v0id Relay rejected the pairing token. Paste the current token from the app.");
   }
-  if (!res.ok && res.status < 500) {
-    const message = await res.text().catch(() => "");
-    announce(req.url);
-    throw new RelayUnavailable(message || `v0id Relay answered ${res.status}.`);
-  }
   // The companion streams upstream bytes through. Never carry its connection headers or cookies back.
   const outHeaders = new Headers(res.headers);
   for (const key of ["connection", "content-length", "content-encoding", "transfer-encoding", "set-cookie"]) outHeaders.delete(key);
