@@ -39,10 +39,72 @@ export function saveSearchSettings(s: SearchSettings) {
 
 // --- Search ---------------------------------------------------------------------------------
 
-export async function webSearch(query: string, limit: number): Promise<string> {
+export type Recency = "day" | "week" | "month" | "year";
+export type SearchFilters = { domains?: string[]; recency?: Recency };
+type Options = SearchFilters & { limit: number; content?: (url: string) => Promise<{ id: string; title: string; text: string }> };
+
+const host = (d: string) => d.trim().toLowerCase().replace(/^-/, "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+const onSite = (url: string, d: string) => { try { const h = new URL(url).hostname.replace(/^www\./, ""); return h === d || h.endsWith(`.${d}`); } catch { return false; } };
+
+/** The filters written into the query, for services with no filter of their own (search operators most engines read). */
+function withOperators(q: string, f: SearchFilters): string {
+  const inc = (f.domains ?? []).filter((d) => !d.trim().startsWith("-")).map(host).filter(Boolean);
+  const exc = (f.domains ?? []).filter((d) => d.trim().startsWith("-")).map(host).filter(Boolean);
+  const parts = [q];
+  if (inc.length) parts.push(inc.map((d) => `site:${d}`).join(" OR "));
+  if (exc.length) parts.push(exc.map((d) => `-site:${d}`).join(" "));
+  if (f.recency) parts.push(`(published in the past ${f.recency})`);
+  return parts.join(" ");
+}
+
+/** Results outside the asked sites dropped, where a result list has its URLs. */
+function filterHits(hits: Hit[], f: SearchFilters): Hit[] {
+  const inc = (f.domains ?? []).filter((d) => !d.trim().startsWith("-")).map(host).filter(Boolean);
+  const exc = (f.domains ?? []).filter((d) => d.trim().startsWith("-")).map(host).filter(Boolean);
+  return hits.filter((h) => (!inc.length || inc.some((d) => onSite(h.url, d))) && !exc.some((d) => onSite(h.url, d)));
+}
+
+/**
+ * Several searches, three at a time, each as webSearch. With `content`, the top three results of
+ * each are also read as pages (three at a time) and kept: their ids and openings follow.
+ */
+export async function webSearches(queries: string[], o: Options): Promise<string> {
+  const qs = [...new Set(queries.map((q) => q.trim()).filter(Boolean))].slice(0, 6);
+  const out = await pool(qs, 3, (q) => webSearch(q, o.limit, o).catch((err) => `No results: ${err instanceof Error ? err.message : String(err)}`));
+  const blocks = qs.length === 1 ? out : out.map((r, i) => `## ${qs[i]}\n\n${r}`);
+  if (o.content) {
+    const read = o.content;
+    // Each query's top three result URLs, from its results (not the bundled-docs footer).
+    const urls = out.flatMap((r) => [...new Set([...r.split("\n\nAlso in the bundled docs")[0].matchAll(/https?:\/\/[^\s)>\]"'|]+/g)].map((m) => m[0].replace(/[.,;:]+$/, "")))].slice(0, 3));
+    const unique = [...new Set(urls)];
+    const pages = await pool(unique, 3, async (u) => {
+      try {
+        const p = await read(u);
+        return `### ${p.title} (${p.id}, ${p.text.length} characters)\n${u}\n\n${p.text.slice(0, 1500)}${p.text.length > 1500 ? `\n…(get_web_content id ${p.id} for the rest)` : ""}`;
+      } catch (err) {
+        return `### ${u}\nNot read: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300);
+      }
+    });
+    if (pages.length) blocks.push(`## Pages read and kept\n\n${pages.join("\n\n")}`);
+  }
+  return blocks.join("\n\n");
+}
+
+async function pool<T, R>(items: T[], n: number, run: (t: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    for (let i = next++; i < items.length; i = next++) out[i] = await run(items[i]);
+  }));
+  return out;
+}
+
+export async function webSearch(query: string, limit: number, f: SearchFilters = {}): Promise<string> {
   query = query.trim();
   if (!query) throw new Error("query is empty");
   limit = Math.max(1, Math.min(20, Math.round(limit) || 8));
+  const filtered = !!(f.domains?.length || f.recency);
+  const q = withOperators(query, f);
   const s = loadSearchSettings();
   const key = s.apiKey.trim();
   const docs = docsBlock(query);
@@ -58,16 +120,17 @@ export async function webSearch(query: string, limit: number): Promise<string> {
   };
 
   let body =
-    (s.provider === "tavily" && key ? await attempt("Tavily", async () => list("Tavily", await tavily(query, limit, key))) : null)
-    ?? (await attempt("Exa", () => exaMcp(query, limit, s.provider === "exa" ? key : "")))
-    ?? (await attempt("Parallel", () => parallelMcp(query, limit)))
+    (s.provider === "tavily" && key ? await attempt("Tavily", async () => list("Tavily", filterHits(await tavily(query, limit, key, f), f))) : null)
+    ?? (await attempt("Exa", () => exaMcp(q, limit, s.provider === "exa" ? key : "")))
+    ?? (await attempt("Parallel", () => parallelMcp(q, limit, f)))
     ?? (await attempt("provider", async () => {
       const { providerSearch } = await import("./providerSearch");
-      const r = await providerSearch(query, limit);
-      return r ? list(r.label, r.hits) : null;
+      const r = await providerSearch(q, limit);
+      return r ? list(r.label, filterHits(r.hits, f)) : null;
     }))
-    ?? (await attempt("open sources", () => openSources(query, limit)));
+    ?? (await attempt("open sources", () => openSources(query, limit, f)));
   if (!body) body = `No results for "${query}".`;
+  if (filtered) body = `Filters: ${[f.domains?.length ? `sites ${f.domains.join(", ")}` : "", f.recency ? `the past ${f.recency}` : ""].filter(Boolean).join("; ")} (as search operators where the service has no filter of its own, so check dates).\n\n${body}`;
   const more = await docs;
   const notes = failed.length ? `\n\n(Unavailable this time: ${failed.join("; ")})` : "";
   return `${body}${more}${notes}`;
@@ -118,19 +181,21 @@ async function exaMcp(q: string, n: number, key: string): Promise<string | null>
 }
 
 // https://search.parallel.ai/mcp: Parallel's free search MCP (opencode uses it with no key).
-async function parallelMcp(q: string, n: number): Promise<string | null> {
+async function parallelMcp(q: string, n: number, f: SearchFilters = {}): Promise<string | null> {
   const text = await mcpCall("https://search.parallel.ai/mcp", "web_search", { objective: q, search_queries: [q] });
   const j = JSON.parse(text);
-  const hits: Hit[] = (j.results ?? []).slice(0, n).map((r: any) => ({ title: r.title ?? r.url, url: r.url, snippet: (r.excerpts ?? []).join(" … ").replace(/\s+/g, " ").slice(0, 700) }));
+  const hits: Hit[] = filterHits((j.results ?? []).map((r: any) => ({ title: r.title ?? r.url, url: r.url, snippet: (r.excerpts ?? []).join(" … ").replace(/\s+/g, " ").slice(0, 700) })), f).slice(0, n);
   return hits.length ? cut(list("Parallel", hits)) : null;
 }
 
 // https://docs.tavily.com/documentation/api-reference/endpoint/search
-async function tavily(q: string, n: number, key: string): Promise<Hit[]> {
+async function tavily(q: string, n: number, key: string, f: SearchFilters = {}): Promise<Hit[]> {
+  const inc = (f.domains ?? []).filter((d) => !d.trim().startsWith("-")).map(host).filter(Boolean);
+  const exc = (f.domains ?? []).filter((d) => d.trim().startsWith("-")).map(host).filter(Boolean);
   const j = await (await http("https://api.tavily.com/search", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({ query: q, max_results: n }),
+    body: JSON.stringify({ query: q, max_results: n, ...(inc.length ? { include_domains: inc } : {}), ...(exc.length ? { exclude_domains: exc } : {}), ...(f.recency ? { time_range: f.recency } : {}) }),
   })).json();
   return (j.results ?? []).map((r: any) => ({ title: r.title ?? r.url, url: r.url, snippet: strip(r.content ?? "").slice(0, 400) }));
 }
@@ -139,7 +204,7 @@ async function tavily(q: string, n: number, key: string): Promise<Hit[]> {
 
 const strip = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&hellip;/g, "…").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 
-async function openSources(q: string, n: number): Promise<string | null> {
+async function openSources(q: string, n: number, f: SearchFilters = {}): Promise<string | null> {
   const enc = encodeURIComponent(q);
   const gh = await import("@/github").then((m) => m.loadGithub()).catch(() => null);
   const sources: Array<[string, () => Promise<Hit[]>]> = [
@@ -158,6 +223,6 @@ async function openSources(q: string, n: number): Promise<string | null> {
     })) ?? []],
   ];
   const got = await Promise.all(sources.map(async ([name, run]) => [name, await run().catch(() => [] as Hit[])] as const));
-  const blocks = got.filter(([, hits]) => hits.length).map(([name, hits]) => list(name, hits.slice(0, n)));
+  const blocks = got.map(([name, hits]) => [name, filterHits(hits, f)] as const).filter(([, hits]) => hits.length).map(([name, hits]) => list(name, hits.slice(0, n)));
   return blocks.length ? `Exa and Parallel were unavailable, so these come from open sources (not a whole-web search).\n\n${blocks.join("\n\n")}` : null;
 }

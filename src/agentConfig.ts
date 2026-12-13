@@ -57,6 +57,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "search_docs", label: "Search the docs" },
       { name: "web_fetch", label: "Fetch a page" },
       { name: "web_search", label: "Search the web" },
+      { name: "get_web_content", label: "Read a fetched page" },
     ],
   },
   {

@@ -27,7 +27,8 @@ function commandOf(t: Tool): string {
     case "edit_file": return `edit ${s("path")}`;
     case "check_preview": return `check ${s("path") || "/"}`;
     case "web_fetch": return `fetch ${s("url")}`;
-    case "web_search": return `search "${s("query")}"`;
+    case "web_search": return `search "${s("query") || (Array.isArray(i.queries) ? (i.queries as unknown[]).join('", "') : "")}"`;
+    case "get_web_content": return `read ${s("id")}${s("find") ? ` for "${s("find")}"` : ""}`;
     case "search_docs": return `docs "${s("query")}"`;
     case "spawn_agent": return `agent "${s("description")}"`;
     case "ask_user": return "ask";

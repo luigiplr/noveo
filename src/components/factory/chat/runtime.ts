@@ -133,17 +133,28 @@ const refuse = (why: string): never => {
   throw new Error(why);
 };
 
-/** Text and code files (and long pastes): sent to the model as text. PDFs are refused. */
+const MAX_PDF = 40 * 2 ** 20;
+const isPdfFile = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+
+/** Text and code files (and long pastes): sent to the model as text. A PDF goes as its text, read in this tab (a Web Worker). */
 class TextAttachments implements AttachmentAdapter {
   accept = "text/*,application/json,application/javascript,application/pdf,.md,.mdx,.js,.jsx,.mjs,.ts,.tsx,.json,.css,.html,.csv,.yaml,.yml,.toml,.sh,.py,.sql,.svg,.txt";
   async add({ file }: { file: File }): Promise<PendingAttachment> {
-    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) refuse("PDFs can't be sent here yet. Paste the text instead.");
-    if (!TEXT_TYPES.test(file.type) && !TEXT_NAMES.test(file.name)) refuse(`${file.name} isn't a text file.`);
-    if (file.size > MAX_TEXT) refuse(`${file.name} is too big to send (over 200 KB).`);
+    if (isPdfFile(file)) {
+      if (file.size > MAX_PDF) refuse(`${file.name} is too big to read (over 40 MB).`);
+    } else {
+      if (!TEXT_TYPES.test(file.type) && !TEXT_NAMES.test(file.name)) refuse(`${file.name} isn't a text file.`);
+      if (file.size > MAX_TEXT) refuse(`${file.name} is too big to send (over 200 KB).`);
+    }
     return { id: `${file.name}-${file.size}-${file.lastModified}`, type: "document", name: file.name, contentType: file.type || "text/plain", file, status: { type: "requires-action", reason: "composer-send" } };
   }
   async send(attachment: PendingAttachment): Promise<CompleteAttachment> {
-    return { ...attachment, status: { type: "complete" }, content: [{ type: "text", text: await attachment.file.text() }] };
+    if (!isPdfFile(attachment.file)) return { ...attachment, status: { type: "complete" }, content: [{ type: "text", text: await attachment.file.text() }] };
+    const { pdfText } = await import("@/mcp/webWorker");
+    const pdf = await pdfText(new Uint8Array(await attachment.file.arrayBuffer()));
+    if (pdf.text.replace(/--- Page \d+ ---|\s/g, "").length < 40) refuse(`${attachment.file.name} has almost no text (probably scanned pages). Attach the pages as images instead.`);
+    const text = pdf.text.length > MAX_TEXT ? `${pdf.text.slice(0, MAX_TEXT)}\n…(the rest of the ${pdf.pages} pages was cut)` : pdf.text;
+    return { ...attachment, status: { type: "complete" }, content: [{ type: "text", text }] };
   }
   async remove() {}
 }
