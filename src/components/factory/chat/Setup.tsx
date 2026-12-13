@@ -67,6 +67,7 @@ type Fix = { label: string; icon: LucideIcon; run: "settings" | "retry" };
 
 /** A failed turn or a refused send, sorted into what to do about it. */
 export function fixOf(text: string): { icon: LucideIcon; fix: Fix } {
+  if (/sign-in has expired|sign in again/i.test(text)) return { icon: KeyRound, fix: { label: "Sign in again", icon: KeyRound, run: "settings" } };
   if (/key|401|403|unauthori[sz]ed|forbidden|sign in/i.test(text)) return { icon: KeyRound, fix: { label: "Check key", icon: KeyRound, run: "settings" } };
   if (/browser tab|couldn't reach|blocked|cors/i.test(text)) return { icon: Unplug, fix: { label: "Pick another model", icon: Unplug, run: "settings" } };
   if (/network|offline|timed? ?out|fetch/i.test(text)) return { icon: WifiOff, fix: { label: "Retry", icon: RotateCcw, run: "retry" } };

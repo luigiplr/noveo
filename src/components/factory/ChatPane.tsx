@@ -442,9 +442,11 @@ function AssistantMessage() {
 function Step({ tool }: { tool: boolean }) {
   const activity = useFactory((s) => s.activity);
   const started = useFactory((s) => s.turnStartedAt);
+  // A model request waiting to be tried again (src/modelRetry.ts) says so instead.
+  const note = useFactory((s) => s.turnNote);
   const secs = useSeconds(started);
-  const thinking = !tool || !activity || activity === "thinking";
-  const label = thinking ? "Thinking" : activity[0].toUpperCase() + activity.slice(1);
+  const thinking = !note && (!tool || !activity || activity === "thinking");
+  const label = note ?? (thinking ? "Thinking" : activity[0].toUpperCase() + activity.slice(1));
   return (
     <div className="flex h-6 min-w-0 items-center gap-2 text-[13.5px]" role="status" aria-live="polite">
       {!thinking && <Loader2 className="size-3.5 shrink-0 animate-spin text-agent motion-reduce:animate-none" aria-hidden />}

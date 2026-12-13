@@ -1,0 +1,132 @@
+// Model requests that fail for a moment are tried again here: a provider that is overloaded
+// or rate limiting (429, 5xx), or a connection that dropped. Each request gets up to 4 more
+// tries, 1, 2, 4 and 8 s apart (or what Retry-After asks, up to 30 s), with a line for the
+// user while it waits. libfx's engine also retries a 429 or 5xx by itself, without end; so a
+// turn gives up after 10 failures in a row with no success between them, with an error that
+// says why, instead of "Thinking" forever. A refused key or sign-in (401, 403) is never
+// retried: the turn ends and says to sign in again.
+//
+// A network failure in a browser looks the same whether the host is down or doesn't allow
+// browser requests (CORS). A no-cors request tells them apart: it gets through to a host that
+// is up, whatever its CORS. Only a host that can't be reached at all is waited for.
+
+/** What the turn is waiting on, for the status line, or null once a request goes out again. */
+export type RetryWait = { reason: "busy" | "rate-limit" | "network"; seconds: number; attempt: number };
+/** Why the model stopped a turn, when it is one the user must act on or wait out. */
+export type ModelTrouble = { kind: "auth"; status: number } | { kind: "unavailable"; status: number | null };
+
+const listeners = new Set<(w: RetryWait | null) => void>();
+/** Calls `listener` when a model request waits to be tried again (and with null when it goes). */
+export function onModelRetry(listener: (w: RetryWait | null) => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+const tell = (w: RetryWait | null) => { for (const l of listeners) l(w); };
+
+let trouble: ModelTrouble | null = null;
+/** The trouble seen since the last call (the factory asks after each turn). */
+export function takeModelTrouble(): ModelTrouble | null {
+  const t = trouble;
+  trouble = null;
+  return t;
+}
+
+const RETRY_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529]);
+const DELAYS = [1000, 2000, 4000, 8000];
+/** Failures in a row (across requests) before the turn gives up. */
+const MAX_FAILURES = 10;
+let failures = 0;
+
+function sleep(ms: number, signal?: AbortSignal | null) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    const stop = () => { clearTimeout(t); reject(signal!.reason ?? new DOMException("Aborted", "AbortError")); };
+    const t = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/** Seconds a Retry-After header asks for (delta or date), or null. */
+function retryAfter(res: Response): number | null {
+  const v = res.headers.get("retry-after")?.trim();
+  if (!v) return null;
+  const n = Number(v);
+  if (Number.isFinite(n)) return Math.max(0, n);
+  const at = Date.parse(v);
+  return Number.isNaN(at) ? null : Math.max(0, (at - Date.now()) / 1000);
+}
+
+/** Whether the host answers at all (a no-cors request reaches it whatever its CORS). */
+async function reachable(url: string): Promise<boolean> {
+  try {
+    await fetch(new URL(url).origin + "/", { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(8000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Thrown when the turn gives up on a provider that keeps failing. */
+export class ModelUnavailableError extends Error {
+  constructor(readonly status: number | null) {
+    super(status ? `The model kept answering HTTP ${status}; tried ${MAX_FAILURES} times.` : `The model could not be reached; tried ${MAX_FAILURES} times.`);
+    this.name = "ModelUnavailableError";
+  }
+}
+
+/** Wraps a fetch so model requests get the retries above. */
+export function retryingFetch(net: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const req = new Request(input, init);
+    const signal = init?.signal ?? req.signal;
+    for (let attempt = 0; ; attempt++) {
+      const last = attempt >= DELAYS.length;
+      let wait: RetryWait;
+      let ms = DELAYS[attempt] ?? 0;
+      let status: number | null = null;
+      try {
+        const res = await net(req.clone());
+        if (res.status === 401 || res.status === 403) trouble = { kind: "auth", status: res.status };
+        if (!RETRY_STATUS.has(res.status)) { failures = 0; return res; }
+        status = res.status;
+        failures++;
+        const after = retryAfter(res);
+        // A long rate-limit window, or tries used up: hand it on (the engine says so) or give up.
+        if (failures >= MAX_FAILURES) { trouble = { kind: "unavailable", status }; void res.body?.cancel().catch(() => {}); throw new ModelUnavailableError(status); }
+        if (last || (after !== null && after > 30)) return res;
+        if (after !== null) ms = Math.max(ms, after * 1000);
+        void res.body?.cancel().catch(() => {});
+        wait = { reason: res.status === 429 ? "rate-limit" : "busy", seconds: Math.round(ms / 1000), attempt: attempt + 1 };
+      } catch (e) {
+        if (e instanceof ModelUnavailableError) throw e;
+        if (signal?.aborted || (e as Error)?.name === "AbortError") throw e;
+        // Up but refusing the browser (CORS): no wait helps.
+        if (navigator.onLine && (await reachable(req.url))) throw e;
+        failures++;
+        if (last || failures >= MAX_FAILURES) { trouble = { kind: "unavailable", status: null }; throw e; }
+        wait = { reason: "network", seconds: Math.round(ms / 1000), attempt: attempt + 1 };
+      }
+      console.info("[recover]", `model request: ${wait.reason}${status ? ` (HTTP ${status})` : ""}; trying again in ${wait.seconds} s`);
+      tell(wait);
+      try {
+        await sleep(ms, signal);
+        // Offline: wait for the connection to come back (at most 30 s more) before the next try.
+        if (wait.reason === "network" && !navigator.onLine) await Promise.race([new Promise((r) => addEventListener("online", r, { once: true })), sleep(30_000, signal)]);
+      } finally {
+        tell(null);
+      }
+    }
+  };
+}
+
+/** The line for a turn that waits on a retry. */
+export function retryNote(w: RetryWait): string {
+  const when = `trying again in ${w.seconds} s`;
+  return w.reason === "rate-limit" ? `Rate limited, ${when}` : w.reason === "busy" ? `The model is busy, ${when}` : `Connection lost, ${when}`;
+}
+
+/** Resets the failure count (a new turn starts fresh). */
+export function newTurn() {
+  failures = 0;
+  trouble = null;
+}

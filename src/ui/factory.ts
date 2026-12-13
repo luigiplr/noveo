@@ -12,7 +12,8 @@ import { moveTo, mountPilot, rest, say } from "@/pilot";
 import { watchPreviewFrame } from "./previewDoctor";
 import { loadVersions, saveVersions } from "@/store";
 import * as linux from "@/linux";
-import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
+import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
+import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble } from "@/modelRetry";
 import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
 import { costOf, formatUsd, refreshPrices, type Cost } from "./prices";
@@ -83,6 +84,8 @@ export type State = {
   /** What the agent's cursor says it is doing. */
   activity: string;
   turnStartedAt: number | null;
+  /** While a model request waits to be tried again: "The model is busy, trying again in 4 s". */
+  turnNote: string | null;
   chat: ChatItem[];
   notice: string | null;
   /** The agent's questions waiting for the person's answers (ask_user), or null. */
@@ -133,6 +136,7 @@ let state: State = {
   busy: false,
   activity: "",
   turnStartedAt: null,
+  turnNote: null,
   chat: [],
   notice: null,
   question: null,
@@ -682,8 +686,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   agentFull = state.turboReady;
   const { makeAgent, runTurn } = await agentModule();
   agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
+  // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
+  const pair = agentPair;
   controller = new AbortController();
   shotThumbs.length = 0;
+  newTurn();
   const t0 = performance.now();
   // Attached files go along as text, each in its own fenced block.
   const withFiles = [text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
@@ -691,18 +698,21 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
   try {
-    const r = await runTurn(agentPair.session(), prompt, ui, controller.signal);
+    const r = await runTurn(pair.session(), prompt, ui, controller.signal);
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
     push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
-    if (err) push({ kind: "meta", id: nextId(), text: explain(err, s), tone: "error" });
+    const trouble = takeModelTrouble();
+    if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
   } catch (err) {
-    push({ kind: "meta", id: nextId(), text: explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
+    const trouble = takeModelTrouble();
+    push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
+    set({ turnNote: null });
     try {
-      savedCheckpoint = await agentPair.session().checkpoint();
+      savedCheckpoint = await pair.session().checkpoint();
       await kv.set(chatKey("checkpoint"), savedCheckpoint);
     } catch (e) {
       console.warn("[factory] could not save the chat session", e);
@@ -718,6 +728,21 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     set((st) => ({ filesRev: st.filesRev + 1 }));
   }
   return null;
+}
+
+// A model request waiting to be tried again says so in the turn's status line.
+onModelRetry((w) => set({ turnNote: w ? retryNote(w) : null }));
+
+/** A refused sign-in or key, or a provider that kept failing, as one line with what to do. */
+function troubleText(t: ModelTrouble, s: ModelSettings): string {
+  let name = presetOf(s.preset).label;
+  if (presetOf(s.preset).group === "selfhosted") try { name = new URL(s.baseUrl).host; } catch {}
+  if (t.kind === "auth") {
+    return s.preset === "chatgpt" || oauthOf(s.preset)
+      ? `Your ${name} sign-in has expired. Sign in again in Settings.`
+      : `${name} rejected the API key (HTTP ${t.status}). Check it in Settings.`;
+  }
+  return `${name} is unavailable right now${t.status ? ` (HTTP ${t.status})` : ""}. Retry in a minute, or pick another model.`;
 }
 
 /** A turn's error as one line, with what to do about it. */

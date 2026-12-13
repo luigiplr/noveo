@@ -11,6 +11,7 @@ import { createMcpAdapter, type McpClient } from "libfx/mcp";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
+import { retryingFetch } from "./modelRetry";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 
@@ -198,12 +199,13 @@ function providerOptions(route: ModelRoute, model?: string) {
   // Through the tunnel (src/net.ts), a request is curl in the page over a WebSocket to our own
   // origin: no CORS. Directly, it is the browser's fetch.
   if (route.kind === "codex") {
-    return { provider: "codex" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: tunnelFetch };
+    return { provider: "codex" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: retryingFetch(tunnelFetch) };
   }
   if (route.kind === "openai-responses") {
-    return { provider: "codex" as const, credentials: () => route.credentials(), fetch: openAIResponsesFetch };
+    return { provider: "codex" as const, credentials: () => route.credentials(), fetch: retryingFetch(openAIResponsesFetch) };
   }
-  const net: typeof fetch = route.tunnel ? tunnelFetch : (i, n) => fetch(i, n);
+  // A moment's failure (429, 5xx, a dropped connection) is tried again (src/modelRetry.ts).
+  const net: typeof fetch = retryingFetch(route.tunnel ? tunnelFetch : (i, n) => fetch(i, n));
   if (route.kind === "gateway") {
     const token = route.token;
     if (!token) return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };
