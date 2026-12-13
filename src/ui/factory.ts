@@ -683,6 +683,7 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "check_preview": return `checking ${s("path") || "the page"}`;
     case "diagnostics": return "checking for problems";
     case "design_review": return "reviewing the design";
+    case "audit_page": return "auditing the page";
     case "diff_since": return "looking at what changed";
     case "restore": return `going back to ${s("ref")}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;
@@ -794,6 +795,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     ask: askUser,
     diagnose: () => diagnose().then(async (d) => (await import("@/diagnostics")).formatDiagnostics(d)),
     captureViews: async () => (await import("./views")).captureViews(),
+    audit: async () => (await import("./audit")).auditPage(),
     subagent(callId, step) {
       const id = tools.get(callId);
       if (!id) return;

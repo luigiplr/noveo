@@ -25,6 +25,7 @@ import { listSecretsTool } from "./tools/secrets";
 import { redact } from "./secrets";
 import { imageTool } from "./tools/image";
 import { designReviewTool, type Capture } from "./tools/designReview";
+import { auditTool } from "./tools/audit";
 
 const save = writeFile;
 
@@ -47,6 +48,8 @@ export type AgentUi = {
   diagnose?(): Promise<string>;
   /** Screenshots of the preview at 400 and 1440 px, light and dark (design_review, src/ui/views.ts). */
   captureViews?: Capture;
+  /** axe-core and timing numbers for the preview's page (audit_page, src/ui/audit.ts). */
+  audit?(): Promise<string>;
 };
 
 /** One question for the person: up to five short options, and they can always answer in their own words. */
@@ -536,7 +539,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : ""].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
-      ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? [])]),
+      ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? [])]),
     ],
   });
 
