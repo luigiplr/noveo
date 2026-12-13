@@ -8,7 +8,7 @@
 //   bStack   the browser tab taken apart in 3D: your app, fx, Node and Next.js, Linux, your files
 //   bModels  provider logos round the mark, a stream of points from the active one
 //   bWall    requests breaking on a wall; the extension and the Relay app going round it to a globe
-//   bClose   a padlock gathering out of the drift, its keyhole glowing
+//   bClose   "Build in private." in points over the page's own heading, a padlock beside it
 import * as THREE from "three";
 
 /**
@@ -21,6 +21,7 @@ export function mountScenes(root, logos) {
   try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" }); }
   catch (e) { return { retone() {}, dispose() {} }; } // no WebGL: the page reads the same without its pictures
   renderer.setClearColor(0x000000, 0);
+  root.dataset.points = "on";
   renderer.setScissorTest(true);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(dpr);
@@ -198,12 +199,13 @@ export function mountScenes(root, logos) {
   function linePoints(x0, y0, x1, y1, n, out, kind = 10) {
     for (let i = 0; i < n; i++) { const u = rand(); out.push({ x: x0 + (x1 - x0) * u, y: y0 + (y1 - y0) * u + (rand() - 0.5) * 0.6, kind, ord: u }); }
   }
-  function textPoints(text, x, y, h, keep, weight = 500, family = '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace') {
-    const px = 48, c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  function textPoints(text, x, y, h, keep, weight = 500, family = '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace', px = 48, tracking = 0) {
+    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const font = `${weight} ${px}px ${family}`;
-    c.font = font;
+    const setup = () => { c.font = font; c.letterSpacing = `${(tracking * px).toFixed(2)}px`; };
+    setup();
     const w = Math.ceil(c.measureText(text).width) + 4, hh = Math.ceil(px * 1.4);
-    c.canvas.width = w; c.canvas.height = hh; c.font = font; c.textBaseline = "middle"; c.fillText(text, 2, hh / 2);
+    c.canvas.width = w; c.canvas.height = hh; setup(); c.textBaseline = "middle"; c.fillText(text, 2, hh / 2);
     const data = c.getImageData(0, 0, w, hh).data, k = h / px, out = [];
     for (let i = 3; i < data.length; i += 4) {
       if (data[i] < 110 || rand() > keep) continue;
@@ -378,7 +380,7 @@ export function mountScenes(root, logos) {
       for (let i = 0; i < 220; i++) pts.push({ x: 0, y: 0, kind: 7 });
       for (let i = 0; i < 220; i++) pts.push({ x: 0, y: 0, kind: 8 });
       field(w, h, Math.round(w * h / 2600), pts);
-      return { pts, px: 1, wall: { A, B, wallX, globeR: size * 0.5 } };
+      return { pts, px: 1, wall: { A, B, wallX, globeR: size * 0.32 } };
     },
     bModels(w, h) {
       const pts = [];
@@ -396,31 +398,47 @@ export function mountScenes(root, logos) {
       return { pts, px: 1.05, cycle: { n: N, every: 2.6 } };
     },
     bClose(w, h) {
-      // A padlock gathering out of the drift: its shackle, its body, a glowing keyhole.
+      // "Build in private." in points, laid exactly over the page's own heading (its words are
+      // [data-close-word] spans: their boxes and font size set where each goes); "private." glows.
+      // The padlock gathers beside it when there is room.
       const pts = [];
       field(w, h, Math.round(w * h / 1500), pts);
-      const S = Math.min(w, h) * 0.3, cx = w * 0.82, cy = h * 0.46;
-      const from = () => [cx + (rand() - 0.5) * S * 3, cy + (rand() - 0.5) * S * 2.4];
-      for (let i = 0; i < 900; i++) {
-        const t = rand(), a = Math.PI + t * Math.PI, r = S * 0.3 + (rand() - 0.5) * S * 0.07;
-        const leg = rand() < 0.35;
-        const x = leg ? cx + (rand() < 0.5 ? -1 : 1) * S * 0.3 + (rand() - 0.5) * S * 0.07 : cx + Math.cos(a) * r;
-        const y = leg ? cy - S * 0.12 + rand() * S * 0.18 : cy - S * 0.12 + Math.sin(a) * r;
-        pts.push({ x, y, kind: 0, delay: rand(), from: from() });
+      const c = root.querySelector(".l-close canvas")?.getBoundingClientRect();
+      let right = 0, midY = h * 0.42, size = 0;
+      root.querySelectorAll("[data-close-word]").forEach((el) => {
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if (!c || !r.width) return;
+        const fs = parseFloat(cs.fontSize), x = r.left - c.left, y = r.top - c.top + r.height / 2;
+        const lit = el.dataset.closeWord === "lit";
+        textPoints(el.textContent.trim(), x, y, fs, 0.55, 700, '"Geist Variable", ui-sans-serif, system-ui, sans-serif', 160, -0.06)
+          .forEach((p) => pts.push({ x: p.x, y: p.y, kind: lit ? 1 : 0, delay: rand() * 0.8, from: [p.x + (rand() - 0.5) * w * 0.5, p.y + (rand() - 0.5) * h * 0.8] }));
+        right = Math.max(right, r.right - c.left); midY = y; size = fs;
+      });
+      // The padlock, right of the heading, if it fits.
+      const S = Math.max(size * 1.15, 90), cx = right + S * 0.95, cy = midY - S * 0.05;
+      if (cx + S * 0.6 < w) {
+        const from = () => [cx + (rand() - 0.5) * S * 3, cy + (rand() - 0.5) * S * 2.4];
+        for (let i = 0; i < 900; i++) {
+          const t = rand(), a = Math.PI + t * Math.PI, r = S * 0.3 + (rand() - 0.5) * S * 0.07;
+          const leg = rand() < 0.35;
+          const x = leg ? cx + (rand() < 0.5 ? -1 : 1) * S * 0.3 + (rand() - 0.5) * S * 0.07 : cx + Math.cos(a) * r;
+          const y = leg ? cy - S * 0.12 + rand() * S * 0.18 : cy - S * 0.12 + Math.sin(a) * r;
+          pts.push({ x, y, kind: 0, delay: rand(), from: from() });
+        }
+        for (let i = 0; i < 1700; i++) {
+          const u = rand(), edge = rand() < 0.55;
+          let x, y;
+          if (edge) [x, y] = onRoundRect(cx - S * 0.48, cy + S * 0.04, S * 0.96, S * 0.72, S * 0.1, u);
+          else { x = cx - S * 0.48 + rand() * S * 0.96; y = cy + S * 0.04 + rand() * S * 0.72; }
+          const kx = x - cx, ky = y - (cy + S * 0.36);
+          const inHole = Math.hypot(kx, ky + S * 0.04) < S * 0.08 || (Math.abs(kx) < S * 0.035 && ky > -S * 0.02 && ky < S * 0.16);
+          if (!edge && rand() < 0.62 && !inHole) continue;
+          pts.push({ x, y, kind: inHole ? 1 : 0, delay: rand(), from: from() });
+        }
       }
-      for (let i = 0; i < 1700; i++) {
-        const u = rand(); const edge = rand() < 0.55;
-        let x, y;
-        if (edge) [x, y] = onRoundRect(cx - S * 0.48, cy + S * 0.04, S * 0.96, S * 0.72, S * 0.1, u);
-        else { x = cx - S * 0.48 + rand() * S * 0.96; y = cy + S * 0.04 + rand() * S * 0.72; }
-        const kx = x - cx, ky = y - (cy + S * 0.36);
-        const inHole = Math.hypot(kx, ky + S * 0.04) < S * 0.08 || (Math.abs(kx) < S * 0.035 && ky > -S * 0.02 && ky < S * 0.16);
-        if (!edge && rand() < 0.62 && !inHole) continue;
-        pts.push({ x, y, kind: inHole ? 1 : 0, delay: rand(), from: from() });
-      }
-      for (let i = 0; i < 260; i++) { const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * S * 0.075; pts.push({ x: cx + Math.cos(a) * r, y: cy + S * 0.32 + Math.sin(a) * r, kind: 1, delay: 0.6 + rand() * 0.3, from: from() }); }
       return { pts, px: 1 };
     },
+
   };
 
   // The exploded tab.
@@ -647,6 +665,7 @@ export function mountScenes(root, logos) {
       document.removeEventListener("visibilitychange", kick);
       views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } });
       renderer.dispose(); renderer.forceContextLoss();
+      delete root.dataset.points;
     },
   };
 }

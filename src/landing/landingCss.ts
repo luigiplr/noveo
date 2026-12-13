@@ -23,9 +23,11 @@ export const CSS = `
 .landing .skip:focus { top: calc(env(safe-area-inset-top, 0px) + 10px); }
 
 /* Nav */
-.l-nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; align-items: center; gap: 24px; height: 64px; padding: 0 var(--gut);
+.l-nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; height: 64px; padding: 0 var(--gut);
   background: color-mix(in oklch, var(--l-bg) 78%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid color-mix(in oklch, var(--l-line) 70%, transparent); }
-.l-logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; letter-spacing: -0.02em; margin-right: auto; }
+.l-logo { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 16px; letter-spacing: -0.02em; justify-self: start; }
+.l-logo b { color: var(--l-accent); font-weight: 700; }
+.l-actions { display: flex; align-items: center; gap: 10px; justify-self: end; }
 .l-mark { width: 18px; height: 18px; }
 .l-nav nav { display: flex; gap: 22px; font-size: 14px; color: var(--l-muted); }
 .l-nav nav a { transition: color .15s; }
@@ -42,7 +44,13 @@ export const CSS = `
 .l-btn:hover { transform: translateY(-1px); border-color: var(--l-muted); }
 .l-btn:active { transform: translateY(0) scale(.98); }
 .l-btn.primary { background: var(--l-ink); color: var(--l-btn-ink); border-color: var(--l-ink); }
-.l-btn.ghost { min-height: 38px; padding: 0 16px; font-size: 13.5px; }
+.l-btn.small { min-height: 38px; padding: 0 16px; font-size: 13.5px; }
+/* Where it can go: the deploy targets */
+.l-targets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.l-targets li { display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 0 22px; border: 1px solid var(--l-line); border-radius: 16px; background: color-mix(in oklch, var(--l-panel) 80%, transparent); font-size: 16px; font-weight: 600; letter-spacing: -0.015em; transition: transform .15s ease, border-color .15s; }
+.l-targets li:hover { transform: translateY(-2px); border-color: var(--l-muted); }
+.l-targets svg { width: 24px; height: 24px; flex: none; }
+.l-s.deploy { min-height: min(640px, 90svh); }
 
 /* Sections */
 .l-s { position: relative; overflow: hidden; border-top: 1px solid var(--l-line); min-height: min(820px, 100svh); padding: 72px var(--gut); }
@@ -84,13 +92,18 @@ export const CSS = `
 .l-close > :not(canvas) { position: relative; z-index: 1; }
 .l-giant { margin: 0; font-size: clamp(60px, 11vw, 168px); line-height: 0.86; letter-spacing: -0.06em; font-weight: 700; }
 .l-giant em { font-style: normal; color: var(--l-accent); }
+.l-giant [data-close-word] { white-space: nowrap; }
+/* The scene draws the heading in points over its own words (scenes.js bClose): they go clear, still there to read and select. */
+.landing[data-points="on"] .l-giant, .landing[data-points="on"] .l-giant em { color: transparent; }
 .l-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; border-top: 1px solid var(--l-line); padding: 22px var(--gut) calc(22px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: var(--l-muted); }
 .l-foot nav { display: flex; gap: 20px; }
 .l-foot a:hover { color: var(--l-ink); }
 
 @media (max-width: 1100px) { .l-rail ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
+  .l-nav { grid-template-columns: 1fr auto; }
   .l-nav nav { display: none; }
+  .l-targets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .l-s.split, .l-s.split.flip { grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
   .l-s.split.flip .l-scene-box { order: 2; }
   .l-scene-box { min-height: 420px; }
@@ -101,7 +114,7 @@ export const CSS = `
   .l-rail ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .l-btns .l-btn { flex: 1 1 100%; }
   .l-facts li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .l-btn.ghost { display: none; }
+  .l-logo span { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .landing, .l-btn, .l-rail a, .l-tone { transition: none; } }
 `;
