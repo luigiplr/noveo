@@ -73,7 +73,8 @@ writeFileSync(file, lines.join("\n"));
   if (r.status !== 0) throw new Error(`the extension did not build:\n${r.stdout}${r.stderr}`);
   const out = join(ext, ".output");
   const zips = readdirSync(out).filter((f) => f.endsWith(".zip"));
-  const pick = (b) => zips.find((f) => f.endsWith(`-${b}.zip`));
+  // The newest build of each, in case an older name is still lying in .output.
+  const pick = (b) => zips.filter((f) => f.endsWith(`-${b}.zip`)).sort((x, y) => statSync(join(out, y)).mtimeMs - statSync(join(out, x)).mtimeMs)[0];
   mkdirSync(join(client, "extension"), { recursive: true });
   for (const b of ["chrome", "firefox"]) {
     const f = pick(b);

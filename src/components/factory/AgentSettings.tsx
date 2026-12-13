@@ -2,7 +2,7 @@
 // prompt to read or rewrite), its tools and MCP servers with a switch each, and its skills
 // (SkillsSettings). Saved as they change (src/agentConfig.ts); the next message starts a new agent with them.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Lock, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, Lock, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -64,6 +64,7 @@ function Instructions() {
   const [builtIn, setBuiltIn] = useState("");
   useEffect(() => { void import("@/agent").then((m) => setBuiltIn(m.basePrompt(true))); }, []);
   const [extra, setExtra, extraSaved] = useAutosave(cfg.extra, (v) => saveAgentConfig({ extra: v }), ready);
+  const [open, setOpen] = useState(false);
   const [base, setBase, baseSaved] = useAutosave(cfg.base || builtIn, (v) => saveAgentConfig({ base: v.trim() === builtIn.trim() ? "" : v }), ready && !!builtIn);
   const edited = !!cfg.base.trim();
 
@@ -97,11 +98,27 @@ function Instructions() {
             )}
           </div>
         </div>
-        <Textarea
-          id="agent-base" value={base} onChange={(e) => setBase(e.target.value)} rows={12} disabled={!builtIn} spellCheck={false}
-          className="resize-y font-mono text-[11.5px] leading-relaxed"
-        />
-        <p className="text-xs text-muted-foreground">What the agent is told before anything else. Edit with care.</p>
+        {/* Folded to its first lines: few want to read it all, and fewer to edit it. */}
+        {open ? (
+          <Textarea
+            id="agent-base" value={base} onChange={(e) => setBase(e.target.value)} rows={16} disabled={!builtIn} spellCheck={false} autoFocus
+            className="resize-y font-mono text-[11.5px] leading-relaxed"
+          />
+        ) : (
+          <button
+            type="button" onClick={() => setOpen(true)} disabled={!builtIn}
+            className="group relative block w-full overflow-hidden rounded-md border bg-surface/40 px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <span className="line-clamp-4 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-muted-foreground">{base}</span>
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background to-transparent" />
+          </button>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">What the agent is told before anything else. Edit with care.</p>
+          <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => setOpen((o) => !o)} disabled={!builtIn}>
+            <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} /> {open ? "Collapse" : "Show and edit"}
+          </Button>
+        </div>
       </div>
     </div>
   );

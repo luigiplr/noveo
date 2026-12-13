@@ -3,6 +3,7 @@
 // Privacy Policy, agreed to before anything is connected; the last is where you connect a
 // model. Without WebGL each step falls back to a small CSS picture. Loaded lazily by
 // Welcome.tsx; the app (and Linux) keeps starting behind it.
+import type { SettingsPage } from "./SettingsDialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound, Loader2 } from "lucide-react";
 import useEmblaCarousel from "embla-carousel-react";
@@ -59,7 +60,7 @@ const TERMS = STEPS.length - 2;
 const CONNECT = STEPS.length - 1;
 
 /** onOpenSettings("providers") opens Settings on the Model page with the provider list open. */
-export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: (page?: "providers") => void }) {
+export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: (page?: SettingsPage) => void }) {
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<1 | -1>(1);
   const primary = useRef<HTMLButtonElement>(null);
@@ -175,7 +176,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               </DialogPrimitive.Description>
               {step.note && <p className="mt-2.5 text-[12.5px] text-muted-foreground/80">{step.note}</p>}
               {i === TERMS && <Agree agreed={agreed} onChange={agree} />}
-              {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} />}
+              {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} onSettingsSignIn={(id) => closeWelcome(() => onOpenSettings(`signin:${id}`))} />}
             </div>
 
             <div className={cn("flex items-center gap-3", i >= TERMS ? "mt-7" : "mt-10")}>
@@ -281,9 +282,17 @@ function TermsArt() {
 }
 
 /** Step 5: sign-in tiles from the OAuth registry, or the source already in use. */
-function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; onConnected: () => void; onUseKey: () => void }) {
-  // Experimental sign-ins stay in Settings, which shows their warning before each one starts.
-  const providers = signInProviders().filter((p) => !p.warning);
+/** A sign-in's colour, shown on its mark when pointed at; the rest stay monochrome. */
+const BRAND: Record<string, string> = {
+  "oauth-anthropic": "#d97757", "oauth-openai": "#10a37f", "oauth-openrouter": "#6467f2", "oauth-huggingface": "#ff9d00",
+  "oauth-vercel": "var(--foreground)", "oauth-eurouter": "#2f6bff", "oauth-pollinations": "#16a34a",
+};
+/** Anthropic leads: most come for Claude. */
+const LEAD = ["oauth-anthropic"];
+
+function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { needsModel: boolean; onConnected: () => void; onUseKey: () => void; onSettingsSignIn: (id: string) => void }) {
+  // A sign-in with a warning (Anthropic's copy-code one) runs in Settings, whose steps show the warning first.
+  const providers = signInProviders();
   const settings = useFactory((s) => s.settings);
   const active = settings.unset ? null : settings.preset;
   const [, setTick] = useState(0);
@@ -307,6 +316,7 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
   const failure = failed && busy === null ? failed : null;
   function signIn(p: OAuthProvider) {
     if (p.status().signedIn) return activate(p.id);
+    if (p.warning || p.flow === "paste") return onSettingsSignIn(p.id);
     setCode(null);
     start(p, { onDeviceCode: setCode });
   }
@@ -315,7 +325,8 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
   // here, a saved key) gets a tile of its own. The rest stay clickable, to switch.
   const current = needsModel ? null : active;
   const other = current && !providers.some((p) => p.id === current) ? current : null;
-  const ordered = [...providers].sort((a, b) => Number(b.id === current) - Number(a.id === current));
+  const rank = (id: string) => (id === current ? -2 : LEAD.includes(id) ? -1 : 0);
+  const ordered = [...providers].sort((a, b) => rank(a.id) - rank(b.id));
   // Four tiles a page (Embla: swipe and drag; Fade instead of the slide with reduced motion).
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [viewport, embla] = useEmblaCarousel({ align: "start", duration: 22, watchDrag: !reduced }, reduced ? [Fade()] : []);
@@ -351,8 +362,9 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
         data-on={on || undefined}
         aria-label={on ? `${p.label}: connected` : `Sign in with ${p.label}`}
         className={cn(tileClass, "hover:-translate-y-px motion-reduce:hover:translate-y-0")}
+        style={{ "--brand": BRAND[p.id] ?? "var(--foreground)" } as React.CSSProperties}
       >
-        <svg viewBox="0 0 24 24" className="size-5 shrink-0 fill-current opacity-70 group-hover:opacity-100 group-data-[on]:opacity-100" aria-hidden><path d={p.logo.path} /></svg>
+        <svg viewBox="0 0 24 24" className="wl-logo size-5 shrink-0" aria-hidden><path d={p.logo.path} /></svg>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13.5px] font-medium">{p.label}</span>
           <span className="block truncate text-[11.5px] text-muted-foreground">
@@ -372,6 +384,19 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
     // Keep focus in the grid, on the new page's first tile.
     setTimeout(() => (document.querySelector(`.wl-page[data-page="${to}"] button:not(:disabled)`) as HTMLElement | null)?.focus({ preventScroll: true }), 30);
   };
+  // A sideways swipe on a trackpad turns the page too (Embla drags with a pointer, not the wheel):
+  // one turn per gesture, once it has gone far enough sideways.
+  const swipe = useRef({ dx: 0, at: 0, done: false });
+  const onWheel = (e: React.WheelEvent) => {
+    if (pages.length < 2 || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const w = swipe.current, now = performance.now();
+    if (now - w.at > 250) { w.dx = 0; w.done = false; }
+    w.at = now;
+    if (w.done) return;
+    w.dx += e.deltaX;
+    if (Math.abs(w.dx) > 40) { w.done = true; turn(page + (w.dx > 0 ? 1 : -1)); }
+  };
+  const pagerArrow = "grid size-6 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0";
   // ←/→ turn pages only while focus is in the grid; elsewhere they move between steps.
   const onGridKey = (e: React.KeyboardEvent) => {
     if (pages.length < 2 || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -383,7 +408,7 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
   };
   return (
     <div className="mt-6 space-y-3">
-      <div ref={viewport} className="wl-tiles-grid -m-1 overflow-hidden p-1" onKeyDown={onGridKey} role="group" aria-roledescription="carousel" aria-label="Sign-in providers">
+      <div ref={viewport} className="wl-tiles-grid -mx-3 -mt-2 -mb-5 overflow-hidden px-3 pt-2 pb-5" onKeyDown={onGridKey} onWheel={onWheel} role="group" aria-roledescription="carousel" aria-label="Sign-in providers">
         <div className="-ml-2 flex touch-pan-y">
           {pages.map((items, k) => (
             <div key={k} data-page={k} className="wl-page grid min-w-0 shrink-0 grow-0 basis-full grid-cols-2 grid-rows-2 gap-2 pl-2" inert={k !== page} aria-label={`Page ${k + 1} of ${pages.length}`}>
@@ -394,12 +419,21 @@ function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; o
         </div>
       </div>
       {pages.length > 1 && (
-        <div className="-mt-1 flex items-center justify-end gap-1 text-[11.5px] text-muted-foreground tabular-nums">
-          <button type="button" onClick={() => turn(page - 1)} disabled={page === 0} aria-label="Previous providers" className="grid size-6 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-35 disabled:hover:bg-transparent">
+        <div className="-mt-1 flex items-center justify-center gap-2">
+          <button type="button" onClick={() => turn(page - 1)} disabled={page === 0} aria-label="Previous providers" className={pagerArrow}>
             <ChevronLeft className="size-3.5" />
           </button>
-          <span aria-live="polite">{page + 1} / {pages.length}</span>
-          <button type="button" onClick={() => turn(page + 1)} disabled={page === pages.length - 1} aria-label="More providers" className="grid size-6 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-35 disabled:hover:bg-transparent">
+          <div className="flex items-center gap-1" role="tablist" aria-label="Pages">
+            {pages.map((_, k) => (
+              <button
+                key={k} type="button" role="tab" aria-selected={k === page} aria-label={`Page ${k + 1} of ${pages.length}`} onClick={() => turn(k)}
+                className="group/dot grid h-5 place-items-center px-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-full"
+              >
+                <span className={cn("block h-1.5 rounded-full transition-all duration-300", k === page ? "w-5 bg-foreground/70" : "w-1.5 bg-foreground/20 group-hover/dot:bg-foreground/40")} />
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => turn(page + 1)} disabled={page === pages.length - 1} aria-label="More providers" className={pagerArrow}>
             <ChevronRight className="size-3.5" />
           </button>
         </div>
@@ -530,9 +564,13 @@ const CSS = `
 .wl-conn {
   background: color-mix(in oklch, var(--background) 62%, var(--surface));
   border-color: color-mix(in oklch, var(--foreground) 11%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 6%, transparent), 0 10px 24px -18px rgb(0 0 0 / .5);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 6%, transparent), 0 6px 14px -10px rgb(0 0 0 / .28);
 }
-.wl-conn:hover:not(:disabled) { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); }
+.wl-conn:hover:not(:disabled) { border-color: color-mix(in oklch, var(--brand, var(--foreground)) 30%, transparent); }
+/* A sign-in's mark: monochrome, taking its own colour when pointed at (or in use). */
+.wl-logo { fill: color-mix(in oklch, var(--foreground) 62%, transparent); transition: fill .35s ease, transform .35s cubic-bezier(.3,1.4,.5,1); }
+.wl-conn:hover:not(:disabled) .wl-logo, .wl-conn:focus-visible .wl-logo, .wl-conn[data-on] .wl-logo { fill: var(--brand, var(--foreground)); transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .wl-logo { transition: fill .35s ease; } .wl-conn:hover .wl-logo { transform: none; } }
 .wl-tick { display: grid; transition: opacity .15s, transform .25s cubic-bezier(.3,1.6,.5,1); }
 .wl-tick[data-state="unchecked"] { transform: scale(.4); }
 .wl-conn[data-on] {

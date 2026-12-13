@@ -15,7 +15,7 @@ import { FilesPane } from "./FilesPane";
 import { PreviewPane } from "./PreviewPane";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { DeployButton } from "./deploy/DeployButton";
-import { SettingsDialog } from "./SettingsDialog";
+import { SettingsDialog, type SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
 import { AboutButton, Welcome } from "./Welcome";
 import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
@@ -51,7 +51,7 @@ export function App() {
   const appUp = useAppUp();
   usePageTitle();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<"providers" | "network" | undefined>();
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | undefined>();
   const [view, setView] = useState<AgentView>(() => {
     try {
       const saved = localStorage.getItem(VIEW_KEY) as AgentView | null;

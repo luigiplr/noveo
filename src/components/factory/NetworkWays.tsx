@@ -84,7 +84,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
 
   return (
     <div className="min-w-0 space-y-3">
-      <NetworkPicture open over={over} under={under} className={cn("overflow-hidden rounded-xl border bg-surface/40", compact ? "h-36" : "h-44")}>
+      <NetworkPicture open over={over} under={under} connected={!!using} className={cn("overflow-hidden rounded-xl border bg-surface/40", compact ? "h-36" : "h-44")}>
         {status && (
           <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-full border bg-background/80 px-2 py-0.5 text-[11px] font-medium text-foreground backdrop-blur" role="status">
             <span className="size-1.5 rounded-full bg-ok" />{status}
@@ -92,7 +92,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
         )}
         <PictureLabel x={NET_LAYOUT.tabX} y={NET_LAYOUT.midY + 0.25}>Your session</PictureLabel>
         <PictureLabel x={NET_LAYOUT.siteX} y={NET_LAYOUT.midY + 0.25}>The internet</PictureLabel>
-        <PictureLabel x={0.5} y={NET_LAYOUT.overY + 0.02} lit={over >= 0.5} above chip={<Puzzle className="size-3" />}>Browser extension</PictureLabel>
+        <PictureLabel x={0.66} y={NET_LAYOUT.overY + 0.04} lit={over >= 0.5} chip={<Puzzle className="size-3" />}>Browser extension</PictureLabel>
         <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Desktop app</PictureLabel>
       </NetworkPicture>
 
@@ -127,20 +127,42 @@ function PictureLabel({ x, y, lit, above, chip, children }: { x: number; y: numb
   );
 }
 
-function Card({ icon, title, badge, onHover, children }: { icon: React.ReactNode; title: string; badge: React.ReactNode; onHover: (on: boolean) => void; children: React.ReactNode }) {
+function Card({ icon, title, badge, on = false, onHover, children }: { icon: React.ReactNode; title: string; badge: React.ReactNode; on?: boolean; onHover: (on: boolean) => void; children: React.ReactNode }) {
   return (
     <section
       onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}
       onFocus={() => onHover(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onHover(false); }}
-      className="flex min-w-0 flex-col gap-2.5 rounded-xl border p-3.5 transition-colors hover:border-foreground/20"
+      className={cn("flex min-w-0 flex-col gap-2.5 rounded-xl border p-3.5 transition-colors", on ? "border-ok/30 bg-ok/[0.03]" : "hover:border-foreground/20")}
     >
       <div className="flex items-center gap-2">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-foreground">{icon}</span>
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", on ? "bg-ok/15 text-ok" : "bg-muted text-foreground")}>{icon}</span>
         <p className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{title}</p>
         {badge}
       </div>
       {children}
     </section>
+  );
+}
+
+/** A way that works: a live line saying so, what it gives the session, and its few actions. */
+function Connected({ line, detail, gives, children }: { line: string; detail?: string; gives: string[]; children?: React.ReactNode }) {
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center gap-2.5 rounded-lg border border-ok/20 bg-background/70 px-3 py-2">
+        <span className="relative flex size-2 shrink-0" aria-hidden>
+          <span className="absolute inset-0 animate-ping rounded-full bg-ok/50 [animation-duration:2.4s]" />
+          <span className="relative size-2 rounded-full bg-ok" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12.5px] font-medium">{line}</p>
+          {detail && <p className="truncate font-mono text-[11px] text-muted-foreground">{detail}</p>}
+        </div>
+      </div>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
+        {gives.map((g) => <li key={g} className="flex items-center gap-1"><Check className="size-3 text-ok" />{g}</li>)}
+      </ul>
+      {children && <div className="flex flex-wrap items-center gap-1">{children}</div>}
+    </div>
   );
 }
 
@@ -163,10 +185,10 @@ function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: b
   const firefox = /Firefox\//.test(navigator.userAgent);
   const badge = found === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : found ? <Badge tone="agent">Installed</Badge> : <Badge tone="muted">Not installed</Badge>;
   return (
-    <Card icon={<Puzzle className="size-3.5" />} title="Browser extension" badge={badge} onHover={onHover}>
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">Lets your session reach any website, from this browser. For Chrome, Edge, Brave, Arc and Firefox{found ? "." : ". It isn't in the stores yet, so you add it by hand."}</p>
+    <Card icon={<Puzzle className="size-3.5" />} title="Browser extension" badge={badge} on={!!found} onHover={onHover}>
+      {!found && <p className="text-[12.5px] leading-relaxed text-muted-foreground">Lets your session reach any website, from this browser. For Chrome, Edge, Brave, Arc and Firefox. It isn't in the stores yet, so you add it by hand.</p>}
       {found ? (
-        <p className="text-xs text-muted-foreground">Noveo Network {extensionVersion() ?? ""} is on. Nothing else to do.</p>
+        <Connected line={inUse ? "Connected" : "Installed"} detail={`Noveo Network ${extensionVersion() ?? ""}`.trim()} gives={["Any website", "From this browser"]} />
       ) : compact ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -244,19 +266,15 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
   const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">{second ? "Fallback" : "Connected"}</Badge> : <Badge tone="muted">Not connected</Badge>;
   const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground";
   return (
-    <Card icon={<Monitor className="size-3.5" />} title="Desktop app" badge={badge} onHover={onHover}>
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>
+    <Card icon={<Monitor className="size-3.5" />} title="Desktop app" badge={badge} on={!!up} onHover={onHover}>
+      {!up && <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
       {up ? (
-        <div className="space-y-2">
-          <p className="truncate font-mono text-[11.5px] text-muted-foreground">{RELAY_URL}</p>
-          <p className="text-[11.5px] text-muted-foreground">Linux uses it for everything from its next start.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" className="h-8" onClick={() => void check()} disabled={busy}>
-              <RefreshCw className={cn("size-3.5", busy && "animate-spin")} /> Check again
-            </Button>
-            <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => void disconnect()}>Disconnect</Button>
-          </div>
-        </div>
+        <Connected line={second ? "Connected, as the fallback" : "Connected to this computer"} detail={RELAY_URL} gives={["Any website", "Databases and servers", "Linux, from its next start"]}>
+          <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void check()} disabled={busy}>
+            <RefreshCw className={cn("size-3", busy && "animate-spin")} /> Check again
+          </Button>
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive" onClick={() => void disconnect()}>Disconnect</Button>
+        </Connected>
       ) : (
         <>
           <ol className="space-y-3">

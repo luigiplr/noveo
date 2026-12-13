@@ -6,6 +6,7 @@
 // #root) for a first visit, for ?intro=1, and never for ?intro=0 or an automated browser
 // (the smoke and ui scripts). Seen is kept in localStorage, for that first-paint check, and
 // in the kv store.
+import type { SettingsPage } from "./SettingsDialog";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,7 @@ if (import.meta.env.DEV) {
 
 /** Mounted once in App. The app keeps running (and Linux keeps booting) underneath. */
 /** onOpenSettings("providers"): Settings on the Model page with the provider list open (keys, self-hosted). */
-export function Welcome({ onOpenSettings }: { onOpenSettings: (page?: "providers") => void }) {
+export function Welcome({ onOpenSettings }: { onOpenSettings: (page?: SettingsPage) => void }) {
   const p = useWelcomePhase();
   if (p === "closed" || p === "checking") return null;
   return (

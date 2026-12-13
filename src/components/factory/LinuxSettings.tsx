@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Cpu, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -76,19 +77,34 @@ export function LinuxSettings() {
         hint={cfg.cpus === "auto"
           ? `Auto uses ${autoCpus()} of this device's ${threads} threads.`
           : `This device has ${threads} threads. More than ${autoCpus()} can slow the page down.`}>
-        <Select value={String(cfg.cpus)} onValueChange={(v) => setLinuxConfig({ cpus: v === "auto" ? "auto" : Number(v) })}>
-          <SelectTrigger id="linux-cpus" className="w-40 text-[13px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="auto">Auto · {autoCpus()}</SelectItem>
-            {Array.from({ length: maxCpus() }, (_, i) => i + 1).map((n) => (
-              <SelectItem key={n} value={String(n)}>{n}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-4">
+          <Slider
+            id="linux-cpus" aria-label="CPUs" min={1} max={maxCpus()} step={1} value={[cpusOf(cfg)]}
+            onValueChange={([n]) => setLinuxConfig({ cpus: n })} className="max-w-md flex-1"
+          />
+          <span className="w-14 shrink-0 text-right text-[13px] font-medium tabular-nums">{plural(cpusOf(cfg), "CPU")}</span>
+          <Button
+            variant={cfg.cpus === "auto" ? "secondary" : "ghost"} size="sm" className="h-7 shrink-0 px-2.5 text-xs"
+            aria-pressed={cfg.cpus === "auto"} onClick={() => setLinuxConfig({ cpus: "auto" })}
+          >Auto</Button>
+        </div>
       </Row>
 
       <Row label="Memory" changed={changed("memoryMiB")} hint="More room for big installs and builds. The browser may give less.">
-        <Segmented label="Memory" value={String(cfg.memoryMiB)} options={MEMORY_CHOICES.map((m) => [String(m), gb(m)])} onChange={(v) => setLinuxConfig({ memoryMiB: Number(v) })} />
+        <div className="flex items-start gap-4">
+          <div className="max-w-md flex-1 space-y-1.5 pt-1.5">
+            <Slider
+              aria-label="Memory" min={0} max={MEMORY_CHOICES.length - 1} step={1}
+              value={[Math.max(0, MEMORY_CHOICES.indexOf(cfg.memoryMiB as (typeof MEMORY_CHOICES)[number]))]}
+              onValueChange={([i]) => setLinuxConfig({ memoryMiB: MEMORY_CHOICES[i] })}
+            />
+            <div className="flex justify-between text-[10.5px] text-muted-foreground tabular-nums" aria-hidden>
+              {MEMORY_CHOICES.map((m) => <span key={m}>{gb(m)}</span>)}
+            </div>
+          </div>
+          <span className="w-14 shrink-0 pt-0.5 text-right text-[13px] font-medium tabular-nums">{gb(cfg.memoryMiB)}</span>
+          <span className="w-[46px] shrink-0" aria-hidden />
+        </div>
       </Row>
 
       <Row label="Swap" changed={changed("swap")} hint={SWAP_HINT[cfg.swap]}>

@@ -42,12 +42,15 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "appearance" | "notifications" | "agent" | "linux" | "network" | "github";
+type Section = "model" | "general" | "agent" | "linux" | "network" | "github";
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
+/** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
+export type SettingsPage = "providers" | "network" | `signin:${string}`;
+
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
-export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: "providers" | "network" }) {
+export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
   // The source really in use; a fresh visitor has none.
   const active = useFactory((s) => (s.settings.unset ? null : s.settings.preset));
   const [section, setSection] = useState<Section>("model");
@@ -87,6 +90,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
     if (page === "network") { setProvider(null); setSection("network"); return; }
+    if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; setVia("signin"); pick(id); setAutoStart(id); return; }
     setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");
     setAutoStart(null);
     if (!s.unset && presetOf(s.preset).group !== "selfhosted") pick(s.preset);
@@ -163,24 +167,19 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                 <Header id="github" title="GitHub" />
                 <GithubAccount />
               </div>
-            ) : section === "appearance" ? (
-              <Appearance />
+            ) : section === "general" ? (
+              <General />
             ) : section === "agent" ? (
               <AgentSettings tab={agentTab} onTab={setAgentTab} />
             ) : section === "linux" ? (
               <LinuxSettings />
             ) : section === "network" ? (
               <NetworkSettings />
-            ) : section === "notifications" ? (
-              <div className="space-y-4">
-                <h2 className="text-[15px] font-medium tracking-tight">Notifications</h2>
-                <NotificationSettings />
-              </div>
             ) : (
               <div className="space-y-5">
                 {/* pr-8 keeps the toggle clear of the dialog's close button. */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
-                  <h2 className="text-[15px] font-medium tracking-tight">Model</h2>
+                  <h2 className="text-[15px] font-medium tracking-tight">AI provider</h2>
                   {/* Sign in with an account, or paste a key: only that way's options show below. */}
                   <div role="radiogroup" aria-label="How to connect" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
                     {([["signin", "Sign in", LogIn], ["key", "API key", KeyRound]] as const).map(([v, label, Icon]) => (
@@ -326,9 +325,8 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
       <div className="px-4 pt-5 pb-3 text-[13px] font-medium">Settings</div>
       <TabsPrimitive.Root orientation="vertical" value={section} onValueChange={(v) => onSelect(v as Section)} activationMode="automatic">
         <TabsPrimitive.List aria-label="Settings" className="flex flex-col px-2 pb-3">
-          <RailTab value="model" icon={active ?? "custom"} label="Model" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
-          <RailTab value="appearance" icon="appearance" label="Appearance" />
-          <RailTab value="notifications" icon="notifications" label="Notifications" />
+          <RailTab value="model" icon={active ?? "custom"} label="AI provider" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
+          <RailTab value="general" icon="appearance" label="General" />
           <RailTab value="agent" icon="agent" label="Agent" />
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
@@ -370,9 +368,8 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-[14px]"
         aria-label="Settings section"
       >
-        <option value="model">{active ? `Model · ${shortLabel(presetOf(active).label)}` : "Model"}</option>
-        <option value="appearance">Appearance</option>
-        <option value="notifications">Notifications</option>
+        <option value="model">{active ? `AI provider · ${shortLabel(presetOf(active).label)}` : "AI provider"}</option>
+        <option value="general">General</option>
         <option value="agent">Agent</option>
         <option value="linux">Linux</option>
         <option value="network">Network</option>
@@ -382,11 +379,12 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
   );
 }
 
-function Appearance() {
+/** General: the theme, and the notifications below it. */
+function General() {
   const { mode } = useTheme();
   return (
     <div className="space-y-4">
-      <h2 className="text-[15px] font-medium tracking-tight">Appearance</h2>
+      <h2 className="text-[15px] font-medium tracking-tight">General</h2>
       <div className="space-y-1.5">
         <Label className="text-[13px]">Theme</Label>
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
@@ -403,6 +401,10 @@ function Appearance() {
             </button>
           ))}
         </div>
+      </div>
+      <div className="space-y-3 border-t pt-5">
+        <h3 className="text-[13px] font-medium">Notifications</h3>
+        <NotificationSettings />
       </div>
     </div>
   );
