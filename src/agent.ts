@@ -11,7 +11,7 @@ import { createMcpAdapter, type McpClient } from "libfx/mcp";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
-import { tunnelFetch } from "./net";
+import { relayFirstFetch, tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
@@ -203,7 +203,7 @@ function providerOptions(route: ModelRoute, model?: string) {
   // Through the tunnel (src/net.ts), a request is curl in the page over a WebSocket to our own
   // origin: no CORS. Directly, it is the browser's fetch.
   if (route.kind === "codex") {
-    return { provider: "codex" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: retryingFetch(tunnelFetch) };
+    return { provider: "codex" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: retryingFetch(relayFirstFetch) };
   }
   if (route.kind === "openai-responses") {
     return { provider: "codex" as const, credentials: () => route.credentials(), fetch: retryingFetch(openAIResponsesFetch) };

@@ -11,7 +11,7 @@ import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
 import { bridgeFetch } from "./gatewayBridge";
 import { viaTunnel } from "./settings";
-import { tunnelFetch } from "@/net";
+import { relayFirstFetch, tunnelFetch } from "@/net";
 import { sharedSessionId } from "./fxSync";
 
 const HOME = "/home/user";
@@ -146,11 +146,11 @@ const terminalFetch = (net: typeof fetch): typeof fetch => (input, init) => {
 
 export const terminalSupported = () => supportsJspi();
 
-/** OpenAI's hosts through the tunnel (no CORS, not a web-page request); the rest as usual. */
+/** OpenAI's hosts through the paired Relay (they refuse web pages); the rest as usual. */
 const openaiFetch: typeof fetch = (input, init) => {
   const req = new Request(input, init);
   const host = new URL(req.url).hostname;
-  return /(^|\.)(openai\.com|chatgpt\.com)$/.test(host) ? tunnelFetch(req) : fetch(req);
+  return /(^|\.)(openai\.com|chatgpt\.com)$/.test(host) ? relayFirstFetch(req) : fetch(req);
 };
 
 /** Forgets a project's terminal conversations and prompt history (when it is deleted). */

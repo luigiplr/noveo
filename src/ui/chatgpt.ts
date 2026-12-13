@@ -1,10 +1,12 @@
 // Sign in with ChatGPT: the user's own plan, through Codex (libfx's `provider: "codex"`).
 // OpenAI's sign-in and Codex refuse requests from web pages, so every request here goes
-// through the tunnel (src/net.ts: curl in the page over our Wisp relay, not a browser fetch).
+// through the paired Noveo Relay (src/net.ts relayFirstFetch), or the extension without one.
+// With a Relay, the sign-in returns to it on localhost:1455 and finishes by itself.
 // The credentials are kept in this browser's IndexedDB and refreshed by libfx (onCredentials).
 import type { FxProviderCredentials } from "libfx/browser";
 import { completeDeviceSignIn, finishSignIn, startDeviceSignIn, startSignIn, type ChatgptDeviceSignIn, type ChatgptSignIn } from "libfx/chatgpt";
-import { tunnelFetch } from "@/net";
+import { relayFirstFetch } from "@/net";
+import { relayCallback, relayHealthy } from "@/relay";
 import { kv } from "./kv";
 
 const KEY = "chatgpt.credentials";
@@ -45,7 +47,7 @@ export function account(c: FxProviderCredentials | null | undefined): { email?: 
   }
 }
 
-const net = { fetch: tunnelFetch };
+const net = { fetch: relayFirstFetch };
 
 /** The short code to enter on OpenAI's site. Throws LIBFX_CHATGPT_DEVICE_CODE_UNAVAILABLE when the account doesn't allow it. */
 export const startDevice = (): Promise<ChatgptDeviceSignIn> => startDeviceSignIn(net);
@@ -66,6 +68,22 @@ export async function finishPaste(signIn: ChatgptSignIn, address: string) {
   return c;
 }
 
+/** Whether a paired Relay is running, so the sign-in can come back to it (no code, nothing to paste). */
+export const relayReady = () => relayHealthy();
+
+/**
+ * The browser sign-in through the Relay: opens OpenAI's page, waits for it to come back to
+ * localhost:1455 (the Relay answers there), then finishes and keeps the credentials.
+ */
+export async function signInViaRelay(signal?: AbortSignal) {
+  const signIn = await startSignIn();
+  const w = window.open(signIn.url, "_blank");
+  if (w) w.opener = null;
+  const address = await relayCallback(signal);
+  if (!address) throw new Error("Pair Noveo Relay in Settings → Network first.");
+  return finishPaste(signIn, address);
+}
+
 /** Models the plan serves. Codex's list needs a client version; when it can't be read, these are offered. */
 export const CODEX_MODELS = ["gpt-6.1-sol", "gpt-5.6-luna"];
 
@@ -73,7 +91,7 @@ export async function codexModels(): Promise<string[]> {
   const c = await loadCredentials();
   if (!c) return CODEX_MODELS;
   try {
-    const r = await tunnelFetch("https://chatgpt.com/backend-api/codex/models?client_version=0.99.0", {
+    const r = await relayFirstFetch("https://chatgpt.com/backend-api/codex/models?client_version=0.99.0", {
       headers: { authorization: `Bearer ${c.accessToken}`, ...(c.accountId ? { "chatgpt-account-id": c.accountId } : {}) },
     });
     if (!r.ok) return CODEX_MODELS;

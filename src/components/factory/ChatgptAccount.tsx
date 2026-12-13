@@ -3,16 +3,17 @@ import { Check, Copy, ExternalLink, Loader2, LogOut } from "lucide-react";
 import type { ChatgptDeviceSignIn, ChatgptSignIn } from "libfx/chatgpt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { account, finishDevice, finishPaste, loadCredentials, onAccountChange, signOut, startDevice, startPaste } from "@/ui/chatgpt";
+import { account, finishDevice, finishPaste, loadCredentials, onAccountChange, relayReady, signInViaRelay, signOut, startDevice, startPaste } from "@/ui/chatgpt";
 
 type Step =
   | { kind: "idle" }
   | { kind: "starting" }
+  | { kind: "relay" }
   | { kind: "device"; device: ChatgptDeviceSignIn }
   | { kind: "paste"; signIn: ChatgptSignIn; busy?: boolean }
   | { kind: "error"; text: string };
 
-/** Sign in with ChatGPT: a short code on OpenAI's site, or (when the account doesn't allow it) the pasted address. */
+/** Sign in with ChatGPT: through the paired Relay (OpenAI's page comes back to it), else a short code on OpenAI's site, or (when the account doesn't allow it) the pasted address. */
 export function ChatgptAccount({ error, onChange }: { error?: string; onChange?: () => void }) {
   const [who, setWho] = useState<ReturnType<typeof account>>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -28,6 +29,17 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
 
   async function begin() {
     setStep({ kind: "starting" });
+    abort.current = new AbortController();
+    if (await relayReady()) {
+      setStep({ kind: "relay" });
+      try {
+        await signInViaRelay(abort.current.signal);
+        setStep({ kind: "idle" });
+      } catch (e) {
+        if (!abort.current?.signal.aborted) setStep({ kind: "error", text: (e as Error).message });
+      }
+      return;
+    }
     try {
       const device = await startDevice();
       setStep({ kind: "device", device });
@@ -85,6 +97,12 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
             </a>
           </div>
           <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Waiting…</p>
+        </div>
+      ) : step.kind === "relay" ? (
+        <div className="flex items-center gap-2 rounded-lg border px-3 py-3 text-xs text-muted-foreground">
+          <Loader2 className="size-3 animate-spin" />
+          <span className="flex-1">Finish signing in on OpenAI's page. Noveo Relay brings you back.</span>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { abort.current?.abort(); setStep({ kind: "idle" }); }}>Cancel</Button>
         </div>
       ) : step.kind === "paste" ? (
         <PasteStep signIn={step.signIn} onError={(text) => setStep({ kind: "error", text })} onDone={() => setStep({ kind: "idle" })} />

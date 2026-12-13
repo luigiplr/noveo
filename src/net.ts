@@ -38,6 +38,16 @@ export const netFetch: typeof fetch = async (input, init) => {
   }
 };
 
+/**
+ * For hosts that never allow a browser (ChatGPT's sign-in and Codex): straight through the
+ * paired Noveo Relay when there is one, skipping a direct attempt that can only fail;
+ * otherwise netFetch (the extension, then the Relay's prompt).
+ */
+export const relayFirstFetch: typeof fetch = async (input, init) => {
+  const relay = await import("./relay");
+  return (await relay.relayToken()) ? relay.relayFetch(input, init) : netFetch(input, init);
+};
+
 /** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */
 export const tunnelFetch = netFetch;
 
