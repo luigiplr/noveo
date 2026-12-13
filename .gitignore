@@ -7,3 +7,6 @@ dist
 .smoke-turbo.png
 .pilot-shot.png
 .pilot-cursor.png
+public/unk/
+.ui-profile
+.ui-shots
