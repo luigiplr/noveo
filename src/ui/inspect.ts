@@ -1,4 +1,5 @@
-// Visual edit's element picker: hover the preview to outline an element, click to pick it.
+// Visual edit's element picker: hover the preview to outline an element, click to pick it, and
+// double-click a bit of text to change it in place (quickEdit.ts says when that is safe).
 // Loaded only when the picker is first turned on. The element's source location comes from
 // bippy (MIT, by Aiden Bai): it reads React's fiber for a DOM node, and maps React 19's JSX
 // stacks (_debugStack) through the bundle's source maps to the app's file:line. That works for
@@ -9,8 +10,10 @@
 import { getDisplayName, getFiberFromHostInstance, isCompositeFiber, type Fiber } from "bippy";
 import { getSource } from "bippy/source";
 import { wantSourceMaps } from "@/instant";
-import { getState, previewFrame, reload } from "./factory";
-import { appPath, currentPick, onPickChange, setPick, setPicking, type Picked } from "./selection";
+import { readFile, writeFile } from "@/linux";
+import { fileChanged, getState, previewFrame, reload, send } from "./factory";
+import { planTextEdit } from "./quickEdit";
+import { appPath, currentPick, onPickChange, PICK_IMAGE, setPick, setPicking, type Picked } from "./selection";
 
 /** Next.js's and React's own wrappers: not what a person means by "this component". */
 const INTERNAL = /^(Inner|Outer)LayoutRouter$|^RenderFromTemplateContext$|ScrollAndFocusHandler$|Boundary(Handler)?$|^HTTPAccessFallback|^(App)?Router$|^HotReload$|^ServerRoot$|^Root$|^AppDevOverlay|^ReactDevOverlay|^Head(Manager)?$|^Segment|Provider$|^Suspense$|^Fragment$|^StrictMode$|^ClientPageRoot$|^ClientSegmentRoot$|^MetadataBoundary|^ViewportBoundary|^OutletBoundary|^__next|^PathnameContextProviderAdapter$|^Inner$|^App$/;
@@ -18,7 +21,7 @@ const INTERNAL = /^(Inner|Outer)LayoutRouter$|^RenderFromTemplateContext$|Scroll
 let stopCurrent: (() => void) | null = null;
 let selected: { el: Element; box: HTMLDivElement; off: () => void } | null = null;
 
-/** Turns the picker on: the next click in the preview picks an element (Escape cancels). */
+/** Turns select mode on: clicks in the preview pick elements until Escape or the toggle turns it off. */
 export function startPicking() {
   if (stopCurrent) return;
   const f = previewFrame();
@@ -30,40 +33,57 @@ export function startPicking() {
   const hover = box(pane, "hover");
   let doc: Document | null = null;
   let style: HTMLStyleElement | null = null;
+  /** The text being edited in place (a double click), which takes the keys and presses meanwhile. */
+  let edit: TextEdit | null = null;
+  const inEdit = (e: Event) => !!edit && edit.el.contains(e.target as Node | null);
 
   const move = (e: Event) => {
-    const el = e.target instanceof Element ? e.target : null;
-    if (!el || el === doc?.documentElement || el === doc?.body) { hover.hidden = true; return; }
+    const el = elementOf(e.target);
+    if (edit || !el || el === doc?.documentElement || el === doc?.body) { hover.hidden = true; return; }
     place(hover, el, label(el));
   };
   // Every press in the page is the picker's, so the app's own handlers never run on it.
-  const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+  const swallow = (e: Event) => { if (inEdit(e)) return; e.preventDefault(); e.stopPropagation(); };
   const click = (e: Event) => {
+    if (inEdit(e)) return;
     swallow(e);
-    const el = e.target instanceof Element ? e.target : null;
-    if (!el) return;
-    stop();
-    void pick(el, pane);
+    edit?.cancel();
+    const el = elementOf(e.target);
+    if (el) void pick(el, pane);
   };
-  const key = (e: KeyboardEvent) => { if (e.key === "Escape") { swallow(e); stop(); } };
+  const dblclick = (e: Event) => {
+    if (inEdit(e)) return;
+    swallow(e);
+    const el = elementOf(e.target) as HTMLElement | null;
+    if (!el || edit || !textNodeOf(el)) return;
+    hover.hidden = true;
+    edit = editText(el, pane, () => { edit = null; });
+  };
+  const key = (e: KeyboardEvent) => {
+    if (edit) { edit.key(e); return; }
+    if (e.key === "Escape") { swallow(e); stop(); }
+  };
   const bind = () => {
     unbind();
     try { doc = iframe.contentDocument; } catch { doc = null; }
     if (!doc) return;
     style = doc.createElement("style");
-    style.textContent = "*,*::before,*::after{cursor:crosshair!important}";
+    style.textContent = "*,*::before,*::after{cursor:crosshair!important}[data-noveo-editing],[data-noveo-editing] *{cursor:text!important}";
     doc.head?.append(style);
     doc.addEventListener("pointermove", move, true);
-    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick", "submit"]) doc.addEventListener(t, swallow, true);
+    for (const t of SWALLOWED) doc.addEventListener(t, swallow, true);
     doc.addEventListener("click", click, true);
+    doc.addEventListener("dblclick", dblclick, true);
     doc.addEventListener("keydown", key, true);
   };
   const unbind = () => {
+    edit?.cancel();
     if (!doc) return;
     style?.remove();
     doc.removeEventListener("pointermove", move, true);
-    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick", "submit"]) doc.removeEventListener(t, swallow, true);
+    for (const t of SWALLOWED) doc.removeEventListener(t, swallow, true);
     doc.removeEventListener("click", click, true);
+    doc.removeEventListener("dblclick", dblclick, true);
     doc.removeEventListener("keydown", key, true);
     doc = null;
   };
@@ -79,6 +99,82 @@ export function startPicking() {
   iframe.addEventListener("load", bind); // a navigation or a rebuild replaces the document
   pane.ownerDocument.addEventListener("keydown", key, true);
   stopCurrent = stop;
+}
+
+/** The event's element. The page is another realm, so `instanceof Element` would say no. */
+const elementOf = (t: EventTarget | null) => ((t as Node | null)?.nodeType === Node.ELEMENT_NODE ? (t as Element) : null);
+
+const SWALLOWED = ["pointerdown", "mousedown", "pointerup", "mouseup", "submit"];
+
+type TextEdit = { el: HTMLElement; key: (e: KeyboardEvent) => void; cancel: () => void };
+
+/** An element whose only child is one text node with something in it: text that can be edited in place. */
+function textNodeOf(el: Element): Text | null {
+  const only = el.childNodes.length === 1 ? el.firstChild : null;
+  return only?.nodeType === Node.TEXT_NODE && (only as Text).data.trim() ? (only as Text) : null;
+}
+
+/**
+ * Makes the element's text editable where it is. Enter saves it to the source (quickEdit), Escape
+ * or leaving it puts the old text back. The element's own text node is kept, so React's hold on it
+ * stays good; the attribute comes off again either way.
+ */
+function editText(el: HTMLElement, pane: HTMLElement, done: () => void): TextEdit {
+  const node = textNodeOf(el)!;
+  const old = node.data;
+  const hadEditable = el.getAttribute("contenteditable");
+  el.setAttribute("contenteditable", "plaintext-only");
+  if (el.contentEditable !== "plaintext-only") el.setAttribute("contenteditable", "true");
+  el.dataset.noveoEditing = "";
+  el.focus();
+  el.ownerDocument.getSelection()?.selectAllChildren(el);
+  let over = false;
+  const finish = (text: string | null) => {
+    if (over) return;
+    over = true;
+    el.removeEventListener("blur", onBlur);
+    if (hadEditable === null) el.removeAttribute("contenteditable");
+    else el.setAttribute("contenteditable", hadEditable);
+    delete el.dataset.noveoEditing;
+    el.replaceChildren(node);
+    node.data = old;
+    done();
+    if (text !== null && text.trim() !== old.trim()) void saveText(el, node, old, text, pane);
+  };
+  const onBlur = () => finish(null);
+  el.addEventListener("blur", onBlur);
+  return {
+    el,
+    key(e) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); finish(el.textContent ?? ""); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
+    },
+    cancel: () => finish(null),
+  };
+}
+
+/** Writes the new text into the source when it is there exactly once; otherwise the agent is asked. */
+async function saveText(el: HTMLElement, node: Text, old: string, text: string, pane: HTMLElement) {
+  const { toast } = await import("sonner");
+  if (getState().busy) { toast("Try again once this turn is done"); return; }
+  const files = await sourceFilesOf(fiberOf(el), el.ownerDocument.defaultView ?? window);
+  const read = await Promise.all(files.map(async (path) => ({ path, text: await readFile(path) })));
+  const plan = planTextEdit(read.filter((f): f is { path: string; text: string } => f.text !== null), old, text);
+  if (plan) {
+    try {
+      await writeFile(plan.path, plan.text);
+      node.data = text.replace(/\s+/g, " ").trim(); // shown at once; the rebuild brings the same
+      fileChanged();
+      toast(`Saved to ${plan.path}`);
+      return;
+    } catch (e) {
+      console.warn("[inspect] quick edit", e);
+    }
+  }
+  // Not a safe literal swap: the agent makes the change, with the element picked.
+  await pick(el, pane);
+  const why = await send(`Change the text "${old.trim()}" to "${text.trim()}".`);
+  if (why) toast.error(why);
 }
 
 export function stopPicking() { stopCurrent?.(); }
@@ -158,6 +254,19 @@ async function sourceOf(fiber: Fiber | null, win: Window) {
   return null;
 }
 
+/** The app files behind the element and the components around it (inner first), for a text edit. */
+async function sourceFilesOf(fiber: Fiber | null, win: Window): Promise<string[]> {
+  const fetchIn = (u: string, i?: RequestInit) => win.fetch(u, i);
+  const out: string[] = [];
+  for (let f = fiber, i = 0; f && i < 12 && out.length < 4; f = f.return, i++) {
+    const s = await getSource(f, true, fetchIn).catch(() => null);
+    if (!s?.fileName || /node_modules|next\/dist|\.next\//.test(s.fileName)) continue;
+    const file = appPath(s.fileName);
+    if (!out.includes(file)) out.push(file);
+  }
+  return out;
+}
+
 /** A small JPEG of the element (at most 480 x 320), for the model to see what was picked. */
 async function crop(el: Element) {
   try {
@@ -167,13 +276,23 @@ async function crop(el: Element) {
     const { domToJpeg } = await import("modern-screenshot");
     const url = await domToJpeg(el, { scale, quality: 0.8, backgroundColor: el.ownerDocument.defaultView?.getComputedStyle(el.ownerDocument.body).backgroundColor || "#fff" });
     const data = url.slice(url.indexOf(",") + 1);
-    return { data, mimeType: "image/jpeg", url, name: "Selected element" };
+    return { data, mimeType: "image/jpeg", url, name: PICK_IMAGE };
   } catch {
     return undefined;
   }
 }
 
-async function pick(el: Element, pane: HTMLElement) {
+/** The pick under way, so a double click's two clicks (and its fallback) read an element once. */
+let picking: { el: Element; done: Promise<void> } | null = null;
+
+function pick(el: Element, pane: HTMLElement): Promise<void> {
+  if (picking?.el === el) return picking.done;
+  const done = readPick(el, pane).finally(() => { if (picking?.done === done) picking = null; });
+  picking = { el, done };
+  return done;
+}
+
+async function readPick(el: Element, pane: HTMLElement) {
   const win = el.ownerDocument.defaultView ?? window;
   const fiber = fiberOf(el);
   const [src, image] = await Promise.all([sourceOf(fiber, win), crop(el)]);
@@ -187,7 +306,7 @@ async function pick(el: Element, pane: HTMLElement) {
     tag: tagOf(el),
     path: pathOf(el),
     text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 200),
-    html: html.length > 600 ? html.slice(0, 600) + "…" : html,
+    html: html.length > 1500 ? html.slice(0, 1500) + "…" : html,
     route,
     ...(image ? { image } : {}),
   };

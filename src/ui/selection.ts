@@ -52,6 +52,20 @@ export function usePick() {
   return { picking, current };
 }
 
+/** The chip's words: "Editing <Hero>" and "in app/page.jsx", or the tag and its text when the source isn't known. */
+export function pickChip(p: Picked): { title: string; detail: string } {
+  const tag = p.tag.split(/[ .#]/)[0] || "element";
+  if (p.file) return { title: `Editing <${p.component ?? tag}>`, detail: `in ${p.file}` };
+  const text = p.text.length > 40 ? `${p.text.slice(0, 40)}…` : p.text;
+  return { title: `<${tag}>`, detail: text ? `"${text}"` : "Selected element" };
+}
+
+/** A sent pick goes out as a file named this, so the message shows it as the chip, not as a file. */
+export const PICK_FILE = "Selected: ";
+/** The crop's name: it goes to the model, and the message shows the chip instead. */
+export const PICK_IMAGE = "Selected element";
+export const pickFileName = (p: Picked) => { const c = pickChip(p); return `${PICK_FILE}${c.title} ${c.detail}`; };
+
 /** Where it is, in a few words: "Hero · app/page.jsx:12". */
 export function pickLabel(p: Picked): string {
   const at = p.file ? `${p.file}${p.line ? `:${p.line}` : ""}` : p.tag;

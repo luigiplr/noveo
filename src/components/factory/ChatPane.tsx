@@ -1,7 +1,8 @@
 // The Chat pane: assistant-ui's thread primitives over the factory's agent (chat/runtime.ts),
 // styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
 // compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
-import { PickChip } from "./PickButton";
+import { PickChip, SentPickChip } from "./PickButton";
+import { PICK_FILE, PICK_IMAGE } from "@/ui/selection";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
 import {
   ActionBarPrimitive,
@@ -338,7 +339,9 @@ function FileChip({ name, lines, removable }: { name: string; lines?: number; re
 
 const UserFiles: FC<DataMessagePartProps<{ name: string; lines: number }[]>> = ({ data }) => (
   <div className="flex flex-wrap justify-end gap-2">
-    {(data as { name: string; lines: number }[]).map((f: { name: string; lines: number }, i: number) => <FileChip key={i} name={f.name} lines={f.lines} />)}
+    {(data as { name: string; lines: number }[]).map((f: { name: string; lines: number }, i: number) =>
+      // The element picked in the preview: its chip, as it was in the composer.
+      f.name.startsWith(PICK_FILE) ? <SentPickChip key={i} label={f.name.slice(PICK_FILE.length)} /> : <FileChip key={i} name={f.name} lines={f.lines} />)}
   </div>
 );
 
@@ -379,7 +382,7 @@ function Tip({ label, children }: PropsWithChildren<{ label: string }>) {
 
 // --- messages ------------------------------------------------------------------------------
 
-const UserImage: FC<ImageMessagePartProps> = ({ image, filename }) => (
+const UserImage: FC<ImageMessagePartProps> = ({ image, filename }) => filename === PICK_IMAGE ? null : (
   <a href={image} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border bg-muted">
     <img src={image} alt={filename ?? "Attached image"} className="max-h-48 max-w-[14rem] object-cover" />
   </a>

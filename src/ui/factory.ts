@@ -27,7 +27,7 @@ import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
 import type { DiagnosticsResult } from "@/diagnostics";
-import { describePick, pickLabel, takePick } from "./selection";
+import { describePick, pickFileName, takePick } from "./selection";
 import { cutTurn, dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "./reloadResume";
 import type { Resume } from "./resumeTurn";
 
@@ -769,7 +769,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // Visual edit: the element picked in the preview goes with the message, as text and a crop.
   const picked = resume ? null : takePick();
   if (picked) {
-    files = [...files, { name: `Selected: ${pickLabel(picked)}`, text: describePick(picked) }];
+    files = [...files, { name: pickFileName(picked), text: describePick(picked) }];
     if (picked.image) images = [...images, picked.image];
   }
   if (!resume) {
