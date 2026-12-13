@@ -11,6 +11,7 @@ import Fade from "embla-carousel-fade";
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";
 import { acceptTerms, termsAccepted } from "@/legal";
 import { Button } from "@/components/ui/button";
+import { openJoin } from "./collab/JoinDialog";
 import { updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders, type DeviceCode, type OAuthProvider } from "@/ui/oauth";
 import { useSignIn } from "@/ui/useSignIn";
@@ -209,6 +210,15 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                   className="ml-1 rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   Skip for now
+                </button>
+              )}
+              {i === CONNECT && (
+                <button
+                  type="button"
+                  onClick={() => { closeWelcome(); openJoin(); }}
+                  className="rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  Join a session
                 </button>
               )}
               <div className="ml-auto flex items-center gap-2">

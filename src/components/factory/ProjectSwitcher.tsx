@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Loader2, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, LogIn, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteProject, newProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
 import { NO_AUTOFILL } from "@/components/ui/input";
 import { ProjectInstructionsDialog } from "./ProjectInstructions";
+import { useCollab } from "@/collab/session";
+import { openJoin, openLeave } from "./collab/JoinDialog";
 
 function ago(ms: number) {
   if (!ms) return "not edited yet";
@@ -27,6 +29,9 @@ export function ProjectSwitcher() {
   const [working, setWorking] = useState<string | null>(null);
   const [instructions, setInstructions] = useState(false);
   const current = projects.find((p) => p.id === projectId);
+  const guest = useCollab((s) => s.role === "guest" && s.phase === "live");
+  const sharedOwner = useCollab((s) => s.owner?.name ?? "");
+  const sharedName = useCollab((s) => s.project ?? "");
 
   useEffect(() => {
     if (!open) { setEditing(null); setConfirm(null); return; }
@@ -35,6 +40,8 @@ export function ProjectSwitcher() {
   }, [open]);
 
   if (!projects.length) return <ProjectSourcesDialogs />;
+  // In someone's session: their project, which only they can rename or delete.
+  if (guest) return <SharedProject owner={sharedOwner} name={sharedName} />;
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setWorking(label);
@@ -129,10 +136,40 @@ export function ProjectSwitcher() {
             <Plus className="size-3.5" /> New project
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem disabled={busy} onSelect={() => openJoin()} className="gap-2 text-[13px]">
+          <LogIn className="size-3.5" /> Join a session
+        </DropdownMenuItem>
         <ProjectSourcesItems run={run} close={() => setOpen(false)} />
       </DropdownMenuContent>
     </DropdownMenu>
     </>
+  );
+}
+
+/** The project menu while in someone's session: their project, shared, and the way out. */
+function SharedProject({ owner, name }: { owner: string; name: string }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button className="flex h-7 max-w-64 items-center gap-1.5 rounded-md px-2 text-[13px] text-foreground hover:bg-accent data-[state=open]:bg-accent">
+          <span className="truncate">{name}</span>
+          <span className="shrink-0 text-muted-foreground">· shared</span>
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64 p-1">
+        <div className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">{owner}'s project · shared</div>
+        <DropdownMenuItem className="items-start gap-2 py-1.5" onSelect={(e) => e.preventDefault()}>
+          <Check className="mt-0.5 size-3.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px]">{name}</div>
+            <div className="text-[11px] text-muted-foreground">Only {owner} can rename or delete it</div>
+          </div>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openLeave()} className="gap-2 text-[13px]">Leave</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

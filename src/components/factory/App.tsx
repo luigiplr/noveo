@@ -29,6 +29,8 @@ import { ClearProjectDialog } from "./ClearProjectDialog";
 import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { OPEN_SETTINGS_EVENT } from "@/backend/command";
+import { LiveBar, ShareButton } from "./collab/People";
+import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -181,6 +183,8 @@ export function App() {
       <Toaster position={mobile ? "top-center" : "bottom-center"} />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
+      <JoinDialog />
+      <LeaveDialog />
     </>
   );
 
@@ -395,6 +399,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
       <DeployButton />
       <Status />
       <div className="ml-auto flex items-center gap-0.5">
+        <div className="mr-2 flex items-center gap-2.5"><LiveBar /><ShareButton /></div>
         <AboutButton />
         <ThemeToggle />
         <Tooltip>

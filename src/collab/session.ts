@@ -108,7 +108,7 @@ export function useCollab<T>(pick: (s: CollabState) => T): T {
 /** Whether this tab is in a live session. */
 export const live = () => state.phase === "live";
 export const inviteLink = () => (state.code ? linkOf(state.code, location.origin) : "");
-export { shortCode };
+export { shortCode, parseCode as parseCodeInput };
 
 // --- the session --------------------------------------------------------------------------------
 type Session = {
@@ -178,6 +178,8 @@ export async function startSharing(): Promise<void> {
     s = newSession(keys, { id: 0, name: "", color: "" });
     const me = person();
     const name = f.projects.find((p) => p.id === f.projectId)?.name ?? "Project";
+    // The owner's AI is on offer from the start when they have one set up.
+    sharingAi = setupDone();
     // The project's files and chat go into the doc before anyone can join.
     const paths = (await linux.listFiles()).filter(shared);
     const texts = await Promise.all(paths.map(async (p) => [p, await linux.readFile(p)] as const));
@@ -195,10 +197,10 @@ export async function startSharing(): Promise<void> {
       s!.meta.set("ownerName", me.name);
       s!.meta.set("project", name);
       s!.meta.set("files", s!.files.size);
-      s!.meta.set("ai", ownerAiNow(!!setupDone()));
+      s!.meta.set("ai", ownerAiNow(sharingAi));
     }, LOCAL);
     chatBase = f.chat;
-    set({ code, role: "owner", me, owner: { name: me.name, id: me.id }, project: name, ownerAi: ownerAiNow(!!setupDone()) });
+    set({ code, role: "owner", me, owner: { name: me.name, id: me.id }, project: name, ownerAi: ownerAiNow(sharingAi) });
     wire();
     set({ phase: "live" });
   } catch (e) {
