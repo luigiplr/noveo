@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/ui/utils";
+import { NO_AUTOFILL } from "@/components/ui/input";
 
 // The Linux tab as a terminal multiplexer, laid out and driven like tmux: windows (shells, the
 // dev server, the boot log) in a status line at the bottom, each window split into panes, and
@@ -429,6 +430,7 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
           <>
             <span className="shrink-0 opacity-70">(rename-window)</span>
             <input
+              {...NO_AUTOFILL}
               autoFocus
               defaultValue={renaming.title}
               aria-label="Window name"

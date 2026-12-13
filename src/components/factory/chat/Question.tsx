@@ -7,6 +7,7 @@ import { MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { answerQuestion, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
+import { NO_AUTOFILL } from "@/components/ui/input";
 
 export function QuestionCard() {
   const q = useFactory((s) => s.question);
@@ -57,6 +58,7 @@ export function QuestionCard() {
                 </div>
               )}
               <input
+                {...NO_AUTOFILL}
                 value={typed[i] ?? ""}
                 onChange={(e) => setTyped((t) => { const n = [...t]; n[i] = e.target.value; return n; })}
                 onKeyDown={(e) => {
