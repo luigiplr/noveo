@@ -502,7 +502,7 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
               const line = on ? "In use" : saved ? "Key saved" : p.note || p.model;
               return (
                 <button
-                  key={p.id} type="button" data-tile onClick={() => onChange(p.id)} title={p.label}
+                  key={p.id} type="button" data-tile onClick={() => onChange(p.id)}
                   className={cn(
                     "group flex h-14 min-w-0 items-center gap-3 rounded-lg border px-3 text-left outline-none transition-[border-color,background-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                     on ? "border-agent/55 bg-agent/[0.06]" : "hover:border-foreground/25 hover:bg-accent/50",
