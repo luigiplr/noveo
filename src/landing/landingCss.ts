@@ -55,11 +55,18 @@ export const CSS = `
 .l-deploy-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .l-scene-box.short { min-height: 340px; }
 .l-scene-box.mid { min-height: 440px; }
-.l-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.l-targets li { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--l-line); border-radius: 999px; background: color-mix(in oklch, var(--l-panel) 80%, transparent); color: var(--l-muted); font-size: 14px; font-weight: 500; transition: color .3s, border-color .3s, background-color .3s, transform .15s; }
-.l-targets li:hover { transform: translateY(-1px); color: var(--l-ink); }
-.l-targets li.on { color: var(--l-ink); border-color: color-mix(in oklch, var(--l-accent) 55%, transparent); background: color-mix(in oklch, var(--l-accent) 10%, var(--l-panel)); }
-.l-targets svg { width: 16px; height: 16px; flex: none; }
+.l-targets { list-style: none; margin: 0; padding: 4px; display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 2px; border-radius: 22px;
+  border: 1px solid color-mix(in oklch, var(--l-line) 85%, transparent); background: color-mix(in oklch, var(--l-ink) 3%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--l-ink) 5%, transparent); }
+.l-targets li { position: relative; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; color: var(--l-muted); font-size: 13.5px; font-weight: 500; transition: color .3s, background-color .3s; }
+.l-targets li:hover { color: var(--l-ink); }
+.l-targets li.on { color: var(--l-ink); background: color-mix(in oklch, var(--l-ink) 8%, transparent); }
+/* The one deploying: its mark in its own colour, and a line filling until the next one. */
+.l-targets li.on svg { color: var(--brand, currentColor); }
+.l-targets li.on::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 4px; height: 2px; border-radius: 2px; background: var(--l-accent); transform-origin: left; animation: l-tick 2.2s linear both; }
+@keyframes l-tick { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .l-targets li.on::after { animation: none; } }
+.l-targets svg { width: 16px; height: 16px; flex: none; transition: color .3s; }
 .l-s.deploy { min-height: min(640px, 90svh); }
 
 /* Sections */

@@ -176,7 +176,7 @@ export function Landing() {
           <div className="l-scene-box short"><canvas className="l-scene" data-scene="bDeploy" aria-hidden="true" /></div>
           <ul className="l-targets" aria-label="Where it can go" data-cycle="bDeploy">
             <li><Icon svg={vercel} label="Vercel" /><span>Vercel</span></li>
-            <li><Icon svg={cloudflare} label="Cloudflare" /><span>Cloudflare</span></li>
+            <li style={{ "--brand": "#f38020" } as React.CSSProperties}><Icon svg={cloudflare} label="Cloudflare" /><span>Cloudflare</span></li>
             <li><Icon svg={railway} label="Railway" /><span>Railway</span></li>
             <li><Icon svg={github} label="GitHub" /><span>GitHub</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16" /></svg><span>.zip</span></li>
