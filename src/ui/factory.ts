@@ -120,6 +120,8 @@ export type State = {
   chatReady: boolean;
   /** Bumps when the Chat changed the shared conversation: the fx terminal reopens on it (fxSync.ts). */
   fxRev: number;
+  /** A turn is running in the fx terminal: the Chat shows its steps as they come and waits to send. */
+  fxTurn: boolean;
   /** Whether the no-CORS tunnel's relay answers (null: not checked yet). */
   relay: boolean | null;
 };
@@ -168,6 +170,7 @@ let state: State = {
   projectId: null,
   projectRev: 0,
   fxRev: 0,
+  fxTurn: false,
   chatReady: false,
   relay: null,
 };
@@ -798,6 +801,7 @@ function cannotSend(): string | null {
   if (blocking) return blocking.text;
   if (!jspi()) return "This browser lacks WebAssembly JSPI; use a recent Chrome.";
   if (!state.linuxReady) return "Linux is still booting; one moment.";
+  if (state.fxTurn) return "fx is working on a turn. Send once it's done, or stop it in fx.";
   return null;
 }
 
@@ -1150,7 +1154,7 @@ function fxArg(name: string, json: string | undefined): string {
 }
 
 /** fx's history entries as Chat items. */
-function itemsOf(history: FxHistory, from: string): ChatItem[] {
+function itemsOf(history: FxHistory, from: string, open = false): ChatItem[] {
   const items: ChatItem[] = [];
   for (const t of history) {
     items.push({ kind: "user", id: nextId(), text: t.user?.text ?? "" });
@@ -1162,11 +1166,12 @@ function itemsOf(history: FxHistory, from: string): ChatItem[] {
         try { input = JSON.parse(call.arguments_json ?? "{}"); } catch {}
         items.push({
           kind: "tool", id: nextId(), callId: call.id, name: call.name, arg: fxArg(call.name, call.arguments_json),
-          state: result && result.status !== "success" ? "error" : "done", detail: result?.output?.slice(0, 4000), input,
+          state: !result ? (open ? "run" : "done") : result.status !== "success" ? "error" : "done", detail: result?.output?.slice(0, 4000), input,
         });
       }
     }
     if (t.assistant?.trim()) items.push({ kind: "agent", id: nextId(), text: t.assistant });
+    if (open) { items.push({ kind: "meta", id: nextId(), text: "Working in the fx terminal", tone: "muted" }); continue; }
     const sum = t.execution?.turn_summary;
     const secs = sum?.turn_duration_ms ? ` in ${(sum.turn_duration_ms / 1000).toFixed(1)} s` : "";
     items.push({ kind: "meta", id: nextId(), text: `Done${secs} · ${from}`, tone: "muted" });
@@ -1175,6 +1180,36 @@ function itemsOf(history: FxHistory, from: string): ChatItem[] {
 }
 
 const NO_USAGE = { input_tokens: null, output_tokens: null, cache_read_tokens: null, cache_write_tokens: null, reasoning_tokens: null };
+
+/** The Chat before an fx turn's steps were shown in it (terminalStep), or null when none show. */
+let chatBeforeFx: ChatItem[] | null = null;
+
+/**
+ * fx saved a step of a turn still running: the Chat shows the turn so far, as the fx tab shows
+ * a Chat turn (FxMirror), and holds its own sends until the turn ends (cannotSend). Nothing is
+ * saved here; fromTerminal keeps the turn once it is done.
+ */
+export function terminalStep(project: string, bytes: Uint8Array) {
+  if (project !== (state.projectId ?? "default") || state.busy) return;
+  let history: FxHistory;
+  try { history = JSON.parse(new TextDecoder().decode(bytes))?.history ?? []; } catch { return; }
+  const last = history.at(-1);
+  if (!last || last.execution?.turn_summary?.completed_at_ms) return;
+  const mine = readCheckpoint(savedCheckpoint)?.history ?? [];
+  const prior = history.slice(0, -1);
+  const continues = prior.length === mine.length && mine.every((t, i) => sameTurn(t, prior[i]));
+  chatBeforeFx ??= state.chat;
+  const base = continues ? chatBeforeFx : itemsOf(prior, "in the fx terminal, without browser tools");
+  set({ fxTurn: true, chat: [...base, ...itemsOf([last], "", true)] });
+}
+
+/** fx restarted or exited without finishing its turn: the Chat goes back to what it had. */
+export function terminalIdle() {
+  if (!state.fxTurn && !chatBeforeFx) return;
+  const base = chatBeforeFx ?? state.chat;
+  chatBeforeFx = null;
+  set({ fxTurn: false, chat: base });
+}
 
 /**
  * A turn finished in the fx terminal: its session becomes the Chat's checkpoint and transcript,
@@ -1186,6 +1221,10 @@ export async function fromTerminal(project: string, bytes: Uint8Array) {
   if (!history?.length) return;
   const cp = readCheckpoint(savedCheckpoint);
   const mine = cp?.history ?? [];
+  // The Chat as it was before the turn's steps showed (terminalStep), to add the turn to.
+  const base = chatBeforeFx ?? state.chat;
+  chatBeforeFx = null;
+  if (state.fxTurn) set({ fxTurn: false, chat: base });
   if (history.length === mine.length && sameTurn(history.at(-1), mine.at(-1))) return; // in step already
   // The terminal went on from this conversation, or started another one (/new, /resume).
   const continues = mine.length < history.length && mine.every((t, i) => sameTurn(t, history[i]));
@@ -1194,7 +1233,7 @@ export async function fromTerminal(project: string, bytes: Uint8Array) {
   beforeCheckpoint = await writeCheckpoint({ history: history.slice(0, -1), usage: NO_USAGE, meta });
   dropAgent();
   const added = itemsOf(continues ? history.slice(mine.length) : history, "in the fx terminal, without browser tools");
-  set((s) => ({ chat: continues ? [...s.chat, ...added] : added }));
+  set({ chat: continues ? [...base, ...added] : added });
   await Promise.all([
     kv.set(chatKey("checkpoint"), savedCheckpoint),
     kv.set(chatKey("before"), beforeCheckpoint),
@@ -1363,6 +1402,9 @@ async function loadChat() {
   seq = Math.max(seq, 0, ...(items ?? []).map((c) => c.id));
   savedCheckpoint = cp ?? undefined;
   beforeCheckpoint = before ?? undefined;
+  // An fx turn shown from the project before is not this one's (terminalStep).
+  chatBeforeFx = null;
+  if (state.fxTurn) set({ fxTurn: false });
   // A turn a reload cut short: it carries on once Linux is up (resumeAfterReload), unless it
   // has had its tries. Nothing of it still runs.
   const asked = items?.findLast((c) => c.kind === "user");

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { XTerm } from "./XTerm";
 import { onSessionCommit, startFx, terminalSupported } from "@/ui/fxHost";
 import { finishedHistory } from "@/ui/fxSync";
-import { fromTerminal, newProjectCommand, requestClear, useFactory } from "@/ui/factory";
+import { fromTerminal, newProjectCommand, requestClear, terminalIdle, terminalStep, useFactory } from "@/ui/factory";
+import { FxMirror } from "./FxMirror";
 
 /**
  * The real fx terminal UI (libfx's fx-term.wasm) on xterm.js, with the in-tab Linux as its
@@ -53,6 +54,10 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
   const turning = useRef(false);
   // A restart that waits for the tab to be out of sight, or for fx's turn to end.
   const pending = useRef(false);
+  // A Chat turn is running: the tab shows it (FxMirror) until fx has restarted on it.
+  const busy = useFactory((s) => s.busy);
+  const mirrored = useRef(false);
+  const [handoff, setHandoff] = useState(false);
 
   const onReady = useCallback((term: Terminal) => {
     termRef.current = term;
@@ -64,6 +69,7 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
       fxRef.current?.abort();
       fxRef.current = null;
       setExit(null);
+      terminalIdle(); // a turn fx had running is gone with it
       term.reset();
       void startFx(term, settingsRef.current, (cmd) => {
         if (cmd === "/new") void newProjectCommand();
@@ -74,13 +80,14 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
           fx.interactive.catch(() => {});
           if (mine !== run) return fx.abort();
           fxRef.current = fx;
-          void fx.exited.then((code) => mine === run && setExit(code));
-          void fx.interactive.then(() => mine === run && activeRef.current && term.focus(), () => {});
+          void fx.exited.then((code) => { if (mine === run) { setExit(code); terminalIdle(); } });
+          void fx.interactive.then(() => { if (mine !== run) return; setHandoff(false); if (activeRef.current) term.focus(); }, () => setHandoff(false));
         },
         (err) => {
           if (mine !== run) return;
           term.write(`\r\n\x1b[31mfx could not start: ${String(err?.message ?? err)}\x1b[0m\r\n`);
           setExit(1);
+          setHandoff(false);
         },
       );
     };
@@ -90,7 +97,7 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
     const off = onSessionCommit((project, _id, bytes) => {
       const done = finishedHistory(bytes) !== null;
       turning.current = !done;
-      if (!done) return;
+      if (!done) return terminalStep(project, bytes);
       void fromTerminal(project, bytes);
       if (pending.current && !activeRef.current) start();
     });
@@ -119,13 +126,25 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
     boot.current?.();
   }, [identity]);
 
-  // The Chat changed the conversation: fx reopens on it, out of sight.
+  // The Chat changed the conversation: fx reopens on it, out of sight. After a turn the tab
+  // showed as it ran, fx reopens at once, even in view: the mirror covers it until fx is ready.
+  useEffect(() => { if (busy) mirrored.current = true; }, [busy]);
   const lastRev = useRef(fxRev);
   useEffect(() => {
     if (lastRev.current === fxRev) return;
     lastRev.current = fxRev;
-    restart();
+    if (mirrored.current && !turning.current && boot.current) {
+      mirrored.current = false;
+      setHandoff(true);
+      boot.current();
+    } else restart();
   }, [fxRev, restart]);
+  // fx not ready in a few seconds: show it as it is rather than hold the mirror up.
+  useEffect(() => {
+    if (!handoff) return;
+    const t = setTimeout(() => setHandoff(false), 8000);
+    return () => clearTimeout(t);
+  }, [handoff]);
 
   useEffect(() => {
     if (active) requestAnimationFrame(() => termRef.current?.focus());
@@ -145,6 +164,7 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
         onPasteCapture={(e) => { if (e.clipboardData.files.length && takeFiles(e.clipboardData.files)) { e.preventDefault(); e.stopPropagation(); } }}
       >
         {projectId !== null && <XTerm onReady={onReady} onResize={() => fxRef.current?.resize()} />}
+        <FxMirror shown={busy || handoff} />
         {note && <div className="absolute top-2 right-3 rounded-md border bg-background/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm" role="status">{note}</div>}
         {exit !== null && (
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-2.5 text-xs backdrop-blur">
