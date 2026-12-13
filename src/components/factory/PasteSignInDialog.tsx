@@ -63,15 +63,15 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
   });
   if (needsNetwork) steps.push({
     id: "network",
-    title: net ? "Noveo is connected" : "Connect Noveo",
+    title: net ? "Linux is online" : "Get Linux online",
     content: net === null ? (
       <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Checking</p>
     ) : net ? (
-      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-[13px] text-ok"><Check className="size-4 shrink-0" /> The extension or the Relay app is set up. {label} will go through it.</p>
+      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-[13px] text-ok"><Check className="size-4 shrink-0" /> Linux reaches the internet through the extension or the desktop app.</p>
     ) : (
       <div className="space-y-3">
-        <p className="text-[13px] leading-relaxed text-muted-foreground">{label} doesn't accept sign-ins from a web page. Set up one of these and Noveo signs in from your browser or computer instead.</p>
-        <NetworkWays compact onReady={() => { setNet(true); setAt((i) => i + 1); }} />
+        <p className="text-[13px] leading-relaxed text-muted-foreground">The Linux in this tab needs a way to the internet. Set up one of these relays. It runs on your machine, and nothing goes through our servers.</p>
+        <NetworkWays onReady={() => { setNet(true); setAt((i) => i + 1); }} />
       </div>
     ),
     action: { label: "Next", disabled: !net, onClick: () => setAt((i) => i + 1) },
@@ -106,7 +106,7 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent overlayClassName="z-[70]" className={cn("z-[80] max-h-[92vh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto", steps[at]?.id === "network" && net === false ? "sm:max-w-lg" : "sm:max-w-md")} onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent overlayClassName="z-[70]" className={cn("z-[80] max-h-[92vh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto", steps[at]?.id === "network" && net === false ? "sm:max-w-3xl" : "sm:max-w-md")} onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogTitle className="text-[13px] font-medium text-muted-foreground">Connect {label}</DialogTitle>
         <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
         <Stepper steps={steps} at={at} onAt={setAt} onCancel={onCancel} />

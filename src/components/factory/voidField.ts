@@ -33,6 +33,7 @@ uniform float uDpr;
 uniform vec2 uCenter;
 uniform float uRadius;
 uniform vec2 uHalf;
+uniform float uLight;     // 1 on the light theme: the drifting field nearly gone, the mark in firmer, larger points
 attribute vec2 aTarget;   // a point of the mark, in mark units (ring radius 1)
 attribute vec3 aStart;    // where it drifts in the void, in half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: when it condenses (0..1), y: phase, z: drift speed, w: size and arc side
@@ -57,7 +58,7 @@ void main() {
   vec2 drift = uCenter + rot * (start - uCenter) + wander * 18.0 * depth + toward * 0.18 * uProgress;
 
   // On the mark: held in place with a breath of shimmer.
-  vec2 target = uCenter + aTarget * uRadius + vec2(sin(uTime * 1.3 + aSeed.y * 7.0), cos(uTime * 1.1 + aSeed.y * 5.0)) * 0.9;
+  vec2 target = uCenter + aTarget * uRadius + vec2(sin(uTime * 1.3 + aSeed.y * 7.0), cos(uTime * 1.1 + aSeed.y * 5.0)) * mix(0.9, 0.3, uLight);
 
   // The trip there bows to one side, so points arrive on arcs rather than straight lines.
   vec2 d = target - drift;
@@ -65,9 +66,10 @@ void main() {
   vec2 pos = mix(drift, target, a) + side * sin(a * 3.14159) * length(d) * 0.22 * (aSeed.w - 0.5);
 
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
-  float size = mix(0.9 + 1.4 * fract(aSeed.w * 7.0), 2.4, a) * mix(0.75, 1.0, depth);
+  float size = mix(0.9 + 1.4 * fract(aSeed.w * 7.0), mix(2.4, 2.9, uLight), a) * mix(0.75, 1.0, depth);
   gl_PointSize = size * uDpr;
-  vAlpha = mix(0.16 + 0.3 * depth, 0.92, a);
+  // On light, grey specks drifting over a pale ground read as dirt: they come in faint and firm up on the mark.
+  vAlpha = mix((0.16 + 0.3 * depth) * (1.0 - 0.85 * uLight), mix(0.92, 0.97, uLight), a);
   vTint = aTint;
 }`;
 
@@ -75,12 +77,13 @@ const FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform vec3 uAccent;
 uniform float uOpacity;
+uniform float uLight;
 varying float vAlpha;
 varying float vTint;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float alpha = (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
+  float alpha = (1.0 - smoothstep(mix(0.15, 0.3, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
   gl_FragColor = vec4(mix(uColor, uAccent, vTint), alpha);
 }`;
 
@@ -181,6 +184,7 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     uColor: { value: new Color(0x222222) },
     uAccent: { value: new Color(0x3b6ff5) },
     uOpacity: { value: 0 },
+    uLight: { value: 0 },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: NormalBlending });
   const points = new Points(geometry, material);
@@ -241,6 +245,7 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
       uniforms.uAccent.value.copy(cssColor(accent));
       // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
+      uniforms.uLight.value = dark ? 0 : 1;
       material.needsUpdate = true;
     },
     dispose() {

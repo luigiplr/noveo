@@ -7,35 +7,43 @@ import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Po
 import { cssColor, markPoint, mulberry } from "../voidField";
 
 export type ChatFieldMode = "restore" | "empty";
-export type ChatField = { fadeOut(ms: number): void; setColor(css: string): void; dispose(): void };
+export type ChatField = { fadeOut(ms: number): void; setColors(fg: string, accent: string, dark: boolean): void; dispose(): void };
 
 const VERT = /* glsl */ `
 uniform float uTime;
 uniform float uDpr;
 uniform float uBreath;
 uniform vec2 uMark;
+uniform float uLight;   // 1 on the light theme: a solid mark in ink, no stray field
 attribute vec2 aPos;    // CSS pixels, y down
 attribute vec3 aSeed;   // x: phase, y: size, z: alpha
-attribute float aMark;  // 1 for the mark's points (they breathe about uMark)
+attribute vec3 aKind;   // x: 1 on the mark (it breathes about uMark), y: 1 on its dot, z: 1 in the field around it
 varying float vAlpha;
+varying float vTint;
 void main() {
   vec2 p = aPos;
-  p = mix(p, uMark + (p - uMark) * uBreath, aMark);
-  // A slow wander of a pixel or two: alive, never busy.
-  p += vec2(sin(uTime * 0.25 + aSeed.x), cos(uTime * 0.21 + aSeed.x * 1.7)) * 1.4;
+  p = mix(p, uMark + (p - uMark) * uBreath, aKind.x);
+  // A slow wander of a pixel or two: alive, never busy. Less on light, where ink shows every tremor.
+  p += vec2(sin(uTime * 0.25 + aSeed.x), cos(uTime * 0.21 + aSeed.x * 1.7)) * mix(1.4, 0.5, uLight);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
-  gl_PointSize = aSeed.y * uDpr;
-  vAlpha = aSeed.z;
+  // On light the mark's points grow and firm up until they join into one stroke; the field is not drawn.
+  float onMark = aKind.x * uLight;
+  gl_PointSize = aSeed.y * mix(1.0, 1.7, onMark) * uDpr;
+  vAlpha = mix(aSeed.z, 0.92, onMark) * (1.0 - aKind.z * uLight);
+  vTint = aKind.y * uLight;
 }`;
 
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
+uniform vec3 uAccent;
 uniform float uOpacity;
+uniform float uLight;
 varying float vAlpha;
+varying float vTint;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  gl_FragColor = vec4(uColor, (1.0 - smoothstep(0.1, 0.5, d)) * vAlpha * uOpacity);
+  gl_FragColor = vec4(mix(uColor, uAccent, vTint), (1.0 - smoothstep(mix(0.1, 0.3, uLight), 0.5, d)) * vAlpha * uOpacity);
 }`;
 
 type Shape = { x: number; y: number; w: number; h: number; r: number };
@@ -77,8 +85,8 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
   const camera = new OrthographicCamera(0, w, 0, h, -10, 10);
 
   const rand = mulberry(mode === "restore" ? 0x5eed : 0x0f0f);
-  const pos: number[] = [], seed: number[] = [], mark: number[] = [];
-  const add = (x: number, y: number, size: number, alpha: number, m = 0) => { pos.push(x, y); seed.push(rand() * 6.283, size, alpha); mark.push(m); };
+  const pos: number[] = [], seed: number[] = [], kind: number[] = [];
+  const add = (x: number, y: number, size: number, alpha: number, m = 0, dot = 0, field = 0) => { pos.push(x, y); seed.push(rand() * 6.283, size, alpha); kind.push(m, dot, field); };
   const [mx, my, mr] = opts.mark ?? [w / 2, h * 0.4, 26];
   if (mode === "restore") {
     // About one point per 34 px² of shape; each soft-edged, so the shapes read at ~0.3 opacity.
@@ -87,19 +95,19 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
       for (let i = 0; i < n; i++) { const [x, y] = inShape(s, rand); add(x, y, 1.8 + rand() * 0.9, 0.45 + rand() * 0.25); }
     }
   } else {
-    for (let i = 0; i < 260; i++) { const [x, y] = markPoint(rand); add(mx + x * mr, my - y * mr, 1.2 + rand() * 0.7, 0.5 + rand() * 0.3, 1); }
+    for (let i = 0; i < 260; i++) { const [x, y, dot] = markPoint(rand); add(mx + x * mr, my - y * mr, 1.2 + rand() * 0.7, 0.5 + rand() * 0.3, 1, dot ? 1 : 0); }
     // A sparse, still field around it.
     const field = Math.round((w * h) / 9000);
-    for (let i = 0; i < field; i++) add(rand() * w, rand() * h, 0.9 + rand() * 0.6, 0.12 + rand() * 0.12);
+    for (let i = 0; i < field; i++) add(rand() * w, rand() * h, 0.9 + rand() * 0.6, 0.12 + rand() * 0.12, 0, 0, 1);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("aPos", new BufferAttribute(new Float32Array(pos), 2));
   geometry.setAttribute("aSeed", new BufferAttribute(new Float32Array(seed), 3));
-  geometry.setAttribute("aMark", new BufferAttribute(new Float32Array(mark), 1));
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(mark.length * 3), 3));
+  geometry.setAttribute("aKind", new BufferAttribute(new Float32Array(kind), 3));
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(kind.length), 3));
   const uniforms = {
     uTime: { value: 0 }, uDpr: { value: dpr }, uBreath: { value: 1 }, uMark: { value: [mx, my] as [number, number] },
-    uColor: { value: cssColor("#888") }, uOpacity: { value: opts.still ? 1 : 0 },
+    uColor: { value: cssColor("#888") }, uAccent: { value: cssColor("#888") }, uOpacity: { value: opts.still ? 1 : 0 }, uLight: { value: 0 },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: NormalBlending });
   const points = new Points(geometry, material);
@@ -136,7 +144,12 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
       fadeRate = 4000 / Math.max(50, ms);
       if (opts.still) { uniforms.uOpacity.value = 0; draw(); }
     },
-    setColor(css) { uniforms.uColor.value.copy(cssColor(css)); if (opts.still || !raf) draw(); },
+    setColors(fg, accent, dark) {
+      uniforms.uColor.value.copy(cssColor(fg));
+      uniforms.uAccent.value.copy(cssColor(accent));
+      uniforms.uLight.value = dark ? 0 : 1;
+      if (opts.still || !raf) draw();
+    },
     dispose() {
       alive = false;
       clearTimeout(raf);

@@ -592,7 +592,8 @@ function Idle({ viewing }: { viewing: number | null }) {
       <div data-scene-caption className="mt-2 h-10 w-[min(28rem,100%)]">
         <span className="sr-only">{route === "/" ? "Nothing here yet" : `Nothing at ${route} yet`}</span>
       </div>
-      <p data-void-text className="text-[13px] text-muted-foreground">
+      {/* "tight": a close hole, so it never fades the scene's own caption just above it. */}
+      <p data-void-text="tight" className="text-[13px] text-muted-foreground">
         {viewing !== null ? `Version ${viewing} is empty.` : route === "/" ? "Describe yours in the chat, and it builds right here." : `Nothing at ${route} yet. Describe it in the chat, and it builds right here.`}
       </p>
     </div>

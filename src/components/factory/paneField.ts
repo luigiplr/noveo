@@ -71,6 +71,7 @@ uniform float uPointerOn;
 uniform float uTextAlpha; // type's strength: as strong as the mark in either theme
 uniform float uCalm;      // 1 while the agent works: the field nearly still, no stray blue
 uniform float uSwap;      // 1 for one file's code to the next: a fade, not a flight
+uniform float uLight;     // 1 on the light theme: ink, so no stray specks, larger firmer points, less shimmer
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
 attribute vec4 aA;        // a target in the last layout: x, y (CSS px), z: when (a threshold or a typing order), w: kind (+0.5 accent)
@@ -90,23 +91,25 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
   float kind = floor(T.w + 0.01);
   float acc = step(0.25, fract(T.w));
   vec2 shim = vec2(sin(uTime * 1.3 + aSeed.x * 7.0), cos(uTime * 1.1 + aSeed.x * 5.0));
-  p = drift; a = 0.07 + 0.2 * depth; s = (0.9 + 1.2 * aSeed.z) * mix(0.75, 1.0, depth);
+  // On light the drifting field is not drawn: grey specks on a pale ground read as dirt. Points fade in as they arrive.
+  p = drift; a = (0.07 + 0.2 * depth) * (1.0 - uLight); s = (0.9 + 1.2 * aSeed.z) * mix(0.75, 1.0, depth);
+  shim *= 1.0 - 0.7 * uLight;
   tint = step(0.95, fract(aSeed.x * 5.3)) * 0.8 * (1.0 - uCalm); danger = 0.0; firm = 0.0;
   if (kind == ${MARK}.0) {
     float c = smoothstep(T.z - 0.16, T.z + 0.02, uBootP);
     c = c * c * (3.0 - 2.0 * c);
-    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, 0.92, c); s = mix(s, 2.3, c); tint = acc * 0.85 * c;
+    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.97, uLight), c); s = mix(s, mix(2.3, 2.9, uLight), c); tint = acc * 0.85 * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
-    p = T.xy; a = uTextAlpha; s = 1.5; tint = 0.0; firm = 1.0;
+    p = T.xy; a = uTextAlpha; s = mix(1.5, 1.7, uLight); tint = 0.0; firm = 1.0;
   } else if (kind == ${UI}.0) {
-    p = T.xy + shim * 0.45; a = 0.8; s = 1.75; tint = acc * 0.9;
+    p = T.xy + shim * 0.45; a = mix(0.8, 0.95, uLight); s = mix(1.75, 2.5, uLight); tint = acc * 0.9;
   } else if (kind == ${CODEBAR}.0) {
     // Written in with the caret: a few px into place, left to right; nothing flies in.
     float typed = smoothstep(T.z, T.z + 0.01, head);
-    p = T.xy + vec2(-5.0 * (1.0 - typed), 0.0); a = 0.86 * typed; s = 1.7; tint = acc * 0.55 * typed; firm = 1.0;
+    p = T.xy + vec2(-5.0 * (1.0 - typed), 0.0); a = mix(0.86, 0.95, uLight) * typed; s = mix(1.7, 2.3, uLight); tint = acc * 0.55 * typed; firm = 1.0;
   } else if (kind == ${CARET}.0) {
-    p = caret + T.xy; a = 0.95 * uBlink; s = 1.9; tint = 1.0; firm = 1.0;
+    p = caret + T.xy; a = 0.95 * uBlink; s = mix(1.9, 2.4, uLight); tint = 1.0; firm = 1.0;
   } else if (kind == ${SCATTER}.0) {
     p = aStart.xy * uHalf; a = (0.07 + 0.15 * depth) * step(0.5, fract(aSeed.x * 3.17)); danger = 1.0; tint = 0.0;
   }
@@ -149,13 +152,15 @@ uniform vec3 uColor;
 uniform vec3 uAccent;
 uniform vec3 uDanger;
 uniform float uOpacity;
+uniform float uLight;
 varying float vAlpha;
 varying float vTint;
 varying float vDanger;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float alpha = (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
+  // On light a firmer core, so neighbours join into a stroke instead of a stipple.
+  float alpha = (1.0 - smoothstep(mix(0.15, 0.3, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
   gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger * 0.85), alpha);
 }`;
 
@@ -212,8 +217,8 @@ function textPoints(text: string, at: { x: number; y: number; px: number; align:
 
 /** Points along an SVG's strokes (three's SVGLoader; Path.getSpacedPoints), shared out by length, in SVG units: [x, y, accent]. */
 const strokeCache = new Map<string, [number, number, number][]>();
-function strokePoints(svg: string, n: number, rand: () => number) {
-  const key = `${n}:${svg}`;
+function strokePoints(svg: string, n: number, rand: () => number, jitter = 1) {
+  const key = `${n}:${jitter}:${svg}`;
   const hit = strokeCache.get(key);
   if (hit) return hit;
   const strokes = new SVGLoader().parse(svg).paths.flatMap((p) => {
@@ -226,7 +231,7 @@ function strokePoints(svg: string, n: number, rand: () => number) {
   const out: [number, number, number][] = [];
   for (const s of strokes) {
     const k = Math.max(2, Math.round((s.len / total) * n));
-    for (const v of s.path.getSpacedPoints(k - 1)) out.push([v.x + (rand() - 0.5) * 0.6, v.y + (rand() - 0.5) * s.width * 0.8, s.accent]);
+    for (const v of s.path.getSpacedPoints(k - 1)) out.push([v.x + (rand() - 0.5) * 0.6 * jitter, v.y + (rand() - 0.5) * s.width * 0.8 * jitter, s.accent]);
   }
   strokeCache.set(key, out);
   return out;
@@ -276,7 +281,7 @@ function roundedPath(b: Box & { r: number }): [number, number][] {
 }
 
 /** `n` points spread evenly by length over closed polylines, each with its accent: [x, y, accent]. */
-function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: number, rand: () => number): [number, number, number][] {
+function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: number, rand: () => number, jitter = 1): [number, number, number][] {
   const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p.pts[i][0], q[1] - p.pts[i][1]), 0));
   const total = lens.reduce((a, l) => a + l, 0);
   if (!total) return [];
@@ -294,7 +299,7 @@ function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: num
       }
       const a = p.pts[Math.min(seg, p.pts.length - 2)], b = p.pts[Math.min(seg + 1, p.pts.length - 1)];
       const f = segLen ? Math.min(1, d / segLen) : 0;
-      out.push([a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * 0.8, a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * 0.8, p.accent]);
+      out.push([a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * 0.8 * jitter, a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * 0.8 * jitter, p.accent]);
     }
   });
   return out;
@@ -332,7 +337,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
-    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) },
     uOpacity: { value: 0 },
   };
@@ -353,6 +358,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let linesA: { y: number; x0: number; x1: number }[] = [], linesB: typeof linesA = [];
   /** The page the reveal outlines, and its version (a new one is a new layout). */
   let outline: Outline | null = null, outlineV = 0;
+  /** How far points scatter off a stroke: less on light, where ink shows every stray. */
+  let jitter = 1;
 
   function build(l: Layout, into: Float32Array) {
     into.fill(0); // FIELD everywhere to begin with
@@ -371,12 +378,12 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // Words to lines of text, pictures to boxes: each block lands on what it looks most like.
       const o = outline ?? { boxes: [], lines: [] };
       const text = o.lines.length
-        ? alongPaths(o.lines.map((ln) => ({ pts: [[ln.x0, ln.y], [ln.x1, ln.y]] as [number, number][], accent: 0 })), NT, rand)
+        ? alongPaths(o.lines.map((ln) => ({ pts: [[ln.x0, ln.y], [ln.x1, ln.y]] as [number, number][], accent: 0 })), NT, rand, jitter)
             .map(([x, y]) => { const ln = o.lines.find((q) => Math.abs(q.y - y) < 1.5 && x >= q.x0 - 2 && x <= q.x1 + 2); return [x, y + (rand() - 0.5) * (ln ? ln.h * 0.42 : 4)] as [number, number]; })
         : [];
       text.sort((a, b) => Math.floor(a[1] / 28) - Math.floor(b[1] / 28) || a[0] - b[0]);
       text.slice(0, NT).forEach(([x, y], i) => put(i, x, y, 0, UI));
-      fillPic(alongPaths(o.boxes.map((b) => ({ pts: roundedPath(b), accent: b.accent ? 1 : 0 })), NS, rand).map(([x, y, accent]) => [x, y, 0, UI, accent]));
+      fillPic(alongPaths(o.boxes.map((b) => ({ pts: roundedPath(b), accent: b.accent ? 1 : 0 })), NS, rand, jitter).map(([x, y, accent]) => [x, y, 0, UI, accent]));
     } else if (l.kind === "boot") {
       const [cx, cy, r] = markAt();
       const wb = boxes.word ?? { x: cx - 100, y: cy + r * 1.9, w: 200, h: 34 };
@@ -389,7 +396,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       const b = pic(), ui = UIS[l.ui % UIS.length];
       const cb = boxes.caption ?? { x: b.x, y: b.y + b.h + 16, w: b.w, h: 30 };
       fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
-      fillPic(strokePoints(ui.svg, NS, rand).map(([sx, sy, accent]) => [...toBox(b, sx, sy), 0, UI, accent]));
+      fillPic(strokePoints(ui.svg, NS, rand, jitter).map(([sx, sy, accent]) => [...toBox(b, sx, sy), 0, UI, accent]));
     } else {
       const b = pic(), page = code(l.variant);
       lines = page.lines.map((ln) => { const [x0, y] = toBox(b, ln.x0, ln.y); return { y, x0, x1: toBox(b, ln.x1, ln.y)[0] }; });
@@ -621,8 +628,11 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
       terminal.setBlending(material.blending);
-      uniforms.uTextAlpha.value = dark ? 0.6 : 0.85;
+      uniforms.uTextAlpha.value = dark ? 0.6 : 0.95;
+      uniforms.uLight.value = dark ? 0 : 1;
       material.needsUpdate = true;
+      const nextJitter = dark ? 1 : 0.35;
+      if (nextJitter !== jitter) { jitter = nextJitter; relayout(); }
       wake();
     },
     setTerminal(lines) { terminal.setLines(lines); wake(); },

@@ -142,6 +142,15 @@ fn handle(mut request: Request, token: &str) {
         }
         return respond(request, 403, "invalid pairing token", allowed_origin);
     }
+    // Pairing without pasting: the token goes only to a Noveo page, which the browser vouches for
+    // with its Origin header (a page can't forge it). Anything else on this machine could already
+    // reach the internet itself; every other route still checks the token.
+    if path == "/pair" && method == Method::Get {
+        return match may_pair(origin.as_deref()) {
+            Some(o) => respond_json(request, 200, &serde_json::json!({ "token": token }).to_string(), Some(o)),
+            None => respond(request, 403, "forbidden", None),
+        };
+    }
     if path == "/oauth/wait" && method == Method::Post {
         if header(&request, "x-v0id-relay").as_deref() != Some(token) {
             return respond(request, 403, "invalid pairing token", allowed_origin);
@@ -314,6 +323,11 @@ fn wait_for_callback(port: u16, wait: Duration, id: u64) -> Result<String, (u16,
     Err((408, "the sign-in timed out".into()))
 }
 
+/** The origin a pairing answer may go to: one of Noveo's, never a request without one. */
+fn may_pair(origin: Option<&str>) -> Option<&str> {
+    origin.filter(|o| ALLOWED_ORIGINS.contains(o))
+}
+
 fn respond_json(request: Request, status: u16, text: &str, origin: Option<&str>) {
     let mut headers = cors_headers(origin);
     headers.push(Header::from_bytes("content-type", "application/json").unwrap());
@@ -379,6 +393,14 @@ mod tests {
         let ok = client.get(format!("http://127.0.0.1:{port}/auth/callback?code=abc&state=xyz")).header("host", format!("localhost:{port}")).send().unwrap();
         assert_eq!(ok.status(), 200);
         assert_eq!(waiter.join().unwrap().unwrap(), format!("http://localhost:{port}/auth/callback?code=abc&state=xyz"));
+    }
+
+    #[test]
+    fn pairs_only_with_noveo_pages() {
+        assert_eq!(may_pair(Some("https://noveo.dev")), Some("https://noveo.dev"));
+        assert_eq!(may_pair(None), None);
+        assert_eq!(may_pair(Some("https://evil.dev")), None);
+        assert_eq!(may_pair(Some("null")), None);
     }
 
     #[test]

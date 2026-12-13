@@ -45,7 +45,8 @@ export function ChatScene({ mode, leaving = false, delay = 0, mark, className }:
   }, [mode]);
 
   useEffect(() => {
-    field.current?.setColor(getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim() || "#888");
+    const css = getComputedStyle(document.documentElement);
+    field.current?.setColors(css.getPropertyValue("--foreground").trim() || "#888", css.getPropertyValue("--agent").trim() || "#888", resolved === "dark");
   }, [resolved, made]);
 
   useEffect(() => { if (leaving) field.current?.fadeOut(250); }, [leaving, made]);

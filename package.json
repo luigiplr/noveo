@@ -34,6 +34,7 @@
     "@noveo/protocol": "workspace:*",
     "@octokit/rest": "22.0.1",
     "@orama/orama": "3.1.18",
+    "@phosphor-icons/react": "2.1.10",
     "@shikijs/monaco": "4.6.0",
     "@tailwindcss/browser": "4.3.5",
     "@tanstack/react-virtual": "3.14.28",
@@ -82,8 +83,8 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.70.2",
-    "@resvg/resvg-wasm": "2.4.1",
     "@mercuryworkshop/wisp-js": "0.5.3",
+    "@resvg/resvg-wasm": "2.4.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
