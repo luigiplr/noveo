@@ -81,8 +81,8 @@ export function keyApp(o: KeyApp) {
     defaultModel: o.defaultModel,
     token: () => store.token(o.label),
     headers: () => o.headers?.() ?? {},
-    async models() {
-      return modelIds(await jsonOrThrow(await netFetch(`${o.api}/models`)));
+    async models(net = netFetch) {
+      return modelIds(await jsonOrThrow(await net(`${o.api}/models`)));
     },
   };
   return { provider, authorizeUrl, exchange };

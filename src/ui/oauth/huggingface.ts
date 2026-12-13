@@ -63,7 +63,7 @@ export const huggingface: OAuthProvider = {
   defaultModel: "openai/gpt-oss-120b",
   token: () => store.token("Hugging Face"),
   headers: () => ({}),
-  async models() {
-    return modelIds(await jsonOrThrow(await netFetch(`${ROUTER}/models`)));
+  async models(net = netFetch) {
+    return modelIds(await jsonOrThrow(await net(`${ROUTER}/models`)));
   },
 };

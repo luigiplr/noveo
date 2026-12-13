@@ -58,6 +58,17 @@ export function blockedLine(url: string, err: unknown): string {
 }
 
 /**
+ * A request that must not go directly from the page: the installed Noveo Network extension,
+ * or the paired Noveo Relay app when there is no extension. Used by OAuth providers whose
+ * sign-in and model APIs are explicitly relay-only.
+ */
+export const relayedFetch: typeof fetch = async (input, init) => {
+  const ext = await import("./extension");
+  if (await ext.extensionPresent()) return ext.extensionFetch(input, init);
+  return (await import("./relay")).relayFetch(input, init);
+};
+
+/**
  * For hosts that never allow a browser (ChatGPT's sign-in and Codex): straight through the
  * paired Noveo Relay when there is one, skipping a direct attempt that can only fail;
  * otherwise netFetch (the extension, then the Relay's prompt).

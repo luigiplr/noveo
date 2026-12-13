@@ -1,10 +1,10 @@
 // Sign in with ChatGPT through OpenAI's public dynamic-client flow. OpenAI issues a
-// client id in the callback; the resulting user token calls api.openai.com/v1 directly.
+// client id in the callback; its token and model calls use the extension or paired Relay app.
 // This is OpenAI's third-party app flow, not the Codex CLI's client or token endpoint.
 // simple-icons dropped OpenAI's mark after 10.4.0; providerMarks.ts keeps a vendored copy.
 import { MARKS } from "@/components/factory/providerMarks";
 import type { FxProviderCredentials } from "libfx/browser";
-import { netFetch } from "@/net";
+import { relayedFetch } from "@/net";
 import { kv } from "../kv";
 import { challengeOf, jsonOrThrow, messageOf, modelIds, popupSignIn, randomSecret, redirectUri, tokenStore, type Tokens } from "./core";
 import type { OAuthProvider } from "./types";
@@ -46,7 +46,7 @@ export async function authorizeUrl(state: string, verifier: string, nonce: strin
 }
 
 async function tokenRequest(fields: Record<string, string>, signal?: AbortSignal) {
-  const r = await netFetch(TOKEN, {
+  const r = await relayedFetch(TOKEN, {
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(fields),
@@ -139,9 +139,9 @@ export const openai: OAuthProvider = {
   defaultModel: "gpt-6.3-astra",
   token: () => store.token("ChatGPT"),
   headers: () => ({}),
-  async models() {
+  async models(net = relayedFetch) {
     const token = await store.token("ChatGPT");
-    const body = await jsonOrThrow(await netFetch(`${API}/models`, { headers: { authorization: `Bearer ${token}` } }));
+    const body = await jsonOrThrow(await net(`${API}/models`, { headers: { authorization: `Bearer ${token}` } }));
     return modelIds(body).filter((id) => id.startsWith("gpt-") || /^o\d/.test(id));
   },
 };

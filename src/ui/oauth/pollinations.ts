@@ -62,7 +62,7 @@ export const pollinations: OAuthProvider = {
   defaultModel: "openai/gpt-6.3-astra",
   token: () => store.token("Pollinations"),
   headers: () => ({}),
-  async models() {
-    return modelIds(await jsonOrThrow(await netFetch(`${API}/models`)));
+  async models(net = netFetch) {
+    return modelIds(await jsonOrThrow(await net(`${API}/models`)));
   },
 };

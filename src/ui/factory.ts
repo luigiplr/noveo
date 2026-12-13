@@ -13,7 +13,8 @@ import { moveTo, mountPilot, rest, say } from "@/pilot";
 import { watchPreviewFrame } from "./previewDoctor";
 import { loadVersions, saveVersions } from "@/store";
 import * as linux from "@/linux";
-import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, problems, saveSettings, setRelayUp, viaTunnel, type ModelSettings } from "./settings";
+import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, problems, saveSettings, setRelayUp, type ModelSettings } from "./settings";
+import { viaRelay, viaTunnel } from "./modelNetwork";
 import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble } from "@/modelRetry";
 import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
@@ -620,18 +621,18 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
   // Sign in with Vercel: AI Gateway, as fx login uses it, with the login's token for a key (AI Gateway allows CORS: no tunnel).
   if (s.preset === "oauth-vercel") {
     const v = oauthOf("oauth-vercel")!;
-    return { kind: "gateway", token: () => v.token(), headers };
+    return { kind: "gateway", token: () => v.token(), headers, forceRelay: viaRelay(s) };
   }
-  // A provider signed in with OAuth (src/ui/oauth): its token and headers, always through the tunnel.
+  // Every signed-in or keyed source uses the same saved transport choice (modelNetwork.ts).
   const signIn = oauthOf(s.preset);
   if (signIn) {
-    return { kind: "openai", name: signIn.id, baseUrl: signIn.baseUrl, token: () => signIn.token(), headers: { ...signIn.headers(), ...headers }, tunnel: true };
+    return { kind: "openai", name: signIn.id, baseUrl: signIn.baseUrl, token: () => signIn.token(), headers: { ...signIn.headers(), ...headers }, tunnel: true, forceRelay: viaRelay(s) };
   }
-  const tunnel = viaTunnel(s);
-  if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel } : null;
+  const tunnel = viaTunnel(s), forceRelay = viaRelay(s);
+  if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel, forceRelay } : null;
   // libfx reserves the provider names gateway, google, codex and grok.
   const name = s.preset === "google" ? "gemini" : s.preset;
-  return { kind: "openai", name, baseUrl: s.baseUrl, apiKey: s.apiKey, headers, tunnel };
+  return { kind: "openai", name, baseUrl: s.baseUrl, apiKey: s.apiKey, headers, tunnel, forceRelay };
 }
 
 // --- chat ------------------------------------------------------------------------------

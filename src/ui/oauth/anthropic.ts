@@ -9,7 +9,7 @@ export const ANTHROPIC_KEY_URL = "https://platform.claude.com/settings/keys";
 export type KeyCheck = { ok: true; models: string[] } | { ok: false; reason: string };
 
 /** Whether `key` is an Anthropic API key that works, with the models it can use. */
-export async function checkAnthropicKey(key: string, signal?: AbortSignal): Promise<KeyCheck> {
+export async function checkAnthropicKey(key: string, signal?: AbortSignal, send: typeof fetch = netFetch): Promise<KeyCheck> {
   const k = key.trim();
   if (!k) return { ok: false, reason: "Paste a key." };
   // sk-ant-oat…: a Claude plan's sign-in token, which only Anthropic's own apps may use.
@@ -17,7 +17,7 @@ export async function checkAnthropicKey(key: string, signal?: AbortSignal): Prom
   if (!k.startsWith("sk-ant-")) return { ok: false, reason: "Anthropic keys start with sk-ant-." };
   let r: Response;
   try {
-    r = await netFetch("https://api.anthropic.com/v1/models?limit=1000", {
+    r = await send("https://api.anthropic.com/v1/models?limit=1000", {
       // Anthropic answers browser requests only with this header (its CORS opt-in).
       headers: { "x-api-key": k, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
       signal,

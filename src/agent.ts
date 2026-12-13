@@ -12,7 +12,7 @@ import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
 import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
-import { relayFirstFetch, tunnelFetch } from "./net";
+import { relayedFetch, relayFirstFetch, tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
@@ -144,11 +144,15 @@ export function canRunAgent() {
 export type ModelRoute =
   | {
       kind: "gateway"; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean;
+      /** Never fetch from the page directly: use the extension or paired Relay app. */
+      forceRelay?: boolean;
       /** Sign in with Vercel (src/ui/oauth/vercel.ts): the login's access token, fresh per request, in place of a key. */
       token?: () => Promise<string>;
     }
   | {
       kind: "openai"; name: string; baseUrl: string; apiKey?: string; headers?: Record<string, string>; tunnel?: boolean;
+      /** Never fetch from the page directly: use the extension or paired Relay app. */
+      forceRelay?: boolean;
       /** A signed-in provider (src/ui/oauth): a fresh access token per request, in place of apiKey. */
       token?: () => Promise<string>;
     }
@@ -232,7 +236,7 @@ function providerOptions(route: ModelRoute, model?: string) {
     return { provider: "codex" as const, credentials: () => route.credentials(), fetch: retryingFetch(openAIResponsesFetch) };
   }
   // A moment's failure (429, 5xx, a dropped connection) is tried again (src/modelRetry.ts).
-  const net: typeof fetch = retryingFetch(route.tunnel ? tunnelFetch : (i, n) => fetch(i, n));
+  const net: typeof fetch = retryingFetch(route.forceRelay ? relayedFetch : route.tunnel ? tunnelFetch : (i, n) => fetch(i, n));
   if (route.kind === "gateway") {
     const token = route.token;
     if (!token) return { apiKey: route.apiKey, fetch: withHeaders(gatewayFetch(net), route.headers) };

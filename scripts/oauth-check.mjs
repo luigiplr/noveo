@@ -1,7 +1,8 @@
 // The sign-in flows (src/ui/oauth) without real accounts, in real Chrome against the dev
 // server: each authorize address carries the right parameters, the popup's return to
-// /oauth/callback reaches the page (BroadcastChannel, under COOP), and the token exchange
-// (the browser's own fetch, so CORS included) answers a made-up code with the provider's own error.
+// /oauth/callback reaches the page (BroadcastChannel, under COOP), and a made-up code is
+// refused over each provider's transport. A mocked extension also proves OpenAI and Anthropic
+// never fall back to a direct page fetch.
 // node scripts/oauth-check.mjs   (URL=http://localhost:5173/ by default)
 import { chromium } from "playwright-core";
 
@@ -11,7 +12,7 @@ const ctx = await browser.newContext();
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.log("  pageerror:", e.message));
 await page.goto(URL_);
-// Optional: exercise the Rust companion for Anthropic instead of its expected browser refusal.
+// Optional: exercise the Rust companion for OpenAI and Anthropic instead of the pairing prompt.
 if (process.env.RELAY_TOKEN) await page.evaluate(async (token) => (await import("/src/relay.ts")).saveRelayToken(token), process.env.RELAY_TOKEN);
 let failed = 0;
 const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${info ? `: ${info}` : ""}`); if (!ok) failed++; };
@@ -30,6 +31,58 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
   return { authorize, r };
 }
 
+// --- Relay-only OAuth transport: a mocked extension, with direct fetch made to fail ----------
+{
+  const result = await page.evaluate(async () => {
+    const requests = [];
+    const listen = (e) => {
+      const m = e.data;
+      if (e.source !== window || m?.source !== "v0id-page") return;
+      if (m.type === "ping") { window.postMessage({ source: "v0id-extension", type: "hello", version: "test", protocol: 1 }, location.origin); return; }
+      if (m.type !== "fetch") return;
+      requests.push(m.request);
+      const bytes = new TextEncoder().encode(JSON.stringify({ error: { message: "relay probe" } }));
+      const base64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+      for (const event of [
+        { type: "head", status: 400, statusText: "Bad Request", headers: [["content-type", "application/json"]] },
+        { type: "chunk", base64 }, { type: "end" },
+      ]) window.postMessage({ source: "v0id-extension", id: m.id, ...event }, location.origin);
+    };
+    window.addEventListener("message", listen);
+    const direct = [];
+    const realFetch = window.fetch;
+    window.fetch = (...args) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (["auth.openai.com", "api.openai.com", "chatgpt.com", "console.anthropic.com", "api.anthropic.com", "models.example"].includes(new URL(url, location.href).hostname)) {
+        direct.push(url);
+        return Promise.reject(new Error("direct provider fetch attempted"));
+      }
+      return realFetch(...args); // the app's unrelated model-price and disk requests carry on
+    };
+    try {
+      const { exchange: openAIExchange } = await import("/src/ui/oauth/openai.ts");
+      const { exchange: anthropicExchange } = await import("/src/ui/oauth/anthropicOAuth.ts");
+      const { openAIResponsesFetch } = await import("/src/ui/oauth/openaiResponses.ts");
+      const { modelFetch } = await import("/src/ui/modelNetwork.ts");
+      const openai = await openAIExchange("bad", "v".repeat(43), "client").then(() => "accepted", (e) => e.message);
+      const anthropic = await anthropicExchange("bad#verifier", "verifier").then(() => "accepted", (e) => e.message);
+      const response = await openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", body: "{}" });
+      const customNet = await modelFetch({ preset: "custom", baseUrl: "https://models.example/v1", network: "relay" });
+      const customResponse = await customNet("https://models.example/v1/models");
+      return { openai, anthropic, status: response.status, customStatus: customResponse.status, urls: requests.map((r) => r.url), direct };
+    } finally {
+      window.fetch = realFetch;
+      window.removeEventListener("message", listen);
+    }
+  });
+  check("openai, anthropic + any custom provider: relay transport, never direct fetch",
+    result.openai === "relay probe" && result.anthropic === "relay probe" && result.status === 400 && result.customStatus === 400 && result.direct.length === 0 &&
+    JSON.stringify(result.urls) === JSON.stringify(["https://auth.openai.com/api/accounts/oauth/token", "https://console.anthropic.com/v1/oauth/token", "https://api.openai.com/v1/responses", "https://models.example/v1/models"]),
+    JSON.stringify(result));
+  // Clear the mocked extension and its cached presence before the live provider checks.
+  await page.reload();
+}
+
 // --- ChatGPT: OpenAI's dynamic public client, PKCE, and the Responses API ------------------
 {
   const installation = "00000000-0000-0000-0000-000000000001";
@@ -41,13 +94,13 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
     (a) => a.searchParams.get("state"),
     "&client_id=opaque-issued-client-id",
   );
-  check("openai: callback relayed, bad code refused", !r.ok && /invalid|grant|client|code/i.test(r.e), r.e ?? JSON.stringify(r.v));
+  check("openai: callback relayed, bad code refused", !r.ok && (process.env.RELAY_TOKEN ? /invalid|grant|client|code/i.test(r.e) : /Install Noveo Relay/i.test(r.e)), r.e ?? JSON.stringify(r.v));
   const responses = await page.evaluate(async () => {
     const { openAIResponsesFetch } = await import("/src/ui/oauth/openaiResponses.ts");
-    const r = await openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", headers: { authorization: "Bearer invalid-oauth-probe", "content-type": "application/json", "chatgpt-account-id": "not-sent" }, body: "{}" });
-    return r.status;
+    return openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", headers: { authorization: "Bearer invalid-oauth-probe", "content-type": "application/json", "chatgpt-account-id": "not-sent" }, body: "{}" })
+      .then((r) => ({ status: r.status }), (e) => ({ error: String(e?.message ?? e) }));
   });
-  check("openai: Codex protocol reaches the public Responses API", responses === 401, `HTTP ${responses}`);
+  check("openai: Codex protocol uses the available relay", process.env.RELAY_TOKEN ? responses.status === 401 : /Install Noveo Relay/i.test(responses.error ?? ""), JSON.stringify(responses));
 }
 
 
@@ -60,7 +113,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
     return anthropic.start({ onPaste: ({ url }) => Promise.resolve(`not-a-real-code#${new URL(url).searchParams.get("state")}`) })
       .then(() => ({ ok: true }), (e) => ({ ok: false, error: String(e?.message ?? e) }));
   });
-  check("anthropic oauth: bad code follows the available route", !result.ok && (process.env.RELAY_TOKEN ? /invalid_grant/i.test(result.error ?? "") : /browser tab/i.test(result.error ?? "")), result.error ?? "");
+  check("anthropic oauth: bad code follows the available route", !result.ok && (process.env.RELAY_TOKEN ? /invalid_grant/i.test(result.error ?? "") : /Install Noveo Relay/i.test(result.error ?? "")), result.error ?? "");
   const mismatch = await page.evaluate(async () => {
     const { exchange } = await import("/src/ui/oauth/anthropicOAuth.ts");
     return exchange("anything#wrong-state", "expected-state").then(() => "accepted", (e) => String(e?.message ?? e));
