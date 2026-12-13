@@ -26,6 +26,7 @@ import { PickButton } from "./PickButton";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useElapsed, useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
+import { ClearProjectDialog } from "./ClearProjectDialog";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -208,6 +209,7 @@ export function App() {
       <DevtoolsWindow />
       <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
+      <ClearProjectDialog />
       <Toaster position="bottom-center" />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />

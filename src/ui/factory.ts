@@ -97,6 +97,8 @@ export type State = {
   turnNote: string | null;
   chat: ChatItem[];
   notice: string | null;
+  /** /clear is waiting for the person to confirm the reset (ClearProjectDialog). */
+  confirmClear: boolean;
   /** The agent's questions waiting for the person's answers (ask_user), or null. */
   question: { id: number; questions: import("@/agent").AskQuestion[] } | null;
   filesRev: number;
@@ -150,6 +152,7 @@ let state: State = {
   turnNote: null,
   chat: [],
   notice: null,
+  confirmClear: false,
   question: null,
   filesRev: 0,
   settings: loadSettings(),
@@ -940,7 +943,7 @@ function dropAgent() {
   void Promise.resolve(pair?.close?.()).catch(() => {});
 }
 
-/** /new and /clear, in the Chat or the fx terminal: a new conversation in this project. The agent forgets the old one; the app's files stay. */
+/** A new conversation in this project: the agent forgets the old one; the app's files stay. */
 export async function newChat() {
   stop();
   dropAgent();
@@ -948,6 +951,35 @@ export async function newChat() {
   set({ chat: [] });
   await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("checkpoint")), kv.del(chatKey("before"))]).catch(() => {});
   await toTerminal();
+}
+
+// --- /new and /clear, in the Chat or the fx terminal ---------------------------------------
+
+/** /new: a new project from the starter app, opened, with a conversation of its own. */
+export async function newProjectCommand() {
+  await newProject(`Project ${state.projects.length + 1}`);
+}
+
+/** /clear asks first: ClearProjectDialog shows while this is set. */
+export const requestClear = () => set({ confirmClear: true });
+export const cancelClear = () => set({ confirmClear: false });
+
+/**
+ * /clear, confirmed: this project's files back to the starter app's and a new conversation. The
+ * files as they were are kept first as a version ("Before /clear"), so the reset can be undone
+ * from the versions; a project's own git history stays (linux.resetDisk keeps .git).
+ */
+export async function resetProject() {
+  set({ confirmClear: false });
+  stop();
+  await snapshot("Before /clear");
+  await linux.resetDisk();
+  await linux.touchProject?.().catch(() => {});
+  await newChat();
+  await snapshot("Reset to the starter (/clear)");
+  set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
+  void refreshTouched();
+  await show("/", true);
 }
 
 // --- /btw --------------------------------------------------------------------------------
