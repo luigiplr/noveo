@@ -29,7 +29,7 @@ const shot = async (name, theme) => {
 };
 const setTheme = (t) => page.evaluate((t) => { localStorage.setItem("factory.theme", t); document.documentElement.classList.toggle("dark", t === "dark"); }, t);
 
-await page.goto(process.env.URL ?? "http://localhost:5173/");
+await page.goto(process.env.URL ?? "http://localhost:5173/app");
 for (const theme of themes) {
   await setTheme(theme);
   await page.reload();

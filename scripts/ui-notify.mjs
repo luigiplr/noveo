@@ -3,7 +3,7 @@
 // click, the turn and build watchers, and the "Notify me when it's done?" offer.
 // pnpm dev, then: node scripts/ui-notify.mjs [screenshot dir]
 import { chromium } from "playwright-core";
-const URL0 = "http://localhost:5173/?intro=0";
+const URL0 = "http://localhost:5173/app?intro=0";
 const out = (...a) => console.log(...a);
 
 const stub = () => {

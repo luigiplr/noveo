@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 const profile = `${root}.ui-profile-popout`;
 if (!process.argv.includes("--keep-profile")) rmSync(profile, { recursive: true, force: true });
 rmSync(`${profile}/Default/Sessions`, { recursive: true, force: true });
-const URL_ = (process.env.URL ?? "http://localhost:5173/") + "?intro=0";
+const URL_ = (process.env.URL ?? "http://localhost:5173/app") + "?intro=0";
 const ctx = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: !process.argv.includes("--headed"), viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 const page = ctx.pages()[0] ?? (await ctx.newPage());
 const log = (...a) => console.log(...a);

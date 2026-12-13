@@ -14,7 +14,7 @@ page.on("request", (r) => { if (r.url().includes("/chat/completions")) { const b
 page.on("crash", () => console.log("PAGE CRASHED"));
 ctx.on("close", () => console.log("context closed"));
 page.on("pageerror", (e) => console.log("pageerror:", e.message));
-await page.goto("http://localhost:5173/");
+await page.goto("http://localhost:5173/app");
 await page.waitForFunction(() => window.factory?.phase === "ready", null, { timeout: 600000 });
 await page.waitForTimeout(1500); // Aperture's model list, when the dev server proxies it
 if (await page.isVisible("#key")) {

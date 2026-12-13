@@ -11,7 +11,7 @@ const out = `${root}.ui-shots`;
 mkdirSync(out, { recursive: true });
 const profile = `${root}.ui-profile-popout`;
 if (!process.argv.includes("--keep-profile")) rmSync(profile, { recursive: true, force: true });
-const URL_ = (process.env.URL ?? "http://localhost:5173/") + "?intro=0";
+const URL_ = (process.env.URL ?? "http://localhost:5173/app") + "?intro=0";
 const ctx = await chromium.launchPersistentContext(profile, {
   channel: "chrome",
   headless: !process.argv.includes("--headed"),

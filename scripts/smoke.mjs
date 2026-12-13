@@ -7,7 +7,7 @@ import { rmSync } from "node:fs";
 // A crashed run leaves its tabs to be restored, and a restored tab holds the pod's disk lock.
 rmSync(new URL("../.smoke-profile/Default/Sessions", import.meta.url), { recursive: true, force: true });
 
-const URL_ = process.env.FACTORY_URL ?? "http://localhost:5173/";
+const URL_ = process.env.FACTORY_URL ?? "http://localhost:5173/app";
 const headed = process.argv.includes("--headed");
 const profile = new URL("../.smoke-profile", import.meta.url).pathname; // keeps the pod's disk between runs
 

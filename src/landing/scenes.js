@@ -1,0 +1,652 @@
+// The landing page's pictures (Landing.tsx), every one drawn in points by one three.js renderer:
+// a scene renders, and its frame is copied into that scene's own 2D canvas, so the page holds one
+// WebGL context. A scene's colours come from the tone of the block it sits in ([data-tone]);
+// retone() redraws them after the theme switch. Off-screen scenes don't draw, a hidden tab draws
+// nothing, and reduced motion gets one still frame. Loaded after the page has painted.
+//   bBoot    a boot log typed in points, then every point lifts off and rebuilds as an app
+//   bBuild   an editor typing app/page.jsx while the page it describes appears beside it
+//   bStack   the browser tab taken apart in 3D: your app, fx, Node and Next.js, Linux, your files
+//   bModels  provider logos round the mark, a stream of points from the active one
+//   bWall    requests breaking on a wall; the extension and the Relay app going round it to a globe
+//   bClose   a padlock gathering out of the drift, its keyhole glowing
+import * as THREE from "three";
+
+/**
+ * Mounts every scene under `root`. `logos`: the six providers' paths (24-unit icons) as
+ * `providers`, and `fx` (fx's own viewBox), `next`, `node` and `wasm`.
+ */
+export function mountScenes(root, logos) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" }); }
+  catch (e) { return { retone() {}, dispose() {} }; } // no WebGL: the page reads the same without its pictures
+  renderer.setClearColor(0x000000, 0);
+  renderer.setScissorTest(true);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  renderer.setPixelRatio(dpr);
+
+  const FRAG = `
+    uniform vec3 uInk, uAccent, uDanger;
+    uniform float uLight;
+    varying float vAlpha, vTint, vGlow, vDanger;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      // Edges in order: reversed ones are undefined in GLSL.
+      float core = 1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d);
+      float spark = (1.0 - smoothstep(0.08, 0.26, d)) * (0.7 + 0.3 * vGlow);
+      float halo = (1.0 - smoothstep(0.0, 0.5, d)) * (0.14 + 0.3 * vGlow) * (1.0 - 0.5 * uLight);
+      float shape = mix(core, max(spark, halo), step(0.001, vGlow));
+      vec3 acc = mix(uAccent, min(uAccent * vec3(1.06, 0.92, 1.28) + 0.1, 1.0), vGlow * (1.0 - uLight));
+      gl_FragColor = vec4(mix(mix(uInk, acc, vTint), uDanger, vDanger), shape * vAlpha);
+    }`;
+
+  // 2D scenes, CSS px, y down. kind: 0/1 gather (ink/glowing accent), 2 drift, 3/4 typed, 5 caret,
+  // 6 blocked stream, 7/8 over/under the wall, 9 wall, 10 lit frame, 11 stream from the active tile,
+  // 12-15 boot-to-app morph (log tint, app tint).
+  const VERT2 = `
+    uniform float uTime, uDpr, uHead, uBlink, uActive, uPx, uMorph, uFade;
+    uniform vec2 uCaret, uA, uB, uSize;
+    uniform float uWallX, uGlobeR;
+    attribute vec2 aFrom;
+    attribute vec4 aInfo;
+    varying float vAlpha, vTint, vGlow, vDanger;
+    void main() {
+      float delay = aInfo.x, ph = aInfo.y, kind = aInfo.z, ord = aInfo.w;
+      vec2 p = position.xy; float a = 0.8; float s = 1.6 * uPx; float tint = 0.0; float glow = 0.0; float danger = 0.0;
+      vec2 drift = aFrom + vec2(sin(uTime * 0.3 + ph * 6.28), cos(uTime * 0.25 + ph * 5.0)) * 7.0;
+      if (kind < 1.5) {
+        float g = clamp((uTime - 0.3 - delay * 1.4) / 1.3, 0.0, 1.0); g = g * g * (3.0 - 2.0 * g);
+        vec2 wob = vec2(sin(uTime * 1.3 + ph * 40.0), cos(uTime * 1.1 + ph * 30.0)) * (0.5 + (1.0 - g) * 10.0);
+        p = mix(drift, position.xy, g) + wob;
+        a = mix(0.14, kind > 0.5 ? 0.95 : 0.85, g);
+        if (kind > 0.5) { tint = 1.0; float w = 0.5 + 0.5 * sin(uTime * 1.9 - (p.x * 0.05 + p.y * 0.03)); glow = g * w * w; s *= 1.45; }
+      } else if (kind < 2.5) {
+        p = drift; a = 0.11; s = 1.15 * uPx;
+      } else if (kind < 4.5) {
+        float t = smoothstep(ord, ord + 0.004, uHead);
+        p = position.xy + vec2(-4.0 * (1.0 - t), 0.0); a = t * (kind > 3.5 ? 0.95 : 0.78); tint = kind > 3.5 ? 1.0 : 0.0;
+      } else if (kind < 5.5) {
+        p = uCaret + position.xy; a = uBlink; tint = 1.0; s = 1.8 * uPx;
+      } else if (kind < 6.5) {
+        float t = fract(uTime * (0.16 + 0.08 * fract(ph * 7.1)) + ph);
+        float stopAt = (uWallX - uA.x - 6.0) / (uB.x - uA.x);
+        p = mix(uA, uB, min(t, stopAt)) + vec2(0.0, (fract(ph * 13.7) - 0.5) * 6.0);
+        float past = max(0.0, t - stopAt) / (1.0 - stopAt);
+        p += vec2(-past * 26.0, (fract(ph * 3.3) - 0.5) * past * 60.0);
+        a = 0.7 * (1.0 - smoothstep(0.0, 0.6, past)) * smoothstep(0.0, 0.08, t); danger = smoothstep(0.0, 0.2, past) * 0.85;
+      } else if (kind < 8.5) {
+        float peak = kind < 7.5 ? uSize.y * 0.12 : uSize.y * 0.86;
+        vec2 c = vec2(uWallX, 2.0 * peak - uA.y);
+        float tt = fract(uTime * 0.22 + ph);
+        p = mix(mix(uA, c, tt), mix(c, uB, tt), tt) + vec2(0.0, (fract(ph * 5.9) - 0.5) * 5.0);
+        a = 0.9 * smoothstep(0.0, 0.06, tt) * (1.0 - smoothstep(0.92, 1.0, tt)); tint = 1.0; s *= 1.1;
+      } else if (kind < 9.5) {
+        float hit = exp(-pow((p.y - uA.y) / 10.0, 2.0)) * (0.5 + 0.5 * sin(uTime * 9.0 + ph * 20.0));
+        a = 0.35 + 0.45 * hit; danger = 0.6 + 0.4 * hit;
+      } else if (kind < 10.5) {
+        float band = fract(ord - uTime * 0.12);
+        float gl = exp(-pow(min(band, 1.0 - band) * 9.0, 2.0));
+        a = 0.28 + 0.62 * gl; tint = gl; s *= 1.0 + gl * 0.5;
+      } else if (kind < 11.5) {
+        float on = 1.0 - step(0.5, abs(ord - uActive));
+        float tt = fract(uTime * 0.55 + ph);
+        vec2 d = aFrom - position.xy, n = normalize(vec2(-d.y, d.x));
+        vec2 c = (position.xy + aFrom) * 0.5 + n * length(d) * 0.25;
+        p = mix(mix(position.xy, c, tt), mix(c, aFrom, tt), tt);
+        a = on * 0.9 * smoothstep(0.0, 0.08, tt) * (1.0 - smoothstep(0.85, 1.0, tt)); tint = 1.0;
+      } else if (kind > 15.5 && kind < 16.5) {
+        // The globe: a point of a sphere (position, a unit vector) turning about its axis; land (ord 1) brighter.
+        vec3 v = position;
+        float ang = uTime * 0.22, cs = cos(ang), sn = sin(ang);
+        vec3 r = vec3(v.x * cs + v.z * sn, v.y, -v.x * sn + v.z * cs);
+        float tilt = 0.38; r = vec3(r.x, r.y * cos(tilt) - r.z * sin(tilt), r.y * sin(tilt) + r.z * cos(tilt));
+        float front = r.z * 0.5 + 0.5;
+        p = uB + vec2(r.x, -r.y) * uGlobeR;
+        a = mix(0.04, ord > 0.5 ? 0.95 : 0.32, smoothstep(0.25, 1.0, front));
+        s *= mix(0.7, 1.25, front); tint = ord > 0.5 ? 0.0 : 0.55;
+      } else if (kind > 16.5) {
+        // A provider's logo in its tile: lit while that tile is the one streaming into the mark.
+        float on = 1.0 - step(0.5, abs(ord - uActive));
+        a = 0.6 + 0.35 * on; tint = on; glow = on * 0.5;
+      } else {
+        float k = kind - 12.0, tA = mod(k, 2.0), tB = floor(k / 2.0);
+        float e = smoothstep(delay * 0.45, delay * 0.45 + 0.55, uMorph);
+        float sw = sin(e * 3.14159);
+        float ang = ph * 6.2832 + uTime * 0.8;
+        p = mix(position.xy, aFrom, e) + vec2(cos(ang), sin(ang)) * sw * (30.0 + 50.0 * fract(ph * 3.7));
+        float typed = smoothstep(ord, ord + 0.003, uHead);
+        a = mix(typed * (tA > 0.5 ? 0.95 : 0.8), 0.9, e) * uFade;
+        tint = mix(tA, tB, e); s = (1.45 + sw * 0.6) * uPx;
+        glow = tint > 0.5 ? 0.6 * tint : sw * 0.4;
+      }
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
+      gl_PointSize = s * uDpr;
+      vAlpha = a; vTint = tint; vGlow = glow; vDanger = danger;
+    }`;
+
+  // The exploded tab, in world units. kind: 0/1 layer (ink/accent), 2 pulse down and up the stack,
+  // 3 pulse out to the provider, 4 the tab's frame.
+  const VERT3 = `
+    uniform float uTime, uDpr, uPx, uOpen;
+    uniform vec3 uAgent, uProv;
+    attribute vec3 aFrom;
+    attribute vec4 aInfo;
+    varying float vAlpha, vTint, vGlow, vDanger;
+    void main() {
+      float delay = aInfo.x, ph = aInfo.y, kind = aInfo.z, open = aInfo.w;
+      vec3 p = position; float a = 0.75; float s = 2.0 * uPx; float tint = 0.0; float glow = 0.0;
+      if (kind < 1.5 || kind > 3.5) {
+        float g = clamp((uTime - 0.2 - delay * 1.0) / 1.2, 0.0, 1.0); g = g * g * (3.0 - 2.0 * g);
+        vec3 placed = position + vec3(0.0, open * uOpen, 0.0);
+        p = mix(aFrom, placed, g) + vec3(sin(uTime * 1.1 + ph * 30.0), cos(uTime * 0.9 + ph * 20.0), sin(uTime + ph * 10.0)) * 0.006;
+        a = mix(0.05, kind > 0.5 && kind < 1.5 ? 0.95 : (kind > 3.5 ? 0.32 : 0.7), g);
+        if (kind > 0.5 && kind < 1.5) { tint = 1.0; float w = 0.5 + 0.5 * sin(uTime * 1.9 - (p.x + p.z) * 3.0); glow = g * w * w; s *= 1.3; }
+        if (kind > 3.5) { float band = fract(ph - uTime * 0.1); float gl = exp(-pow(min(band, 1.0 - band) * 8.0, 2.0)); a += gl * 0.5 * g; tint = gl; }
+        if (kind > 4.5) { a *= 0.32; s *= 0.8; } // glass and leaders, faint
+      } else if (kind < 2.5) {
+        float tt = fract(uTime * 0.18 + ph), tri = 1.0 - abs(tt * 2.0 - 1.0);
+        float top = 1.2 * uOpen + 0.05, bottom = -1.2 * uOpen - 0.05;
+        float r = 0.04 + 0.05 * fract(ph * 7.3);
+        p = vec3(cos(ph * 40.0) * r, mix(top, bottom, tri), sin(ph * 40.0) * r);
+        a = 0.85 * uOpen; tint = 1.0; glow = 0.7; s *= 1.2;
+      } else {
+        float tt = fract(uTime * 0.3 + ph), tri = 1.0 - abs(tt * 2.0 - 1.0);
+        vec3 from = uAgent * vec3(1.0, uOpen, 1.0);
+        vec3 mid = mix(from, uProv, 0.5) + vec3(0.0, 0.6, 0.0);
+        p = mix(mix(from, mid, tri), mix(mid, uProv, tri), tri) + vec3(sin(ph * 50.0), cos(ph * 40.0), sin(ph * 30.0)) * 0.02;
+        a = 0.9 * uOpen; tint = 1.0; glow = 0.8;
+      }
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = s * uDpr * (6.5 / -mv.z);
+      vAlpha = a; vTint = tint; vGlow = glow; vDanger = 0.0;
+    }`;
+
+  let seed = 1;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  function markPoint() {
+    if (rand() < 0.86) {
+      const t = rand(); let x, y;
+      if (t < 0.34) { x = 14; y = 30 + (t / 0.34) * 22; }
+      else if (t < 0.68) { x = 42; y = 30 + ((t - 0.34) / 0.34) * 22; }
+      else { const a = Math.PI + ((t - 0.68) / 0.32) * Math.PI; x = 28 + Math.cos(a) * 14; y = 30 + Math.sin(a) * 14; }
+      return [x + (rand() - 0.5) * 5.6, y + (rand() - 0.5) * 5.6, false];
+    }
+    const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 5;
+    return [52 + Math.cos(a) * r, 16 + Math.sin(a) * r, true];
+  }
+  function onRoundRect(x, y, w, h, r, u) {
+    const seg = [w - 2 * r, Math.PI * r / 2, h - 2 * r, Math.PI * r / 2, w - 2 * r, Math.PI * r / 2, h - 2 * r, Math.PI * r / 2];
+    let d = u * seg.reduce((a, b) => a + b, 0), k = 0;
+    while (k < 7 && d > seg[k]) { d -= seg[k]; k++; }
+    const arc = (cx, cy, a0) => [cx + Math.cos(a0 + d / r) * r, cy + Math.sin(a0 + d / r) * r];
+    switch (k) {
+      case 0: return [x + r + d, y];
+      case 1: return arc(x + w - r, y + r, -Math.PI / 2);
+      case 2: return [x + w, y + r + d];
+      case 3: return arc(x + w - r, y + h - r, 0);
+      case 4: return [x + w - r - d, y + h];
+      case 5: return arc(x + r, y + h - r, Math.PI / 2);
+      case 6: return [x, y + h - r - d];
+      default: return arc(x + r, y + r, Math.PI);
+    }
+  }
+  function roundRectPoints(x, y, w, h, r, n, out, kind = 10) {
+    for (let i = 0; i < n; i++) { const u = rand(), [px, py] = onRoundRect(x, y, w, h, r, u); out.push({ x: px + (rand() - 0.5) * 0.8, y: py + (rand() - 0.5) * 0.8, kind, ord: u }); }
+  }
+  function linePoints(x0, y0, x1, y1, n, out, kind = 10) {
+    for (let i = 0; i < n; i++) { const u = rand(); out.push({ x: x0 + (x1 - x0) * u, y: y0 + (y1 - y0) * u + (rand() - 0.5) * 0.6, kind, ord: u }); }
+  }
+  function textPoints(text, x, y, h, keep, weight = 500, family = '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace') {
+    const px = 48, c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const font = `${weight} ${px}px ${family}`;
+    c.font = font;
+    const w = Math.ceil(c.measureText(text).width) + 4, hh = Math.ceil(px * 1.4);
+    c.canvas.width = w; c.canvas.height = hh; c.font = font; c.textBaseline = "middle"; c.fillText(text, 2, hh / 2);
+    const data = c.getImageData(0, 0, w, hh).data, k = h / px, out = [];
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 110 || rand() > keep) continue;
+      const p = (i - 3) / 4;
+      out.push({ x: x + (p % w) * k, y: y + (Math.floor(p / w) - hh / 2) * k, f: (p % w) / w });
+    }
+    return out;
+  }
+  /** Points over an SVG path's ink (24-unit icons), centred at (cx, cy), `size` px across. */
+  function pathPoints(d, cx, cy, size, keep, box = 24, ox = 0, oy = 0) {
+    const px = 96, c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    c.canvas.width = px; c.canvas.height = px;
+    const k0 = px / box; c.setTransform(k0, 0, 0, k0, -ox * k0, -oy * k0); c.fill(new Path2D(d));
+    const data = c.getImageData(0, 0, px, px).data, k = size / px, out = [];
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 110 || rand() > keep) continue;
+      const p = (i - 3) / 4;
+      out.push({ x: cx + ((p % px) - px / 2) * k, y: cy + (Math.floor(p / px) - px / 2) * k });
+    }
+    return out;
+  }
+  const field = (w, h, n, out) => { for (let i = 0; i < n; i++) out.push({ x: rand() * w, y: rand() * h, kind: 2, from: [rand() * w, rand() * h] }); };
+  const mark2 = (cx, cy, size, n, out) => {
+    for (let i = 0; i < n; i++) {
+      const [mx, my, dot] = markPoint();
+      out.push({ x: cx + (mx - 32) / 64 * size, y: cy + (my - 32) / 64 * size, kind: dot ? 1 : 0, delay: rand(), from: [cx + (rand() - 0.5) * size * 3.2, cy + (rand() - 0.5) * size * 2.4] });
+    }
+  };
+  const addCaret = (out) => { for (let k = 0; k < 22; k++) out.push({ x: (rand() - 0.5) * 2, y: (rand() - 0.5) * 12, kind: 5 }); };
+  // ChatGPT, Anthropic, OpenRouter, Hugging Face, Pollinations, EUrouter: the sign-in tiles' own marks.
+  const LOGOS = logos.providers;
+  const TONES = {
+    dark: { ink: "#eef1f6", accent: "#6f9dff", danger: "#ff6b6b", light: 0 },
+    light: { ink: "#0f1218", accent: "#2a64e6", danger: "#d4473b", light: 1 },
+  };
+
+  const SCENES = {
+    bBoot(w, h) {
+      const narrow = w < 720;
+      const sx = narrow ? 18 : w * 0.53, sy = narrow ? h * 0.6 : h * 0.22;
+      const sw = narrow ? w - 36 : w * 0.47 - 40, sh = narrow ? h * 0.34 : h * 0.62;
+      const BOOT = [
+        ["noveo: starting Linux in this tab", 0], ["[ ok ] kernel up (WebAssembly)", 0], ["[ ok ] node, pnpm, turbopack", 0],
+        ["$ next dev", 1], ["  ready on localhost:3000", 0], ["agent: building a booking page", 1],
+      ];
+      const th = Math.min(13.5, sw / 34 * 1.15), lh = th * 2.1, total = BOOT.reduce((a, [t]) => a + t.length, 0);
+      const log = []; let before = 0;
+      BOOT.forEach(([t, acc], row) => {
+        textPoints(t, sx, sy + th + row * lh, th, 0.62).forEach((p) => {
+          log.push({ x: p.x, y: p.y, acc: acc || (t.startsWith("[ ok") && p.f * t.length < 6) ? 1 : 0, ord: ((before + p.f * t.length) / total) * 0.97 });
+        });
+        before += t.length;
+      });
+      const app = [], N = log.length;
+      const blocks = [
+        { x: 0, y: 0, w: 1, h: 0.06, fill: 0, acc: 0, wt: 0.6 }, { x: 0, y: 0.13, w: 0.72, h: 0.08, fill: 1, acc: 0, wt: 1.6 },
+        { x: 0, y: 0.24, w: 0.52, h: 0.08, fill: 1, acc: 0, wt: 1.4 }, { x: 0, y: 0.37, w: 0.6, h: 0.03, fill: 1, acc: 0, wt: 0.6 },
+        { x: 0, y: 0.46, w: 0.24, h: 0.08, fill: 1, acc: 1, wt: 1.0 },
+        { x: 0, y: 0.62, w: 0.31, h: 0.3, fill: 0, acc: 0, wt: 1.0 }, { x: 0.345, y: 0.62, w: 0.31, h: 0.3, fill: 0, acc: 0, wt: 1.0 }, { x: 0.69, y: 0.62, w: 0.31, h: 0.3, fill: 0, acc: 1, wt: 1.0 },
+      ];
+      const wsum = blocks.reduce((a, b) => a + b.wt, 0);
+      blocks.forEach((b) => {
+        const n = Math.round((b.wt / wsum) * N);
+        for (let i = 0; i < n; i++) {
+          let x, y;
+          if (b.fill) { x = b.x + rand() * b.w; y = b.y + rand() * b.h; } else { [x, y] = onRoundRect(b.x, b.y, b.w, b.h, Math.min(0.03, b.h / 2), rand()); }
+          app.push({ x: sx + x * sw, y: sy + y * sh, acc: b.acc });
+        }
+      });
+      while (app.length < N) app.push({ ...app[Math.floor(rand() * app.length)] });
+      app.length = N;
+      const byRow = (a, b) => Math.floor(a.y / 14) - Math.floor(b.y / 14) || a.x - b.x;
+      const L = log.slice().sort(byRow), A = app.slice().sort(byRow), pts = [];
+      L.forEach((p, i) => { const q = A[i]; pts.push({ x: p.x, y: p.y, from: [q.x, q.y], kind: 12 + p.acc + q.acc * 2, ord: p.ord, delay: rand() }); });
+      field(w, h, Math.round(w * h / 1800), pts);
+      return { pts, px: 1, boot: { period: 11 } };
+    },
+    bBuild(w, h) {
+      // The editor (left) types app/page.jsx in points; the preview (right) draws that page, each
+      // part arriving as its line is written. Both are sized to the code and centred.
+      const pts = [], narrow = w < 560, pad = Math.max(14, w * 0.03);
+      const SANS = '"Geist Variable", ui-sans-serif, system-ui, sans-serif';
+      const CODE = [
+        "export default function Page() {",
+        "  return (",
+        '    <main className="mx-auto max-w-3xl">',
+        "      <h1>Morning Flow Yoga</h1>",
+        "      <p>Book a class in seconds.</p>",
+        "      <button>Book a class</button>",
+        "      <Classes days={week} />",
+        "    </main>",
+        "  );",
+        "}",
+      ];
+      const ew = narrow ? w - pad * 2 : w * 0.52 - pad;
+      const th = Math.min(13.5, ew / 44), lh = th * 2.05, tabH = Math.max(26, th * 2.6);
+      const eh = Math.min(narrow ? h * 0.48 : h - pad * 2, tabH + lh * (CODE.length + 2.4));
+      const ex = pad, ey = narrow ? pad : (h - eh) / 2;
+      roundRectPoints(ex, ey, ew, eh, 12, Math.round((ew + eh) * 1.1), pts);
+      linePoints(ex, ey + tabH, ex + ew, ey + tabH, Math.round(ew * 0.3), pts);
+      textPoints("app/page.jsx", ex + 16, ey + tabH / 2, th * 0.95, 0.6).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 10, ord: rand() }));
+      const accentMask = (t) => { const m = new Array(t.length).fill(0); let q = false; for (let k = 0; k < t.length; k++) { if (t[k] === '"') { q = !q; m[k] = 1; } else if (q) m[k] = 1; } for (const kw of ["export", "default", "function", "return", "className", "days"]) { let at = t.indexOf(kw); while (at >= 0) { for (let k = at; k < at + kw.length; k++) m[k] = 1; at = t.indexOf(kw, at + 1); } } return m; };
+      const total = CODE.reduce((a, t) => a + t.length, 0), top = ey + tabH + lh * 0.95, lineEnd = [];
+      let before = 0; const typed = [];
+      CODE.forEach((t, row) => {
+        const y = top + row * lh, mask = accentMask(t);
+        textPoints(String(row + 1), ex + 14, y, th * 0.8, 0.5).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 10, ord: rand() }));
+        textPoints(t, ex + 14 + th * 2.2, y, th, 0.66).forEach((p) => {
+          const c = Math.min(t.length - 1, Math.floor(p.f * t.length));
+          typed.push({ x: p.x, y: p.y, kind: mask[c] ? 4 : 3, ord: ((before + p.f * t.length) / total) * 0.9 });
+        });
+        before += t.length; lineEnd.push((before / total) * 0.9);
+      });
+      typed.forEach((p) => pts.push(p));
+      textPoints("saved · compiled / in 412ms", ex + 14, top + CODE.length * lh + lh * 0.3, th * 0.8, 0.5).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 4, ord: 0.96 + p.f * 0.03 }));
+
+      // The preview: a window with its address, then the page itself.
+      const px0 = narrow ? pad : w * 0.56, pw = narrow ? w - pad * 2 : w - pad - px0;
+      const py0 = narrow ? ey + eh + pad : ey, ph = narrow ? h - py0 - pad : eh;
+      roundRectPoints(px0, py0, pw, ph, 12, Math.round((pw + ph) * 1.0), pts);
+      linePoints(px0, py0 + tabH, px0 + pw, py0 + tabH, Math.round(pw * 0.28), pts);
+      textPoints("localhost:3000", px0 + 16, py0 + tabH / 2, th * 0.9, 0.55).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 10, ord: rand() }));
+      const ix = px0 + pw * 0.07, iw = pw * 0.86, iy = py0 + tabH, ih = ph - tabH;
+      const add = (list, line, kind) => list.forEach((p) => pts.push({ x: p.x, y: p.y, kind, ord: lineEnd[line] + rand() * 0.008 }));
+      const U = Math.min(iw / 26, ih / 16);
+      // <main>: the page's own nav.
+      add(textPoints("Morning Flow", ix, iy + U * 1.6, U * 0.75, 0.7, 600, SANS), 2, 3);
+      add(textPoints("Classes   About", ix + iw - U * 7.4, iy + U * 1.6, U * 0.65, 0.6, 500, SANS), 2, 3);
+      // <h1>, <p>, the button.
+      add(textPoints("Morning Flow Yoga", ix, iy + U * 4.4, U * 1.9, 0.75, 700, SANS), 3, 3);
+      add(textPoints("Book a class in seconds.", ix, iy + U * 6.5, U * 0.85, 0.65, 400, SANS), 4, 3);
+      const bw = U * 7.2, bh = U * 1.7, bx = ix, by = iy + U * 7.9;
+      const btn = []; roundRectPoints(bx, by, bw, bh, bh / 2, Math.round(bw * 2.2), btn, 4); add(btn, 5, 4);
+      add(textPoints("Book a class", bx + U * 1.2, by + bh / 2, U * 0.72, 0.75, 600, SANS), 5, 4);
+      // <Classes>: three cards, a day, a time and a class each.
+      [["Mon 7:00", "Flow"], ["Wed 18:30", "Yin"], ["Sat 9:00", "Power"]].forEach(([when, what], ci) => {
+        const cw = (iw - U * 1.2) / 3, cx = ix + ci * (cw + U * 0.6), cy = iy + U * 10.6, chh = U * 4.2;
+        const card = []; roundRectPoints(cx, cy, cw, chh, U * 0.5, Math.round((cw + chh) * 1.4), card, ci === 1 ? 4 : 3); add(card, 6, ci === 1 ? 4 : 3);
+        add(textPoints(when, cx + U * 0.6, cy + U * 1.2, U * 0.62, 0.6), 6, 3);
+        add(textPoints(what, cx + U * 0.6, cy + U * 2.6, U * 1.05, 0.7, 700, SANS), 6, ci === 1 ? 4 : 3);
+      });
+      field(w, h, Math.round(w * h / 3200), pts);
+      addCaret(pts);
+      return { pts, px: 1, typing: { period: 9.5, run: 7 }, caret: typed };
+    },
+    bWall(w, h) {
+      const pts = [];
+      const A = [w * 0.16, h * 0.5], B = [w * 0.84, h * 0.5], wallX = w * 0.5, size = Math.min(w, h) * 0.24;
+      mark2(A[0], A[1], size, 800, pts);
+      // The internet: a globe of points (a Fibonacci sphere), its land from a few broad waves.
+      const GN = 2600;
+      for (let i = 0; i < GN; i++) {
+        const y = 1 - (i / (GN - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.39996;
+        const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
+        const lat = Math.asin(y), lon = Math.atan2(z, x);
+        const landish = Math.sin(3 * lon + 1.3) * Math.cos(2.2 * lat) + 0.55 * Math.sin(5 * lon - 2 * lat + 0.7) + 0.3 * Math.cos(7 * lon + 3 * lat);
+        const land = landish > 0.42 && Math.abs(lat) < 1.25;
+        if (!land && rand() < 0.55) continue;
+        pts.push({ x, y, z, kind: 16, ord: land ? 1 : 0 });
+      }
+      for (let i = 0; i < 220; i++) pts.push({ x: wallX + (rand() - 0.5) * 3, y: h * 0.24 + rand() * h * 0.48, kind: 9 });
+      // Where each way goes round: a browser window over the wall (the extension), a computer under it (the Relay app).
+      const ic = Math.min(w, h) * 0.1, topY = h * 0.12, botY = h * 0.86;
+      roundRectPoints(wallX - ic * 0.75, topY - ic * 0.5, ic * 1.5, ic, ic * 0.12, Math.round(ic * 9), pts);
+      linePoints(wallX - ic * 0.75, topY - ic * 0.22, wallX + ic * 0.75, topY - ic * 0.22, Math.round(ic * 2.2), pts);
+      for (let d = 0; d < 3; d++) for (let k = 0; k < 10; k++) { const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * ic * 0.045; pts.push({ x: wallX - ic * 0.6 + d * ic * 0.13 + Math.cos(a) * r, y: topY - ic * 0.36 + Math.sin(a) * r, kind: 10, ord: rand() }); }
+      roundRectPoints(wallX - ic * 0.75, botY - ic * 0.56, ic * 1.5, ic * 0.92, ic * 0.1, Math.round(ic * 9), pts);
+      linePoints(wallX - ic * 0.05, botY + ic * 0.36, wallX - ic * 0.12, botY + ic * 0.56, Math.round(ic * 0.8), pts);
+      linePoints(wallX + ic * 0.05, botY + ic * 0.36, wallX + ic * 0.12, botY + ic * 0.56, Math.round(ic * 0.8), pts);
+      linePoints(wallX - ic * 0.36, botY + ic * 0.58, wallX + ic * 0.36, botY + ic * 0.58, Math.round(ic * 2), pts);
+      for (let i = 0; i < 180; i++) pts.push({ x: 0, y: 0, kind: 6 });
+      for (let i = 0; i < 220; i++) pts.push({ x: 0, y: 0, kind: 7 });
+      for (let i = 0; i < 220; i++) pts.push({ x: 0, y: 0, kind: 8 });
+      field(w, h, Math.round(w * h / 2600), pts);
+      return { pts, px: 1, wall: { A, B, wallX, globeR: size * 0.5 } };
+    },
+    bModels(w, h) {
+      const pts = [];
+      const cx = w * 0.5, cy = h * 0.5, size = Math.min(w, h) * 0.3;
+      mark2(cx, cy, size, 1700, pts);
+      const R = Math.min(w * 0.34, h * 0.36), N = 6, tile = Math.min(w, h) * 0.13;
+      for (let i = 0; i < N; i++) {
+        const ang = -Math.PI / 2 + (i / N) * Math.PI * 2;
+        const tx = cx + Math.cos(ang) * R * 1.35, ty = cy + Math.sin(ang) * R;
+        roundRectPoints(tx - tile / 2, ty - tile / 2, tile, tile, tile * 0.24, Math.round(tile * 3.4), pts);
+        pathPoints(LOGOS[i], tx, ty, tile * 0.56, 0.75).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 17, ord: i }));
+        for (let k = 0; k < 130; k++) pts.push({ x: tx, y: ty, kind: 11, ord: i, from: [cx, cy] });
+      }
+      field(w, h, Math.round(w * h / 3200), pts);
+      return { pts, px: 1.05, cycle: { n: N, every: 2.6 } };
+    },
+    bClose(w, h) {
+      // A padlock gathering out of the drift: its shackle, its body, a glowing keyhole.
+      const pts = [];
+      field(w, h, Math.round(w * h / 1500), pts);
+      const S = Math.min(w, h) * 0.3, cx = w * 0.82, cy = h * 0.46;
+      const from = () => [cx + (rand() - 0.5) * S * 3, cy + (rand() - 0.5) * S * 2.4];
+      for (let i = 0; i < 900; i++) {
+        const t = rand(), a = Math.PI + t * Math.PI, r = S * 0.3 + (rand() - 0.5) * S * 0.07;
+        const leg = rand() < 0.35;
+        const x = leg ? cx + (rand() < 0.5 ? -1 : 1) * S * 0.3 + (rand() - 0.5) * S * 0.07 : cx + Math.cos(a) * r;
+        const y = leg ? cy - S * 0.12 + rand() * S * 0.18 : cy - S * 0.12 + Math.sin(a) * r;
+        pts.push({ x, y, kind: 0, delay: rand(), from: from() });
+      }
+      for (let i = 0; i < 1700; i++) {
+        const u = rand(); const edge = rand() < 0.55;
+        let x, y;
+        if (edge) [x, y] = onRoundRect(cx - S * 0.48, cy + S * 0.04, S * 0.96, S * 0.72, S * 0.1, u);
+        else { x = cx - S * 0.48 + rand() * S * 0.96; y = cy + S * 0.04 + rand() * S * 0.72; }
+        const kx = x - cx, ky = y - (cy + S * 0.36);
+        const inHole = Math.hypot(kx, ky + S * 0.04) < S * 0.08 || (Math.abs(kx) < S * 0.035 && ky > -S * 0.02 && ky < S * 0.16);
+        if (!edge && rand() < 0.62 && !inHole) continue;
+        pts.push({ x, y, kind: inHole ? 1 : 0, delay: rand(), from: from() });
+      }
+      for (let i = 0; i < 260; i++) { const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * S * 0.075; pts.push({ x: cx + Math.cos(a) * r, y: cy + S * 0.32 + Math.sin(a) * r, kind: 1, delay: 0.6 + rand() * 0.3, from: from() }); }
+      return { pts, px: 1 };
+    },
+  };
+
+  // The exploded tab.
+  const LAYERS = [{ name: "Your app", y: 1.2 }, { name: "fx agent", y: 0.6 }, { name: "Node and Next.js", y: 0.0 }, { name: "Linux", y: -0.6 }, { name: "Your files", y: -1.2 }];
+  // The logos the layers show: fx (its own viewBox), Next.js, Node.js and WebAssembly.
+  const MARK_PATHS = logos;
+  const PW = 2.4, PD = 1.5;
+  function stack3D() {
+    const pts = [];
+    const put = (x, z, kind, layerY) => pts.push({ x, y: 0, z, kind, open: layerY, from: [(rand() - 0.5) * 8, (rand() - 0.5) * 5, (rand() - 0.5) * 6], ph: rand(), delay: rand() });
+    const outline = (layerY, n) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(-PW / 2, -PD / 2, PW, PD, 0.12, rand()); put(x, z, 0, layerY); } };
+    const rectFill = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) put(x0 + rand() * w, z0 + rand() * d, kind, layerY); };
+    const rectEdge = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(x0, z0, w, d, Math.min(0.05, d / 2), rand()); put(x, z, kind, layerY); } };
+    // Text laid flat in a layer: x across, the line's height toward the viewer (z).
+    const SANS = '"Geist Variable", ui-sans-serif, system-ui, sans-serif';
+    const flat = (text, x0, z0, hgt, keep, kind, layerY, weight = 500, family) => {
+      textPoints(text, x0, z0, hgt, keep, weight, family).forEach((p) => put(p.x, p.y, kind, layerY));
+    };
+    const MONO_KEEP = 0.16, SANS_KEEP = 0.14;
+    // A logo laid flat in a layer, centred at (cx, cz), `size` across.
+    const flatLogo = (d, cx, cz, size, keep, kind, layerY, box, ox) => { pathPoints(d, 0, 0, size, keep, box, ox).forEach((p) => put(cx + p.x, cz + p.y, kind, layerY)); };
+    const tag = (text, x, z, layerY) => flat(text, x, z, 0.075, 0.3, 1, layerY);
+    LAYERS.forEach((L, li) => {
+      outline(L.y, 560);
+      for (let i = 0; i < 220; i++) put((rand() - 0.5) * PW * 0.96, (rand() - 0.5) * PD * 0.94, 5, L.y);
+      for (let i = 0; i < 40; i++) put(PW / 2 + 0.06 + rand() * 0.48, PD / 2, 5, L.y);
+      if (li === 0) {
+        // Your app: the page, as shapes: a headline, a line, a button, three cards.
+        rectFill(-1.05, -0.56, 1.3, 0.13, 260, L.y); rectFill(-1.05, -0.33, 0.86, 0.05, 90, L.y);
+        rectFill(-1.05, -0.18, 0.46, 0.12, 150, L.y, 1);
+        [0, 1, 2].forEach((ci) => { const cx = -1.05 + ci * 0.72; rectEdge(cx, 0.06, 0.64, 0.5, 170, L.y, ci === 1 ? 1 : 0); rectFill(cx + 0.08, 0.16, 0.3, 0.04, 30, L.y); rectFill(cx + 0.08, 0.27, 0.44, 0.07, 60, L.y); });
+      } else if (li === 1) {
+        // The agent: fx, the harness, running in WebAssembly; the chat beside it.
+        flatLogo(MARK_PATHS.fx, -0.55, 0.0, 0.95, 0.42, 0, L.y, 156, 166.241);
+        rectEdge(0.05, -0.42, 0.95, 0.24, 130, L.y); rectFill(0.13, -0.33, 0.6, 0.05, 50, L.y);
+        rectEdge(0.25, -0.08, 0.75, 0.24, 120, L.y, 1); rectFill(0.33, 0.01, 0.5, 0.05, 45, L.y, 1);
+        rectEdge(0.05, 0.26, 0.95, 0.24, 130, L.y); rectFill(0.13, 0.35, 0.7, 0.05, 55, L.y);
+        tag("wasm", -1.05, 0.58, L.y);
+      } else if (li === 2) {
+        // Node and Next.js: their logos, and the dev server's log.
+        flatLogo(MARK_PATHS.next, -0.72, -0.06, 0.62, 0.32, 0, L.y);
+        flatLogo(MARK_PATHS.node, -0.02, -0.06, 0.62, 0.32, 0, L.y);
+        [0, 1, 2].forEach((r) => rectFill(0.42, -0.3 + r * 0.2, [0.6, 0.48, 0.55][r], 0.04, 60, L.y, r === 2 ? 1 : 0));
+      } else if (li === 3) {
+        // Linux: the machine, compiled to WebAssembly.
+        rectEdge(-0.98, -0.32, 0.6, 0.6, 200, L.y);
+        for (let k = 0; k < 4; k++) { rectFill(-0.9 + k * 0.14, -0.44, 0.03, 0.1, 14, L.y); rectFill(-0.9 + k * 0.14, 0.3, 0.03, 0.1, 14, L.y); }
+        rectEdge(-0.83, -0.17, 0.3, 0.3, 90, L.y, 1);
+        flatLogo(MARK_PATHS.wasm, 0.12, -0.02, 0.6, 0.3, 1, L.y);
+        tag("wasm", 0.62, 0.32, L.y);
+      } else {
+        // Your files: a folder, and the project's files beside it.
+        for (let i = 0; i < 260; i++) { const t = rand(); const [x, z] = onRoundRect(-1.02, -0.3, 0.62, 0.5, 0.05, t); put(x, z, 0, L.y); }
+        rectEdge(-1.02, -0.4, 0.26, 0.12, 60, L.y);
+        [0, 1, 2, 3].forEach((fi) => { const fx = -0.22 + fi * 0.3, fz = -0.4 + (fi % 2) * 0.12; rectEdge(fx, fz, 0.22, 0.32, 90, L.y, fi === 0 ? 1 : 0); for (let l = 0; l < 3; l++) rectFill(fx + 0.04, fz + 0.08 + l * 0.07, 0.12, 0.012, 12, L.y, fi === 0 ? 1 : 0); });
+      }
+    });
+    // The provider: an AI sparkle (a four-pointed star, an astroid) and a small one beside it, in glowing points.
+    const sparkle = (cx, cy, R, n) => {
+      let made = 0;
+      while (made < n) {
+        const x = (rand() * 2 - 1) * R, y = (rand() * 2 - 1) * R;
+        if (Math.pow(Math.abs(x) / R, 2 / 3) + Math.pow(Math.abs(y) / R, 2 / 3) > 1) continue;
+        pts.push({ x: prov[0] + cx + x, y: prov[1] + cy + y, z: prov[2], kind: 1, open: 0, from: [prov[0] + 2, prov[1] + 1, 0], ph: rand(), delay: 0.6 + rand() * 0.3 });
+        made++;
+      }
+    };
+    sparkle(0, 0, 0.26, 420);
+    sparkle(0.24, 0.2, 0.09, 90);
+    for (let i = 0; i < 160; i++) pts.push({ x: 0, y: 0, z: 0, kind: 2, open: 0, ph: rand() });
+    for (let i = 0; i < 90; i++) pts.push({ x: 0, y: 0, z: 0, kind: 3, open: 0, ph: rand() });
+    return { pts, prov };
+  }
+
+  const color = (hex) => new THREE.Color(hex);
+  function material(vert, tone, extra) {
+    return new THREE.ShaderMaterial({
+      vertexShader: vert, fragmentShader: FRAG, transparent: true, depthTest: false, depthWrite: false,
+      blending: tone.light ? THREE.NormalBlending : THREE.AdditiveBlending,
+      uniforms: { uInk: { value: color(tone.ink) }, uAccent: { value: color(tone.accent) }, uDanger: { value: color(tone.danger) }, uLight: { value: tone.light }, uDpr: { value: dpr }, uTime: { value: 0 }, ...extra },
+    });
+  }
+  function make2D(name, w, h, tone) {
+    seed = name.length * 7919 + 13;
+    const spec = SCENES[name](w, h), n = spec.pts.length;
+    const pos = new Float32Array(n * 3), from = new Float32Array(n * 2), info = new Float32Array(n * 4);
+    spec.pts.forEach((p, i) => { pos.set([p.x, p.y, p.z ?? 0], i * 3); from.set(p.from ?? [p.x, p.y], i * 2); info.set([p.delay ?? rand(), rand(), p.kind, p.ord ?? 0], i * 4); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aFrom", new THREE.BufferAttribute(from, 2));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(VERT2, tone, {
+      uHead: { value: 1 }, uBlink: { value: 1 }, uActive: { value: 0 }, uPx: { value: spec.px }, uMorph: { value: 0 }, uFade: { value: 1 },
+      uCaret: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector2(...(spec.wall?.A ?? [0, 0])) }, uB: { value: new THREE.Vector2(...(spec.wall?.B ?? [1, 0])) },
+      uSize: { value: new THREE.Vector2(w, h) }, uWallX: { value: spec.wall?.wallX ?? 0 }, uGlobeR: { value: spec.wall?.globeR ?? 0 },
+    });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    const camera = new THREE.OrthographicCamera(0, w, 0, h, -10, 10);
+    const caret = spec.caret ? spec.caret.slice().sort((a, b) => a.ord - b.ord) : null;
+    return { scene, camera, u: mat.uniforms, geo, mat, spec, caret, w, h };
+  }
+  function make3D(w, h, tone) {
+    seed = 4242;
+    const { pts, prov } = stack3D(), n = pts.length;
+    const pos = new Float32Array(n * 3), from = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => { pos.set([p.x, p.y, p.z], i * 3); from.set(p.from ?? [p.x, p.y, p.z], i * 3); info.set([p.delay ?? rand(), p.ph ?? rand(), p.kind, p.open ?? 0], i * 4); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aFrom", new THREE.BufferAttribute(from, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(VERT3, tone, { uPx: { value: 1 }, uOpen: { value: 0 }, uAgent: { value: new THREE.Vector3(0, 0.6, 0) }, uProv: { value: new THREE.Vector3(...prov) } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { three: true, prov }, w, h };
+  }
+
+  const views = [...root.querySelectorAll("canvas[data-scene]")].map((canvas) => {
+    const name = canvas.dataset.scene;
+    return { canvas, name, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), labels: root.querySelector(`[data-labels="${name}"]`), pointer: [0, 0], lean: [0, 0] };
+  });
+  const toneOf = (el) => TONES[el.closest("[data-tone]")?.dataset.tone ?? "dark"];
+  function fit(v, force) {
+    const r = v.canvas.getBoundingClientRect();
+    const w = Math.round(r.width), h = Math.round(r.height);
+    const tone = toneOf(v.canvas);
+    if (!w || !h || (!force && v.built && v.built.w === w && v.built.h === h && v.built.tone === tone)) return;
+    if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); }
+    v.canvas.width = Math.round(w * dpr); v.canvas.height = Math.round(h * dpr);
+    const keep = v.built ? v.t0 : performance.now();
+    v.built = v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
+    v.built.tone = tone;
+    v.t0 = keep;
+    if (v.labels && v.built.spec.three && !v.labelEls) {
+      v.labelEls = [...LAYERS.map((L) => L.name), "Your AI provider"].map((t, i) => { const s = document.createElement("span"); s.className = "lab" + (i === 1 || i === 5 ? " lit" : ""); s.textContent = t; v.labels.appendChild(s); return s; });
+    }
+  }
+  const retone = () => { views.forEach((v) => { if (v.visible) fit(v, true); }); kick(); };
+  const stageEls = [...root.querySelectorAll("[data-stage] span")];
+  let bufW = 0, bufH = 0;
+  const v3 = new THREE.Vector3();
+  function render(v, now) {
+    const b = v.built; if (!b) return;
+    const t = reduced ? 40 : (now - v.t0) / 1000;
+    const u = b.u;
+    u.uTime.value = t;
+    const w = b.w, h = b.h;
+    if (b.spec.three) {
+      const narrow = w < 560, inHero = v.name === "aStack";
+      u.uOpen.value = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.9) / 1.6)) ** 0.7;
+      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
+      const yaw = (narrow ? -0.25 : -0.62) + (reduced ? 0 : Math.sin(t * 0.16) * 0.22) + v.lean[0] * 0.25;
+      const pitch = (narrow ? 0.22 : 0.36) + v.lean[1] * 0.12;
+      const dist = inHero ? (w < 720 ? 12.5 : 10.5) : 9.4;
+      b.camera.aspect = w / h;
+      b.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
+      if (inHero) b.camera.setViewOffset(w, h, w < 720 ? 0 : -w * 0.2, w < 720 ? -h * 0.18 : 0, w, h); else b.camera.clearViewOffset();
+      b.camera.lookAt(inHero ? 0 : 0.45, 0.05, 0);
+      b.camera.updateProjectionMatrix();
+      if (v.labelEls) {
+        const at = (x, y, z, el, dx) => { v3.set(x, y, z).project(b.camera); el.style.left = `${((v3.x + 1) / 2) * w + dx}px`; el.style.top = `${((1 - v3.y) / 2) * h}px`; el.style.transform = "translate(0, -50%)"; el.style.opacity = String(u.uOpen.value); };
+        LAYERS.forEach((L, i) => at(PW / 2 + 0.6, L.y * u.uOpen.value, PD / 2, v.labelEls[i], 6));
+        const p = b.spec.prov; at(p[0] + 0.22, p[1], p[2], v.labelEls[5], 4);
+      }
+    } else {
+      const s = b.spec;
+      if (s.typing) {
+        const head = reduced ? 1.01 : Math.min(1.01, (t % s.typing.period) / s.typing.run);
+        u.uHead.value = head;
+        if (b.caret && b.caret.length) {
+          let lo = 0, hi = b.caret.length - 1, at = 0;
+          while (lo <= hi) { const m = (lo + hi) >> 1; if (b.caret[m].ord <= head) { at = m; lo = m + 1; } else hi = m - 1; }
+          u.uCaret.value.set(b.caret[at].x + 5, b.caret[at].y);
+        }
+        u.uBlink.value = head < 0.99 || Math.sin(t * 6) > -0.2 ? 1 : 0.15;
+      }
+      if (s.cycle) u.uActive.value = Math.floor(t / s.cycle.every) % s.cycle.n;
+      if (s.boot) {
+        const c = reduced ? 8 : t % s.boot.period;
+        u.uHead.value = Math.min(1.01, c / 3.6);
+        u.uMorph.value = Math.min(1, Math.max(0, (c - 3.8) / 2.2));
+        u.uFade.value = c > 10 ? 1 - (c - 10) : 1;
+        const stage = c < 3.8 ? 0 : c < 6 ? 1 : 2;
+        stageEls.forEach((el, i) => el.classList.toggle("on", i === stage));
+      }
+    }
+    if (w > bufW || h > bufH) { bufW = Math.max(bufW, w); bufH = Math.max(bufH, h); renderer.setSize(bufW, bufH, false); }
+    renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
+    renderer.clear();
+    renderer.render(b.scene, b.camera);
+    const src = renderer.domElement;
+    v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height);
+    v.ctx.drawImage(src, 0, src.height - h * dpr, w * dpr, h * dpr, 0, 0, v.canvas.width, v.canvas.height);
+  }
+
+  let raf = 0;
+  function loop(now) {
+    raf = 0;
+    for (const v of views) if (v.visible) { fit(v); render(v, now); }
+    if (!reduced && document.visibilityState === "visible" && views.some((v) => v.visible)) raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(loop); }
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) { const v = views.find((x) => x.canvas === e.target); if (v) v.visible = e.isIntersecting; }
+    kick();
+  }, { rootMargin: "120px" });
+  views.forEach((v) => {
+    io.observe(v.canvas);
+    const host = v.canvas.closest(".mock, .bs, .close") ?? v.canvas.parentElement;
+    host.addEventListener("pointermove", (e) => { const r = host.getBoundingClientRect(); v.pointer = [((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2]; });
+    host.addEventListener("pointerleave", () => { v.pointer = [0, 0]; });
+  });
+  const ro = new ResizeObserver(() => { views.forEach((v) => { if (v.visible) fit(v); }); kick(); });
+  ro.observe(root);
+  document.addEventListener("visibilitychange", kick);
+  let gone = false;
+  (document.fonts?.load('500 48px "Geist Mono Variable"') ?? Promise.resolve()).catch(() => {}).finally(() => { if (gone) return; views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } v.built = null; }); kick(); });
+  return {
+    retone,
+    dispose() {
+      gone = true;
+      if (raf) cancelAnimationFrame(raf);
+      io.disconnect(); ro.disconnect();
+      document.removeEventListener("visibilitychange", kick);
+      views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } });
+      renderer.dispose(); renderer.forceContextLoss();
+    },
+  };
+}

@@ -13,7 +13,7 @@ const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split("=")
 const only = arg("only")?.split(",");
 const themes = arg("theme") ? [arg("theme")] : ["light", "dark"];
 const want = (name) => !only || only.includes(name);
-const URL_ = process.env.URL ?? "http://localhost:5173/";
+const URL_ = process.env.URL ?? "http://localhost:5173/app";
 
 const ctx = await chromium.launchPersistentContext(profile, {
   channel: "chrome",

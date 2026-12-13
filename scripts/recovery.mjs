@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const URL_ = process.env.FACTORY_URL ?? "http://localhost:5173/";
+const URL_ = process.env.FACTORY_URL ?? "http://localhost:5173/app";
 const headed = process.argv.includes("--headed");
 const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 

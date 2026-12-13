@@ -20,7 +20,7 @@ const turn = async (text) => {
   return page.evaluate(() => window.factory.state.chat.filter((c) => c.kind === "agent").at(-1)?.text ?? "");
 };
 
-await page.goto(process.env.URL ?? "http://localhost:5173/");
+await page.goto(process.env.URL ?? "http://localhost:5173/app");
 await page.evaluate(() => { localStorage.setItem("factory.theme", "light"); localStorage.setItem("factory.agentView", "chat"); });
 await page.reload();
 await ready();

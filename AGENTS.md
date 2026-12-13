@@ -31,7 +31,7 @@ Start with `README.md`, then the code and tests for the area you are changing. T
 
 ```sh
 pnpm install
-APERTURE_URL=… pnpm dev     # http://localhost:5173
+APERTURE_URL=… pnpm dev     # http://localhost:5173/app (the landing page is at /)
 pnpm lab                    # unkernel lab on :5190
 ```
 

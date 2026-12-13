@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const URL_ = process.env.FACTORY_URL ?? "http://localhost:5173/";
+const URL_ = process.env.FACTORY_URL ?? "http://localhost:5173/app";
 const BASE = "https://model.v0id.test/v1";
 const t0 = Date.now();
 const log = (...a) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s`, ...a);

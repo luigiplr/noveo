@@ -11,7 +11,7 @@ for (const p of ctx.pages()) if (p !== page) await p.close();
 page.on("pageerror", (e) => console.log("  pageerror:", e.message));
 const t0 = Date.now();
 const since = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
-await page.goto("http://localhost:5173/");
+await page.goto("http://localhost:5173/app");
 await page.waitForFunction(() => window.factory?.phase === "ready", null, { timeout: 600000 });
 console.log(`${since()} Linux up`);
 await page.waitForFunction(() => window.factory.turboReady, null, { timeout: 600000 });
