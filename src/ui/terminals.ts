@@ -13,7 +13,7 @@ export function registerTerminal(id: string, term: Terminal): () => void {
 
 /** The last `lines` lines of each open shell, trailing blank rows dropped. */
 export function terminalText(lines: number): string {
-  if (open.size === 0) return "No shell is open in the Linux tab.";
+  if (open.size === 0) return "No shell is open in the Terminal tab.";
   const out: string[] = [];
   for (const { label, term } of open.values()) {
     const buf = term.buffer.active;

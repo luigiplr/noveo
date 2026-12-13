@@ -11,8 +11,8 @@ export type PopKind = "window" | "pip";
 
 export const PANE_TITLES: Record<PaneId, string> = {
   preview: "Preview",
-  linux: "Linux",
-  files: "Files",
+  linux: "Terminal",
+  files: "Editor",
   devtools: "DevTools",
 };
 
