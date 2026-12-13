@@ -105,9 +105,10 @@ export const CODE_LINES = LINES.length;
 /** Where the code sits in the box: the file's name above it, then the lines. */
 export const CODE = { top: 118, step: 31, left: 70, char: 13.5, bar: 12, nameY: 50 };
 
-/** A file's worth of code bars (variant: which file; the widths shift a little), and each line's extent for the caret. */
+/** A file's worth of code bars (variant: which file; the widths shift a little): the SVG, each token's extent, and each line's for the caret. */
 export function code(variant: number) {
   const lines: { y: number; x0: number; x1: number }[] = [];
+  const tokens: { line: number; y: number; x0: number; x1: number; accent: boolean }[] = [];
   const rects: string[] = [];
   LINES.forEach(([indent, toks], i) => {
     const y = CODE.top + i * CODE.step;
@@ -118,11 +119,12 @@ export function code(variant: number) {
       // Keywords and strings: the accent.
       const accent = (j === 0 && (i + variant) % 3 === 0) || (w > 8 && (i + j + variant) % 4 === 0);
       rects.push(`<rect x="${x}" y="${y - CODE.bar / 2}" width="${w * CODE.char}" height="${CODE.bar}" rx="${CODE.bar / 2}"${acc(accent)} />`);
+      tokens.push({ line: i, y, x0: x, x1: x + w * CODE.char, accent });
       x += (w + 1) * CODE.char;
     });
     lines.push({ y, x0, x1: toks.length ? x - CODE.char : x0 });
   });
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" fill="currentColor" stroke="none">${rects.join("")}</svg>`, lines };
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" fill="currentColor" stroke="none">${rects.join("")}</svg>`, lines, tokens };
 }
 
 /** Files to name while the agent's activity hasn't said which one it is in. */

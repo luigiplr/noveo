@@ -7,6 +7,7 @@ import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPrev
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
+import { CodeGutter } from "./CodeGutter";
 import { WorkTerminal } from "./WorkTerminal";
 import type { Outline, PaneMode } from "./paneField";
 import { outlineOf } from "./paneOutline";
@@ -455,7 +456,9 @@ function Working(_props: { activity?: string; started?: number }) {
   return (
     <div className="flex size-full flex-col items-center justify-center gap-4 px-6 py-10 [container-type:size]">
       {/* The terminal's room is kept from the start, so the page above never moves when it shows. */}
-      <div data-scene-box className="shrink-0" style={{ width: WORK_WIDTH, aspectRatio: "1 / 0.62" }} />
+      <div data-scene-box className="relative shrink-0 [container-type:inline-size]" style={{ width: WORK_WIDTH, aspectRatio: "1 / 0.62" }}>
+        <CodeGutter />
+      </div>
       <WorkTerminal className="h-40 shrink-0" style={{ width: WORK_WIDTH }} />
       <span role="status" className="sr-only">Building</span>
     </div>

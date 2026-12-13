@@ -9,16 +9,15 @@
 //            on the page's real boxes and lines of text (read from its DOM, PreviewPane's outlineOf),
 //            hold there a beat, and fade with the ground as the page itself comes up in their place.
 // One THREE.Points draw call on the pane's one renderer (paneGl.ts). Every picture is a layout:
-// one target per point (where it goes, what kind of point it is), sampled on the CPU from SVG
-// (three's SVGLoader, MeshSurfaceSampler) and text (the browser's own text rendering, in the UI's
-// font). The shader blends the last layout into the next, so every change is a morph of the same
+// one target per point (where it goes, what kind of point it is), laid out on the CPU from SVG
+// (three's SVGLoader), even runs along lines and bars, and text (the browser's own text
+// rendering, in the UI's font). The shader blends the last layout into the next, so every change is a morph of the same
 // points. Imported only when the pane needs it (it pulls in three).
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, MathUtils, Mesh, NormalBlending,
-  OrthographicCamera, Points, Scene, ShaderMaterial, ShapeGeometry, Timer, Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, MathUtils, NormalBlending,
+  OrthographicCamera, Points, Scene, ShaderMaterial, Timer,
 } from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
-import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { watchLayout } from "@/ui/popout";
 import { borrowRenderer } from "./paneGl";
 import { CODE, CODE_LINES, FILES, UIS, code } from "./paneShapes";
@@ -70,7 +69,8 @@ uniform vec2 uPointer;
 uniform float uPointerOn;
 uniform float uTextAlpha; // type's strength: as strong as the mark in either theme
 uniform float uCalm;      // 1 while the agent works: the field nearly still, no stray blue
-uniform float uSwap;      // 1 for one file's code to the next: a fade, not a flight
+uniform float uSwap;      // a change to or from code, in place, line by line, never a flight: 1, or 2 from one file to the next
+uniform vec3 uBar;        // code's bars: dot size (CSS px), strength of plain and accent tokens
 uniform float uLight;     // 1 on the light theme: ink, so no stray specks, larger firmer points, less shimmer
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
@@ -101,13 +101,14 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.78, uLight), c); s = mix(s, mix(2.3, 2.0, uLight), c); tint = acc * 0.85 * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
-    p = T.xy; a = uTextAlpha; s = 1.5; tint = 0.0; firm = 1.0;
+    p = T.xy; a = uTextAlpha; s = 1.5; tint = acc; firm = 1.0;
   } else if (kind == ${UI}.0) {
     p = T.xy + shim * 0.45; a = mix(0.8, 0.85, uLight); s = mix(1.75, 2.1, uLight); tint = acc * 0.9;
   } else if (kind == ${CODEBAR}.0) {
-    // Written in with the caret: a few px into place, left to right; nothing flies in.
+    // A row of round dots along each token, close enough to read as one rounded bar; written in
+    // with the caret, a few px into place, left to right.
     float typed = smoothstep(T.z, T.z + 0.01, head);
-    p = T.xy + vec2(-5.0 * (1.0 - typed), 0.0); a = mix(0.86, 0.85, uLight) * typed; s = mix(1.7, 2.0, uLight); tint = acc * 0.55 * typed; firm = 1.0;
+    p = T.xy + vec2(-3.0 * (1.0 - typed), 0.0); a = mix(uBar.y, uBar.z, acc) * typed; s = uBar.x; tint = acc * mix(0.7, 1.0, uLight) * typed; firm = 1.0;
   } else if (kind == ${CARET}.0) {
     p = caret + T.xy; a = 0.95 * uBlink; s = mix(1.9, 2.1, uLight); tint = 1.0; firm = 1.0;
   } else if (kind == ${SCATTER}.0) {
@@ -130,12 +131,24 @@ void main() {
   vec2 pos = mix(pa, pb, m) + side * sin(m * PI) * length(d) * 0.18 * (aSeed.w - 0.5);
   float alpha = mix(aa, ab, m), size = mix(sa, sb, m), tint = mix(ta, tb, m);
   if (uSwap > 0.5) {
-    // One file to the next: the old lines and name fade where they are (~0.3 s), then the new appear in place.
-    float gone = clamp(uMix / 0.2, 0.0, 1.0), come = clamp((uMix - 0.2) / 0.2, 0.0, 1.0);
-    pos = gone < 1.0 ? pa : pb;
-    alpha = gone < 1.0 ? aa * (1.0 - gone) : ab * come;
-    size = gone < 1.0 ? sa : sb;
-    tint = gone < 1.0 ? ta : tb;
+    // To or from code, in place: what both have (the window, the caret, the field) slides to where
+    // it now is; the rest goes top to bottom, line by line, shrinking as it fades, and the new comes
+    // in where it lands once the old in its spot has gone. Nothing crosses the pane, and no point
+    // ever shows the two at once.
+    float kA = floor(aA.w + 0.01), kB = floor(aB.w + 0.01);
+    bool keep = kA == kB && (kA == ${FIELD}.0 || (uSwap > 1.5 && (kA == ${UI}.0 || kA == ${CARET}.0) && length(pb - pa) < 40.0));
+    if (keep) {
+      float q = smoothstep(0.0, 0.5, uMix);
+      pos = mix(pa, pb, q); alpha = mix(aa, ab, q); size = mix(sa, sb, q); tint = mix(ta, tb, q);
+    } else {
+      float ya = clamp(pa.y / (2.0 * uHalf.y), 0.0, 1.0), yb = clamp(pb.y / (2.0 * uHalf.y), 0.0, 1.0);
+      float out0 = 0.5 * ya, in0 = max(out0 + 0.18, 0.18 + 0.5 * yb);
+      float gone = clamp((uMix - out0) / 0.18, 0.0, 1.0), come = clamp((uMix - in0) / 0.18, 0.0, 1.0);
+      pos = gone < 1.0 ? pa - vec2(4.0 * gone, 0.0) : pb;
+      alpha = gone < 1.0 ? aa * (1.0 - gone) : ab * come;
+      size = gone < 1.0 ? sa * (1.0 - 0.5 * gone) : sb;
+      tint = gone < 1.0 ? ta : tb;
+    }
   }
   // The idle field leans toward the pointer; words and code stay put.
   vec2 toP = uPointer - pos;
@@ -168,7 +181,6 @@ void main() {
 const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
 
 type CodeVerb = "new" | "edit" | "open";
-const MONO = `"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace`;
 /** The changed block in an edit: four lines, starting somewhere in the file's body. */
 const editStart = (variant: number) => Math.min(CODE_LINES - 5, 3 + (variant % 8));
 
@@ -243,31 +255,29 @@ function strokePoints(svg: string, n: number, rand: () => number, jitter = 1) {
   return out;
 }
 
-/** Points over an SVG's filled shapes (three's SVGLoader.createShapes, ShapeGeometry, MeshSurfaceSampler), by area, in SVG units: [x, y, accent]. */
-const fillCache = new Map<string, [number, number, number][]>();
-function fillPoints(svg: string, n: number, rand: () => number) {
-  const key = `${n}:${svg}`;
-  const hit = fillCache.get(key);
-  if (hit) return hit;
-  const parts = new SVGLoader().parse(svg).paths.map((p) => {
-    const geometry = new ShapeGeometry(SVGLoader.createShapes(p));
-    geometry.computeBoundingBox();
-    const b = geometry.boundingBox!;
-    return { geometry, accent: (p.userData?.node as Element).hasAttribute("data-accent") ? 1 : 0, area: (b.max.x - b.min.x) * (b.max.y - b.min.y) };
-  });
-  const total = parts.reduce((a, p) => a + p.area, 0);
-  const v = new Vector3();
+type Path = { pts: [number, number][]; accent: number; closed?: boolean; inner?: boolean };
+/**
+ * Points at one even spacing along polylines, no jitter: a line's ends included (an `inner` one's
+ * left out, where it meets another line), a closed one's start only once. About `n` in all: [x, y, accent].
+ */
+function evenPaths(paths: Path[], n: number): [number, number, number][] {
+  const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p.pts[i][0], q[1] - p.pts[i][1]), 0));
+  const total = lens.reduce((a, l) => a + l, 0);
+  if (!total || n < 1) return [];
+  const step = total / n;
   const out: [number, number, number][] = [];
-  for (const part of parts) {
-    const sampler = new MeshSurfaceSampler(new Mesh(part.geometry));
-    // Seeded, so a file looks the same each time (three has setRandomGenerator; its types lag).
-    (sampler as unknown as { setRandomGenerator(f: () => number): void }).setRandomGenerator(rand);
-    sampler.build();
-    const k = Math.max(1, Math.round((part.area / total) * n));
-    for (let i = 0; i < k; i++) { sampler.sample(v); out.push([v.x, v.y, part.accent]); }
-    part.geometry.dispose();
-  }
-  fillCache.set(key, out);
+  paths.forEach((p, k) => {
+    const m = Math.max(1, Math.round(lens[k] / step));
+    const from = p.inner ? 1 : 0, to = p.closed || p.inner ? m - 1 : m;
+    let seg = 0, segStart = 0;
+    for (let i = from; i <= to; i++) {
+      const d = (i / m) * lens[k];
+      let segLen = Math.hypot(p.pts[seg + 1][0] - p.pts[seg][0], p.pts[seg + 1][1] - p.pts[seg][1]);
+      while (d > segStart + segLen && seg < p.pts.length - 2) { segStart += segLen; seg++; segLen = Math.hypot(p.pts[seg + 1][0] - p.pts[seg][0], p.pts[seg + 1][1] - p.pts[seg][1]); }
+      const f = segLen ? Math.min(1, (d - segStart) / segLen) : 0, a = p.pts[seg], b = p.pts[seg + 1];
+      out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, p.accent]);
+    }
+  });
   return out;
 }
 
@@ -344,6 +354,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
     uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 },
+    uBar: { value: [3, 0.4, 0.7] as [number, number, number] },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) },
     uOpacity: { value: 0 },
   };
@@ -351,7 +362,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   const points = new Points(geometry, material);
   points.frustumCulled = false;
   scene.add(points);
-  const terminal = createPaneTerminal(uniforms, { text: textPoints, frame: (b, n, r) => alongPaths([{ pts: roundedPath(b), accent: 0 }], n, r) });
+  const terminal = createPaneTerminal(uniforms, { text: textPoints, frame: (b, n) => evenPaths([{ pts: roundedPath(b), accent: 0, closed: true }], n) });
   scene.add(terminal.points);
 
   // --- layouts --------------------------------------------------------------------------
@@ -365,7 +376,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   /** The page the reveal outlines, and its version (a new one is a new layout). */
   let outline: Outline | null = null, outlineV = 0;
   /** How far points scatter off a stroke: less on light, where ink shows every stray. */
-  let jitter = 1;
+  let jitter = 1, light = false;
 
   function build(l: Layout, into: Float32Array) {
     into.fill(0); // FIELD everywhere to begin with
@@ -415,50 +426,66 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       lines = l.verb === "edit" ? all.slice(s0, s0 + 4) : l.verb === "open" ? all.slice(-1) : all;
       const namePx = Math.max(12, b.h * 0.04);
       const [nx, ny] = toBox(b, 44, CODE.nameY);
-      const name = textPoints(l.file, { x: nx, y: ny, px: namePx, align: "left" }, Math.round(NT * 0.58), rand);
+      const name = textPoints(l.file, { x: nx, y: ny, px: namePx, align: "left" }, Math.round(NT * 0.6), rand);
       const nameEnd = name.reduce((m, p) => Math.max(m, p[0]), nx);
       const badge = l.verb === "new" ? "New file" : l.verb === "edit" ? "Edited" : "Open";
-      const badgePts = textPoints(badge, { x: nameEnd + namePx * 0.9, y: ny, px: namePx * 0.78, align: "left" }, Math.round(NT * 0.14), rand, 500);
-      // Line numbers, small and quiet, in the gutter.
-      const nums: [number, number][] = [];
-      page.lines.forEach((ln, i) => {
-        const [gx, gy] = toBox(b, 40, ln.y);
-        nums.push(...textPoints(String(i + 1), { x: gx - namePx * 0.35 * String(i + 1).length, y: gy, px: namePx * 0.72, align: "left" }, Math.round((NT * 0.24) / CODE_LINES), rand, 400, MONO));
-      });
-      name.slice(0, NT).forEach(([x, y], i) => put(i, x, y, 0, TEXT));
-      let t = name.length;
-      badgePts.forEach(([x, y]) => { if (t < NT) put(t++, x, y, 0, UI, 1); });
-      nums.forEach(([x, y]) => { if (t < NT) put(t++, x, y, 0, UI); });
+      const badgePts = textPoints(badge, { x: nameEnd + namePx * 0.9, y: ny, px: namePx * 0.78, align: "left" }, Math.round(NT * 0.16), rand, 500);
+      // The line numbers are DOM text (CodeGutter.tsx): at this size, points smudge them.
+      let t = 0;
+      name.slice(0, NT).forEach(([x, y]) => put(t++, x, y, 0, TEXT));
+      badgePts.forEach(([x, y]) => { if (t < NT) put(t++, x, y, 0, TEXT, 1); });
 
-      // The window: its frame, the tab bar's line with the tab open over it, the gutter's edge, and an edit's mark.
+      // The window: its frame; the tab bar's line, rising into the open tab (round top corners, no
+      // line under it) and on to the far side; the gutter's edge; and an edit's mark. Evenly spaced.
       const px = (sx: number, sy: number) => toBox(b, sx, sy);
       const tabR = Math.min(1000, (nameEnd - b.x) / b.w * 1000 + (badgePts.length ? (badge.length * namePx * 0.5 + namePx * 1.6) / b.w * 1000 : 0) + 28);
-      const paths: { pts: [number, number][]; accent: number }[] = [
-        { pts: roundedPath({ x: b.x, y: b.y, w: b.w, h: b.h, r: Math.min(14, b.h * 0.03) }), accent: 0 },
-        { pts: [px(0, 84), px(16, 84)], accent: 0 },
-        { pts: [px(16, 84), px(16, 22), px(tabR, 22), px(tabR, 84)], accent: 0 },
-        { pts: [px(tabR, 84), px(1000, 84)], accent: 0 },
+      const [l0, barY] = px(0, 84), [tl, tabTop] = px(16, 22), [tr] = px(tabR, 22), [rEnd] = px(1000, 84);
+      const rt = Math.min(8, (barY - tabTop) / 2, (tr - tl) / 2);
+      const arc = (cx: number, cy: number, a0: number): [number, number][] => Array.from({ length: 6 }, (_, i) => { const a = a0 + (i / 5) * (Math.PI / 2); return [cx + Math.cos(a) * rt, cy + Math.sin(a) * rt]; });
+      const paths: Path[] = [
+        { pts: roundedPath({ x: b.x, y: b.y, w: b.w, h: b.h, r: Math.min(14, b.h * 0.03) }), accent: 0, closed: true },
+        { pts: [[l0, barY], [tl, barY], ...arc(tl + rt, tabTop + rt, Math.PI), ...arc(tr - rt, tabTop + rt, -Math.PI / 2), [tr, barY], [rEnd, barY]], accent: 0, inner: true },
         { pts: [px(58, 96), px(58, 600)], accent: 0 },
       ];
       if (l.verb === "edit") {
         const top = page.lines[s0].y - CODE.step / 2, bottom = page.lines[s0 + 3].y + CODE.step / 2;
-        paths.push({ pts: [px(62, top), px(62, bottom)], accent: 1 }, { pts: [px(64, top), px(64, bottom)], accent: 1 });
+        paths.push({ pts: [px(63, top), px(63, bottom)], accent: 1 });
       }
-      const NF = Math.round(NS * 0.16), NC = 40;
-      const chrome = alongPaths(paths, NF, rand).map(([x, y, accent]): [number, number, number, number, number] => [x, y, 0, UI, accent]);
-
-      const caretH = (CODE.bar / 620) * b.h * 1.5;
-      const bars = fillPoints(page.svg, NS - NC - chrome.length, rand).map(([sx, sy, accent]): [number, number, number, number, number] => {
-        const line = Math.min(CODE_LINES - 1, Math.max(0, Math.round((sy - CODE.top) / CODE.step)));
-        const ln = page.lines[line];
-        const f = ln.x1 > ln.x0 ? Math.min(1, Math.max(0, (sx - ln.x0) / (ln.x1 - ln.x0))) : 0;
-        // When it is typed: a new file in order, an edit's block in order and the rest at once, an open file all at once.
-        const z = l.verb === "new" ? (line + f) / CODE_LINES : changed(line) ? (line - s0 + f) / 4 : 0;
-        return [...toBox(b, sx, sy), z, CODEBAR, changed(line) ? 1 : accent];
+      const chromeLen = paths.reduce((a, p) => a + p.pts.slice(1).reduce((q, v, i) => q + Math.hypot(v[0] - p.pts[i][0], v[1] - p.pts[i][1]), 0), 0);
+      // The chrome takes the words' spare points, then the picture's from its end, so from one file to the next each keeps its place.
+      const NC = 12, textFree = NT - t;
+      const fromPic = Math.max(0, Math.min(Math.round(NS * 0.5), Math.ceil(chromeLen / 2.6) - textFree));
+      const chrome = evenPaths(paths, textFree + fromPic);
+      chrome.forEach(([x, y, accent], i) => {
+        if (i < textFree) put(t + i, x, y, 0, UI, accent);
+        else if (i - textFree < fromPic) put(NT + NS - 1 - (i - textFree), x, y, 0, UI, accent);
       });
-      const caret = Array.from({ length: NC }, (): [number, number, number, number, number] => [(rand() - 0.5) * 2.4, (rand() - 0.5) * caretH, 0, CARET, 1]);
-      bars.sort((p, q) => p[2] - q[2]);
-      bars.concat(chrome, caret).slice(0, NS).forEach(([x, y, z, kind, accent], i) => put(NT + i, x, y, z, kind, accent));
+
+      // The code: each token a row of round dots, as wide as its bar, at one spacing for the whole file.
+      const barH = (CODE.bar / 620) * b.h, dot = Math.max(2.2, barH * 0.82);
+      const toks = page.tokens.map((k) => ({ ...k, x0: toBox(b, k.x0, k.y)[0], x1: toBox(b, k.x1, k.y)[0], y: toBox(b, k.x0, k.y)[1] }));
+      const room = NS - NC - fromPic;
+      const span = toks.reduce((a, k) => a + Math.max(0, k.x1 - k.x0 - dot), 0);
+      const gap = Math.max(dot * 0.3, span / Math.max(1, room - toks.length));
+      // Strength for the dots' overlap, so a bar is as strong as one mark of ink (light) or glow (dark).
+      const over = dot / gap;
+      uniforms.uBar.value = light
+        ? [dot, 1 - Math.pow(1 - 0.55, 1 / over), 1 - Math.pow(1 - 0.92, 1 / over)]
+        : [dot, Math.min(0.86, 0.42 / over), Math.min(0.9, 0.8 / over)];
+      let c = NT;
+      for (const k of toks) {
+        const len = Math.max(0, k.x1 - k.x0 - dot), steps = Math.max(0, Math.round(len / gap)), ln = all[k.line];
+        for (let i = 0; i <= steps && c < NT + room; i++) {
+          const x = k.x0 + dot / 2 + (steps ? (len * i) / steps : len / 2);
+          const f = ln.x1 > ln.x0 ? Math.min(1, Math.max(0, (x - ln.x0) / (ln.x1 - ln.x0))) : 0;
+          // When it is typed: a new file in order, an edit's block in order and the rest there from the start, an open file all there.
+          const z = l.verb === "new" ? (k.line + f) / CODE_LINES : changed(k.line) ? (k.line - s0 + f) / 4 : -0.02;
+          put(c++, x, k.y, z, CODEBAR, changed(k.line) || k.accent ? 1 : 0);
+        }
+      }
+      // The caret: a short upright line of dots.
+      const caretH = barH * 1.5;
+      for (let i = 0; i < NC; i++) put(c++, 0, (i / (NC - 1) - 0.5) * caretH, 0, CARET, 1);
     }
     return lines;
   }
@@ -485,7 +512,9 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     if (!pending) return;
     A.set(B); layoutA = layoutB; linesA = linesB;
     uniforms.uHeadA.value = uniforms.uHeadB.value; uniforms.uCaretA.value = [...uniforms.uCaretB.value];
-    uniforms.uSwap.value = layoutA?.kind === "code" && pending.kind === "code" ? 1 : 0;
+    // To or from code (not the reveal, which settles on the page's own shape): in place, never a flight.
+    uniforms.uSwap.value = layoutA?.kind === "code" && pending.kind === "code" ? 2
+      : (layoutA?.kind === "code" || pending.kind === "code") && layoutA?.kind !== "outline" && pending.kind !== "outline" ? 1 : 0;
     linesB = build(pending, B); layoutB = pending; pending = null;
     uniforms.uHeadB.value = 0;
     uniforms.uMix.value = 0;
@@ -681,7 +710,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       uniforms.uLight.value = dark ? 0 : 1;
       material.needsUpdate = true;
       const nextJitter = dark ? 1 : 0.35;
-      if (nextJitter !== jitter) { jitter = nextJitter; relayout(); }
+      if (nextJitter !== jitter || light === dark) { jitter = nextJitter; light = !dark; relayout(); }
       wake();
     },
     setTerminal(lines) { terminal.setLines(lines); wake(); },
