@@ -9,6 +9,10 @@ import nodejs from "simple-icons/icons/nodedotjs.svg?raw";
 import tailwind from "simple-icons/icons/tailwindcss.svg?raw";
 import wasm from "simple-icons/icons/webassembly.svg?raw";
 import three from "simple-icons/icons/threedotjs.svg?raw";
+import vercel from "simple-icons/icons/vercel.svg?raw";
+import cloudflare from "simple-icons/icons/cloudflare.svg?raw";
+import railway from "simple-icons/icons/railway.svg?raw";
+import github from "simple-icons/icons/github.svg?raw";
 import openrouter from "simple-icons/icons/openrouter.svg?raw";
 import huggingface from "simple-icons/icons/huggingface.svg?raw";
 import { MARKS } from "@/components/factory/providerMarks";
@@ -30,10 +34,6 @@ const LOGOS = {
 const GITHUB = "https://github.com/luigiplr/noveo";
 const TONE_KEY = "noveo.landing.tone";
 type Tone = "dark" | "light";
-
-// A visitor who has used the app, or a link meant for it (?intro=1, ?preview=…), goes straight
-// to /app. ?home keeps anyone here.
-const ROUTE = `try{var q=location.search;if(!/[?&]home\\b/.test(q)&&(q||localStorage.getItem("v0id.introSeen")))location.replace("/app"+q+location.hash)}catch(e){}`;
 
 function Mark({ className }: { className?: string }) {
   return (
@@ -76,18 +76,19 @@ export function Landing() {
 
   return (
     <div ref={root} className="landing" data-tone={tone}>
-      <script dangerouslySetInnerHTML={{ __html: ROUTE }} />
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 
       <header className="l-nav">
-        <a className="l-logo" href="/?home" aria-label="Noveo home"><Mark className="l-mark" />noveo</a>
+        <a className="l-logo" href="/" aria-label="noveo.dev home"><Mark className="l-mark" /><span>noveo<b>.</b>dev</span></a>
         <nav aria-label="Sections">
           <a href="#how">How it works</a>
           <a href="#models">Models</a>
+          <a href="#deploy">Deploy</a>
           <a href="#privacy">Privacy</a>
           <a href={GITHUB} target="_blank" rel="noopener">GitHub</a>
         </nav>
+        <div className="l-actions">
         <button type="button" className="l-tone" onClick={flip} aria-label={tone === "dark" ? "Switch to light" : "Switch to dark"}>
           {tone === "dark" ? (
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -95,7 +96,8 @@ export function Landing() {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>
           )}
         </button>
-        <a className="l-btn ghost" href="/app">Open Noveo</a>
+        <a className="l-btn primary small" href="/app">Start building</a>
+        </div>
       </header>
 
       <main id="main">
@@ -144,10 +146,24 @@ export function Landing() {
           </div>
         </section>
 
+        <section id="deploy" className="l-s split deploy" aria-labelledby="deploy-title">
+          <div className="l-copy">
+            <h2 id="deploy-title" className="l-h2">Put it online when it's ready</h2>
+            <p className="l-sub">Deploy to your own Vercel, Cloudflare or Railway account, push it to GitHub, or download a .zip. It's your code, wherever it goes.</p>
+          </div>
+          <ul className="l-targets" aria-label="Where it can go">
+            <li><Icon svg={vercel} label="Vercel" /><span>Vercel</span></li>
+            <li><Icon svg={cloudflare} label="Cloudflare" /><span>Cloudflare</span></li>
+            <li><Icon svg={railway} label="Railway" /><span>Railway</span></li>
+            <li><Icon svg={github} label="GitHub" /><span>GitHub</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16" /></svg><span>.zip</span></li>
+          </ul>
+        </section>
+
         <section id="privacy" className="l-s lift split" aria-labelledby="privacy-title">
           <div className="l-copy">
             <h2 id="privacy-title" className="l-h2">Private, and still reachable</h2>
-            <p className="l-sub">Your code, chats and keys stay in your browser. Some sites block requests from web pages; for those, the browser extension or the Relay app reaches them from your own computer, never through ours.</p>
+            <p className="l-sub">Your code, chats and keys stay in your browser. Browsers only let a page talk to sites that allow it, a safety rule called CORS, and many sites don't. For those, the browser extension or the Relay app makes the request from your own computer, never through ours.</p>
           </div>
           <div className="l-scene-box">
             <canvas className="l-scene" data-scene="bWall" aria-hidden="true" />
@@ -173,14 +189,14 @@ export function Landing() {
 
         <section className="l-close" aria-labelledby="close-title">
           <canvas className="l-scene" data-scene="bClose" aria-hidden="true" />
-          <h2 id="close-title" className="l-giant">Build in <em>private.</em></h2>
+          <h2 id="close-title" className="l-giant"><span data-close-word="">Build in</span> <em data-close-word="lit">private.</em></h2>
           <p className="l-sub">Your code, your chats and your keys never leave your browser.</p>
           <div className="l-btns"><a className="l-btn primary" href="/app">Start building</a><a className="l-btn" href={GITHUB} target="_blank" rel="noopener">Star it on GitHub</a></div>
         </section>
       </main>
 
       <footer className="l-foot">
-        <span>Noveo is open source under Apache-2.0.</span>
+        <span>Made by <a className="l-credit" href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a className="l-credit" href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0</span>
         <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
       </footer>
     </div>

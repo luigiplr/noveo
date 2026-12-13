@@ -114,7 +114,7 @@ Every model source has a **Connection** setting. **Automatic** tries the browser
 
 ## Hosting
 
-`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [noveo.dev](https://noveo.dev) serves the app. [vøid.dev](https://vøid.dev) and [v0id.build](https://v0id.build), its old names, redirect to it. `infra/` holds the Terraform for the zones, domains and redirects.
+`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [noveo.dev](https://noveo.dev) serves the landing page and the app (at /app). [vøid.dev](https://vøid.dev) and [v0id.build](https://v0id.build), its old names, redirect to it. `infra/` holds the Terraform for the zones, domains and redirects.
 
 Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 

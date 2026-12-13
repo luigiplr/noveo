@@ -262,7 +262,9 @@ function MobileTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <header className="flex shrink-0 items-center gap-1 pt-[env(safe-area-inset-top)] pr-1.5 pl-3.5">
       <div className="flex h-13 min-w-0 flex-1 items-center gap-1.5">
-        <Mark className="size-[22px] shrink-0 text-foreground" color />
+        <a href="/" aria-label="Noveo home" className="grid size-9 shrink-0 place-items-center rounded-md outline-none transition-opacity hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring/50">
+          <Mark className="size-[22px] text-foreground" color />
+        </a>
         <div className="min-w-0 [&_button]:text-[15px] [&_button]:font-semibold"><ProjectSwitcher /></div>
       </div>
       <div className="[&_button]:h-8 [&_button]:rounded-full [&_button]:border [&_button]:px-3 [&_button]:text-foreground"><DeployButton /></div>
@@ -367,10 +369,10 @@ function HeaderTabs<T extends string>({ value, onChange, options, popped }: { va
 function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3.5">
-      <div className="flex items-center gap-2">
+      <a href="/" aria-label="Noveo home" className="-mx-1 flex items-center gap-2 rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring/50">
         <Mark className="size-5 text-foreground" color />
         <Wordmark className="text-[13.5px] font-medium tracking-tight" />
-      </div>
+      </a>
       <span className="text-[13px] text-border select-none">/</span>
       <ProjectSwitcher />
       <DeployButton />
