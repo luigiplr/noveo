@@ -1,20 +1,45 @@
-# v0id
+<p align="center">
+  <a href="https://vøid.dev"><img src="public/v0id-mark.png" width="96" height="96" alt="vøid"></a>
+</p>
 
-Describe an app and watch it run. An AI agent builds a real Next.js app (Turbopack, Tailwind, pnpm) on Linux running inside your browser tab, with a live preview beside the chat.
+<h1 align="center">vøid</h1>
 
-**Live:** https://v0id.build
+<p align="center">
+  Describe an app and watch it run.<br>
+  An AI agent builds a real Next.js app on Linux, inside your browser tab.
+</p>
 
-- **All in the tab.** A Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)) runs Node and `next dev --turbopack`. The agent is [fx](https://fx.sh) (Vercel Labs), running as WebAssembly through `libfx/browser`.
-- **No sign-up, no servers.** Code, chats and keys stay in your browser. Model calls go straight from your tab to the provider you pick. The site is static files on Cloudflare.
-- **Bring your own model.** v0id sells no AI credits. Paste a key (OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway, or any OpenAI-compatible server), or sign in with OpenRouter, Hugging Face or Pollinations.
+<p align="center">
+  <a href="https://vøid.dev"><strong>vøid.dev</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#run-it-locally">Run it locally</a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE">MIT</a>
+</p>
+
+---
+
+Open [vøid.dev](https://vøid.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
+
+## Why it's different
+
+- **Linux in the tab.** A Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)) runs Node and `next dev --turbopack`. The agent is [fx](https://fx.sh) (Vercel Labs), also running as WebAssembly, through `libfx/browser`.
+- **Your data stays in your browser.** Code, chats and keys stay in your browser. Model calls go straight from your tab to the provider you pick. The site itself is static files on Cloudflare.
+- **Bring your own model.** vøid sells no AI credits. Sign in with ChatGPT, OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
+- **Fast starts.** A warmed memory snapshot gets Next.js up in seconds.
 
 ## What's in it
 
-- **Chat** (assistant-ui) and the real **fx terminal**, sharing one conversation, synced at the end of each turn.
-- **Preview**, a **Linux** shell and **Files** (Monaco). The right-hand panes can pop out into their own windows, and the preview has DevTools.
-- **Agent tools:** files, a shell in the guest, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `web_fetch`, `web_search` and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs).
-- **Projects** that persist across reloads. Import from a folder or a GitHub repo, push to GitHub, download as .zip, deploy to Vercel.
-- **Fast starts:** a warmed memory snapshot brings Next.js up in seconds.
+| | |
+|---|---|
+| **Chat** | assistant-ui, sharing one conversation with the real **fx terminal**, synced at the end of each turn |
+| **Preview** | The running app, with DevTools |
+| **Linux** | A shell in the guest |
+| **Files** | A Monaco editor over the project |
+| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
+| **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel |
+
+The right-hand panes can pop out into their own windows.
 
 ## Run it locally
 
@@ -24,18 +49,33 @@ pnpm disk:bake    # builds the Linux image into public/unk/ (takes a while)
 pnpm dev          # http://localhost:5173
 ```
 
-Open it in Chrome (WebAssembly JSPI is required) and add a model in Settings. With Tailscale [Aperture](https://tailscale.com/kb/aperture), `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` routes model calls through your tailnet with no key in the page. `?intro=1` replays the welcome, `?intro=0` skips it, and ⌘⇧U replays it in dev.
+Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a model in Settings.
+
+- **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page.
+- **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
+
+## Signing in
+
+Settings keeps OAuth tokens in this browser's IndexedDB.
+
+- **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
+- **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
+- **Anthropic and Kimi** take API keys. Their account sign-ins are only for their own apps, not for third-party OAuth clients.
+
+`node scripts/oauth-check.mjs` checks these in Chrome: the authorize addresses, popup callbacks, handling of a bad code, and the public model endpoints. A full sign-in and model turn needs an account.
 
 ## Hosting
 
-`pnpm build && pnpm exec wrangler deploy` publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker stitches back together. `infra/` holds the Terraform for the zones, domains and redirects. `AGENTS.md` has the project's rules for contributors and coding agents.
+`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [v0id.build](https://v0id.build) serves the app, and [vøid.dev](https://vøid.dev) redirects to it. `infra/` holds the Terraform for the zones, domains and redirects.
+
+Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
 ## Limits
 
-- Chrome, or another browser with WebAssembly JSPI.
-- The tab can only reach sites that allow browser requests (CORS); features that need others are hidden.
-- Linux in the tab has no general network access, so it installs only what's in the image.
+- It needs Chrome or another browser with WebAssembly JSPI.
+- The tab can only reach sites that allow browser requests (CORS). Features that need any other site are hidden.
+- Linux in the tab has no general network access, so it can only install what's already in the image.
 
 ## Licence
 
-MIT. The bundled docs keep their own licences: Next.js and shadcn/ui are MIT, the React docs CC BY 4.0. Tailwind's docs are indexed by title and link only.
+[MIT](LICENSE). The bundled docs keep their own licences: Next.js and shadcn/ui are MIT, and the React docs are CC BY 4.0. Tailwind's docs are indexed by title and link only.
