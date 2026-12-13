@@ -8,6 +8,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  LinearSRGBColorSpace,
   NormalBlending,
   OrthographicCamera,
   Points,
@@ -66,11 +67,12 @@ void main() {
   vec2 pos = mix(drift, target, a) + side * sin(a * 3.14159) * length(d) * 0.22 * (aSeed.w - 0.5);
 
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
-  float size = mix(0.9 + 1.4 * fract(aSeed.w * 7.0), mix(2.4, 2.9, uLight), a) * mix(0.75, 1.0, depth);
+  float size = mix(0.9 + 1.4 * fract(aSeed.w * 7.0), mix(2.4, 2.0, uLight), a) * mix(0.75, 1.0, depth);
   gl_PointSize = size * uDpr;
   // On light, grey specks drifting over a pale ground read as dirt: they come in faint and firm up on the mark.
-  vAlpha = mix((0.16 + 0.3 * depth) * (1.0 - 0.85 * uLight), mix(0.92, 0.97, uLight), a);
-  vTint = aTint;
+  vAlpha = mix((0.16 + 0.3 * depth) * (1.0 - 0.85 * uLight), mix(0.92, 0.78, uLight), a);
+  // aTint: 1 on the dot, 0.5 on the few arch points that glint blue on dark (on light the blue stays on the dot).
+  vTint = aTint > 0.75 ? 1.0 : step(0.25, aTint) * (1.0 - uLight);
 }`;
 
 const FRAG = /* glsl */ `
@@ -83,7 +85,7 @@ varying float vTint;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float alpha = (1.0 - smoothstep(mix(0.15, 0.3, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
+  float alpha = (1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
   gl_FragColor = vec4(mix(uColor, uAccent, vTint), alpha);
 }`;
 
@@ -133,12 +135,18 @@ export function mulberry(seed: number) {
 }
 
 /** A CSS colour (oklch included) as a three.js Color, read back through a canvas. */
-export function cssColor(css: string): Color {
+/**
+ * A CSS colour for a shader uniform. The scenes' ShaderMaterials write their colour straight to
+ * the canvas, with no linear-to-sRGB step, so a colour converted to linear comes out darker and
+ * deeper (--agent turns navy). `exact` keeps the sRGB values, so the canvas shows the token as
+ * CSS does: light uses it. Dark keeps the converted colours its additive glow was tuned with.
+ */
+export function cssColor(css: string, exact = false): Color {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
   const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-  return new Color().setRGB(r / 255, g / 255, b / 255, "srgb");
+  return new Color().setRGB(r / 255, g / 255, b / 255, exact ? LinearSRGBColorSpace : "srgb");
 }
 
 export function createVoidScene(container: HTMLElement, opts: { count?: number } = {}): VoidScene {
@@ -163,7 +171,7 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     start.set([rand() * 2.2 - 0.1, rand() * 2.2 - 0.1, rand()], i * 3);
     // Thresholds: a few points form the mark early, most of it while the kernel boots.
     seed.set([Math.pow(rand(), 0.85) * 0.92 + 0.04, rand() * 6.283, 0.08 + rand() * 0.22, rand()], i * 4);
-    tint[i] = dot || rand() < 0.05 ? 1 : 0; // the dot in the accent, as in the colour mark
+    tint[i] = dot ? 1 : rand() < 0.05 ? 0.5 : 0; // the dot in the accent, as in the colour mark
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("aTarget", new BufferAttribute(target, 2));
@@ -241,8 +249,8 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     setProgress(p) { goal = Math.max(goal, Math.min(1, p)); },
     setAnchor(x, y, r) { anchor = [x, y, r]; place(); },
     setColors(fg, accent, dark) {
-      uniforms.uColor.value.copy(cssColor(fg));
-      uniforms.uAccent.value.copy(cssColor(accent));
+      uniforms.uColor.value.copy(cssColor(fg, !dark));
+      uniforms.uAccent.value.copy(cssColor(accent, !dark));
       // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
       uniforms.uLight.value = dark ? 0 : 1;

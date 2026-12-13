@@ -98,18 +98,18 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
   if (kind == ${MARK}.0) {
     float c = smoothstep(T.z - 0.16, T.z + 0.02, uBootP);
     c = c * c * (3.0 - 2.0 * c);
-    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.97, uLight), c); s = mix(s, mix(2.3, 2.9, uLight), c); tint = acc * 0.85 * c;
+    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.78, uLight), c); s = mix(s, mix(2.3, 2.0, uLight), c); tint = acc * 0.85 * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
-    p = T.xy; a = uTextAlpha; s = mix(1.5, 1.7, uLight); tint = 0.0; firm = 1.0;
+    p = T.xy; a = uTextAlpha; s = 1.5; tint = 0.0; firm = 1.0;
   } else if (kind == ${UI}.0) {
-    p = T.xy + shim * 0.45; a = mix(0.8, 0.95, uLight); s = mix(1.75, 2.5, uLight); tint = acc * 0.9;
+    p = T.xy + shim * 0.45; a = mix(0.8, 0.85, uLight); s = mix(1.75, 2.1, uLight); tint = acc * 0.9;
   } else if (kind == ${CODEBAR}.0) {
     // Written in with the caret: a few px into place, left to right; nothing flies in.
     float typed = smoothstep(T.z, T.z + 0.01, head);
-    p = T.xy + vec2(-5.0 * (1.0 - typed), 0.0); a = mix(0.86, 0.95, uLight) * typed; s = mix(1.7, 2.3, uLight); tint = acc * 0.55 * typed; firm = 1.0;
+    p = T.xy + vec2(-5.0 * (1.0 - typed), 0.0); a = mix(0.86, 0.85, uLight) * typed; s = mix(1.7, 2.0, uLight); tint = acc * 0.55 * typed; firm = 1.0;
   } else if (kind == ${CARET}.0) {
-    p = caret + T.xy; a = 0.95 * uBlink; s = mix(1.9, 2.4, uLight); tint = 1.0; firm = 1.0;
+    p = caret + T.xy; a = 0.95 * uBlink; s = mix(1.9, 2.1, uLight); tint = 1.0; firm = 1.0;
   } else if (kind == ${SCATTER}.0) {
     p = aStart.xy * uHalf; a = (0.07 + 0.15 * depth) * step(0.5, fract(aSeed.x * 3.17)); danger = 1.0; tint = 0.0;
   }
@@ -160,7 +160,7 @@ void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
   // On light a firmer core, so neighbours join into a stroke instead of a stipple.
-  float alpha = (1.0 - smoothstep(mix(0.15, 0.3, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
+  float alpha = (1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
   gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger * 0.85), alpha);
 }`;
 
@@ -390,7 +390,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       fillText(textPoints(l.word, { x: wb.x + wb.w / 2, y: wb.y + wb.h / 2, px: wb.px ?? wb.h * 0.7, align: "center" }, NT, rand));
       fillPic(Array.from({ length: NS }, () => {
         const [mx, my, dot] = markPoint(rand);
-        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, dot || rand() < 0.05 ? 1 : 0];
+        // On dark a few arch points glint blue too; on light the blue stays on the dot (same rand() calls either way).
+        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
       }));
     } else if (l.kind === "idle") {
       const b = pic(), ui = UIS[l.ui % UIS.length];
@@ -622,13 +623,13 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       if (mode === "reveal") want({ kind: "outline", v: outlineV });
     },
     setColors(fg, accent, danger, dark) {
-      uniforms.uColor.value.copy(cssColor(fg));
-      uniforms.uAccent.value.copy(cssColor(accent));
-      uniforms.uDanger.value.copy(cssColor(danger));
+      uniforms.uColor.value.copy(cssColor(fg, !dark));
+      uniforms.uAccent.value.copy(cssColor(accent, !dark));
+      uniforms.uDanger.value.copy(cssColor(danger, !dark));
       // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
       terminal.setBlending(material.blending);
-      uniforms.uTextAlpha.value = dark ? 0.6 : 0.95;
+      uniforms.uTextAlpha.value = dark ? 0.6 : 0.8;
       uniforms.uLight.value = dark ? 0 : 1;
       material.needsUpdate = true;
       const nextJitter = dark ? 1 : 0.35;

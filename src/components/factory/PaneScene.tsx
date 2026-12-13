@@ -106,6 +106,8 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
       try {
         const area = host.current.clientWidth * host.current.clientHeight;
         scene.current = createPaneField(canvas.current, { count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: null });
+        // The theme before the first frame (the effect below keeps it in step after).
+        themeScene(scene.current, host.current, document.documentElement.classList.contains("dark"));
         // The page to outline first, then the state: a reveal starts on the page's shape, not on nothing.
         scene.current.setOutline(outlineNow.current);
         scene.current.setMode(modeNow.current);
@@ -132,10 +134,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);
   useEffect(() => {
-    if (gl !== "ok") return;
-    const css = getComputedStyle((host.current?.ownerDocument ?? document).documentElement);
-    const v = (k: string) => css.getPropertyValue(k).trim();
-    scene.current?.setColors(v("--foreground"), v("--agent"), v("--destructive"), resolved === "dark");
+    if (gl === "ok" && scene.current && host.current) themeScene(scene.current, host.current, resolved === "dark");
   }, [gl, resolved]);
 
   if (!mounted) return null;
@@ -147,6 +146,13 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
       </div>
     </div>
   );
+}
+
+/** The scene's colours from the theme's tokens, read where the pane is (it may be popped out). */
+function themeScene(scene: PaneField, host: HTMLElement, dark: boolean) {
+  const css = getComputedStyle(host.ownerDocument.documentElement);
+  const v = (k: string) => css.getPropertyValue(k).trim();
+  scene.setColors(v("--foreground"), v("--agent"), v("--destructive"), dark);
 }
 
 /** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */

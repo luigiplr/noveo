@@ -7,6 +7,11 @@ import type { ChatField, ChatFieldMode } from "./chatField";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+function themeField(field: ChatField, dark: boolean) {
+  const css = getComputedStyle(document.documentElement);
+  field.setColors(css.getPropertyValue("--foreground").trim() || "#888", css.getPropertyValue("--agent").trim() || "#888", dark);
+}
+
 export function ChatScene({ mode, leaving = false, delay = 0, mark, className }: {
   mode: ChatFieldMode;
   /** Fade the points out (the real messages are fading in). */
@@ -29,6 +34,8 @@ export function ChatScene({ mode, leaving = false, delay = 0, mark, className }:
         if (gone || !host.current || !host.current.clientWidth) return;
         try {
           field.current = createChatField(host.current, mode, { still: reduced(), mark });
+          // The theme before the first frame (the effect below keeps it in step after).
+          themeField(field.current, document.documentElement.classList.contains("dark"));
           setMade((n) => n + 1);
         } catch (e) {
           console.warn("[chat] no WebGL for the chat's scene", e);
@@ -45,8 +52,7 @@ export function ChatScene({ mode, leaving = false, delay = 0, mark, className }:
   }, [mode]);
 
   useEffect(() => {
-    const css = getComputedStyle(document.documentElement);
-    field.current?.setColors(css.getPropertyValue("--foreground").trim() || "#888", css.getPropertyValue("--agent").trim() || "#888", resolved === "dark");
+    if (field.current) themeField(field.current, resolved === "dark");
   }, [resolved, made]);
 
   useEffect(() => { if (leaving) field.current?.fadeOut(250); }, [leaving, made]);

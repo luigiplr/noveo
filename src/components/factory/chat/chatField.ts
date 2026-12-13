@@ -28,8 +28,8 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
   // On light the mark's points grow and firm up until they join into one stroke; the field is not drawn.
   float onMark = aKind.x * uLight;
-  gl_PointSize = aSeed.y * mix(1.0, 1.7, onMark) * uDpr;
-  vAlpha = mix(aSeed.z, 0.92, onMark) * (1.0 - aKind.z * uLight);
+  gl_PointSize = aSeed.y * mix(1.0, 1.3, onMark) * uDpr;
+  vAlpha = mix(aSeed.z, 0.8, onMark) * (1.0 - aKind.z * uLight);
   vTint = aKind.y * uLight;
 }`;
 
@@ -43,7 +43,7 @@ varying float vTint;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  gl_FragColor = vec4(mix(uColor, uAccent, vTint), (1.0 - smoothstep(mix(0.1, 0.3, uLight), 0.5, d)) * vAlpha * uOpacity);
+  gl_FragColor = vec4(mix(uColor, uAccent, vTint), (1.0 - smoothstep(mix(0.1, 0.2, uLight), 0.5, d)) * vAlpha * uOpacity);
 }`;
 
 type Shape = { x: number; y: number; w: number; h: number; r: number };
@@ -145,8 +145,8 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
       if (opts.still) { uniforms.uOpacity.value = 0; draw(); }
     },
     setColors(fg, accent, dark) {
-      uniforms.uColor.value.copy(cssColor(fg));
-      uniforms.uAccent.value.copy(cssColor(accent));
+      uniforms.uColor.value.copy(cssColor(fg, !dark));
+      uniforms.uAccent.value.copy(cssColor(accent, !dark));
       uniforms.uLight.value = dark ? 0 : 1;
       if (opts.still || !raf) draw();
     },
