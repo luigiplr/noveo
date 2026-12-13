@@ -6,7 +6,8 @@
 //   <snapshot>  next-*.snap.gz, the warmed memory snapshot, whole
 // On the site they are not files. scripts/split-disk.mjs splits each bake into static,
 // immutable pieces under /unk/<version>/ (no file over Workers Static Assets' 25 MiB):
-//   index.json, blocks/<n> (4 MiB each, empty ones left out), <distro>, snap/<i> (20 MiB parts)
+//   index.json, blocks/<n> (4 MiB each, empty ones left out; gzipped when index.encoding
+//   is "gzip"), <distro>, snap/<i> (20 MiB parts)
 // This answers each request from those pieces: the data disk's ranges are stitched from
 // the blocks they cover (zeros where a block is empty), the distro's are cut from the whole
 // file, and the snapshot is the parts end to end. Every piece is kept in Cache Storage under
@@ -18,7 +19,7 @@
 // requests go to the network as they are.
 
 const DISK_CACHE = "linux-disk-v2";
-const BLOCK_RAM = 12; // blocks kept decoded in memory (48 MiB): a boot reads each many times
+const BLOCK_RAM = 12; // blocks kept unpacked in memory (48 MiB): a boot reads each many times
 
 /** version → Promise<index | null> */
 const diskIndexes = new Map();
@@ -70,32 +71,40 @@ async function resolveDisk(name) {
 const ram = new Map(); // url → Uint8Array, in use order
 const inflight = new Map(); // url → Promise<Uint8Array>
 
-async function diskPiece(url) {
+/** Unpacks a gzipped piece (DecompressionStream: no library). */
+async function gunzip(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+}
+
+/**
+ * A piece's bytes; `gzipped` ones are kept packed in Cache Storage and unpacked in memory.
+ * `inflight` holds a piece as shipped (packed), so anything else that fetches pieces can
+ * join a fetch already running; unpacking happens after it.
+ */
+async function diskPiece(url, gzipped = false) {
   const held = ram.get(url);
   if (held) { ram.delete(url); ram.set(url, held); return held; }
-  if (inflight.has(url)) return inflight.get(url);
-  const p = (async () => {
-    const cache = await caches.open(DISK_CACHE);
-    const abs = new URL(url, self.location.origin).href;
-    let res = await cache.match(abs);
-    if (!res) {
+  let p = inflight.get(url);
+  if (!p) {
+    p = (async () => {
+      const cache = await caches.open(DISK_CACHE);
+      const abs = new URL(url, self.location.origin).href;
+      const res = await cache.match(abs);
+      if (res) return new Uint8Array(await res.arrayBuffer());
       const net = await fetch(abs);
       if (!net.ok) throw new Error(`${url}: HTTP ${net.status}`);
       const body = new Uint8Array(await net.arrayBuffer());
       await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
       return body;
-    }
-    return new Uint8Array(await res.arrayBuffer());
-  })();
-  inflight.set(url, p);
-  try {
-    const bytes = await p;
-    ram.set(url, bytes);
-    while (ram.size > BLOCK_RAM) ram.delete(ram.keys().next().value);
-    return bytes;
-  } finally {
-    inflight.delete(url);
+    })();
+    inflight.set(url, p);
+    p.finally(() => { if (inflight.get(url) === p) inflight.delete(url); }).catch(() => {});
   }
+  const shipped = await p;
+  const bytes = gzipped ? await gunzip(shipped) : shipped;
+  ram.set(url, bytes);
+  while (ram.size > BLOCK_RAM) ram.delete(ram.keys().next().value);
+  return bytes;
 }
 
 const DISK_HEADERS = {
@@ -123,7 +132,7 @@ async function dataBytes(index, start, end) {
   for (let n = Math.floor(start / index.block); n * index.block <= end; n++) {
     if (!kept.has(n)) continue; // an empty block: zeros, as `out` already is
     const b0 = n * index.block;
-    jobs.push(diskPiece(`/unk/${index.version}/blocks/${n}`).then((block) => {
+    jobs.push(diskPiece(`/unk/${index.version}/blocks/${n}`, index.encoding === "gzip").then((block) => {
       const from = Math.max(start, b0), to = Math.min(end, b0 + index.block - 1);
       out.set(block.subarray(from - b0, to - b0 + 1), from - start);
     }));

@@ -7,7 +7,7 @@
 //   /unk/<snapshot>  the snapshot's parts end to end
 
 type Assets = { fetch(request: Request | string): Promise<Response> };
-type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; parts: number; snapshotSize: number };
+type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; encoding?: "gzip"; parts: number; snapshotSize: number };
 
 const HEADERS = { "accept-ranges": "bytes", "content-type": "application/octet-stream", "cross-origin-resource-policy": "same-origin", "cache-control": "no-store" };
 
@@ -65,7 +65,9 @@ export async function serveDisk(request: Request, assets: Assets): Promise<Respo
         if (!kept.has(n)) continue;
         const b0 = n * index.block;
         jobs.push(asset(assets, url.origin, `${base}blocks/${n}`).then(async (r) => {
-          const block = new Uint8Array(await r.arrayBuffer());
+          // Blocks are gzipped when index.encoding says so (scripts/split-disk.mjs).
+          const body = index.encoding === "gzip" ? r.body!.pipeThrough(new DecompressionStream("gzip")) : r.body!;
+          const block = new Uint8Array(await new Response(body).arrayBuffer());
           const from = Math.max(start, b0), to = Math.min(end, b0 + index.block - 1);
           out.set(block.subarray(from - b0, to - b0 + 1), from - start);
         }));

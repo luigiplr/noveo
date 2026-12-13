@@ -54,8 +54,7 @@ is correct but several times slower than a laptop).
   errors. \`curl -s localhost:${PORT}/preview\` (or /preview/<route>) shows what a page renders.
 - \`git\` is installed for local history. The only network is the npm registry:
   \`pnpm add <pkg>\` works (slowly; prefer what is installed). Other hosts (GitHub,
-  nodejs.org, apk mirrors) are unreachable, so \`mise\` (installed) can only manage tools
-  already on the disk. Otherwise do not fetch from the internet. Use next, react,
+  nodejs.org, apk mirrors) are unreachable, so do not fetch from the internet. Use next, react,
   react-dom and Tailwind CSS v4 (utility classes in className; app/globals.css starts with
   \`@import "tailwindcss"\`, add theme tokens there with @theme), and your own code. pnpm is
   the package manager (\`pnpm exec\`, \`pnpm run\`); there is no npm.
@@ -70,6 +69,9 @@ const FILES = {
   "next.config.mjs": NEXT_CONFIG,
   "AGENTS.md": AGENTS_MD,
   ".npmrc": "node-linker=hoisted\n",
+  // Tailwind's WebAssembly build is a fallback for platforms without a native one; the
+  // native arm64 musl build is always there, so the fallback is 7 MiB never read.
+  "pnpm-workspace.yaml": "ignoredOptionalDependencies:\n  - \"@tailwindcss/oxide-wasm32-wasi\"\n",
   "postcss.config.mjs": `export default { plugins: { "@tailwindcss/postcss": {} } };\n`,
   "jsconfig.json": JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] } } }, null, 2) + "\n",
   // data-v0id-starter: the factory shows its own empty state over the untouched starter.
@@ -130,20 +132,8 @@ await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // git (apk: git and its libcurl, pcre2, expat; ~9 MiB): local history works offline. The
 // GitHub CLI is not baked: the guest has no network (no relay; see src/linux.ts).
 await sh("sudo apk add --no-cache git >/dev/null && git --version");
-// mise, for adding tools in a session (its static musl build, checked against the release's
-// SHA-256; ~160 MiB on the disk, read only when it runs). Its tools and shims live in
-// ~/.local/share/mise on the data disk, so they survive a reload. Downloads need hosts the
-// page can fetch (see NET_ROUTES in src/linux.ts): GitHub and nodejs.org are not among them.
-const MISE = { version: "2026.11.14", sha256: "7a5252b6a4f30baa96486234e9f217c9f9aaef2343f32b744cd1a54fb4248268" };
-await sh([
-  `curl -sSfL -o /tmp/mise https://github.com/jdx/mise/releases/download/v${MISE.version}/mise-v${MISE.version}-linux-arm64-musl`,
-  `echo '${MISE.sha256}  /tmp/mise' | sha256sum -c -s`,
-  "mkdir -p ~/.local/bin && mv /tmp/mise ~/.local/bin/mise && chmod +x ~/.local/bin/mise",
-  "~/.local/bin/mise --version",
-].join(" && "));
-await sh("sudo sh -c 'cat > /etc/profile.d/mise.sh'", `# mise's tools, through its shims (any shell): \`mise use -g <tool>\` puts them on PATH.
-export PATH="$HOME/.local/share/mise/shims:$PATH"
-`);
+// No mise: the tools it installs come from GitHub and nodejs.org, which the tab cannot
+// reach (see NET_ROUTES in src/linux.ts), so it was 159 MiB of disk that could do nothing.
 await sh("mkdir -p /tmp/h && HOME=/tmp/h node --version"); // the node shim fetches Node's current LTS into /tmp/h
 await sh("mkdir -p ~/app");
 for (const [path, content] of Object.entries(FILES)) await sh(`mkdir -p "$(dirname ~/app/${path})" && cat > ~/app/${path}`, content);
@@ -166,6 +156,8 @@ await sh([
 await sh([
   "cd /tmp/h/.local/share/node/v*",
   "rm -rf include share CHANGELOG.md README.md lib/node_modules/npm lib/node_modules/corepack bin/npm bin/npx bin/corepack",
+  // Node's release binary carries its symbol tables: stripped, it is ~35 MiB smaller and runs the same.
+  "sudo apk add --no-cache binutils >/dev/null && strip bin/node && sudo apk del binutils >/dev/null",
   "mkdir -p ~/.local/share/node ~/.local/bin",
   "cp -a /tmp/h/.local/share/node/v* ~/.local/share/node/",
   "ln -sf ~/.local/share/node/$(basename $(pwd))/bin/node ~/.local/bin/node",
@@ -248,6 +240,11 @@ await sh("printf 'registry=http://registry.npmjs.org/\\nstore-dir=/home/user/.lo
 // The starter's own files (not node_modules), for "New project" (resetDisk in src/linux.ts).
 await sh("mkdir -p ~/.factory/starter && cd ~/app && tar cf - --exclude=./node_modules --exclude=./.next . | tar xf - -C ~/.factory/starter");
 await sh("rm -rf /tmp/* /var/cache/apk/*; sync");
+// A block written once stays in the image after its file is deleted (apk's packages, the
+// npm cache, binutils...), and scripts/split-disk.mjs ships every block that is not all
+// zeros. Filling the free space with zeros and deleting the fill makes those blocks empty
+// again (~100 MiB fewer to download). dd stops when the disk is full, by design.
+await sh("sudo dd if=/dev/zero of=/data/.zero bs=4M 2>/dev/null; sudo rm -f /data/.zero; sync");
 console.log(T(), "data disk used:", (await sh("df -m /data | awk 'NR==2{print $3}'")).trim(), "MiB");
 await vm.exec("poweroff", [], { user: "root" }).catch(() => {});
 await Promise.race([vm.exited, sleep(20_000)]).catch(() => {});
@@ -266,7 +263,16 @@ await warmPage();
 console.log(T(), `next dev up and warm in ${((Date.now() - ts) / 1000).toFixed(1)} s (a cold start in the tab)`);
 await settle("snapshot boot");
 let encoded;
-await vm.snapshot({ commit: (s) => { encoded = encodeSnapshot(s); } });
+// A snapshot refuses while vsock packets are in flight, and the last `sh` (settle's) can
+// still have some: wait and try again rather than lose the bake.
+for (let i = 1; ; i++) {
+  try { await vm.snapshot({ commit: (s) => { encoded = encodeSnapshot(s); } }); break; }
+  catch (e) {
+    if (i >= 10 || !/in flight/.test(String(e?.message))) throw e;
+    console.log(T(), `snapshot: ${e.message}; again in 2 s (${i})`);
+    await sleep(2000);
+  }
+}
 const snapName = `next-${version}.snap.gz`;
 const gz = gzipSync(encoded, { level: 9 });
 writeFileSync(OUT + snapName, gz);
