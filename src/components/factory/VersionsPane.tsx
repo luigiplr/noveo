@@ -18,11 +18,14 @@ type Pick = string;
 
 type Row = { n: number; label: string; sha: string; time: number };
 
+// The browser's own wording for "5 minutes ago", in the visitor's language.
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
 function ago(ms: number) {
-  const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const s = Math.round((ms - Date.now()) / 1000);
+  if (s > -45) return rtf.format(0, "second");
+  if (s > -3600) return rtf.format(Math.round(s / 60), "minute");
+  if (s > -86400) return rtf.format(Math.round(s / 3600), "hour");
+  if (s > -7 * 86400) return rtf.format(Math.round(s / 86400), "day");
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
@@ -213,9 +216,25 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
           ) : change?.binary ? (
             <Empty>{base(change.path)} can't be shown as text.</Empty>
           ) : sides && sides.key === key && file ? (
-            <Suspense fallback={<Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>}>
-              <DiffView id={picked} path={file} before={sides.before} after={sides.after} />
-            </Suspense>
+            <div className="flex h-full flex-col">
+              <div className="flex h-8 shrink-0 items-center gap-2 border-b px-4 text-[12px]">
+                <span className="min-w-0 truncate font-mono text-[11.5px]">
+                  {dir(file) && <span className="text-muted-foreground">{dir(file)}/</span>}
+                  <span className="text-foreground">{base(file)}</span>
+                </span>
+                {change?.status === "added" && <span className="shrink-0 rounded bg-ok/15 px-1.5 text-[10.5px] text-ok">New</span>}
+                {change?.status === "removed" && <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-[10.5px] text-destructive">Removed</span>}
+                <span className="ml-auto flex shrink-0 gap-1.5 font-mono text-[11px] tabular-nums">
+                  {!!change?.added && <span className="text-ok">+{change.added}</span>}
+                  {!!change?.removed && <span className="text-destructive">−{change.removed}</span>}
+                </span>
+              </div>
+              <div className="relative min-h-0 flex-1">
+                <Suspense fallback={<Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>}>
+                  <DiffView id={picked} path={file} before={sides.before} after={sides.after} oneSide={change?.status !== "changed"} />
+                </Suspense>
+              </div>
+            </div>
           ) : (
             <Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>
           )}

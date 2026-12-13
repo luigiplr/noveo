@@ -75,6 +75,18 @@ function chrome(v: (n: string) => string, dark: boolean): Record<string, string>
       "scrollbarSlider.hoverBackground": v("--muted-foreground") + "50",
       "editorIndentGuide.background1": v("--border"),
       focusBorder: "#00000000",
+      // The Versions diff (DiffView): additions and removals in the app's own green and red.
+      "diffEditor.insertedLineBackground": v("--ok") + (dark ? "1c" : "17"),
+      "diffEditor.insertedTextBackground": v("--ok") + (dark ? "3d" : "33"),
+      "diffEditor.removedLineBackground": v("--destructive") + (dark ? "1c" : "12"),
+      "diffEditor.removedTextBackground": v("--destructive") + (dark ? "3d" : "2b"),
+      "diffEditorGutter.insertedLineBackground": v("--ok") + (dark ? "2e" : "26"),
+      "diffEditorGutter.removedLineBackground": v("--destructive") + (dark ? "2e" : "1f"),
+      "diffEditor.border": v("--border"),
+      "diffEditor.diagonalFill": v("--border") + "90",
+      "diffEditor.unchangedRegionBackground": v("--surface"),
+      "diffEditor.unchangedRegionForeground": v("--muted-foreground"),
+      "diffEditor.unchangedCodeBackground": v("--muted") + "40",
   };
 }
 
