@@ -4,15 +4,15 @@ import { Bug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { connectDevtools, devtoolsAvailable, frontendUrl } from "@/ui/devtools";
-import { bringBack, isPopped, paneHost, popOut, usePopoutVersion } from "@/ui/popout";
+import { bringBack, paneHost, popOut, usePopouts } from "@/ui/popout";
 import { PopoutSlot } from "./PopoutPane";
 
 const previewFrame = () => paneHost("preview")?.querySelector<HTMLIFrameElement>("iframe#preview") ?? null;
 
 /** Mounted once in the app; the window opens with the button below. */
 export function DevtoolsWindow() {
-  usePopoutVersion();
-  return <PopoutSlot id="devtools" windowOnly>{isPopped("devtools") && <DevtoolsPane />}</PopoutSlot>;
+  const open = usePopouts().has("devtools");
+  return <PopoutSlot id="devtools" windowOnly>{open && <DevtoolsPane />}</PopoutSlot>;
 }
 
 function DevtoolsPane() {
@@ -35,8 +35,7 @@ function DevtoolsPane() {
 
 /** The preview toolbar's DevTools button: opens their window, or closes it. */
 export function DevtoolsButton() {
-  usePopoutVersion();
-  const open = isPopped("devtools");
+  const open = usePopouts().has("devtools");
   return (
     <Tooltip>
       <TooltipTrigger asChild>

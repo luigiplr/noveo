@@ -6,7 +6,7 @@
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
 import type { createKernel } from "unkernel/web";
 import { guestWebSocket } from "./guestws";
-import { dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, storeName, type DiskManifest, type Restore } from "./snapshot";
+import { dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, storeName, type DiskManifest, type Restore } from "./snapshot";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -53,7 +53,7 @@ function bootNote(line: string) {
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
 // For scripts driving the page (timings): the same log, whatever module instance they reach.
-if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms) });
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT) : Promise.reject(new Error("not booted"))) });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -124,9 +124,12 @@ const HOME_ON_DATA = "/mnt/old/distros/alpine/upper/home/user";
  */
 export async function saveProjects(): Promise<Blob> {
   const r = await vm.exec("sh", ["-lc", `set -e
-mkdir -p /mnt/old
-mountpoint -q /mnt/old || mount -o ro,noload /dev/wdb /mnt/old
-cd ${HOME_ON_DATA}
+if mountpoint -q /data; then cd /home/user  # mounted after all: read it as it is
+else
+  mkdir -p /mnt/old
+  mountpoint -q /mnt/old || mount -o ro,noload /dev/wdb /mnt/old
+  cd ${HOME_ON_DATA}
+fi
 set --
 for d in app projects .factory; do [ -e "$d" ] && set -- "$@" "$d"; done
 [ $# -gt 0 ] || { echo "no projects on the disk" >&2; exit 3; }

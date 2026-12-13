@@ -4,11 +4,10 @@
 // its own; lines are coloured here the way Next colours them in a terminal.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { ArrowDown, Eraser, RotateCw } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import * as linux from "@/linux";
 import { linuxReady, restartPreview, useFactory } from "@/ui/factory";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/ui/utils";
 import { XTerm } from "./XTerm";
 
@@ -109,27 +108,17 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)} hidden={hidden}>
-      <div className="@container flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b px-2.5 text-[11.5px]">
+      {/* A pane title, as tmux draws one on the border (pane-border-status top). */}
+      <div className="@container flex h-5 shrink-0 items-center gap-1.5 overflow-hidden border-b px-2 font-mono text-[11px] text-muted-foreground">
+        <span className="shrink-0">─</span>
         <span className={cn("size-1.5 shrink-0 rounded-full", h.dot)} aria-hidden />
-        <span className="font-medium whitespace-nowrap">{h.label}</span>
-        <span className="hidden truncate font-mono text-[11px] text-muted-foreground @[18rem]:inline">localhost:{linux.NEXT_PORT}</span>
-        <span className="flex-1" />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label="Restart" className="h-5 shrink-0 gap-1 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground [&_svg]:size-3" disabled={restarting} onClick={restart}>
-              <RotateCw className={cn(restarting && "animate-spin")} /> <span className="hidden @[13rem]:inline">Restart</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Restart next dev</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-5 shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-3" aria-label="Clear" onClick={() => term.current?.clear()}>
-              <Eraser />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Clear</TooltipContent>
-        </Tooltip>
+        <span className="whitespace-nowrap text-foreground">{h.label.toLowerCase()}</span>
+        <span className="hidden truncate @[16rem]:inline">next :{linux.NEXT_PORT}</span>
+        <span className="flex-1 overflow-hidden whitespace-nowrap opacity-40">─────────────────────────────────────────────────────────────────────────────────────────</span>
+        <button className="shrink-0 hover:text-foreground disabled:opacity-50" disabled={restarting} onClick={restart} title="Restart next dev">
+          [{restarting ? "restarting…" : "restart"}]
+        </button>
+        <button className="shrink-0 hover:text-foreground" onClick={() => term.current?.clear()} title="Clear the view">[clear]</button>
       </div>
       <div className="relative min-h-0 flex-1">
         <XTerm onReady={onReady} onResize={(t) => follow.current?.resize(t.cols, t.rows)} />

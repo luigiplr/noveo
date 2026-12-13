@@ -39,7 +39,8 @@ type Section = "model" | "appearance" | "notifications" | "search" | "github";
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
-export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+/** page "providers": opens on Model with the provider list already open (the welcome's "Use an API key instead"). */
+export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: "providers" }) {
   // The source really in use; a fresh visitor has none.
   const active = useFactory((s) => (s.settings.unset ? null : s.settings.preset));
   const [section, setSection] = useState<Section>("model");
@@ -176,7 +177,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
                 <div className="space-y-1.5">
                   <Label className="text-[13px]">Provider</Label>
-                  <ProviderSelect value={provider && presetOf(provider).group !== "signin" ? provider : null} active={active} onChange={pick} />
+                  <ProviderSelect value={provider && presetOf(provider).group !== "signin" ? provider : null} active={active} onChange={pick} autoOpen={open && page === "providers"} />
                   {chosen && (preset.note || preset.keyUrl) && (
                     <p className="text-xs text-muted-foreground">
                       {preset.note}
@@ -430,8 +431,10 @@ function QuickSignIn({ active, onSignedIn }: { active: PresetId | null; onSigned
 }
 
 /** Every model source in one dropdown: shadcn's combobox (Popover + cmdk Command), grouped, with logos. */
-function ProviderSelect({ value, active, onChange }: { value: PresetId | null; active: PresetId | null; onChange: (id: PresetId) => void }) {
+function ProviderSelect({ value, active, onChange, autoOpen }: { value: PresetId | null; active: PresetId | null; onChange: (id: PresetId) => void; autoOpen?: boolean }) {
   const [open, setOpen] = useState(false);
+  // After the dialog has opened and taken focus, so the list keeps it.
+  useEffect(() => { if (!autoOpen) return; const t = setTimeout(() => setOpen(true), 180); return () => clearTimeout(t); }, [autoOpen]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

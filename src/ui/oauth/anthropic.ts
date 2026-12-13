@@ -1,7 +1,6 @@
-// Claude through Anthropic's API: an API key the user makes in the Claude Console. Anthropic
-// offers third-party apps no OAuth for this; signing in with a Claude Pro/Max plan is only
-// for Anthropic's own apps (Claude Code, Claude.ai), so v0id doesn't offer it (see README).
-// This checks a pasted key at once, against Anthropic's own model list.
+// Claude through Anthropic's API: an API key the user makes in the Claude Console. Pi's
+// OAuth example can't finish in a browser: Anthropic's token endpoints refuse CORS.
+// This checks a pasted API key at once, against Anthropic's own model list.
 import { netFetch } from "@/net";
 
 /** Where to make a key (console.anthropic.com/settings/keys redirects here). */

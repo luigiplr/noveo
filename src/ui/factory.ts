@@ -60,6 +60,8 @@ export type State = {
   previewHealth: linux.PreviewHealth;
   /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
   projectTouched: boolean;
+  /** Why Linux could not start, when it is one the user can act on: "disk-broken" (repairDisk/saveProjects/resetLinux) or "disk-in-use" (another tab has it). */
+  bootProblem: "disk-broken" | "disk-in-use" | null;
   turboStartedAt: number | null;
   turboMs: number | null;
   lane: Lane;
@@ -107,6 +109,7 @@ let state: State = {
   turboReady: false,
   previewHealth: "starting",
   projectTouched: false,
+  bootProblem: null,
   turboStartedAt: null,
   turboMs: null,
   lane: "instant", // until Turbopack's first compile is done
@@ -315,6 +318,18 @@ export async function restartPreview(): Promise<void> {
   set({ turboReady: true, lane: "turbo" });
   await show(undefined, true);
 }
+
+/**
+ * The damaged-disk card's actions (state.bootProblem === "disk-broken"):
+ * - repairDisk(): copies the projects off the disk, drops this browser's copy of it and
+ *   reloads; the projects are put back on the next boot. Never resolves (the page reloads).
+ * - saveProjects(): the projects as a .tar.gz Blob (also kept for the next boot), to download.
+ * - resetLinux(): drops this browser's copy of the disk, projects included unless saved first,
+ *   and reloads (confirm first). Chats and versions in IndexedDB are kept.
+ */
+export const repairDisk = () => linux.repairDisk();
+export const saveProjects = () => linux.saveProjects();
+export const resetLinux = () => linux.resetLinux();
 
 let chain = Promise.resolve();
 /**
@@ -874,7 +889,9 @@ export async function start() {
   } catch (err) {
     console.error(err);
     const message = err instanceof Error ? err.message : String(err);
-    set((s) => ({ chatReady: true, phase: "error", error: message, projectId: s.projectId ?? "default", steps: s.steps.map((x) => (x.state === "active" ? { ...x, state: "error" } : x)) }));
+    const name = err instanceof Error ? err.name : "";
+    const bootProblem = name === "DiskBrokenError" ? "disk-broken" : name === "DiskInUseError" ? "disk-in-use" : null;
+    set((s) => ({ chatReady: true, phase: "error", error: message, bootProblem, projectId: s.projectId ?? "default", steps: s.steps.map((x) => (x.state === "active" ? { ...x, state: "error" } : x)) }));
   }
 }
 
@@ -964,7 +981,7 @@ Object.assign(window, {
       call: async (name: string, args: Record<string, unknown> = {}) => (await browserMcp()).client.callTool({ name, arguments: args }),
     },
     rebuild: (at?: string) => show(at),
-    restartPreview,
+    restartPreview, repairDisk, saveProjects, resetLinux,
     get phase() { return state.phase === "booting" ? "loading" : state.phase; },
     get lane() { return state.lane; },
     get turboReady() { return state.turboReady; },

@@ -1,33 +1,25 @@
-// The first-visit welcome, full screen on an opaque ground: three steps over one three.js
-// picture (welcomeScene.ts, loaded with three only now). Without WebGL each step falls back
-// to a small CSS picture. Loaded lazily by Welcome.tsx; the app (and Linux) keeps starting
-// behind it.
+// The first-visit welcome, full screen on an opaque ground: four steps over one three.js
+// picture (welcomeScene.ts, loaded with three only now), the last one where you connect a
+// model. Without WebGL each step falls back to a small CSS picture. Loaded lazily by
+// Welcome.tsx; the app (and Linux) keeps starting behind it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, KeyRound, Loader2 } from "lucide-react";
 import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { useFactory } from "@/ui/factory";
+import { updateSettings, useFactory } from "@/ui/factory";
+import { signInProviders, type DeviceCode, type OAuthProvider } from "@/ui/oauth";
 import { useTheme } from "@/ui/theme";
-import { PRESETS, problems } from "@/ui/settings";
+import { configFor, PRESETS, problems, providerLabel, saveProviderConfig, type PresetId } from "@/ui/settings";
 import { cn } from "@/ui/utils";
 import { closeWelcome, coverApp, type WelcomePhase } from "./Welcome";
 import type { WelcomeScene } from "./welcomeScene";
+import { ProviderIcon } from "./ProviderIcon";
 import { Wordmark } from "./Wordmark";
 
 type Step = { title: string; body: string; note?: string; art: () => ReactNode };
 
 /** The providers Settings offers here (its registry decides; ChatGPT sign-in can be off). */
 const offered = () => PRESETS.filter((p) => p.available?.() ?? true).map((p) => p.id as string);
-
-/** Step 3's body, naming only providers that work here. */
-function providerCopy() {
-  const ids = offered();
-  const names = ([["openai", "OpenAI"], ["anthropic", "Anthropic"], ["moonshot", "Kimi"], ["openrouter", "OpenRouter"]] as const)
-    .filter(([id]) => ids.includes(id))
-    .map(([, name]) => name);
-  const how = ids.includes("oauth-openai") ? "Sign in with ChatGPT or paste a key" : "Paste a key";
-  return `v0id doesn't sell AI credits. ${how} from ${[...names, "any OpenAI-compatible server"].join(", ").replace(/, ([^,]+)$/, " or $1")}.`;
-}
 
 const STEPS: Step[] = [
   {
@@ -42,13 +34,20 @@ const STEPS: Step[] = [
   },
   {
     title: "Use the AI you already pay for.",
-    body: providerCopy(),
+    body: "vøid doesn't sell AI credits. Use your own account or key, and you pay your provider directly.",
     note: "Your key stays in this browser.",
     art: () => <OwnModel />,
   },
+  {
+    title: "Connect your AI.",
+    body: "Sign in with an account you already have.",
+    art: () => <OwnModel />,
+  },
 ];
+const CONNECT = STEPS.length - 1;
 
-export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: () => void }) {
+/** onOpenSettings("providers") opens Settings on the Model page with the provider list open. */
+export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: (page?: "providers") => void }) {
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<1 | -1>(1);
   const primary = useRef<HTMLButtonElement>(null);
@@ -67,6 +66,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
       .then(({ createWelcomeScene }) => {
         if (gone || !stage.current) return;
         scene.current = createWelcomeScene(stage.current, { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, providers: offered() });
+        if (import.meta.env.DEV) Object.assign(window, { __welcomeScene: scene.current }); // for the screenshot scripts
         setGl("on");
       })
       .catch((e) => { console.warn("[factory] the welcome has no WebGL", e); if (!gone) setGl("off"); });
@@ -100,7 +100,11 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
     moved.current = true;
   }, [i]);
 
-  const finish = () => closeWelcome(needsModel ? onOpenSettings : undefined);
+  const finish = () => closeWelcome();
+  /** Keys and self-hosted servers live in Settings: leave the welcome (it counts as seen) and open it there. */
+  const useKey = () => closeWelcome(() => onOpenSettings("providers"));
+  const onConnected = () => scene.current?.connect();
+  useEffect(() => { if (i === CONNECT) scene.current?.setConnected(!needsModel); }, [i, needsModel, gl]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -130,15 +134,15 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               </svg>
               <Wordmark className="text-[13.5px] font-medium tracking-tight" />
             </div>
-            {!last && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => closeWelcome()}>
+            {i < CONNECT - 1 && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(CONNECT)}>
                 Skip
               </Button>
             )}
           </header>
 
           <main className="relative mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-6 pt-2 pb-10">
-            <div ref={stage} aria-hidden className="wl-art relative mb-9 aspect-[16/10] w-full overflow-hidden rounded-xl border bg-surface">
+            <div ref={stage} aria-hidden className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i === CONNECT ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
               {gl === "off" && <div key={i} className="wl-step absolute inset-0">{step.art()}</div>}
             </div>
             <div
@@ -155,9 +159,10 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                 {step.body}
               </DialogPrimitive.Description>
               {step.note && <p className="mt-2.5 text-[12.5px] text-muted-foreground/80">{step.note}</p>}
+              {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} />}
             </div>
 
-            <div className="mt-10 flex items-center gap-3">
+            <div className={cn("flex items-center gap-3", i === CONNECT ? "mt-7" : "mt-10")}>
               {/* The step indicator is Radix Tabs: roving focus and arrow keys come with it. */}
               <TabsPrimitive.Root value={String(i)} onValueChange={(v) => go(Number(v))} activationMode="automatic">
               <TabsPrimitive.List className="flex items-center gap-1.5" aria-label="Steps">
@@ -178,6 +183,15 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                 ))}
               </TabsPrimitive.List>
               </TabsPrimitive.Root>
+              {i === CONNECT && needsModel && (
+                <button
+                  type="button"
+                  onClick={() => closeWelcome()}
+                  className="ml-1 rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  Skip for now
+                </button>
+              )}
               <div className="ml-auto flex items-center gap-2">
                 {i > 0 && (
                   <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground" onClick={() => go(i - 1)} aria-label="Back">
@@ -185,9 +199,11 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                   </Button>
                 )}
                 {last ? (
-                  <Button ref={primary} className="h-10 px-5" onClick={finish}>
-                    {needsModel ? "Choose a model" : "Start building"}
-                  </Button>
+                  !needsModel && (
+                    <Button ref={primary} className="h-10 px-5" onClick={finish}>
+                      Start building
+                    </Button>
+                  )
                 ) : (
                   <Button ref={primary} className="h-10 px-5" onClick={() => go(i + 1)}>
                     Next <ArrowRight />
@@ -195,19 +211,116 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                 )}
               </div>
             </div>
-            {last && needsModel && (
-              <button
-                type="button"
-                onClick={() => closeWelcome()}
-                className="mt-4 self-end text-[12.5px] text-muted-foreground underline decoration-border underline-offset-4 outline-none hover:text-foreground hover:decoration-foreground focus-visible:text-foreground"
-              >
-                Look around first
-              </button>
-            )}
           </main>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+/** Step 4: sign-in tiles from the OAuth registry, or the source already in use. */
+function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; onConnected: () => void; onUseKey: () => void }) {
+  const providers = signInProviders();
+  const settings = useFactory((s) => s.settings);
+  const active = settings.unset ? null : settings.preset;
+  const [, setTick] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [code, setCode] = useState<DeviceCode | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    const offs = providers.map((p) => p.onChange(() => setTick((t) => t + 1)));
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // As Settings' quick sign-in does: the provider becomes the source.
+  const activate = (id: string) => {
+    const next = configFor(id as PresetId);
+    updateSettings(next);
+    saveProviderConfig(next);
+    onConnected();
+  };
+  // start() runs inside the click itself, so the browser lets its pop-up open.
+  function signIn(p: OAuthProvider) {
+    if (busy) return;
+    if (p.status().signedIn) return activate(p.id);
+    setFailure(null);
+    setCode(null);
+    setBusy(p.id);
+    p.start({ onDeviceCode: setCode })
+      .then((st) => { if (st.signedIn) activate(p.id); })
+      .catch((e: Error) => { if (e.name !== "AbortError") setFailure(`${p.label}: ${e.message}`); })
+      .finally(() => { setBusy(null); setCode(null); });
+  }
+
+  // The source in use leads the grid, connected; a source that isn't a sign-in (Aperture
+  // here, a saved key) gets a tile of its own. The rest stay clickable, to switch.
+  const current = needsModel ? null : active;
+  const other = current && !providers.some((p) => p.id === current) ? current : null;
+  const ordered = [...providers].sort((a, b) => Number(b.id === current) - Number(a.id === current));
+  const count = ordered.length + (other ? 1 : 0);
+  const tileClass = "wl-conn group flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-[transform,background-color,border-color,box-shadow] duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-45 motion-reduce:transition-none";
+  // An odd count: the last tile spans both columns, so the grid has no hole.
+  const span = (n: number) => (count % 2 === 1 && n === count - 1 ? "col-span-2" : "");
+  return (
+    <div className="mt-6 space-y-3">
+      <div className="wl-tiles-grid grid grid-cols-2 gap-2">
+        {other && (
+          <div data-on className={cn(tileClass, span(0))} aria-label={`${providerLabel(settings)}: connected`}>
+            <ProviderIcon id={other} className="size-5 opacity-100" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13.5px] font-medium">{providerLabel(settings).replace("Tailscale ", "")}</span>
+              <span className="block truncate text-[11.5px] text-muted-foreground">Connected</span>
+            </span>
+            <Check className="size-4 shrink-0 text-ok" />
+          </div>
+        )}
+        {ordered.map((p, k) => {
+          const st = p.status();
+          const on = current === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => signIn(p)}
+              disabled={busy !== null && busy !== p.id}
+              data-on={on || undefined}
+              aria-label={on ? `${p.label}: connected` : `Sign in with ${p.label}`}
+              className={cn(tileClass, "hover:-translate-y-px motion-reduce:hover:translate-y-0", span(k + (other ? 1 : 0)))}
+            >
+              <svg viewBox="0 0 24 24" className="size-5 shrink-0 fill-current opacity-70 group-hover:opacity-100 group-data-[on]:opacity-100" aria-hidden><path d={p.logo.path} /></svg>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-medium">{p.label}</span>
+                <span className="block truncate text-[11.5px] text-muted-foreground">
+                  {busy === p.id ? (code ? `Enter ${code.userCode}` : "Signing in…") : on ? st.account ?? "Connected" : st.signedIn ? st.account ?? "Signed in" : "Sign in"}
+                </span>
+              </span>
+              {busy === p.id ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+                : on ? <Check className="size-4 shrink-0 text-ok" /> : null}
+            </button>
+          );
+        })}
+      </div>
+      {code && (
+        <p className="text-[12px] text-muted-foreground">
+          Enter <span className="font-mono text-foreground">{code.userCode}</span> at{" "}
+          <a href={code.verificationUrl} target="_blank" rel="noopener" className="text-foreground underline decoration-border underline-offset-2">{new URL(code.verificationUrl).host}</a>
+        </p>
+      )}
+      {failure && <p className="text-[12px] text-destructive">{failure}</p>}
+      <div className="flex items-center gap-3 pt-1 text-[11.5px] text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
+      </div>
+      <button
+        type="button"
+        onClick={onUseKey}
+        className="wl-conn group flex w-full items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-[13.5px] font-medium outline-none transition-[transform,border-color] duration-200 hover:-translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      >
+        <KeyRound className="size-[18px] shrink-0 opacity-70 group-hover:opacity-100" />
+        <span className="flex-1">Use an API key</span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+      </button>
+    </div>
   );
 }
 
@@ -319,6 +432,17 @@ const CSS = `
     radial-gradient(40rem 30rem at 50% 115%, color-mix(in oklch, var(--foreground) 4%, transparent), transparent 70%);
 }
 .wl-art { box-shadow: 0 1px 0 color-mix(in oklch, var(--foreground) 4%, transparent), 0 24px 48px -28px color-mix(in oklch, var(--foreground) 22%, transparent); }
+/* Step 4's sign-in tiles: the same glass as step 3's. */
+.wl-conn {
+  background: color-mix(in oklch, var(--background) 62%, var(--surface));
+  border-color: color-mix(in oklch, var(--foreground) 11%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 6%, transparent), 0 10px 24px -18px rgb(0 0 0 / .5);
+}
+.wl-conn:hover:not(:disabled) { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); }
+.wl-conn[data-on] {
+  border-color: color-mix(in oklch, var(--agent) 50%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 8%, transparent), 0 0 0 2px color-mix(in oklch, var(--agent) 9%, transparent);
+}
 /* Step 3's provider tiles: glass, a monochrome mark, placed in 3D by the scene. */
 .wl-tiles { position: absolute; inset: 0; }
 .wl-tile {

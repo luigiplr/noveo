@@ -8,7 +8,7 @@ Start with `README.md`, then the code and tests for the area you are changing. T
 - **Privacy first, and say only what is true.** No sign-up. Code, chats and keys stay in the browser. Model calls go straight from the visitor's browser to the provider they pick.
 - **Bring your own model.** v0id sells no AI credits. Visitors sign in to an account they already have or paste a key.
 - **The network is the browser's own `fetch`** (`netFetch`, `src/net.ts`), from the visitor's network. A host is reachable only if it allows browser requests (CORS). Test each endpoint. When one blocks the browser, hide the feature or say so in one line (`BlockedByBrowser`); never route around it.
-- **Sign-in only through official routes.** Use a provider's OAuth only when the provider offers it to third-party apps. Never reuse another product's OAuth client (e.g. Claude Code's for Claude Pro/Max, Copilot's, the Gemini CLI's): it breaks their terms and puts visitors' accounts at risk.
+- **Experimental sign-ins need informed consent.** An unofficial provider flow stays opt-in and is never the default. Before it starts, tell the visitor whose OAuth client it uses, that the provider may revoke the token or suspend their account, and that they accept responsibility and liability for using it. The warning must name the risk; a generic disclaimer is not enough.
 
 ## Code rules
 

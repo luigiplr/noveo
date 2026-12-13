@@ -44,7 +44,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { MARKS } from "./providerMarks";
 
 export type WelcomeScene = {
+  /** 0..3; step 4 (index 3) keeps step 3's mark, without the tiles round it. */
   setStep(i: number): void;
+  /** Step 4: a source was just connected; a stream rises into the mark. */
+  connect(): void;
+  /** Step 4: whether a source is in use (the mark keeps a soft tint). */
+  setConnected(on: boolean): void;
   /** CSS colours for the current theme. */
   setColors(fg: string, accent: string, dark: boolean): void;
   dispose(): void;
@@ -232,6 +237,7 @@ uniform float uDpr;
 uniform float uSize;
 uniform float uRip;
 uniform vec2 uHit;
+uniform float uConn;
 attribute vec4 aSeed;
 varying float vTint;
 varying float vAlpha;
@@ -245,7 +251,7 @@ void main() {
   p.xy += dir * wave * 0.06;
   p.z += wave * 0.3 * (aSeed.x - 0.35);
   float settle = on * exp(-uRip * 1.2) * min(1.0, uRip * 6.0);
-  vTint = clamp(wave * 1.3 + settle * 0.3 * aSeed.w, 0.0, 1.0);
+  vTint = clamp(wave * 1.3 + settle * 0.3 * aSeed.w + uConn * 0.32 * aSeed.w, 0.0, 1.0);
   vAlpha = 0.5 + 0.5 * aSeed.z + wave * 0.6;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -300,7 +306,7 @@ type Fade = { mat: Material & { opacity: number }; base: number } | { uni: { val
  *   only those: ChatGPT, or OpenAI's key when sign-in is gone, then Anthropic, Kimi, any API.
  */
 export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; providers: string[] }): WelcomeScene {
-  const has = (id: string) => opts.providers.includes(id);
+  const has = (id: string) => opts.providers.includes(id) || (id === "chatgpt" && opts.providers.includes("oauth-openai"));
   const PROVIDERS = TILES.filter((t) => (t.id === "openai" ? !has("chatgpt") && has("openai") : has(t.id))).slice(0, 4);
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setClearColor(0x000000, 0);
@@ -540,7 +546,9 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const markGeo = new BufferGeometry();
   markGeo.setAttribute("position", new BufferAttribute(mPos, 3));
   markGeo.setAttribute("aSeed", new BufferAttribute(mSeed, 4));
-  const markMat = soft(MARK_VERT, 2.1, { uRip: { value: 99 }, uHit: { value: [R, 0] as [number, number] } });
+  const markMat = soft(MARK_VERT, 2.1, { uRip: { value: 99 }, uHit: { value: [R, 0] as [number, number] }, uConn: { value: 0 } });
+  let connectAt = -99, conn = 0, connGoal = 0, tilesVis = 1;
+  const below = new Vector3(0.35, -2.5, 0.5);
   const mark = new Points(markGeo, markMat);
   mark.frustumCulled = false;
   const halo = new Mesh(
@@ -627,7 +635,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       g.position.z = (1 - e) * -0.8;
     });
     // The DOM parts follow their step's group.
-    tileLayer.hidden = !s3.visible;
+    tileLayer.hidden = !s3.visible || tilesVis < 0.01;
   };
 
   // --- pointer -------------------------------------------------------------------------
@@ -671,8 +679,12 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const frame = (dt: number) => {
     time += dt;
     // Reduced motion: each step's still frame is a moment that shows what it means.
-    const t = opts.reduced ? [3.9, 2.2, 0][step] : time;
-    if (!opts.reduced) for (let i = 0; i < 3; i++) vis[i] = MathUtils.damp(vis[i], i === step ? 1 : 0, 6, dt);
+    const t = opts.reduced ? [3.9, 2.2, 0, 0][step] : time;
+    const gi = Math.min(step, 2); // step 4 keeps step 3's group
+    if (!opts.reduced) for (let i = 0; i < 3; i++) vis[i] = MathUtils.damp(vis[i], i === gi ? 1 : 0, 6, dt);
+    const connectMode = step === 3;
+    tilesVis = opts.reduced ? (connectMode ? 0 : 1) : MathUtils.damp(tilesVis, connectMode ? 0 : 1, 7, dt);
+    conn = opts.reduced ? connGoal : MathUtils.damp(conn, connGoal, 3, dt);
     applyVis();
     for (const m of shaders) if (m.uniforms.uTime) m.uniforms.uTime.value = t;
 
@@ -741,15 +753,17 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       const CYCLE = 2.8;
       const auto = live[Math.floor(t / CYCLE) % live.length];
       const want = hovered >= 0 && slots[hovered] ? hovered : auto;
-      if (want !== active) { active = want; activeSince = t; }
+      if (!connectMode && want !== active) { active = want; activeSince = t; }
       let since = opts.reduced ? 1.5 : t - activeSince;
-      if (!opts.reduced && since > CYCLE) { activeSince = t; since = 0; } // a held hover fires again
+      if (!opts.reduced && !connectMode && since > CYCLE) { activeSince = t; since = 0; } // a held hover fires again
+      // Step 4: no tiles; the stream comes up from the sign-in buttons below once one connects.
+      if (connectMode) since = opts.reduced ? (connGoal ? 1.5 : 99) : time - connectAt;
       const projected = camera.position.z;
       anchors.forEach((a, i) => {
         const slot = slots[i];
         tiles[i].hidden = !slot;
         if (!slot) return;
-        const on = i === active;
+        const on = i === active && !connectMode;
         lift[i] = opts.reduced ? (on ? 1 : 0) : MathUtils.damp(lift[i], on ? 1 : 0, 7, dt);
         a.position.set(
           slot[0] + Math.sin(t * 0.4 + i * 1.7) * 0.04 + Math.sign(slot[0]) * lift[i] * 0.05,
@@ -771,10 +785,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
         el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${left ? "-100%" : "0"}, -50%) scale(${scale.toFixed(3)})`;
         el.style.zIndex = String(Math.round(depth * 100) + 100);
         el.dataset.on = i === active ? "1" : "";
-        el.style.opacity = String(vis[2] * vis[2] * (0.72 + 0.28 * lift[i] + (depth > 0 ? 0.1 : 0)));
+        el.style.opacity = String(tilesVis * vis[2] * vis[2] * (0.72 + 0.28 * lift[i] + (depth > 0 ? 0.1 : 0)));
       });
       // The stream: from the tile, over a curve, into the nearest point of the ring.
-      const from = anchors[active].position;
+      const from = connectMode ? below : anchors[active].position;
       const dir = tmp.set(from.x, from.y, 0).normalize();
       const to = to3.set(dir.x * R, dir.y * R, 0);
       streamMat.uniforms.uP0.value.copy(from);
@@ -785,6 +799,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       const rip = since - 1.05;
       markMat.uniforms.uRip.value = rip;
       markMat.uniforms.uHit.value = [to.x, to.y];
+      markMat.uniforms.uConn.value = conn;
       const glow = rip > 0 ? Math.exp(-rip * 1.3) * Math.min(1, rip * 6) : 0;
       haloMat.uniforms.uOpacity.value = (haloBase + glow * haloBase * 1.4) * vis[2] * vis[2];
       mark.scale.setScalar(1 + Math.sin(t * 1.4) * 0.008 + glow * 0.025);
@@ -816,7 +831,16 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     setStep(i) {
       if (i === 0 && step !== 0 && !opts.reduced) newCycle(time); // back on step 1: type afresh
       step = i;
-      if (opts.reduced) { vis.fill(0); vis[i] = 1; frame(0); }
+      if (opts.reduced) { vis.fill(0); vis[Math.min(i, 2)] = 1; frame(0); }
+    },
+    connect() {
+      connectAt = time;
+      connGoal = 1;
+      if (opts.reduced) frame(0);
+    },
+    setConnected(on) {
+      connGoal = on ? 1 : 0;
+      if (opts.reduced) frame(0);
     },
     setColors(fgCss, accentCss, dark) {
       toColor(fgCss, fg);

@@ -94,7 +94,8 @@ if (import.meta.env.DEV) {
 }
 
 /** Mounted once in App. The app keeps running (and Linux keeps booting) underneath. */
-export function Welcome({ onOpenSettings }: { onOpenSettings: () => void }) {
+/** onOpenSettings("providers"): Settings on the Model page with the provider list open (keys, self-hosted). */
+export function Welcome({ onOpenSettings }: { onOpenSettings: (page?: "providers") => void }) {
   const p = useWelcomePhase();
   if (p === "closed" || p === "checking") return null;
   return (

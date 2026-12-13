@@ -7,8 +7,7 @@ import { AppWindow, PictureInPicture2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  PANE_TITLES, bringBack, dismissReopen, isPopped, pipSupported, popOut, poppedKind, poppedHeader, poppedWindow,
-  registerSlot, reopenList, setSlotElement, usePopoutVersion, type PaneId,
+  PANE_TITLES, bringBack, dismissReopen, pipSupported, popOut, registerSlot, setSlotElement, usePopouts, type PaneId,
 } from "@/ui/popout";
 import { PortalContainer } from "@/ui/portalContainer";
 
@@ -36,10 +35,10 @@ export function PopoutSlot({ id, hidden, className, chrome, windowOnly, children
     if (slotEl.current) setSlotElement(id, slotEl.current);
     return off;
   }, [id, host]);
-  usePopoutVersion();
-  const out = isPopped(id);
-  const header = poppedHeader(id);
-  const body = out ? poppedWindow(id)?.document.body ?? null : null;
+  const pops = usePopouts();
+  const out = pops.has(id);
+  const header = pops.header(id);
+  const body = out ? pops.win(id)?.document.body ?? null : null;
 
   return (
     <>
@@ -79,14 +78,15 @@ function PopoutHeader({ id, children }: { id: PaneId; children?: ReactNode }) {
 
 /** What the main page shows where a popped pane was. */
 function Placeholder({ id }: { id: PaneId }) {
-  const pip = poppedKind(id) === "pip";
+  const pops = usePopouts();
+  const pip = pops.kind(id) === "pip";
   return (
     <div className="absolute inset-0 grid place-items-center bg-background p-6" data-popout-placeholder={id}>
       <div className="text-center">
         <AppWindow className="mx-auto size-5 text-muted-foreground" strokeWidth={1.5} />
         <p className="mt-3 text-[13px] font-medium">{PANE_TITLES[id]} is in its own window</p>
         <div className="mt-3 flex justify-center gap-1.5">
-          {!pip && <Button size="sm" variant="ghost" onClick={() => poppedWindow(id)?.focus()}>Show window</Button>}
+          {!pip && <Button size="sm" variant="ghost" onClick={() => pops.win(id)?.focus()}>Show window</Button>}
           <Button size="sm" variant="outline" onClick={() => bringBack(id)}><Undo2 className="size-3.5" /> Bring back</Button>
         </div>
       </div>
@@ -96,7 +96,6 @@ function Placeholder({ id }: { id: PaneId }) {
 
 /** The header button that pops the pane out (⌥-click: always on top, where Chrome allows it). */
 export function PopoutButton({ id, onPop }: { id: PaneId | null; onPop?: (kind: "window" | "pip") => void }) {
-  usePopoutVersion();
   const pip = pipSupported();
   return (
     <Tooltip>
@@ -139,8 +138,7 @@ export function PoppedStrip({ ids }: { ids: PaneId[] }) {
 
 /** After a reload: the panes that were in their own windows, one click each to reopen. */
 export function ReopenHint() {
-  usePopoutVersion();
-  const ids = reopenList();
+  const ids = usePopouts().reopen;
   if (!ids.length) return null;
   const names = ids.map((id) => PANE_TITLES[id]);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -155,4 +153,3 @@ export function ReopenHint() {
   );
 }
 
-export { isPopped };

@@ -21,8 +21,26 @@ type Slot = { host: HTMLElement; slot: HTMLElement | null; before?: () => void }
 const popped = new Map<PaneId, Popped>();
 const slots = new Map<PaneId, Slot>();
 const listeners = new Set<() => void>();
-let version = 0;
-const emit = () => { version++; for (const l of listeners) l(); };
+/** What React reads: a new object on every change (the React Compiler memoizes on identity). */
+export type PopoutState = {
+  has(id: PaneId): boolean;
+  kind(id: PaneId): PopKind | null;
+  header(id: PaneId): HTMLElement | null;
+  win(id: PaneId): Window | null;
+  reopen: PaneId[];
+};
+const snapshot = (): PopoutState => {
+  const now = new Map(popped);
+  return {
+    has: (id) => now.has(id),
+    kind: (id) => now.get(id)?.kind ?? null,
+    header: (id) => now.get(id)?.header ?? null,
+    win: (id) => now.get(id)?.win ?? null,
+    reopen: reopenable.filter((id) => !now.has(id)),
+  };
+};
+let state: PopoutState;
+const emit = () => { state = snapshot(); for (const l of listeners) l(); };
 
 const GEOM_KEY = (id: PaneId) => `factory.ui.popout.${id}`;
 const OPEN_KEY = "factory.ui.popout.open";
@@ -35,20 +53,19 @@ const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSO
 /** Panes that were in their own windows when the page last closed (browsers won't reopen them unasked). */
 let reopenable: PaneId[] = readJson<PaneId[]>(OPEN_KEY, []).filter((id) => id in PANE_TITLES);
 writeJson(OPEN_KEY, []);
+state = snapshot();
 const saveOpen = () => writeJson(OPEN_KEY, [...popped.keys()]);
 
 export const pipSupported = () => typeof window !== "undefined" && "documentPictureInPicture" in window;
 
 // --- the React side ------------------------------------------------------------------
 const subscribe = (l: () => void) => (listeners.add(l), () => { listeners.delete(l); });
-/** Re-renders on any pop-out change; returns a counter. */
-export const usePopoutVersion = () => useSyncExternalStore(subscribe, () => version);
+/** The pop-outs as they are now; re-renders on any change. */
+export const usePopouts = () => useSyncExternalStore(subscribe, () => state);
+/** For event handlers and code outside React. */
 export const isPopped = (id: PaneId) => popped.has(id);
-export const poppedKind = (id: PaneId) => popped.get(id)?.kind ?? null;
-export const poppedHeader = (id: PaneId) => popped.get(id)?.header ?? null;
 export const poppedWindow = (id: PaneId) => popped.get(id)?.win ?? null;
 export const paneHost = (id: PaneId) => slots.get(id)?.host ?? null;
-export const reopenList = () => reopenable.filter((id) => !popped.has(id));
 export function dismissReopen() { reopenable = []; emit(); }
 
 /** A pane's stable host (what React renders into) and the slot it sits in on this page. */
@@ -162,6 +179,15 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   root.append(header, body);
   doc.body.append(root);
 
+  // The preview's page talks to its parent: the guest WebSocket shim (src/guestws.ts) and the
+  // instant build's error reports. Its parent is now this popup, so lend it the hook and pass
+  // the messages on to this page.
+  (win as any).__factoryWS = (window as any).__factoryWS;
+  const relay = (e: MessageEvent) => {
+    if (e.data?.type === "instant-error") window.dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source, origin: e.origin }));
+  };
+  win.addEventListener("message", relay);
+
   const keepGeom = () => {
     if (kind !== "window" || win!.closed) return;
     writeJson(GEOM_KEY(id), { x: win!.screenX, y: win!.screenY, w: win!.outerWidth, h: win!.outerHeight });
@@ -191,7 +217,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
     stop: () => {
       clearInterval(timer);
       stopHead();
-      try { win!.removeEventListener("pagehide", onGone); win!.removeEventListener("keydown", onKey, true); } catch {}
+      try { win!.removeEventListener("pagehide", onGone); win!.removeEventListener("keydown", onKey, true); win!.removeEventListener("message", relay); } catch {}
     },
   });
   place(id, body);

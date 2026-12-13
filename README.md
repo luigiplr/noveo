@@ -25,7 +25,7 @@ Open [vøid.dev](https://vøid.dev), say what you want, and an agent writes a Ne
 
 - **Linux in the tab.** A Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)) runs Node and `next dev --turbopack`. The agent is [fx](https://fx.sh) (Vercel Labs), also running as WebAssembly, through `libfx/browser`.
 - **Your data stays in your browser.** Code, chats and keys stay in your browser. Model calls go straight from your tab to the provider you pick. The site itself is static files on Cloudflare.
-- **Bring your own model.** vøid sells no AI credits. Sign in with ChatGPT, OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
+- **Bring your own model.** vøid sells no AI credits. Sign in with ChatGPT, Anthropic (experimental), OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
 - **Fast starts.** A warmed memory snapshot gets Next.js up in seconds.
 
 ## What's in it
@@ -59,8 +59,9 @@ Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a m
 Settings keeps OAuth tokens in this browser's IndexedDB.
 
 - **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
+- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. API keys remain available.
 - **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
-- **Anthropic and Kimi** take API keys. Their account sign-ins are only for their own apps, not for third-party OAuth clients.
+- **Kimi** takes an API key. Its account sign-in is for Kimi's own apps, not third-party OAuth clients.
 
 `node scripts/oauth-check.mjs` checks these in Chrome: the authorize addresses, popup callbacks, handling of a bad code, and the public model endpoints. A full sign-in and model turn needs an account.
 

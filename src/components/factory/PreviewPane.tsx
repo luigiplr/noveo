@@ -3,14 +3,14 @@ import { Check, ChevronRight, CircleAlert, Loader2, RotateCw, X } from "lucide-r
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
-import { attachPreview, clearNotice, reload, restartPreview, useFactory, type BootStep } from "@/ui/factory";
+import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { useElapsed, useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
 import type { PaneMode } from "./paneField";
 import { VoidScene } from "./VoidScene";
 
-/** Development only: `?preview=booting|idle|working|build-error|boot-error|stopped` shows that state over the preview, to look at it. */
+/** Development only: `?preview=booting|idle|working|build-error|boot-error|disk-broken|disk-in-use|stopped` shows that state over the preview, to look at it. */
 const FORCED = import.meta.env.DEV ? new URLSearchParams(location.search).get("preview") : null;
 function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneMode | null] {
   if (k === "booting") return [<Booting />, "boot"];
@@ -18,6 +18,7 @@ function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneM
   if (k === "idle" || k === "empty") return [<Idle viewing={viewing} />, "idle"];
   if (k === "build-error") return [<BuildFailed errors={"Module not found: Can't resolve './Timer'\n  1 | import Timer from './Timer';\n> 2 | export default function Page() {\n    |                ^\n\nhttps://nextjs.org/docs/messages/module-not-found"} busy={false} />, "failed"];
   if (k === "boot-error") return [<BootFailed />, "failed"];
+  if (k === "disk-broken" || k === "disk-in-use") return [<BootFailed forced={k} />, "failed"];
   if (k === "stopped") return [<PreviewStopped error={"PtyError: kwtty: ECONNREFUSED: connect to 127.0.0.1:3000: Connection refused"} onRestart={reload} />, "failed"];
   return [null, null];
 }
@@ -34,10 +35,9 @@ export function PreviewPane() {
   const buildError = useFactory((s) => s.buildError);
   const viewing = useFactory((s) => s.viewing);
   const activity = useFactory((s) => s.activity);
-  // Touched: a turn has made a version past the starter's, or anyone has asked for anything.
-  // (state.projectTouched, the factory's diff against the starter, reads true on a fresh
-  // project for now; add it here once it doesn't.)
-  const touched = useFactory((s) => s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
+  // Touched: its files differ from the starter's (the factory diffs them, about 1 s after Linux
+  // is up), a turn has made a version, or anyone has asked for anything.
+  const touched = useFactory((s) => s.projectTouched || s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
   const health = useFactory((s) => s.previewHealth);
   const [visible, setVisible] = useState(false);
 
@@ -243,23 +243,63 @@ function bootCause(error: string): { why: string; dev: boolean } {
 }
 
 /** Linux (or next dev in it) didn't come up: calm and centred, as the preview's other errors. */
-function BootFailed() {
-  const error = useFactory((s) => s.error) ?? "";
+function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" }) {
+  const error = useFactory((s) => s.error) ?? (forced ? "DiskBrokenError: EXT4-fs (wdb): bad geometry: block count exceeds size of device" : "");
+  const problem = useFactory((s) => s.bootProblem) ?? forced ?? null;
   const [open, setOpen] = useState<"log" | "details" | null>(null);
-  const { why, dev } = bootCause(error);
+  const [busy, setBusy] = useState<"repair" | "save" | "reset" | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const { why, dev } = problem === "disk-broken"
+    ? { why: "The saved disk is damaged. Your projects can still be copied off it.", dev: false }
+    : problem === "disk-in-use"
+      ? { why: "Linux is running in another tab of this browser. Close that tab, then try again.", dev: false }
+      : bootCause(error);
+  const repair = () => { setBusy("repair"); void repairDisk().catch(() => { setBusy(null); setNote("The disk couldn't be repaired. Save your projects, then reset Linux."); }); };
+  const save = () => {
+    setBusy("save"); setNote(null);
+    saveProjects().then((blob) => {
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: "v0id-projects.tar.gz" });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setNote("Saved v0id-projects.tar.gz.");
+    }, () => setNote("Nothing on the disk could be read.")).finally(() => setBusy(null));
+  };
+  const reset = () => { setBusy("reset"); void resetLinux().catch(() => setBusy(null)); };
+  const spin = (k: typeof busy) => (busy === k ? <Loader2 className="size-3.5 animate-spin" /> : null);
   return (
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
         <p className="text-[15px] font-medium tracking-tight">Linux couldn't start</p>
-        <p className="mt-1 text-[13px] text-muted-foreground">{why}</p>
-        <div className="mt-4 flex justify-center gap-2">
-          {dev
-            ? <Button size="sm" onClick={() => void restartPreview().catch(() => {})}><RotateCw className="size-3.5" /> Restart preview</Button>
-            : <Button size="sm" onClick={() => location.reload()}><RotateCw className="size-3.5" /> Try again</Button>}
-          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setOpen((o) => (o === "log" ? null : "log"))}>
-            {open === "log" ? "Hide boot log" : "Boot log"}
-          </Button>
-        </div>
+        <p className="mt-1 text-[13px] text-balance text-muted-foreground">{why}</p>
+        {problem === "disk-broken" ? (
+          confirmReset ? (
+            <div className="mt-4 rounded-lg border px-4 py-3">
+              <p className="text-[13px]">Reset Linux? Projects you haven't saved are lost. Chats and versions stay.</p>
+              <div className="mt-3 flex justify-center gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)} disabled={busy !== null}>Cancel</Button>
+                <Button size="sm" variant="destructive" onClick={reset} disabled={busy !== null}>{spin("reset")} Reset Linux</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={repair} disabled={busy !== null}>{spin("repair") ?? <RotateCw className="size-3.5" />} {busy === "repair" ? "Repairing…" : "Repair disk"}</Button>
+              <Button size="sm" variant="outline" onClick={save} disabled={busy !== null}>{spin("save")} Save my projects</Button>
+              <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setConfirmReset(true)} disabled={busy !== null}>Reset Linux</Button>
+            </div>
+          )
+        ) : (
+          <div className="mt-4 flex justify-center gap-2">
+            {dev
+              ? <Button size="sm" onClick={() => void restartPreview().catch(() => {})}><RotateCw className="size-3.5" /> Restart preview</Button>
+              : <Button size="sm" onClick={() => location.reload()}><RotateCw className="size-3.5" /> Try again</Button>}
+            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setOpen((o) => (o === "log" ? null : "log"))}>
+              {open === "log" ? "Hide boot log" : "Boot log"}
+            </Button>
+          </div>
+        )}
+        {note && <p className="mt-3 text-xs text-muted-foreground" role="status">{note}</p>}
         {open === "log" && <BootLogView compact className="mt-4 h-56 overflow-hidden rounded-md border text-left" />}
         {error && (
           <div className="mt-4 text-left">

@@ -21,7 +21,7 @@ import { Notifications } from "./Notifications";
 import { AboutButton, Welcome } from "./Welcome";
 import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
-import { isPopped, popOut, usePopoutVersion, type PaneId } from "@/ui/popout";
+import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useElapsed, useSeconds } from "./useElapsed";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
@@ -49,6 +49,7 @@ export function App() {
   const appUp = useAppUp();
   usePageTitle();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<"providers" | undefined>();
   const settings = useFactory((s) => s.settings);
   const [view, setView] = useState<AgentView>(() => {
     try {
@@ -58,6 +59,16 @@ export function App() {
     return "chat";
   });
   const [tab, setTab] = usePref<SideTab>("tab", "preview");
+  // "View log" and similar buttons ask for a tab by event: { tab: "linux", sub?: "devserver" }.
+  // The Linux pane picks up `sub` from the same event.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: SideTab }>).detail?.tab;
+      if (tab) setTab(tab);
+    };
+    window.addEventListener("v0id:open-tab", open);
+    return () => window.removeEventListener("v0id:open-tab", open);
+  }, [setTab]);
   const [linuxSeen, setLinuxSeen] = useState(tab === "linux");
   const [chatSeen, setChatSeen] = useState(view === "chat");
   const [max, setMaxPref] = usePref<Side | null>("max", null);
@@ -68,9 +79,9 @@ export function App() {
   // The right pane's tabs can pop out into their own windows (src/ui/popout.ts): a popped
   // tab gives way to the next one, the left pane takes the space once all three are out, and
   // a tab that comes back shows.
-  usePopoutVersion();
+  const pops = usePopouts();
   const RIGHT: SideTab[] = ["preview", "linux", "files"];
-  const rightOut = RIGHT.every(isPopped);
+  const rightOut = RIGHT.every((t) => pops.has(t));
   const tabNow = useRef(tab);
   tabNow.current = tab;
   const popTab = (kind?: "window" | "pip") => {
@@ -81,7 +92,7 @@ export function App() {
   };
   const poppedBefore = useRef(new Set<PaneId>());
   useEffect(() => {
-    const now = new Set<PaneId>(RIGHT.filter(isPopped));
+    const now = new Set<PaneId>(RIGHT.filter((t) => pops.has(t)));
     for (const id of poppedBefore.current) if (!now.has(id)) setTab(id as SideTab);
     poppedBefore.current = now;
     if (now.has("linux")) setLinuxSeen(true);
@@ -173,17 +184,17 @@ export function App() {
                   value={tab}
                   onChange={setTab}
                   options={[["preview", "Preview", Eye], ["linux", "Linux", SquareTerminal], ["files", "Files", FileCode2]]}
-                  popped={isPopped}
+                  popped={pops.has}
                 />
                 {tab === "preview" ? <PreviewToolbar /> : <span className="flex-1" />}
-                <PopoutButton id={isPopped(tab) ? null : tab} onPop={popTab} />
+                <PopoutButton id={pops.has(tab) ? null : tab} onPop={popTab} />
                 <MaxButton on={max === "right"} onClick={() => toggleMax("right")} />
               </div>
             </PaneHeader>
             <div className="relative min-h-0 flex-1">
               <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<PreviewToolbar />}><PreviewPane /></PopoutSlot>
-              <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || isPopped("linux")} />}</Suspense></PopoutSlot>
-              <PopoutSlot id="files" className="absolute inset-0" hidden={tab !== "files"}><FilesPane active={tab === "files" || isPopped("files")} /></PopoutSlot>
+              <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
+              <PopoutSlot id="files" className="absolute inset-0" hidden={tab !== "files"}><FilesPane active={tab === "files" || pops.has("files")} /></PopoutSlot>
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -192,10 +203,10 @@ export function App() {
       </div>
       <ReopenHint />
       <DevtoolsWindow />
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
       <Toaster position="bottom-center" />
       <Notifications />
-      <Welcome onOpenSettings={() => setSettingsOpen(true)} />
+      <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
     </TooltipProvider>
   );
 }

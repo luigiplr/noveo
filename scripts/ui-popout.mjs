@@ -86,9 +86,11 @@ check((await pv.title()) === "v0id · Preview", `preview window title: ${await p
 check(await pv.evaluate(() => !!document.querySelector('link[rel~="icon"]')?.href), "preview window has the favicon");
 await pv.waitForFunction(() => document.getElementById("preview")?.contentDocument?.body?.innerText.includes("Popout v1"), null, { timeout: 60_000 });
 check(true, "preview iframe reloaded once in the popup, on the same route");
-const styled = await pv.evaluate(() => { const el = document.body.querySelector(".bg-background"); return el ? getComputedStyle(el).backgroundColor : `no .bg-background: ${document.body.outerHTML.slice(0, 300)}`; });
-const mainBg = await page.evaluate(() => getComputedStyle(document.querySelector(".bg-background")).backgroundColor);
-check(styled === mainBg, `popup has the page's styles (bg ${styled} vs ${mainBg})`);
+// The page's stylesheets reached the popup: the same token resolves to the same colour.
+const tokenBg = (p) => p.evaluate(() => { const d = document.createElement("div"); d.className = "bg-background"; document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
+const styled = await tokenBg(pv);
+const mainBg = await tokenBg(page);
+check(styled === mainBg && styled !== "rgba(0, 0, 0, 0)", `popup has the page's styles (bg ${styled} vs ${mainBg})`);
 check(await page.locator('[data-popout-placeholder="preview"]').count() === 1, "main page shows a placeholder for Preview");
 check(await page.getByRole("tab", { name: "Linux" }).getAttribute("aria-selected") === "true", "right side switched to the next tab");
 
@@ -132,9 +134,9 @@ const lx = await popOut("right", "Linux");
 check((await lx.title()) === "v0id · Linux", `linux window title: ${await lx.title()}`);
 await lx.waitForSelector(".xterm-screen", { timeout: 60_000 });
 await lx.waitForTimeout(1500);
-await lx.locator(".xterm-host").click();
+await lx.locator(".xterm-host:has(.xterm-screen) >> visible=true").first().click();
 await lx.keyboard.type("echo popped-$((6*7))\n");
-await lx.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.includes("popped-42"), null, { timeout: 20_000 }).then(() => check(true, "typed in the popped Linux shell"), () => check(false, "typed in the popped Linux shell"));
+await lx.waitForFunction(() => [...document.querySelectorAll(".xterm-rows")].some((r) => r.textContent.includes("popped-42")), null, { timeout: 20_000 }).then(() => check(true, "typed in the popped Linux shell"), () => check(false, "typed in the popped Linux shell"));
 const cols0 = await lx.evaluate(() => document.querySelector(".xterm-rows > div")?.textContent.length ?? 0);
 await lx.setViewportSize({ width: 1100, height: 700 });
 await lx.waitForTimeout(800);
@@ -170,10 +172,10 @@ await page.waitForTimeout(1500);
 check(await page.locator('[data-pane="right"]').getAttribute("data-pane-state") !== "hidden", "closing the Linux window brings the right side back");
 check(await page.getByRole("tab", { name: "Linux" }).getAttribute("aria-selected") === "true", "Linux shows again when it comes back");
 check(await page.evaluate(() => document.querySelector('[data-popout-host="linux"]')?.ownerDocument === document), "Linux's DOM is back in the main page");
-check(await page.evaluate(() => document.querySelector('[data-popout-host="linux"] .xterm-rows')?.textContent?.includes("popped-42")), "the shell kept its scrollback");
-await page.locator('[data-popout-host="linux"] .xterm-host').click();
+check(await page.evaluate(() => [...document.querySelectorAll('[data-popout-host="linux"] .xterm-rows')].some((r) => r.textContent.includes("popped-42"))), "the shell kept its scrollback");
+await page.locator('[data-popout-host="linux"] .xterm-host:has(.xterm-screen) >> visible=true').first().click();
 await page.keyboard.type("echo back-$((2+3))\n");
-await page.waitForFunction(() => document.querySelector('[data-popout-host="linux"] .xterm-rows')?.textContent?.includes("back-5"), null, { timeout: 20_000 })
+await page.waitForFunction(() => [...document.querySelectorAll('[data-popout-host="linux"] .xterm-rows')].some((r) => r.textContent.includes("back-5")), null, { timeout: 20_000 })
   .then(() => check(true, "the shell works after coming back"), () => check(false, "the shell works after coming back"));
 
 // "Bring back" in the popup's header.
