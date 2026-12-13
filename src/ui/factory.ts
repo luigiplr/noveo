@@ -413,14 +413,14 @@ export function show(at?: string, force = false): Promise<void> {
 }
 let adopting = false;
 /**
- * Takes next dev on once it listens (one connect; it is never started here): the preview then
- * runs on it, and the watchdog and snapshots start. Checked at boot and after each shell command.
+ * Starts next dev at boot (`start`), or takes it on once it listens (after a shell command that
+ * may have started it): the preview then runs on it, and the watchdog and snapshots start.
  */
-async function adoptNext() {
+async function adoptNext(start = false) {
   if (adopting || state.turboReady || !state.linuxReady) return;
   adopting = true;
   try {
-    if (!(await linux.nextIsUp())) return;
+    if (!start && !(await linux.nextIsUp())) return;
     step("turbo", { state: "active" });
     set({ turboStartedAt: Date.now() });
     const ms = await startNext();
@@ -1016,9 +1016,9 @@ export async function start() {
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });
     void refreshTouched();
-    // next dev is not started for the visitor: a restored snapshot has it running already, and
-    // otherwise the agent starts it from its shell (restart-next) when the app needs it.
-    void adoptNext();
+    // next dev starts now, beside the rest of the boot, as `pnpm dev` would (a restored snapshot
+    // has it up already); the preview builds in the tab until it answers.
+    void adoptNext(true);
 
     await refreshProjects();
     // Already read for this project before Linux was up: only read again if it is another one.

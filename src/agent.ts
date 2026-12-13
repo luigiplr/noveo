@@ -10,6 +10,7 @@ import { exec, listFiles, readFile, writeFile } from "./linux";
 import { createMcpAdapter, type McpClient } from "libfx/mcp";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
+import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { retryingFetch } from "./modelRetry";
@@ -84,7 +85,7 @@ const INSTANT = `You build a Next.js app for the person in this chat. The side p
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
 - Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
-- next dev is not running. If the app needs any of those, run \`restart-next\` in the shell (it waits until next dev answers); the panel then switches to it.
+- next dev is starting; the panel switches to it once it answers, and then all of Next.js works. If it is down, run \`pnpm dev\` (it waits until next dev answers).
 
 ${ASK}
 
@@ -349,6 +350,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
       inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
       async execute({ command }: { command: string }, { signal }: { signal: AbortSignal }) {
         await refreshLogs(command);
+        if (isDevCommand(command)) { const d = await runDevCommand(); return `${d.output}\n[exit ${d.code}]`; }
         // Stop (a cancelled turn) kills the command in the guest too.
         const r = await exec(command, 60_000, signal);
         return r.code === null ? `${r.output}\n[stopped after 60 s]` : `${r.output}\n[exit ${r.code}]`;

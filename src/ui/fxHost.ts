@@ -5,6 +5,7 @@ import { createFxTerminal, supportsJspi, xtermAdapter, type FxTerminal, type FxT
 import type { Terminal } from "@xterm/xterm";
 import { APP_DIR, exec, readFile } from "@/linux";
 import { LOGS, LOGS_GUIDE, refreshLogs } from "./guestLogs";
+import { isDevCommand, runDevCommand } from "./devCommand";
 import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
@@ -24,6 +25,7 @@ export const workspace: FxWorkspace = {
     await linuxReady;
     // The Linux tab's shells and the boot log live in the page: a command that reads them gets fresh copies first.
     await refreshLogs(command);
+    if (isDevCommand(command)) { const d = await runDevCommand(); return { exitCode: d.code, stdout: d.output, stderr: "" }; }
     // Ctrl+C or Esc in fx aborts the signal, which kills the program in the guest.
     const r = await exec(command, timeoutMs, signal);
     let out = r.output;
