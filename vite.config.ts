@@ -120,6 +120,8 @@ export default defineConfig(({ command }) => ({
   define: { __APERTURE__: JSON.stringify(Boolean(aperture)) },
   // libfx and unkernel find their .wasm next to their entry (`new URL(..., import.meta.url)`):
   // keep both out of the dependency pre-bundle so neither is moved away from it.
-  optimizeDeps: { exclude: ["libfx", "unkernel"] },
+  // Shiki and its Monaco bridge share one copy of vscode-textmate (its INITIAL state must be
+  // the same object the grammars were built with), so they're pre-bundled together.
+  optimizeDeps: { exclude: ["libfx", "unkernel"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/vscode-textmate"] },
   build: { target: "es2022" },
 }));

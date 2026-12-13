@@ -55,19 +55,47 @@ is correct but several times slower than a laptop).
 - \`git\` is installed for local history. The only network is the npm registry:
   \`pnpm add <pkg>\` works (slowly; prefer what is installed). Other hosts (GitHub,
   nodejs.org, apk mirrors) are unreachable, so do not fetch from the internet. Use next, react,
-  react-dom and Tailwind CSS v4 (utility classes in className; app/globals.css starts with
-  \`@import "tailwindcss"\`, add theme tokens there with @theme), and your own code. pnpm is
-  the package manager (\`pnpm exec\`, \`pnpm run\`); there is no npm.
+  react-dom, Tailwind CSS v4 (utility classes in className; app/globals.css starts with
+  \`@import "tailwindcss"\`, add theme tokens there with @theme), lucide-react (icons), the
+  @fontsource fonts listed in DESIGN.md, and your own code. pnpm is the package manager
+  (\`pnpm exec\`, \`pnpm run\`); there is no npm.
 - The React Compiler is on: write plain components; no manual useMemo/useCallback needed.
 - All of Next.js works: server components (async too), "use client" components, server
   actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx.
 - Leave next.config.mjs alone. Prefer small, complete files; make the UI look designed.
+
+## Guides (~/.factory/skills; read them with read_file)
+
+- Before designing a new app or page, read ~/.factory/skills/design/SKILL.md. It points to
+  DESIGN.md (the house rules, the installed fonts) and to Anthropic's and Vercel's guides.
+- Before using a Next.js API you are unsure of, read NOTES.md, then
+  ~/.factory/skills/nextjs/SKILL.md (the bundled docs, Vercel's React performance rules).
+- ~/.factory/skills/README.md lists every guide with its source and licence.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in \`node_modules/next/dist/docs/\` (resolved from this file's directory; in monorepos the \`next\` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by \`next dev\` — verify at \`node_modules/next/dist/server/lib/generate-agent-files.js\`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
 `;
 
+// Files in this repo that go onto the guest disk: the starter's DESIGN.md and NOTES.md, and
+// the guides in ~/.factory/skills (guest/skills/README.md lists their sources and licences).
+const GUEST = fileURLToPath(new URL("../guest/", import.meta.url));
+const filesUnder = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? filesUnder(`${dir}/${e.name}`, base) : [`${dir}/${e.name}`.slice(base.length + 1)]);
+const SKILLS = Object.fromEntries(filesUnder(GUEST + "skills").map((f) => [f, readFileSync(`${GUEST}skills/${f}`, "utf8")]));
+
 const FILES = {
-  "package.json": JSON.stringify({ name: "app", private: true, scripts: { dev: `next dev --turbopack -p ${PORT}` }, packageManager: "pnpm@10.34.9", dependencies: { next: "16.4.6", react: "19.2.9", "react-dom": "19.2.9" }, devDependencies: { tailwindcss: "4.3.5", "@tailwindcss/postcss": "4.3.5", postcss: "8.5.6" } }, null, 2) + "\n",
+  "package.json": JSON.stringify({ name: "app", private: true, scripts: { dev: `next dev --turbopack -p ${PORT}` }, packageManager: "pnpm@10.34.9", dependencies: { next: "16.4.6", react: "19.2.9", "react-dom": "19.2.9", "lucide-react": "1.83.0", "@fontsource-variable/bricolage-grotesque": "5.3.0", "@fontsource-variable/fraunces": "5.3.0", "@fontsource-variable/geist": "5.3.0", "@fontsource-variable/geist-mono": "5.3.0", "@fontsource-variable/instrument-sans": "5.3.0", "@fontsource-variable/inter-tight": "5.3.0", "@fontsource-variable/space-grotesk": "5.3.0", "@fontsource/instrument-serif": "5.3.0" }, devDependencies: { tailwindcss: "4.3.5", "@tailwindcss/postcss": "4.3.5", postcss: "8.5.6" } }, null, 2) + "\n",
   "next.config.mjs": NEXT_CONFIG,
   "AGENTS.md": AGENTS_MD,
+  "DESIGN.md": readFileSync(GUEST + "starter/DESIGN.md", "utf8"),
+  "NOTES.md": readFileSync(GUEST + "starter/NOTES.md", "utf8"),
   ".npmrc": "node-linker=hoisted\n",
   // Tailwind's WebAssembly build is a fallback for platforms without a native one; the
   // native arm64 musl build is always there, so the fallback is 7 MiB never read.
@@ -236,6 +264,10 @@ echo "next dev did not come up; see /tmp/next.log" >&2; tail -20 /tmp/next.log >
 // The npm registry over plain HTTP: the tab answers http://registry.npmjs.org with the page's
 // own fetch() (unkernel's fetchRoutes; the registry allows CORS), so \`pnpm add\` works there.
 await sh("printf 'registry=http://registry.npmjs.org/\\nstore-dir=/home/user/.local/share/pnpm/store\\n' > ~/.npmrc && cat ~/.npmrc");
+
+// The guides, outside the app so they stay out of the user's project (src/skills.ts reads them).
+for (const [path, content] of Object.entries(SKILLS)) await sh(`mkdir -p "$(dirname ~/.factory/skills/${path})" && cat > ~/.factory/skills/${path}`, content, true);
+console.log(T(), "guides:", (await sh("cd ~/.factory/skills && find . -type f | wc -l && du -sh .", undefined, true)).replace(/\s+/g, " ").trim());
 
 // The starter's own files (not node_modules), for "New project" (resetDisk in src/linux.ts).
 await sh("mkdir -p ~/.factory/starter && cd ~/app && tar cf - --exclude=./node_modules --exclude=./.next . | tar xf - -C ~/.factory/starter");

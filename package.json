@@ -25,6 +25,7 @@
     "@mozilla/readability": "0.6.0",
     "@octokit/rest": "22.0.1",
     "@orama/orama": "3.1.18",
+    "@shikijs/monaco": "4.6.0",
     "@tailwindcss/browser": "4.3.5",
     "@tanstack/react-virtual": "3.14.28",
     "@vercel/sdk": "1.28.69",

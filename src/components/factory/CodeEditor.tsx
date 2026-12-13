@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import Editor from "@monaco-editor/react";
 import type { editor as MonacoEditor } from "monaco-editor";
-import { defineThemes, languageOf, monaco } from "./monaco";
+import { defineThemes, languageOf, monaco, shikiReady } from "./monaco";
 import { useTheme } from "@/ui/theme";
 import { watchLayout } from "@/ui/popout";
 
@@ -35,7 +35,12 @@ export default function CodeEditor({ path, text, readOnly, onChange, onSave, onR
   pathRef.current = path;
 
   useEffect(() => {
-    monaco.editor.setTheme(defineThemes());
+    // Monaco's own theme at once; Shiki's grammars and theme as soon as they've loaded.
+    const name = defineThemes();
+    monaco.editor.setTheme(name);
+    let live = true;
+    void shikiReady(name).then(() => { if (live) monaco.editor.setTheme(name); });
+    return () => { live = false; };
   }, [resolved]);
 
   return (

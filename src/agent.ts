@@ -10,6 +10,7 @@ import { exec, listFiles, readFile, writeFile } from "./linux";
 import { createMcpAdapter, type McpClient } from "libfx/mcp";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { tunnelFetch } from "./net";
+import { isSkillPath, readSkillFile } from "./skills";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 
@@ -41,7 +42,9 @@ const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
-- The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss) and plain code.
+- The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code.
+- Before designing a new app or page, read ~/.factory/skills/design/SKILL.md once and follow it.
+- Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use search_docs (Next.js, React, shadcn/ui, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone.`;
 
@@ -271,10 +274,11 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
     },
     {
       name: "read_file",
-      description: "Reads a file. Paths are relative to /home/user/app.",
+      description: "Reads a file. Paths are relative to /home/user/app; ~/.factory/skills/… reads the guides.",
       idempotent: true,
       inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
       async execute({ path }: { path: string }) {
+        if (isSkillPath(path)) return readSkillFile(path);
         const text = await readFile(path);
         if (text === null) throw new Error(`${path} does not exist`);
         return text;

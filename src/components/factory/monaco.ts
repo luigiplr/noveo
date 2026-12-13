@@ -53,7 +53,14 @@ export function defineThemes() {
     base: dark ? "vs-dark" : "vs",
     inherit: true,
     rules: [],
-    colors: {
+    colors: chrome(v, dark),
+  });
+  return name;
+}
+
+/** The editor chrome from the app's tokens, shared by Monaco's fallback theme and Shiki's. */
+function chrome(v: (n: string) => string, dark: boolean): Record<string, string> {
+  return {
       "editor.background": v("--term-bg"),
       "editor.foreground": v("--foreground"),
       "editorLineNumber.foreground": v("--muted-foreground") + "80",
@@ -68,20 +75,65 @@ export function defineThemes() {
       "scrollbarSlider.hoverBackground": v("--muted-foreground") + "50",
       "editorIndentGuide.background1": v("--border"),
       focusBorder: "#00000000",
-    },
-  });
-  return name;
+  };
 }
 
 loader.config({ monaco });
 export { monaco };
 
+// Syntax colours come from Shiki (VS Code's own TextMate grammars), not Monaco's simpler
+// tokenizers: JSX tags, YAML, shell and the rest highlight as they do in VS Code. The
+// themes are GitHub's, with the editor chrome taken from the app's tokens (defineThemes).
+const LANGS = ["javascript", "jsx", "typescript", "tsx", "json", "jsonc", "css", "scss", "html", "markdown", "mdx", "yaml", "toml", "shellscript", "dotenv", "sql", "xml", "graphql", "dockerfile", "ini", "diff"] as const;
+type Shiki = { highlighter: Awaited<ReturnType<typeof import("shiki")["createHighlighter"]>>; bundledThemes: typeof import("shiki")["bundledThemes"]; shikiToMonaco: typeof import("@shikijs/monaco")["shikiToMonaco"] };
+let shiki: Promise<Shiki | null> | null = null;
+
+function loadShiki(): Promise<Shiki | null> {
+  return (shiki ??= (async () => {
+    const [{ createHighlighter, bundledThemes }, { shikiToMonaco }, { createJavaScriptRegexEngine }] = await Promise.all([import("shiki"), import("@shikijs/monaco"), import("shiki/engine/javascript")]);
+    // Shiki's JavaScript regex engine, as in the chat's code blocks: no Oniguruma Wasm to load.
+    const highlighter = await createHighlighter({ themes: [], langs: [...LANGS], engine: createJavaScriptRegexEngine() });
+    for (const id of LANGS) if (!monaco.languages.getLanguages().some((l) => l.id === id)) monaco.languages.register({ id });
+    return { highlighter, bundledThemes, shikiToMonaco };
+  })().catch((e) => { console.warn("[factory] editor colours fall back to Monaco's", e); shiki = null; return null; }));
+}
+
+/**
+ * Shiki's grammars plus a GitHub theme whose editor chrome comes from the app's tokens as
+ * they are now (light or dark), registered under `name`. Call again after a theme switch.
+ */
+export async function shikiReady(name: string): Promise<void> {
+  const s = await loadShiki();
+  if (!s) return;
+  const css = getComputedStyle(document.documentElement);
+  const v = (n: string) => hex(css.getPropertyValue(n));
+  const dark = name === "factory-dark";
+  const base = (await s.bundledThemes[dark ? "github-dark-default" : "github-light-default"]()).default;
+  await s.highlighter.loadTheme({ ...base, name, colors: { ...base.colors, ...chrome(v, dark) } });
+  s.shikiToMonaco(s.highlighter, monaco);
+}
+
 export function languageOf(path: string) {
-  if (/\.(jsx?|mjs|cjs)$/.test(path)) return "javascript";
-  if (/\.tsx?$/.test(path)) return "typescript";
-  if (/\.json$/.test(path)) return "json";
-  if (/\.css$/.test(path)) return "css";
-  if (/\.html?$/.test(path)) return "html";
-  if (/\.md$/.test(path)) return "markdown";
+  const name = path.split("/").pop() ?? path;
+  if (/\.(jsx?|mjs|cjs)$/.test(name)) return "javascript"; // VS Code's grammar: JSX included
+  if (/\.tsx$/.test(name)) return "tsx";
+  if (/\.(ts|mts|cts)$/.test(name)) return "typescript";
+  if (/^(tsconfig|jsconfig)\.json$|\.jsonc$/.test(name)) return "jsonc";
+  if (/\.json$/.test(name)) return "json";
+  if (/\.scss$/.test(name)) return "scss";
+  if (/\.css$/.test(name)) return "css";
+  if (/\.html?$/.test(name)) return "html";
+  if (/\.mdx$/.test(name)) return "mdx";
+  if (/\.md$/.test(name)) return "markdown";
+  if (/\.ya?ml$/.test(name)) return "yaml";
+  if (/\.toml$/.test(name)) return "toml";
+  if (/^\.env(\..*)?$/.test(name)) return "dotenv";
+  if (/\.(sh|bash|zsh)$/.test(name)) return "shellscript";
+  if (/^Dockerfile/.test(name)) return "dockerfile";
+  if (/\.(sql)$/.test(name)) return "sql";
+  if (/\.(xml|svg)$/.test(name)) return "xml";
+  if (/\.(graphql|gql)$/.test(name)) return "graphql";
+  if (/\.(ini|cfg)$|^\.npmrc$|^\.editorconfig$/.test(name)) return "ini";
+  if (/\.(diff|patch)$/.test(name)) return "diff";
   return "plaintext";
 }

@@ -28,7 +28,7 @@ const BUILTINS = new Set(["fs", "path", "os", "crypto", "stream", "util", "event
 function loaderFor(path: string): esbuild.Loader {
   if (path.endsWith(".module.css")) return "local-css";
   const ext = path.slice(path.lastIndexOf(".") + 1);
-  return ({ jsx: "jsx", js: "jsx", mjs: "js", cjs: "js", ts: "ts", tsx: "tsx", json: "json", css: "css", svg: "dataurl", png: "dataurl", jpg: "dataurl", jpeg: "dataurl", gif: "dataurl", webp: "dataurl" } as Record<string, esbuild.Loader>)[ext] ?? "text";
+  return ({ jsx: "jsx", js: "jsx", mjs: "js", cjs: "js", ts: "ts", tsx: "tsx", json: "json", css: "css", svg: "dataurl", png: "dataurl", jpg: "dataurl", jpeg: "dataurl", gif: "dataurl", webp: "dataurl", woff2: "dataurl", woff: "dataurl" } as Record<string, esbuild.Loader>)[ext] ?? "text";
 }
 
 const dirname = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
