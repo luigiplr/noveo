@@ -6,10 +6,10 @@ import {
   Check, CircleHelp, Coins, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
 } from "lucide-react";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getState, newProject, newProjectCommand, openProject, requestClear, updateSettings, useFactory } from "@/ui/factory";
-import { modelLabel, presetOf, providerLabel } from "@/ui/settings";
+import { latestModels, modelLabel, presetOf, providerLabel } from "@/ui/settings";
 import { useModelList } from "@/ui/modelList";
 import { formatUsd } from "@/ui/prices";
 import { setupOf } from "./Setup";
@@ -128,6 +128,8 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
   const { picker, setPicker } = useSlash();
   const settings = useFactory((s) => s.settings);
   const models = useModels();
+  const { latest, older } = useMemo(() => latestModels(models), [models]);
+  const choose = (m: string) => updateSettings({ ...getState().settings, model: m });
   const setup = setupOf(settings);
   // A string from the store, so the selector's result stays the same between renders.
   const total = useFactory((s) => {
@@ -147,14 +149,31 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Model · {providerLabel(settings)}</DropdownMenuLabel>
-        {models.map((m) => (
-          <DropdownMenuItem key={m} title={m} onSelect={() => updateSettings({ ...getState().settings, model: m })}>
+        {latest.map(({ id: m, hint }) => (
+          <DropdownMenuItem key={m} title={m} onSelect={() => choose(m)}>
             <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
-            {/* The id tells apart models that share a short name (a dated snapshot and its alias). */}
-            {modelLabel(m) !== m.split("/").pop() && <span className="min-w-0 max-w-32 truncate font-mono text-[10.5px] text-muted-foreground">{m.split("/").pop()}</span>}
+            {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
             <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
           </DropdownMenuItem>
         ))}
+        {older.length > 0 && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className={cn(older.includes(settings.model) && "font-medium")}>
+              <span className="flex-1">Older models</span>
+              {older.includes(settings.model) && <span className="text-[11.5px] text-muted-foreground">{modelLabel(settings.model)}</span>}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-h-80 w-56 overflow-y-auto">
+              {older.map((m) => (
+                <DropdownMenuItem key={m} title={m} onSelect={() => choose(m)}>
+                  <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
+                  {/* A dated snapshot beside its alias: the id tells them apart. */}
+                  {older.some((o) => o !== m && modelLabel(o) === modelLabel(m)) && <span className="min-w-0 max-w-28 truncate font-mono text-[10.5px] text-muted-foreground">{m.split("/").pop()}</span>}
+                  <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onOpenSettings}>
           <KeyRound className="size-3.5" /> More models…

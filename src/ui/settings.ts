@@ -216,13 +216,7 @@ export const headerRecord = (s: ModelSettings): Record<string, string> =>
 
 export const providerLabel = (s: ModelSettings) => s.unset ? "No model yet" : presetOf(s.preset).label;
 
-/** A short name for the model id, for the top bar. */
-export function modelLabel(id: string) {
-  const m = id.split("/").pop() ?? id;
-  const claude = m.match(/^claude-(opus|sonnet|haiku|fable)-(\d+)[.-](\d+)/i);
-  if (claude) return `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}`;
-  return m || "no model";
-}
+export { latestModels, modelLabel } from "./modelNames";
 
 export type Problem = { level: "error" | "warn" | "info"; text: string; fix?: string; field?: "baseUrl" | "apiKey" | "model" | "account" };
 
