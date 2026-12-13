@@ -1,7 +1,7 @@
 // A tab opened before a deploy still runs the old build, and the old build's lazy chunks are
 // gone from the site once the new one is up: the next import() of one fails ("Failed to fetch
 // dynamically imported module"). Instead of that error, say a new version is out and offer a
-// reload (projects and chats are saved, and a turn the reload cuts short starts again).
+// reload (projects and chats are saved, and a turn the reload cuts short carries on after it).
 import { showUpdateToast } from "./UpdateToast";
 
 const STALE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;

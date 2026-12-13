@@ -28,6 +28,8 @@ import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
 import type { DiagnosticsResult } from "@/diagnostics";
 import { describePick, pickLabel, takePick } from "./selection";
+import { cutTurn, dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "./reloadResume";
+import type { Resume } from "./resumeTurn";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -649,6 +651,9 @@ let agentFull = false;
 let agentGuides = "";
 let agentServers = "";
 let controller: AbortController | undefined;
+/** A turn a reload cut short, about to carry on (resumeAfterReload), and the cancel of its wait. */
+let pendingResume: Resume | null = null;
+let cancelResume: (() => void) | null = null;
 
 const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
 const patchItem = (id: number, patch: Partial<ChatItem>) =>
@@ -737,26 +742,32 @@ async function thumbnail(data: string, mimeType: string, width = 560): Promise<s
 
 /** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
 export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = []): Promise<string | null> {
+  // A turn a reload cut short, carrying on (resumeAfterReload): its message is shown already.
+  const resume = pendingResume;
+  pendingResume = null;
   // A question is open: what they type is the answer (to the first question; the card takes several).
-  if (asking && state.question && text.trim()) { answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
+  if (!resume && asking && state.question && text.trim()) { answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
   text = text.trim();
-  if ((!text && !images.length && !files.length) || state.busy) return null;
+  if (!resume && ((!text && !images.length && !files.length) || state.busy)) return null;
   const why = cannotSend();
   if (why) return why;
   const s = state.settings;
   const route = routeOf(s)!;
   // Visual edit: the element picked in the preview goes with the message, as text and a crop.
-  const picked = takePick();
+  const picked = resume ? null : takePick();
   if (picked) {
     files = [...files, { name: `Selected: ${pickLabel(picked)}`, text: describePick(picked) }];
     if (picked.image) images = [...images, picked.image];
   }
-  beforeCheckpoint = savedCheckpoint;
-  void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
-
-  push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) });
-  // Kept at once: a reload mid-turn still shows what was asked.
-  void kv.set(chatKey("items"), state.chat).catch(() => {});
+  if (!resume) {
+    beforeCheckpoint = savedCheckpoint;
+    void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
+    push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) });
+    // Kept at once: a reload mid-turn still shows what was asked.
+    void kv.set(chatKey("items"), state.chat).catch(() => {});
+  }
+  // The turn's steps as they happen, so a reload can carry it on (src/ui/reloadResume.ts).
+  const rec = turnRecorder(state.projectId ?? "default", () => kv.set(chatKey("items"), state.chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined);
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
   // The agent cursor appears only for actions on the page (pilot.ts); thinking and file
   // work show in the activity line instead.
@@ -766,7 +777,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   /** Whether the agent wrote a file this turn (the fix-it pass checks only then). */
   let wrote = false;
   const tools = new Map<string, number>();
-  const ui: AgentUi = {
+  const ui: AgentUi = rec.wrap({
     text(delta) {
       if (reply === null) {
         reply = nextId();
@@ -824,7 +835,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       const thumb = await thumbnail(img.data, img.mimeType);
       if (thumb) shotThumbs.push(thumb);
     },
-  };
+  });
 
   // The prompt says what the panel runs: all of Next.js once Turbopack is up.
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
@@ -836,7 +847,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   agentGuides = guides;
   agentServers = servers;
   const { makeAgent, runTurn } = await agentModule();
-  agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
+  // A turn carrying on after a reload starts from the conversation with its steps so far in it.
+  if (resume) dropAgent();
+  agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, resume ? resume.checkpoint : savedCheckpoint);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
   const pair = agentPair;
   controller = new AbortController();
@@ -845,7 +858,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const t0 = performance.now();
   // Attached files go along as text, each in its own fenced block.
   const withFiles = [text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
-  const prompt = images.length
+  const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
   const done = (r: Awaited<ReturnType<typeof runTurn>>, since: number) => {
@@ -858,7 +871,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
   };
   try {
-    let r = await runTurn(pair.session(), prompt, ui, controller.signal);
+    let r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
     done(r, t0);
     // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
     // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
@@ -871,7 +884,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       if (!d || !errors || controller.signal.aborted) break;
       push({ kind: "meta", id: nextId(), text: `Found ${errors} problem${errors === 1 ? "" : "s"}. Fixing ${errors === 1 ? "it" : "them"}.`, tone: "muted" });
       const t1 = performance.now();
-      r = await runTurn(pair.session(), fixPrompt(d), ui, controller.signal);
+      r = await runTurn(pair.session(), rec.turn(fixPrompt(d)), ui, controller.signal);
       done(r, t1);
     }
   } catch (err) {
@@ -885,6 +898,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     } catch (e) {
       console.warn("[factory] could not save the chat session", e);
     }
+    await rec.end();
     await toTerminal();
 
     // The transcript as it renders, with no tool still spinning.
@@ -940,7 +954,7 @@ function explain(err: string, s: ModelSettings): string {
   return String(msg).split("\n")[0].slice(0, 300);
 }
 
-export const stop = () => controller?.abort();
+export const stop = () => { cancelResume?.(); controller?.abort(); };
 
 /** Lets go of the current agent (its MCP connection too); the next turn makes a new one. */
 function dropAgent() {
@@ -1231,41 +1245,67 @@ const chatKey = (what: "items" | "checkpoint" | "before") => `chat.${state.proje
 let loadedFor: string | null = null;
 async function loadChat() {
   const project = state.projectId;
-  const [items, cp, before] = await Promise.all([
+  const [items, cp, before, cut] = await Promise.all([
     kv.get<ChatItem[]>(chatKey("items")),
     kv.get<Uint8Array>(chatKey("checkpoint")),
     kv.get<Uint8Array | null>(chatKey("before")).catch(() => undefined),
+    cutTurn(project ?? "default"),
   ]);
   seq = Math.max(seq, 0, ...(items ?? []).map((c) => c.id));
   savedCheckpoint = cp ?? undefined;
   beforeCheckpoint = before ?? undefined;
-  // A turn a reload cut short: nothing of it is in the conversation, and nothing still runs.
-  const last = items?.at(-1);
-  if (items && last && last.kind !== "meta") {
+  // A turn a reload cut short: it carries on once Linux is up (resumeAfterReload), unless it
+  // has had its tries. Nothing of it still runs.
+  const asked = items?.findLast((c) => c.kind === "user");
+  const stopped = !!asked && (items!.at(-1)!.kind !== "meta" || cut !== "none");
+  if (items && stopped) {
     items.splice(0, items.length, ...items.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" as const } : c)));
-    items.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
+    if (cut === "spent") {
+      items.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
+      void dropTurn(project ?? "default");
+    }
     void kv.set(chatKey("items"), items).catch(() => {});
-    const asked = items.findLast((c) => c.kind === "user");
-    if (asked) resumeAfterReload(project ?? "default", asked.id);
   }
   agentPair = undefined;
   if (state.projectId !== project) return; // another project opened meanwhile: its read wins
   loadedFor = project;
   set({ chat: items ?? [], chatReady: true });
+  if (stopped && cut !== "spent") resumeAfterReload(project ?? "default", asked as Extract<ChatItem, { kind: "user" }>);
 }
 
-// A turn a reload cut short starts again from its prompt once Linux and the model are ready
-// (redoLast rewinds the session to before it). Once per prompt: a turn that keeps ending in a
-// reload (one that crashes the tab) stays stopped, with its retry button.
-function resumeAfterReload(project: string, promptId: number) {
-  const key = `factory.resumed.${project}.${promptId}`;
-  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch { return; }
-  const off = subscribe(() => {
-    if ((state.projectId ?? "default") !== project) return off();
-    if (state.phase !== "ready" || !state.linuxReady || state.busy) return;
-    off();
-    // Out of the listener loop: redoLast sets state itself.
-    queueMicrotask(() => { if (state.chat.findLast((c) => c.kind === "user")?.id === promptId) void redoLast(); });
+/**
+ * A turn a reload cut short carries on from where it was, once this tab has Linux and the
+ * project and a model is ready: its steps so far go back into the conversation, and the agent
+ * is told to continue (src/ui/resumeTurn.ts). It shows as running meanwhile, and Stop stops it.
+ */
+function resumeAfterReload(project: string, asked: Extract<ChatItem, { kind: "user" }>) {
+  const here = () => (state.projectId ?? "default") === project;
+  const end = (why: GiveUp | "spent") => {
+    cancelResume = null;
+    pendingResume = null;
+    // Linux failed, or another project opened instead: the turn can still carry on next time.
+    if (why !== "failed") void dropTurn(project);
+    set({ busy: false, activity: "", turnStartedAt: null, turnNote: null });
+    if (!here()) return;
+    push({ kind: "meta", id: nextId(), text: why === "stopped" ? "Stopped." : "Stopped by a reload.", tone: "muted" });
+    void kv.set(chatKey("items"), state.chat).catch(() => {});
+  };
+  cancelResume?.();
+  set({ busy: true, activity: "", turnStartedAt: Date.now(), turnNote: "Picking up where it left off" });
+  cancelResume = whenReady({
+    project,
+    ready: () => here() && state.linuxReady,
+    failed: () => !here() || state.phase === "error",
+    blocked: cannotSend,
+    subscribe,
+    giveUp: end,
+    async run() {
+      cancelResume = null;
+      const r = await prepareResume(project, beforeCheckpoint, asked, state.settings.model.trim()).catch(() => null);
+      if (!r || !here()) return end("spent");
+      pendingResume = r;
+      try { if (await send(asked.text)) end("blocked"); } catch (e) { console.warn("[factory] could not carry the turn on", e); end("failed"); }
+    },
   });
 }
 
