@@ -116,8 +116,8 @@ fn main() {
         .setup(|app| {
             let _ = app.state::<RelayState>().start();
             // The browser extension's native channel uses no loopback HTTP at all.
-            let native = app.state::<RelayState>().inner().clone();
-            std::thread::spawn(move || relay::native_host(&native));
+            let running = app.state::<RelayState>().running_flag();
+            std::thread::spawn(move || relay::native_host(running));
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             // Tauri's macOS runtime still dereferences a window on startup. Keep this one

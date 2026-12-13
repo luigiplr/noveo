@@ -9,8 +9,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { prefs, reload, setLane, start, useFactory, type Lane } from "@/ui/factory";
-import { modelLabel, providerLabel } from "@/ui/settings";
-import { setupOf } from "./chat/setupCheck";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
@@ -26,6 +24,7 @@ import { PickButton } from "./PickButton";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useElapsed, useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
+import { ClearProjectDialog } from "./ClearProjectDialog";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -53,7 +52,6 @@ export function App() {
   usePageTitle();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<"providers" | "network" | undefined>();
-  const settings = useFactory((s) => s.settings);
   const [view, setView] = useState<AgentView>(() => {
     try {
       const saved = localStorage.getItem(VIEW_KEY) as AgentView | null;
@@ -163,9 +161,7 @@ export function App() {
                 onChange={pickView}
                 options={[["terminal", "fx", null], ["chat", "Chat", MessageSquare]]}
               />
-              <button onClick={() => setSettingsOpen(true)} className="ml-auto h-7 min-w-0 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-                {setupOf(settings) ? <><span className="mr-1.5 inline-block size-1.5 rounded-full bg-warn align-middle" aria-hidden />Choose a model</> : `${modelLabel(settings.model)} · ${providerLabel(settings)}`}
-              </button>
+              <span className="flex-1" />
               <MaxButton on={max === "left"} onClick={() => toggleMax("left")} />
             </PaneHeader>
             <div className="relative min-h-0 flex-1">
@@ -208,6 +204,7 @@ export function App() {
       <DevtoolsWindow />
       <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
+      <ClearProjectDialog />
       <Toaster position="bottom-center" />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />

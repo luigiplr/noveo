@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { XTerm } from "./XTerm";
 import { onSessionCommit, startFx, terminalSupported } from "@/ui/fxHost";
 import { finishedHistory } from "@/ui/fxSync";
-import { fromTerminal, useFactory } from "@/ui/factory";
+import { fromTerminal, newProjectCommand, requestClear, useFactory } from "@/ui/factory";
 
 /**
  * The real fx terminal UI (libfx's fx-term.wasm) on xterm.js, with the in-tab Linux as its
@@ -65,7 +65,11 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
       fxRef.current = null;
       setExit(null);
       term.reset();
-      void startFx(term, settingsRef.current, () => openSettings.current?.()).then(
+      void startFx(term, settingsRef.current, (cmd) => {
+        if (cmd === "/new") void newProjectCommand();
+        else if (cmd === "/clear") requestClear();
+        else openSettings.current?.();
+      }).then(
         (fx) => {
           fx.interactive.catch(() => {});
           if (mine !== run) return fx.abort();

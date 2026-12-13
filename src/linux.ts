@@ -988,12 +988,13 @@ export async function guestExec(cmd: string, args: string[], opts: { input?: Uin
 export const linuxBooted = () => vm !== undefined;
 
 /**
- * "New project": the app's files back to the baked starter's, keeping node_modules and
- * Turbopack's cache (so next dev stays up and warm; it hot-reloads the change).
+ * The app's files back to the baked starter's (/clear), keeping node_modules and Turbopack's
+ * cache (so next dev stays up and warm; it hot-reloads the change) and the project's own git
+ * history (.git), where the version from before the reset is kept.
  */
 export async function resetDisk() {
   const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 3
-cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next -exec rm -rf {} + && cp -a ~/.factory/starter/. ${APP_DIR}/`]);
+cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next ! -name .git -exec rm -rf {} + && cp -a ~/.factory/starter/. ${APP_DIR}/`]);
   if (r.exitCode === 3) throw new Error("This disk has no starter copy (bake it again with scripts/bake-disk.mjs).");
   if (r.exitCode !== 0) throw new Error(`reset failed: ${r.stderr}`);
   // Keep the factory's own next.config (bootLinux writes it when it differs).

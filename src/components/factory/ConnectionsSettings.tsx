@@ -33,14 +33,14 @@ function useServers(): UserServer[] {
   return cache;
 }
 
-export function ConnectionsSettings() {
+export function ConnectionsSettings({ embedded = false }: { embedded?: boolean }) {
   const servers = useServers();
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-[15px] font-medium tracking-tight">Connections</h2>
+          {!embedded && <h2 className="text-[15px] font-medium tracking-tight">Connections</h2>}
           <p className="text-xs text-muted-foreground">Services the agent can use, like your issue tracker or docs. Saved in this browser.</p>
         </div>
         {!adding && (

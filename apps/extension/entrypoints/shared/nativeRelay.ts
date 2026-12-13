@@ -1,6 +1,6 @@
 // The desktop companion over Chrome/Firefox native messaging. No loopback HTTP, no CORS,
 // no Private Network Access prompt. The protocol mirrors the extension's normal fetch stream.
-import { fromBase64, toBase64, type FetchEvent, type FetchRequest } from "@v0id/protocol";
+import { fromBase64, toBase64, type FetchEvent, type FetchRequest } from "@noveo/protocol";
 
 const HOST = "dev.noveo.relay";
 
