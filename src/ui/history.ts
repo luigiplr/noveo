@@ -5,7 +5,8 @@ import * as g from "@/gitHistory";
 const dec = new TextDecoder();
 export const gitHost: g.GitHost = {
   async git(args, input) {
-    const r = await guestExec("git", args, { cwd: APP_DIR, timeoutMs: 60_000, ...(input !== undefined ? { input } : {}) });
+    // The app folder may belong to another user than the one exec runs as: git trusts it anyway.
+    const r = await guestExec("git", ["-c", "safe.directory=*", ...args], { cwd: APP_DIR, timeoutMs: 60_000, ...(input !== undefined ? { input } : {}) });
     return { code: r.exitCode ?? 1, stdout: r.stdout, stderr: dec.decode(r.stderr) };
   },
   read: readFile,
