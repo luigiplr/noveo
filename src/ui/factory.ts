@@ -918,6 +918,8 @@ function troubleText(t: ModelTrouble, s: ModelSettings): string {
       ? `Your ${name} sign-in has expired. Sign in again in Settings.`
       : `${name} rejected the API key (HTTP ${t.status}). Check it in Settings.`;
   }
+  // The provider's own message says which kind of 429 it is (a usage limit, or a refusal).
+  if (t.detail) return `${name} answered${t.status ? ` HTTP ${t.status}` : ""}: “${t.detail.replace(/[.\s]+$/, "")}.” Retry in a minute, or pick another model.`;
   return `${name} is unavailable right now${t.status ? ` (HTTP ${t.status})` : ""}. Retry in a minute, or pick another model.`;
 }
 
