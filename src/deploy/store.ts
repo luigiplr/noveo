@@ -32,7 +32,8 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 /** What each provider keeps: the token and the account it acts on. */
 export type Choice = { id: string | null; name: string };
 export type Credentials = {
-  vercel: { token: string; teamId?: string; teamName?: string; user?: string; choices?: Choice[] };
+  /** A pasted token has no refreshToken or expiresAt; a Vercel sign-in (./vercelSignIn) has both. */
+  vercel: { token: string; teamId?: string; teamName?: string; user?: string; choices?: Choice[]; refreshToken?: string; expiresAt?: number };
   cloudflare: { token: string; accountId: string; accountName?: string; choices?: Choice[] };
   railway: { token: string; workspaceId?: string; workspaceName?: string; user?: string; choices?: Choice[] };
 };

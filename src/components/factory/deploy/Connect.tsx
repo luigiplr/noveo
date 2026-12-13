@@ -7,6 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { deployNet } from "@/deploy";
 import { credentials, onCredentialsChange, type Choice, type CredentialProvider, type Credentials } from "@/deploy/store";
 import { DeployError } from "@/deploy/types";
+import { revokeVercel } from "@/deploy/vercelSignIn";
+import { VercelSignIn } from "./VercelSignIn";
 
 /** The saved credential of a provider, kept in sync with Connect/Forget anywhere. */
 export function useCredential<P extends CredentialProvider>(p: P): Credentials[P] | null | undefined {
@@ -109,6 +111,7 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
           className="font-mono text-[12.5px]"
         />
       )}
+      {provider === "vercel" && <VercelSignIn />}
       {error && (
         <p className="flex items-start gap-1.5 text-xs text-destructive">
           <CircleAlert className="mt-0.5 size-3 shrink-0" />
@@ -166,7 +169,7 @@ export function ConnectedRow({ provider, cred }: { provider: CredentialProvider;
       ) : null}
       {confirm ? (
         <span className="flex shrink-0 items-center gap-1">
-          <Button size="xs" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => void credentials.forget(provider)}>Forget token</Button>
+          <Button size="xs" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { if (provider === "vercel") void revokeVercel(cred as Credentials["vercel"]); void credentials.forget(provider); }}>Forget token</Button>
           <Button size="xs" variant="ghost" onClick={() => setConfirm(false)}>Keep</Button>
         </span>
       ) : (

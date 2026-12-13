@@ -65,7 +65,7 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
       if (!cred) throw new DeployError(`Connect your ${PROVIDERS[provider].label} account first.`);
       // Each provider's SDK loads only when it deploys.
       out =
-        provider === "vercel" ? await (await import("./vercel")).deployVercel(ctx, cred as any) :
+        provider === "vercel" ? await (await import("./vercel")).deployVercel(ctx, await (await import("./vercelSignIn")).freshVercelCredential(cred as any)) :
         provider === "cloudflare" ? await (await import("./cloudflare")).deployCloudflare(ctx, cred as any) :
         await (await import("./railway")).deployRailway(ctx, cred as any);
     }
