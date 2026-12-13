@@ -2,8 +2,8 @@
 // steps, each step a group that fades in as the last fades out.
 //   1. A prompt is typed as words of light into a chat bubble, sent, then breaks into
 //      particles that fly over and assemble into an app window.
-//   2. A glowing wireframe browser tab with a small Linux core pulsing inside; its particles
-//      bounce off the frame and never get out.
+//   2. A glowing wireframe browser tab with a small computer inside, code typing out on its
+//      screen (everything runs in the tab); loose particles bounce off the tab and never get out.
 //   3. The mark in points, with provider tiles round it; every few seconds (or on hover) one
 //      lights up and a stream of particles curves from it into the mark, which ripples.
 //   4. The terms: a page of points gathers line by line while a band of light reads down it;
@@ -17,19 +17,15 @@ import {
   BufferGeometry,
   Color,
   Group,
-  IcosahedronGeometry,
   LineBasicMaterial,
   Line,
-  LineSegments,
   MathUtils,
   Mesh,
-  MeshBasicMaterial,
   NormalBlending,
   Path,
   PerspectiveCamera,
   PlaneGeometry,
   Points,
-  RingGeometry,
   Scene,
   ShaderMaterial,
   Shape,
@@ -37,7 +33,6 @@ import {
   Vector3,
   Vector4,
   WebGLRenderer,
-  WireframeGeometry,
   type Material,
   type Object3D,
 } from "three";
@@ -531,32 +526,66 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   dotsGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array([0.5, 0.5, 0.5]), 1));
   dotsGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(3), 1));
   const tabDots = new Points(dotsGeo, soft(DOT_VERT, 3.2));
-  // The core: a wireframe icosahedron round a breathing ball of points.
-  const core = new Group();
-  core.position.set(0, -0.1, 0);
-  const ico = new LineSegments(new WireframeGeometry(new IcosahedronGeometry(0.42, 1)), lineMat(true, 0.6));
-  const CN = 420;
-  const corePos = new Float32Array(CN * 3), coreA = new Float32Array(CN), coreT = new Float32Array(CN);
-  for (let i = 0; i < CN; i++) {
-    const y = 1 - (i / (CN - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.39996;
-    const s = 0.2 + rand() * 0.06;
-    corePos.set([Math.cos(th) * rr * s, y * s, Math.sin(th) * rr * s], i * 3);
-    coreA[i] = 0.5 + rand() * 0.5;
-    coreT[i] = 1;
+  // Inside the tab, a small computer: a screen on a stand, its frame lit like the tab's, and
+  // lines of code typing out on it (the AI at work), a caret at the end of what is typed.
+  const screenFrame = roundRect(0, 0.06, 1.62, 1.0, 0.08);
+  const stand = poly([[-0.1, -0.44], [-0.16, -0.62], [0.16, -0.62], [0.1, -0.44]]);
+  const computerLines = lines([screenFrame, stand], lineMat(false, 0.5));
+  const PCN = 700;
+  const scrPos = new Float32Array(PCN * 3), scrS = new Float32Array(PCN), scrJ = new Float32Array(PCN);
+  for (let k = 0; k < PCN; k++) {
+    const onStand = k >= PCN * 0.88, u = rand();
+    scrPos.set([...at(onStand ? stand : screenFrame, u), 0.001], k * 3);
+    scrS[k] = u; scrJ[k] = rand();
   }
-  const coreGeo = new BufferGeometry();
-  coreGeo.setAttribute("position", new BufferAttribute(corePos, 3));
-  coreGeo.setAttribute("aAlpha", new BufferAttribute(coreA, 1));
-  coreGeo.setAttribute("aTint", new BufferAttribute(coreT, 1));
-  const coreDotsMat = soft(DOT_VERT, 2.4);
-  const coreDots = new Points(coreGeo, coreDotsMat);
-  core.add(ico, coreDots);
-  const ringMat = new MeshBasicMaterial({ color: accent, transparent: true, opacity: 0, depthWrite: false, side: 2 });
-  const pulses = [0, 1, 2].map(() => {
-    const m = new Mesh(new RingGeometry(0.97, 1, 96), ringMat.clone());
-    m.position.copy(core.position);
-    return m;
-  });
+  const scrGeo = new BufferGeometry();
+  scrGeo.setAttribute("position", new BufferAttribute(scrPos, 3));
+  scrGeo.setAttribute("aS", new BufferAttribute(scrS, 1));
+  scrGeo.setAttribute("aJit", new BufferAttribute(scrJ, 1));
+  const screenEdges = new Points(scrGeo, soft(EDGE_VERT, 1.3));
+  // The code: rows of word-bars in points. Each point has its place in the typing order (0..1).
+  const ROWS: Array<{ y: number; x0: number; words: number[]; accent: boolean; prompt?: boolean }> = [
+    { y: 0.36, x0: -0.62, words: [0.1, 0.32, 0.18], accent: false, prompt: true },
+    { y: 0.17, x0: -0.5, words: [0.22, 0.4], accent: false },
+    { y: -0.02, x0: -0.5, words: [0.3, 0.14, 0.24], accent: false },
+    { y: -0.21, x0: -0.5, words: [0.18, 0.36], accent: true },
+  ];
+  const codeOrder: number[] = [], codeXY: number[] = [], codeTint: number[] = [];
+  const total = ROWS.reduce((a, r) => a + r.words.reduce((b, w) => b + w + 0.06, 0), 0);
+  let typedLen = 0;
+  for (const r of ROWS) {
+    let x = r.x0;
+    r.words.forEach((w, wi) => {
+      const n = Math.round(w * 210);
+      for (let k = 0; k < n; k++) {
+        const f = rand();
+        codeXY.push(x + f * w, r.y + (rand() - 0.5) * 0.045);
+        codeOrder.push((typedLen + f * w) / total);
+        codeTint.push(r.accent || (r.prompt && wi === 0) ? 1 : 0);
+      }
+      x += w + 0.06; typedLen += w + 0.06;
+    });
+  }
+  const CN = codeOrder.length;
+  const codePos = new Float32Array(CN * 3), codeA = new Float32Array(CN), codeT = new Float32Array(codeTint);
+  for (let k = 0; k < CN; k++) codePos.set([codeXY[k * 2], codeXY[k * 2 + 1], 0.002], k * 3);
+  const codeGeo = new BufferGeometry();
+  codeGeo.setAttribute("position", new BufferAttribute(codePos, 3));
+  codeGeo.setAttribute("aAlpha", new BufferAttribute(codeA, 1));
+  codeGeo.setAttribute("aTint", new BufferAttribute(codeT, 1));
+  const code = new Points(codeGeo, soft(DOT_VERT, 1.5));
+  // The caret: a short upright of accent points that rides the end of the typing and blinks.
+  const KN = 24;
+  const caretPos = new Float32Array(KN * 3), caretBase = new Float32Array(KN * 2);
+  for (let k = 0; k < KN; k++) caretBase.set([(rand() - 0.5) * 0.012, (rand() - 0.5) * 0.09], k * 2);
+  const caretGeo = new BufferGeometry();
+  caretGeo.setAttribute("position", new BufferAttribute(caretPos, 3));
+  caretGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array(KN).fill(0.95), 1));
+  caretGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(KN).fill(1), 1));
+  const caretDots = new Points(caretGeo, soft(DOT_VERT, 1.8));
+  caretDots.frustumCulled = false;
+  /** Where the typing is (0..1) at time t: types for 5 s, holds 1.5 s, clears, again. */
+  const typedAt = (t: number) => (opts.reduced ? 1 : Math.min(1, (t % 6.5) / 5));
   // Particles loose inside the tab, bouncing off its walls.
   const BN = 220;
   const bPos = new Float32Array(BN * 3), bVel = new Float32Array(BN * 3), bA = new Float32Array(BN), bT = new Float32Array(BN);
@@ -574,7 +603,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   bGeo.setAttribute("aTint", new BufferAttribute(bT, 1));
   const bouncers = new Points(bGeo, soft(DOT_VERT, 1.8));
   bouncers.frustumCulled = false;
-  s2.add(frameLines, edges, tabDots, core, ...pulses, bouncers);
+  s2.add(frameLines, edges, tabDots, computerLines, screenEdges, code, caretDots, bouncers);
   s2.rotation.x = -0.16;
   root.add(s2);
 
@@ -840,14 +869,18 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     }
     if (s2.visible) {
       s2.rotation.y = Math.sin(t * 0.35) * 0.22;
-      ico.rotation.y = t * 0.5; ico.rotation.x = t * 0.23;
-      const breath = 1 + Math.sin(t * 2.4) * 0.09;
-      coreDots.scale.setScalar(breath);
-      pulses.forEach((p, i) => {
-        const f = ((t * 0.45 + i / 3) % 1);
-        p.scale.setScalar(0.3 + f * 0.85);
-        (p.material as MeshBasicMaterial).opacity = (1 - f) * 0.4 * vis[1];
-      });
+      // The code types in, in order; what is typed shows, the rest waits.
+      const head = typedAt(t);
+      for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k] <= head ? (codeT[k] ? 0.95 : 0.7) : 0;
+      codeGeo.attributes.aAlpha.needsUpdate = true;
+      // The caret at the newest typed point's row and end; blinking while it waits.
+      let cx = ROWS[0].x0, cy = ROWS[0].y, best = -1;
+      for (let k = 0; k < CN; k++) if (codeOrder[k] <= head && codeOrder[k] > best) { best = codeOrder[k]; cx = codePos[k * 3]; cy = codePos[k * 3 + 1]; }
+      const row = ROWS.reduce((a, r) => (Math.abs(r.y - cy) < Math.abs(a.y - cy) ? r : a), ROWS[0]);
+      const blink = head < 1 || Math.sin(t * 6) > -0.2 ? 1 : 0.15;
+      for (let k = 0; k < KN; k++) caretPos.set([cx + 0.03 + caretBase[k * 2], row.y + caretBase[k * 2 + 1], 0.003], k * 3);
+      caretGeo.attributes.position.needsUpdate = true;
+      (caretDots.material as ShaderMaterial).uniforms.uOpacity.value *= blink;
       if (!opts.reduced) {
         for (let i = 0; i < BN; i++) {
           for (let a = 0; a < 3; a++) {
@@ -977,8 +1010,6 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       toColor(accentCss, accent);
       for (const m of shaders) m.blending = dark ? AdditiveBlending : NormalBlending;
       for (const m of lineMats) m.color.copy((m.userData as { accent?: boolean }).accent ? accent : fg);
-      ringMat.color.copy(accent);
-      for (const p of pulses) (p.material as MeshBasicMaterial).color.copy(accent);
       haloBase = dark ? 0.24 : 0.12;
       for (const m of shaders) m.needsUpdate = true;
       frame(0);
@@ -997,7 +1028,6 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
         const mat = m.material as Material | Material[] | undefined;
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
       });
-      ringMat.dispose();
       tiles.forEach((el, i) => { el.removeEventListener("pointerenter", enter[i]); el.removeEventListener("pointerleave", leave); });
       tileLayer.remove();
 
