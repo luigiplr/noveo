@@ -54,6 +54,7 @@ export const CSS = `
 /* Where it can go: the deploy targets */
 .l-deploy-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .l-scene-box.short { min-height: 340px; }
+.l-scene-box.mid { min-height: 440px; }
 .l-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .l-targets li { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--l-line); border-radius: 999px; background: color-mix(in oklch, var(--l-panel) 80%, transparent); color: var(--l-muted); font-size: 14px; font-weight: 500; transition: color .3s, border-color .3s, background-color .3s, transform .15s; }
 .l-targets li:hover { transform: translateY(-1px); color: var(--l-ink); }
@@ -90,9 +91,11 @@ export const CSS = `
 @keyframes l-scroll { to { top: 100%; } }
 @media (prefers-reduced-motion: reduce) { .l-scroll i::after { animation: none; top: 30%; } }
 @media (max-height: 640px) { .l-scroll { display: none; } }
-.l-stage { position: absolute; right: var(--gut); bottom: 28px; display: flex; gap: 16px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12px; color: var(--l-muted); }
-.l-stage span.on { color: var(--l-accent); }
-.l-stage span::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; opacity: .7; }
+.l-stage { position: absolute; right: var(--gut); bottom: 24px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid color-mix(in oklch, var(--l-line) 85%, transparent); background: color-mix(in oklch, var(--l-panel) 60%, transparent); backdrop-filter: blur(8px); font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.02em; color: color-mix(in oklch, var(--l-muted) 75%, transparent); }
+.l-stage span { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; transition: color .4s, background-color .4s; }
+.l-stage span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; transition: box-shadow .4s, opacity .4s; }
+.l-stage span.on { color: var(--l-ink); background: color-mix(in oklch, var(--l-accent) 14%, transparent); }
+.l-stage span.on::before { background: var(--l-accent); opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklch, var(--l-accent) 25%, transparent); }
 .l-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .l-facts li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; font-size: 15px; border-top: 1px solid var(--l-line); padding-top: 11px; }
 .l-facts b { font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12.5px; font-weight: 500; color: var(--l-accent); padding-top: 2px; }

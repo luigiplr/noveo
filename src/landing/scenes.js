@@ -78,7 +78,7 @@ export function mountScenes(root, logos) {
         p += vec2(-past * 26.0, (fract(ph * 3.3) - 0.5) * past * 60.0);
         a = 0.7 * (1.0 - smoothstep(0.0, 0.6, past)) * smoothstep(0.0, 0.08, t); danger = smoothstep(0.0, 0.2, past) * 0.85;
       } else if (kind < 8.5) {
-        float peak = kind < 7.5 ? uSize.y * 0.12 : uSize.y * 0.86;
+        float peak = kind < 7.5 ? uSize.y * 0.2 : uSize.y * 0.78;
         vec2 c = vec2(uWallX, 2.0 * peak - uA.y);
         float tt = fract(uTime * 0.22 + ph);
         p = mix(mix(uA, c, tt), mix(c, uB, tt), tt) + vec2(0.0, (fract(ph * 5.9) - 0.5) * 5.0);
@@ -368,9 +368,9 @@ export function mountScenes(root, logos) {
         if (!land && rand() < 0.55) continue;
         pts.push({ x, y, z, kind: 16, ord: land ? 1 : 0 });
       }
-      for (let i = 0; i < 220; i++) pts.push({ x: wallX + (rand() - 0.5) * 3, y: h * 0.24 + rand() * h * 0.48, kind: 9 });
+      for (let i = 0; i < 200; i++) pts.push({ x: wallX + (rand() - 0.5) * 3, y: h * 0.32 + rand() * h * 0.36, kind: 9 });
       // Where each way goes round: a browser window over the wall (the extension), a computer under it (the Relay app).
-      const ic = Math.min(w, h) * 0.1, topY = h * 0.12, botY = h * 0.86;
+      const ic = Math.min(w, h) * 0.1, topY = h * 0.2, botY = h * 0.78;
       roundRectPoints(wallX - ic * 0.75, topY - ic * 0.5, ic * 1.5, ic, ic * 0.12, Math.round(ic * 9), pts);
       linePoints(wallX - ic * 0.75, topY - ic * 0.22, wallX + ic * 0.75, topY - ic * 0.22, Math.round(ic * 2.2), pts);
       for (let d = 0; d < 3; d++) for (let k = 0; k < 10; k++) { const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * ic * 0.045; pts.push({ x: wallX - ic * 0.6 + d * ic * 0.13 + Math.cos(a) * r, y: topY - ic * 0.36 + Math.sin(a) * r, kind: 10, ord: rand() }); }
@@ -394,7 +394,8 @@ export function mountScenes(root, logos) {
         const tx = cx + Math.cos(ang) * R * 1.35, ty = cy + Math.sin(ang) * R;
         roundRectPoints(tx - tile / 2, ty - tile / 2, tile, tile, tile * 0.24, Math.round(tile * 3.4), pts);
         pathPoints(LOGOS[i], tx, ty, tile * 0.56, 0.75).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 17, ord: i }));
-        for (let k = 0; k < 130; k++) pts.push({ x: tx, y: ty, kind: 11, ord: i, from: [cx, cy] });
+        // Each stream lands on the mark's blue dot (52, 16 on its 64 grid).
+        for (let k = 0; k < 130; k++) pts.push({ x: tx, y: ty, kind: 11, ord: i, from: [cx + (52 - 32) / 64 * size, cy + (16 - 32) / 64 * size] });
       }
       field(w, h, Math.round(w * h / 3200), pts);
       return { pts, px: 1.05, cycle: { n: N, every: 2.6 } };

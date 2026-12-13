@@ -187,12 +187,12 @@ export function Landing() {
             <h2 id="privacy-title" className="l-h2">Private, and still reachable</h2>
             <p className="l-sub">Code, chats and keys stay in your browser. Sites that block browsers go through the extension or Relay app, on your own computer.</p>
           </div>
-          <div className="l-scene-box">
+          <div className="l-scene-box mid">
             <canvas className="l-scene" data-scene="bWall" aria-hidden="true" />
-            <span className="lab lit" style={{ left: "59%", top: "12%" }} aria-hidden="true">Extension</span>
-            <span className="lab lit" style={{ left: "59%", top: "86%" }} aria-hidden="true">Relay app</span>
-            <span className="lab" style={{ left: "16%", top: "70%", transform: "translate(-50%, -50%)" }} aria-hidden="true">Your session</span>
-            <span className="lab" style={{ left: "84%", top: "70%", transform: "translate(-50%, -50%)" }} aria-hidden="true">The internet</span>
+            <span className="lab lit" style={{ left: "59%", top: "20%" }} aria-hidden="true">Extension</span>
+            <span className="lab lit" style={{ left: "59%", top: "78%" }} aria-hidden="true">Relay app</span>
+            <span className="lab" style={{ left: "16%", top: "68%", transform: "translate(-50%, -50%)" }} aria-hidden="true">Your session</span>
+            <span className="lab" style={{ left: "84%", top: "68%", transform: "translate(-50%, -50%)" }} aria-hidden="true">The internet</span>
           </div>
         </section>
 
