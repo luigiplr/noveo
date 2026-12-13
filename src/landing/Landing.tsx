@@ -104,14 +104,14 @@ export function Landing() {
         <section className="l-s lift hero" aria-labelledby="hero-title">
           <canvas className="l-scene" data-scene="bBoot" aria-hidden="true" />
           <div className="l-copy">
-            <p className="l-eyebrow"><span aria-hidden="true" />No sign-up, no servers of ours</p>
-            <h1 id="hero-title" className="l-h1">Build apps with AI, and keep them to yourself.</h1>
-            <p className="l-sub">The agent, your files and a Linux machine all run inside this tab. Your code, chats and keys stay in this browser. Prompts go straight from here to the AI provider you choose, with your own account or key.</p>
+            <p className="l-eyebrow"><span aria-hidden="true" />Free and open source</p>
+            <h1 id="hero-title" className="l-h1">An AI app builder that never sees your code.</h1>
+            <p className="l-sub">Noveo runs a Next.js dev server on Linux inside this tab, and saves your project in this browser. When the agent needs a model, your browser calls OpenAI or Anthropic directly, with your own account or key.</p>
             <div className="l-btns">
               <a className="l-btn primary" href="/app">Start building<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></a>
               <a className="l-btn" href="#how">How it works</a>
             </div>
-            <p className="l-note">Open source, so you can check every word of that.</p>
+            <p className="l-note">You don't need an account, and there's nothing to install.</p>
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
         </section>
