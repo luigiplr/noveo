@@ -1,0 +1,36 @@
+// Builds latest.json for Tauri's updater from the signed Relay release artifacts:
+//   node scripts/relay-update-manifest.mjs <artifacts-dir> relay-v0.1.6
+// .github/workflows/desktop.yml runs this on a relay-v* tag and uploads it to the release,
+// where https://github.com/luigiplr/noveo/releases/latest/download/latest.json serves it.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const REPO = "luigiplr/noveo";
+
+export function updateManifest(dir, tag) {
+  const version = tag.replace(/^relay-v/, "");
+  const base = `https://github.com/${REPO}/releases/download/${tag}`;
+  const platform = (file, sigFile) => ({
+    signature: readFileSync(join(dir, sigFile), "utf8").trim(),
+    url: `${base}/${file}`,
+  });
+  const mac = platform("noveo-relay-macos.app.tar.gz", "noveo-relay-macos.app.tar.gz.sig");
+  const win = platform("noveo-relay-windows.exe", "noveo-relay-windows.exe.sig");
+  const manifest = {
+    version,
+    notes: `Noveo Relay ${version}`,
+    pub_date: new Date().toISOString(),
+    platforms: {
+      "darwin-aarch64": mac,
+      darwin: mac,
+      "windows-x86_64": win,
+      windows: win,
+    },
+  };
+  writeFileSync(join(dir, "latest.json"), JSON.stringify(manifest, null, 2) + "\n");
+  return manifest;
+}
+
+if (process.argv[2] && process.argv[3]) {
+  updateManifest(process.argv[2], process.argv[3]);
+}

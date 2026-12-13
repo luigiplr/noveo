@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: macOS, artifact: noveo-relay-macos.zip }
-          - { os: windows-latest, name: Windows, artifact: noveo-relay-windows.exe }
+          - { os: macos-latest, name: macOS }
+          - { os: windows-latest, name: Windows }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -32,15 +32,21 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Build Noveo Relay
         run: pnpm --filter @noveo/relay-desktop build
-      - name: Name the download
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Name the download and updater artifacts
         shell: bash
         run: |
           mkdir -p artifacts
           if [ "${{ matrix.name }}" = "macOS" ]; then
             # A zip made by ditto keeps the app's bundle attributes; it is the name the site links to.
-            ditto -c -k --keepParent "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app" "artifacts/${{ matrix.artifact }}"
+            ditto -c -k --sequesterRsrc --keepParent "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app" "artifacts/noveo-relay-macos.zip"
+            cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz" "artifacts/noveo-relay-macos.app.tar.gz"
+            cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz.sig" "artifacts/noveo-relay-macos.app.tar.gz.sig"
           else
-            cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/${{ matrix.artifact }}"
+            cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/noveo-relay-windows.exe"
+            cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig "artifacts/noveo-relay-windows.exe.sig"
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -54,3 +60,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" artifacts/* --generate-notes || gh release upload "$TAG" artifacts/* --clobber
+
+  manifest:
+    name: Update manifest
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: noveo-relay-*
+          path: artifacts
+          merge-multiple: true
+      - name: Write latest.json
+        run: node scripts/relay-update-manifest.mjs artifacts "$TAG"
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Upload latest.json
+        run: gh release upload "$TAG" artifacts/latest.json --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

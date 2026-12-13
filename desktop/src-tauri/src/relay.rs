@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -33,18 +33,43 @@ const ALLOWED_ORIGINS: &[&str] = &[
 pub struct RelayState {
     pub token: String,
     running: Arc<AtomicBool>,
+    error: Mutex<Option<String>>,
 }
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        Ok(Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)) })
+        Ok(Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None) })
     }
 
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
 
+    pub fn error(&self) -> Option<String> { self.error.lock().ok().and_then(|e| e.clone()) }
+
     pub fn start(&self) -> Result<(), String> {
         if self.running.swap(true, Ordering::SeqCst) { return Ok(()); }
-        let server = Server::http(("127.0.0.1", PORT)).map_err(|e| e.to_string())?;
+        // A just-stopped server may take up to one recv_timeout tick to release the port.
+        let mut bound = Server::http(("127.0.0.1", PORT));
+        for _ in 0..10 {
+            match bound {
+                Ok(_) => break,
+                Err(_) => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    bound = Server::http(("127.0.0.1", PORT));
+                }
+            }
+        }
+        let server = match bound {
+            Ok(server) => {
+                if let Ok(mut error) = self.error.lock() { *error = None; }
+                server
+            }
+            Err(e) => {
+                self.running.store(false, Ordering::SeqCst);
+                let message = format!("Port {PORT} is in use ({e})");
+                if let Ok(mut error) = self.error.lock() { *error = Some(message.clone()); }
+                return Err(message);
+            }
+        };
         let running = self.running.clone();
         let token = self.token.clone();
         std::thread::spawn(move || {
