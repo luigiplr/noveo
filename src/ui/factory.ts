@@ -639,6 +639,7 @@ let beforeCheckpoint: Uint8Array | undefined;
 const shotThumbs: string[] = [];
 let agentFull = false;
 let agentGuides = "";
+let agentServers = "";
 let controller: AbortController | undefined;
 
 const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
@@ -816,8 +817,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   agentFull = state.turboReady;
   // Settings → Skills changed which guides are on: a new agent gets the new index (and the conversation).
   const guides = await guidesPrompt();
-  if (agentPair && agentGuides !== guides) dropAgent();
+  // Settings → Connections changed the MCP servers: a new agent gets their tools.
+  const servers = await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "");
+  if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
+  agentServers = servers;
   const { makeAgent, runTurn } = await agentModule();
   agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).

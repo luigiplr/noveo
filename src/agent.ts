@@ -516,7 +516,11 @@ function askUser(ui: AgentUi) {
 
 let agentSeq = 0;
 export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): Promise<AgentPair> {
-  const browser = await browserTools(route, ui);
+  // The visitor's own MCP servers (Settings → Connections), connected beside the browser's.
+  const [browser, user] = await Promise.all([
+    browserTools(route, ui),
+    import("./mcp/userServers").then((m) => m.userMcpTools()).catch((e) => { console.warn("[mcp]", e); return null; }),
+  ]);
   const agent = createFxAgent({
     // A saved conversation (after a reload, or another model source): new sessions continue it.
     ...(checkpoint ? { checkpoint } : {}),
@@ -525,8 +529,8 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions].filter(Boolean).join("\n\n"),
-    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : [])],
+    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : ""].filter(Boolean).join("\n\n"),
+    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []), ...withRedaction(user?.tools ?? [])],
   });
 
   let current: FxSession | undefined;
@@ -536,6 +540,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     async close() {
       await agent.close();
       await browser.close();
+      await user?.close();
     },
   };
 }
