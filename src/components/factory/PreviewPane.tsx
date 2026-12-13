@@ -7,6 +7,7 @@ import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPrev
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
+import { WorkTerminal } from "./WorkTerminal";
 import type { Outline, PaneMode } from "./paneField";
 import { outlineOf } from "./paneOutline";
 import { allowPilot } from "@/pilot";
@@ -429,11 +430,16 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
   );
 }
 
-/** The agent is at work and the page shows nothing yet: the scene builds a page (PaneScene). */
+/** The working page's width: the pane's, less the terminal (10rem) and the gap under the page. */
+const WORK_WIDTH = "min(680px, 100cqw - 48px, (100cqh - 224px) / 0.62)";
+
+/** The agent is at work and the page shows nothing yet: the scene builds a page (PaneScene), its commands in a terminal under it. */
 function Working(_props: { activity?: string; started?: number }) {
   return (
-    <div className="flex size-full items-center justify-center px-6 py-10 [container-type:size]">
-      <div data-scene-box className="shrink-0" style={{ width: "min(680px, 100cqw - 48px, 100cqh / 0.62 - 48px)", aspectRatio: "1 / 0.62" }} />
+    <div className="flex size-full flex-col items-center justify-center gap-4 px-6 py-10 [container-type:size]">
+      {/* The terminal's room is kept from the start, so the page above never moves when it shows. */}
+      <div data-scene-box className="shrink-0" style={{ width: WORK_WIDTH, aspectRatio: "1 / 0.62" }} />
+      <WorkTerminal className="h-40 shrink-0" style={{ width: WORK_WIDTH }} />
       <span role="status" className="sr-only">Building</span>
     </div>
   );

@@ -129,12 +129,12 @@
 
 /* The agent's cursor on the panel (after cua-driver's: arrow, badge beneath, arc motion). */
 .pilot { --pilot: var(--agent); position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 5px rgb(10 20 50 / .28)); }
-.pilot svg { display: block; transform-origin: 3px 2px; transition: transform .12s ease-out; }
+.pilot svg { display: block; transform-origin: 3px 3px; transition: transform .12s ease-out; }
 .pilot.press svg { transform: scale(.82); }
 .pilot-badge {
   position: absolute; left: 15px; top: 25px; display: flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 22rem;
-  background: var(--pilot); color: #fff; font: 500 11.5px/1 var(--font-sans); padding: 3px 10px 3px 3px; border-radius: 999px;
-  box-shadow: 0 0 0 1.5px #fff;
+  background: color-mix(in oklch, var(--pilot) 30%, white); color: oklch(0.28 0.07 256); font: 600 12px/1 var(--font-sans);
+  padding: 5px 8px; border-radius: 7px; border: 1px solid color-mix(in oklch, var(--pilot) 55%, white);
 }
 /* Near the pane's right or bottom edge the badge glides to the cursor's other side (pilot.ts fitBadge). */
 .pilot-badge { transition: translate .32s cubic-bezier(.3,.7,.2,1); }
