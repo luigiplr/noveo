@@ -26,6 +26,7 @@ const GLYPHS: Record<string, LucideIcon> = {
   groq: Zap,
   litellm: Server,
   custom: SlidersHorizontal,
+  ai: Sparkles,
   tokens: KeyRound,
   appearance: Palette,
   notifications: Bell,

@@ -12,7 +12,7 @@ import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { signedIn as chatgptSignedIn } from "@/ui/chatgpt";
 import {
-  configFor, GROUPS, isConfigured, presetOf, PRESETS, problems, saveProviderConfig,
+  configFor, GROUPS, isConfigured, latestModels, presetOf, PRESETS, problems, saveProviderConfig,
   type ModelSettings, type PresetId,
 } from "@/ui/settings";
 import { cn } from "@/ui/utils";
@@ -132,6 +132,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
       }
       setModels(ids);
       if (!ids.length) setLoadError("No models listed.");
+      // The model is chosen in the composer; a source with none set yet starts on its newest.
+      else setDraft((d) => (d.model.trim() ? d : { ...d, model: latestModels(ids).latest[0]?.id ?? ids[0] }));
     } catch (e) {
       setLoadError((e as Error).message);
     } finally {
@@ -255,8 +257,9 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                   </>
                 )}
 
-                {/* A signed-in account picks its model from the composer's menu, which lists the provider's own. */}
-                {provider !== "chatgpt" && !oauth && <ModelField
+                {/* The model is picked in the composer's menu, from the provider's own list. Only a source with no
+                    model set whose list couldn't load asks for one here. */}
+                {provider !== "chatgpt" && !oauth && !draft.model.trim() && (loadError || errorOf("model")) && <ModelField
                   value={draft.model}
                   onChange={(model) => patch({ model })}
                   onBlur={() => touch("model")}
@@ -328,7 +331,7 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
       <div className="px-4 pt-5 pb-3 text-[13px] font-medium">Settings</div>
       <TabsPrimitive.Root orientation="vertical" value={section} onValueChange={(v) => onSelect(v as Section)} activationMode="automatic">
         <TabsPrimitive.List aria-label="Settings" className="flex flex-col px-2 pb-3">
-          <RailTab value="model" icon={active ?? "custom"} label="AI provider" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
+          <RailTab value="model" icon={active && active !== "custom" ? active : "ai"} label="AI provider" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
           <RailTab value="general" icon="appearance" label="General" />
           <RailTab value="agent" icon="agent" label="Agent" />
           <RailTab value="linux" icon="linux" label="Linux" />
@@ -499,7 +502,7 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((p) => {
               const on = p.id === active, saved = !on && isConfigured(p.id);
-              const line = on ? "In use" : saved ? "Key saved" : p.note || p.model;
+              const line = on ? "In use" : saved ? "Key saved" : p.note;
               return (
                 <button
                   key={p.id} type="button" data-tile onClick={() => onChange(p.id)}
@@ -511,7 +514,7 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
                   <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-background"><ProviderIcon id={p.id} className="size-4" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] leading-tight font-medium">{shortLabel(p.label)}</span>
-                    <span className={cn("mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground", !on && !saved && !p.note && "font-mono text-[11px]")}>{line}</span>
+                    {line && <span className="mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground">{line}</span>}
                   </span>
                   {on ? <Check className="size-4 shrink-0 text-agent" />
                     : saved ? <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Key saved" />
@@ -568,7 +571,7 @@ function ChosenProvider({ id, active, onChange }: { id: PresetId; active: Preset
           {id === active && <span className="rounded-full border border-agent/40 bg-agent/10 px-1.5 py-px text-[10.5px] text-agent">In use</span>}
         </div>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
-          {p.note || (p.group === "key" ? "Paste a key below; its models load by themselves." : "Point it at your server below.")}
+          {p.note || (p.group === "key" ? "Paste a key below." : "Point it at your server below.")}
           {p.keyUrl && (
             <> <a href={p.keyUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Get a key<ArrowUpRight className="size-3" /></a></>
           )}

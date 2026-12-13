@@ -94,7 +94,7 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
         <PictureLabel x={NET_LAYOUT.tabX} y={NET_LAYOUT.midY + 0.25}>Your session</PictureLabel>
         <PictureLabel x={NET_LAYOUT.siteX} y={NET_LAYOUT.midY + 0.25}>The internet</PictureLabel>
         <PictureLabel x={0.66} y={NET_LAYOUT.overY + 0.04} lit={over >= 0.5} chip={<Puzzle className="size-3" />}>Browser extension</PictureLabel>
-        <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Desktop app</PictureLabel>
+        <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Menu bar app</PictureLabel>
       </NetworkPicture>
 
       <div className={cn("grid gap-3", (!compact || wide) && "sm:grid-cols-2")}>
@@ -271,7 +271,7 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
   const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">Connected</Badge> : <Badge tone="muted">Not connected</Badge>;
   const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground";
   return (
-    <Card icon={<Monitor className="size-3.5" />} title="Desktop app" badge={badge} on={!!up} onHover={onHover}>
+    <Card icon={<Monitor className="size-3.5" />} title="Menu bar app" badge={badge} on={!!up} onHover={onHover}>
       {!up && <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
       {up ? (
         <Connected line="Connected to this computer" detail={RELAY_URL} gives={["All session network", "Linux sockets after restart"]}>

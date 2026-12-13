@@ -6,11 +6,13 @@ import {
   Check, CircleHelp, Coins, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
 } from "lucide-react";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getState, newProject, newProjectCommand, openProject, requestClear, updateSettings, useFactory } from "@/ui/factory";
 import { latestModels, modelLabel, presetOf, providerLabel } from "@/ui/settings";
 import { useModelList } from "@/ui/modelList";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { formatUsd } from "@/ui/prices";
 import { setupOf } from "./Setup";
 import { cn } from "@/ui/utils";
@@ -103,9 +105,6 @@ export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
-/** Longer lists (OpenRouter, the AI Gateway) stay in Settings' searchable field. */
-const MENU_MAX = 40;
-
 /**
  * The models the current provider offers: its own list (src/ui/modelList.ts, shared with Settings),
  * or the current and default model until that loads or when it can't. Aperture lists hundreds, so it keeps its Claude set.
@@ -115,7 +114,7 @@ function useModels(): string[] {
   const fetched = useModelList(settings, settings.preset !== "aperture");
   return useMemo(() => {
     if (settings.preset === "aperture") return [...new Set([settings.model, ...APERTURE_CLAUDE.map(([, id]) => id)].filter(Boolean))];
-    if (fetched?.length && fetched.length <= MENU_MAX)
+    if (fetched?.length)
       return fetched.includes(settings.model) || !settings.model ? fetched : [settings.model, ...fetched];
     return [...new Set([settings.model, presetOf(settings.preset).model].filter(Boolean))];
   }, [settings.preset, settings.model, fetched]);
@@ -123,22 +122,36 @@ function useModels(): string[] {
 
 const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
 
-/** The composer's model label: a menu of models (also /model), and the rest in Settings. */
+/**
+ * The composer's model label and the place the model is chosen (also /model): every model the
+ * provider lists, searchable (cmdk), newest first with older ones after; any typed id can be used.
+ */
 export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { picker, setPicker } = useSlash();
   const settings = useFactory((s) => s.settings);
   const models = useModels();
   const { latest, older } = useMemo(() => latestModels(models), [models]);
-  const choose = (m: string) => updateSettings({ ...getState().settings, model: m });
+  const [q, setQ] = useState("");
+  const typed = q.trim();
+  const open = picker === "model";
+  const close = () => { setPicker(null); focusComposer(); };
+  const choose = (m: string) => { updateSettings({ ...getState().settings, model: m }); close(); };
   const setup = setupOf(settings);
   // A string from the store, so the selector's result stays the same between renders.
   const total = useFactory((s) => {
     const costs = s.chat.flatMap((c) => (c.kind === "meta" && c.cost ? [c.cost] : []));
     return costs.length ? formatUsd({ usd: costs.reduce((n, c) => n + c.usd, 0), approx: costs.some((c) => c.approx), detail: "" }) : "";
   });
+  const row = (m: string, hint?: string) => (
+    <CommandItem key={m} value={m} keywords={[modelLabel(m)]} title={m} onSelect={() => choose(m)}>
+      <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
+      {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
+      <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
+    </CommandItem>
+  );
   return (
-    <DropdownMenu open={picker === "model"} onOpenChange={(o) => setPicker(o ? "model" : null)}>
-      <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={(o) => { setPicker(o ? "model" : null); if (o) setQ(""); }}>
+      <PopoverTrigger asChild>
         <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
           {setup ? (
             <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-warn" aria-hidden />Choose a model</span>
@@ -146,40 +159,29 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
             <>{modelLabel(settings.model)} · {providerLabel(settings)}</>
           )}
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Model · {providerLabel(settings)}</DropdownMenuLabel>
-        {latest.map(({ id: m, hint }) => (
-          <DropdownMenuItem key={m} title={m} onSelect={() => choose(m)}>
-            <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
-            {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
-            <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
-          </DropdownMenuItem>
-        ))}
-        {older.length > 0 && (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger className={cn(older.includes(settings.model) && "font-medium")}>
-              <span className="flex-1">Older models</span>
-              {older.includes(settings.model) && <span className="text-[11.5px] text-muted-foreground">{modelLabel(settings.model)}</span>}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-80 w-56 overflow-y-auto">
-              {older.map((m) => (
-                <DropdownMenuItem key={m} title={m} onSelect={() => choose(m)}>
-                  <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
-                  {/* A dated snapshot beside its alias: the id tells them apart. */}
-                  {older.some((o) => o !== m && modelLabel(o) === modelLabel(m)) && <span className="min-w-0 max-w-28 truncate font-mono text-[10.5px] text-muted-foreground">{m.split("/").pop()}</span>}
-                  <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenSettings}>
-          <KeyRound className="size-3.5" /> More models…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-72 p-0" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
+        <Command>
+          <CommandInput value={q} onValueChange={setQ} placeholder={`Search ${providerLabel(settings)} models`} className="text-[13px]" />
+          <CommandList className="max-h-80">
+            {typed && !models.includes(typed) && (
+              <CommandGroup>
+                <CommandItem value={`__use ${typed}`} onSelect={() => choose(typed)} className="font-mono text-[12px]">Use {typed}</CommandItem>
+              </CommandGroup>
+            )}
+            <CommandGroup heading="Models">{latest.map(({ id, hint }) => row(id, hint))}</CommandGroup>
+            {older.length > 0 && <CommandGroup heading="Older">{older.map((m) => row(m))}</CommandGroup>}
+            <CommandEmpty>No match. Type the model's id to use it.</CommandEmpty>
+            <CommandSeparator />
+            <CommandGroup>
+              <CommandItem value="__provider" onSelect={() => { setPicker(null); onOpenSettings(); }}>
+                <KeyRound className="size-3.5" /> Change AI provider
+              </CommandItem>
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
