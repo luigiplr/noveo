@@ -19,6 +19,7 @@ import { deviceFit, deviceStyle, setDeviceScale, useDeviceView } from "@/ui/prev
 import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
 import { SessionBadge } from "./collab/People";
+import { CommentsLayer } from "./comments/CommentsLayer";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -233,6 +234,8 @@ export function PreviewPane() {
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
+        {/* Pins on the page; only over the app itself, never over a scene. */}
+        <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />
         <SessionBadge />
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
