@@ -11,7 +11,7 @@ A Next.js 16 app: App Router, React 19, JavaScript (.jsx), Tailwind CSS v4.
 ## Commands
 
 - \`bun dev\`: the dev server (Turbopack).
-- \`bun add <pkg>\` adds a dependency. bun is the package manager (\`pnpm\` maps onto it); there is no npm.
+- \`bun add <pkg>\` adds a dependency. bun is the package manager; \`npm\`, \`pnpm\` and \`yarn\` map onto it. JSR packages install as \`bun add @jsr/<scope>__<name>\` (e.g. \`@jsr/std__path\`).
 
 ## Conventions
 

@@ -49,9 +49,9 @@ const AGENTS_MD = PROJECT_AGENTS_MD;
 const GUEST = fileURLToPath(new URL("../guest/", import.meta.url));
 const filesUnder = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? filesUnder(`${dir}/${e.name}`, base) : [`${dir}/${e.name}`.slice(base.length + 1)]);
-/** Bun on the disk: its wrapper, the pnpm that maps onto it, and the registry proxy (guest/bun). */
+/** Bun on the disk: its wrapper, the npm/pnpm/yarn that map onto it, and the registry proxy (guest/bun). */
 const BUN = { version: "1.4.5", sha256: "d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc1f759db7e6e3d3c5be414396c" };
-const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pnpm: readFileSync(GUEST + "bun/pnpm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
+const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pm: readFileSync(GUEST + "bun/pm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
 const SKILLS = Object.fromEntries(filesUnder(GUEST + "skills").map((f) => [f, readFileSync(`${GUEST}skills/${f}`, "utf8")]));
 
 const FILES = {
@@ -158,12 +158,13 @@ await sh([
   "cp -a /tmp/h/.local/share/node/v* ~/.local/share/node/",
   "ln -sf ~/.local/share/node/$(basename $(pwd))/bin/node ~/.local/bin/node",
 ].join(" && "));
-// bun's wrapper (starts the registry proxy for the commands that fetch), bunx, and pnpm as bun.
+// bun's wrapper (starts the registry proxy for the commands that fetch), bunx and npx, and npm,
+// pnpm and yarn as bun (one script, linked under each name: guest/bun/pm).
 await sh("cat > ~/.local/bin/bun && chmod +x ~/.local/bin/bun", BUN_FILES.bun);
-await sh("cat > ~/.local/bin/pnpm && chmod +x ~/.local/bin/pnpm", BUN_FILES.pnpm);
+await sh("cat > ~/.local/share/bun/pm && chmod +x ~/.local/share/bun/pm && for n in npm pnpm yarn; do ln -sf ~/.local/share/bun/pm ~/.local/bin/$n; done", BUN_FILES.pm);
 await sh("cat > ~/.local/share/bun/registry-proxy.mjs", BUN_FILES.proxy);
-await sh("printf '#!/bin/sh\\nexec \"$HOME/.local/bin/bun\" x \"$@\"\\n' > ~/.local/bin/bunx && chmod +x ~/.local/bin/bunx");
-await sh("node --version && bun --version && pnpm --version && du -sh ~/.local/share/node ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
+await sh("printf '#!/bin/sh\\nexec \"$HOME/.local/bin/bun\" x \"$@\"\\n' > ~/.local/bin/bunx && chmod +x ~/.local/bin/bunx && ln -sf ~/.local/bin/bunx ~/.local/bin/npx");
+await sh("node --version && bun --version && npm --version && yarn --version && pnpm --version && du -sh ~/.local/share/node ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
 
 // How the tab starts next dev (startNext in src/linux.ts: keep the two the same). Node's
 // compile cache keeps V8's compiled code of next and Turbopack's JS on the disk, so a start
@@ -234,7 +235,7 @@ echo "next dev did not come up; see /tmp/next.log" >&2; tail -20 /tmp/next.log >
 // own fetch() (unkernel's fetchRoutes; the registry allows CORS). bun goes through the registry
 // proxy, which points its downloads there too (guest/bun/registry-proxy.mjs); npm-style tools
 // read ~/.npmrc.
-await sh(`printf '[install]\\nregistry = "http://127.0.0.1:4873/"\\n' > ~/.bunfig.toml && cat ~/.bunfig.toml`);
+await sh(`printf '[install]\\nregistry = "http://127.0.0.1:4873/"\\n\\n[install.scopes]\\njsr = "http://127.0.0.1:4873/~jsr/"\\n' > ~/.bunfig.toml && cat ~/.bunfig.toml`);
 await sh("printf 'registry=http://registry.npmjs.org/\\n' > ~/.npmrc && cat ~/.npmrc");
 
 // The guides, outside the app so they stay out of the user's project (src/skills.ts reads them).

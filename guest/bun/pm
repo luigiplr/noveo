@@ -1,0 +1,35 @@
+#!/bin/sh
+# npm, pnpm and yarn on Noveo's Linux are bun (~/.local/bin/bun), which installs about 13 times
+# faster here and is the only package manager on the disk. This one script is all three (linked
+# under each name): the common commands map across, and flags only the others know are dropped.
+me=$(basename "$0")
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+count=$#
+while [ "$count" -gt 0 ]; do
+  arg=$1
+  shift
+  count=$((count - 1))
+  case "$arg" in
+    --config.*|--reporter=*|--no-frozen-lockfile|--frozen-lockfile=false|--prefer-offline|--shamefully-hoist|--workspace-root|--store-dir=*|--legacy-peer-deps|--no-audit|--no-fund|--loglevel=*|--save|-S|--silent|--non-interactive) ;;
+    --save-dev|-D) set -- "$@" --dev ;;
+    *) set -- "$@" "$arg" ;;
+  esac
+done
+case "$cmd" in
+  -v|--version|version) echo "bun $(bun --version) ($me is bun here)" ;;
+  ""|install|i)
+    # yarn alone installs; npm/pnpm install with names adds them.
+    if [ $# -gt 0 ] && [ "$me" != yarn ]; then exec bun add "$@"; fi
+    exec bun install "$@" ;;
+  ci) exec bun install --frozen-lockfile "$@" ;;
+  add|a) exec bun add "$@" ;;
+  remove|rm|uninstall|un|r) exec bun remove "$@" ;;
+  update|up|upgrade) exec bun update "$@" ;;
+  outdated|link) exec bun "$cmd" "$@" ;;
+  run|run-script) exec bun run "$@" ;;
+  exec|dlx|x) exec bun x "$@" ;;
+  init) exec bun init "$@" ;;
+  create) exec bun create "$@" ;;
+  *) exec bun run "$cmd" "$@" ;;
+esac

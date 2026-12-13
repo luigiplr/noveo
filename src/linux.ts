@@ -30,7 +30,14 @@ export type Status = (phase: string, detail?: string) => void;
  * not the files they point at, nor GitHub release assets or Alpine's mirrors), so
  * `bun add` works: the disk's registry proxy (guest/bun) reaches http://registry.npmjs.org/.
  */
-const NET_ROUTES: Record<string, string> = { "registry.npmjs.org": "https://registry.npmjs.org" };
+const NET_ROUTES: Record<string, string> = {
+  "registry.npmjs.org": "https://registry.npmjs.org",
+  // JSR, through its npm layer (bun add @jsr/<scope>__<name>) and its own files; GitHub's raw files.
+  // All allow CORS (checked 2026-12-13).
+  "npm.jsr.io": "https://npm.jsr.io",
+  "jsr.io": "https://jsr.io",
+  "raw.githubusercontent.com": "https://raw.githubusercontent.com",
+};
 
 type VM = Awaited<ReturnType<typeof createKernel>>;
 let vm: VM;

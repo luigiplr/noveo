@@ -3,21 +3,34 @@
 // NET_ROUTES in src/linux.ts). Bun resolves through any registry, but downloads each package
 // from the https address the registry names, which the tab can't reach. This passes requests
 // on to the registry over http and points those addresses back here, so the downloads come
-// through too. The bun wrapper (~/.local/bin/bun) starts it; it leaves after 10 idle minutes.
+// through too. JSR's npm layer is here as well, under /~jsr/ (~/.bunfig.toml maps the @jsr scope
+// to it: `bun add @jsr/std__path`). The bun wrapper (~/.local/bin/bun) starts it; it leaves after
+// 10 idle minutes.
 import http from "node:http";
 import { rmSync, writeFileSync } from "node:fs";
 
-const UPSTREAM = "registry.npmjs.org";
 const PORT = 4873;
 const HERE = `http://127.0.0.1:${PORT}/`;
+/** Where a path goes: the first prefix that matches (each upstream is one the tab can reach: NET_ROUTES). */
+const UPSTREAMS = [
+  { prefix: "/~jsr/", host: "npm.jsr.io" },
+  { prefix: "/", host: "registry.npmjs.org" },
+];
+/** Each upstream's own addresses in its metadata, pointed back here. */
+const rewrite = (text) => UPSTREAMS.reduce((t, u) => {
+  const here = HERE + u.prefix.slice(1);
+  return t.replaceAll(`https://${u.host}/`, here).replaceAll(`http://${u.host}/`, here);
+}, text);
 const PID = "/tmp/noveo-registry.pid";
 const IDLE_MS = 10 * 60_000;
 
 let last = Date.now();
 const server = http.createServer((req, res) => {
   last = Date.now();
-  const headers = { ...req.headers, host: UPSTREAM, "accept-encoding": "identity" };
-  const up = http.request({ host: UPSTREAM, port: 80, path: req.url, method: req.method, headers }, (r) => {
+  const u = UPSTREAMS.find((x) => (req.url ?? "/").startsWith(x.prefix));
+  const path = "/" + (req.url ?? "/").slice(u.prefix.length);
+  const headers = { ...req.headers, host: u.host, "accept-encoding": "identity" };
+  const up = http.request({ host: u.host, port: 80, path, method: req.method, headers }, (r) => {
     last = Date.now();
     const out = { ...r.headers };
     // Metadata: the package's download addresses, pointed here. Downloads stream through as they are.
@@ -25,7 +38,7 @@ const server = http.createServer((req, res) => {
       const parts = [];
       r.on("data", (c) => parts.push(c));
       r.on("end", () => {
-        const body = Buffer.from(Buffer.concat(parts).toString("utf8").replaceAll(`https://${UPSTREAM}/`, HERE).replaceAll(`http://${UPSTREAM}/`, HERE));
+        const body = Buffer.from(rewrite(Buffer.concat(parts).toString("utf8")));
         delete out["content-encoding"];
         delete out["transfer-encoding"];
         out["content-length"] = String(body.length);
