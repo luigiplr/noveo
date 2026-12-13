@@ -23,6 +23,10 @@ export const metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+// On a phone: content under the notch (the top bar pads itself by the safe area), and the
+// keyboard shrinks the page so the composer stays above it.
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+
 // The Arch mark (desktop/src-tauri/icons/trayTemplate.svg), monochrome, following the system's light or dark.
 const ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cstyle%3Epath%7Bstroke:%2318191c%7Dcircle%7Bfill:%2318191c%7D@media (prefers-color-scheme:dark)%7Bpath%7Bstroke:%23f2f4f7%7Dcircle%7Bfill:%23f2f4f7%7D%7D%3C/style%3E%3Cg transform='translate(-2 -1)'%3E%3Cpath d='M14 52V30a14 14 0 0 1 28 0v22' fill='none' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='52' cy='16' r='5'/%3E%3C/g%3E%3C/svg%3E";

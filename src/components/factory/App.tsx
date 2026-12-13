@@ -47,8 +47,25 @@ function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
   return [v, (next: T) => { setV(next); prefs.set(key, next); }];
 }
 
+/** A phone-sized window: one pane at a time, the views as tabs under the top bar (MobileShell). */
+const MOBILE = "(max-width: 767px)";
+function useMobile() {
+  const [on, setOn] = useState(() => typeof matchMedia === "function" && matchMedia(MOBILE).matches);
+  useEffect(() => {
+    const mq = matchMedia(MOBILE);
+    const change = () => setOn(mq.matches);
+    mq.addEventListener("change", change);
+    return () => mq.removeEventListener("change", change);
+  }, []);
+  return on;
+}
+
+type MobileTab = "chat" | SideTab;
+
 export function App() {
   const appUp = useAppUp();
+  const mobile = useMobile();
+  const [mtab, setMtab] = usePref<MobileTab>("mtab", "chat");
   usePageTitle();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage | undefined>();
@@ -65,7 +82,7 @@ export function App() {
   useEffect(() => {
     const open = (e: Event) => {
       const tab = (e as CustomEvent<{ tab?: SideTab }>).detail?.tab;
-      if (tab) setTab(tab);
+      if (tab) { setTab(tab); setMtab(tab); }
     };
     window.addEventListener("v0id:open-tab", open);
     return () => window.removeEventListener("v0id:open-tab", open);
@@ -131,8 +148,8 @@ export function App() {
     started = true;
     void start();
   }, []);
-  useEffect(() => { if (tab === "linux") setLinuxSeen(true); }, [tab]);
-  useEffect(() => { if (view === "chat") setChatSeen(true); }, [view]);
+  useEffect(() => { if (tab === "linux" || (mobile && mtab === "linux")) setLinuxSeen(true); }, [tab, mobile, mtab]);
+  useEffect(() => { if (view === "chat" || (mobile && mtab === "chat")) setChatSeen(true); }, [view, mobile, mtab]);
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000));
     idle(() => { void loadChat(); void loadLinux(); }, { timeout: 15_000 });
@@ -143,10 +160,45 @@ export function App() {
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
   };
 
+  const openSettings = () => setSettingsOpen(true);
+  const dialogs = (
+    <>
+      <ReopenHint />
+      <DevtoolsWindow />
+      <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
+      <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
+      <ClearProjectDialog />
+      <Toaster position={mobile ? "top-center" : "bottom-center"} />
+      <Notifications />
+      <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
+    </>
+  );
+
+  if (mobile) {
+    return (
+      <TooltipProvider delayDuration={400}>
+        <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
+          <MobileTopBar onOpenSettings={openSettings} />
+          <MobileTabs value={mtab} onChange={setMtab} appUp={appUp} />
+          {mtab === "preview" && <div className="flex h-11 shrink-0 items-center border-b px-2"><PreviewToolbar /></div>}
+          <div className="relative min-h-0 flex-1">
+            <div className="absolute inset-0" hidden={mtab !== "chat"}>
+              <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={openSettings} />}</Suspense>
+            </div>
+            <div className="absolute inset-0" hidden={mtab !== "preview"}><PreviewPane /></div>
+            <div className="absolute inset-0" hidden={mtab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={mtab === "linux"} />}</Suspense></div>
+            <div className="absolute inset-0" hidden={mtab !== "files"}><FilesPane active={mtab === "files"} /></div>
+          </div>
+        </div>
+        {dialogs}
+      </TooltipProvider>
+    );
+  }
+
   return (
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
-        <TopBar onOpenSettings={() => setSettingsOpen(true)} />
+        <TopBar onOpenSettings={openSettings} />
         <div className="flex min-h-0 flex-1">
         <ResizablePanelGroup
           orientation="horizontal"
@@ -200,15 +252,56 @@ export function App() {
         {rightOut && <PoppedStrip ids={RIGHT} />}
         </div>
       </div>
-      <ReopenHint />
-      <DevtoolsWindow />
-      <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
-      <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
-      <ClearProjectDialog />
-      <Toaster position="bottom-center" />
-      <Notifications />
-      <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
+      {dialogs}
     </TooltipProvider>
+  );
+}
+
+/** The phone's top bar: the mark, the project, Deploy and Settings, clear of the notch. */
+function MobileTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
+  return (
+    <header className="flex shrink-0 items-center gap-1 pt-[env(safe-area-inset-top)] pr-1.5 pl-3.5">
+      <div className="flex h-13 min-w-0 flex-1 items-center gap-1.5">
+        <Mark className="size-[22px] shrink-0 text-foreground" color />
+        <div className="min-w-0 [&_button]:text-[15px] [&_button]:font-semibold"><ProjectSwitcher /></div>
+      </div>
+      <div className="[&_button]:h-8 [&_button]:rounded-full [&_button]:border [&_button]:px-3 [&_button]:text-foreground"><DeployButton /></div>
+      <Button variant="ghost" size="icon" className="size-11 text-muted-foreground hover:text-foreground" onClick={onOpenSettings} aria-label="Settings">
+        <Settings2 className="size-[18px]" />
+      </Button>
+    </header>
+  );
+}
+
+/** The four views, one at a time: labelled tabs with a line under the open one. A dot on Chat while the agent works elsewhere. */
+function MobileTabs({ value, onChange, appUp }: { value: MobileTab; onChange: (v: MobileTab) => void; appUp: boolean }) {
+  const busy = useFactory((s) => s.busy);
+  const tabs: Array<[MobileTab, string, LucideIcon]> = [["chat", "Chat", MessageSquare], ["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]];
+  return (
+    <div role="tablist" aria-label="Views" className="grid shrink-0 grid-cols-4 border-b px-1.5">
+      {tabs.map(([v, label, Icon]) => {
+        const on = value === v;
+        const waiting = v !== "chat" && !appUp;
+        return (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={on}
+            disabled={waiting}
+            onClick={() => onChange(v)}
+            className={cn(
+              "relative flex h-11 items-center justify-center gap-1.5 text-[13.5px] outline-none transition-colors focus-visible:bg-accent disabled:opacity-40",
+              on ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="size-[15px]" strokeWidth={1.8} />
+            {label}
+            {v === "chat" && busy && !on && <span className="size-1.5 rounded-full bg-agent ring-3 ring-agent/15" aria-label="Working" />}
+            {on && <span aria-hidden className="absolute inset-x-3.5 -bottom-px h-0.5 rounded-full bg-foreground" />}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
