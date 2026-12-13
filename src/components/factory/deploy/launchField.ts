@@ -86,12 +86,17 @@ void main() {
   gl_FragColor = vec4(mix(uColor, uTint, uTintMix * (1.0 - vDust)), alpha);
 }`;
 
-function cssColor(css: string): Color {
+/**
+ * A CSS colour as a three.js Color. `exact` keeps its sRGB values as they are: this raw shader
+ * writes colours to the canvas unconverted, so on light that shows the token as CSS does
+ * (converting to linear made ink near black and the accent navy). Dark keeps the conversion its glow was tuned with.
+ */
+function cssColor(css: string, exact = false): Color {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
   const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-  return new Color().setRGB(r / 255, g / 255, b / 255, "srgb");
+  return exact ? new Color(r / 255, g / 255, b / 255) : new Color().setRGB(r / 255, g / 255, b / 255, "srgb");
 }
 
 function mulberry(seed: number) {
@@ -137,11 +142,13 @@ function sample(path: string, n: number, rand: () => number, opts: { stroke?: nu
   return out;
 }
 
-export function createLaunchScene(container: HTMLElement, opts: { still?: boolean } = {}): LaunchScene {
+export function createLaunchScene(container: HTMLElement, opts: { still?: boolean; onLost?: () => void } = {}): LaunchScene {
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
   renderer.setClearColor(0x000000, 0);
   renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
   container.appendChild(renderer.domElement);
+  const onLost = (e: Event) => { e.preventDefault(); opts.onLost?.(); };
+  renderer.domElement.addEventListener("webglcontextlost", onLost);
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -10, 10);
 
@@ -255,10 +262,11 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
       settle();
     },
     setColors(c) {
-      uniforms.uColor.value.copy(cssColor(c.fg));
-      tints.accent.copy(cssColor(c.accent));
-      tints.ok.copy(cssColor(c.ok));
-      tints.bad.copy(cssColor(c.bad));
+      const x = !c.dark;
+      uniforms.uColor.value.copy(cssColor(c.fg, x));
+      tints.accent.copy(cssColor(c.accent, x));
+      tints.ok.copy(cssColor(c.ok, x));
+      tints.bad.copy(cssColor(c.bad, x));
       uniforms.uTint.value.copy(mode === "done" ? tints.ok : mode === "error" ? tints.bad : tints.accent);
       material.blending = c.dark ? AdditiveBlending : NormalBlending;
       material.needsUpdate = true;
@@ -268,6 +276,7 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
       alive = false;
       pause();
       document.removeEventListener("visibilitychange", onVis);
+      renderer.domElement.removeEventListener("webglcontextlost", onLost);
       ro.disconnect();
       geometry.dispose();
       material.dispose();

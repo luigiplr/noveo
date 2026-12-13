@@ -6,19 +6,24 @@ import type { ProviderId } from "@/deploy/types";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import type { LaunchMode, LaunchScene } from "./launchField";
+import { Logo } from "./Logo";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function LaunchBand({ provider, mode, className }: { provider: ProviderId; mode: LaunchMode; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<LaunchScene | null>(null);
+  // No WebGL here, or the browser took the context back (it keeps only so many per page):
+  // the mark drawn plainly, so the band never sits empty.
+  const [plain, setPlain] = useState(false);
   const { resolved } = useTheme();
 
   useEffect(() => {
     let live = true, made: LaunchScene | null = null;
     void import("./launchField").then(({ createLaunchScene }) => {
       if (!live || !host.current) return;
-      try { made = createLaunchScene(host.current, { still: reduced() }); setScene(made); } catch { /* no WebGL: the band stays plain */ }
+      try { made = createLaunchScene(host.current, { still: reduced(), onLost: () => { if (live) setPlain(true); } }); setScene(made); }
+      catch (e) { console.warn("[deploy] no points picture without WebGL", e); setPlain(true); }
     });
     return () => { live = false; made?.dispose(); };
   }, []);
@@ -48,6 +53,16 @@ export function LaunchBand({ provider, mode, className }: { provider: ProviderId
         "bg-[radial-gradient(38%_55%_at_50%_62%,color-mix(in_oklch,var(--agent)_7%,transparent),transparent)]",
         className,
       )}
-    />
+    >
+      {plain && (
+        <div className="absolute inset-0 grid place-items-center">
+          {mode === "done" || mode === "error" ? (
+            <svg viewBox="0 0 24 24" className={cn("size-10 fill-none stroke-current", mode === "done" ? "text-ok" : "text-destructive")} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><path d={mode === "done" ? CHECK_PATH : CROSS_PATH} /></svg>
+          ) : (
+            <Logo provider={provider} className={cn("size-10 text-foreground", mode === "launch" && "animate-pulse")} />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
