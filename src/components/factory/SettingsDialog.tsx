@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { ArrowUpRight, Check, ChevronDown, CircleAlert, Eye, EyeOff, Info, Loader2, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, CircleAlert, Eye, EyeOff, Info, KeyRound, Loader2, LogIn, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
@@ -183,19 +183,22 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               </div>
             ) : (
               <div className="space-y-5">
-                <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-[15px] font-medium tracking-tight">Model</h2>
-                  <p className="text-xs text-muted-foreground">Sign in with an account you have, or use an API key.</p>
-                </div>
-                <div role="radiogroup" aria-label="How to connect" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-                  {([["signin", "Sign in"], ["key", "API key"]] as const).map(([v, label]) => (
-                    <button
-                      key={v} type="button" role="radio" aria-checked={via === v} onClick={() => setVia(v)}
-                      className={cn("h-8 rounded-md text-[13px] font-medium transition-colors", via === v ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground")}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  {/* Sign in with an account, or paste a key: only that way's options show below. */}
+                  <div role="radiogroup" aria-label="How to connect" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+                    {([["signin", "Sign in", LogIn], ["key", "API key", KeyRound]] as const).map(([v, label, Icon]) => (
+                      <button
+                        key={v} type="button" role="radio" aria-checked={via === v} onClick={() => setVia(v)}
+                        className={cn(
+                          "flex h-7 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium outline-none transition-[color,background-color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                          via === v ? "bg-background text-foreground shadow-xs ring-1 ring-border dark:bg-accent" : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <Icon className="size-3.5" strokeWidth={1.9} /> {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {via === "signin" && <QuickSignIn
@@ -437,32 +440,39 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
 
   return (
     <div className="space-y-2">
-      <Label className="text-[13px]">Sign in</Label>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
         {providers.map((p) => {
           const st = p.status();
           const on = active === p.id;
+          // The second line: who is signed in, else what it bills (the provider's note).
+          const line = busy === p.id ? "Signing in…" : st.signedIn ? st.account ?? "Signed in" : p.note.replace(/\s*Unofficial\.?$/, "");
           return (
             <button
               key={p.id}
               type="button"
               onClick={() => signIn(p)}
               disabled={busy !== null && busy !== p.id}
-              title={st.signedIn ? st.account ?? p.label : `Sign in with ${p.label}`}
+              aria-label={on ? `${p.label}: in use` : st.signedIn ? `Use ${p.label}` : `Sign in with ${p.label}`}
+              title={line}
               className={cn(
-                "flex h-9 min-w-0 items-center gap-2 rounded-md border px-2.5 text-left text-[13px] transition-colors disabled:opacity-50",
-                on ? "border-foreground/40 bg-accent" : "hover:bg-accent",
+                "group flex h-14 min-w-0 items-center gap-3 rounded-lg border px-3 text-left outline-none transition-[border-color,background-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+                on ? "border-agent/55 bg-agent/[0.06]" : "hover:border-foreground/25 hover:bg-accent/50",
               )}
             >
-              <svg viewBox="0 0 24 24" className="size-4 shrink-0 fill-current" aria-hidden><path d={p.logo.path} /></svg>
-              <span className="min-w-0 flex-1 truncate">
-                {p.label}
-                {st.signedIn && st.account && <span className="text-muted-foreground"> · {st.account}</span>}
+              <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-background">
+                <svg viewBox="0 0 24 24" className="size-4 fill-current" aria-hidden><path d={p.logo.path} /></svg>
               </span>
-              {busy === p.id ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-                : on ? <Check className="size-3.5 text-ok" />
-                : st.signedIn ? <span className="size-1.5 rounded-full bg-ok" aria-label="Signed in" />
-                : <ArrowUpRight className="size-3.5 text-muted-foreground" />}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-[13.5px] leading-tight font-medium">
+                  <span className="truncate">{p.label}</span>
+                  {p.warning && <span className="shrink-0 rounded bg-warn/15 px-1 py-px text-[10.5px] leading-none font-medium text-warn">Unofficial</span>}
+                </span>
+                <span className="mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground">{line}</span>
+              </span>
+              {busy === p.id ? <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                : on ? <Check className="size-4 shrink-0 text-agent" />
+                : st.signedIn ? <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Signed in" />
+                : <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
             </button>
           );
         })}
