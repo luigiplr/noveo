@@ -5,6 +5,7 @@
 // reused after; the service gets a *.up.railway.app domain once.
 import { ClientError, GraphQLClient } from "graphql-request";
 import { tarGzip } from "./archive";
+import { railwayVariables } from "./envVars";
 import { ApiError, api, sleep } from "./http";
 import { fmtBytes, forHost } from "./source";
 import { projectPrefs, type Credentials } from "./store";
@@ -78,6 +79,18 @@ export async function deployRailway(ctx: DeployContext, cred: Credentials["railw
     throw new DeployError(`Railway didn't accept the saved token: ${(e as Error).message.replace(/^Railway: /, "")}`, "Forget it and connect a new one.");
   });
   const ids = await ensureProject(ctx, cred);
+
+  // The project's variables on the service, before the upload: Railway's build reads them
+  // (NEXT_PUBLIC_* are inlined then) and so does the app. Merged with what is there already;
+  // skipDeploys, so the change doesn't redeploy the old build while this one goes up.
+  const variables = railwayVariables(ctx.env);
+  if (Object.keys(variables).length) {
+    await gql<{ variableCollectionUpsert: boolean }>(
+      net, cred.token, `mutation($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }`,
+      { input: { projectId: ids.projectId, environmentId: ids.environmentId, serviceId: ids.serviceId, variables, skipDeploys: true } }, signal,
+    );
+    log(`Set ${Object.keys(variables).join(", ")} on the service.`);
+  }
 
   const files = forHost(await ctx.guest.source(ctx), log);
   ctx.progress("Packing", null);

@@ -9,6 +9,7 @@
 // then the script (metadata + modules) with the completion token, then the workers.dev route.
 import Cloudflare, { APIError } from "cloudflare";
 import { base64, digest } from "./archive";
+import { buildEnv, cloudflareBindings } from "./envVars";
 import { ApiError, errorText, hintFor, sleep } from "./http";
 import type { Credentials } from "./store";
 import { DeployError, type BuildOutput, type DeployContext, type DeployOutcome, type SourceFile } from "./types";
@@ -143,7 +144,8 @@ export async function deployCloudflare(ctx: DeployContext, cred: Credentials["cl
 
   const vinext = await ctx.guest.hasVinext();
   log(vinext ? "vinext is installed: real Next.js on Workers (vinext build)." : "No vinext in node_modules: a static export (next build, output: \"export\").", "step");
-  const out = await ctx.guest.build(vinext ? "vinext" : "static", { name: ctx.name, ctx });
+  // The build runs here, in the guest: NEXT_PUBLIC_* must be in its environment to be inlined.
+  const out = await ctx.guest.build(vinext ? "vinext" : "static", { name: ctx.name, ctx, env: buildEnv(ctx.env) });
   if (!out.assets.length && out.kind === "static") throw new DeployError("The static export produced no files.");
   log(`Build done: ${out.assets.length} asset files${out.server ? `, ${out.server.length} server files` : ""}.`, "ok");
 
@@ -161,7 +163,8 @@ export async function deployCloudflare(ctx: DeployContext, cred: Credentials["cl
       main_module: main,
       compatibility_date: w.compatibility_date ?? COMPAT_DATE,
       compatibility_flags: w.compatibility_flags ?? (out.kind === "vinext" ? ["nodejs_compat"] : []),
-      bindings: [{ type: "assets", name: w.assets?.binding ?? "ASSETS" }],
+      // The project's variables as the Worker's own: vars for NEXT_PUBLIC_*, secrets for the rest.
+      bindings: [{ type: "assets", name: w.assets?.binding ?? "ASSETS" }, ...cloudflareBindings(ctx.env)],
       assets: { jwt, config: config as any },
       observability: { enabled: true },
     },

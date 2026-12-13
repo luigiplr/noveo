@@ -5,6 +5,8 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cancelDeploy, nameFor, needsBridge, PROVIDERS, resetDeploy, runDeploy, TARGETS, useDeployRun, type ProviderId } from "@/deploy";
+import { useDeployEnvNames } from "@/deploy/env";
+import { envSummary } from "@/deploy/envVars";
 import { fixtureMode } from "@/deploy/fixtures";
 import { ago } from "@/deploy/publishPlan";
 import { useReachBlocked } from "@/deploy/reach";
@@ -55,6 +57,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const runProvider = useDeployRun((s) => s.provider);
   const runProject = useDeployRun((s) => s.projectId);
   const prefs = usePrefs(pid, status);
+  const [envRev, setEnvRev] = useState(0);
+  const envLine = envSummary(useDeployEnvNames(open ? pid : null, `${status}:${envRev}`));
 
   const [target, setTarget] = useState<ProviderId>("vercel");
   const [name, setName] = useState("");
@@ -166,7 +170,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 </div>
               )}
               {connected && target !== "zip" && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
-              {connected && target === "vercel" && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} />}
+              {connected && target !== "zip" && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} fromSecrets={!!envLine?.includes("DATABASE_URL")} onChange={() => setEnvRev((n) => n + 1)} />}
+              {connected && target !== "zip" && envLine && <p className="truncate text-[12px] text-muted-foreground" title={envLine}>{envLine}</p>}
               {last && <LastDeploy rec={last} />}
               {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {cleanName}.zip</p>}
             </>
@@ -248,9 +253,10 @@ function dbHost(url: string) {
  * The live site's database (guest/skills/database): here the app uses the local PGlite
  * (src/db/guestDb.ts), live it uses this URL, set as DATABASE_URL on the host. It's kept with
  * the deploy tokens, not the project's secrets, so next dev here stays on the local database.
- * Shown once the app has a database.
+ * Shown once the app has a database. A DATABASE_URL in the project's secrets wins over it
+ * (src/deploy/envVars.ts).
  */
-function DatabaseRow({ projectId, linuxReady }: { projectId: string; linuxReady: boolean }) {
+function DatabaseRow({ projectId, linuxReady, fromSecrets, onChange }: { projectId: string; linuxReady: boolean; fromSecrets: boolean; onChange: () => void }) {
   const [url, setUrl] = useState<string | null | undefined>(undefined);
   const [uses, setUses] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -268,7 +274,8 @@ function DatabaseRow({ projectId, linuxReady }: { projectId: string; linuxReady:
     return () => { live = false; };
   }, [projectId, linuxReady]);
 
-  if (url === undefined || (!url && !uses && !editing)) return null;
+  // With no URL here, a DATABASE_URL in the project's secrets (a connected Neon) is the one sent.
+  if (url === undefined || (!url && !editing && (!uses || fromSecrets))) return null;
   const save = async (next: string | null) => {
     const v = next?.trim() ?? "";
     if (v && !/^postgres(ql)?:\/\/\S+$/.test(v)) { setError("That isn't a Postgres URL."); return; }
@@ -277,6 +284,7 @@ function DatabaseRow({ projectId, linuxReady }: { projectId: string; linuxReady:
     setEditing(false);
     setDraft("");
     setError(null);
+    onChange();
   };
 
   if (editing) {

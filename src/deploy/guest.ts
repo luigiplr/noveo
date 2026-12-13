@@ -2,7 +2,8 @@
 // of the app, so the running `next dev` and its .next are never touched:
 //   /home/user/.v0id-deploy/<copy of the app's own files>, node_modules -> the app's.
 // The build runs in the background; its log is tailed into the deploy log.
-import { APP_DIR, exec } from "@/linux";
+import { APP_DIR, exec, guestExec, holdSnapshots } from "@/linux";
+import { shellEnv } from "./envVars";
 import { collectSource, deployNextConfig } from "./source";
 import { DeployError, type BuildOutput, type DeployContext, type Guest, type SourceFile } from "./types";
 
@@ -10,6 +11,8 @@ export const BUILD_DIR = "/home/user/.v0id-deploy";
 const LOG = "/tmp/v0id-deploy.log";
 const EXIT = "/tmp/v0id-deploy.exit";
 const PID = "/tmp/v0id-deploy.pid";
+/** The build's NEXT_PUBLIC_* variables, in guest memory (tmpfs) for the build only; never in the copy. */
+const ENV = "/tmp/v0id-deploy.env";
 const COMPAT_DATE = "2026-11-25";
 
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
@@ -50,17 +53,34 @@ async function sh(command: string, timeout = 120_000) {
   return r.output;
 }
 
-async function runBuild(kind: "static" | "vinext", name: string, ctx: Pick<DeployContext, "log" | "progress" | "signal">) {
+async function runBuild(kind: "static" | "vinext", name: string, ctx: Pick<DeployContext, "log" | "progress" | "signal">, env: Record<string, string>) {
+  // The variables `next build` inlines go in through the environment, from a file in guest
+  // memory the script sources, never through a file in the copy (its .env* are left out).
+  await exec(`rm -f ${ENV}`, 10_000);
+  if (Object.keys(env).length) {
+    holdSnapshots(); // a snapshot would save them with the guest's memory
+    const w = await guestExec("sh", ["-c", 'umask 077 && cat > "$1"', "sh", ENV], { input: shellEnv(env), timeoutMs: 20_000 });
+    if (w.exitCode !== 0) throw new DeployError("Couldn't pass the variables to the build.");
+  }
+  try {
+    await watchBuild(kind, name, ctx);
+  } finally {
+    await exec(`rm -f ${ENV}`, 10_000).catch(() => {});
+  }
+}
+
+async function watchBuild(kind: "static" | "vinext", name: string, ctx: Pick<DeployContext, "log" | "progress" | "signal">) {
   const cmd = kind === "static" ? "node_modules/.bin/next build" : "node_modules/.bin/vinext build";
   const script = [
     "set -e",
     `echo $$ > ${PID}`,
     `rm -rf ${BUILD_DIR} && mkdir -p ${BUILD_DIR}`,
     `cd ${APP_DIR}`,
-    `find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next ! -name out ! -name dist ! -name .git -exec cp -a {} ${BUILD_DIR}/ \\;`,
+    `find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next ! -name out ! -name dist ! -name .git ! -name '.env*' -exec cp -a {} ${BUILD_DIR}/ \\;`,
     `ln -s ${APP_DIR}/node_modules ${BUILD_DIR}/node_modules`,
     `cd ${BUILD_DIR}`,
     ...configFor(kind, name),
+    `if [ -f ${ENV} ]; then set -a; . ${ENV}; set +a; fi`,
     `echo "$ ${cmd}"`,
     `NEXT_TELEMETRY_DISABLED=1 ${cmd}`,
   ].join("\n");
@@ -126,8 +146,8 @@ export const linuxGuest: Guest = {
     const r = await exec("test -x node_modules/.bin/vinext && test -d node_modules/@cloudflare/vite-plugin && test -d node_modules/vite", 20_000);
     return r.code === 0;
   },
-  async build(kind, { name, ctx }): Promise<BuildOutput> {
-    await runBuild(kind, name, ctx);
+  async build(kind, { name, ctx, env }): Promise<BuildOutput> {
+    await runBuild(kind, name, ctx, env ?? {});
     if (kind === "static") {
       const assets = await collectSource(ctx, { root: `${BUILD_DIR}/out` });
       return { kind, assets };

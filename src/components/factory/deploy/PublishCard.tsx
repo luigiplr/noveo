@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, Settings2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cancelDeploy } from "@/deploy";
+import { useDeployEnvNames } from "@/deploy/env";
+import { envSummary } from "@/deploy/envVars";
 import { ago } from "@/deploy/publishPlan";
 import { useDeployRun } from "@/deploy/state";
 import type { DeployRecord, ProviderId } from "@/deploy/types";
@@ -74,6 +76,7 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
   const ownRun = mine && running;
   const failed = mine && status === "error";
   const url = last.url;
+  const envLine = envSummary(useDeployEnvNames(projectId, status));
 
   return (
     <div className="space-y-3">
@@ -129,6 +132,7 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
           {!linuxReady && changed ? <><Loader2 className="size-3.5 animate-spin" /> Starting Linux…</> : running ? "Another publish is running" : changed ? "Update" : "Up to date"}
         </Button>
       )}
+      {envLine && <p className="-mt-1 truncate text-[11.5px] text-muted-foreground" title={envLine}>{envLine}</p>}
     </div>
   );
 }

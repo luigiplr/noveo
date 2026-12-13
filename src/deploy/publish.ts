@@ -8,7 +8,8 @@
 import { useSyncExternalStore } from "react";
 import { changedSince, HOSTS, publishPlan, type PublishPlan } from "./publishPlan";
 import { deployRun, fixtureMode, type RunState } from "./state";
-import { credentials, deployKey, onCredentialsChange, projectPrefs, projectSecrets, type CredentialProvider } from "./store";
+import { loadDeployEnv } from "./env";
+import { credentials, deployKey, onCredentialsChange, projectPrefs, type CredentialProvider } from "./store";
 import type { ProjectDeployPrefs, ProviderId } from "./types";
 
 export type PublishSnapshot = { projectId: string | null; filesRev: number; busy: boolean; linuxReady: boolean; run: RunState["status"] };
@@ -61,8 +62,8 @@ async function check() {
   const projectId = s.projectId;
   try {
     const guest = fixtureMode() ? (await import("./fixtures")).fixtureGuest : (await import("./guest")).linuxGuest;
-    const { databaseUrl } = await projectSecrets.get(projectId).catch(() => ({ databaseUrl: undefined }));
-    const key = await deployKey(await guest.fingerprint?.().catch(() => undefined), databaseUrl ? { DATABASE_URL: databaseUrl } : {});
+    const { env } = await loadDeployEnv(projectId);
+    const key = await deployKey(await guest.fingerprint?.().catch(() => undefined), env);
     if (snap?.projectId !== projectId) return;
     if (key) edited = false;
     set({ changed: changedSince(lastOf(state), key, edited) });

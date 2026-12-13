@@ -7,10 +7,10 @@
 // names only (list_secrets).
 import { APP_DIR, guestExec, holdSnapshots, openProjectId } from "./linux";
 import { kv } from "./ui/kv";
-import { envLine, parseEnv, redactWith } from "./secretsFormat";
+import { envLine, parseEnv, redactWith, secretsKey } from "./secretsFormat";
 
 export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
-const key = (project: string) => `secrets.${project}`;
+const key = secretsKey;
 const project = () => openProjectId() ?? "default";
 /** In guest memory (tmpfs): gone when Linux stops, written again when the project opens. */
 const RUNTIME = (p: string) => `/tmp/noveo-env/${p.replace(/[^\w-]/g, "_")}.env`;

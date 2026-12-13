@@ -44,7 +44,7 @@ export type DeployContext = {
   projectName: string;
   /** The name to use on the provider (already slugged). */
   name: string;
-  /** Variables the live app gets (DATABASE_URL): secrets, never logged. */
+  /** Variables the host gets (the project's secrets and DATABASE_URL, ./envVars): never logged, never in an uploaded file. */
   env: Record<string, string>;
 };
 
@@ -64,8 +64,11 @@ export type Guest = {
   hasVinext(): Promise<boolean>;
   /** One hash over the files a deploy ships, or undefined when it can't tell (always deploy). */
   fingerprint?(): Promise<string | undefined>;
-  /** Builds a copy of the app in the guest; returns the output's files (paths relative to `out`). */
-  build(kind: "static" | "vinext", opts: { name: string; ctx: Pick<DeployContext, "log" | "progress" | "signal"> }): Promise<BuildOutput>;
+  /**
+   * Builds a copy of the app in the guest; returns the output's files (paths relative to `out`).
+   * `env`: the build's environment (NEXT_PUBLIC_* only, ./envVars buildEnv), never written into the copy.
+   */
+  build(kind: "static" | "vinext", opts: { name: string; ctx: Pick<DeployContext, "log" | "progress" | "signal">; env?: Record<string, string> }): Promise<BuildOutput>;
 };
 
 export type BuildOutput = {

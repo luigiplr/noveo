@@ -106,6 +106,7 @@ export const fixtureNet: typeof fetch = async (input, init) => {
   if (url.host === "api.vercel.com") {
     if (path === "/v2/user") return json({ user: { id: "u_fixture", username: "ada", email: "ada@example.com", defaultTeamId: "team_fixture" } });
     if (path === "/v2/teams") return json({ teams: [{ id: "team_fixture", slug: "ada-projects", name: "Ada's projects" }, { id: "team_two", slug: "acme", name: "Acme" }] });
+    if (/^\/v10\/projects\/[^/]+\/env$/.test(path) && req.method === "POST") { const { key } = await req.json(); return json({ created: { key, type: "encrypted", target: ["production", "preview"] } }, 201); }
     if (path.startsWith("/v9/projects/")) return vercelProject ? json({ id: "prj_fixture", name: decodeURIComponent(path.split("/").pop()!) }) : json({ error: { code: "not_found", message: "Project not found" } }, 404);
     if (path === "/v11/projects" && req.method === "POST") { vercelProject = true; return json({ id: "prj_fixture", name: (await req.json()).name }); }
     if (path === "/v13/deployments" && req.method === "POST") {
@@ -150,6 +151,7 @@ export const fixtureNet: typeof fetch = async (input, init) => {
       if (query.includes("me {")) return json({ data: { me: { name: "Ada", email: "ada@example.com", workspaces: [{ id: "ws_fixture", name: "Ada's workspace" }] } } });
       if (query.includes("project(id")) return json({ data: { project: null } });
       if (query.includes("projectCreate")) return json({ data: { projectCreate: { id: "prj-rw-fixture", environments: { edges: [{ node: { id: "env-fixture", name: "production" } }] } } } });
+      if (query.includes("variableCollectionUpsert")) return json({ data: { variableCollectionUpsert: true } });
       if (query.includes("serviceCreate")) return json({ data: { serviceCreate: { id: "svc-fixture" } } });
       if (query.includes("serviceDomainCreate")) return json({ data: { serviceDomainCreate: { domain: "my-app-production.up.railway.app" } } });
       if (query.includes("buildLogs")) {

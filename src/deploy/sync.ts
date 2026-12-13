@@ -9,7 +9,8 @@
 // the guest) loads only when a sync runs.
 import { useSyncExternalStore } from "react";
 import { deployRun, fixtureMode, type RunState } from "./state";
-import { credentials, deployKey, onCredentialsChange, projectPrefs, projectSecrets, type CredentialProvider } from "./store";
+import { loadDeployEnv } from "./env";
+import { credentials, deployKey, onCredentialsChange, projectPrefs, type CredentialProvider } from "./store";
 import type { ProjectDeployPrefs, ProviderId } from "./types";
 
 export type SyncSnapshot = {
@@ -131,8 +132,8 @@ async function tick() {
     if (p !== "zip" && !(await credentials.get(p as CredentialProvider))) { setStatus({ state: "pending", wait: `Connect ${mod.PROVIDERS[p].label} to sync` }); return; }
     if (mod.needsBridge(p) && !(await (await import("./reach")).canReachBlocked())) { setStatus({ state: "pending", wait: "Sync needs the extension or Relay" }); return; }
     const guest = fixtureMode() ? (await import("./fixtures")).fixtureGuest : (await import("./guest")).linuxGuest;
-    const { databaseUrl } = await projectSecrets.get(projectId);
-    const hash = await deployKey(await guest.fingerprint?.().catch(() => undefined), databaseUrl ? { DATABASE_URL: databaseUrl } : {});
+    const { env } = await loadDeployEnv(projectId);
+    const hash = await deployKey(await guest.fingerprint?.().catch(() => undefined), env);
     const prefs = await projectPrefs.get(projectId);
     if (!still()) return;
     if (hash && prefs.last[p]?.hash === hash) { setStatus({ state: "synced" }); return; }

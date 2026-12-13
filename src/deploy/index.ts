@@ -6,7 +6,9 @@ import { netFetch } from "@/net";
 import { fixtureGuest, fixtureNet, fixtureMode } from "./fixtures";
 import { forHost, slug } from "./source";
 import { deployRun, setRun as set } from "./state";
-import { credentials, deployKey, projectPrefs, projectSecrets } from "./store";
+import { loadDeployEnv } from "./env";
+import { envNames, envSummary } from "./envVars";
+import { credentials, deployKey, projectPrefs } from "./store";
 import { DeployError, type DeployContext, type DeployOutcome, type DeployRecord, type LogLevel, type ProviderId } from "./types";
 
 export type { ProviderId } from "./types";
@@ -44,9 +46,15 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
   };
   try {
     await projectPrefs.patch(opts.projectId, (p) => ({ ...p, target: provider, names: { ...p.names, [provider]: opts.name } }));
-    const { databaseUrl } = await projectSecrets.get(opts.projectId).catch(() => ({ databaseUrl: undefined }));
-    if (databaseUrl) ctx.env.DATABASE_URL = databaseUrl;
-    if (databaseUrl && provider !== "vercel" && provider !== "zip") log(`Set DATABASE_URL in ${PROVIDERS[provider].label}'s dashboard: Noveo sets it on Vercel only, for now.`, "warn");
+    // The project's secrets and Deploy's database URL, as the host's variables (./envVars).
+    // A download ships none: the .zip is the source, and its owner sets their own .env.
+    if (provider !== "zip") {
+      const { env, fieldOverridden } = await loadDeployEnv(opts.projectId);
+      ctx.env = env;
+      const summary = envSummary(envNames(env));
+      if (summary) log(summary);
+      if (fieldOverridden) log("DATABASE_URL comes from the project's secrets, not the database URL in Publish.", "warn");
+    }
     // Taken before the files are read: a change made during the deploy makes it stale.
     const hash = provider === "zip" ? undefined : opts.hash ?? (await deployKey(await ctx.guest.fingerprint?.().catch(() => undefined), ctx.env));
     let out: DeployOutcome;

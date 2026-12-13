@@ -1,5 +1,8 @@
 // The secrets' text forms (src/secrets.ts), kept apart so scripts/secrets.test.mjs runs them without a VM.
 
+/** The IndexedDB key (src/ui/kv) of a project's secrets; deploys read it too (src/deploy/env.ts). */
+export const secretsKey = (project: string) => `secrets.${project}`;
+
 /**
  * A dotenv line as Next.js reads it (@next/env: dotenv, then dotenv-expand). `$` is escaped so
  * dotenv-expand doesn't take it for a variable; single quotes keep the rest literal, and a value

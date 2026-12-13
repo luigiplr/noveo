@@ -17,6 +17,7 @@ import { ResponseValidationError } from "@vercel/sdk/models/responsevalidationer
 import { VercelError } from "@vercel/sdk/models/vercelerror.js";
 import type { Result } from "@vercel/sdk/types/fp.js";
 import { base64, digest } from "./archive";
+import { vercelEnvBodies } from "./envVars";
 import { ApiError, errorText, hintFor, sleep } from "./http";
 import { forHost } from "./source";
 import type { Credentials } from "./store";
@@ -76,10 +77,11 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
     log("Created the project.", "ok");
   }
 
-  // The live app's variables (DATABASE_URL), encrypted on the project: a new deployment reads them.
-  for (const [key, val] of Object.entries(ctx.env)) {
-    await value(projectsCreateProjectEnv(v, { idOrName: ctx.name, teamId, upsert: "true", requestBody: { key, value: val, type: "encrypted", target: ["production", "preview"] } }, opts), signal);
-    log(`Set ${key} on the project.`);
+  // The project's variables, encrypted on the Vercel project before the deployment is made:
+  // its build reads them (NEXT_PUBLIC_* are inlined then) and so does the live app.
+  for (const body of vercelEnvBodies(ctx.env)) {
+    await value(projectsCreateProjectEnv(v, { idOrName: ctx.name, teamId, upsert: "true", requestBody: body }, opts), signal);
+    log(`Set ${body.key} on the project.`);
   }
 
   const source = await ctx.guest.source(ctx);
