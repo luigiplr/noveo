@@ -18,6 +18,7 @@ import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
+import { anthropicMessagesFetch } from "./ui/oauth/anthropicMessages";
 import type { HostTool } from "./tools/types";
 import { historyTools } from "./tools/history";
 import { getSelectionTool } from "./tools/selection";
@@ -254,13 +255,15 @@ function providerOptions(route: ModelRoute, model?: string) {
   }
   const apiKey = route.apiKey?.trim();
   const token = route.token;
+  const anthropic = route.name === "anthropic" || route.name === "oauth-anthropic";
+  const transport = anthropic ? anthropicMessagesFetch(net, { subscription: route.name === "oauth-anthropic" }) : net;
   return {
     // libfx takes HTTPS, or HTTP on localhost (the dev server's same-origin proxies are the latter).
     // The model is listed too: fx takes image prompts only for a model it knows can read them.
     provider: { name: route.name, baseUrl: route.baseUrl.replace(/\/+$/, ""), modelDefaults: OPENAI_DEFAULTS, ...(model ? { models: { [model]: OPENAI_DEFAULTS } } : {}) },
     // libfx asks for credentials on every request, so a sign-in's token is refreshed here as it nears expiry.
     ...(token ? { credentials: async () => ({ apiKey: await token() }) } : apiKey ? { credentials: () => ({ apiKey }) } : {}),
-    fetch: withHeaders(imageFetch(net), route.headers),
+    fetch: withHeaders(imageFetch(transport), route.headers),
   };
 }
 

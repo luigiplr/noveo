@@ -90,7 +90,7 @@ export const anthropic: OAuthProvider = {
   warning: {
     title: "This Anthropic sign-in is unofficial",
     points: [
-      "It signs in through Claude Code's OAuth client. Anthropic didn't give Noveo one.",
+      "It signs in through Claude Code's OAuth client and uses its request headers and layout. Anthropic didn't give Noveo one.",
       "Anthropic can revoke the token, slow your account down or suspend your Claude access, even if signing in works.",
       "You take responsibility and liability for using it, including if you lose access.",
     ],

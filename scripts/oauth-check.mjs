@@ -64,20 +64,27 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
       const { exchange: anthropicExchange } = await import("/src/ui/oauth/anthropicOAuth.ts");
       const { openAIResponsesFetch } = await import("/src/ui/oauth/openaiResponses.ts");
       const { modelFetch } = await import("/src/ui/modelNetwork.ts");
+      const { anthropicMessagesFetch } = await import("/src/ui/oauth/anthropicMessages.ts");
       const openai = await openAIExchange("bad", "v".repeat(43), "client").then(() => "accepted", (e) => e.message);
       const anthropic = await anthropicExchange("bad#verifier", "verifier").then(() => "accepted", (e) => e.message);
       const response = await openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", body: "{}" });
       const customNet = await modelFetch({ preset: "custom", baseUrl: "https://models.example/v1", network: "relay" });
       const customResponse = await customNet("https://models.example/v1/models");
-      return { openai, anthropic, status: response.status, customStatus: customResponse.status, urls: requests.map((r) => r.url), direct };
+      const anthropicMessages = anthropicMessagesFetch(customNet, { subscription: true });
+      const anthropicResponse = await anthropicMessages("https://api.anthropic.com/v1/chat/completions", {
+        method: "POST", headers: { authorization: "Bearer sk-ant-oat-test" },
+        body: JSON.stringify({ model: "claude-sonnet-5-5", messages: [{ role: "user", content: "Hi" }], stream: true }),
+      });
+      return { openai, anthropic, status: response.status, customStatus: customResponse.status, anthropicStatus: anthropicResponse.status, anthropicHeaders: requests.at(-1).headers, urls: requests.map((r) => r.url), direct };
     } finally {
       window.fetch = realFetch;
       window.removeEventListener("message", listen);
     }
   });
   check("openai, anthropic + any custom provider: relay transport, never direct fetch",
-    result.openai === "relay probe" && result.anthropic === "relay probe" && result.status === 400 && result.customStatus === 400 && result.direct.length === 0 &&
-    JSON.stringify(result.urls) === JSON.stringify(["https://auth.openai.com/api/accounts/oauth/token", "https://console.anthropic.com/v1/oauth/token", "https://api.openai.com/v1/responses", "https://models.example/v1/models"]),
+    result.openai === "relay probe" && result.anthropic === "relay probe" && result.status === 400 && result.customStatus === 400 && result.anthropicStatus === 400 && result.direct.length === 0 &&
+    result.anthropicHeaders.some(([k, v]) => k === "user-agent" && v.startsWith("claude-cli/")) &&
+    JSON.stringify(result.urls) === JSON.stringify(["https://auth.openai.com/api/accounts/oauth/token", "https://console.anthropic.com/v1/oauth/token", "https://api.openai.com/v1/responses", "https://models.example/v1/models", "https://api.anthropic.com/v1/messages"]),
     JSON.stringify(result));
   // Clear the mocked extension and its cached presence before the live provider checks.
   await page.reload();

@@ -34,7 +34,10 @@ export async function extensionFetch(input: RequestInfo | URL, init?: RequestIni
   const body = req.method === "GET" || req.method === "HEAD" ? null : new Uint8Array(await req.arrayBuffer());
   const id = crypto.randomUUID();
   const headers: [string, string][] = [];
-  req.headers.forEach((v, k) => headers.push([k, v]));
+  // Request strips User-Agent and friends, while Headers keeps them. Preserve explicit
+  // init.headers for the extension (OAuth client fingerprints); connection headers drop there.
+  const supplied = init?.headers ? new Headers(init.headers) : req.headers;
+  supplied.forEach((v, k) => headers.push([k, v]));
   return new Promise<Response>((resolve, reject) => {
     let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
     const finish = () => { handlers.delete(id); req.signal.removeEventListener("abort", onAbort); };

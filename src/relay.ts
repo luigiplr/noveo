@@ -91,7 +91,9 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
     throw new RelayUnavailable("Install Noveo Relay and paste its pairing token in Settings.");
   }
   const headers: Record<string, string> = {};
-  req.headers.forEach((value, key) => { headers[key] = value; });
+  // Keep explicit init.headers (including User-Agent) that Request itself strips in a page.
+  const supplied = init?.headers ? new Headers(init.headers) : req.headers;
+  supplied.forEach((value, key) => { headers[key] = value; });
   const bytes = req.method === "GET" || req.method === "HEAD" ? new Uint8Array() : new Uint8Array(await req.arrayBuffer());
   let res: Response;
   try {

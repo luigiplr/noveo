@@ -7,6 +7,8 @@
 import { ANTHROPIC_BROWSER, headerRecord, type ModelSettings } from "./settings";
 import { viaRelay, viaTunnel } from "./modelNetwork";
 import { relayedFetch, tunnelFetch } from "@/net";
+import { anthropicMessagesFetch } from "./oauth/anthropicMessages";
+import { oauthOf } from "./oauth";
 
 type Json = Record<string, any>;
 const enc = new TextEncoder();
@@ -223,13 +225,20 @@ function toV4Stream(upstream: ReadableStream<Uint8Array>, model: string): Readab
 /** The terminal's fetch when its model source is an OpenAI-compatible server. */
 export function bridgeFetch(s: ModelSettings): typeof fetch {
   const base = s.baseUrl.replace(/\/+$/, "");
-  const extra = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}) };
+  const signIn = oauthOf(s.preset);
+  const extra = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}), ...signIn?.headers() };
+  const authorized = async () => ({
+    ...extra,
+    ...(signIn ? { authorization: `Bearer ${await signIn.token()}` } : s.apiKey.trim() ? { authorization: `Bearer ${s.apiKey.trim()}` } : {}),
+  });
   // The model calls go the way Settings says: relay-only, direct-first, or same-origin direct.
-  const send: typeof fetch = viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n);
+  const transport: typeof fetch = viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n);
+  const send = s.preset === "anthropic" || s.preset === "oauth-anthropic"
+    ? anthropicMessagesFetch(transport, { subscription: s.preset === "oauth-anthropic" })
+    : transport;
   let listed: Promise<Response> | undefined;
   const catalog = () => (listed ??= (async () => {
-    const headers: Record<string, string> = { ...extra };
-    if (s.apiKey.trim()) headers.authorization = `Bearer ${s.apiKey.trim()}`;
+    const headers = await authorized();
     if (s.preset === "anthropic" && s.apiKey.trim()) Object.assign(headers, { "x-api-key": s.apiKey.trim(), "anthropic-version": "2023-06-01", ...ANTHROPIC_BROWSER });
     let ids: string[] = [];
     try {
@@ -259,8 +268,7 @@ export function bridgeFetch(s: ModelSettings): typeof fetch {
         console.debug("[bridge] request", JSON.stringify({ ...opts, prompt: opts.prompt?.map((m: Json) => ({ role: m.role, content: JSON.stringify(m.content).slice(0, 200) })), tools: opts.tools?.map((t: Json) => t.name) }).slice(0, 3000));
       }
       const model = req.headers.get("ai-language-model-id") || s.model;
-      const headers: Record<string, string> = { "content-type": "application/json", accept: "text/event-stream", ...extra };
-      if (s.apiKey.trim()) headers.authorization = `Bearer ${s.apiKey.trim()}`;
+      const headers: Record<string, string> = { ...await authorized(), "content-type": "application/json", accept: "text/event-stream" };
       let r: Response;
       try {
         r = await send(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(toChatCompletions(opts, model)), signal: req.signal, redirect: "manual" });
