@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { changedSince, changesIn, commitAll, diffSince, ensureRepo, filesAt, log, restore, sidesOf, turnMessage, withIgnores } from "../src/gitHistory.ts";
+import { changesIn, changesSince, commitAll, diffSince, ensureRepo, filesAt, log, restore, sidesOf, turnMessage, withIgnores } from "../src/gitHistory.ts";
 
 function host(dir) {
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -60,7 +60,7 @@ test("init, commit per turn, diff, restore, and read a commit's files", async ()
     assert.match(r.commit.subject, /^Restore [0-9a-f]{7}: Start$/);
     assert.equal((await log(h)).length, 3);
 
-    assert.deepEqual((await changedSince(h, c.sha)).map((f) => f.path).sort(), ["app/new.jsx", "app/page.jsx"]);
+    assert.deepEqual((await changesSince(h, c.sha)).map((f) => [f.path, f.status]).sort(), [["app/new.jsx", "removed"], ["app/page.jsx", "changed"]]);
     const back = await restore(h, c.sha, "Restored change it");
     assert.equal(back.commit.subject, "Restored change it");
     assert.equal(readFileSync(join(dir, "app/page.jsx"), "utf8"), "two\n");

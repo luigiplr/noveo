@@ -40,8 +40,10 @@ export const commits = async (n = 100) => ((await usable) ? serial(() => g.log(g
 export const filesAt = (ref: string) => serial(() => g.filesAt(gitHost, ref));
 export const diffSince = (opts: Parameters<typeof g.diffSince>[1]) => serial(() => g.diffSince(gitHost, opts));
 export const restoreTo = (ref: string, message?: string) => serial(() => g.restore(gitHost, ref, message));
-export const changedSince = (ref: string) => serial(() => g.changedSince(gitHost, ref));
 export const changesIn = async (ref: string | null) => ((await usable) ? serial(() => g.changesIn(gitHost, ref)) : []);
+export const changesSince = (ref: string) => serial(() => g.changesSince(gitHost, ref));
+/** Commits whatever changed under `message`; null when nothing did or there is no repository. */
+export const commitAs = async (message: string) => ((await usable) ? serial(() => g.commitAll(gitHost, message)) : null);
 export const sidesOf = (ref: string | null, path: string) => serial(() => g.sidesOf(gitHost, ref, path));
 /** A commit's size for the History panel: files and lines it changed. */
 export async function statOf(ref: string) {

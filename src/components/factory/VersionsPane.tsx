@@ -1,63 +1,64 @@
-// The Editor tab's Versions view: the project's history (src/ui/history.ts, git underneath) in
-// words a visitor knows. Every agent turn is a version; picking one lists the files it changed,
-// and a file shows its diff. A version can be previewed, or the project taken back to it.
-// Git's own words (commit, sha, HEAD) stay out of the copy.
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, Eye, Loader2, RotateCcw, Save } from "lucide-react";
+// The Editor tab's Versions view: the compare side of the History panel (HistoryPanel.tsx). It
+// lists the same versions (useHistoryRows) and follows the same pick, the version being viewed,
+// so picking one here marks it in History and the other way round. A version shows the files it
+// changed, or with Since then what differs between it and now; a file shows its diff. Restoring
+// is the banner's, as everywhere. Git's own words (commit, sha, HEAD) stay out of the copy.
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { ChevronRight, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/gitHistory";
-import { restoreVersion, saveVersion, useFactory, viewVersion } from "@/ui/factory";
+import { readFile } from "@/linux";
+import { liveFiles, saveVersion, useFactory, versionFiles, viewVersion } from "@/ui/factory";
+import { setCompare, useCompare, useHistoryRows } from "@/ui/checkpoints";
+import { mapChanges, type HistoryRow } from "@/ui/historyRows";
 import { cn } from "@/ui/utils";
+import { Thumb, whenOf } from "./HistoryPanel";
 
 const DiffView = lazy(() => import("./DiffView"));
 
-/** The panel's pick: a version (its sha) or the edits since the last one. */
+type Sides = { before: string | null; after: string | null };
+/** A pick's files and how to read one file's two sides. */
+type Loaded = { key: string; changes: Change[]; sides: (path: string) => Promise<Sides> };
+
+/** The edits not yet in a version: a pick of its own, above the versions. */
 const PENDING = "pending";
-type Pick = string;
 
-type Row = { n: number; label: string; sha: string; time: number };
-
-// The browser's own wording for "5 minutes ago", in the visitor's language.
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
-function ago(ms: number) {
-  const s = Math.round((ms - Date.now()) / 1000);
-  if (s > -45) return rtf.format(0, "second");
-  if (s > -3600) return rtf.format(Math.round(s / 60), "minute");
-  if (s > -86400) return rtf.format(Math.round(s / 3600), "hour");
-  if (s > -7 * 86400) return rtf.format(Math.round(s / 86400), "day");
-  return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-/** A version's summary without git in it: history.ts and factory.ts write a few of their own. */
-function labelOf(label: string, rows: Row[]): string {
-  const num = (short: string) => rows.find((r) => r.sha.startsWith(short))?.n;
-  let m = label.match(/^Restore ([0-9a-f]{7,}): /);
-  if (m) return num(m[1]) ? `Back to version ${num(m[1])}` : "Went back to an earlier version";
-  m = label.match(/^Before restoring ([0-9a-f]{7,})/);
-  if (m) return "Before going back";
-  if (label === "Start" || label === "starter app") return "Starting point";
-  return label;
+/** What a pick shows: a version's own changes, or (`since`) what differs between it and now. */
+async function load(row: HistoryRow | null, since: boolean, key: string): Promise<Loaded> {
+  const h = await import("@/ui/history");
+  if (!row) return { key, changes: await h.changesIn(null), sides: (p) => h.sidesOf(null, p) };
+  if (row.sha && !since) return { key, changes: await h.changesIn(row.sha), sides: (p) => h.sidesOf(row.sha!, p) };
+  if (row.sha) {
+    const changes = await h.changesSince(row.sha);
+    const then = await versionFiles(row.n);
+    return { key, changes, sides: async (p) => ({ before: then.get(p) ?? null, after: await readFile(p) }) };
+  }
+  // A version saved before git: its files against the version before it, or against the disk.
+  const then = await versionFiles(row.n);
+  const other = since ? await liveFiles() : row.n > 1 ? await versionFiles(row.n - 1) : new Map<string, string>();
+  const [before, after] = since ? [then, other] : [other, then];
+  return { key, changes: mapChanges(before, after), sides: async (p) => ({ before: before.get(p) ?? null, after: after.get(p) ?? null }) };
 }
 
 const base = (p: string) => p.split("/").pop() ?? p;
 const dir = (p: string) => p.split("/").slice(0, -1).join("/");
 
 export function VersionsPane({ active, switcher }: { active: boolean; switcher: ReactNode }) {
+  const rows = useHistoryRows();
   const all = useFactory((s) => s.versions);
   const filesRev = useFactory((s) => s.filesRev);
   const viewing = useFactory((s) => s.viewing);
   const busy = useFactory((s) => s.busy);
-  const rows = useMemo(() => all.filter((v): v is Row => !!v.sha && v.time !== undefined).reverse(), [all]);
-  const latest = rows[0]?.sha;
+  const compare = useCompare();
 
   const [pending, setPending] = useState<Change[]>([]);
-  const [pick, setPick] = useState<Pick | null>(null);
-  const [changes, setChanges] = useState<Change[] | null>(null);
+  // On the latest version, whether the unsaved edits are picked (they are, when there are any).
+  const [onPending, setOnPending] = useState(true);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [file, setFile] = useState<string | null>(null);
-  const [sides, setSides] = useState<{ key: string; before: string; after: string } | null>(null);
-  const [working, setWorking] = useState<"save" | "restore" | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const [sides, setSides] = useState<(Sides & { key: string }) | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Edits not yet in a version: after every write, when a turn ends, and on opening the panel.
   useEffect(() => {
@@ -70,93 +71,70 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
     return () => { live = false; clearTimeout(t); };
   }, [active, filesRev, all, busy]);
 
-  // The first pick: unsaved edits if there are any, else the newest version.
-  const picked = pick ?? (pending.length ? PENDING : latest ?? null);
-  useEffect(() => { setConfirm(false); }, [picked]);
+  // The pick is the version being viewed, else the latest one (or the unsaved edits on it).
+  const row = viewing === null ? (onPending && pending.length ? null : rows[0] ?? null) : rows.find((r) => r.n === viewing) ?? null;
+  const since = compare && !!row && !row.latest;
+  const pickKey = row ? `${row.ref}:${since ? "since" : "own"}` : PENDING;
+  const pendingKey = row ? "" : pending.map((c) => `${c.path}${c.added}/${c.removed}`).join(",");
 
-  // The picked version's files; its first file opens.
+  // The pick's files; its first text file opens.
   useEffect(() => {
-    if (!active || !picked) return;
+    if (!active || (!row && !pending.length)) return;
     let live = true;
-    void import("@/ui/history")
-      .then((h) => (picked === PENDING ? Promise.resolve(pending) : h.changesIn(picked)))
-      .then((c) => {
+    void load(row, since, pickKey)
+      .then((l) => {
         if (!live) return;
-        setChanges(c);
-        setFile((f) => (f && c.some((x) => x.path === f) ? f : c.find((x) => !x.binary)?.path ?? c[0]?.path ?? null));
+        setLoaded(l);
+        setFile((f) => (f && l.changes.some((x) => x.path === f) ? f : l.changes.find((x) => !x.binary)?.path ?? l.changes[0]?.path ?? null));
       })
-      .catch(() => live && setChanges([]));
+      .catch(() => live && setLoaded({ key: pickKey, changes: [], sides: async () => ({ before: null, after: null }) }));
     return () => { live = false; };
-  }, [active, picked, picked === PENDING ? pending : null]);
+  }, [active, pickKey, pendingKey, since && filesRev]);
 
-  // The open file's two sides.
-  const key = picked && file ? `${picked}:${file}` : null;
+  const changes = loaded?.key === pickKey ? loaded.changes : null;
   const change = changes?.find((c) => c.path === file);
+  const sideKey = changes && file ? `${pickKey}:${pendingKey}:${file}` : null;
   useEffect(() => {
-    if (!key || !picked || !file || change?.binary) return;
+    if (!sideKey || !loaded || !file || change?.binary) return;
     let live = true;
-    void import("@/ui/history")
-      .then((h) => h.sidesOf(picked === PENDING ? null : picked, file))
-      .then((s) => live && setSides({ key, before: s.before ?? "", after: s.after ?? "" }))
-      .catch(() => live && setSides({ key, before: "", after: "" }));
+    void loaded.sides(file)
+      .then((s) => live && setSides({ key: sideKey, ...s }))
+      .catch(() => live && setSides({ key: sideKey, before: null, after: null }));
     return () => { live = false; };
-  }, [key, change?.binary, picked === PENDING ? pending : null]);
+  }, [sideKey, loaded, change?.binary]);
 
-  const row = rows.find((r) => r.sha === picked);
+  function pick(r: HistoryRow | null) {
+    setOnPending(!r);
+    void viewVersion(!r || r.latest ? null : r.n);
+  }
 
   async function save() {
-    setWorking("save");
+    setSaving(true);
     try {
       await saveVersion("Edited by hand");
-      setPick(null);
+      setOnPending(false);
       toast("Saved as a new version");
     } catch (e) {
       toast.error("Couldn't save a version", { description: (e as Error).message });
     } finally {
-      setWorking(null);
+      setSaving(false);
     }
   }
 
-  async function goBack(r: Row) {
-    setWorking("restore");
-    setConfirm(false);
-    try {
-      await restoreVersion(r.sha);
-      setPick(null);
-      toast(`Back to version ${r.n}`, { description: "What you had before is kept as a version too." });
-    } catch (e) {
-      toast.error("Couldn't go back", { description: (e as Error).message });
-    } finally {
-      setWorking(null);
-    }
-  }
-
-  function preview(r: Row) {
-    void viewVersion(r.sha === latest && !pending.length ? null : r.n);
-    window.dispatchEvent(new CustomEvent("v0id:open-tab", { detail: { tab: "preview" } }));
-  }
-
+  const fileList = changes && <FileList changes={changes} file={file} onPick={setFile} />;
   return (
     <div className="flex h-full min-h-0">
       <div className="flex w-56 shrink-0 flex-col border-r">
         <div className="flex h-8 items-center pr-1.5 pl-2">{switcher}</div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-2">
           {pending.length > 0 && (
-            <VersionRow on={picked === PENDING} onClick={() => setPick(PENDING)} title="Unsaved changes" sub={`${pending.length} file${pending.length === 1 ? "" : "s"}`} dot>
-              {picked === PENDING && <FileList changes={pending} file={file} onPick={setFile} />}
+            <VersionRow on={!row} onClick={() => pick(null)} title="Unsaved changes" sub={`${pending.length} file${pending.length === 1 ? "" : "s"}`} dot>
+              {!row && fileList}
             </VersionRow>
           )}
           {rows.map((r) => (
-            <VersionRow
-              key={r.sha}
-              on={picked === r.sha}
-              onClick={() => setPick(r.sha)}
-              title={`Version ${r.n}`}
-              tag={r.sha === latest ? "Latest" : viewing === r.n ? "Previewing" : undefined}
-              sub={labelOf(r.label, rows)}
-              time={ago(r.time)}
-            >
-              {picked === r.sha && changes && <FileList changes={changes} file={file} onPick={setFile} />}
+            <VersionRow key={r.ref} on={row?.ref === r.ref} onClick={() => pick(r)} title={r.title} sub={whenOf(r)} thumb={r.cp?.thumb}>
+              {row?.ref === r.ref && fileList}
             </VersionRow>
           ))}
           {!rows.length && !pending.length && <p className="px-3 py-4 text-xs text-muted-foreground">Versions show up here as you build.</p>}
@@ -164,58 +142,38 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {viewing !== null && (
-          <div className="flex items-center gap-3 border-b bg-agent-soft/60 px-4 py-1.5 text-xs">
-            <span className="min-w-0 flex-1 truncate">Previewing version {viewing}</span>
-            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => void viewVersion(null)}>Back to latest</Button>
-          </div>
-        )}
-        {picked && (
+        {(row || pending.length > 0) && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium">{row ? `Version ${row.n}` : "Unsaved changes"}</div>
-              <div className="truncate text-[11.5px] text-muted-foreground">{row ? `${labelOf(row.label, rows)} · ${ago(row.time)}` : "Edits since the last version"}</div>
+              <div className="truncate text-[13px] font-medium">{row ? row.title : "Unsaved changes"}</div>
+              <div className="truncate text-[11.5px] text-muted-foreground">{row ? whenOf(row) : "Since the last version"}</div>
             </div>
-            {row ? (
-              <>
-                <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs" onClick={() => preview(row)}>
-                  <Eye className="size-3.5" /> Preview
-                </Button>
-                {(row.sha !== latest || pending.length > 0) && (
-                  confirm ? (
-                    <>
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirm(false)}>Cancel</Button>
-                      <Button size="sm" className="h-7 px-2.5 text-xs" disabled={!!working || busy} onClick={() => void goBack(row)}>Go back</Button>
-                    </>
-                  ) : (
-                    <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={!!working || busy} onClick={() => setConfirm(true)}>
-                      {working === "restore" ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Go back to this
-                    </Button>
-                  )
-                )}
-              </>
-            ) : (
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={!!working || busy} onClick={() => void save()}>
-                {working === "save" ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save version
+            {row && !row.latest && (
+              <div className="flex shrink-0 items-center gap-0.5 rounded-md bg-muted p-0.5" role="tablist">
+                {([[false, "What changed"], [true, "Since then"]] as const).map(([v, label]) => (
+                  <button key={label} role="tab" aria-selected={since === v} onClick={() => setCompare(v)} className={cn("h-6 rounded px-2 text-[12px]", since === v ? "bg-background font-medium text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!row && (
+              <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={saving || busy} onClick={() => void save()}>
+                {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save version
               </Button>
             )}
           </div>
         )}
-        {confirm && row && (
-          <div className="border-b bg-warn/10 px-4 py-2 text-xs">
-            Your files go back to how they were in version {row.n}. What you have now is kept as a version, so you can undo this.
-          </div>
-        )}
         <div className="relative min-h-0 flex-1 bg-term">
-          {!picked ? (
+          {!row && !pending.length ? (
             <Empty>No versions yet.</Empty>
           ) : changes === null ? (
             <Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>
           ) : !changes.length ? (
-            <Empty>No file changes in this version.</Empty>
+            <Empty>{since ? "Nothing has changed since." : "No file changes in this version."}</Empty>
           ) : change?.binary ? (
             <Empty>{base(change.path)} can't be shown as text.</Empty>
-          ) : sides && sides.key === key && file ? (
+          ) : sides && sides.key === sideKey && file ? (
             <div className="flex h-full flex-col">
               <div className="flex h-8 shrink-0 items-center gap-2 border-b px-4 text-[12px]">
                 <span className="min-w-0 truncate font-mono text-[11.5px]">
@@ -231,7 +189,7 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
               </div>
               <div className="relative min-h-0 flex-1">
                 <Suspense fallback={<Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>}>
-                  <DiffView id={picked} path={file} before={sides.before} after={sides.after} oneSide={change?.status !== "changed"} />
+                  <DiffView id={pickKey} path={file} before={sides.before ?? ""} after={sides.after ?? ""} oneSide={change?.status !== "changed"} />
                 </Suspense>
               </div>
             </div>
@@ -244,23 +202,18 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
   );
 }
 
-function Empty({ children }: { children: ReactNode }) {
-  return <div className="grid h-full place-items-center text-xs text-muted-foreground"><span className="flex items-center gap-2">{children}</span></div>;
-}
-
-function VersionRow({ on, onClick, title, tag, sub, time, dot, children }: {
-  on: boolean; onClick: () => void; title: string; tag?: string; sub: string; time?: string; dot?: boolean; children?: ReactNode;
+function VersionRow({ on, onClick, title, sub, thumb, dot, children }: {
+  on: boolean; onClick: () => void; title: string; sub: string; thumb?: string; dot?: boolean; children?: ReactNode;
 }) {
   return (
     <div className={cn(on && "bg-accent/50")}>
-      <button onClick={onClick} className={cn("flex w-full items-start gap-1.5 py-1.5 pr-2 pl-2 text-left hover:bg-accent", on ? "text-foreground" : "text-muted-foreground")}>
-        <ChevronRight className={cn("mt-[3px] size-3 shrink-0 transition-transform", on && "rotate-90")} />
+      <button onClick={onClick} aria-current={on || undefined} className={cn("flex w-full items-center gap-1.5 py-1.5 pr-2 pl-2 text-left hover:bg-accent", on ? "text-foreground" : "text-muted-foreground")}>
+        <ChevronRight className={cn("size-3 shrink-0 transition-transform", on && "rotate-90")} />
+        {!dot && <Thumb src={thumb} className="w-9 rounded [&_svg]:size-3" />}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[12.5px]">
             {dot && <span className="size-1.5 shrink-0 rounded-full bg-warn" />}
             <span className={cn("truncate", on && "font-medium")}>{title}</span>
-            {tag && <span className="shrink-0 rounded bg-muted px-1 text-[10.5px] text-muted-foreground">{tag}</span>}
-            {time && <span className="ml-auto shrink-0 text-[11px] text-muted-foreground/80">{time}</span>}
           </span>
           <span className="block truncate text-[11.5px] text-muted-foreground">{sub}</span>
         </span>
@@ -268,6 +221,10 @@ function VersionRow({ on, onClick, title, tag, sub, time, dot, children }: {
       {children}
     </div>
   );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="grid h-full place-items-center text-xs text-muted-foreground"><span className="flex items-center gap-2">{children}</span></div>;
 }
 
 function FileList({ changes, file, onPick }: { changes: Change[]; file: string | null; onPick: (p: string) => void }) {

@@ -1,11 +1,12 @@
 // Checkpoints in this browser's IndexedDB (src/ui/kv.ts), one list per project: the title,
 // time, line counts and thumbnail of each turn's commit (src/ui/checkpointList.ts). The files
 // are in git. Also the History panel's open state and the preview thumbnail.
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { previewQuietMs } from "@/bridge";
 import { kv } from "./kv";
 import { addCheckpoint, titleOf, type Checkpoint } from "./checkpointList";
-import { getState, onFactory, previewFrame } from "./factory";
+import { getState, onFactory, prefs, previewFrame, useFactory } from "./factory";
+import { historyRows, type HistoryRow } from "./historyRows";
 
 const keyOf = (project: string) => `checkpoints.${project}`;
 
@@ -45,6 +46,16 @@ export const useCheckpoints = () => useSyncExternalStore(subscribe, () => list);
 /** The open project's title for a commit, when it is a checkpoint. */
 export const checkpointTitle = (sha: string) => list.find((c) => c.sha === sha)?.title;
 
+/** The history, newest first: the one list every view of it shows (src/ui/historyRows.ts). */
+export function useHistoryRows(): HistoryRow[] {
+  const versions = useFactory((s) => s.versions);
+  const cps = useCheckpoints();
+  return useMemo(() => historyRows(versions, cps), [versions, cps]);
+}
+/** A version's title, by commit or by number (a version saved before git). */
+export const versionTitleOf = (ref: string | number) =>
+  historyRows(getState().versions, list).find((r) => r.ref === ref)?.title ?? (typeof ref === "string" ? ref.slice(0, 7) : "an older version");
+
 // --- the panel ---------------------------------------------------------------------------
 let open = false;
 const panelListeners = new Set<() => void>();
@@ -53,6 +64,24 @@ export function setHistoryOpen(next: boolean) {
   for (const l of panelListeners) l();
 }
 export const useHistoryOpen = () => useSyncExternalStore((l) => (panelListeners.add(l), () => { panelListeners.delete(l); }), () => open);
+
+// --- the Editor's Versions view: the picked version's files, as its own changes or against now
+type Side = "files" | "versions";
+let side: Side = prefs.get<Side>("editor.side", "files");
+let compare = false;
+const viewListeners = new Set<() => void>();
+const viewSub = (l: () => void) => (viewListeners.add(l), () => { viewListeners.delete(l); });
+const viewEmit = () => { for (const l of viewListeners) l(); };
+export function setEditorSide(next: Side) { side = next; prefs.set("editor.side", next); viewEmit(); }
+export const useEditorSide = () => useSyncExternalStore(viewSub, () => side);
+export function setCompare(next: boolean) { compare = next; viewEmit(); }
+export const useCompare = () => useSyncExternalStore(viewSub, () => compare);
+/** Opens the version being viewed in the Editor: what it changed, or (`since`) what differs now. */
+export function openVersions(since: boolean) {
+  setCompare(since);
+  setEditorSide("versions");
+  window.dispatchEvent(new CustomEvent("v0id:open-tab", { detail: { tab: "files" } }));
+}
 
 // --- the thumbnail -----------------------------------------------------------------------
 const WIDTH = 320;

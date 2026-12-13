@@ -9,6 +9,7 @@ import type { EditorApi } from "./CodeEditor";
 import { useFolderDrop } from "./FolderDrop";
 import { NO_AUTOFILL } from "@/components/ui/input";
 import { VersionsPane } from "./VersionsPane";
+import { setEditorSide, useEditorSide, useHistoryRows } from "@/ui/checkpoints";
 
 // Monaco is a few MB: it loads when the Files tab first opens, not with the page.
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -41,11 +42,11 @@ const base = (p: string) => p.split("/").pop() ?? p;
 /** The app's files in VS Code's editor: the live disk (editable), or a saved version (read-only). */
 export function FilesPane({ active: shown }: { active: boolean }) {
   // The sidebar shows the files or the project's versions (VersionsPane).
-  const [side, setSide] = useState<Side>(() => prefs.get<Side>("editor.side", "files"));
-  const pickSide = (s: Side) => { setSide(s); prefs.set("editor.side", s); };
+  const side = useEditorSide();
   const active = shown && side === "files";
   const rev = useFactory((s) => s.filesRev);
   const viewing = useFactory((s) => s.viewing);
+  const viewingTitle = useHistoryRows().find((r) => r.n === viewing)?.title;
   const linuxReady = useFactory((s) => s.linuxReady);
   const busy = useFactory((s) => s.busy);
   const readOnly = viewing !== null;
@@ -213,7 +214,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
       </div>
     );
 
-  const switcher = <SideSwitch value={side} onChange={pickSide} />;
+  const switcher = <SideSwitch value={side} onChange={setEditorSide} />;
   if (side === "versions") return <VersionsPane active={shown} switcher={switcher} />;
 
   const conflict = current ? conflicts[current] : undefined;
@@ -223,7 +224,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
       <div className="flex w-56 shrink-0 flex-col border-r">
         <div className="flex h-8 items-center gap-1 pr-1.5 pl-2">
           {switcher}
-          {readOnly && <span className="ml-auto truncate pr-1 text-[11px] text-muted-foreground">Version {viewing}</span>}
+          {readOnly && <span className="ml-auto truncate pr-1 text-[11px] text-muted-foreground">{viewingTitle}</span>}
           {!readOnly && (
             <Tooltip>
               <TooltipTrigger asChild>

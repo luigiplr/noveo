@@ -135,16 +135,6 @@ export async function restore(h: GitHost, ref: string, message?: string): Promis
   return { commit, changed };
 }
 
-/** The paths that differ between a commit and the working tree, with their line counts. */
-export async function changedSince(h: GitHost, ref: string): Promise<{ path: string; added: number; removed: number }[]> {
-  const sha = await resolve(h, ref);
-  await h.git(["add", "-N", "."]);
-  return (await out(h, ["diff", "--numstat", sha])).split("\n").filter(Boolean).map((l) => {
-    const [a, r, ...p] = l.split("\t");
-    return { path: p.join("\t"), added: Number(a) || 0, removed: Number(r) || 0 };
-  });
-}
-
 /**
  * A commit's files as text, read in one call (`git cat-file --batch`). Its output is git's own
  * framing, "<oid> blob <size>\n<bytes>\n" per object, parsed by size here (no library reads it).
@@ -187,16 +177,23 @@ async function parentOf(h: GitHost, sha: string): Promise<string> {
  * committed (against HEAD, new files included). Renames show as a removal and an addition.
  */
 export async function changesIn(h: GitHost, ref: string | null): Promise<Change[]> {
-  let range: string[];
   if (ref === null) {
     const head = await h.git(["rev-parse", "-q", "--verify", "HEAD"]);
     if (head.code !== 0) return [];
-    await h.git(["add", "-N", "."]);
-    range = ["HEAD"];
-  } else {
-    const sha = await resolve(h, ref);
-    range = [await parentOf(h, sha), sha];
+    return changesSince(h, "HEAD");
   }
+  const sha = await resolve(h, ref);
+  return changesOf(h, [await parentOf(h, sha), sha]);
+}
+
+/** The files that differ between a commit and the working tree (new files included): Compare. */
+export async function changesSince(h: GitHost, ref: string): Promise<Change[]> {
+  const sha = await resolve(h, ref);
+  await h.git(["add", "-N", "."]);
+  return changesOf(h, [sha]);
+}
+
+async function changesOf(h: GitHost, range: string[]): Promise<Change[]> {
   const [num, names] = await Promise.all([
     out(h, ["diff", "--no-renames", "--numstat", "-z", ...range]),
     out(h, ["diff", "--no-renames", "--name-status", "-z", ...range]),
