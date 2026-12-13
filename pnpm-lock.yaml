@@ -177,6 +177,9 @@ importers:
       '@mercuryworkshop/wisp-js':
         specifier: 0.5.3
         version: 0.5.3
+      '@resvg/resvg-wasm':
+        specifier: 2.4.1
+        version: 2.4.1
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))

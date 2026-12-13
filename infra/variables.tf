@@ -18,7 +18,7 @@ variable "redirect_domains" {
 variable "worker_name" {
   description = "The Worker's name; must match wrangler.jsonc."
   type        = string
-  default     = "v0id"
+  default     = "noveo"
 }
 
 variable "ascii_hostnames" {

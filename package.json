@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "node scripts/deploy.mjs --no-deploy",
+    "og": "node scripts/og-image.mjs",
     "preview": "wrangler dev",
     "deploy": "node scripts/deploy.mjs",
     "disk:bake": "node scripts/bake-disk.mjs",
@@ -77,6 +78,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.70.2",
+    "@resvg/resvg-wasm": "2.4.1",
     "@mercuryworkshop/wisp-js": "0.5.3",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
