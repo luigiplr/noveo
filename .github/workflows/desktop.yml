@@ -65,6 +65,9 @@ jobs:
     name: Update manifest
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
+    # The repo's default GITHUB_TOKEN is read-only; this job uploads to the release too.
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
