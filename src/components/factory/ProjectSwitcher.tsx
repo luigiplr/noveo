@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteProject, newProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
 import { NO_AUTOFILL } from "@/components/ui/input";
+import { ProjectInstructionsDialog } from "./ProjectInstructions";
 
 function ago(ms: number) {
   if (!ms) return "not edited yet";
@@ -24,6 +25,7 @@ export function ProjectSwitcher() {
   const [editing, setEditing] = useState<string | null>(null); // a project id, or "new"
   const [confirm, setConfirm] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  const [instructions, setInstructions] = useState(false);
   const current = projects.find((p) => p.id === projectId);
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export function ProjectSwitcher() {
   return (
     <>
     <ProjectSourcesDialogs />
+    <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <button className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-[13px] text-foreground hover:bg-accent data-[state=open]:bg-accent">
@@ -112,6 +115,9 @@ export function ProjectSwitcher() {
           )}
         </div>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setInstructions(true)} className="gap-2 text-[13px]">
+          <NotebookPen className="size-3.5" /> Project instructions
+        </DropdownMenuItem>
         {editing === "new" ? (
           <NameInput
             initial=""

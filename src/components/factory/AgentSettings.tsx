@@ -13,6 +13,7 @@ import { TOOL_GROUPS, agentConfig, loadAgentConfig, onAgentConfigChange, saveAge
 import { cn } from "@/ui/utils";
 import { ConnectionsSettings } from "./ConnectionsSettings";
 import { SkillsSettings } from "./SkillsSettings";
+import { ProjectInstructionsField } from "./ProjectInstructions";
 
 function useConfig() {
   const [ready, setReady] = useState(false);
@@ -82,6 +83,8 @@ function Instructions() {
         />
         <p className="text-xs text-muted-foreground">Added to every chat.</p>
       </div>
+
+      <ProjectInstructionsField rows={4} note="For this project only." />
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">

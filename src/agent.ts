@@ -31,6 +31,10 @@ import { imageTool } from "./tools/image";
 import { downloadImageTool } from "./tools/downloadImage";
 import { designReviewTool, type Capture } from "./tools/designReview";
 import { auditTool } from "./tools/audit";
+import { planGuard } from "./plan";
+import { planTurn } from "./ui/planMode";
+import { currentInstructions } from "./projectInstructions";
+import { instructionsPrompt } from "./projectGuide";
 
 const save = writeFile;
 
@@ -562,11 +566,11 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [cfg.base.trim() || basePrompt(full), extra, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", off].filter(Boolean).join("\n\n"),
+    instructions: [cfg.base.trim() || basePrompt(full), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
       ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? [])]),
-    ].filter(on),
+    ].filter(on).map((t) => planGuard(t, planTurn)), // a plan turn only looks (src/plan.ts)
   });
 
   let current: FxSession | undefined;

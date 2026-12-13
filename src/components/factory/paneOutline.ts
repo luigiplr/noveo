@@ -1,7 +1,7 @@
 // The shape of the page in the preview, for the pane scene's reveal (paneField.ts "reveal"):
 // its visible boxes (anything with a background, a border, a shadow, or that is a control or
-// media) and its lines of text, in the pane's CSS pixels. The iframe fills the pane, so the
-// page's viewport coordinates are the pane's. Same-origin in every lane; null when the page
+// media) and its lines of text, in the pane's CSS pixels: the page's viewport coordinates,
+// moved by where the iframe sits in the pane (a Tablet or Phone preview is centred). Same-origin in every lane; null when the page
 // can't be read or has nothing on it.
 import type { Outline } from "./paneField";
 
@@ -58,5 +58,12 @@ export function outlineOf(frame: HTMLIFrameElement | null): Outline | null {
       if (lines.length >= MAX_LINES) break;
     }
   }
-  return boxes.length || lines.length ? { boxes, lines } : null;
+  if (!boxes.length && !lines.length) return null;
+  const f = frame!.getBoundingClientRect(), p = frame!.parentElement?.getBoundingClientRect();
+  const dx = p ? f.left - p.left + frame!.clientLeft : 0, dy = p ? f.top - p.top + frame!.clientTop : 0;
+  if (dx || dy) {
+    for (const b of boxes) { b.x += dx; b.y += dy; }
+    for (const l of lines) { l.x0 += dx; l.x1 += dx; l.y += dy; }
+  }
+  return { boxes, lines };
 }

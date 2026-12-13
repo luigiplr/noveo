@@ -33,6 +33,8 @@ import { MarkdownText, useCopy } from "./chat/Markdown";
 import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
 import { BtwAsides, useBtw } from "./chat/Btw";
 import { EditQueued, QueuedMessages } from "./chat/Queued";
+import { PlanCard, PlanToggle } from "./chat/PlanCard";
+import { usePlanMode } from "@/ui/planMode";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
@@ -217,6 +219,7 @@ function Composer() {
   const btw = useBtw();
   const setup = useSetup();
   const running = useAuiState((s) => s.thread.isRunning);
+  const planning = usePlanMode();
   return (
     <SlashProvider>
       {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
@@ -230,7 +233,7 @@ function Composer() {
         <SlashMenu onOpenSettings={openSettings} />
         <ProjectPicker />
         <ComposerPrimitive.AttachmentDropzone asChild>
-          <div className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
+          <div data-plan={planning || undefined} className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] data-[plan]:border-primary/40 focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
             <div className="flex flex-wrap gap-2 px-3 pt-3 empty:hidden">
               <PickChip />
               <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
@@ -242,7 +245,7 @@ function Composer() {
               autoFocus
               submitMode="enter"
               addAttachmentOnPaste
-              placeholder={running ? "Queue a message" : "What should it build?"}
+              placeholder={running ? "Queue a message" : planning ? "What should it plan?" : "What should it build?"}
               aria-label="Message"
               onKeyDown={(e) => {
                 // /btw asks on the side, even while a turn runs; it never becomes a turn.
@@ -272,6 +275,7 @@ function Composer() {
                 </ComposerPrimitive.AddAttachment>
               </Tip>
               <ModelPicker onOpenSettings={openSettings} />
+              <PlanToggle />
               <span className="ml-auto" />
               {/* Mid-turn, sending queues the message for after the turn. */}
               <AuiIf condition={(s) => s.thread.isRunning && !s.composer.isEmpty}>
@@ -448,7 +452,7 @@ function AssistantMessage() {
             Text: MarkdownText,
             tools: { Fallback: ToolRow },
             ToolGroup,
-            data: { by_name: { meta: Meta } },
+            data: { by_name: { meta: Meta, plan: PlanCard } },
           }}
         />
         {(phase === "tool" || phase === "thinking") && <Step tool={phase === "tool"} />}

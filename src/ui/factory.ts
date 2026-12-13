@@ -26,6 +26,9 @@ import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
+import { planMode, setPlanMode, setPlanTurn } from "./planMode";
+import { PLAN_NOTE, parsePlan, planCommand } from "@/plan";
+import { loadInstructions, syncInstructions } from "@/projectInstructions";
 import type { DiagnosticsResult } from "@/diagnostics";
 import { describePick, pickFileName, takePick } from "./selection";
 import { cutTurn, dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "./reloadResume";
@@ -50,7 +53,7 @@ export type PromptImage = { data: string; mimeType: string; url: string; name?: 
 export type PromptFile = { name: string; text: string };
 export type ChatItem =
   | { kind: "user"; id: number; text: string; images?: PromptImage[]; files?: PromptFile[] }
-  | { kind: "agent"; id: number; text: string }
+  | { kind: "agent"; id: number; text: string; /** A plan turn's reply that holds a plan: shown as the plan card. */ plan?: boolean }
   | {
       kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string;
       /** The tool's input as the model sent it. */
@@ -774,6 +777,12 @@ async function thumbnail(data: string, mimeType: string, width = 560): Promise<s
   }
 }
 
+/** A plan turn's last reply that parses as a plan becomes the plan card. */
+function markPlan(since: number) {
+  const reply = state.chat.slice(since).findLast((c) => c.kind === "agent");
+  if (reply?.kind === "agent" && parsePlan(reply.text)) patchItem(reply.id, { plan: true });
+}
+
 /** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
 export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = []): Promise<string | null> {
   // A turn a reload cut short, carrying on (resumeAfterReload): its message is shown already.
@@ -782,6 +791,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // A question is open: what they type is the answer (to the first question; the card takes several).
   if (!resume && asking && state.question && text.trim()) { answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
   text = text.trim();
+  // "/plan <ask>" turns plan mode on and asks.
+  const planAsk = resume ? null : planCommand(text);
+  if (planAsk !== null) { setPlanMode(true); text = planAsk; }
   if (!resume && ((!text && !images.length && !files.length) || state.busy)) return null;
   const why = cannotSend();
   if (why) return why;
@@ -875,7 +887,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
   agentFull = state.turboReady;
   // Settings → Agent changed the guides that are on, the prompt, the tools or the MCP servers: a new agent gets them (and the conversation).
-  const guides = `${await guidesPrompt()}\0${await agentConfigKey()}`;
+  const guides = `${await guidesPrompt()}\0${await agentConfigKey()}\0${await loadInstructions(state.projectId ?? "default")}`;
   const servers = await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "");
   if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
@@ -891,7 +903,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   newTurn();
   const t0 = performance.now();
   // Attached files go along as text, each in its own fenced block.
-  const withFiles = [resume ? "" : restoredNote, text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  // Plan mode: the turn looks and answers with a plan (src/plan.ts); its tools can't change anything.
+  const planning = !resume && planMode();
+  const withFiles = [resume ? "" : restoredNote, planning ? PLAN_NOTE : "", text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
   if (!resume) restoredNote = "";
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
@@ -905,9 +919,13 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const trouble = takeModelTrouble();
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
   };
+  const since = state.chat.length;
   try {
+    setPlanTurn(planning);
     let r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+    setPlanTurn(false);
     done(r, t0);
+    if (planning) markPlan(since);
     // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
     // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
     const { FIX_ROUNDS, errorsOf, fixPrompt } = await import("@/diagnostics");
@@ -926,6 +944,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const trouble = takeModelTrouble();
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
+    setPlanTurn(false);
     set({ turnNote: null });
     try {
       savedCheckpoint = await pair.session().checkpoint();
@@ -1255,6 +1274,7 @@ export async function start() {
     void adoptNext(true);
 
     await refreshProjects();
+    void syncInstructions(state.projectId ?? "default").catch(() => {});
     // Already read for this project before Linux was up: only read again if it is another one.
     if (loadedFor !== state.projectId) await loadChat();
 
@@ -1374,6 +1394,7 @@ async function opened() {
   publishVersions();
   prefs.set("route", "/");
   await refreshProjects();
+  void syncInstructions(state.projectId ?? "default").catch(() => {});
   set({ chatReady: false });
   await loadChat();
   await openHistory();

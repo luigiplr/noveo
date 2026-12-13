@@ -47,3 +47,45 @@ export async function migrateGuide(read: (path: string) => Promise<string | null
     if (isHarnessGuide(await read(path).catch(() => null))) await write(path, PROJECT_AGENTS_MD).catch(() => {});
   }
 }
+
+// --- project instructions -----------------------------------------------------------------
+// The person's "Project instructions" (src/projectInstructions.ts keeps them with the project)
+// are also written into its AGENTS.md between these markers, so fx in the terminal reads them
+// too. Only the text between the markers is ours: the rest of the file stays as it is.
+const BEGIN = "<!-- BEGIN:project-instructions -->";
+const END = "<!-- END:project-instructions -->";
+const HEADING = "## Project instructions";
+const SECTION = new RegExp(`\\n*${BEGIN}[\\s\\S]*?${END}\\n?`);
+
+/** The instructions in an AGENTS.md's section, or null when it has none. */
+export function instructionsIn(md: string): string | null {
+  const at = md.indexOf(BEGIN), end = md.indexOf(END, at);
+  if (at < 0 || end < 0) return null;
+  return md.slice(at + BEGIN.length, end).trim().replace(new RegExp(`^${HEADING}\\s*`), "").trim();
+}
+
+/** An AGENTS.md with its section set to `text` (taken out when `text` is empty), before next dev's block if there is one. */
+export function withInstructions(md: string, text: string): string {
+  const rest = md.replace(SECTION, "\n");
+  const body = text.trim();
+  if (!body) return rest.replace(/\n{3,}/g, "\n\n");
+  const section = `${BEGIN}\n${HEADING}\n\n${body}\n\n${END}\n`;
+  const next = rest.indexOf("<!-- BEGIN:nextjs-agent-rules -->");
+  const out = next >= 0
+    ? `${rest.slice(0, next).trimEnd()}\n\n${section}\n${rest.slice(next)}`
+    : `${rest.trimEnd()}\n\n${section}`;
+  return out.replace(/^\n+/, "");
+}
+
+/** The most of the instructions the chat agent gets in its prompt (UTF-8 bytes). */
+export const INSTRUCTIONS_CAP = 4096;
+
+/** The instructions as a block of the chat agent's prompt: capped, with a note when cut. */
+export function instructionsPrompt(text: string): string {
+  const body = text.trim();
+  if (!body) return "";
+  const bytes = new TextEncoder().encode(body);
+  const cut = bytes.length > INSTRUCTIONS_CAP;
+  const shown = cut ? new TextDecoder().decode(bytes.slice(0, INSTRUCTIONS_CAP)).replace(/�+$/, "").trimEnd() : body;
+  return `Project instructions from the user. Follow them in this project.\n${shown}${cut ? "\n(Cut here; the whole text is in AGENTS.md.)" : ""}`;
+}

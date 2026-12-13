@@ -21,6 +21,7 @@ import { AboutButton, Welcome } from "./Welcome";
 import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
+import { DeviceToggle } from "./DeviceToggle";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
@@ -483,6 +484,7 @@ function PreviewToolbar() {
             <TooltipContent className="max-w-64">Quick preview until the full app is ready.</TooltipContent>
           </Tooltip>
         )}
+        <DeviceToggle />
         <PickButton />
         <DevtoolsButton />
         <Tooltip>

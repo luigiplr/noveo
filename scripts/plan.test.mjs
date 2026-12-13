@@ -1,0 +1,76 @@
+// Plan mode's pure parts (src/plan.ts) and the project instructions' AGENTS.md section (src/projectGuide.ts).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildPrompt, isReadOnlyCommand, parsePlan, planCommand, planRefusal } from "../src/plan.ts";
+import { INSTRUCTIONS_CAP, instructionsIn, instructionsPrompt, PROJECT_AGENTS_MD, withInstructions } from "../src/projectGuide.ts";
+
+test("a checklist reply parses into a title, steps and questions", () => {
+  const plan = parsePlan(`Here's the plan.
+
+# Habit tracker
+- [ ] Add a habits list in app/page.jsx
+- [x] Store habits in localStorage
+1. [ ] Add a streak counter
+
+## Questions
+- Weekly or daily habits?
+- **Dark mode too?**
+`);
+  assert.deepEqual(plan, {
+    title: "Habit tracker",
+    steps: ["Add a habits list in app/page.jsx", "Store habits in localStorage", "Add a streak counter"],
+    questions: ["Weekly or daily habits?", "Dark mode too?"],
+  });
+});
+
+test("a bold title works, and a reply without a checklist is not a plan", () => {
+  assert.equal(parsePlan("**Landing page**\n- [ ] Hero\n- [ ] Pricing")?.title, "Landing page");
+  assert.equal(parsePlan("- [ ] Only steps")?.title, "Plan");
+  assert.equal(parsePlan("I built it.\n- a plain list"), null);
+});
+
+test("Build it sends the kept steps", () => {
+  assert.equal(buildPrompt(["Hero ", "Pricing"]), "Build this plan:\n- Hero\n- Pricing");
+});
+
+test("/plan takes the ask after it", () => {
+  assert.equal(planCommand("/plan a todo app"), "a todo app");
+  assert.equal(planCommand("/plan"), "");
+  assert.equal(planCommand("/planner"), null);
+  assert.equal(planCommand("make a plan"), null);
+});
+
+test("only commands that read run in a plan turn", () => {
+  for (const c of ["ls -la app", "cat package.json | grep next", "git log --oneline -5", "find app -name '*.jsx'", "grep -rn foo app && wc -l app/page.jsx"]) assert.equal(isReadOnlyCommand(c), true, c);
+  for (const c of ["rm -rf app", "echo hi > app/x.js", "bun add zod", "find . -delete", "cat $(which sh)", "git commit -m x", "sed -i s/a/b/ f", "ls; rm f", "sort -o out f", ""]) assert.equal(isReadOnlyCommand(c), false, c);
+});
+
+test("write tools are refused, reading tools are not", () => {
+  assert.match(planRefusal("write_file", { path: "a" }), /read-only/);
+  assert.match(planRefusal("spawn_agent", {}), /read-only/);
+  assert.match(planRefusal("run", { command: "rm x" }), /read-only/);
+  assert.equal(planRefusal("read_file", { path: "a" }), null);
+  assert.equal(planRefusal("run", { command: "ls" }), null);
+});
+
+test("project instructions live between markers in AGENTS.md, before next dev's block", () => {
+  const md = withInstructions(PROJECT_AGENTS_MD, "Warm tone.\nBrand blue #1e40af.");
+  assert.equal(instructionsIn(md), "Warm tone.\nBrand blue #1e40af.");
+  assert.ok(md.indexOf("BEGIN:project-instructions") < md.indexOf("BEGIN:nextjs-agent-rules"));
+  assert.ok(md.startsWith("# App\n"));
+  const again = withInstructions(md, "Short copy.");
+  assert.equal(instructionsIn(again), "Short copy.");
+  assert.equal(again.match(/BEGIN:project-instructions/g).length, 1);
+  assert.equal(withInstructions(again, ""), PROJECT_AGENTS_MD);
+  assert.equal(instructionsIn(withInstructions("", "x")), "x");
+  assert.equal(instructionsIn("# no section"), null);
+});
+
+test("the prompt's copy is capped at 4 KB with a note", () => {
+  assert.equal(instructionsPrompt("  "), "");
+  assert.match(instructionsPrompt("Be brief."), /Be brief\.$/);
+  const long = instructionsPrompt("é".repeat(5000));
+  assert.match(long, /Cut here/);
+  assert.ok(new TextEncoder().encode(long).length < INSTRUCTIONS_CAP + 200);
+  assert.ok(!long.includes("�"));
+});

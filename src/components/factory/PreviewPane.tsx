@@ -15,6 +15,7 @@ import { allowPilot } from "@/pilot";
 import { previewQuietMs } from "@/bridge";
 import { VoidScene } from "./VoidScene";
 import { FixItButton } from "./FixItButton";
+import { deviceStyle, useDeviceView } from "@/ui/previewDevice";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -56,6 +57,9 @@ export function PreviewPane() {
   // `until` null: still covering (a reload: the old page's outline until the new one has painted).
   const [reveal, setReveal] = useState<{ outline: Outline; until: number | null } | null>(null);
   const showing = useRef(false); // the app is on screen with no scene over it
+  // Tablet or Phone: the iframe at that CSS width, centred in a light frame. The cursor and the
+  // overlays place themselves from the iframe's own rect (pilot.ts toPane), so they follow it.
+  const device = deviceStyle(useDeviceView());
 
   useEffect(() => {
     const f = frame.current!;
@@ -191,12 +195,17 @@ export function PreviewPane() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={pane} id="preview-pane" className="relative min-h-0 flex-1 overflow-hidden bg-background">
+      <div ref={pane} id="preview-pane" className={cn("relative min-h-0 flex-1 overflow-hidden", device ? "bg-surface" : "bg-background")}>
         <iframe
           id="preview"
           ref={frame}
           title="App preview"
-          className={cn("absolute inset-0 size-full border-0 bg-background transition-opacity ease-out", visible ? "opacity-100 duration-300" : "opacity-0 duration-100")}
+          style={device ?? undefined}
+          className={cn(
+            "absolute bg-background transition-opacity ease-out",
+            device ? "inset-0 m-auto rounded-[18px] border shadow-sm" : "inset-0 size-full border-0",
+            visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
+          )}
         />
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />

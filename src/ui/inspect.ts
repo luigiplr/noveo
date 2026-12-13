@@ -179,7 +179,7 @@ async function saveText(el: HTMLElement, node: Text, old: string, text: string, 
 
 export function stopPicking() { stopCurrent?.(); }
 
-/** An outline over the preview, in the pane (the frame fills it, so their coordinates agree). */
+/** An outline over the preview, in the pane (place() adds where the frame sits in it). */
 function box(pane: HTMLElement, kind: "hover" | "selected"): HTMLDivElement {
   const d = pane.ownerDocument.createElement("div");
   d.dataset.pick = kind;
@@ -195,7 +195,10 @@ function box(pane: HTMLElement, kind: "hover" | "selected"): HTMLDivElement {
 function place(b: HTMLDivElement, el: Element, text: string) {
   const r = el.getBoundingClientRect();
   if (!el.isConnected || (!r.width && !r.height)) { b.hidden = true; return; }
-  Object.assign(b.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  // A Tablet or Phone preview is centred in the pane: the page's coordinates move with the frame.
+  const frame = el.ownerDocument.defaultView?.frameElement, f = frame?.getBoundingClientRect(), p = b.parentElement?.getBoundingClientRect();
+  const dx = f && p ? f.left - p.left + frame!.clientLeft : 0, dy = f && p ? f.top - p.top + frame!.clientTop : 0;
+  Object.assign(b.style, { left: `${r.left + dx}px`, top: `${r.top + dy}px`, width: `${r.width}px`, height: `${r.height}px` });
   const tag = b.firstChild as HTMLSpanElement;
   tag.textContent = text;
   // Near the top edge the label goes inside the box.
