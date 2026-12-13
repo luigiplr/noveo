@@ -31,10 +31,10 @@ void main() {
   vec2 lit = vec2(${g(RIGHT[0] + RIGHT[2] * 0.5)}, ${g(RIGHT[1] + RIGHT[3] * 0.45)}) * uSize;
   vec2 box = vec2(${g(BOX[0] + BOX[2] * 0.5)}, ${g(BOX[1] + BOX[3] * 0.5)}) * uSize;
   if (kind < 0.5) {                 // Noveo's window: always there
-    a = 0.55;
+    a = 0.7;
   } else if (kind < 1.5) {          // the provider's: faint until the spark opens it, then lit
     float open = smoothstep(0.14, 0.22, t) * (1.0 - smoothstep(0.9, 0.98, t));
-    a = 0.12 + 0.55 * open; vTint = 0.25 * open * win(0.14, 0.3, t);
+    a = 0.18 + 0.52 * open; vTint = 0.25 * open * win(0.14, 0.3, t);
   } else if (kind < 2.5) {          // the input box: glows once the code is in
     float done = smoothstep(0.66, 0.72, t) * (1.0 - smoothstep(0.9, 0.98, t));
     a = 0.4 + 0.45 * done; vTint = done; s = 1.5 + 0.3 * done;
@@ -72,17 +72,39 @@ varying float vTint;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  gl_FragColor = vec4(mix(uColor, uAccent, vTint), (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha);
+  gl_FragColor = vec4(mix(uColor, uAccent, vTint), (1.0 - smoothstep(0.25, 0.5, d)) * vAlpha);
 }`;
 
-/** Points along a rectangle's edge, and a title bar under its top edge for a window. */
-function outline(add: (x: number, y: number) => void, [x, y, w, h]: number[], n: number, rand: () => number, bar: boolean) {
-  for (let i = 0; i < n; i++) {
-    const e = rand() * 2 * (w + h);
-    const [px, py] = e < w ? [x + e, y] : e < w + h ? [x + w, y + e - w] : e < 2 * w + h ? [x + w - (e - w - h), y + h] : [x, y + h - (e - 2 * w - h)];
-    add(px, py);
+// The picture is about three times as wide as it is tall: spacing is measured in its height, so
+// lines keep an even weight across and down.
+const ASPECT = 3;
+/** Evenly spaced points along a segment, one per `step` of the picture's height, barely jittered. */
+function line(add: (x: number, y: number) => void, x0: number, y0: number, x1: number, y1: number, step: number, rand: () => number) {
+  const n = Math.max(2, Math.round(Math.hypot((x1 - x0) * ASPECT, y1 - y0) / step));
+  for (let i = 0; i <= n; i++) {
+    const u = Math.min(1, Math.max(0, (i + (rand() - 0.5) * 0.35) / n));
+    add(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u);
   }
-  if (bar) for (let i = 0; i < n / 5; i++) add(x + rand() * w, y + h * 0.14);
+}
+function rect(add: (x: number, y: number) => void, [x, y, w, h]: number[], step: number, rand: () => number) {
+  line(add, x, y, x + w, y, step, rand); line(add, x + w, y, x + w, y + h, step, rand);
+  line(add, x + w, y + h, x, y + h, step, rand); line(add, x, y + h, x, y, step, rand);
+}
+/** A filled dot of points, `r` in the picture's height. */
+function dot(add: (x: number, y: number) => void, cx: number, cy: number, r: number, n: number, rand: () => number) {
+  for (let i = 0; i < n; i++) {
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * r;
+    add(cx + (Math.cos(a) * d) / ASPECT, cy + Math.sin(a) * d);
+  }
+}
+/** A browser window: its frame, a title bar with three dots and an address pill, and `lines` of faint content (y and width, as fractions of the window). */
+function windowAt(add: (x: number, y: number) => void, [x, y, w, h]: number[], lines: Array<[number, number]>, rand: () => number) {
+  const STEP = 0.0085;
+  rect(add, [x, y, w, h], STEP, rand);
+  line(add, x, y + h * 0.17, x + w, y + h * 0.17, STEP, rand);
+  for (let i = 0; i < 3; i++) dot(add, x + w * 0.05 + i * w * 0.045, y + h * 0.085, 0.017, 9, rand);
+  rect(add, [x + w * 0.28, y + h * 0.05, w * 0.5, h * 0.07], STEP * 1.6, rand);
+  for (const [ly, lw] of lines) line(add, x + w * 0.1, y + h * ly, x + w * (0.1 + lw), y + h * ly, STEP * 1.7, rand);
 }
 
 export function createSignInScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; accent: string }) {
@@ -98,21 +120,26 @@ export function createSignInScene(container: HTMLElement, opts: { still: boolean
   const rand = mulberry(0x5157);
   const data: number[] = [];
   const add = (kind: number) => (x: number, y: number) => data.push(x, y, kind, rand());
-  outline(add(WIN_L), LEFT, 220, rand, true);
-  outline(add(WIN_R), RIGHT, 220, rand, true);
-  outline(add(INPUT), BOX, 90, rand, false);
-  // The code: CODE short bars, one row, in each window; seed says which bar a point belongs to.
+  // Noveo's window: a couple of lines of chat over its input; the provider's: a page of text under the code.
+  windowAt(add(WIN_L), LEFT, [[0.3, 0.55], [0.4, 0.4]], rand);
+  windowAt(add(WIN_R), RIGHT, [[0.74, 0.7], [0.84, 0.5]], rand);
+  rect(add(INPUT), BOX, 0.0085, rand);
+  // The code: CODE short bars, each a small filled block of points; seed says which bar a point belongs to.
   const bars = (kind: number, [x, y, w, h]: number[]) => {
-    for (let i = 0; i < CODE * 14; i++) {
-      const k = i % CODE, bw = w / (CODE + 1.5);
-      data.push(x + w * 0.1 + k * bw * 1.2 + rand() * bw * 0.85, y + h * 0.5 + (rand() - 0.5) * h * 0.18, kind, (k + 0.5) / CODE);
+    const bw = w * 0.8 / (CODE * 1.25), bh = h * 0.16;
+    for (let k = 0; k < CODE; k++) {
+      const bx = x + w * 0.1 + k * bw * 1.25, by = y + h * 0.5 - bh / 2;
+      for (const fy of [0, 0.5, 1]) for (let i = 0, n = Math.round((bw * ASPECT) / 0.007); i <= n; i++) {
+        data.push(bx + (bw * (i + (rand() - 0.5) * 0.3)) / n, by + bh * fy, kind, (k + 0.5) / CODE);
+      }
     }
   };
   bars(CODE_R, [RIGHT[0], RIGHT[1] + RIGHT[3] * 0.25, RIGHT[2], RIGHT[3] * 0.4]);
   bars(CODE_L, BOX);
   for (let i = 0; i < 40; i++) data.push(0, 0, OUT, rand());
   for (let i = 0; i < 70; i++) data.push(0, 0, BACK, rand());
-  for (let i = 0; i < 120; i++) add(FIELD)(rand(), rand());
+  // A faint field behind glows on dark; on light it reads as dust.
+  if (opts.dark) for (let i = 0; i < 120; i++) add(FIELD)(rand(), rand());
 
   const geometry = new BufferGeometry();
   geometry.setAttribute("aData", new BufferAttribute(new Float32Array(data), 4));
@@ -120,7 +147,8 @@ export function createSignInScene(container: HTMLElement, opts: { still: boolean
   const uniforms = {
     // A still picture shows the moment the code is in the input.
     uTime: { value: opts.still ? LOOP * 0.8 : 0 }, uDpr: { value: dpr }, uSize: { value: [1, 1] as [number, number] },
-    uColor: { value: cssColor(opts.fg) as Color }, uAccent: { value: cssColor(opts.accent) as Color },
+    // On light, the tokens' exact colours (the shader writes them to the canvas as they are).
+    uColor: { value: cssColor(opts.fg, !opts.dark) as Color }, uAccent: { value: cssColor(opts.accent, !opts.dark) as Color },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: opts.dark ? AdditiveBlending : NormalBlending });
   const points = new Points(geometry, material);
