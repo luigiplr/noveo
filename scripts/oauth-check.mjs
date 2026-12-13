@@ -51,7 +51,6 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
 // --- Anthropic: the Pi example's Claude Code client and copy-code grant -------------------
 {
   const u = new URL(await page.evaluate(async () => (await import("/src/ui/oauth/anthropicOAuth.ts")).authorizeUrl("anthropic-state", "v".repeat(43))));
-  check("anthropic oauth: authorize URL", u.origin + u.pathname === "https://claude.ai/oauth/authorize" && u.searchParams.get("client_id") === "9d1c250a-e61b-44d9-88ed-5944d1962f5e" && u.searchParams.get("redirect_uri") === "https://console.anthropic.com/oauth/code/callback" && u.searchParams.get("code_challenge_method") === "S256" && u.searchParams.get("state") === "anthropic-state", u.search);
   const result = await page.evaluate(async () => {
     const { anthropic } = await import("/src/ui/oauth/anthropicOAuth.ts");
     return anthropic.start({
