@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { canPickDirectory, fromDirectoryHandle, fromFileList, importFolder, MAX_BYTES, selected, totalBytes, type Picked } from "@/importDir";
@@ -70,12 +70,12 @@ export function ImportFolderDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) openSource(null); }}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
-        <DialogHeader className="px-6 pt-5 pb-4">
-          <DialogTitle className="text-[15px]">Import folder</DialogTitle>
-          <DialogDescription className="text-[13px]">Copied into a new project in this tab's Linux. Nothing leaves this computer.</DialogDescription>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>Import folder</DialogTitle>
+          <DialogDescription>Copied into a new project in this tab's Linux. Nothing leaves this computer.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 px-6 pb-5">
+        <DialogBody>
           {!picked ? (
             <Button variant="outline" className="w-full gap-2" onClick={() => void pickFolder()}>
               <FolderOpen className="size-3.5" /> Choose a folder
@@ -111,8 +111,8 @@ export function ImportFolderDialog() {
             <div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-foreground transition-[width]" style={{ width: `${pct}%` }} /></div>
           )}
           <LogView lines={lines} error={error} />
-        </div>
-        <DialogFooter className="border-t px-6 py-3.5">
+        </DialogBody>
+        <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => openSource(null)}>Cancel</Button>
           <Button disabled={busy || !picked || !files.length || tooBig} onClick={() => void go()}>
             {busy && <Loader2 className="size-3.5 animate-spin" />} Import

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, Loader2, RefreshCw, Rocket, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cancelDeploy, nameFor, needsBridge, PROVIDERS, resetDeploy, runDeploy, TARGETS, useDeployRun, type ProviderId } from "@/deploy";
@@ -109,11 +109,11 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[540px]">
+      <DialogContent size="lg">
         {open && <LaunchBand provider={target} mode={mode} className="h-32 sm:h-40" />}
 
-        <div className="max-h-[calc(85vh-10rem)] space-y-4 overflow-y-auto px-5 pb-5 sm:px-6">
-          <DialogHeader className="flex-row items-center gap-2 space-y-0 text-left">
+        <DialogBody className="pt-5">
+          <DialogHeader className="flex-row items-center gap-2 p-0 pr-6">
             <DialogTitle className="text-[15px]">Deploy</DialogTitle>
             <span className="max-w-48 truncate rounded-md bg-muted px-1.5 py-0.5 text-[12px] text-muted-foreground">{projectName}</span>
             {fixture && <span className="rounded-md bg-warn/15 px-1.5 py-0.5 text-[11px] text-foreground">fixture</span>}
@@ -177,9 +177,9 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {cleanName}.zip</p>}
             </>
           )}
-        </div>
+        </DialogBody>
 
-        <DialogFooter className="flex-row justify-end gap-2 border-t px-5 py-3 sm:px-6">
+        <DialogFooter className="flex-row justify-end">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{running ? "Hide" : "Close"}</Button>
           {running && showRun ? (
             <Button variant="outline" onClick={cancelDeploy}><Square className="size-3 fill-current" /> Stop</Button>

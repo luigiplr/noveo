@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BehindError, createRepo, getLink, getRepo, listRepos, parseRepo, pushFiles, setLink, statusOf, type Link, type Repo } from "@/github";
@@ -35,7 +35,7 @@ export function GithubDialog() {
   const [working, setWorking] = useState(false);
   return (
     <Dialog open={!!kind} onOpenChange={(o) => { if (!o && !working) openSource(null); }}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
+      <DialogContent size="lg">
         {kind === "github" && <AccountPane />}
         {kind === "import-github" && <ImportPane setWorking={setWorking} />}
         {kind === "push" && <PushPane setWorking={setWorking} />}
@@ -47,11 +47,11 @@ export function GithubDialog() {
 function AccountPane() {
   return (
     <>
-      <DialogHeader className="px-6 pt-5 pb-4">
-        <DialogTitle className="text-[15px]">GitHub</DialogTitle>
-        <DialogDescription className="text-[13px]">Import your repositories and push projects to them. Everything goes from this tab to GitHub's API.</DialogDescription>
+      <DialogHeader>
+        <DialogTitle>GitHub</DialogTitle>
+        <DialogDescription>Import your repositories and push projects to them. Everything goes from this tab to GitHub's API.</DialogDescription>
       </DialogHeader>
-      <div className="px-6 pb-5"><GithubAccount /></div>
+      <DialogBody><GithubAccount /></DialogBody>
     </>
   );
 }
@@ -103,11 +103,11 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
 
   return (
     <>
-      <DialogHeader className="px-6 pt-5 pb-4">
-        <DialogTitle className="text-[15px]">New from GitHub repo</DialogTitle>
-        <DialogDescription className="text-[13px]">Its files at the default branch, copied into a new project in this tab's Linux. Push sends changes back as a commit.</DialogDescription>
+      <DialogHeader>
+        <DialogTitle>New from GitHub repo</DialogTitle>
+        <DialogDescription>Its files at the default branch, copied into a new project in this tab's Linux. Push sends changes back as a commit.</DialogDescription>
       </DialogHeader>
-      <div className="space-y-3 px-6 pb-5">
+      <DialogBody className="space-y-3">
         {who === null && (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">Connect GitHub to pick from your repositories, or paste a public one's URL.</p>
@@ -144,8 +144,8 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
           </div>
         )}
         <LogView lines={lines} error={error} />
-      </div>
-      <DialogFooter className="border-t px-6 py-3.5">
+      </DialogBody>
+      <DialogFooter>
         <Button variant="ghost" disabled={busy} onClick={() => openSource(null)}>Cancel</Button>
         <Button disabled={busy || (!picked && !pasted)} onClick={() => void go()}>
           {busy && <Loader2 className="size-3.5 animate-spin" />} {picked ? `Import ${picked.label}` : pasted ? `Import ${pasted.owner}/${pasted.name}` : "Import"}
@@ -218,11 +218,11 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
 
   return (
     <>
-      <DialogHeader className="px-6 pt-5 pb-4">
-        <DialogTitle className="text-[15px]">Push to GitHub</DialogTitle>
-        <DialogDescription className="text-[13px]">One commit with “{project?.name ?? "this project"}”'s files (less .gitignore's, node_modules and .next), through GitHub's API.</DialogDescription>
+      <DialogHeader>
+        <DialogTitle>Push to GitHub</DialogTitle>
+        <DialogDescription>One commit with “{project?.name ?? "this project"}”'s files (less .gitignore's, node_modules and .next), through GitHub's API.</DialogDescription>
       </DialogHeader>
-      <div className="space-y-4 px-6 pb-5">
+      <DialogBody>
         {who === null ? (
           <GithubAccount compact />
         ) : who ? (
@@ -270,8 +270,8 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
             Pushed: open it on GitHub <ExternalLink className="size-3" />
           </a>
         )}
-      </div>
-      <DialogFooter className="border-t px-6 py-3.5">
+      </DialogBody>
+      <DialogFooter>
         <Button variant="ghost" disabled={busy} onClick={() => openSource(null)}>{done ? "Close" : "Cancel"}</Button>
         {!done && (
           <>

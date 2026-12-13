@@ -5,12 +5,11 @@
 // OAuthAccount runs the flow; this only shows it.
 import { useEffect, useState } from "react";
 import { Check, ExternalLink, Loader2 } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { extensionPresent } from "@/extension";
 import { relayHealthy } from "@/relay";
 import type { OAuthWarning } from "@/ui/oauth";
-import { cn } from "@/ui/utils";
 import { NetworkWays } from "./NetworkWays";
 import { WarningPicture } from "./OAuthWarningDialog";
 import { Stepper, type Step } from "./Stepper";
@@ -106,10 +105,12 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent overlayClassName="z-[70]" className={cn("z-[80] max-h-[92vh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto", steps[at]?.id === "network" && net === false ? "sm:max-w-lg" : "sm:max-w-md")} onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogTitle className="text-[13px] font-medium text-muted-foreground">Connect {label}</DialogTitle>
-        <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
-        <Stepper steps={steps} at={at} onAt={setAt} onCancel={onCancel} />
+      <DialogContent nested size={steps[at]?.id === "network" && net === false ? "lg" : "md"} onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader className="pb-2">
+          <DialogTitle className="text-[13px] text-muted-foreground">Connect {label}</DialogTitle>
+          <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
+        </DialogHeader>
+        <Stepper steps={steps} at={at} onAt={setAt} onCancel={onCancel} Body={DialogBody} Nav={DialogFooter} />
       </DialogContent>
     </Dialog>
   );
