@@ -80,6 +80,8 @@ The script (`apps/extension/install.sh`) unpacks the build to `~/.noveo/network-
 
 To try a local build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
 
+Safari takes extensions inside a small Mac app. `apps/extension/safari/` is that app's Xcode project, made by Apple's `safari-web-extension-converter` from WXT's Safari build, which it references in place. `pnpm extension:safari` (needs Xcode) rebuilds both and leaves an unsigned `Noveo Network.app` in `apps/extension/safari/build/`. To try it, open the app once, turn on Safari → Settings → Advanced → Show features for web developers, then Develop → Allow Unsigned Extensions, and enable Noveo Network in Safari's Extensions settings. Shipping it to other people needs it signed with a Developer ID (or the App Store).
+
 ### Noveo Relay for Mac and Windows
 
 **Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only Noveo's origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.

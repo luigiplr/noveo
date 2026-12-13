@@ -31,3 +31,5 @@ desktop/src-tauri/target/
 desktop/dist/
 apps/extension/.output/
 apps/extension/.wxt/
+apps/extension/safari/build/
+apps/extension/safari/**/xcuserdata/

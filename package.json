@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit -p . && pnpm -r --if-present typecheck",
     "extension": "pnpm --filter @noveo/extension dev",
     "extension:build": "pnpm --filter @noveo/extension build && pnpm --filter @noveo/extension build:firefox",
-    "extension:zip": "pnpm --filter @noveo/extension zip"
+    "extension:zip": "pnpm --filter @noveo/extension zip",
+    "extension:safari": "pnpm --filter @noveo/extension build:safari"
   },
   "dependencies": {
     "@assistant-ui/react": "0.15.38",
