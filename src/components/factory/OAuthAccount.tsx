@@ -3,10 +3,12 @@ import { Check, Copy, ExternalLink, Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DeviceCode, OAuthProvider, PasteRequest } from "@/ui/oauth";
+import { reserveTab } from "@/ui/signInTab";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
 
 /** Sign in to a provider from the OAuth registry (src/ui/oauth): a pop-up, device code, or pasted code. */
-export function OAuthAccount({ provider, error }: { provider: OAuthProvider; error?: string }) {
+/** `autoStart`: chosen from the sign-in tiles, so it begins at once (with its warning first, if it has one). */
+export function OAuthAccount({ provider, error, autoStart, onStarted }: { provider: OAuthProvider; error?: string; autoStart?: boolean; onStarted?: () => void }) {
   const [status, setStatus] = useState(() => provider.status());
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState<DeviceCode | null>(null);
@@ -23,6 +25,12 @@ export function OAuthAccount({ provider, error }: { provider: OAuthProvider; err
     const off = provider.onChange(() => setStatus(provider.status()));
     return () => { off(); abort.current?.abort(); };
   }, [provider]);
+  // From a tile: the warning straight away (its Accept is the click that opens the sign-in page).
+  useEffect(() => {
+    if (!autoStart || provider.status().signedIn) return;
+    onStarted?.();
+    if (provider.warning) setWarning(true);
+  }, [autoStart, provider]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function signIn() {
     if (provider.warning) { setWarning(true); return; }
@@ -35,11 +43,14 @@ export function OAuthAccount({ provider, error }: { provider: OAuthProvider; err
     setFailure(null);
     setBusy(true);
     abort.current = new AbortController();
+    // The provider's page opens with this click, not from a small link after (popup flows open their own window).
+    const tab = provider.flow === "popup" ? null : reserveTab();
     provider
       .start({
         signal: abort.current.signal,
-        onDeviceCode: setCode,
+        onDeviceCode: (c) => { setCode(c); tab?.go(c.verificationUrl); },
         onPaste: (request) => new Promise<string>((resolve, reject) => {
+          tab?.go(request.url);
           pasteWait.current = { resolve, reject };
           setPasteInput("");
           setPaste(request);
@@ -51,7 +62,7 @@ export function OAuthAccount({ provider, error }: { provider: OAuthProvider; err
       })
       .then((s) => setStatus(s))
       .catch((e: Error) => { if (e.name !== "AbortError") setFailure(e.message); })
-      .finally(() => { setBusy(false); setCode(null); setPaste(null); pasteWait.current = null; });
+      .finally(() => { tab?.drop(); setBusy(false); setCode(null); setPaste(null); pasteWait.current = null; });
   }
 
   function finishPaste() {
@@ -89,7 +100,7 @@ export function OAuthAccount({ provider, error }: { provider: OAuthProvider; err
         {paste ? (
           <form className="space-y-2 rounded-lg border px-3 py-3" onSubmit={(e) => { e.preventDefault(); finishPaste(); }}>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              <a href={paste.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">Sign in at {provider.label}<ExternalLink className="size-3" /></a>, then paste the authorization code it shows.
+              Sign in on the {provider.label} tab that just opened, then paste the code it shows. <a href={paste.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">Open it again<ExternalLink className="size-3" /></a>
             </p>
             <div className="flex gap-1.5">
               <Input autoFocus value={pasteInput} onChange={(e) => setPasteInput(e.target.value)} placeholder={paste.placeholder} spellCheck={false} className="h-8 flex-1 font-mono text-[12px]" />

@@ -75,10 +75,11 @@ export const relayReady = () => relayHealthy();
  * The browser sign-in through the Relay: opens OpenAI's page, waits for it to come back to
  * localhost:1455 (the Relay answers there), then finishes and keeps the credentials.
  */
-export async function signInViaRelay(signal?: AbortSignal) {
+export async function signInViaRelay(signal?: AbortSignal, open?: (url: string) => void) {
   const signIn = await startSignIn();
-  const w = window.open(signIn.url, "_blank");
-  if (w) w.opener = null;
+  // `open`: a tab the click already opened (src/ui/signInTab.ts); a new one now may be blocked.
+  if (open) open(signIn.url);
+  else { const w = window.open(signIn.url, "_blank"); if (w) w.opener = null; }
   const address = await relayCallback(signal);
   if (!address) throw new Error("Pair Noveo Relay in Settings → Network first.");
   return finishPaste(signIn, address);

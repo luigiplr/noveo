@@ -81,7 +81,8 @@ varying float vDanger;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger), smoothstep(0.5, 0.15, d) * vAlpha);
+  // Edges in order: reversed ones are undefined in GLSL, and draw nothing on Apple GPUs.
+  gl_FragColor = vec4(mix(mix(uColor, uAccent, vTint), uDanger, vDanger), (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha);
 }`;
 
 export type NetworkScene = {

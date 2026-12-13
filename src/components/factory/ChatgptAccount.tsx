@@ -4,6 +4,7 @@ import type { ChatgptDeviceSignIn, ChatgptSignIn } from "libfx/chatgpt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { account, finishDevice, finishPaste, loadCredentials, onAccountChange, relayReady, signInViaRelay, signOut, startDevice, startPaste } from "@/ui/chatgpt";
+import { reserveTab, type SignInTab } from "@/ui/signInTab";
 
 type Step =
   | { kind: "idle" }
@@ -30,10 +31,16 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
   async function begin() {
     setStep({ kind: "starting" });
     abort.current = new AbortController();
+    // OpenAI's page opens with this click, not from a small link after: the tab goes there once its address is known.
+    const tab = reserveTab();
+    try { await run(tab); } finally { tab.drop(); }
+  }
+
+  async function run(tab: SignInTab) {
     if (await relayReady()) {
       setStep({ kind: "relay" });
       try {
-        await signInViaRelay(abort.current.signal);
+        await signInViaRelay(abort.current!.signal, tab.go);
         setStep({ kind: "idle" });
       } catch (e) {
         if (!abort.current?.signal.aborted) setStep({ kind: "error", text: (e as Error).message });
@@ -43,6 +50,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
     try {
       const device = await startDevice();
       setStep({ kind: "device", device });
+      tab.go(device.verificationUrl);
       abort.current = new AbortController();
       await finishDevice(device, abort.current.signal);
       setStep({ kind: "idle" });
@@ -53,6 +61,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
         try {
           const signIn = await startPaste();
           setStep({ kind: "paste", signIn });
+          tab.go(signIn.url);
         } catch (e2) {
           setStep({ kind: "error", text: (e2 as Error).message });
         }
@@ -123,7 +132,7 @@ function PasteStep({ signIn, onDone, onError }: { signIn: ChatgptSignIn; onDone:
   return (
     <div className="space-y-2 rounded-lg border px-3 py-3">
       <p className="text-xs leading-relaxed text-muted-foreground">
-        <a href={signIn.url} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">Sign in at OpenAI</a>, then paste the address of the page it opens.
+        Sign in on the OpenAI tab that just opened, then paste the address of the page it lands on. <a href={signIn.url} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">Open it again</a>
       </p>
       <div className="flex gap-1.5">
         <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="http://localhost:1455/auth/callback?code=…" spellCheck={false} className="h-8 flex-1 font-mono text-[12px]" />

@@ -49,6 +49,10 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   const [section, setSection] = useState<Section>("model");
   const [agentTab, setAgentTab] = useState("instructions");
   const [provider, setProvider] = useState<PresetId | null>(null);
+  // Sign in with an account, or use an API key: only the chosen way's options show.
+  const [via, setVia] = useState<"signin" | "key">("signin");
+  // A copy-code sign-in chosen from its tile: it begins at once (OAuthAccount autoStart).
+  const [autoStart, setAutoStart] = useState<PresetId | null>(null);
   const [draft, setDraft] = useState<ModelSettings>(() => getState().settings);
   const [advanced, setAdvanced] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -79,6 +83,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
     if (page === "network") { setProvider(null); setSection("network"); return; }
+    setVia(!s.unset && presetOf(s.preset).group !== "signin" ? "key" : "signin");
+    setAutoStart(null);
     if (!s.unset && presetOf(s.preset).group !== "selfhosted") pick(s.preset);
     else { setProvider(null); setSection("model"); setModels(null); setLoadError(null); setTouched(new Set()); setTried(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -86,7 +92,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 
   const isProvider = section === "model";
   const preset = presetOf(provider ?? "custom");
-  const chosen = isProvider && provider !== null;
+  // A provider whose form belongs to the other way stays chosen but out of sight until it is switched back.
+  const chosen = isProvider && provider !== null && (presetOf(provider).group === "signin") === (via === "signin");
   const issues = chosen ? problems({ ...draft, unset: false }) : [];
   const blocking = issues.some((p) => p.level === "error");
   const touch = (f: string) => setTouched((t) => (t.has(f) ? t : new Set(t).add(f)));
@@ -145,7 +152,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(640px,92vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[880px] sm:flex-row">
+      <DialogContent className="flex h-[min(780px,94vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1040px,94vw)] sm:flex-row">
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">Model source and accounts</DialogDescription>
         <Rail section={section} active={active} onSelect={select} />
@@ -175,9 +182,24 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               </div>
             ) : (
               <div className="space-y-5">
-                <QuickSignIn
+                <div className="space-y-1">
+                  <h2 className="text-[15px] font-medium tracking-tight">Model</h2>
+                  <p className="text-xs text-muted-foreground">Sign in with an account you have, or use an API key.</p>
+                </div>
+                <div role="radiogroup" aria-label="How to connect" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+                  {([["signin", "Sign in"], ["key", "API key"]] as const).map(([v, label]) => (
+                    <button
+                      key={v} type="button" role="radio" aria-checked={via === v} onClick={() => setVia(v)}
+                      className={cn("h-8 rounded-md text-[13px] font-medium transition-colors", via === v ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground")}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {via === "signin" && <QuickSignIn
                   active={active}
-                  onChoose={(id) => pick(id as PresetId)}
+                  onChoose={(id) => { pick(id as PresetId); setAutoStart(id as PresetId); }}
                   onSignedIn={(id) => {
                     // Signed in: that provider becomes the source, and its models load.
                     const next = configFor(id as PresetId);
@@ -185,9 +207,9 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                     saveProviderConfig(next);
                     pick(id as PresetId);
                   }}
-                />
+                />}
 
-                <div className="space-y-1.5">
+                {via === "key" && <div className="space-y-1.5">
                   <Label className="text-[13px]">Provider</Label>
                   <ProviderSelect value={provider && presetOf(provider).group !== "signin" ? provider : null} active={active} onChange={pick} autoOpen={open && page === "providers"} />
                   {chosen && (preset.note || preset.keyUrl) && (
@@ -201,13 +223,15 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                       )}
                     </p>
                   )}
-                </div>
+                </div>}
+
+                {chosen && via === "signin" && preset.note && <p className="-mt-2 text-xs text-muted-foreground">{preset.label}: {preset.note}</p>}
 
                 {chosen && (<>
                 {provider === "chatgpt" ? (
                   <ChatgptAccount error={errorOf("account")} onChange={() => setTick((t) => t + 1)} />
                 ) : oauth ? (
-                  <OAuthAccount provider={oauth} error={errorOf("account")} />
+                  <OAuthAccount provider={oauth} error={errorOf("account")} autoStart={autoStart === provider} onStarted={() => setAutoStart(null)} />
                 ) : (
                   <>
                     {preset.group === "selfhosted" && (
@@ -443,9 +467,6 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
         })}
       </div>
       {failure && <p className="text-xs text-destructive">{failure}</p>}
-      <div className="flex items-center gap-3 pt-2 text-[11px] text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />or use an API key<span className="h-px flex-1 bg-border" />
-      </div>
     </div>
   );
 }
