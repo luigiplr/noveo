@@ -40,3 +40,5 @@ export const commits = async (n = 100) => ((await usable) ? serial(() => g.log(g
 export const filesAt = (ref: string) => serial(() => g.filesAt(gitHost, ref));
 export const diffSince = (opts: Parameters<typeof g.diffSince>[1]) => serial(() => g.diffSince(gitHost, opts));
 export const restoreTo = (ref: string) => serial(() => g.restore(gitHost, ref));
+export const changesIn = async (ref: string | null) => ((await usable) ? serial(() => g.changesIn(gitHost, ref)) : []);
+export const sidesOf = (ref: string | null, path: string) => serial(() => g.sidesOf(gitHost, ref, path));

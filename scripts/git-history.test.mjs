@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { commitAll, diffSince, ensureRepo, filesAt, log, restore, turnMessage, withIgnores } from "../src/gitHistory.ts";
+import { changesIn, commitAll, diffSince, ensureRepo, filesAt, log, restore, sidesOf, turnMessage, withIgnores } from "../src/gitHistory.ts";
 
 function host(dir) {
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -64,6 +64,37 @@ test("init, commit per turn, diff, restore, and read a commit's files", async ()
     assert.equal(files.get("app/page.jsx"), "two\n");
     assert.equal(files.get("app/new.jsx"), "new\n");
     await assert.rejects(restore(h, "nope"), /not a commit/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a version's changed files, both sides of one, and work not saved yet", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "noveo-git-"));
+  try {
+    const h = host(dir);
+    await h.write("app/page.jsx", "one\n");
+    await h.write("old.txt", "bye\n");
+    await ensureRepo(h);
+    const [first] = await log(h, 1);
+    // The first version: everything is new.
+    assert.ok((await changesIn(h, first.sha)).every((c) => c.status === "added"));
+    assert.deepEqual(await sidesOf(h, first.sha, "app/page.jsx"), { before: null, after: "one\n" });
+
+    await h.write("app/page.jsx", "one\ntwo\n");
+    await h.write("new.txt", "hi\n");
+    rmSync(join(dir, "old.txt"));
+    const pending = await changesIn(h, null);
+    assert.deepEqual(pending.map((c) => [c.path, c.status, c.added, c.removed]).sort(), [
+      ["app/page.jsx", "changed", 1, 0], ["new.txt", "added", 1, 0], ["old.txt", "removed", 0, 1],
+    ]);
+    assert.deepEqual(await sidesOf(h, null, "new.txt"), { before: null, after: "hi\n" });
+
+    const c = await commitAll(h, "Second");
+    assert.equal((await changesIn(h, c.sha)).length, 3);
+    assert.deepEqual(await sidesOf(h, c.sha, "app/page.jsx"), { before: "one\n", after: "one\ntwo\n" });
+    assert.deepEqual(await sidesOf(h, c.sha, "old.txt"), { before: "bye\n", after: null });
+    assert.deepEqual(await changesIn(h, null), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

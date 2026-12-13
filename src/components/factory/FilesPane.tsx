@@ -8,6 +8,7 @@ import { cn } from "@/ui/utils";
 import type { EditorApi } from "./CodeEditor";
 import { useFolderDrop } from "./FolderDrop";
 import { NO_AUTOFILL } from "@/components/ui/input";
+import { VersionsPane } from "./VersionsPane";
 
 // Monaco is a few MB: it loads when the Files tab first opens, not with the page.
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -38,7 +39,11 @@ const iconFor = (name: string) => (/\.(jsx?|tsx?|mjs|css)$/.test(name) ? FileCod
 const base = (p: string) => p.split("/").pop() ?? p;
 
 /** The app's files in VS Code's editor: the live disk (editable), or a saved version (read-only). */
-export function FilesPane({ active }: { active: boolean }) {
+export function FilesPane({ active: shown }: { active: boolean }) {
+  // The sidebar shows the files or the project's versions (VersionsPane).
+  const [side, setSide] = useState<Side>(() => prefs.get<Side>("editor.side", "files"));
+  const pickSide = (s: Side) => { setSide(s); prefs.set("editor.side", s); };
+  const active = shown && side === "files";
   const rev = useFactory((s) => s.filesRev);
   const viewing = useFactory((s) => s.viewing);
   const linuxReady = useFactory((s) => s.linuxReady);
@@ -208,13 +213,17 @@ export function FilesPane({ active }: { active: boolean }) {
       </div>
     );
 
+  const switcher = <SideSwitch value={side} onChange={pickSide} />;
+  if (side === "versions") return <VersionsPane active={shown} switcher={switcher} />;
+
   const conflict = current ? conflicts[current] : undefined;
   return (
     <div className="relative flex h-full min-h-0" {...drop.props}>
       {drop.overlay}
       <div className="flex w-56 shrink-0 flex-col border-r">
-        <div className="flex h-8 items-center gap-1 pr-1.5 pl-3">
-          <span className="truncate font-mono text-[11px] text-muted-foreground">{readOnly ? `v${viewing} · read-only` : "/home/user/app"}</span>
+        <div className="flex h-8 items-center gap-1 pr-1.5 pl-2">
+          {switcher}
+          {readOnly && <span className="ml-auto truncate pr-1 text-[11px] text-muted-foreground">Version {viewing}</span>}
           {!readOnly && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -294,6 +303,26 @@ export function FilesPane({ active }: { active: boolean }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+type Side = "files" | "versions";
+
+function SideSwitch({ value, onChange }: { value: Side; onChange: (s: Side) => void }) {
+  return (
+    <div className="flex items-center gap-0.5" role="tablist">
+      {(["files", "versions"] as const).map((s) => (
+        <button
+          key={s}
+          role="tab"
+          aria-selected={value === s}
+          onClick={() => onChange(s)}
+          className={cn("h-6 rounded px-2 text-[12px]", value === s ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
+        >
+          {s === "files" ? "Files" : "Versions"}
+        </button>
+      ))}
     </div>
   );
 }

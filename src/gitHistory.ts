@@ -159,3 +159,57 @@ export async function filesAt(h: GitHost, ref: string): Promise<Map<string, stri
   }
   return files;
 }
+
+/** One file a version changed, for the Versions panel. */
+export type Change = { path: string; status: "added" | "changed" | "removed"; added: number; removed: number; binary: boolean };
+
+/** git's empty tree, the "before" of a project's first commit. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/** The commit before `sha`, or the empty tree for the first one. */
+async function parentOf(h: GitHost, sha: string): Promise<string> {
+  const r = await h.git(["rev-parse", "-q", "--verify", `${sha}^`]);
+  return r.code === 0 ? dec.decode(r.stdout).trim() : EMPTY_TREE;
+}
+
+/**
+ * The files a commit changed (against its parent), or with `ref` null the work not yet
+ * committed (against HEAD, new files included). Renames show as a removal and an addition.
+ */
+export async function changesIn(h: GitHost, ref: string | null): Promise<Change[]> {
+  let range: string[];
+  if (ref === null) {
+    const head = await h.git(["rev-parse", "-q", "--verify", "HEAD"]);
+    if (head.code !== 0) return [];
+    await h.git(["add", "-N", "."]);
+    range = ["HEAD"];
+  } else {
+    const sha = await resolve(h, ref);
+    range = [await parentOf(h, sha), sha];
+  }
+  const [num, names] = await Promise.all([
+    out(h, ["diff", "--no-renames", "--numstat", "-z", ...range]),
+    out(h, ["diff", "--no-renames", "--name-status", "-z", ...range]),
+  ]);
+  const status = new Map<string, Change["status"]>();
+  const n = names.split("\0");
+  for (let i = 0; i + 1 < n.length; i += 2) status.set(n[i + 1], n[i] === "A" ? "added" : n[i] === "D" ? "removed" : "changed");
+  return num.split("\0").filter(Boolean).map((line) => {
+    const [a, r, ...rest] = line.split("\t");
+    const path = rest.join("\t");
+    const binary = a === "-";
+    return { path, status: status.get(path) ?? "changed", added: binary ? 0 : Number(a), removed: binary ? 0 : Number(r), binary };
+  });
+}
+
+/** Both sides of one file in `changesIn(ref)`: before and after (null where it didn't exist). */
+export async function sidesOf(h: GitHost, ref: string | null, path: string): Promise<{ before: string | null; after: string | null }> {
+  const blob = async (rev: string) => {
+    if (rev === EMPTY_TREE) return null;
+    const r = await h.git(["cat-file", "blob", `${rev}:${path}`]);
+    return r.code === 0 ? dec.decode(r.stdout) : null;
+  };
+  if (ref === null) return { before: await blob("HEAD"), after: await h.read(path) };
+  const sha = await resolve(h, ref);
+  return { before: await blob(await parentOf(h, sha)), after: await blob(sha) };
+}

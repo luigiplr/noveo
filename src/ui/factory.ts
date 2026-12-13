@@ -84,7 +84,8 @@ export type State = {
   turboStartedAt: number | null;
   turboMs: number | null;
   lane: Lane;
-  versions: { n: number; label: string }[];
+  /** Oldest first. `sha` and `time` are set for versions kept in git (not the older saved ones). */
+  versions: { n: number; label: string; sha?: string; time?: number }[];
   viewing: number | null;
   /** What the preview shows: "instant · 140 ms", "next dev --turbopack · 80 ms"... */
   location: string;
@@ -279,7 +280,7 @@ function watchFrame() {
 // Versions are the project's git commits (src/ui/history.ts), one per turn; their files are read
 // from git when one is viewed. Versions saved in IndexedDB before that (store.ts) still show,
 // first, read-only; new ones are no longer written there. A disk without git keeps the old way.
-type Version = { n: number; label: string; files: Map<string, string>; sha?: string };
+type Version = { n: number; label: string; files: Map<string, string>; sha?: string; time?: number };
 let versions: Version[] = [];
 const viewingVersion = () => versions.find((v) => v.n === state.viewing) ?? null;
 
@@ -301,7 +302,7 @@ const versionSource = (v: Version): Source => ({
   routeFiles: async () => [...v.files.keys()].filter((f) => f.startsWith("app/")),
 });
 
-const publishVersions = () => set({ versions: versions.map((v) => ({ n: v.n, label: v.label })) });
+const publishVersions = () => set({ versions: versions.map((v) => ({ n: v.n, label: v.label, sha: v.sha, time: v.time })) });
 
 /** The versions list: the saved ones from before git, then the project's commits, oldest first. */
 let legacy: Version[] = [];
@@ -314,7 +315,7 @@ async function refreshGitVersions() {
   const h = await import("./history");
   const list = await h.commits().catch(() => []);
   const known = new Map(versions.filter((v) => v.sha).map((v) => [v.sha!, v.files]));
-  versions = [...legacy, ...list.reverse().map((c) => ({ n: 0, label: c.subject, sha: c.sha, files: known.get(c.sha) ?? new Map<string, string>() }))].map((v, i) => ({ ...v, n: i + 1 }));
+  versions = [...legacy, ...list.reverse().map((c) => ({ n: 0, label: c.subject, sha: c.sha, time: c.time, files: known.get(c.sha) ?? new Map<string, string>() }))].map((v, i) => ({ ...v, n: i + 1 }));
   publishVersions();
 }
 
@@ -341,6 +342,18 @@ async function snapshot(label: string, reply = "") {
   versions.push({ n: versions.length + 1, label, files });
   publishVersions();
   void saveVersions(state.projectId ?? "default", versions.map((v) => ({ n: v.n, label: v.label, files: Object.fromEntries(v.files) })));
+}
+
+/** The Versions panel's "Save version": the hand edits since the last turn, as a version. */
+export const saveVersion = (label: string) => snapshot(label);
+
+/** The Versions panel's "Go back": the files as they were at a version, as a new version. */
+export async function restoreVersion(sha: string) {
+  const r = await (await import("./history")).restoreTo(sha);
+  if (state.viewing !== null) set({ viewing: null });
+  if (r.changed.length) changed();
+  await refreshGitVersions();
+  return r;
 }
 
 /** Views a saved version (null: the live files). The newest version is the live one. */

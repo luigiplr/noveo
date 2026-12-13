@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { prefs, reload, setLane, start, useFactory, type Lane } from "@/ui/factory";
+import { prefs, reload, setLane, start, useFactory, viewVersion, type Lane } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
@@ -471,6 +471,11 @@ function PreviewToolbar() {
             </TooltipTrigger>
             <TooltipContent className="max-w-64">Quick preview until the full app is ready.</TooltipContent>
           </Tooltip>
+        )}
+        {viewing !== null && (
+          <Button variant="ghost" size="sm" className="mr-1 h-7 gap-1.5 px-2 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => void viewVersion(null)}>
+            Version {viewing} · Back to latest
+          </Button>
         )}
         <PickButton />
         <DevtoolsButton />
