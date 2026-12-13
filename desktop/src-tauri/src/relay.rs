@@ -46,9 +46,6 @@ impl RelayState {
         Ok(state)
     }
 
-    /** The running flag, for the native-messaging thread. */
-    pub fn running_flag(&self) -> Arc<AtomicBool> { self.running.clone() }
-
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
 
     pub fn error(&self) -> Option<String> { self.error.lock().ok().and_then(|e| e.clone()) }
@@ -447,7 +444,11 @@ fn install_native_host() -> Result<(), String> {
 fn read_frame() -> Result<Option<serde_json::Value>, String> {
     use std::io::Read as _;
     let mut size = [0u8; 4];
-    std::io::stdin().read_exact(&mut size).map_err(|e| e.to_string())?;
+    // Chrome closing the pipe (the extension disconnected) ends the host.
+    match std::io::stdin().read_exact(&mut size) {
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+        r => r.map_err(|e| e.to_string())?,
+    }
     let len = u32::from_le_bytes(size) as usize;
     if len > 1024 * 1024 { return Err("native message too large".into()); }
     let mut body = vec![0u8; len];
@@ -464,16 +465,22 @@ fn write_frame(value: &serde_json::Value) -> Result<(), String> {
     out.flush().map_err(|e| e.to_string())
 }
 
-pub fn native_host(running: Arc<AtomicBool>) {
+/** Whether the tray app's relay is on (its loopback server answers): "ready" means the person turned it on. */
+fn tray_relay_on() -> bool {
+    std::net::TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], PORT)), Duration::from_millis(300)).is_ok()
+}
+
+/** The native-messaging host: runs in the copy of this program Chrome starts, until Chrome closes its stdin. */
+pub fn native_host() {
     loop {
         let message = match read_frame() {
             Ok(Some(m)) => m,
             Ok(None) => break,
-            Err(_) => continue,
+            Err(_) => break,
         };
         let kind = message.get("type").and_then(|v| v.as_str()).unwrap_or("");
         if kind == "health" {
-            let _ = write_frame(&serde_json::json!({ "ready": running.load(Ordering::Relaxed) }));
+            let _ = write_frame(&serde_json::json!({ "ready": tray_relay_on() }));
             continue;
         }
         if kind == "abort" { continue; }

@@ -10,10 +10,12 @@
 // browser requests (CORS). A no-cors request tells them apart: it gets through to a host that
 // is up, whatever its CORS. Only a host that can't be reached at all is waited for.
 
+import { detailOf } from "./providerError";
+
 /** What the turn is waiting on, for the status line, or null once a request goes out again. */
 export type RetryWait = { reason: "busy" | "rate-limit" | "network"; seconds: number; attempt: number };
 /** Why the model stopped a turn, when it is one the user must act on or wait out. */
-export type ModelTrouble = { kind: "auth"; status: number } | { kind: "unavailable"; status: number | null };
+export type ModelTrouble = { kind: "auth"; status: number } | { kind: "unavailable"; status: number | null; detail?: string };
 
 const listeners = new Set<(w: RetryWait | null) => void>();
 /** Calls `listener` when a model request waits to be tried again (and with null when it goes). */
@@ -30,6 +32,9 @@ export function takeModelTrouble(): ModelTrouble | null {
   trouble = null;
   return t;
 }
+
+/** The provider's own words for the last failed try (its error message), for the turn's error line. */
+let lastDetail: string | undefined;
 
 const RETRY_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529]);
 const DELAYS = [1000, 2000, 4000, 8000];
@@ -92,10 +97,10 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
         failures++;
         const after = retryAfter(res);
         // A long rate-limit window, or tries used up: hand it on (the engine says so) or give up.
-        if (failures >= MAX_FAILURES) { trouble = { kind: "unavailable", status }; void res.body?.cancel().catch(() => {}); throw new ModelUnavailableError(status); }
+        if (failures >= MAX_FAILURES) { lastDetail = (await detailOf(res)) ?? lastDetail; trouble = { kind: "unavailable", status, detail: lastDetail }; throw new ModelUnavailableError(status); }
         if (last || (after !== null && after > 30)) return res;
         if (after !== null) ms = Math.max(ms, after * 1000);
-        void res.body?.cancel().catch(() => {});
+        lastDetail = (await detailOf(res)) ?? lastDetail;
         wait = { reason: res.status === 429 ? "rate-limit" : "busy", seconds: Math.round(ms / 1000), attempt: attempt + 1 };
       } catch (e) {
         if (e instanceof ModelUnavailableError) throw e;
@@ -103,10 +108,10 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
         // Up but refusing the browser (CORS): no wait helps.
         if (navigator.onLine && (await reachable(req.url))) throw e;
         failures++;
-        if (last || failures >= MAX_FAILURES) { trouble = { kind: "unavailable", status: null }; throw e; }
+        if (last || failures >= MAX_FAILURES) { trouble = { kind: "unavailable", status: null, detail: lastDetail }; throw e; }
         wait = { reason: "network", seconds: Math.round(ms / 1000), attempt: attempt + 1 };
       }
-      console.info("[recover]", `model request: ${wait.reason}${status ? ` (HTTP ${status})` : ""}; trying again in ${wait.seconds} s`);
+      console.info("[recover]", `model request: ${wait.reason}${status ? ` (HTTP ${status})` : ""}${lastDetail && status ? `: ${lastDetail}` : ""}; trying again in ${wait.seconds} s`);
       tell(wait);
       try {
         await sleep(ms, signal);
@@ -129,4 +134,5 @@ export function retryNote(w: RetryWait): string {
 export function newTurn() {
   failures = 0;
   trouble = null;
+  lastDetail = undefined;
 }

@@ -17,8 +17,8 @@ test("any provider, including a custom server, can use the extension or Relay", 
   }
 });
 
-test("older tunnel configurations keep their relay behavior", () => {
-  assert.equal(viaRelay(source("custom", "tunnel")), true);
+test("an older saved tunnel choice is automatic, so it never needs a relay the visitor may not have", () => {
+  assert.equal(viaRelay(source("custom", "tunnel")), false);
 });
 
 test("OpenAI and Anthropic OAuth always require the relay", () => {

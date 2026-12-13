@@ -11,7 +11,7 @@ export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: O
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent overlayClassName="z-[70]" className="z-[80] grid-cols-[minmax(0,1fr)] gap-4 overflow-hidden sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <Picture />
+        <WarningPicture />
         <DialogHeader>
           <DialogTitle className="text-[16px]">{warning.title}</DialogTitle>
           <DialogDescription className="sr-only">What to know before you sign in.</DialogDescription>
@@ -35,7 +35,7 @@ export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: O
 }
 
 /** The warning triangle in points (warningScene.ts), loaded with the dialog. Nothing without WebGL. */
-function Picture() {
+export function WarningPicture({ className }: { className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const { resolved } = useTheme();
   useEffect(() => {
@@ -52,5 +52,5 @@ function Picture() {
     });
     return () => { gone = true; scene?.dispose(); };
   }, [resolved]);
-  return <div ref={box} aria-hidden className="relative -mx-6 -mt-6 h-32 border-b bg-warn/[0.03] [mask-image:linear-gradient(to_bottom,black_75%,transparent)]" />;
+  return <div ref={box} aria-hidden className={className ?? "relative -mx-6 -mt-6 h-32 border-b bg-warn/[0.03] [mask-image:linear-gradient(to_bottom,black_75%,transparent)]"} />;
 }

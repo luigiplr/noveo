@@ -6,6 +6,8 @@ import type { DeviceCode, OAuthProvider, PasteRequest } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
 import { errorText } from "@/ui/staleBuild";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
+import { PasteSignInDialog } from "./PasteSignInDialog";
+import { relayRequired } from "@/ui/modelNetwork";
 
 /** Sign in to a provider from the OAuth registry (src/ui/oauth): a pop-up, device code, or pasted code. */
 /** `autoStart`: chosen from the sign-in tiles, so it begins at once (with its warning first, if it has one). */
@@ -16,6 +18,10 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
   const [paste, setPaste] = useState<PasteRequest | null>(null);
   const [pasteInput, setPasteInput] = useState("");
   const [warning, setWarning] = useState(false);
+  // A copy-code sign-in runs in its own dialog of steps (PasteSignInDialog).
+  const [guide, setGuide] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const pasteFlow = provider.flow === "paste";
   const [failure, setFailure] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -30,12 +36,21 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
   useEffect(() => {
     if (!autoStart || provider.status().signedIn) return;
     onStarted?.();
-    if (provider.warning) setWarning(true);
+    // A copy-code sign-in steps through its warning in its own dialog.
+    if (pasteFlow) setGuide(true);
+    else if (provider.warning) setWarning(true);
   }, [autoStart, provider]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function signIn() {
+    if (pasteFlow) { setFailure(null); setGuide(true); return; }
     if (provider.warning) { setWarning(true); return; }
     begin();
+  }
+
+  /** Past the warning: a copy-code sign-in shows its steps first; the others start now. */
+  function accepted() {
+    setWarning(false);
+    if (pasteFlow) { setFailure(null); setGuide(true); } else begin();
   }
 
   // For a pop-up flow, start() must run in the click itself (it opens the window before any await).
@@ -61,23 +76,26 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
           }, { once: true });
         }),
       })
-      .then((s) => setStatus(s))
+      .then((s) => { setStatus(s); setGuide(false); })
       .catch((e: Error) => { if (e.name !== "AbortError") setFailure(errorText(e)); })
-      .finally(() => { tab?.drop(); setBusy(false); setCode(null); setPaste(null); pasteWait.current = null; });
+      .finally(() => { tab?.drop(); setBusy(false); setFinishing(false); setCode(null); setPaste(null); pasteWait.current = null; });
   }
 
   function finishPaste() {
     const value = pasteInput.trim();
     if (!value || !pasteWait.current) return;
+    setFinishing(true);
     pasteWait.current.resolve(value);
     pasteWait.current = null;
-    setPaste(null);
+    // In the dialog the request stays shown until the exchange answers (a refusal says why there).
+    if (!guide) setPaste(null);
   }
 
   function cancel() {
     pasteWait.current?.reject(new DOMException("Sign-in cancelled.", "AbortError"));
     pasteWait.current = null;
     setPaste(null);
+    setGuide(false);
     abort.current?.abort();
   }
 
@@ -98,7 +116,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
   return (
     <>
       <div className="space-y-2">
-        {paste ? (
+        {paste && !guide ? (
           <form className="space-y-2 rounded-lg border px-3 py-3" onSubmit={(e) => { e.preventDefault(); finishPaste(); }}>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Sign in on the {provider.label} tab that just opened, then paste the code it shows. <a href={paste.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">Open it again<ExternalLink className="size-3" /></a>
@@ -134,10 +152,17 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
             {busy && <Loader2 className="size-3.5 animate-spin" />} Sign in with {provider.label}
           </Button>
         )}
-        {busy && !code && !paste && <button className="text-xs text-muted-foreground hover:text-foreground" onClick={cancel}>Cancel</button>}
+        {busy && !guide && !code && !paste && <button className="text-xs text-muted-foreground hover:text-foreground" onClick={cancel}>Cancel</button>}
         {(failure || error) && <p className="text-xs text-destructive">{failure ?? error}</p>}
       </div>
-      {warning && provider.warning && <OAuthWarningDialog warning={provider.warning} onCancel={() => setWarning(false)} onAccept={begin} />}
+      {warning && provider.warning && <OAuthWarningDialog warning={provider.warning} onCancel={() => setWarning(false)} onAccept={accepted} />}
+      {guide && (
+        <PasteSignInDialog
+          label={provider.label} warning={provider.warning} needsNetwork={relayRequired({ preset: provider.id })} opened={!!paste} url={paste?.url} placeholder={paste?.placeholder}
+          value={pasteInput} onValue={setPasteInput} onOpen={begin} onFinish={finishPaste} onCancel={cancel}
+          finishing={finishing} failure={failure}
+        />
+      )}
     </>
   );
 }

@@ -3,7 +3,7 @@
 // provider, including a custom OpenAI-compatible server. A few sign-ins always require it.
 
 export type ModelNetwork = "direct" | "relay";
-/** "tunnel" is the name older saved configurations used for the relay. */
+/** "tunnel": an older saved choice, from when a hosted tunnel was used only while it was up. It means Automatic now (the browser first, the relay as a fallback), so a visitor without the extension or Relay keeps working. */
 export type SavedModelNetwork = ModelNetwork | "tunnel";
 export type NetworkSettings = { preset: string; baseUrl: string; network?: SavedModelNetwork };
 
@@ -14,7 +14,7 @@ export function relayRequired(s: Pick<NetworkSettings, "preset">): boolean {
 
 /** Whether every model request uses the extension or paired Relay app. */
 export function viaRelay(s: NetworkSettings): boolean {
-  return relayRequired(s) || s.network === "relay" || s.network === "tunnel";
+  return relayRequired(s) || s.network === "relay";
 }
 
 export function isCrossOrigin(s: NetworkSettings): boolean {

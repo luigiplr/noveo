@@ -108,6 +108,13 @@ fn check_for_updates(app: AppHandle, manual: bool) {
 }
 
 fn main() {
+    // Chrome starts this same program for the extension's native channel (dev.noveo.relay), with
+    // the extension's origin as an argument and the messages on stdin: answer those and exit
+    // when Chrome closes the pipe, with no tray, no window and no loopback server.
+    if std::env::args().skip(1).any(|a| a.starts_with("chrome-extension://")) {
+        relay::native_host();
+        return;
+    }
     let state = RelayState::new().expect("could not initialize Noveo Relay");
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -115,9 +122,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![relay_status, start_relay, stop_relay])
         .setup(|app| {
             let _ = app.state::<RelayState>().start();
-            // The browser extension's native channel uses no loopback HTTP at all.
-            let running = app.state::<RelayState>().running_flag();
-            std::thread::spawn(move || relay::native_host(running));
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             // Tauri's macOS runtime still dereferences a window on startup. Keep this one
