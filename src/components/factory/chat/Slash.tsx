@@ -166,8 +166,9 @@ export function ProjectPicker() {
       <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Projects</DropdownMenuLabel>
         {projects.map((p) => (
-          <DropdownMenuItem key={p.id} onSelect={() => void openProject(p.id)}>
+          <DropdownMenuItem key={p.id} disabled={p.elsewhere} onSelect={() => void openProject(p.id)}>
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            {p.elsewhere && <span className="shrink-0 text-[11px] text-muted-foreground">Open in another tab</span>}
             <Check className={cn("size-3.5", p.id !== current && "invisible")} />
           </DropdownMenuItem>
         ))}

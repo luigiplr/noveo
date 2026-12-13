@@ -143,6 +143,8 @@ function JumpToLatest() {
 
 function Empty() {
   const aui = useAui();
+  // No model yet: the setup card below is the one thing to do, so nothing here competes with it.
+  const setup = useSetup();
   const box = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<[number, number, number] | null>(null);
   useEffect(() => {
@@ -155,6 +157,7 @@ function Empty() {
       <div ref={box} className="pointer-events-none absolute inset-x-0 top-0 bottom-40 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
         {mark && <ChatScene mode="empty" delay={400} mark={mark} className="inset-0" />}
       </div>
+      {!setup && <>
       <h2 className="text-[17px] font-medium tracking-tight">Describe a small app</h2>
       <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
         It's built as a Next.js app and shows up on the right.
@@ -174,6 +177,7 @@ function Empty() {
           </button>
         ))}
       </div>
+      </>}
     </div>
   );
 }

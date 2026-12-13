@@ -1,0 +1,110 @@
+// Projects live outside Linux's disk, so any tab, any disk and any bake can open them:
+//   - their list in IndexedDB (the "projects.list" key of src/ui/kv.ts), shared by every tab;
+//   - their own files (no node_modules, no .next) as one tar each in OPFS, v0id-projects/<id>.tar,
+//     saved a moment after each change (src/linux.ts saveOpen);
+//   - who has one open: a Web Lock per project, held by the tab that has it open, so a project is
+//     never open in two tabs. Another tab sees it held and shows it as open elsewhere.
+// A tab's disk is a cache of the project it has open. `rev` (the time its files were last
+// saved) tells a disk that is behind the saved files from one that has edits not saved yet.
+import { kv } from "@/ui/kv";
+
+export type ProjectMeta = { id: string; name: string; createdAt: number; updatedAt: number; rev: number };
+
+const LIST = "projects.list";
+const DIR = "v0id-projects";
+const LIST_LOCK = "v0id-project-list";
+const lockOf = (id: string) => `v0id-project-${id}`;
+
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("v0id-projects") : null;
+const listeners = new Set<() => void>();
+channel?.addEventListener("message", () => { for (const l of listeners) l(); });
+/** Calls `listener` when another tab changes the list or opens or closes a project. */
+export function onProjectsChanged(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+const announce = () => channel?.postMessage({ type: "changed" });
+
+export async function readList(): Promise<ProjectMeta[]> {
+  return ((await kv.get<ProjectMeta[]>(LIST)) ?? []).map((p) => ({ ...p, rev: p.rev ?? 0 }));
+}
+
+/** Changes the list under a lock (two tabs can write it at once), then tells the other tabs. */
+export async function updateList<T>(fn: (list: ProjectMeta[]) => T): Promise<T> {
+  const run = async () => {
+    const list = await readList();
+    const out = fn(list);
+    await kv.set(LIST, list);
+    return out;
+  };
+  const out = navigator.locks ? await navigator.locks.request(LIST_LOCK, run) : await run();
+  announce();
+  return out;
+}
+
+export function newId() {
+  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+// --- files --------------------------------------------------------------------------------
+async function dir() {
+  return (await navigator.storage.getDirectory()).getDirectoryHandle(DIR, { create: true });
+}
+export async function saveFiles(id: string, tar: Uint8Array) {
+  const w = await (await (await dir()).getFileHandle(`${id}.tar`, { create: true })).createWritable();
+  await w.write(tar as Uint8Array<ArrayBuffer>);
+  await w.close(); // the file changes only here, whole: a tab closed mid-write keeps the last save
+}
+export async function loadFiles(id: string): Promise<Uint8Array | null> {
+  try {
+    const f = await (await (await dir()).getFileHandle(`${id}.tar`)).getFile();
+    return new Uint8Array(await f.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+export async function dropFiles(id: string) {
+  await (await dir()).removeEntry(`${id}.tar`).catch(() => {});
+}
+
+// --- who has which open -------------------------------------------------------------------
+let held: { id: string; release: () => void } | null = null;
+/** The project this tab has open (holds), or null. */
+export const heldId = () => held?.id ?? null;
+
+/**
+ * Takes the project's lock for this tab, giving up the one it held. `waitMs`: how long to wait
+ * for a tab that has it (a reload: the page being replaced still holds it for a moment).
+ */
+export async function hold(id: string, waitMs = 0): Promise<boolean> {
+  if (held?.id === id) return true;
+  if (!navigator.locks) { held?.release(); held = { id, release: () => {} }; return true; }
+  const got = await new Promise<(() => void) | null>((resolve) => {
+    const opts: LockOptions = waitMs ? { signal: AbortSignal.timeout(waitMs) } : { ifAvailable: true };
+    navigator.locks.request(lockOf(id), opts, (lock) => {
+      if (!lock) { resolve(null); return; }
+      return new Promise<void>((done) => resolve(done)); // held until released or the page goes
+    }).catch(() => resolve(null));
+  });
+  if (!got) return false;
+  held?.release();
+  held = { id, release: got };
+  try { sessionStorage.setItem("v0id.project", id); } catch {}
+  announce();
+  return true;
+}
+
+/** The projects other tabs of this browser have open. */
+export async function openElsewhere(): Promise<Set<string>> {
+  if (!navigator.locks?.query) return new Set();
+  const q = await navigator.locks.query();
+  const out = new Set<string>();
+  for (const l of q.held ?? []) if (l.name?.startsWith("v0id-project-") && l.name !== LIST_LOCK) out.add(l.name.slice("v0id-project-".length));
+  if (held) out.delete(held.id);
+  return out;
+}
+
+/** The project this tab had open before a reload, if any. */
+export function sessionProject(): string | null {
+  try { return sessionStorage.getItem("v0id.project"); } catch { return null; }
+}

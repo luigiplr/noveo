@@ -259,7 +259,7 @@ async function snapshot(label: string) {
   if (prev && prev.files.size === files.size && [...files].every(([k, v]) => prev.files.get(k) === v)) return;
   versions.push({ n: versions.length + 1, label, files });
   publishVersions();
-  void saveVersions(versions.map((v) => ({ n: v.n, label: v.label, files: Object.fromEntries(v.files) })));
+  void saveVersions(state.projectId ?? "default", versions.map((v) => ({ n: v.n, label: v.label, files: Object.fromEntries(v.files) })));
 }
 
 /** Views a saved version (null: the live files). The newest version is the live one. */
@@ -382,7 +382,9 @@ const changed = () => {
   set((s) => ({ filesRev: s.filesRev + 1 }));
   void refreshTouched();
   clearTimeout(touchTimer);
-  touchTimer = window.setTimeout(() => void linux.touchProject?.().then(refreshProjects).catch(() => {}), 1500);
+  // The project's files are saved outside the disk (src/projects.ts) right after a write settles,
+  // so another tab or a closed one never misses it.
+  touchTimer = window.setTimeout(() => void linux.touchProject?.().then(refreshProjects).catch(() => {}), 300);
   if (state.lane === "turbo" && state.viewing === null) return;
   clearTimeout(showTimer);
   showTimer = window.setTimeout(() => void show(), 150);
@@ -891,7 +893,7 @@ export async function start() {
     // Already read for this project before Linux was up: only read again if it is another one.
     if (loadedFor !== state.projectId) await loadChat();
 
-    const saved = await loadVersions();
+    const saved = await loadVersions(state.projectId ?? "default");
     if (saved.length) {
       versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
       publishVersions();
@@ -942,6 +944,9 @@ async function loadChat() {
   set({ chat: items ?? [], chatReady: true });
 }
 
+// Another tab opened, closed, made, renamed or deleted a project: the list here follows.
+void import("@/projects").then(({ onProjectsChanged }) => onProjectsChanged(() => { if (state.phase !== "booting") void refreshProjects(); }));
+
 export async function refreshProjects() {
   try {
     const projects = linux.listProjects ? await linux.listProjects() : [];
@@ -963,6 +968,9 @@ async function opened() {
   await refreshProjects();
   set({ chatReady: false });
   await loadChat();
+  const saved = await loadVersions(state.projectId ?? "default");
+  versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
+  publishVersions();
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
   await show("/", true);
   void snapshot("starter app");
@@ -970,7 +978,12 @@ async function opened() {
 
 export async function openProject(id: string) {
   if (id === state.projectId) return;
-  await linux.switchProject(id);
+  try {
+    await linux.switchProject(id);
+  } catch (e) {
+    if (e instanceof Error && e.name === "ProjectOpenElsewhereError") { set({ notice: "That project is open in another tab." }); await refreshProjects(); return; }
+    throw e;
+  }
   await opened();
 }
 
@@ -987,6 +1000,7 @@ export async function renameProject(id: string, name: string) {
 export async function deleteProject(id: string) {
   await linux.deleteProject(id);
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
+  void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
   const { clearFx } = await import("./fxHost");
   await clearFx(id);
   await refreshProjects();

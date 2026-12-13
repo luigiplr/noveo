@@ -6,7 +6,8 @@
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
 import type { createKernel } from "unkernel/web";
 import { guestWebSocket } from "./guestws";
-import { dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, storeName, type DiskManifest, type Restore } from "./snapshot";
+import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
+import * as projects from "./projects";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -208,7 +209,7 @@ let diskGone = false;
  * it has, and reloads this page, which then boots with it.
  */
 export async function useDiskHere(): Promise<void> {
-  const name = lockName || (disk ? `v0id-disk-${disk.version}` : "");
+  const name = lockName || (disk ? storeName(disk) : "");
   if (!name || !navigator.locks) { location.reload(); return; }
   diskChannel?.postMessage({ type: "release-request", name });
   const free = await new Promise<boolean>((resolve) => {
@@ -218,22 +219,39 @@ export async function useDiskHere(): Promise<void> {
   location.reload();
 }
 
-/** Takes the disk's Web Lock for this page's life; waits a few seconds for a page being replaced, then throws DiskInUseError. */
-async function holdDiskLock(name: string, status: Status) {
+/** Disk slots, so that many tabs each run their own Linux (snapshot.ts setSlot). */
+const SLOTS = 8;
+/**
+ * Takes a disk slot's Web Lock for this page's life. A reload goes back to its own slot (waiting
+ * a few seconds for the page it replaces to let go); a new tab takes the first free one. All
+ * taken: DiskInUseError.
+ */
+async function acquireSlot(m: DiskManifest, status: Status) {
   if (!navigator.locks) return; // no Web Locks: nothing to coordinate with
-  lockName = name;
-  const take = (opts: LockOptions) => new Promise<boolean>((resolve) => {
-    navigator.locks.request(name, opts, (lock) => {
+  const nameOf = (n: number) => (n ? `v0id-disk-${m.version}-s${n}` : `v0id-disk-${m.version}`);
+  const take = (n: number, opts: LockOptions) => new Promise<boolean>((resolve) => {
+    navigator.locks.request(nameOf(n), opts, (lock) => {
       if (!lock) { resolve(false); return; }
       resolve(true);
       return new Promise<void>((r) => { releaseLock = r; }); // held until the page goes away, or "Use it here" elsewhere
     }).catch(() => resolve(false)); // aborted
   });
-  if (await take({ ifAvailable: true })) return;
-  bootNote("the disk is in use by another tab; waiting for it");
-  status("waiting", "disk-lock");
-  const signal = AbortSignal.timeout(5000);
-  if (!(await take({ signal }))) { bootNote("the disk is in use by another tab"); throw new DiskInUseError(); }
+  const use = (n: number) => {
+    setSlot(n);
+    lockName = nameOf(n);
+    try { sessionStorage.setItem("v0id.slot", String(n)); } catch {}
+    if (n) bootNote(`another tab has Linux's first disk: this tab runs its own, slot ${n}`);
+  };
+  let mine: number | null = null;
+  try { const s = sessionStorage.getItem("v0id.slot"); if (s !== null) mine = Number(s); } catch {}
+  if (mine !== null && mine >= 0 && mine < SLOTS) {
+    if (await take(mine, { ifAvailable: true })) return use(mine);
+    status("waiting", "disk-lock");
+    if (await take(mine, { signal: AbortSignal.timeout(4000) })) return use(mine);
+  }
+  for (let n = 0; n < SLOTS; n++) if (n !== mine && (await take(n, { ifAvailable: true }))) return use(n);
+  bootNote("every disk slot is in use by other tabs");
+  throw new DiskInUseError();
 }
 
 export async function bootLinux(status: Status) {
@@ -253,7 +271,7 @@ export async function bootLinux(status: Status) {
   // IndexedDB overlay interleave their writes and corrupt ext4's journal ("JBD2: Invalid
   // checksum recovering data block", reproduced with two tabs, 3 of 3 runs). The lock is held
   // for this page's life and released when it goes away.
-  await holdDiskLock(`v0id-disk-${manifest.version}`, status);
+  await acquireSlot(manifest, status);
   // The machine as it was with next dev up and warm, if there is one this disk can resume
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
   status("booting", "Linux (unkernel)");
@@ -325,6 +343,9 @@ export async function bootLinux(status: Status) {
     throw new DiskBrokenError(why);
   }
   await restoreRescue();
+  // The project this tab opens: its files onto this disk (src/projects.ts).
+  status("booting", "project");
+  await openAtBoot(status);
   if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
   // The panel's pages take their WebSocket from here (the bridge injects the shim that
   // asks for it): Next's dev client needs one to the guest, for HMR and to hydrate.
@@ -633,100 +654,224 @@ cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .ne
 }
 
 // --- projects ----------------------------------------------------------------------
-// One disk, many projects. The current project is ${APP_DIR}; the others are parked in
-// ~/projects/<id>/. node_modules and Turbopack's cache are shared, so switching is a move of
-// the projects' own files, and next dev, which keeps running, hot-reloads the change.
+// A project's files live outside the disk (src/projects.ts: a tar in OPFS, the list in
+// IndexedDB). This disk holds the one this tab has open, in ${APP_DIR}; node_modules and
+// Turbopack's cache stay on the disk, shared by whatever project is open on it. Opening another
+// project saves this one's files and puts the other's in their place; next dev keeps running and
+// hot-reloads the change. ~/.factory/current and ~/.factory/rev say which project the disk holds
+// and which save of it (its `rev`), so a disk that is behind the saved files is never saved over
+// them (the project was opened and changed in another tab since).
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean };
 
-const PROJECTS_SH = `set -e
-META=~/.factory/projects.json
-CUR=~/.factory/current
-mkdir -p ~/.factory ~/projects
-[ -f "$META" ] || echo '[{"id":"p1","name":"My app","createdAt":0,"updatedAt":0}]' > "$META"
-[ -f "$CUR" ] || echo p1 > "$CUR"
-park() { # the app's own files to ~/projects/$1
-  mkdir -p ~/projects/"$1"
-  cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next -exec mv {} ~/projects/"$1"/ \\;
+/** A project open in another tab of this browser: it can't be opened here too. */
+export class ProjectOpenElsewhereError extends Error {
+  constructor() { super("That project is open in another tab of this browser."); this.name = "ProjectOpenElsewhereError"; }
 }
-unpark() { # ~/projects/$1 (or the starter) into the app
-  if [ -d ~/projects/"$1" ]; then (cd ~/projects/"$1" && find . -mindepth 1 -maxdepth 1 -exec mv {} ${APP_DIR}/ \\;); rmdir ~/projects/"$1"
-  else cp -a ~/.factory/starter/. ${APP_DIR}/; fi
-}
-cmd=$1; shift
-case "$cmd" in
-  current) cat "$CUR" ;;
-  switch) cur=$(cat "$CUR"); [ "$cur" = "$1" ] && exit 0; park "$cur"; unpark "$1"; echo "$1" > "$CUR" ;;
-  new) cur=$(cat "$CUR"); park "$cur"; cp -a ~/.factory/starter/. ${APP_DIR}/; echo "$1" > "$CUR" ;;
-  delete) [ "$(cat "$CUR")" = "$1" ] && { echo "cannot delete the open project" >&2; exit 2; }; rm -rf ~/projects/"$1" ;;
-esac
-`;
 
-async function projectsSh(...args: string[]) {
-  const r = await vm.exec("sh", ["-c", PROJECTS_SH, "projects", ...args]);
-  syncSoon();
-  if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `projects ${args[0]} failed`);
+const OWN_FILES = `find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next`;
+async function sh(script: string, input?: Uint8Array) {
+  const r = await vm.exec("sh", ["-c", script], input ? { input } : undefined);
+  if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `failed: ${script.slice(0, 60)}`);
   return r.stdout.trim();
 }
-async function readMeta(): Promise<Omit<Project, "current">[]> {
-  await projectsSh("current");
-  const r = await vm.exec("cat", ["/home/user/.factory/projects.json"]);
-  try { return JSON.parse(r.stdout); } catch { return []; }
+/** The app's own files as a tar. */
+async function packApp(): Promise<Uint8Array> {
+  await vm.exec("sync");
+  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
+  if (r.exitCode !== 0) throw new Error(`could not read the project's files: ${decoder.decode(r.stderr).trim()}`);
+  return r.stdout;
 }
-async function writeMeta(list: Omit<Project, "current">[]) {
-  await vm.exec("sh", ["-c", "cat > ~/.factory/projects.json"], { input: JSON.stringify(list, null, 1) });
+/** Replaces the app's own files with `tar` (null: the starter's), and records which project and save it is. */
+async function unpackApp(id: string, rev: number, tar: Uint8Array | null) {
+  await sh(`cd ${APP_DIR} && ${OWN_FILES} -exec rm -rf {} + && ${tar ? "tar xf -" : "cp -a ~/.factory/starter/. ."}`, tar ?? undefined);
+  await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current && echo ${rev} > ~/.factory/rev && touch ~/.factory/saved`);
+  await keepConfig();
+  syncSoon();
 }
-/** Puts the factory's next.config.mjs back if the project's differs (the preview needs its basePath). */
-export async function ensureNextConfig() { await keepConfig(); }
+async function diskHolds(): Promise<{ id: string | null; rev: number }> {
+  const out = await sh(`cat ~/.factory/current 2>/dev/null; echo; cat ~/.factory/rev 2>/dev/null; true`);
+  const [id, rev] = out.split("\n").map((l) => l.trim());
+  return { id: id || null, rev: Number(rev) || 0 };
+}
+
+let openId: string | null = null;
+let saving: Promise<void> | null = null;
+/** Saves the open project's files now (one save at a time; a second call waits for it). */
+export function saveOpen(): Promise<void> {
+  const run = async () => {
+    const id = openId;
+    if (!id || diskGone) return;
+    const tar = await packApp();
+    const rev = Date.now();
+    await projects.saveFiles(id, tar);
+    await projects.updateList((list) => { const p = list.find((x) => x.id === id); if (p) { p.rev = rev; p.updatedAt = rev; } });
+    await sh(`echo ${rev} > ~/.factory/rev && touch ~/.factory/saved`);
+  };
+  const next = (saving ?? Promise.resolve()).then(run, run);
+  saving = next.finally(() => { if (saving === next) saving = null; });
+  return next;
+}
+/** Whether the app's files changed since the last save (the agent's shell commands write too). */
+async function changedSinceSave() {
+  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && find . \\( -path ./node_modules -o -path ./.next \\) -prune -o -newer ~/.factory/saved -print 2>/dev/null | head -1`]);
+  return r.stdout.trim() !== "";
+}
+let saveTimer: ReturnType<typeof setInterval> | undefined;
+/** Saves the open project whenever its files changed: every few seconds (a quick `find`), and as the tab is hidden or closed. */
+function keepSaving() {
+  clearInterval(saveTimer);
+  const check = () => { if (openId && !diskGone && !saving) void changedSinceSave().then((c) => (c ? saveOpen() : undefined)).catch(() => {}); };
+  saveTimer = setInterval(check, 3000);
+  // Closing a tab hides it first: a save started then usually finishes (a project's files are small).
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") check(); });
+  addEventListener("pagehide", check);
+}
+
+/** Puts project `id`'s files on this disk, first saving the disk's own project if it has edits the saved files don't. */
+async function bringIn(id: string) {
+  const list = await projects.readList();
+  const want = list.find((p) => p.id === id);
+  if (!want) throw new Error(`no project ${id}`);
+  const disk = await diskHolds();
+  const onDisk = disk.id ? list.find((p) => p.id === disk.id) : undefined;
+  // The disk's copy is current (nothing saved it elsewhere since): keep it, or save it before it goes.
+  const diskCurrent = !!onDisk && (onDisk.rev === 0 || disk.rev === onDisk.rev);
+  if (disk.id === id && diskCurrent) { openId = id; await saveOpen(); return; }
+  if (onDisk && diskCurrent && disk.id !== id && !(await projects.openElsewhere()).has(onDisk.id)) {
+    openId = onDisk.id;
+    await saveOpen().catch((e) => bootNote(`could not save ${onDisk.name} before switching: ${(e as Error).message}`));
+  }
+  openId = null;
+  const tar = await projects.loadFiles(id);
+  await unpackApp(id, want.rev, tar);
+  openId = id;
+  if (!tar) await saveOpen();
+}
+
+/**
+ * Projects from before they were kept outside the disk: the disk's list (~/.factory/projects.json),
+ * the open one in ${APP_DIR} and the others parked in ~/projects/<id>. Each one's files are saved
+ * and it joins the list. Once per disk (~/.factory/migrated); the old copies stay on the disk.
+ */
+async function migrateFromDisk() {
+  const old = await sh(`[ -f ~/.factory/projects.json ] && [ ! -f ~/.factory/migrated ] && cat ~/.factory/projects.json; true`);
+  if (!old) return;
+  let metas: { id: string; name: string; createdAt: number; updatedAt: number }[] = [];
+  try { metas = JSON.parse(old); } catch {}
+  const cur = (await sh(`cat ~/.factory/current 2>/dev/null; true`)) || "p1";
+  const known = new Set((await projects.readList()).map((p) => p.id));
+  const now = Date.now();
+  for (const m of metas) {
+    if (known.has(m.id)) continue;
+    let tar: Uint8Array | null = null;
+    if (m.id === cur) tar = await packApp();
+    else {
+      const r = await vm.exec("sh", ["-c", `[ -d ~/projects/${m.id} ] || exit 3; cd ~/projects/${m.id} && tar cf - .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; exitCode: number };
+      if (r.exitCode === 0) tar = r.stdout;
+    }
+    if (tar) await projects.saveFiles(m.id, tar);
+    await projects.updateList((list) => { if (!list.some((p) => p.id === m.id)) list.push({ ...m, rev: tar ? now : 0 }); });
+  }
+  await sh(`echo ${now} > ~/.factory/rev && touch ~/.factory/saved ~/.factory/migrated`);
+  bootNote(`moved ${metas.length} project${metas.length === 1 ? "" : "s"} off the disk into this browser's project storage`);
+}
+
+/**
+ * The project this tab opens: its own from before a reload, else the one opened last, else
+ * the newest. Open in another tab: a new project instead (a project is never open in two tabs).
+ */
+async function openAtBoot(status: Status) {
+  await migrateFromDisk();
+  let list = await projects.readList();
+  if (!list.length) {
+    // The first project: whatever this disk holds (the starter on a new disk).
+    const id = (await diskHolds()).id ?? "p1";
+    const now = Date.now();
+    await projects.updateList((l) => { if (!l.some((p) => p.id === id)) l.push({ id, name: "My app", createdAt: now, updatedAt: now, rev: 0 }); });
+    list = await projects.readList();
+  }
+  const session = projects.sessionProject();
+  let last: string | null = null;
+  try { last = JSON.parse(localStorage.getItem("factory.ui.project") ?? "null"); } catch {}
+  const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id;
+  const wanted = [session, last, newest].find((id) => id && list.some((p) => p.id === id)) ?? null;
+  let id: string | null = null;
+  if (wanted) {
+    // A reload: the page it replaces lets go of the project in a moment.
+    if (await projects.hold(wanted, wanted === session ? 4000 : 0)) id = wanted;
+    else bootNote(`“${list.find((p) => p.id === wanted)?.name}” is open in another tab: starting a new project here`);
+  }
+  if (!id) {
+    status("booting", "project");
+    id = projects.newId();
+    const now = Date.now();
+    const n = list.length + 1;
+    const nid = id;
+    await projects.updateList((l) => { l.push({ id: nid, name: `Project ${n}`, createdAt: now, updatedAt: now, rev: 0 }); });
+    await projects.hold(id);
+  }
+  await bringIn(id);
+  keepSaving();
+}
+
 async function keepConfig() {
   if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
 }
+/** Puts the factory's next.config.mjs back if the project's differs (the preview needs its basePath). */
+export async function ensureNextConfig() { await keepConfig(); }
 
-/** Every project, the open one marked current, most recently changed first. */
+/** Every project, the one open here marked current and the ones open in other tabs marked elsewhere, most recently changed first. */
 export async function listProjects(): Promise<Project[]> {
-  const list = await readMeta();
-  const cur = await projectsSh("current");
-  return list.map((p) => ({ ...p, current: p.id === cur })).sort((a, b) => b.updatedAt - a.updatedAt);
+  const [list, elsewhere] = await Promise.all([projects.readList(), projects.openElsewhere()]);
+  return list.map(({ rev: _rev, ...p }) => ({ ...p, current: p.id === openId, elsewhere: elsewhere.has(p.id) })).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Takes project `id` for this tab and puts its files on the disk; the one open before is saved and let go. */
+async function openHere(id: string) {
+  if (id === openId) return;
+  if (saving) await saving.catch(() => {});
+  if (openId) await saveOpen();
+  if (!(await projects.hold(id))) throw new ProjectOpenElsewhereError();
+  openId = null;
+  const want = (await projects.readList()).find((p) => p.id === id);
+  if (!want) throw new Error(`no project ${id}`);
+  await unpackApp(id, want.rev, await projects.loadFiles(id));
+  openId = id;
 }
 
 /** A new project from the starter app, opened. */
 export async function createProject(name: string): Promise<Project> {
   const now = Date.now();
-  const id = `p${now.toString(36)}`;
-  const list = await readMeta();
-  await projectsSh("new", id);
-  list.push({ id, name: name.trim() || "Untitled", createdAt: now, updatedAt: now });
-  await writeMeta(list);
-  await keepConfig();
-  return { id, name: name.trim() || "Untitled", createdAt: now, updatedAt: now, current: true };
+  const id = projects.newId();
+  const p = { id, name: name.trim() || "Untitled", createdAt: now, updatedAt: now, rev: 0 };
+  await projects.updateList((list) => { list.push(p); });
+  await openHere(id);
+  await saveOpen();
+  return { id, name: p.name, createdAt: now, updatedAt: now, current: true, elsewhere: false };
 }
 
-/** Opens a project (parks the open one). */
+/** Opens a project here (the open one is saved first). Open in another tab: ProjectOpenElsewhereError. */
 export async function switchProject(id: string) {
-  const list = await readMeta();
-  if (!list.some((p) => p.id === id)) throw new Error(`no project ${id}`);
-  await projectsSh("switch", id);
-  await keepConfig();
+  await openHere(id);
 }
 
 export async function renameProject(id: string, name: string) {
-  const list = await readMeta();
-  const p = list.find((x) => x.id === id);
-  if (!p) throw new Error(`no project ${id}`);
-  p.name = name.trim() || p.name;
-  await writeMeta(list);
+  await projects.updateList((list) => { const p = list.find((x) => x.id === id); if (p) p.name = name.trim() || p.name; });
 }
 
-/** Deletes a parked project (not the open one). */
+/** Deletes a project that no tab has open: its files and its place in the list. */
 export async function deleteProject(id: string) {
-  await projectsSh("delete", id);
-  await writeMeta((await readMeta()).filter((p) => p.id !== id));
+  if (id === openId) throw new Error("cannot delete the open project");
+  if ((await projects.openElsewhere()).has(id)) throw new ProjectOpenElsewhereError();
+  await projects.updateList((list) => { const i = list.findIndex((p) => p.id === id); if (i >= 0) list.splice(i, 1); });
+  await projects.dropFiles(id);
 }
 
-/** Marks the open project as changed now (call after the agent or the editor writes). */
+/** The open project changed (the agent or the editor wrote): save its files. */
 export async function touchProject() {
-  const cur = await projectsSh("current");
-  const list = await readMeta();
-  const p = list.find((x) => x.id === cur);
-  if (p) { p.updatedAt = Date.now(); await writeMeta(list); }
+  await saveOpen();
 }
+
+/** The project open in this tab. */
+export const openProjectId = () => openId;

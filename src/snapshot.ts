@@ -38,8 +38,14 @@ export type DiskManifest = {
   snapshot?: { file: string; cpus: number; memoryMiB: number; bytes: number; raw: number };
 };
 
-/** The IndexedDB store (persist name) of the tab's writes to this image. */
-export const storeName = (m: DiskManifest) => `v0id-disk-${m.version}`;
+// Each tab runs its own Linux on a disk slot of its own (src/linux.ts acquireSlot): slot 0 is the
+// one disk there always was (its store and snapshot keep their names), slot n > 0 has "-s<n>".
+let slot = 0;
+export const setSlot = (n: number) => { slot = n; };
+export const currentSlot = () => slot;
+const slotKey = (m: DiskManifest) => (slot ? `${m.version}-s${slot}` : m.version);
+/** The IndexedDB store (persist name) of this slot's writes to this image. */
+export const storeName = (m: DiskManifest) => `v0id-disk-${slotKey(m)}`;
 /** The data image's URL, as the disk spec gives it (its identity includes it). */
 export const dataUrl = (m: DiskManifest) => `/unk/${m.data}`;
 const BAKED_UID = "v0id-baked";
@@ -71,7 +77,7 @@ async function dir() {
 }
 async function readSidecar(m: DiskManifest): Promise<Sidecar | null> {
   try {
-    const f = await (await (await dir()).getFileHandle(`${m.version}.json`)).getFile();
+    const f = await (await (await dir()).getFileHandle(`${slotKey(m)}.json`)).getFile();
     return JSON.parse(await f.text());
   } catch {
     return null;
@@ -90,13 +96,13 @@ export async function findRestore(m: DiskManifest, port: number, log: (s: string
   const { decodeSnapshot, HttpBase } = await loadUnkernel();
   let meta: StoreMeta;
   try { meta = await storeMeta(storeName(m)); } catch (e) { log(`snapshot: the disk's store cannot be read (${(e as Error).message})`); return null; }
-  // Snapshots of other disks (another bake) can never restore again.
-  try { const d = await dir(); for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(`${m.version}.`)) await d.removeEntry(name).catch(() => {}); } catch {}
+  // Snapshots of other bakes can never restore again (this bake's other slots can).
+  try { const d = await dir(); for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(m.version)) await d.removeEntry(name).catch(() => {}); } catch {}
   // 1. This tab's own.
   const side = await readSidecar(m);
   if (side && side.store === storeName(m) && side.port === port && !meta.reset && meta.uid === side.uid && meta.gen === side.gen) {
     try {
-      const f = await (await (await dir()).getFileHandle(`${m.version}.snap`)).getFile();
+      const f = await (await (await dir()).getFileHandle(`${slotKey(m)}.snap`)).getFile();
       const snap = decodeSnapshot(new Uint8Array(await f.arrayBuffer()));
       return { snap, source: "tab", bytes: f.size, ms: performance.now() - t0 };
     } catch (e) {
@@ -169,7 +175,7 @@ export async function saveSnapshot(vm: VM, m: DiskManifest, port: number): Promi
   const t0 = performance.now();
   const { encodeSnapshot } = await loadUnkernel();
   const d = await dir();
-  await d.removeEntry(`${m.version}.json`).catch(() => {}); // the sidecar marks a complete snapshot
+  await d.removeEntry(`${slotKey(m)}.json`).catch(() => {}); // the sidecar marks a complete snapshot
   // dropCaches: the guest's clean page cache is not saved (re-read from the disk later),
   // which keeps the snapshot to what next dev and the kernel hold.
   const snap = await vm.snapshot({ dropCaches: true });
@@ -179,22 +185,22 @@ export async function saveSnapshot(vm: VM, m: DiskManifest, port: number): Promi
   if (!disk || !uid || !disk.identity.startsWith(`store kwdisk:${storeName(m)} `)) throw new Error(`the data disk is not the persistent store (${disk?.identity})`);
   let enc: Uint8Array | null = encodeSnapshot(snap);
   const bytes = enc.length;
-  const w = await (await d.getFileHandle(`${m.version}.snap`, { create: true })).createWritable();
+  const w = await (await d.getFileHandle(`${slotKey(m)}.snap`, { create: true })).createWritable();
   await w.write(enc as Uint8Array<ArrayBuffer>);
   await w.close();
   enc = null;
   const side: Sidecar = { version: m.version, store: storeName(m), uid, gen: disk.gen, cpus: snap.cpus ?? 1, port, bytes, takenAt: Date.now() };
-  const sw = await (await d.getFileHandle(`${m.version}.json`, { create: true })).createWritable();
+  const sw = await (await d.getFileHandle(`${slotKey(m)}.json`, { create: true })).createWritable();
   await sw.write(JSON.stringify(side));
   await sw.close();
   // Older disks' snapshots can never restore again.
-  for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(`${m.version}.`)) await d.removeEntry(name).catch(() => {});
+  for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(m.version)) await d.removeEntry(name).catch(() => {});
   return { bytes, gen: disk.gen, ms: performance.now() - t0, pauseMs };
 }
 
 /** Drops this tab's snapshot (e.g. after its restore failed). */
 export async function dropSnapshot(m: DiskManifest) {
-  try { const d = await dir(); await d.removeEntry(`${m.version}.json`); await d.removeEntry(`${m.version}.snap`); } catch {}
+  try { const d = await dir(); await d.removeEntry(`${slotKey(m)}.json`); await d.removeEntry(`${slotKey(m)}.snap`); } catch {}
 }
 
 /**

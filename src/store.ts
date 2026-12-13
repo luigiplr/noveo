@@ -24,17 +24,25 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
-export async function loadVersions(): Promise<SavedVersion[]> {
+// Each project has its own list (two tabs, two projects). The one list from before goes to the
+// first project that reads its own, which on the first boot is the project that was open.
+export async function loadVersions(project: string): Promise<SavedVersion[]> {
   try {
-    return ((await tx("readonly", (s) => s.get("versions"))) as SavedVersion[] | undefined) ?? [];
+    const own = (await tx("readonly", (s) => s.get(`versions.${project}`))) as SavedVersion[] | undefined;
+    if (own) return own;
+    const old = (await tx("readonly", (s) => s.get("versions"))) as SavedVersion[] | undefined;
+    if (!old) return [];
+    await tx("readwrite", (s) => s.put(old, `versions.${project}`));
+    await tx("readwrite", (s) => s.delete("versions"));
+    return old;
   } catch {
     return [];
   }
 }
 
-export async function saveVersions(v: SavedVersion[]) {
+export async function saveVersions(project: string, v: SavedVersion[]) {
   try {
-    await tx("readwrite", (s) => s.put(v, "versions"));
+    await tx("readwrite", (s) => s.put(v, `versions.${project}`));
   } catch (e) {
     console.warn("[factory] could not save versions", e);
   }

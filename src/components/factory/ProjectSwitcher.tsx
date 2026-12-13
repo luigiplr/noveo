@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { deleteProject, newProject, openProject, renameProject, useFactory } from "@/ui/factory";
+import { deleteProject, newProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
 
@@ -26,7 +26,9 @@ export function ProjectSwitcher() {
   const current = projects.find((p) => p.id === projectId);
 
   useEffect(() => {
-    if (!open) { setEditing(null); setConfirm(null); }
+    if (!open) { setEditing(null); setConfirm(null); return; }
+    // Which projects other tabs have open changes without a word to this one: look again on open.
+    void refreshProjects();
   }, [open]);
 
   if (!projects.length) return <ProjectSourcesDialogs />;
@@ -62,15 +64,15 @@ export function ProjectSwitcher() {
                 key={p.id}
                 onSelect={(e) => {
                   if (confirm === p.id) { e.preventDefault(); return; }
-                  if (p.id !== projectId && !busy) void run("open", () => openProject(p.id));
+                  if (p.id !== projectId && !busy && !p.elsewhere) void run("open", () => openProject(p.id));
                 }}
-                disabled={busy && p.id !== projectId}
+                disabled={(busy && p.id !== projectId) || p.elsewhere}
                 className="group items-start gap-2 py-1.5"
               >
                 <Check className={cn("mt-0.5 size-3.5 shrink-0", p.id === projectId ? "opacity-100" : "opacity-0")} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px]">{p.name}</div>
-                  <div className="text-[11px] text-muted-foreground">{ago(p.updatedAt)}</div>
+                  <div className="text-[11px] text-muted-foreground">{p.elsewhere ? "Open in another tab" : ago(p.updatedAt)}</div>
                 </div>
                 {confirm === p.id ? (
                   <span className="flex shrink-0 items-center gap-1 self-center">
@@ -93,7 +95,7 @@ export function ProjectSwitcher() {
                     >
                       <Pencil className="size-3" />
                     </button>
-                    {p.id !== projectId && (
+                    {p.id !== projectId && !p.elsewhere && (
                       <button
                         aria-label={`Delete ${p.name}`}
                         className="rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"
