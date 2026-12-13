@@ -14,7 +14,10 @@ for uid in $(curl -fsS "$API" -H "$AUTH" | node -e 'let s="";process.stdin.on("d
   curl -fsS -X DELETE "$API/$uid" -H "$AUTH" >/dev/null
 done
 created=$(curl -fsS -X POST "$API" -H "$AUTH" -H "content-type: application/json" -d "{\"name\":\"$NAME\"}")
-uid=$(printf %s "$created" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).result.uid))')
+uid=$(printf %s "$created" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).result?.uid ?? ""))')
 printf %s "$uid" | ./node_modules/.bin/wrangler secret put TURN_KEY_ID --name "$WORKER" >/dev/null
-printf %s "$created" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const k=JSON.parse(s).result.key;if(!k)process.exit(3);process.stdout.write(k)})' | ./node_modules/.bin/wrangler secret put TURN_KEY_API_TOKEN --name "$WORKER" >/dev/null
+# The create response holds the token as `secret` (and only there). Read it first, so a missing one stops the script instead of setting an empty secret.
+token=$(printf %s "$created" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const k=JSON.parse(s).result?.secret;if(!k)process.exit(3);process.stdout.write(k)})')
+[ -n "$uid" ] && [ -n "$token" ]
+printf %s "$token" | ./node_modules/.bin/wrangler secret put TURN_KEY_API_TOKEN --name "$WORKER" >/dev/null
 echo "created TURN key $NAME and set TURN_KEY_ID and TURN_KEY_API_TOKEN on $WORKER"

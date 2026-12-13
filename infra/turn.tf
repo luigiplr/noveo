@@ -9,7 +9,7 @@
 variable "turn_key_rotation" {
   description = "Change to replace the TURN key (and the Worker's TURN secrets)."
   type        = number
-  default     = 1
+  default     = 2
 }
 
 resource "terraform_data" "turn_key" {
