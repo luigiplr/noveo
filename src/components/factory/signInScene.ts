@@ -4,6 +4,7 @@
 // it, in the agent's blue; the code flies back along a lower arc into Noveo's input box, which
 // fills and glows. Then it rests and goes again. One THREE.Points draw call, the whole loop in the
 // shader; a renderer of its own, made when the picture shows and let go when it goes.
+import { sceneLoop } from "./sceneLoop";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, mulberry } from "./voidField";
 
@@ -172,21 +173,12 @@ export function createSignInScene(container: HTMLElement, opts: { still: boolean
   const watch = new ResizeObserver(resize);
   watch.observe(container);
 
-  let raf = 0, last = performance.now();
-  const frame = (now: number) => {
-    uniforms.uTime.value += Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
-    draw();
-    raf = document.visibilityState === "visible" ? requestAnimationFrame(frame) : 0;
-  };
-  const onVis = () => { if (!opts.still && !raf && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  document.addEventListener("visibilitychange", onVis);
-  if (opts.still) draw(); else raf = requestAnimationFrame(frame);
+  const loop = sceneLoop(container, (dt) => { uniforms.uTime.value += dt; draw(); }, { still: opts.still });
+  if (opts.still) draw();
   return {
     dispose() {
-      cancelAnimationFrame(raf);
+      loop.dispose();
       watch.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
       geometry.dispose();
       material.dispose();
       renderer.domElement.remove();
