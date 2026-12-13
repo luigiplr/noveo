@@ -12,7 +12,7 @@ rmSync(`${root}.ui-profile/Default/Sessions`, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(`${root}.ui-profile`, { channel: "chrome", headless: !process.argv.includes("--headed"), viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 const page = ctx.pages()[0] ?? (await ctx.newPage());
 page.on("pageerror", (e) => console.log("  pageerror:", e.message));
-const URL_ = process.env.URL ?? "http://localhost:5173/";
+const URL_ = process.env.URL ?? "http://localhost:5173/app";
 await page.goto(URL_);
 await page.evaluate(() => { localStorage.setItem("factory.agentView", "chat"); localStorage.setItem("factory.theme", "light"); });
 

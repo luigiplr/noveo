@@ -41,7 +41,7 @@ const exec = (cmd, ms = 120_000) => page.evaluate(([c, ms]) => window.factory.ex
 const closeDialog = async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(300); };
 
 try {
-  await page.goto(process.env.URL ?? "http://localhost:5173/");
+  await page.goto(process.env.URL ?? "http://localhost:5173/app");
   await page.waitForFunction(() => window.factory?.state?.phase === "ready", null, { timeout: 600_000 });
   say("ready");
 

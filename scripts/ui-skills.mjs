@@ -11,7 +11,7 @@ const root = new URL("..", import.meta.url).pathname;
 const out = `${root}.ui-shots`;
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(`${tmpdir()}/v0id-skills-`);
-const BASE = (process.env.URL ?? "http://localhost:5173/").replace(/\/?$/, "/");
+const BASE = (process.env.URL ?? "http://localhost:5173/app").replace(/\/?$/, "/");
 const GH = process.env.SKILL_URL ?? "https://github.com/vercel-labs/agent-skills/tree/main/skills/composition-patterns";
 const MODEL = process.env.MODEL ?? "anthropic/claude-haiku-5.5";
 

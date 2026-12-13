@@ -50,7 +50,7 @@ The right-hand panes can pop out into their own windows.
 git clone https://github.com/luigiplr/noveo && cd noveo
 pnpm install
 pnpm disk:bake    # builds the Linux image into public/unk/ (takes a while)
-pnpm dev          # http://localhost:5173
+pnpm dev          # http://localhost:5173 (the landing page; the app is at /app)
 ```
 
 Open it in Chrome, which supports WebAssembly JSPI (Noveo needs it), and add a model in Settings.

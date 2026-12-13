@@ -6,7 +6,7 @@
 // node scripts/oauth-check.mjs   (URL=http://localhost:5173/ by default)
 import { chromium } from "playwright-core";
 
-const URL_ = (process.env.URL ?? "http://localhost:5173/").replace(/\/?$/, "/");
+const URL_ = (process.env.URL ?? "http://localhost:5173/app").replace(/\/?$/, "/");
 const browser = await chromium.launch({ channel: "chrome", headless: !process.argv.includes("--headed") });
 const ctx = await browser.newContext();
 const page = await ctx.newPage();

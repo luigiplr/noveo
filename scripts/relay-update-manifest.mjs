@@ -14,16 +14,15 @@ export function updateManifest(dir, tag) {
     signature: readFileSync(join(dir, sigFile), "utf8").trim(),
     url: `${base}/${file}`,
   });
-  const mac = platform("noveo-relay-macos.app.tar.gz", "noveo-relay-macos.app.tar.gz.sig");
   const win = platform("noveo-relay-windows.exe", "noveo-relay-windows.exe.sig");
   const linux = platform("noveo-relay-linux.AppImage", "noveo-relay-linux.AppImage.sig");
   const manifest = {
     version,
     notes: `Noveo Relay ${version}`,
     pub_date: new Date().toISOString(),
+    // macOS is deliberately absent until the notarization lane replaces the app bundle,
+    // signs it with the updater key and adds both darwin entries. Never offer an unsigned update.
     platforms: {
-      "darwin-aarch64": mac,
-      darwin: mac,
       "windows-x86_64": win,
       windows: win,
       "linux-x86_64": linux,
