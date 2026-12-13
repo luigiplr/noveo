@@ -5,8 +5,8 @@
 // would make every save of the project's files (a tar, every few seconds) tens of MB.
 // The app reaches it with Drizzle over postgres.js and DATABASE_URL, which is what a deploy
 // points at the visitor's own Supabase or Neon instead (guest/skills/database/SKILL.md).
-// Nothing is installed until the agent first uses a database tool: then `pnpm add` fetches the
-// packages from npm (the guest's one network route).
+// Nothing is installed until the agent first uses a database tool: then `bun add` (or `pnpm add`
+// on an older disk) fetches the packages from npm, the guest's one network route.
 import { exec, guestExec, readFile, writeFile, writeGuestFile } from "@/linux";
 import DB_SCRIPT from "./db-script.mjs?raw";
 
@@ -58,8 +58,10 @@ export function ensureDb(signal?: AbortSignal): Promise<string[]> {
   return (setup ??= (async () => {
     const did: string[] = [];
     if (!(await installed())) {
-      // Without auto-installed peers: pglite-socket lists every PGlite extension as one.
-      const r = await exec(`pnpm add --config.auto-install-peers=false --reporter=append-only ${PACKAGES.join(" ")} 2>&1 | tail -15`, 300_000, signal);
+      // The disk's package manager: bun on newer disks, pnpm before. pnpm leaves out the peers
+      // pglite-socket lists (every PGlite extension), which the server doesn't need.
+      const pkgs = PACKAGES.join(" ");
+      const r = await exec(`if command -v bun >/dev/null 2>&1; then bun add --exact ${pkgs}; else pnpm add --config.auto-install-peers=false --reporter=append-only ${pkgs}; fi 2>&1 | tail -15`, 300_000, signal);
       if (r.code !== 0 || !(await installed())) throw new Error(`Couldn't install the database packages:\n${r.output.slice(-1500)}`);
       did.push(`installed ${PACKAGES.join(", ")}`);
     }

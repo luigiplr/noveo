@@ -10,7 +10,7 @@ export function dbTools(changed: (path: string) => void): HostTool[] {
   return [
     {
       name: "db_schema",
-      description: "Shows the app's local Postgres database: every table with its columns, types, keys and defaults. The first database call sets the database up (installs PGlite, Drizzle and postgres.js with pnpm, scaffolds lib/db.js and db/schema.js, starts it); read ~/.factory/skills/database/SKILL.md before building with it.",
+      description: "Shows the app's local Postgres database: every table with its columns, types, keys and defaults. The first database call sets the database up (installs PGlite, Drizzle and postgres.js, scaffolds lib/db.js and db/schema.js, starts it); read ~/.factory/skills/database/SKILL.md before building with it.",
       idempotent: true,
       inputSchema: { type: "object", properties: {} },
       execute: async (_: unknown, { signal }) => (await db()).runDb({ op: "schema" }, signal),

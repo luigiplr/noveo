@@ -684,6 +684,8 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "diagnostics": return "checking for problems";
     case "design_review": return "reviewing the design";
     case "audit_page": return "auditing the page";
+    case "db_schema": case "db_query": case "migrate": return "working on the database";
+    case "generate_image": return "making an image";
     case "diff_since": return "looking at what changed";
     case "restore": return `going back to ${s("ref")}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;

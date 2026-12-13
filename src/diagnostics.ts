@@ -113,13 +113,14 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
   else if (lint.code === null) skipped.push("eslint (took over 2 minutes)");
   else { ran.push("eslint"); problems.push(...parseEslint(lint.output)); }
 
+  // The preview first: loading it makes next dev compile the route, so its log is current after.
+  const runtime = parseRuntime(await host.runtimeErrors());
   const log = await host.nextLog();
   if (log !== null) { ran.push("next"); problems.push(...parseNextLog(log)); }
   const build = host.buildErrors();
   if (build) { ran.push("build"); problems.push({ source: "build", severity: "error", message: build.slice(0, 3000) }); }
-
   ran.push("runtime");
-  problems.push(...parseRuntime(await host.runtimeErrors()));
+  problems.push(...runtime);
   return { problems, ran, skipped };
 }
 

@@ -20,7 +20,7 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, Wrench, X,
+  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -513,6 +513,13 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   diff_since: GitCompare,
   restore: History,
   get_selection: SquareDashedMousePointer,
+  db_schema: Database,
+  db_query: Database,
+  migrate: Database,
+  list_secrets: KeyRound,
+  generate_image: ImagePlus,
+  design_review: ScanEye,
+  audit_page: Accessibility,
   run: SquareTerminal,
   // v0id-browser (src/mcp/browserServer.ts)
   get_window_state: Camera,

@@ -11,7 +11,7 @@ Small, throwaway state (a theme, a draft) still belongs in React state or localS
 
 ## Tools
 
-- `db_schema`: the tables, columns and keys. **The first database call sets everything up**: it installs `@electric-sql/pglite`, `@electric-sql/pglite-socket`, `drizzle-orm` and `postgres` with pnpm (a minute or two), writes `lib/db.js` and `db/schema.js` if they are missing, and starts the server. Call it first.
+- `db_schema`: the tables, columns and keys. **The first database call sets everything up**: it installs `@electric-sql/pglite`, `@electric-sql/pglite-socket`, `drizzle-orm` and `postgres` (a minute or two), writes `lib/db.js` and `db/schema.js` if they are missing, and starts the server. Call it first.
 - `migrate` with `name` and `sql`: writes `db/migrations/<timestamp>_<name>.sql` and applies it. Without arguments it applies whatever is pending. Each file runs once, in a transaction.
 - `db_query`: runs SQL and shows rows. Read-only unless `write: true`; use writes for seed data or a fix the user asked for, and change tables only with `migrate`.
 
