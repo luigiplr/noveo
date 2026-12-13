@@ -5,7 +5,7 @@ import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
 import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, useDiskHere, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { useElapsed, useSeconds } from "./useElapsed";
+import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
 import type { Outline, PaneMode } from "./paneField";
 import { outlineOf } from "./paneOutline";
@@ -428,25 +428,12 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
   );
 }
 
-/** The agent is at work and the page shows nothing yet: the scene builds a page (PaneScene), and this says what the agent is doing. */
-function Working(props: { activity?: string; started?: number }) {
-  const storeActivity = useFactory((s) => s.activity);
-  const storeStarted = useFactory((s) => s.turnStartedAt);
-  const activity = props.activity ?? storeActivity;
-  const elapsed = useElapsed(props.started ?? storeStarted);
+/** The agent is at work and the page shows nothing yet: the scene builds a page (PaneScene). */
+function Working(_props: { activity?: string; started?: number }) {
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-9 px-6 py-10 [container-type:size]">
-      {/* Where the page is built: as wide as fits, the activity line still in view below it. */}
-      <div data-scene-box className="shrink-0" style={{ width: "min(680px, 100cqw - 48px, (100cqh - 150px) / 0.62)", aspectRatio: "1 / 0.62" }} />
-      <div data-void-text className="flex max-w-[min(28rem,100%)] min-w-0 items-center gap-2.5 text-xs">
-        <span className="relative flex size-2 shrink-0">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-agent/60" />
-          <span className="relative inline-flex size-2 rounded-full bg-agent" />
-        </span>
-        <span className="shrink-0 text-foreground">Building…</span>
-        <span className="min-w-0 truncate text-muted-foreground">{activity ? `· ${activity}` : ""}</span>
-        <span className="shrink-0 pl-1 font-mono text-muted-foreground tabular-nums">{elapsed}</span>
-      </div>
+    <div className="flex size-full items-center justify-center px-6 py-10 [container-type:size]">
+      <div data-scene-box className="shrink-0" style={{ width: "min(680px, 100cqw - 48px, 100cqh / 0.62 - 48px)", aspectRatio: "1 / 0.62" }} />
+      <span role="status" className="sr-only">Building</span>
     </div>
   );
 }
