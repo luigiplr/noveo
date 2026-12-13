@@ -35,7 +35,13 @@ const NF = 640, SLOTS = 7, PER = 1600, NP = 48, NC = 36, NX = PER - NP - NC;
 const N = NF + SLOTS * PER;
 const HIDE = 0, FRAME = 1, GLYPH = 2, CARET = 3;
 /** Type size, line height (in type sizes), padding inside the frame, CSS px. */
-const PX = 12.5, LH = 1.6, PAD = 14;
+const PX = 13, LH = 1.6, PAD = 14;
+/** Points per character: dense enough that a 13 px glyph reads as a letter, not a scatter. */
+const PER_CHAR = 36;
+/** The frame stays in the background: the commands are what to read. */
+const FRAME_ALPHA = 0.26;
+/** A command's brightness by age: the newest first, each older one a step dimmer. */
+const AGE = [1, 0.74, 0.6, 0.5, 0.42, 0.36];
 /** Seconds: lines sliding to their new places, a new line typed in, the frame gathering. */
 const SLIDE = 0.45, TYPE = 0.55;
 
@@ -140,7 +146,7 @@ export function createPaneTerminal(shared: TermShared, helpers: TermHelpers): Pa
   /** A line's points, at (0, 0), made once per text. */
   function shape(key: string, text: string, chars: number): Slot {
     MathUtils.seededRandom(0x1000 + text.length);
-    const glyphs = text ? helpers.text(text, { x: 0, y: 0, px: PX, align: "left" }, Math.min(NX, Math.max(24, text.length * 20)), rand, 500, MONO) : [];
+    const glyphs = text ? helpers.text(text, { x: 0, y: 0, px: PX, align: "left" }, Math.min(NX, Math.max(40, text.length * PER_CHAR)), rand, 500, MONO) : [];
     const prompt = helpers.text("$", { x: 0, y: 0, px: PX, align: "left" }, NP, rand, 600, MONO);
     return { key, text, chars, prompt, glyphs, end: glyphs.reduce((m, p) => Math.max(m, p[0]), 0) };
   }
@@ -153,10 +159,13 @@ export function createPaneTerminal(shared: TermShared, helpers: TermHelpers): Pa
     next.fill(0);
     if (!box) { upload(); return; }
     const b = box;
-    helpers.frame({ ...b, r: 10 }, NF, rand).slice(0, NF).forEach(([x, y], i) => set(i, x, y, 0.42, -1, FRAME));
+    helpers.frame({ ...b, r: 10 }, NF, rand).slice(0, NF).forEach(([x, y], i) => set(i, x, y, FRAME_ALPHA, -1, FRAME));
     const rows = Math.max(1, Math.floor((b.h - 2 * PAD) / (PX * LH)));
     const shown = lines.slice(-rows);
     const chars = fits();
+    // Each command's age (0: the newest); a line of output takes its command's.
+    const age: number[] = [];
+    for (let k = shown.length - 1, n = -1; k >= 0; k--) { if (shown[k].prompt) n++; age[k] = Math.max(0, n); }
     // Keep each line's slot; a new line takes a free one.
     const keys = new Set(shown.map((l) => l.key));
     const fresh = new Set<number>();
@@ -177,9 +186,9 @@ export function createPaneTerminal(shared: TermShared, helpers: TermHelpers): Pa
       const base = NF + s * PER;
       const y = b.y + b.h - PAD - (shown.length - 1 - row + 0.5) * PX * LH;
       const x0 = b.x + PAD, tx = x0 + PX * 1.3;
-      const bright = l.tone === "run" || l.tone === "last" ? 1 : l.tone === "out" ? 0.42 : 0.55;
+      const bright = l.tone === "run" || l.tone === "last" ? 1 : l.tone === "out" ? 0.5 : AGE[Math.min(age[row], AGE.length - 1)];
       const span = sl.end || 1;
-      sl.prompt.forEach(([px, py], k) => set(base + k, x0 + px, y + py, l.prompt ? Math.max(bright, 0.75) : 0, isNew ? 0 : -1, GLYPH, l.tone === "error" ? 0 : 1, l.tone === "error" ? 1 : 0));
+      sl.prompt.forEach(([px, py], k) => set(base + k, x0 + px, y + py, l.prompt ? bright : 0, isNew ? 0 : -1, GLYPH, l.tone === "error" ? 0 : 1, l.tone === "error" ? 1 : 0));
       sl.glyphs.forEach(([px, py], k) => set(base + NP + k, (l.prompt ? tx : x0 + PX * 1.3) + px, y + py, bright, isNew ? 0.04 + 0.92 * (px / span) : -1, GLYPH));
       for (let k = 0; k < NC; k++) set(base + NP + NX + k, tx + sl.end + 5 + (rand() - 0.5) * 6, y + (rand() - 0.5) * PX * 0.95, l.tone === "run" ? 1 : 0, isNew ? 0.96 : -1, CARET, 1);
       // A new line comes in where it will be.
