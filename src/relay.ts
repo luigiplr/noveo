@@ -104,6 +104,8 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
       signal: req.signal,
     });
   } catch (e) {
+    // A stopped turn (Stop, a timeout) is not a missing Relay.
+    if ((e as Error)?.name === "AbortError" || req.signal.aborted) throw e;
     announce(req.url);
     throw new RelayUnavailable("Noveo Relay isn't running. Start it, or check its pairing token in Settings.");
   }

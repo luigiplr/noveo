@@ -12,7 +12,8 @@ import { relayRequired } from "@/ui/modelNetwork";
 
 /** Sign in to a provider from the OAuth registry (src/ui/oauth): a pop-up, device code, or pasted code. */
 /** `autoStart`: chosen from the sign-in tiles, so it begins at once (with its warning first, if it has one). */
-export function OAuthAccount({ provider, error, autoStart, onStarted }: { provider: OAuthProvider; error?: string; autoStart?: boolean; onStarted?: () => void }) {
+/** `onFlowEnd`: a sign-in that autoStart began has ended (signed in, or given up), for a caller showing only it. */
+export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd }: { provider: OAuthProvider; error?: string; autoStart?: boolean; onStarted?: () => void; onFlowEnd?: (signedIn: boolean) => void }) {
   const [status, setStatus] = useState(() => provider.status());
   const [busy, setBusy] = useState(false);
   // Pop-up sign-ins go through the shared start (src/ui/useSignIn.ts): it lets go if the pop-up closes unfinished.
@@ -36,9 +37,16 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
     const off = provider.onChange(() => setStatus(provider.status()));
     return () => { off(); abort.current?.abort(); };
   }, [provider]);
+  // A sign-in begun by autoStart ends when none of its dialogs is open any more.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStarted.current || guide || warning || code || paste) return;
+    if (status.signedIn || !(busy || popup.busy === provider.id)) { autoStarted.current = false; onFlowEnd?.(status.signedIn); }
+  }, [guide, warning, code, paste, busy, popup.busy, status.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   // From a tile: the warning straight away (its Accept is the click that opens the sign-in page).
   useEffect(() => {
     if (!autoStart || provider.status().signedIn) return;
+    autoStarted.current = true;
     onStarted?.();
     // A copy-code sign-in steps through its warning in its own dialog.
     if (pasteFlow) setGuide(true);

@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RELAY_EVENT } from "@/relay";
+import { RELAY_EVENT, relayHealthy } from "@/relay";
+import { extensionPresent } from "@/extension";
 import { NetworkWays } from "./NetworkWays";
 
 export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => void }) {
@@ -13,8 +14,12 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const needed = (e: Event) => {
+    const needed = async (e: Event) => {
       const url = (e as CustomEvent<{ url?: string }>).detail?.url;
+      // Already connected (the extension answers, or the paired Relay does): the request failed for
+      // another reason (a blip, the site itself), so there is nothing to set up and no dialog.
+      const [ext, relay] = await Promise.all([extensionPresent().catch(() => false), relayHealthy().catch(() => false)]);
+      if (ext || relay) return;
       let name = "this site";
       try { if (url) name = new URL(url).host; } catch {}
       setHost(name);
@@ -26,7 +31,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
 
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open) setHost(null); }}>
-      <DialogContent nested size="lg">
+      <DialogContent nested className="sm:max-w-[min(1040px,94vw)]">
         <DialogHeader>
           <DialogTitle>Connect your session to {host}</DialogTitle>
           <DialogDescription>
@@ -41,7 +46,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </p>
         )}
 
-        {host && <NetworkWays compact onReady={() => setReady(true)} />}
+        {host && <NetworkWays compact wide onReady={() => setReady(true)} />}
         </DialogBody>
 
         <DialogFooter className="items-center">

@@ -60,6 +60,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   const [via, setVia] = useState<"signin" | "key">("signin");
   // A copy-code sign-in chosen from its tile: it begins at once (OAuthAccount autoStart).
   const [autoStart, setAutoStart] = useState<PresetId | null>(null);
+  // Opened for a sign-in alone (from the welcome): Settings stays out of sight behind it, and closes with it.
+  const [signInOnly, setSignInOnly] = useState(false);
   const [draft, setDraft] = useState<ModelSettings>(() => getState().settings);
   const [advanced, setAdvanced] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -90,6 +92,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
     if (page === "network") { setProvider(null); setSection("network"); return; }
+    setSignInOnly(!!page?.startsWith("signin:"));
     if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; setVia("signin"); pick(id); setAutoStart(id); return; }
     setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");
     setAutoStart(null);
@@ -154,7 +157,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(780px,94vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1040px,94vw)] sm:flex-row">
+      <DialogContent className={cn("flex h-[min(780px,94vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1040px,94vw)] sm:flex-row", signInOnly && "invisible")}>
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">Model source and accounts</DialogDescription>
         <Rail section={section} active={active} onSelect={select} />
@@ -216,7 +219,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                 {provider === "chatgpt" ? (
                   <ChatgptAccount error={errorOf("account")} onChange={() => setTick((t) => t + 1)} />
                 ) : oauth ? (
-                  <OAuthAccount provider={oauth} error={errorOf("account")} autoStart={autoStart === provider} onStarted={() => setAutoStart(null)} />
+                  <OAuthAccount provider={oauth} error={errorOf("account")} autoStart={autoStart === provider} onStarted={() => setAutoStart(null)} onFlowEnd={(ok) => { if (!signInOnly) return; setSignInOnly(false); if (ok) use(); else onOpenChange(false); }} />
                 ) : (
                   <>
                     {preset.group === "selfhosted" && (
