@@ -62,4 +62,4 @@ The local database stays in this browser. For a deployed app the user brings the
 Rules:
 
 - The connection string is a password. Never write it into a project file, a commit or the chat. Ask for it with `ask_user` as a secret field when the user wants to try it here, and tell them to set `DATABASE_URL` in their host's environment settings (Vercel → Project → Settings → Environment Variables) for the deploy.
-- This Linux can't reach Supabase or Neon (it has no network beyond npm), so the tables are created on their side: the user pastes each file of `db/migrations/`, in order, into the provider's SQL editor. Say this plainly when they deploy.
+- A Postgres connection is raw TCP, which this Linux has only when Noveo Relay is paired. With the Relay, `migrate` can run against their database once `DATABASE_URL` is set as a secret. Without it, the tables are created on their side: the user pastes each file of `db/migrations/`, in order, into the provider's SQL editor. Say which applies when they deploy.
