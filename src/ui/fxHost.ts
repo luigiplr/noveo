@@ -4,15 +4,18 @@
 import { createFxTerminal, supportsJspi, xtermAdapter, type FxTerminal, type FxTerminalAdapter, type FxWorkspace } from "libfx/browser";
 import type { Terminal } from "@xterm/xterm";
 import { APP_DIR, exec, readFile } from "@/linux";
+import { LOGS, refreshLogs } from "./guestLogs";
+import { isDevCommand, runDevCommand } from "./devCommand";
 import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
 import { bridgeFetch } from "./gatewayBridge";
 import { viaTunnel } from "./settings";
-import { tunnelFetch } from "@/net";
+import { relayFirstFetch, tunnelFetch } from "@/net";
 import { sharedSessionId } from "./fxSync";
 
 const HOME = "/home/user";
+
 
 export const workspace: FxWorkspace = {
   info: { version: 1, root: APP_DIR, cwd: APP_DIR, home: HOME, gitAvailable: false, ephemeral: true },
@@ -20,6 +23,9 @@ export const workspace: FxWorkspace = {
   permission: "allow-sandboxed",
   async exec({ command, signal, timeoutMs, outputLimitBytes }) {
     await linuxReady;
+    // The Linux tab's shells and the boot log live in the page: a command that reads them gets fresh copies first.
+    await refreshLogs(command);
+    if (isDevCommand(command)) { const d = await runDevCommand(); return { exitCode: d.code, stdout: d.output, stderr: "" }; }
     // Ctrl+C or Esc in fx aborts the signal, which kills the program in the guest.
     const r = await exec(command, timeoutMs, signal);
     let out = r.output;
@@ -28,8 +34,9 @@ export const workspace: FxWorkspace = {
   },
   async readFile({ path }) {
     await linuxReady;
-    if (path.startsWith(APP_DIR + "/")) return readFile(path.slice(APP_DIR.length + 1));
-    // Outside the app (e.g. ~/.fx/AGENTS.md): cat it in the guest.
+    if (path.startsWith(LOGS)) await refreshLogs(path);
+    else if (path.startsWith(APP_DIR + "/")) return readFile(path.slice(APP_DIR.length + 1));
+    // Outside the app: cat it in the guest.
     const r = await exec(`cat '${path.replace(/'/g, "'\\''")}' 2>/dev/null || exit 3`, 10_000);
     return r.code === 0 ? r.output : null;
   },
@@ -139,11 +146,11 @@ const terminalFetch = (net: typeof fetch): typeof fetch => (input, init) => {
 
 export const terminalSupported = () => supportsJspi();
 
-/** OpenAI's hosts through the tunnel (no CORS, not a web-page request); the rest as usual. */
+/** OpenAI's hosts through the paired Relay (they refuse web pages); the rest as usual. */
 const openaiFetch: typeof fetch = (input, init) => {
   const req = new Request(input, init);
   const host = new URL(req.url).hostname;
-  return /(^|\.)(openai\.com|chatgpt\.com)$/.test(host) ? tunnelFetch(req) : fetch(req);
+  return /(^|\.)(openai\.com|chatgpt\.com)$/.test(host) ? relayFirstFetch(req) : fetch(req);
 };
 
 /** Forgets a project's terminal conversations and prompt history (when it is deleted). */

@@ -1,0 +1,45 @@
+// What fx (the terminal agent) knows about where it runs: its user-level guide, a real
+// ~/.fx/AGENTS.md on the guest (outside the project), the way a developer's own machine has one. The project's
+// AGENTS.md stays about the project (src/projectGuide.ts). The chat agent gets the same facts
+// in its system prompt (src/agent.ts).
+import { APP_DIR, NEXT_PORT, guestExec } from "@/linux";
+import { LOGS_GUIDE } from "./guestLogs";
+import { migrateGuide } from "@/projectGuide";
+
+export const FX_ENVIRONMENT = `# This machine
+
+- The project is ${APP_DIR}. It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct, but several times slower than a laptop).
+- \`next dev --turbopack\` starts with Linux, on port ${NEXT_PORT} with basePath /preview, and the user's preview panel shows it; until it answers, the panel renders the app in the browser. It hot-reloads every file you save. Don't stop or kill it: the factory restarts it within seconds if it goes down. If it stays down, run \`pnpm dev\` (it brings next dev back, or says it already runs).
+- \`curl -s localhost:${NEXT_PORT}/preview\` (or /preview/<route>) shows what a page renders.
+- ${LOGS_GUIDE}
+- \`git\` is installed for local history. The only network is the npm registry: \`pnpm add <pkg>\` works, slowly, so prefer what is installed. Other hosts are unreachable.
+
+## Guides (~/.factory/skills)
+
+- Before designing a new app or page, read ~/.factory/skills/design/SKILL.md.
+- Before using a Next.js API you are unsure of, read NOTES.md, then ~/.factory/skills/nextjs/SKILL.md.
+- ~/.factory/skills/README.md lists the guides. The user adds their own under ~/.factory/skills/user/.
+`;
+
+const decoder = new TextDecoder();
+const cat = async (path: string) => {
+  const r = await guestExec("sh", ["-c", 'cat "$1" 2>/dev/null', "sh", path]);
+  return r.exitCode === 0 ? decoder.decode(r.stdout) : null;
+};
+/** Writes a file whole: a temp file beside it, renamed over it. */
+const put = async (path: string, text: string) => {
+  const r = await guestExec("sh", ["-c", 'set -e; mkdir -p "$(dirname "$1")"; cat > "$1.tmp"; mv -f "$1.tmp" "$1"', "sh", path], { input: text });
+  if (r.exitCode !== 0) throw new Error(`could not write ${path}`);
+};
+
+const FX_GUIDE = "/home/user/.fx/AGENTS.md";
+/**
+ * The guides where they belong, after boot and after a project opens: fx's at ~/.fx/AGENTS.md
+ * (when missing or one of ours; one the user wrote there stays), and the project's AGENTS.md
+ * moved off the older, harness-flavoured text (src/projectGuide.ts).
+ */
+export async function installGuides() {
+  const mine = await cat(FX_GUIDE);
+  if (mine !== FX_ENVIRONMENT && (mine === null || mine.startsWith("# This machine\n"))) await put(FX_GUIDE, FX_ENVIRONMENT);
+  await migrateGuide(cat, put);
+}

@@ -4,6 +4,7 @@ import type { Terminal } from "@xterm/xterm";
 import { CircleHelp, Columns2, Loader2, Plus, Rows2, X } from "lucide-react";
 import { XTerm } from "./XTerm";
 import { attachShell, type Attached } from "@/ui/linuxShell";
+import { registerTerminal } from "@/ui/terminals";
 import { prefs, useFactory } from "@/ui/factory";
 import { NEXT_PORT } from "@/linux";
 import { watchLayout } from "@/ui/popout";
@@ -16,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/ui/utils";
+import { NO_AUTOFILL } from "@/components/ui/input";
 
 // The Linux tab as a terminal multiplexer, laid out and driven like tmux: windows (shells, the
 // dev server, the boot log) in a status line at the bottom, each window split into panes, and
@@ -259,6 +261,7 @@ export function LinuxPane({ active }: { active: boolean }) {
     if (wantFocus.current === leafId) { wantFocus.current = null; t.focus(); }
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const unregister = registerTerminal(leafId, t); // agents read it as /tmp/noveo/terminal.log (guestLogs.ts)
     // The folder it is in, kept for the next visit: looked up shortly after each command.
     const sub = t.onData((d) => {
       if (!d.includes("\r")) return;
@@ -279,6 +282,7 @@ export function LinuxPane({ active }: { active: boolean }) {
     return () => {
       gone = true;
       clearTimeout(timer);
+      unregister();
       sub.dispose();
       entry.shell?.dispose();
       live.current.delete(leafId);
@@ -426,6 +430,7 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
           <>
             <span className="shrink-0 opacity-70">(rename-window)</span>
             <input
+              {...NO_AUTOFILL}
               autoFocus
               defaultValue={renaming.title}
               aria-label="Window name"

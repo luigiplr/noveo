@@ -8,8 +8,8 @@
   <key>CFBundleName</key>
   <string>Noveo Relay</string>
   <key>CFBundleSpokenName</key>
-  <string>void Relay</string>
+  <string>Noveo Relay</string>
   <key>CFBundleGetInfoString</key>
-  <string>Noveo Relay, void Relay</string>
+  <string>Noveo Relay</string>
 </dict>
 </plist>

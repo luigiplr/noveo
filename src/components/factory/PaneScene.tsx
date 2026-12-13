@@ -12,6 +12,7 @@ import { cn } from "@/ui/utils";
 import type { Box, Outline, PaneField, PaneLayout, PaneMode } from "./paneField";
 import { ASPECT, UIS, code } from "./paneShapes";
 import { useBootProgress } from "./VoidScene";
+import { TermText, useTermLines, type TermLine } from "./WorkTerminal";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -31,7 +32,7 @@ function holes(texts: HTMLElement[], box: DOMRect): string {
 }
 
 /** Seconds the scene takes to leave: the ground and the points dissolve together, and the app comes up through them. */
-const LEAVE_MS = 900;
+const LEAVE_MS = 400;
 
 export function PaneScene({ mode, activity = "", word = "Starting", outline = null }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null }) {
   const [mounted, setMounted] = useState(mode !== null);
@@ -49,6 +50,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   const outlineNow = useRef(outline);
   outlineNow.current = outline;
   const progress = useBootProgress(mode === "boot");
+  const term = useTermLines();
 
   // In with the state at once (the ground covers the app straight away); out with a fade.
   useEffect(() => {
@@ -81,6 +83,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         word: rel("[data-scene-word]"),
         box: rel("[data-scene-box]"),
         caption: rel("[data-scene-caption]"),
+        term: rel("[data-scene-term]"),
         mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")], pane),
       };
       setFound((f) => (JSON.stringify(f) === JSON.stringify(next) ? f : next));
@@ -126,6 +129,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   useEffect(() => { if (gl === "ok" && mode) scene.current?.setMode(mode); }, [gl, mode]);
   useEffect(() => { if (gl === "ok") scene.current?.setBoot(progress, word); }, [gl, progress, word]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
+  useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);
   useEffect(() => {
     if (gl !== "ok") return;
     const css = getComputedStyle((host.current?.ownerDocument ?? document).documentElement);
@@ -138,14 +142,14 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
     <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")} style={leaving ? { transition: `opacity ${LEAVE_MS}ms cubic-bezier(.4,0,.2,1)` } : undefined}>
       <div className="absolute inset-0 bg-background" />
       <div ref={canvas} className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}>
-        {gl === "none" && <Fallback mode={shown} found={found} word={word} />}
+        {gl === "none" && <Fallback mode={shown} found={found} word={word} term={term} />}
       </div>
     </div>
   );
 }
 
 /** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */
-function Fallback({ mode, found, word }: { mode: PaneMode | null; found: Found; word: string }) {
+function Fallback({ mode, found, word, term }: { mode: PaneMode | null; found: Found; word: string; term: TermLine[] }) {
   if (mode === "boot" && found.mark) {
     const [x, y, r] = found.mark, s = r * (64 / 17), wb = found.word;
     return (
@@ -169,6 +173,7 @@ function Fallback({ mode, found, word }: { mode: PaneMode | null; found: Found; 
           // Our own static markup (paneShapes.ts).
           dangerouslySetInnerHTML={{ __html: mode === "idle" ? UIS[0].svg : code(0).svg }}
         />
+        {mode === "working" && found.term && <TermText lines={term} style={{ left: found.term.x, top: found.term.y, width: found.term.w, height: found.term.h }} />}
         {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{UIS[0].name}</p>}
       </>
     );

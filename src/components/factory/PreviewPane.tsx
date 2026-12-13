@@ -5,8 +5,9 @@ import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
 import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, useDiskHere, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { useElapsed, useSeconds } from "./useElapsed";
+import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
+import { WorkTerminal } from "./WorkTerminal";
 import type { Outline, PaneMode } from "./paneField";
 import { outlineOf } from "./paneOutline";
 import { allowPilot } from "@/pilot";
@@ -104,12 +105,15 @@ export function PreviewPane() {
   // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
   const touchedKnown = useFactory((s) => s.touchedKnown);
   const untouched = touchedKnown && !touched && viewing === null;
-  const blank = settled || starter || untouched;
+  // Next's own 404 mid-turn: the route's page isn't written yet (or the agent is moving it). The
+  // building scene, not a 404; after the turn a 404 is real and shows as the page.
+  const notFound = useNotFound(frame, loaded && !booting);
+  const blank = settled || starter || untouched || (notFound && busy);
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
   const painted = useRef(false);
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
-  if (useSettled(visible && !booting, 400)) painted.current = true;
+  if (useSettled(visible && !booting, 200)) painted.current = true;
   // Held until it is known whether the project has changes, so its page never flashes up first.
   const firstLoad = !FORCED && (!painted.current || !touchedKnown) && phase === "ready" && !blank;
   // A project with files of its own that shows the starter, or nothing, has a preview that
@@ -120,6 +124,10 @@ export function PreviewPane() {
   const stopped = blank && touched && viewing === null && !loadingPage;
   // The bridge's page for a dev server that refused (bridge.ts): next dev is still starting, restarting, or down.
   const down = usePreviewDown(frame, loaded);
+  // That page with next dev back up: the doctor reloads it onto the server in a moment
+  // (previewDoctor.ts). Still coming back, not stopped, unless it stays that way.
+  const downHeld = useSettled(down !== null && health === "up", 12000);
+  const recovering = down !== null && health === "up" && !downHeld;
   // Next's own error overlay in the page, kept hidden: mid-turn a build error is most likely
   // passing (a module the agent is about to write, a half-written file), so the coding scene
   // stays; after the turn it shows in our card. (check_preview still tells the agent.)
@@ -127,11 +135,18 @@ export function PreviewPane() {
   const compileError = buildError ?? nextError;
   // next dev's health (the factory's watchdog restarts it when it dies; "down" once it gave up).
   const restarting = health === "restarting";
+  // The word stays the one it came in with while the page comes back (recovering).
+  const lastWord = useRef<"Starting" | "Restarting">("Starting");
+  if (health === "starting") lastWord.current = "Starting";
+  else if (restarting) lastWord.current = "Restarting";
+  const bootWord = restarting || (recovering && lastWord.current === "Restarting") ? "Restarting" : "Starting";
   const restart = () => void restartPreview().catch(() => {});
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
   const broken = down !== null || (stopped && !busy);
+  // next dev on its way (starting, restarting, or up with the refused page not yet reloaded): loading, not stopped.
+  const comingBack = broken && (health === "starting" || restarting || recovering);
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
-  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : loadingPage && !busy ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
   const before = useRef<PaneMode | null>(null);
@@ -144,7 +159,7 @@ export function PreviewPane() {
     if (reveal?.until === null || (was && !REDUCED)) {
       const o = outlineOf(frame.current);
       if (!o) { setReveal(null); return; }
-      setReveal({ outline: o, until: Date.now() + (reveal?.until === null ? 1500 : 1800) });
+      setReveal({ outline: o, until: Date.now() + (reveal?.until === null ? 600 : 700) });
     }
   }, [base, visible]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -163,7 +178,7 @@ export function PreviewPane() {
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
-  else if (broken && (health === "starting" || health === "restarting")) [overlay, scene] = [<Booting word={restarting ? "Restarting" : "Starting"} note={note} />, "boot"];
+  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} />, "boot"];
   else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" />, "boot"];
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
@@ -184,7 +199,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} word={restarting ? "Restarting" : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} word={comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         <Toast />
@@ -219,8 +234,11 @@ function useStarter(frame: React.RefObject<HTMLIFrameElement | null>, on: boolea
     if (!on) { setStarter(false); return; }
     const look = () => setStarter(isStarter(frame.current));
     look();
+    // A new page is looked at as soon as it loads, not up to a poll later (a stale answer flips the scene).
+    const f = frame.current;
+    f?.addEventListener("load", look);
     const t = setInterval(look, 150);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); f?.removeEventListener("load", look); };
   }, [frame, on]);
   return starter;
 }
@@ -253,9 +271,12 @@ function Center({ children, className }: { children: React.ReactNode; className?
 
 /**
  * Linux starting: the ∅ forming out of the points, and the word under it in points too, over a
- * transparent DOM copy of it (its box is the glyphs'; screen readers read it). The time joins the
- * word after 5 s, muted; a step shows, as one line, only once it has failed or is stuck.
+ * transparent DOM copy of it (its box is the glyphs'; screen readers read it). No timer: the
+ * moving points say it is working; a step shows, as one line, only once it has failed or is stuck.
  */
+/** The line under the scene's word: what it is doing now. Each new line fades up into place. */
+const NOTE = "text-[14px] leading-6 tracking-[-0.006em] text-muted-foreground text-balance animate-in fade-in slide-in-from-bottom-1 duration-300";
+
 function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
@@ -264,24 +285,22 @@ function Booting({ word = "Starting", note }: { word?: string; note?: string | n
   const waiting = useFactory((s) => s.bootWaiting);
   const failed = steps.find((s) => s.state === "error");
   const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined);
-  const time = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
   return (
     <Center>
       <div className="flex w-full max-w-md flex-col items-center text-center">
         <div data-scene-mark className="mb-7 size-36" />
-        <p role="status" className="relative leading-none">
+        <p role="status" className="leading-none">
           <span data-scene-word className="inline-block px-1 text-[30px] leading-[44px] font-medium tracking-[-0.02em] text-transparent select-none">{word}</span>
-          {secs >= 5 && <span data-void-text="tight" className="absolute top-1/2 left-full ml-3 -translate-y-1/2 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums animate-in fade-in">· {time}</span>}
         </p>
-        <div className="mt-2 flex min-h-5 flex-col items-center">
+        <div className="mt-2.5 flex min-h-6 flex-col items-center">
           {waiting && (
-            <p data-void-text="tight" className="text-xs text-muted-foreground animate-in fade-in">
+            <p data-void-text="tight" className={NOTE}>
               {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
             </p>
           )}
-          {!waiting && note && <p data-void-text="tight" role="status" className="text-xs text-muted-foreground animate-in fade-in">{note}</p>}
+          {!waiting && note && <p key={note} data-void-text="tight" role="status" className={NOTE}>{note}</p>}
           {!waiting && !note && stuck && (
-            <p data-void-text="tight" className="flex items-center gap-1.5 text-xs text-muted-foreground animate-in fade-in">
+            <p data-void-text="tight" className={cn(NOTE, "flex items-center gap-1.5")}>
               <StepIcon step={stuck} />
               {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
               <span aria-hidden>·</span>
@@ -428,25 +447,17 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
   );
 }
 
-/** The agent is at work and the page shows nothing yet: the scene builds a page (PaneScene), and this says what the agent is doing. */
-function Working(props: { activity?: string; started?: number }) {
-  const storeActivity = useFactory((s) => s.activity);
-  const storeStarted = useFactory((s) => s.turnStartedAt);
-  const activity = props.activity ?? storeActivity;
-  const elapsed = useElapsed(props.started ?? storeStarted);
+/** The working page's width: the pane's, less the terminal (10rem) and the gap under the page. */
+const WORK_WIDTH = "min(680px, 100cqw - 48px, (100cqh - 224px) / 0.62)";
+
+/** The agent is at work and the page shows nothing yet: the scene builds a page (PaneScene), its commands in a terminal under it. */
+function Working(_props: { activity?: string; started?: number }) {
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-9 px-6 py-10 [container-type:size]">
-      {/* Where the page is built: as wide as fits, the activity line still in view below it. */}
-      <div data-scene-box className="shrink-0" style={{ width: "min(680px, 100cqw - 48px, (100cqh - 150px) / 0.62)", aspectRatio: "1 / 0.62" }} />
-      <div data-void-text className="flex max-w-[min(28rem,100%)] min-w-0 items-center gap-2.5 text-xs">
-        <span className="relative flex size-2 shrink-0">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-agent/60" />
-          <span className="relative inline-flex size-2 rounded-full bg-agent" />
-        </span>
-        <span className="shrink-0 text-foreground">Building…</span>
-        <span className="min-w-0 truncate text-muted-foreground">{activity ? `· ${activity}` : ""}</span>
-        <span className="shrink-0 pl-1 font-mono text-muted-foreground tabular-nums">{elapsed}</span>
-      </div>
+    <div className="flex size-full flex-col items-center justify-center gap-4 px-6 py-10 [container-type:size]">
+      {/* The terminal's room is kept from the start, so the page above never moves when it shows. */}
+      <div data-scene-box className="shrink-0" style={{ width: WORK_WIDTH, aspectRatio: "1 / 0.62" }} />
+      <WorkTerminal className="h-40 shrink-0" style={{ width: WORK_WIDTH }} />
+      <span role="status" className="sr-only">Building</span>
     </div>
   );
 }
@@ -507,10 +518,33 @@ function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
       setError((e) => (e === v ? e : v));
     };
     look();
+    // A new page is looked at as soon as it loads, not up to a poll later (a stale answer flips the scene).
+    const f = frame.current;
+    f?.addEventListener("load", look);
     const t = setInterval(look, 300);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); f?.removeEventListener("load", look); };
   }, [frame, on]);
   return error;
+}
+
+/** Whether the preview shows Next's built-in 404 page (its `.next-error-h1` heading), looked at every 300 ms. */
+function useNotFound(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+  const [hit, setHit] = useState(false);
+  useEffect(() => {
+    if (!on) { setHit(false); return; }
+    const look = () => {
+      let v = false;
+      try { v = frame.current?.contentDocument?.querySelector(".next-error-h1")?.textContent?.trim() === "404"; } catch {}
+      setHit(v);
+    };
+    look();
+    // A new page is looked at as soon as it loads, not up to a poll later (a stale answer flips the scene).
+    const f = frame.current;
+    f?.addEventListener("load", look);
+    const t = setInterval(look, 300);
+    return () => { clearInterval(t); f?.removeEventListener("load", look); };
+  }, [frame, on]);
+  return hit;
 }
 
 /** Whether the preview has had no request in flight for `ms` (src/bridge.ts), looked at twice a second. */
@@ -537,8 +571,11 @@ function usePreviewDown(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
       setDown(v);
     };
     look();
+    // A new page is looked at as soon as it loads, not up to a poll later (a stale answer flips the scene).
+    const f = frame.current;
+    f?.addEventListener("load", look);
     const t = setInterval(look, 300);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); f?.removeEventListener("load", look); };
   }, [frame, on]);
   return down;
 }

@@ -7,6 +7,7 @@ import { fileChanged, filesForView, prefs, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import type { EditorApi } from "./CodeEditor";
 import { useFolderDrop } from "./FolderDrop";
+import { NO_AUTOFILL } from "@/components/ui/input";
 
 // Monaco is a few MB: it loads when the Files tab first opens, not with the page.
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -309,6 +310,7 @@ function NewFileRow({ onDone, onCancel }: { onDone: (p: string) => void; onCance
   return (
     <div className="px-2 py-1">
       <input
+        {...NO_AUTOFILL}
         autoFocus
         placeholder="app/about/page.jsx"
         spellCheck={false}

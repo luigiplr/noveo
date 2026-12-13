@@ -23,6 +23,7 @@ import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpo
 import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
+import { installGuides } from "./fxEnvironment";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -68,6 +69,8 @@ export type State = {
   previewNote: string | null;
   /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
   projectTouched: boolean;
+  /** projectTouched has been read from the guest at least once (until then it is a guess). */
+  touchedKnown: boolean;
   /** Why Linux could not start, when it is one the user can act on: "disk-broken" (repairDisk/saveProjects/resetLinux) or "disk-in-use" (another tab has it). */
   bootProblem: "disk-broken" | "disk-in-use" | "disk-moved" | "sw-timeout" | null;
   /** What the boot is waiting on right now, while it waits (before any bootProblem): "service-worker" or "disk-lock" (another tab has Linux; at most 5 s, then bootProblem "disk-in-use"). */
@@ -126,6 +129,7 @@ let state: State = {
   previewHealth: "starting",
   previewNote: null,
   projectTouched: false,
+  touchedKnown: false,
   bootProblem: null,
   bootWaiting: null,
   turboStartedAt: null,
@@ -338,7 +342,7 @@ let touchedTimer: number | undefined;
 /** Re-reads state.projectTouched (debounced; a `diff` against ~/.factory/starter in the guest). */
 function refreshTouched() {
   clearTimeout(touchedTimer);
-  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t }), () => {}), 400);
+  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t, touchedKnown: true }), () => set({ touchedKnown: true })), 400);
 }
 
 /**
@@ -408,6 +412,32 @@ export function show(at?: string, force = false): Promise<void> {
     }
   }).catch((e) => console.error("[factory] show", e));
   return chain;
+}
+let adopting = false;
+/**
+ * Starts next dev (`start`, at boot: the preview as soon as it can be), or takes it on once it
+ * listens (after a shell command: one connect). The preview then runs on it, and the watchdog
+ * and snapshots start. startNext() adopts a server already listening (a restored snapshot).
+ */
+async function adoptNext(start = false) {
+  if (adopting || state.turboReady || !state.linuxReady) return;
+  adopting = true;
+  try {
+    if (!start && !(await linux.nextIsUp())) return;
+    step("turbo", { state: "active" });
+    set({ turboStartedAt: Date.now() });
+    const ms = await startNext();
+    step("turbo", { state: "done", ms });
+    set({ turboReady: true, turboMs: ms, lane: "turbo" });
+    if (state.viewing === null && !state.busy) await show();
+  } catch (err) {
+    // next dev did not come up (it kept exiting): say so, with the error state's Restart.
+    console.error(err);
+    const message = err instanceof Error ? err.message : String(err);
+    set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
+  } finally {
+    adopting = false;
+  }
 }
 /** While Linux boots: the open project from its saved files, when it builds (src/early.ts). Queued before show(). */
 function showEarly() {
@@ -683,6 +713,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       const id = tools.get(callId);
       const image = name === "get_window_state" ? shotThumbs.shift() : undefined;
       if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000), ...(image ? { image } : {}) });
+      // next dev may have come up meanwhile (restart-next after a crash): take it on.
+      if (name === "run" && !state.turboReady) void adoptNext();
     },
     changed,
     check,
@@ -982,14 +1014,15 @@ export async function start() {
     step("kernel", { state: "active" });
     await bootLinux((phase, detail) => set({ bootWaiting: phase === "waiting" && detail === "disk-lock" ? "disk-lock" : null }));
     set({ bootWaiting: null });
+    // The disk was found damaged and rebuilt by itself before this boot (src/linux.ts autoRepair).
+    const repaired = linux.takeRepairNote();
+    if (repaired) set({ notice: repaired });
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
+    // fx's guide to this machine, and the project's AGENTS.md about the project only (fxEnvironment.ts).
+    void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
     void syncUserSkills().catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
-    // next dev starts now, beside the rest of the boot (a restored snapshot has it up in about
-    // a second); nothing below waits for it until the preview switches to it.
-    step("turbo", { state: "active" });
-    set({ turboStartedAt: Date.now() });
     linux.onPreviewHealth((h, note) => {
       const was = state.previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
@@ -997,18 +1030,8 @@ export async function start() {
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });
     void refreshTouched();
-    void startNext().then(async (ms) => {
-      step("turbo", { state: "done", ms });
-      set({ turboReady: true, turboMs: ms, phase: state.phase === "error" ? "error" : "ready" });
-      // There's no lane picker any more: once Turbopack is up, the preview always runs on it.
-      set({ lane: "turbo" });
-      if (state.viewing === null && !state.busy) await show();
-    }, (err) => {
-      // next dev did not come up (it kept exiting): say so, with the error state's Restart.
-      console.error(err);
-      const message = err instanceof Error ? err.message : String(err);
-      set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
-    });
+    // next dev now, so the preview runs on it as soon as it can (a restored snapshot has it running already).
+    void adoptNext(true);
 
     await refreshProjects();
     // Already read for this project before Linux was up: only read again if it is another one.
@@ -1085,6 +1108,7 @@ export async function refreshProjects() {
 /** After the guest's files changed under the views: the open project is another one. */
 export const projectChanged = () => opened();
 async function opened() {
+  void installGuides().catch(() => {}); // the project just opened may carry the older AGENTS.md
   stop();
   versions = [];
   publishVersions();

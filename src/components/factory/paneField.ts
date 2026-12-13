@@ -23,6 +23,8 @@ import { watchLayout } from "@/ui/popout";
 import { borrowRenderer } from "./paneGl";
 import { CODE, CODE_LINES, FILES, UIS, code } from "./paneShapes";
 import { cssColor, markPoint } from "./voidField";
+import { createPaneTerminal } from "./paneTerminal";
+import type { TermLine } from "./WorkTerminal";
 
 export type PaneMode = "boot" | "idle" | "working" | "failed" | "reveal";
 /** A DOM box in the pane, CSS pixels. */
@@ -30,7 +32,7 @@ export type Box = { x: number; y: number; w: number; h: number; px?: number };
 /** A page's shape in pane CSS px: its boxes (corner radius, accent) and its lines of text. */
 export type Outline = { boxes: (Box & { r: number; accent: boolean })[]; lines: { x0: number; x1: number; y: number; h: number }[] };
 /** Where the DOM leaves room: the mark (centre, radius), the word under it, the picture, the words under that. */
-export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box };
+export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box; term?: Box };
 
 export type PaneField = {
   /** The state to morph to; null fades the points out (the caller disposes after). */
@@ -40,6 +42,8 @@ export type PaneField = {
   setBoot(progress: number, word: string): void;
   /** What the agent is doing (the factory's activity): a write streams lines, a file name starts that file. */
   setActivity(activity: string): void;
+  /** The working scene's terminal: this turn's commands (paneTerminal.ts). */
+  setTerminal(lines: TermLine[]): void;
   /** The page the reveal outlines (set before the mode). */
   setOutline(outline: Outline | null): void;
   setColors(fg: string, accent: string, danger: string, dark: boolean): void;
@@ -156,7 +160,7 @@ void main() {
 }`;
 
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
-const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 1.15;
+const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
 
 type Layout =
   | { kind: "boot"; word: string }
@@ -171,12 +175,12 @@ const same = (a: Layout | null, b: Layout | null) => JSON.stringify(a) === JSON.
  * that gives about one ink pixel per point, so the points sit on a fine even grid (solid stems,
  * clean edges), in CSS px.
  */
-function textPoints(text: string, at: { x: number; y: number; px: number; align: "center" | "left" }, n: number, rand: () => number, weight = 500) {
+function textPoints(text: string, at: { x: number; y: number; px: number; align: "center" | "left" }, n: number, rand: () => number, weight = 500, family = `"Geist Variable", ui-sans-serif, system-ui, sans-serif`) {
   const raster = (S: number) => {
     const px = Math.max(8, at.px) * S;
     const cv = document.createElement("canvas");
     const ctx = cv.getContext("2d", { willReadFrequently: true })!;
-    const font = `${weight} ${px}px "Geist Variable", ui-sans-serif, system-ui, sans-serif`;
+    const font = `${weight} ${px}px ${family}`;
     const setup = () => { ctx.font = font; ctx.letterSpacing = `${(-0.02 * px).toFixed(2)}px`; };
     setup();
     cv.width = Math.ceil(ctx.measureText(text).width + 4 * S); cv.height = Math.ceil(px * 1.5);
@@ -336,6 +340,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   const points = new Points(geometry, material);
   points.frustumCulled = false;
   scene.add(points);
+  const terminal = createPaneTerminal(uniforms, { text: textPoints, frame: (b, n, r) => alongPaths([{ pts: roundedPath(b), accent: 0 }], n, r) });
+  scene.add(terminal.points);
 
   // --- layouts --------------------------------------------------------------------------
   let w = 0, h = 0, visible = true;
@@ -494,15 +500,19 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     if (!w || !h || revoked) return;
     if (opts.still) {
       uniforms.uOpacity.value = mode ? 1 : 0;
+      terminal.settle(mode === "working");
       uniforms.uBootP.value = bootGoal;
       uniforms.uCaretA.value = uniforms.uCaretB.value = caretAt(linesB, 1);
     }
     renderer.render(scene, camera);
   };
-  const frame = () => {
+  const frame = (now: number) => {
     raf = rafIn!.requestAnimationFrame(frame);
-    timer.update(); // its own clock: a popped-out pane's frame times count from another origin
-    acc += Math.min(0.1, timer.getDelta());
+    // The frame's own (vsync) time, not performance.now() when the callback runs: that lags by
+    // whatever the main thread did first, so the steps would wobble and the motion judder. A
+    // popped-out pane's times count from another origin: its first step after a move is clamped.
+    timer.update(now);
+    acc += Math.min(0.1, Math.max(0, timer.getDelta()));
     if (acc < 1 / 62) return;
     const step = acc; acc = 0;
     if (!w || !h) return;
@@ -513,12 +523,13 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     else if (pending) { advance(); moving = true; }
     else held += step;
     const op = mode ? 1 : 0;
-    // Out slowly enough to read as a dissolve, with the ground (PaneScene fades it over 0.9 s).
-    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 3.2, step);
+    // Out with the ground (PaneScene fades it over 0.4 s): still a dissolve, not a cut.
+    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 7, step);
     if (Math.abs(op - U.uOpacity.value) > 0.002) moving = true;
     U.uBootP.value = MathUtils.damp(U.uBootP.value, bootGoal, mode === "boot" ? 3 : 5, step);
     U.uPointerOn.value = MathUtils.damp(U.uPointerOn.value, pointerGoal, 1.5, step);
     U.uCalm.value = MathUtils.damp(U.uCalm.value, mode === "working" ? 1 : 0, 1.5, step);
+    if (terminal.step(step, mode === "working")) moving = true;
     burst = Math.max(0, burst - step / 2.2);
     // Idle: "Ready" for a moment, then one app after another.
     if (mode === "idle" && U.uMix.value >= 1 && !pending && layoutB) {
@@ -579,7 +590,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     setLayout(l) {
       // A state's DOM leaves only its own boxes: keep the last of the others, so a morph out of a state stays where it was.
       const next: PaneLayout = { ...boxes };
-      for (const k of ["mark", "word", "box", "caption"] as const) if (l[k]) (next as Record<string, unknown>)[k] = l[k];
+      for (const k of ["mark", "word", "box", "caption", "term"] as const) if (l[k]) (next as Record<string, unknown>)[k] = l[k];
+      terminal.setBox(next.term);
       if (JSON.stringify(next) === JSON.stringify(boxes)) return;
       boxes = next;
       relayout();
@@ -608,10 +620,12 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       uniforms.uDanger.value.copy(cssColor(danger));
       // On dark, overlapping points add up to light; on light, they layer as ink.
       material.blending = dark ? AdditiveBlending : NormalBlending;
+      terminal.setBlending(material.blending);
       uniforms.uTextAlpha.value = dark ? 0.6 : 0.85;
       material.needsUpdate = true;
       wake();
     },
+    setTerminal(lines) { terminal.setLines(lines); wake(); },
     setVisible(v) { if (v === visible) return; visible = v; if (v) wake(); else pause(); },
     dispose() {
       alive = false;
@@ -622,6 +636,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       timer.dispose();
       geometry.dispose();
       material.dispose();
+      terminal.dispose();
       lease.release();
     },
   };

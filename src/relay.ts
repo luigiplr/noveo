@@ -50,6 +50,20 @@ function base64(bytes: Uint8Array): string {
   return btoa(out);
 }
 
+/**
+ * Waits (up to 5 min) for a ChatGPT sign-in to come back to localhost:1455: the Relay listens
+ * there and returns the address OpenAI opened, so nobody pastes it. Null without a paired Relay.
+ */
+export async function relayCallback(signal?: AbortSignal): Promise<string | null> {
+  const pairing = await relayToken();
+  if (!pairing) return null;
+  const r = await fetch(`${RELAY_URL}/oauth/wait`, { method: "POST", headers: { "x-v0id-relay": pairing }, signal });
+  if (!r.ok) throw new Error(r.status === 408 ? "The sign-in timed out. Try again." : (await r.text()) || `Noveo Relay answered ${r.status}.`);
+  const { url } = (await r.json()) as { url?: string };
+  if (!url) throw new Error("Noveo Relay sent no address.");
+  return url;
+}
+
 /** A request through the paired companion, or RelayUnavailable with a Settings prompt. */
 export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init);

@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { deleteProject, newProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
+import { NO_AUTOFILL } from "@/components/ui/input";
 
 function ago(ms: number) {
   if (!ms) return "not edited yet";
@@ -142,6 +143,7 @@ function NameInput({ initial, placeholder, onDone: done }: { initial: string; pl
   return (
     <div className="px-1 py-1">
       <input
+        {...NO_AUTOFILL}
         ref={ref}
         defaultValue={initial}
         placeholder={placeholder}
