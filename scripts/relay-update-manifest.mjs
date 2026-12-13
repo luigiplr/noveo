@@ -16,6 +16,7 @@ export function updateManifest(dir, tag) {
   });
   const mac = platform("noveo-relay-macos.app.tar.gz", "noveo-relay-macos.app.tar.gz.sig");
   const win = platform("noveo-relay-windows.exe", "noveo-relay-windows.exe.sig");
+  const linux = platform("noveo-relay-linux.AppImage.tar.gz", "noveo-relay-linux.AppImage.tar.gz.sig");
   const manifest = {
     version,
     notes: `Noveo Relay ${version}`,
@@ -25,6 +26,7 @@ export function updateManifest(dir, tag) {
       darwin: mac,
       "windows-x86_64": win,
       windows: win,
+      "linux-x86_64": linux,
     },
   };
   writeFileSync(join(dir, "latest.json"), JSON.stringify(manifest, null, 2) + "\n");

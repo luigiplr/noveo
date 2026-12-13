@@ -17,6 +17,7 @@ jobs:
         include:
           - { os: macos-latest, name: macOS }
           - { os: windows-latest, name: Windows }
+          - { os: ubuntu-latest, name: Linux }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +31,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install the workspace
         run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install Linux build dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - name: Build Noveo Relay
         run: pnpm --filter @noveo/relay-desktop build
         env:
@@ -44,9 +50,13 @@ jobs:
             ditto -c -k --sequesterRsrc --keepParent "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app" "artifacts/noveo-relay-macos.zip"
             cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz" "artifacts/noveo-relay-macos.app.tar.gz"
             cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz.sig" "artifacts/noveo-relay-macos.app.tar.gz.sig"
-          else
+          elif [ "${{ matrix.name }}" = "Windows" ]; then
             cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/noveo-relay-windows.exe"
             cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig "artifacts/noveo-relay-windows.exe.sig"
+          else
+            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage "artifacts/noveo-relay-linux.AppImage"
+            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz "artifacts/noveo-relay-linux.AppImage.tar.gz"
+            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig "artifacts/noveo-relay-linux.AppImage.tar.gz.sig"
           fi
       - uses: actions/upload-artifact@v4
         with:

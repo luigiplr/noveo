@@ -414,11 +414,24 @@ mod tests {
 const EXTENSION_ID: &str = "aalfaplldleajcjhdfifcmkickpniphl";
 
 fn install_native_host() -> Result<(), String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        let dir = dirs::home_dir().ok_or("no home directory")?
-            .join("Library/Application Support/Google/Chrome/NativeMessagingHosts");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let home = dirs::home_dir().ok_or("no home directory")?;
+        #[cfg(target_os = "macos")]
+        let host_dirs = vec![home.join("Library/Application Support/Google/Chrome/NativeMessagingHosts")];
+        #[cfg(target_os = "linux")]
+        let host_dirs = vec![
+            home.join(".config/google-chrome/NativeMessagingHosts"),
+            home.join(".config/chromium/NativeMessagingHosts"),
+        ];
+        // An AppImage runs from a temporary mount. Chrome must launch the AppImage itself,
+        // otherwise this path stops working as soon as the tray app exits.
+        #[cfg(target_os = "linux")]
+        let path = match std::env::var_os("APPIMAGE") {
+            Some(path) => std::path::PathBuf::from(path),
+            None => std::env::current_exe().map_err(|e| e.to_string())?,
+        };
+        #[cfg(target_os = "macos")]
         let path = std::env::current_exe().map_err(|e| e.to_string())?;
         let manifest = serde_json::json!({
             "name": "dev.noveo.relay",
@@ -427,7 +440,10 @@ fn install_native_host() -> Result<(), String> {
             "type": "stdio",
             "allowed_origins": [format!("chrome-extension://{EXTENSION_ID}/")],
         });
-        std::fs::write(dir.join("dev.noveo.relay.json"), serde_json::to_string_pretty(&manifest).unwrap()).map_err(|e| e.to_string())?;
+        for dir in host_dirs {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            std::fs::write(dir.join("dev.noveo.relay.json"), serde_json::to_string_pretty(&manifest).unwrap()).map_err(|e| e.to_string())?;
+        }
     }
     #[cfg(target_os = "windows")]
     {
