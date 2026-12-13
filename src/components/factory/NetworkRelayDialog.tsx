@@ -37,7 +37,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-[13px] leading-relaxed text-muted-foreground">
-          <p><strong className="font-medium text-foreground">v0id Relay</strong> is a small menu-bar app that sends the request from your computer instead.</p>
+          <p><strong className="font-medium text-foreground">vøid Relay</strong> is a small menu-bar app that sends the request from your computer instead.</p>
           <p>It runs only on your machine. Nothing goes through our servers, and the app works only with v0id after you pair it.</p>
         </div>
         <div className="rounded-lg border bg-surface px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">

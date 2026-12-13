@@ -2,6 +2,7 @@
 // Each is an OAuthProvider (./types.ts): render `signInProviders()` generically. An entry
 // whose build lacks a client id (VITE_…, see README) reports available() false and is
 // left out.
+import { anthropic } from "./anthropicOAuth";
 import { eurouter } from "./eurouter";
 import { huggingface } from "./huggingface";
 import { openai } from "./openai";
@@ -12,7 +13,7 @@ import type { OAuthProvider } from "./types";
 export type { DeviceCode, OAuthLogo, OAuthProvider, OAuthStatus, OAuthWarning, PasteRequest, StartOptions } from "./types";
 
 /** Every provider this build knows, in display order (including unavailable ones). */
-export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [openai, openrouter, huggingface, pollinations, eurouter];
+export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [openai, anthropic, openrouter, huggingface, pollinations, eurouter];
 
 export type OAuthId = OAuthProvider["id"];
 

@@ -54,12 +54,25 @@ Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a m
 - **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page.
 - **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
 
+## vøid Relay for Mac and Windows
+
+Some sites block browser requests with CORS. The browser tries direct first; when one blocks a call, a dialog explains the problem and links to the Mac and Windows downloads.
+
+**vøid Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only v0id origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
+
+```sh
+pnpm desktop        # run the tray app
+pnpm desktop:build  # build the Mac .dmg; the GitHub workflow builds Mac and Windows
+```
+
+`.github/workflows/desktop.yml` publishes the downloads from `relay-v*` tags.
+
 ## Signing in
 
 Settings keeps OAuth tokens in this browser's IndexedDB.
 
 - **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
-- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so a stateless same-origin Cloudflare Worker exchanges and refreshes tokens. Codes and tokens transit it without storage or logging, then stay in the browser's IndexedDB. API keys remain available.
+- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued v0id integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so the paired local vøid Relay companion exchanges and refreshes them on the user's machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
 - **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
 - **Kimi** takes an API key. Its account sign-in is for Kimi's own apps, not third-party OAuth clients.
 

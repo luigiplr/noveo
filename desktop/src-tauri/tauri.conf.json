@@ -1,26 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "v0id Relay",
+  "productName": "vøid Relay",
   "version": "0.1.0",
   "identifier": "dev.v0id.relay",
-  "build": {
-    "frontendDist": "../ui"
-  },
-  "app": {
-    "withGlobalTauri": true,
-    "windows": [
-      {
-        "title": "v0id Relay",
-        "width": 480,
-        "height": 600,
-        "resizable": false,
-        "center": true
-      }
-    ],
-    "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-    }
-  },
+  "app": {},
   "bundle": {
     "active": true,
     "targets": ["dmg", "nsis"],

@@ -1,4 +1,4 @@
-// The optional v0id Relay desktop companion. Only a browser/CORS failure comes here.
+// The optional vøid Relay desktop companion. Only a browser/CORS failure comes here.
 // Requests go from this tab to 127.0.0.1, then from the user's own network to the target;
 // nothing goes through v0id's infrastructure. The random pairing token stays in IndexedDB.
 import { kv } from "@/ui/kv";
@@ -49,7 +49,7 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
   const pairing = await relayToken();
   if (!pairing) {
     announce(req.url);
-    throw new RelayUnavailable("Install v0id Relay and paste its pairing token in Settings.");
+    throw new RelayUnavailable("Install vøid Relay and paste its pairing token in Settings.");
   }
   const headers: Record<string, string> = {};
   req.headers.forEach((value, key) => { headers[key] = value; });
@@ -64,11 +64,11 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
     });
   } catch (e) {
     announce(req.url);
-    throw new RelayUnavailable("v0id Relay isn't running. Start it, or check its pairing token in Settings.");
+    throw new RelayUnavailable("vøid Relay isn't running. Start it, or check its pairing token in Settings.");
   }
   if (res.status === 401 || res.status === 403) {
     announce(req.url);
-    throw new RelayUnavailable("v0id Relay rejected the pairing token. Paste the current token from the app.");
+    throw new RelayUnavailable("vøid Relay rejected the pairing token. Paste the current token from the app.");
   }
   // The companion streams upstream bytes through. Never carry its connection headers or cookies back.
   const outHeaders = new Headers(res.headers);

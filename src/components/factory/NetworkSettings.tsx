@@ -30,9 +30,9 @@ export function NetworkSettings() {
     setFailure(null);
     setChecking(true);
     const next = token.trim();
-    if (!next) { setFailure("Paste the token shown in v0id Relay."); setChecking(false); return; }
+    if (!next) { setFailure("Paste the token shown in vøid Relay."); setChecking(false); return; }
     const up = await relayHealthy(next);
-    if (!up) { setFailure("Couldn't pair. Start v0id Relay and check the token."); setConnected(false); setRelayUp(false); setChecking(false); return; }
+    if (!up) { setFailure("Couldn't pair. Start vøid Relay and check the token."); setConnected(false); setRelayUp(false); setChecking(false); return; }
     await saveRelayToken(next);
     setConnected(true);
     setRelayUp(true);
@@ -43,7 +43,7 @@ export function NetworkSettings() {
     <div className="space-y-5">
       <div className="space-y-1">
         <h2 className="text-[15px] font-medium tracking-tight">Network</h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">For sites that don't accept browser requests. v0id Relay sends those requests from this computer, never through our servers.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">For sites that don't accept browser requests. vøid Relay sends those requests from this computer, never through our servers.</p>
       </div>
 
       <div className="rounded-lg border p-3">
@@ -72,7 +72,7 @@ export function NetworkSettings() {
       </div>
 
       <div className="space-y-2 border-t pt-4">
-        <p className="text-xs font-medium">Get v0id Relay</p>
+        <p className="text-xs font-medium">Get vøid Relay</p>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm"><a href={MAC} target="_blank" rel="noopener">macOS <ArrowUpRight className="size-3.5" /></a></Button>
           <Button asChild variant="outline" size="sm"><a href={WINDOWS} target="_blank" rel="noopener">Windows <ArrowUpRight className="size-3.5" /></a></Button>
