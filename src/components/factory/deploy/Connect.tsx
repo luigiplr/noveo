@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { deployNet } from "@/deploy";
 import { credentials, onCredentialsChange, type Choice, type CredentialProvider, type Credentials } from "@/deploy/store";
 import { DeployError } from "@/deploy/types";
+import { DeploySignIn } from "./SignIn";
 
 /** The saved credential of a provider, kept in sync with Connect/Forget anywhere. */
 export function useCredential<P extends CredentialProvider>(p: P): Credentials[P] | null | undefined {
@@ -75,6 +76,7 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
 
   return (
     <form id={id} className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+      <DeploySignIn provider={provider} />
       <Tooltip>
         <TooltipTrigger asChild>
           <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-2 hover:underline">

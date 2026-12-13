@@ -12,10 +12,10 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use url::Url;
 
 pub const PORT: u16 = 47832;
-// The loopback port and path a ChatGPT (Codex) sign-in returns to. /oauth/wait listens there for
-// one sign-in at a time and hands the address to the paired page, so nobody pastes it.
-const CALLBACK_PORT: u16 = 1455;
-const CALLBACK_PATH: &str = "/auth/callback";
+// The loopback ports and paths a sign-in returns to: ChatGPT (Codex) on 1455 by default, and
+// wrangler's Cloudflare sign-in on 8976 (`/oauth/wait?port=8976`). /oauth/wait listens there for
+// one sign-in at a time and hands the address to the paired page, so nobody pastes it. Only these.
+const CALLBACKS: &[(u16, &str)] = &[(1455, "/auth/callback"), (8976, "/oauth/callback")];
 const CALLBACK_WAIT: Duration = Duration::from_secs(300);
 // The latest wait: a new sign-in replaces one the page gave up on (it can't tell the Relay it left).
 static WAIT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -134,7 +134,9 @@ fn handle(mut request: Request, token: &str) {
     if path == "/health" && (method == Method::Get || method == Method::Post) {
         if header(&request, "x-v0id-relay").as_deref() == Some(token) {
             // The Wisp port only to a page that has the token (src/guestWisp.ts).
-            let body = if WISP_UP.load(Ordering::SeqCst) { serde_json::json!({ "ready": true, "wisp": crate::wisp::WISP_PORT }) } else { serde_json::json!({ "ready": true }) };
+            // `callbacks`: the sign-in ports /oauth/wait takes (src/relay.ts relayCallbacks).
+            let callbacks: Vec<u16> = CALLBACKS.iter().map(|(port, _)| *port).collect();
+            let body = if WISP_UP.load(Ordering::SeqCst) { serde_json::json!({ "ready": true, "wisp": crate::wisp::WISP_PORT, "callbacks": callbacks }) } else { serde_json::json!({ "ready": true, "callbacks": callbacks }) };
             return respond_json(request, 200, &body.to_string(), allowed_origin);
         }
         if method == Method::Get {
@@ -155,11 +157,14 @@ fn handle(mut request: Request, token: &str) {
         if header(&request, "x-v0id-relay").as_deref() != Some(token) {
             return respond(request, 403, "invalid pairing token", allowed_origin);
         }
+        let Some((port, callback_path)) = callback_for(request.url()) else {
+            return respond(request, 400, "unknown sign-in port", allowed_origin);
+        };
         let id = WAIT_ID.fetch_add(1, Ordering::SeqCst) + 1;
         // Waits on its own thread: the relay keeps answering /fetch (the sign-in's token request) meanwhile.
         let origin = allowed_origin.map(str::to_string);
         std::thread::spawn(move || {
-            let result = wait_for_callback(CALLBACK_PORT, CALLBACK_WAIT, id);
+            let result = wait_for_callback(port, callback_path, CALLBACK_WAIT, id);
             match result {
                 Ok(address) => respond_json(request, 200, &serde_json::json!({ "url": address }).to_string(), origin.as_deref()),
                 Err((status, text)) => respond(request, status, &text, origin.as_deref()),
@@ -289,19 +294,27 @@ fn stream(response: UpstreamResponse, final_url: Url, request: Request, origin: 
     let _ = request.respond(response);
 }
 
+/** The sign-in a /oauth/wait asks for: `?port=` one of CALLBACKS, or the first (ChatGPT's) without one. */
+fn callback_for(url: &str) -> Option<(u16, &'static str)> {
+    let parsed = Url::parse(&format!("http://localhost{url}")).ok()?;
+    let Some(asked) = parsed.query_pairs().find(|(k, _)| k == "port").map(|(_, v)| v.into_owned()) else { return Some(CALLBACKS[0]) };
+    let port = asked.parse::<u16>().ok()?;
+    CALLBACKS.iter().copied().find(|(p, _)| *p == port)
+}
+
 /**
- * Listens on 127.0.0.1:`port` until the sign-in's browser tab comes back to CALLBACK_PATH with a
+ * Listens on 127.0.0.1:`port` until the sign-in's browser tab comes back to `callback_path` with a
  * code (or an error), answers it with a page that says it can be closed, and returns the full
  * address. Anything else on that port gets a 404. Gives up after `wait`.
  */
-fn wait_for_callback(port: u16, wait: Duration, id: u64) -> Result<String, (u16, String)> {
+fn wait_for_callback(port: u16, callback_path: &str, wait: Duration, id: u64) -> Result<String, (u16, String)> {
     // A wait it replaces lets the port go within half a second.
     let mut server = None;
     for _ in 0..10 {
         if let Ok(s) = Server::http(("127.0.0.1", port)) { server = Some(s); break; }
         std::thread::sleep(Duration::from_millis(250));
     }
-    let server = server.ok_or_else(|| (409, format!("port {port} is in use (is Codex signing in?)")))?;
+    let server = server.ok_or_else(|| (409, format!("port {port} is in use (is Codex or wrangler signing in?)")))?;
     let deadline = std::time::Instant::now() + wait;
     while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
         if WAIT_ID.load(Ordering::SeqCst) != id { return Err((409, "a newer sign-in started".into())); }
@@ -309,7 +322,7 @@ fn wait_for_callback(port: u16, wait: Duration, id: u64) -> Result<String, (u16,
         let url = request.url().to_string();
         let host_ok = header(&request, "host").is_some_and(|h| h == format!("localhost:{port}") || h == format!("127.0.0.1:{port}"));
         let query = Url::parse(&format!("http://localhost{url}")).ok();
-        let done = host_ok && request.method() == &Method::Get && query.as_ref().is_some_and(|u| u.path() == CALLBACK_PATH && u.query_pairs().any(|(k, _)| k == "code" || k == "error"));
+        let done = host_ok && request.method() == &Method::Get && query.as_ref().is_some_and(|u| u.path() == callback_path && u.query_pairs().any(|(k, _)| k == "code" || k == "error"));
         if !done {
             respond(request, 404, "not found", None);
             continue;
@@ -385,7 +398,7 @@ mod tests {
     fn catches_the_callback_and_ignores_other_paths() {
         let port = 48111;
         let id = WAIT_ID.fetch_add(1, Ordering::SeqCst) + 1;
-        let waiter = std::thread::spawn(move || wait_for_callback(port, Duration::from_secs(10), id));
+        let waiter = std::thread::spawn(move || wait_for_callback(port, "/auth/callback", Duration::from_secs(10), id));
         std::thread::sleep(Duration::from_millis(300));
         let client = Client::new();
         let other = client.get(format!("http://127.0.0.1:{port}/favicon.ico")).header("host", format!("localhost:{port}")).send().unwrap();
@@ -393,6 +406,15 @@ mod tests {
         let ok = client.get(format!("http://127.0.0.1:{port}/auth/callback?code=abc&state=xyz")).header("host", format!("localhost:{port}")).send().unwrap();
         assert_eq!(ok.status(), 200);
         assert_eq!(waiter.join().unwrap().unwrap(), format!("http://localhost:{port}/auth/callback?code=abc&state=xyz"));
+    }
+
+    #[test]
+    fn waits_only_on_known_sign_in_ports() {
+        assert_eq!(callback_for("/oauth/wait"), Some((1455, "/auth/callback")));
+        assert_eq!(callback_for("/oauth/wait?port=8976"), Some((8976, "/oauth/callback")));
+        for url in ["/oauth/wait?port=22", "/oauth/wait?port=47832", "/oauth/wait?port=abc", "/oauth/wait?port="] {
+            assert_eq!(callback_for(url), None, "accepted {url}");
+        }
     }
 
     #[test]

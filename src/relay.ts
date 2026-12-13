@@ -44,6 +44,20 @@ export async function relayHealthy(pairing?: string, userAsked = false): Promise
   }
 }
 
+/** The sign-in ports a paired, running Relay can wait on ([] without one; [1455] from a Relay older than the list). */
+export async function relayCallbacks(): Promise<number[]> {
+  try {
+    const t = await relayToken();
+    if (!t) return [];
+    const r = await fetch(`${RELAY_URL}/health`, { method: "POST", headers: { "x-v0id-relay": t }, cache: "no-store", signal: AbortSignal.timeout(1200) });
+    if (!r.ok) return [];
+    const { callbacks } = (await r.json()) as { callbacks?: unknown };
+    return Array.isArray(callbacks) ? callbacks.filter((p): p is number => typeof p === "number") : [1455];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Pairs with a running Relay without pasting: it hands its token to a Noveo page only (its
  * Origin, which a page can't forge). The token is saved here like a pasted one. False when no
@@ -71,11 +85,13 @@ function base64(bytes: Uint8Array): string {
 /**
  * Waits (up to 5 min) for a ChatGPT sign-in to come back to localhost:1455: the Relay listens
  * there and returns the address OpenAI opened, so nobody pastes it. Null without a paired Relay.
+ * `port` 8976 waits for wrangler's sign-in (localhost:8976/oauth/callback) instead; a Relay from
+ * before it knew that port would wait on 1455, so check /health's `callbacks` first (relayCallbacks).
  */
-export async function relayCallback(signal?: AbortSignal): Promise<string | null> {
+export async function relayCallback(signal?: AbortSignal, port: 1455 | 8976 = 1455): Promise<string | null> {
   const pairing = await relayToken();
   if (!pairing) return null;
-  const r = await fetch(`${RELAY_URL}/oauth/wait`, { method: "POST", headers: { "x-v0id-relay": pairing }, signal });
+  const r = await fetch(`${RELAY_URL}/oauth/wait${port === 1455 ? "" : `?port=${port}`}`, { method: "POST", headers: { "x-v0id-relay": pairing }, signal });
   if (!r.ok) throw new Error(r.status === 408 ? "The sign-in timed out. Try again." : (await r.text()) || `Noveo Relay answered ${r.status}.`);
   const { url } = (await r.json()) as { url?: string };
   if (!url) throw new Error("Noveo Relay sent no address.");
