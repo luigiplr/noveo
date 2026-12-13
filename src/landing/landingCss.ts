@@ -92,12 +92,13 @@ export const CSS = `
 .l-meta li::before { content: "·"; color: var(--l-accent); margin-right: 6px; }
 /* The hero's scroll nudge: a mouse outline, its wheel dot rolling down and fading; it fades as
    the page leaves the top. */
-.l-scroll { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: block; width: 24px; height: 38px; box-sizing: border-box; border-radius: 12px;
-  border: 1.5px solid color-mix(in oklch, var(--l-ink) 70%, transparent); transition: border-color .2s, transform .15s, opacity .3s; }
-.l-scroll:hover { border-color: var(--l-ink); }
+.l-scroll { position: absolute; left: 50%; bottom: 28px; translate: -50% 0; display: block; width: 17px; height: 27px; box-sizing: border-box; border-radius: 9px;
+  border: 1px solid color-mix(in oklch, var(--l-ink) 28%, transparent); transition: border-color .2s, transform .15s, opacity .3s; }
+.l-scroll::before { content: ""; position: absolute; inset: -12px; } /* a fingertip's worth to tap */
+.l-scroll:hover { border-color: color-mix(in oklch, var(--l-ink) 60%, transparent); }
 .l-scroll:active { transform: scale(.94); }
-.l-scroll i { position: absolute; left: 50%; top: 8px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--l-ink); animation: l-wheel 1.8s cubic-bezier(.5,0,.3,1) infinite; }
-@keyframes l-wheel { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateY(12px); opacity: 0; } 100% { transform: translateY(12px); opacity: 0; } }
+.l-scroll i { position: absolute; left: 50%; top: 6px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: color-mix(in oklch, var(--l-ink) 55%, transparent); animation: l-wheel 2.4s cubic-bezier(.5,0,.3,1) infinite; }
+@keyframes l-wheel { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 70%, 100% { transform: translateY(8px); opacity: 0; } }
 @supports (animation-timeline: scroll()) { .l-scroll { animation: l-scroll-out linear both; animation-timeline: scroll(); animation-range: 0 30vh; } }
 @keyframes l-scroll-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .l-scroll i { animation: none; } }
@@ -152,8 +153,10 @@ export const CSS = `
   .l-s.split, .l-s.split.flip { grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
   .l-s.split.flip .l-scene-box { order: 2; }
   .l-scene-box { min-height: 420px; }
-  .l-s.hero { align-items: flex-start; min-height: 760px; }
+  .l-s.hero { align-items: flex-start; min-height: max(680px, calc(100svh - 64px)); }
   .l-stage { left: var(--gut); right: auto; }
+  /* The stages take the bottom left here: the nudge goes to the right, clear of them. */
+  .l-scroll { left: auto; right: var(--gut); translate: 0 0; bottom: 30px; }
 }
 @media (max-width: 560px) {
   .l-rail ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
