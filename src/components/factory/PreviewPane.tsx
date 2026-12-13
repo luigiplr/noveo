@@ -95,17 +95,23 @@ export function PreviewPane() {
   // preview (the switch to Turbopack, a lane change) doesn't bring it back.
   const shown = useRef(false);
   if (phase === "ready" && loaded) shown.current = true;
-  const booting = !FORCED && (phase === "booting" || (phase === "ready" && !loaded && !shown.current));
+  // The project built from its saved files while Linux starts (src/early.ts) is the app, not the boot screen.
+  const early = useFactory((s) => s.early);
+  const booting = !FORCED && !early && (phase === "booting" || (phase === "ready" && !loaded && !shown.current));
   const settled = useSettled(rawBlank && !booting && loaded, 1200);
   // The starter on screen is known, not a guess: no need to wait.
   const starter = useStarter(frame, loaded && !booting);
-  const blank = settled || starter;
+  // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
+  const touchedKnown = useFactory((s) => s.touchedKnown);
+  const untouched = touchedKnown && !touched && viewing === null;
+  const blank = settled || starter || untouched;
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
   const painted = useRef(false);
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
   if (useSettled(visible && !booting, 400)) painted.current = true;
-  const firstLoad = !FORCED && !painted.current && phase === "ready" && !blank;
+  // Held until it is known whether the project has changes, so its page never flashes up first.
+  const firstLoad = !FORCED && (!painted.current || !touchedKnown) && phase === "ready" && !blank;
   // A project with files of its own that shows the starter, or nothing, has a preview that
   // stopped; unless next dev is up and the page is still loading (its first compile can take a
   // while): that is loading. The factory reloads one that stays blank (previewDoctor.ts).

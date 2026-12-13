@@ -7,6 +7,7 @@ import type { AgentPair, AgentUi, ModelRoute } from "@/agent";
 import type { BrowserMcp } from "@/mcp/browserServer";
 import { listenForPreview, previewQuietMs, previewRequests, type Answer } from "@/bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "@/instant";
+import { earlySource, packagesKept, rememberPackages } from "@/early";
 import { bootLinux, exec, fetchApp, listFiles, nextLog, readFile, startNext, writeFile } from "@/linux";
 import { moveTo, mountPilot, rest, say } from "@/pilot";
 import { watchPreviewFrame } from "./previewDoctor";
@@ -66,6 +67,8 @@ export type State = {
   previewNote: string | null;
   /** The open project's files differ from the baked starter's (refreshed after boot and after writes). */
   projectTouched: boolean;
+  /** projectTouched has been read from the guest at least once (until then it is a guess). */
+  touchedKnown: boolean;
   /** Why Linux could not start, when it is one the user can act on: "disk-broken" (repairDisk/saveProjects/resetLinux) or "disk-in-use" (another tab has it). */
   bootProblem: "disk-broken" | "disk-in-use" | "disk-moved" | "sw-timeout" | null;
   /** What the boot is waiting on right now, while it waits (before any bootProblem): "service-worker" or "disk-lock" (another tab has Linux; at most 5 s, then bootProblem "disk-in-use"). */
@@ -80,6 +83,8 @@ export type State = {
   route: string;
   buildError: string | null;
   frame: { loaded: boolean; blank: boolean };
+  /** The preview showed the project from its saved files before Linux was up (src/early.ts). */
+  early: boolean;
   busy: boolean;
   /** What the agent's cursor says it is doing. */
   activity: string;
@@ -122,6 +127,7 @@ let state: State = {
   previewHealth: "starting",
   previewNote: null,
   projectTouched: false,
+  touchedKnown: false,
   bootProblem: null,
   bootWaiting: null,
   turboStartedAt: null,
@@ -133,6 +139,7 @@ let state: State = {
   route: "/",
   buildError: null,
   frame: { loaded: false, blank: true },
+  early: false,
   busy: false,
   activity: "",
   turnStartedAt: null,
@@ -333,7 +340,7 @@ let touchedTimer: number | undefined;
 /** Re-reads state.projectTouched (debounced; a `diff` against ~/.factory/starter in the guest). */
 function refreshTouched() {
   clearTimeout(touchedTimer);
-  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t }), () => {}), 400);
+  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t, touchedKnown: true }), () => set({ touchedKnown: true })), 400);
 }
 
 /**
@@ -375,7 +382,12 @@ export function show(at?: string, force = false): Promise<void> {
     const tail = route === "/" ? "" : route;
     const v = viewingVersion();
     if (v || state.lane === "instant") {
-      build = await buildInstant(v ? versionSource(v) : liveSource);
+      const next = await buildInstant(v ? versionSource(v) : liveSource);
+      if (next.ok && !v) void rememberPackages();
+      // The early preview's page is this same build: keep it rather than reload it.
+      const same = state.early && next.ok && build?.ok && next.js === build.js && next.css === build.css && route === currentRoute();
+      build = next;
+      if (same) return set({ route, location: `instant · ${next.ms} ms`, buildError: null });
       buildVersion++;
       prefs.set("route", route);
       set({
@@ -398,6 +410,47 @@ export function show(at?: string, force = false): Promise<void> {
     }
   }).catch((e) => console.error("[factory] show", e));
   return chain;
+}
+let adopting = false;
+/**
+ * Takes next dev on once it listens (one connect; it is never started here): the preview then
+ * runs on it, and the watchdog and snapshots start. Checked at boot and after each shell command.
+ */
+async function adoptNext() {
+  if (adopting || state.turboReady || !state.linuxReady) return;
+  adopting = true;
+  try {
+    if (!(await linux.nextIsUp())) return;
+    step("turbo", { state: "active" });
+    set({ turboStartedAt: Date.now() });
+    const ms = await startNext();
+    step("turbo", { state: "done", ms });
+    set({ turboReady: true, turboMs: ms, lane: "turbo" });
+    if (state.viewing === null && !state.busy) await show();
+  } catch (err) {
+    // next dev did not come up (it kept exiting): say so, with the error state's Restart.
+    console.error(err);
+    const message = err instanceof Error ? err.message : String(err);
+    set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
+  } finally {
+    adopting = false;
+  }
+}
+/** While Linux boots: the open project from its saved files, when it builds (src/early.ts). Queued before show(). */
+function showEarly() {
+  chain = chain.then(async () => {
+    const id = state.projectId;
+    if (!id || !iframe || state.linuxReady) return;
+    const src = await earlySource(id);
+    if (!src || state.linuxReady) return;
+    const b = await buildInstant(src);
+    if (!b.ok || state.linuxReady) return;
+    const route = prefs.get("route", "/");
+    build = b;
+    buildVersion++;
+    set({ route, early: true, location: `instant · ${b.ms} ms` });
+    await load("/instant" + (route === "/" ? "" : route) + "?v=" + buildVersion);
+  }).catch((e) => console.warn("[factory] early preview", e));
 }
 let showTimer: number | undefined;
 /** After a file write: the Instant lane rebuilds once the writes settle; Turbopack hot-reloads by itself. */
@@ -656,6 +709,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       const id = tools.get(callId);
       const image = name === "get_window_state" ? shotThumbs.shift() : undefined;
       if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000), ...(image ? { image } : {}) });
+      // The agent may have started next dev (restart-next): take it on.
+      if (name === "run" && !state.turboReady) void adoptNext();
     },
     changed,
     check,
@@ -945,6 +1000,7 @@ export async function start() {
     );
     navigator.serviceWorker.startMessages();
     step("sw", { state: "done", ms: Math.round(performance.now() - t00) });
+    showEarly();
 
     const t0 = performance.now();
     step("kernel", { state: "active" });
@@ -953,10 +1009,6 @@ export async function start() {
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
-    // next dev starts now, beside the rest of the boot (a restored snapshot has it up in about
-    // a second); nothing below waits for it until the preview switches to it.
-    step("turbo", { state: "active" });
-    set({ turboStartedAt: Date.now() });
     linux.onPreviewHealth((h, note) => {
       const was = state.previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
@@ -964,18 +1016,9 @@ export async function start() {
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });
     void refreshTouched();
-    void startNext().then(async (ms) => {
-      step("turbo", { state: "done", ms });
-      set({ turboReady: true, turboMs: ms, phase: state.phase === "error" ? "error" : "ready" });
-      // There's no lane picker any more: once Turbopack is up, the preview always runs on it.
-      set({ lane: "turbo" });
-      if (state.viewing === null && !state.busy) await show();
-    }, (err) => {
-      // next dev did not come up (it kept exiting): say so, with the error state's Restart.
-      console.error(err);
-      const message = err instanceof Error ? err.message : String(err);
-      set((s) => ({ phase: "error", error: message, steps: s.steps.map((x) => (x.id === "turbo" ? { ...x, state: "error" } : x)) }));
-    });
+    // next dev is not started for the visitor: a restored snapshot has it running already, and
+    // otherwise the agent starts it from its shell (restart-next) when the app needs it.
+    void adoptNext();
 
     await refreshProjects();
     // Already read for this project before Linux was up: only read again if it is another one.
@@ -991,6 +1034,9 @@ export async function start() {
     await show(prefs.get("route", "/"));
     step("build", { state: "done", ms: Math.round(performance.now() - t1) });
     set({ phase: "ready" });
+    // A restored snapshot can go straight to Turbopack, with no in-tab build this visit: build
+    // once when idle, so the next visit's early preview has the packages (src/early.ts).
+    if (!packagesKept()) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => { if (!packagesKept()) void buildInstant(liveSource).then((b) => (b.ok ? rememberPackages() : undefined)).catch(() => {}); }, { timeout: 15_000 });
     // The first turn's code, fetched and parsed while nothing else is going on.
     (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000)))(() => void agentModule().catch(() => {}), { timeout: 10_000 });
     void snapshot("starter app");

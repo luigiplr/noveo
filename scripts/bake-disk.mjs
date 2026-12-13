@@ -45,11 +45,11 @@ You are editing a Next.js 16 app (App Router, React 19, JavaScript .jsx) in /hom
 It runs on Linux inside the user's browser tab (unkernel: Alpine, aarch64, emulated, so it
 is correct but several times slower than a laptop).
 
-- \`next dev --turbopack\` is already running on port ${PORT} with basePath /preview, and the
-  user's preview panel hot-reloads every file you save (about 0.1 s once warm). Do not start
-  a second one. If it is down (\`curl -s localhost:${PORT}/preview\` fails), the factory
-  restarts it within a few seconds; if it stays down, run \`restart-next\` (it waits until
-  next dev answers).
+- \`next dev --turbopack\` runs on port ${PORT} with basePath /preview once started; until then
+  the panel renders the app in the browser. Start it with \`restart-next\` (it waits until
+  next dev answers) when the app needs server features; the panel then hot-reloads every
+  file you save (about 0.1 s once warm). Do not start a second one any other way. Once it
+  runs, the factory restarts it within a few seconds if it goes down.
 - Its log is /tmp/next.log: read the end of it after a change to see compile and runtime
   errors. \`curl -s localhost:${PORT}/preview\` (or /preview/<route>) shows what a page renders.
 - \`git\` is installed for local history. The only network is the npm registry:

@@ -13,6 +13,8 @@ export type Source = {
   read(path: string): Promise<string | null>;
   /** App-relative paths of every page.* and layout.* under app/. */
   routeFiles(): Promise<string[]>;
+  /** False: node_modules reads are not kept in the shared cache (a source that may be stale, src/early.ts). */
+  cachePackages?: boolean;
 };
 
 export type BuildResult = { ok: true; js: string; css: string; ms: number; files: number } | { ok: false; errors: string; ms: number };
@@ -20,6 +22,8 @@ export type BuildResult = { ok: true; js: string; css: string; ms: number; files
 const BASE = "/instant";
 let ready: Promise<void> | undefined;
 const pkgCache = new Map<string, string | null>(); // node_modules never changes under us
+/** Every node_modules file the builds have read from the guest (null: looked for, missing). */
+export const packagesRead = (): ReadonlyMap<string, string | null> => pkgCache;
 
 const EXTS = ["", ".jsx", ".js", ".tsx", ".ts", ".mjs", ".cjs", ".json", ".css"];
 const INDEX = ["/index.jsx", "/index.js", "/index.tsx", "/index.ts", "/index.mjs"];
@@ -49,6 +53,7 @@ export async function buildInstant(src: Source): Promise<BuildResult> {
 
   const read = async (p: string) => {
     if (!p.startsWith("node_modules/")) return src.read(p);
+    if (src.cachePackages === false) return pkgCache.has(p) ? pkgCache.get(p)! : src.read(p);
     if (!pkgCache.has(p)) pkgCache.set(p, await src.read(p));
     return pkgCache.get(p)!;
   };

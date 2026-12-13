@@ -382,13 +382,14 @@ function PreviewToolbar() {
   const viewing = useFactory((s) => s.viewing);
   const turboReady = useFactory((s) => s.turboReady);
   const linuxReady = useFactory((s) => s.linuxReady);
-  const warmSecs = useSeconds(useFactory((s) => (s.turboReady ? null : s.turboStartedAt)));
+  const startedAt = useFactory((s) => (s.turboReady ? null : s.turboStartedAt));
+  const warmSecs = useSeconds(startedAt);
 
   return (
     <div className="flex min-w-0 flex-1 items-center justify-end">
       <div className="flex shrink-0 items-center gap-1">
         {/* Only while the app's server starts: a quick preview shows meanwhile, then it switches by itself. */}
-        {linuxReady && !turboReady && viewing === null && (
+        {linuxReady && !turboReady && startedAt !== null && viewing === null && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="mr-1 flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-[12px] font-medium text-muted-foreground">

@@ -9,6 +9,7 @@ import { guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
 import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
 import * as projects from "./projects";
+import { diskManifest } from "./diskManifest";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -270,7 +271,7 @@ export async function bootLinux(status: Status) {
   bootNote(`unkernel: ${navigator.hardwareConcurrency} host threads, cross-origin isolated`);
   const cpus = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
   // The baked images (scripts/bake-disk.mjs): each bake has its own data disk name.
-  const manifest: DiskManifest | null = await fetch("/unk/disk.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
+  const manifest = await diskManifest();
   if (!manifest) throw new Error("The Linux disk is missing: run `node scripts/bake-disk.mjs` (it writes public/unk/).");
   disk = manifest;
   bootNote(`disk ${manifest.data} (baked ${manifest.version})`);
@@ -472,7 +473,8 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
 }
 
 async function firstStart(onLog?: (line: string) => void) {
-  if (!restored) await vm.exec("sh", ["-lc", NEXT_START]);
+  // Already listening (the agent ran restart-next): take it on rather than start a second one.
+  if (!restored && (await nextListening(3000)) !== "ok") await vm.exec("sh", ["-lc", NEXT_START]);
   bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
   const t0 = performance.now();
   let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
@@ -543,6 +545,9 @@ export const previewHealth = () => health;
  * Calls `listener` whenever next dev's health changes; returns the unsubscribe. `detail` is
  * a short line for the user while it is restarting or down ("Clearing the build cache").
  */
+/** Whether next dev listens now (a connect, no request): a restored snapshot has it, or the agent started it. */
+export const nextIsUp = async () => (await nextListening(3000)) === "ok";
+
 export function onPreviewHealth(listener: (h: PreviewHealth, detail?: string) => void) {
   healthListeners.add(listener);
   return () => healthListeners.delete(listener);
