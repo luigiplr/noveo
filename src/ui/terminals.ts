@@ -1,4 +1,4 @@
-// The Linux tab's shells (LinuxPane), registered as they open, so the agent's read_logs can read
+// The Linux tab's shells (LinuxPane), registered as they open, so agents can read (guestLogs.ts)
 // what the user ran there and what it printed: the visible screen plus scrollback, as plain text.
 import type { Terminal } from "@xterm/xterm";
 

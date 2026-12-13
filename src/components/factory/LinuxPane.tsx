@@ -260,7 +260,7 @@ export function LinuxPane({ active }: { active: boolean }) {
     if (wantFocus.current === leafId) { wantFocus.current = null; t.focus(); }
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unregister = registerTerminal(leafId, t); // read_logs reads it
+    const unregister = registerTerminal(leafId, t); // agents read it as /tmp/noveo/terminal.log (guestLogs.ts)
     // The folder it is in, kept for the next visit: looked up shortly after each command.
     const sub = t.onData((d) => {
       if (!d.includes("\r")) return;
