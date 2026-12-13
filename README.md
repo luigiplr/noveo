@@ -36,7 +36,7 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | **Preview** | The running app, with DevTools. Select an element and your next message carries its source location and a crop of it |
 | **Linux** | A shell in the guest |
 | **Files** | A Monaco editor over the project |
-| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
+| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
 | **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
 | **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel |
 
@@ -116,7 +116,7 @@ Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
 - It needs Chrome or another browser with WebAssembly JSPI.
 - Without the extension or the Relay, the tab can only reach sites that allow browser requests (CORS).
-- Linux in the tab has no general network access, so it can only install what's already in the image.
+- Linux in the tab reaches only the npm registry, so it can install packages but can't call other sites.
 
 ## Licence
 

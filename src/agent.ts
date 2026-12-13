@@ -20,6 +20,7 @@ import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 import type { HostTool } from "./tools/types";
 import { historyTools } from "./tools/history";
 import { getSelectionTool } from "./tools/selection";
+import { dbTools } from "./tools/db";
 
 const save = writeFile;
 
@@ -359,6 +360,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
     } satisfies HostTool] : []),
     ...historyTools((p) => ui.changed(p)),
     getSelectionTool,
+    ...dbTools((p) => ui.changed(p)),
     {
       name: "run",
       description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",

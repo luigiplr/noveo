@@ -311,6 +311,8 @@ async function refreshGitVersions() {
 
 /** On opening a project: its repository (git init on first open) and its versions. */
 async function openHistory() {
+  // The project's database server, if it has one (src/db/guestDb.ts).
+  void import("@/db/guestDb").then((m) => m.startIfUsed()).catch((e) => console.warn("[factory] database", e));
   const git = await (await import("./history")).openRepo();
   await loadVersionList();
   if (!git) await snapshot("starter app");
