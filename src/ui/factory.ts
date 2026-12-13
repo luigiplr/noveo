@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 // The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
 import type { AgentPair, AgentUi, ModelRoute } from "@/agent";
-import type { BrowserMcp } from "@/mcp/browserServer";
+import type { BrowserMcp, LogSource } from "@/mcp/browserServer";
 import { listenForPreview, previewQuietMs, previewRequests, type Answer } from "@/bridge";
 import { buildInstant, shellHtml, type BuildResult, type Source } from "@/instant";
 import { earlySource, packagesKept, rememberPackages } from "@/early";
@@ -484,6 +484,27 @@ function errorBlocks(lines: string[]): string[] {
   return errors;
 }
 
+/** What read_logs tells the agent: a log's last lines, filtered. */
+export async function readLogs(source: LogSource, lines: number, filter?: string): Promise<string> {
+  let all: string[];
+  if (source === "terminal") {
+    const { terminalText } = await import("./terminals");
+    if (!filter) return terminalText(lines);
+    all = terminalText(2000).split("\n");
+  } else if (source === "boot") {
+    all = linux.bootLog();
+  } else {
+    if (state.phase !== "ready") return "Linux isn't up yet, so next dev has no log.";
+    all = (await nextLog().catch(() => "")).split("\n");
+  }
+  const kept = filter ? all.filter((l) => l.toLowerCase().includes(filter.toLowerCase())) : all;
+  while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  const tail = kept.slice(-lines);
+  if (!tail.length) return filter ? `No lines match "${filter}".` : "The log is empty.";
+  const head = kept.length > tail.length ? `(last ${tail.length} of ${kept.length} lines)\n` : "";
+  return head + tail.join("\n");
+}
+
 /** What check_preview tells the agent. */
 export async function check(path?: string): Promise<string> {
   if (state.viewing !== null) set({ viewing: null });
@@ -606,7 +627,7 @@ async function navigate(path: string): Promise<string> {
 
 /** A v0id-browser client for scripts/ and the console (its own server, the same pilot). */
 let pageMcp: Promise<BrowserMcp> | undefined;
-const browserMcp = () => (pageMcp ??= import("@/mcp/browserServer").then((m) => m.connectBrowserMcp({ navigate, checkPreview: check }, "v0id-console")));
+const browserMcp = () => (pageMcp ??= import("@/mcp/browserServer").then((m) => m.connectBrowserMcp({ navigate, checkPreview: check, readLogs }, "v0id-console")));
 
 /** What the cursor's badge says for a tool. */
 function doing(name: string, input: Record<string, unknown>): string | null {
@@ -617,6 +638,7 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "read_file": return `reading ${s("path")}`;
     case "list_files": return "looking at the files";
     case "check_preview": return `checking ${s("path") || "the page"}`;
+    case "read_logs": return `reading the ${s("source") === "terminal" ? "terminal" : s("source") === "boot" ? "boot log" : "dev server log"}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;
     case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
     case "ask_user": return "waiting for your answer";
@@ -715,6 +737,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     changed,
     check,
     navigate,
+    readLogs,
     ask: askUser,
     subagent(callId, step) {
       const id = tools.get(callId);

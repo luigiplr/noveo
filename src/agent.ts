@@ -8,7 +8,7 @@ import type { FxAgent, FxProviderCredentials, FxSession } from "libfx/browser";
 export type TurnPrompt = Parameters<FxSession["prompt"]>[0];
 import { exec, listFiles, readFile, writeFile } from "./linux";
 import { createMcpAdapter, type McpClient } from "libfx/mcp";
-import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
+import { connectBrowserMcp, GUIDE_URI, SERVER_NAME, type LogSource } from "./mcp/browserServer";
 import { tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { retryingFetch } from "./modelRetry";
@@ -26,6 +26,8 @@ export type AgentUi = {
   check(path?: string): Promise<string>;
   /** Opens a route in the side panel and returns its text (v0id-browser's navigate). */
   navigate(path: string): Promise<string>;
+  /** A log as text (v0id-browser's read_logs): next dev's, the Linux tab's shells, or the boot log. */
+  readLogs(source: LogSource, lines: number, filter?: string): Promise<string>;
   /** A get_window_state screenshot, for the transcript. */
   screenshot?(image: { data: string; mimeType: string }): void | Promise<void>;
   /** A sub-agent's progress (spawn_agent), for its row in the chat: each step as it starts and ends. */
@@ -38,7 +40,7 @@ export type AgentUi = {
 export type AskQuestion = { question: string; options?: { label: string; description?: string }[] };
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
-const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "web_search", "search_docs"]);
+const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "read_logs", "web_fetch", "web_search", "search_docs"]);
 
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
@@ -51,7 +53,7 @@ const COMMON = `Environment
 
 const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
-2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
+2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports. read_logs shows next dev's whole log and the shells the user has open in the Linux tab, when you need more than that.
 3. Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see.
 4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
@@ -245,7 +247,7 @@ export type AgentPair = { agent: FxAgent; session: () => FxSession; close(): Pro
  * OpenAI-compatible provider carry the marker imageFetch swaps for the image.
  */
 async function browserTools(route: ModelRoute, ui: AgentUi) {
-  const conn = await connectBrowserMcp({ navigate: (p) => ui.navigate(p), checkPreview: (p) => ui.check(p) }, "v0id-chat");
+  const conn = await connectBrowserMcp({ navigate: (p) => ui.navigate(p), checkPreview: (p) => ui.check(p), readLogs: (s, n, f) => ui.readLogs(s, n, f) }, "v0id-chat");
   const mcp = await createMcpAdapter(conn.client as unknown as McpClient, { serverName: SERVER_NAME, resources: [GUIDE_URI] });
   const tools = mcp.tools.map((tool) => ({
     ...tool,

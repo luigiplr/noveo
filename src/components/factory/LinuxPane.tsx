@@ -4,6 +4,7 @@ import type { Terminal } from "@xterm/xterm";
 import { CircleHelp, Columns2, Loader2, Plus, Rows2, X } from "lucide-react";
 import { XTerm } from "./XTerm";
 import { attachShell, type Attached } from "@/ui/linuxShell";
+import { registerTerminal } from "@/ui/terminals";
 import { prefs, useFactory } from "@/ui/factory";
 import { NEXT_PORT } from "@/linux";
 import { watchLayout } from "@/ui/popout";
@@ -259,6 +260,7 @@ export function LinuxPane({ active }: { active: boolean }) {
     if (wantFocus.current === leafId) { wantFocus.current = null; t.focus(); }
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const unregister = registerTerminal(leafId, t); // read_logs reads it
     // The folder it is in, kept for the next visit: looked up shortly after each command.
     const sub = t.onData((d) => {
       if (!d.includes("\r")) return;
@@ -279,6 +281,7 @@ export function LinuxPane({ active }: { active: boolean }) {
     return () => {
       gone = true;
       clearTimeout(timer);
+      unregister();
       sub.dispose();
       entry.shell?.dispose();
       live.current.delete(leafId);

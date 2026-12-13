@@ -24,7 +24,11 @@ import { callWebTool, WEB_TOOLS } from "./webTools";
 export type BrowserHost = {
   navigate(path: string): Promise<string>;
   checkPreview(path?: string): Promise<string>;
+  /** The dev server's log, the user's shells in the Linux tab, or the boot log, as text. */
+  readLogs(source: LogSource, lines: number, filter?: string): Promise<string>;
 };
+
+export type LogSource = "dev-server" | "terminal" | "boot";
 
 export const SERVER_NAME = "v0id-browser";
 export const GUIDE_URI = "v0id://browser/guide";
@@ -35,6 +39,7 @@ const GUIDE = `v0id-browser drives the app in the side panel like a person, with
 - type_text inserts text into the field (focus it with element_index); press_key sends Return, Escape, Tab, arrows, with modifiers.
 - Action results say the route, the focused element and the page text; read again with get_window_state to see the new layout.
 - navigate opens a route in the panel; check_preview reports server/build/runtime errors and the rendered text.
+- read_logs reads next dev's full log, the shells the user has open in the Linux tab (what they ran and what it printed), or the Linux boot log.
 - search_docs looks things up in bundled Next.js, React, shadcn/ui and Tailwind v4 docs; web_fetch reads a public URL that allows browser requests (a page as markdown, JSON, or an image to look at); web_search finds pages when you have no URL.`;
 
 // Argument shapes copied from cua-driver's tools (cua-driver describe <tool>, 0.73.7), minus the desktop parts.
@@ -175,6 +180,21 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: { path: { type: "string", description: "Route to check. Default: the current one." } } },
     annotations: { title: "Check the preview", readOnlyHint: true },
   },
+  {
+    name: "read_logs",
+    description:
+      "Read a log as plain text. source \"dev-server\": next dev's output (/tmp/next.log: compiles, requests, server errors, warnings). source \"terminal\": every shell the user has open in the Linux tab, scrollback included, so you can see what they ran and what it printed. source \"boot\": how Linux and next dev started. Returns the last `lines` lines (default 80); `filter` keeps only lines containing it (case-insensitive).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        source: { type: "string", enum: ["dev-server", "terminal", "boot"], description: "Which log. Default dev-server." },
+        lines: { type: "integer", minimum: 1, maximum: 500, description: "How many of the last lines. Default 80." },
+        filter: { type: "string", description: "Keep only lines containing this (case-insensitive)." },
+      },
+    },
+    annotations: { title: "Read the logs", readOnlyHint: true },
+  },
 ];
 
 const text = (t: string): CallToolResult => ({ content: [{ type: "text", text: t }] });
@@ -212,6 +232,11 @@ export function createBrowserServer(host: BrowserHost): Server {
           say(`open ${a.path ?? "/"}`);
           return text(await host.navigate(String(a.path ?? "/")));
         case "check_preview": return text(await host.checkPreview(a.path));
+        case "read_logs": {
+          const source: LogSource = a.source === "terminal" || a.source === "boot" ? a.source : "dev-server";
+          const lines = Math.min(500, Math.max(1, Math.floor(Number(a.lines) || 80)));
+          return text(await host.readLogs(source, lines, typeof a.filter === "string" && a.filter ? a.filter : undefined));
+        }
         case "web_fetch":
         case "web_search":
         case "search_docs":
