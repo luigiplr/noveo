@@ -122,12 +122,12 @@ export function Landing() {
           <div className="l-copy">
             <p className="l-eyebrow"><span aria-hidden="true" />Free and open source</p>
             <h1 id="hero-title" className="l-h1">Make apps with AI, privately, in your browser.</h1>
-            <p className="l-sub">Describe what you want, like a booking page or a habit tracker, and watch it get built right here. Your projects are saved on your computer. Only what you type goes to ChatGPT or Claude, through the account you already have.</p>
+            <p className="l-sub">Describe an app and watch it get built, right here. Your projects stay on your computer.</p>
             <div className="l-btns">
               <a className="l-btn primary" href="/app">Start building<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></a>
               <a className="l-btn" href="#how">How it works</a>
             </div>
-            <p className="l-note">You don't need an account, and there's nothing to install.</p>
+            <p className="l-note">No sign-up, nothing to install.</p>
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
         </section>
