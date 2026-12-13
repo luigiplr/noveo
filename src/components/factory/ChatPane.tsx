@@ -36,6 +36,7 @@ import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvi
 import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
 import { ChatScene } from "./chat/ChatScene";
+import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
 
 const EXAMPLES: Array<[string, string]> = [
   ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
@@ -188,6 +189,7 @@ function Empty() {
           </button>
         ))}
       </div>
+      <FromPictureButton />
       </>}
     </div>
   );
@@ -230,6 +232,7 @@ function Composer() {
             <div className="flex flex-wrap gap-2 px-3 pt-3 empty:hidden">
               <PickChip />
               <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
+              <MatchDesignChip />
             </div>
             <ComposerPrimitive.Input
               className="chat-input block max-h-52 min-h-[2.75rem] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-6 outline-none placeholder:text-muted-foreground/70"
