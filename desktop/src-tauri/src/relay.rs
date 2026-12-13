@@ -305,7 +305,7 @@ fn install_native_host() -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create(r"Software\Google\Chrome\NativeMessagingHosts\dev.noveo.relay").map_err(|e| e.to_string())?;
+        let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(r"Software\Google\Chrome\NativeMessagingHosts\dev.noveo.relay").map_err(|e| e.to_string())?.0;
         key.set_value("path", &std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         key.set_value("type", &"stdio").map_err(|e| e.to_string())?;
         key.set_value("allowed_origins", &vec![format!("chrome-extension://{EXTENSION_ID}/")]).map_err(|e| e.to_string())?;
