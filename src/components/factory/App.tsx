@@ -298,25 +298,14 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
+/** Only when something is broken: the agent at work already shows in the chat and on the preview. */
 function Status() {
   const phase = useFactory((s) => s.phase);
-  const busy = useFactory((s) => s.busy);
-  const started = useFactory((s) => s.turnStartedAt);
-  const activity = useFactory((s) => s.activity);
-  const elapsed = useElapsed(started);
-
-  // Only what a visitor cares about here: the agent at work, or something broken. How the
-  // preview is starting up shows on the Turbopack toggle instead.
-  let dot = "", label = "", detail = "";
-  if (phase === "error") { dot = "bg-destructive"; label = "Couldn't start"; }
-  else if (busy) { dot = "bg-agent animate-pulse"; label = "Building"; detail = `${elapsed}${activity ? ` · ${activity}` : ""}`; }
-  if (!label) return null;
-
+  if (phase !== "error") return null;
   return (
     <div className="ml-1 flex min-w-0 items-center gap-2 border-l pl-3 text-xs">
-      <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
-      <span className="shrink-0 font-medium">{label}</span>
-      {detail && <span className="truncate text-muted-foreground">{detail}</span>}
+      <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
+      <span className="shrink-0 font-medium">Couldn't start</span>
     </div>
   );
 }
