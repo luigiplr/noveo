@@ -1,0 +1,4 @@
+account_id       = "your-cloudflare-account-id"
+primary_domain   = "example.build"
+redirect_domains = ["exämple.dev"]
+register_domains = ["example.build"]

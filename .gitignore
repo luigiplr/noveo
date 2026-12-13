@@ -12,3 +12,8 @@ public/unk/
 .ui-shots
 .lab-profile
 dist-disk/
+.ui-profile-*
+infra/.terraform/
+infra/*.tfstate*
+infra/terraform.tfvars
+infra/.terraform.lock.hcl.bak
