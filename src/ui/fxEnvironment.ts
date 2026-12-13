@@ -13,6 +13,7 @@ export const FX_ENVIRONMENT = `# This machine
 - \`curl -s localhost:${NEXT_PORT}/preview\` (or /preview/<route>) shows what a page renders.
 - ${LOGS_GUIDE}
 - The network works as usual: \`bun add <pkg>\` (bun is the package manager; \`npm\`, \`pnpm\` and \`yarn\` map onto it; JSR as \`bun add @jsr/<scope>__<name>\`), \`curl\`, \`git\` and Node's \`fetch()\` take ordinary https:// addresses. Prefer what is installed. A site that blocks browser requests fails with one line saying so; don't retry it.
+- Don't hotlink third-party images in an app. Download the image into public/images/ and use the local file. A paired Noveo Relay routes that download through the visitor's computer, which also avoids Referer-based hotlink blocks.
 
 ## Guides (~/.factory/skills)
 
