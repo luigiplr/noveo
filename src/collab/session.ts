@@ -128,6 +128,8 @@ let s: Session | null = null;
 /** The doc's Y.Text for a project file while live (the editor binds to it), or null. */
 export const sharedText = (path: string) => (s && shared(path) ? s.files.get(path) ?? null : null);
 export const sharedAwareness = () => s?.awareness ?? null;
+/** The session's doc while one is open (comments keep their own map in it: src/comments/ydoc.ts). */
+export const sharedDoc = () => s?.doc ?? null;
 
 const LOCAL = "local", DISK = "disk";
 
