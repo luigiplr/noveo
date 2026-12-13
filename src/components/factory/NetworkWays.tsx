@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { extensionPresent, extensionVersion } from "@/extension";
-import { RELAY_URL, relayHealthy, relayToken, saveRelayToken } from "@/relay";
+import { RELAY_URL, relayHealthy, relayPair, relayToken, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
@@ -191,19 +191,50 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Looking for the app every few seconds, so opening it is enough to connect.
+  const [waiting, setWaiting] = useState(false);
+  const [byHand, setByHand] = useState(false);
   const windows = /Windows/i.test(navigator.userAgent);
   const linux = /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
   const os: Os = windows ? "windows" : linux ? "linux" : "mac";
   useEffect(() => { void relayToken().then(setToken); }, []);
 
+  // A request to 127.0.0.1 makes the browser ask for local network access (src/relay.ts), so
+  // the card only looks on its own once that's allowed; otherwise after Download or Connect.
+  useEffect(() => {
+    if (up !== false) return;
+    let gone = false;
+    void navigator.permissions?.query({ name: "local-network-access" as PermissionName })
+      .then((p) => { if (!gone && p.state === "granted") setWaiting(true); })
+      .catch(() => {});
+    return () => { gone = true; };
+  }, [up]);
+  useEffect(() => {
+    if (!waiting || up) return;
+    let gone = false;
+    const look = async () => { if (!gone && await relayPair() && !gone) { setWaiting(false); onUp(true); } };
+    void look();
+    const t = setInterval(() => void look(), 2500);
+    return () => { gone = true; clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, up]);
+
+  async function pair() {
+    setFailure(null);
+    setBusy(true);
+    const ok = await relayPair();
+    setBusy(false);
+    if (ok) return onUp(true);
+    setWaiting(true);
+  }
   async function connect() {
     setFailure(null);
     const next = token.trim();
-    if (!next) { setFailure("Paste the token shown in the Relay app."); return; }
+    if (!next) { setFailure("Paste the token shown in the app."); return; }
     setBusy(true);
     const ok = await relayHealthy(next);
     setBusy(false);
-    if (!ok) { setFailure("Couldn't pair. Start the Relay app and check the token."); onUp(false); return; }
+    if (!ok) { setFailure("Couldn't pair. Open the app and check the token."); onUp(false); return; }
     await saveRelayToken(next);
     onUp(true);
   }
@@ -211,9 +242,10 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
   async function disconnect() { await saveRelayToken(""); setToken(""); onUp(false); }
 
   const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">{second ? "Fallback" : "Connected"}</Badge> : <Badge tone="muted">Not connected</Badge>;
+  const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground";
   return (
     <Card icon={<Monitor className="size-3.5" />} title="Desktop app" badge={badge} onHover={onHover}>
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers. A small app for Mac, Windows and Linux.</p>
+      <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>
       {up ? (
         <div className="space-y-2">
           <p className="truncate font-mono text-[11.5px] text-muted-foreground">{RELAY_URL}</p>
@@ -226,24 +258,45 @@ function RelayCard({ up, inUse, second, onUp, onHover }: { up: boolean | null; i
           </div>
         </div>
       ) : (
-        <ol className="space-y-3">
-          <li className="space-y-1.5">
-            <p className="text-xs font-medium"><span className="text-muted-foreground">1.</span> Get the app</p>
-            <DownloadButton os={os} />
-            {linux && <p className="text-[11.5px] text-muted-foreground">Make the AppImage executable, then open it.</p>}
-          </li>
-          <li className="space-y-1.5">
-            <Label htmlFor="relay-token" className="text-xs font-medium"><span className="text-muted-foreground">2.</span> Paste its pairing token</Label>
-            <div className="flex gap-2">
-              <Input id="relay-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void connect(); }} placeholder="Shown in the app" autoComplete="off" spellCheck={false} className="h-8 min-w-0 font-mono text-[12px]" />
-              <Button size="sm" className="h-8 shrink-0" disabled={busy} onClick={() => void connect()}>
-                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Connect
-              </Button>
+        <>
+          <ol className="space-y-3">
+            <li className="flex gap-2.5">
+              <span className={step}>1</span>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-[12.5px] font-medium leading-5">Get the app</p>
+                <DownloadButton os={os} onDownload={() => setWaiting(true)} />
+                {linux && <p className="text-[11.5px] text-muted-foreground">Make the AppImage executable, then open it.</p>}
+              </div>
+            </li>
+            <li className="flex gap-2.5">
+              <span className={step}>2</span>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-[12.5px] font-medium leading-5">Open it</p>
+                {waiting ? (
+                  <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Waiting for the app. It connects by itself.</p>
+                ) : (
+                  <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void pair()}>
+                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Connect
+                  </Button>
+                )}
+              </div>
+            </li>
+          </ol>
+          {byHand ? (
+            <div className="space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
+              <Label htmlFor="relay-token" className="text-xs font-medium">Pairing token</Label>
+              <div className="flex gap-2">
+                <Input id="relay-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void connect(); }} placeholder="Shown in the app" autoComplete="off" spellCheck={false} className="h-8 min-w-0 font-mono text-[12px]" />
+                <Button size="sm" className="h-8 shrink-0" disabled={busy} onClick={() => void connect()}>Pair</Button>
+              </div>
             </div>
-            {failure && <p className="text-xs text-destructive">{failure}</p>}
-            <p className="text-[11.5px] leading-relaxed text-muted-foreground">Your browser will ask to let Noveo reach apps on this device. That's only for the desktop app. The token stays in this browser.</p>
-          </li>
-        </ol>
+          ) : null}
+          {failure && <p className="text-xs text-destructive">{failure}</p>}
+          <div className="mt-auto space-y-1 pt-1">
+            <p className="text-[11.5px] leading-relaxed text-muted-foreground">Your browser asks once to let Noveo reach the app on this device.</p>
+            {!byHand && <button type="button" onClick={() => setByHand(true)} className="text-[11.5px] text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Pair with a token instead</button>}
+          </div>
+        </>
       )}
     </Card>
   );
@@ -292,12 +345,12 @@ export function ManualInstall({ firefox, className }: { firefox: boolean; classN
 }
 
 /** The desktop app's download: this computer's system on the button, the others in its menu. */
-function DownloadButton({ os }: { os: Os }) {
+function DownloadButton({ os, onDownload }: { os: Os; onDownload?: () => void }) {
   const Logo = OS_LOGO[os];
   return (
     <div className="inline-flex">
       <Button asChild size="sm" className="h-8 rounded-r-none">
-        <a href={DOWNLOADS[os]} target="_blank" rel="noopener"><Logo weight="fill" className="size-3.5" /> Download for {OS_LABEL[os]}</a>
+        <a href={DOWNLOADS[os]} target="_blank" rel="noopener" onClick={onDownload}><Logo weight="fill" className="size-3.5" /> Download for {OS_LABEL[os]}</a>
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -310,7 +363,7 @@ function DownloadButton({ os }: { os: Os }) {
             const L = OS_LOGO[o];
             return (
               <DropdownMenuItem key={o} asChild>
-                <a href={DOWNLOADS[o]} target="_blank" rel="noopener"><L weight="fill" className="size-4" /> {OS_LABEL[o]}{o === os && <Check className="ml-auto size-3.5 text-muted-foreground" />}</a>
+                <a href={DOWNLOADS[o]} target="_blank" rel="noopener" onClick={onDownload}><L weight="fill" className="size-4" /> {OS_LABEL[o]}{o === os && <Check className="ml-auto size-3.5 text-muted-foreground" />}</a>
               </DropdownMenuItem>
             );
           })}

@@ -44,6 +44,24 @@ export async function relayHealthy(pairing?: string, userAsked = false): Promise
   }
 }
 
+/**
+ * Pairs with a running Relay without pasting: it hands its token to a Noveo page only (its
+ * Origin, which a page can't forge). The token is saved here like a pasted one. False when no
+ * Relay answers, or one from before 0.1.15 that has no /pair.
+ */
+export async function relayPair(): Promise<boolean> {
+  try {
+    const r = await fetch(`${RELAY_URL}/pair`, { cache: "no-store", signal: AbortSignal.timeout(1200) });
+    if (!r.ok) return false;
+    const { token: t } = await r.json() as { token?: string };
+    if (!t || !/^[0-9a-f]{64}$/i.test(t)) return false;
+    await saveRelayToken(t);
+    return relayHealthy(t);
+  } catch {
+    return false;
+  }
+}
+
 function base64(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

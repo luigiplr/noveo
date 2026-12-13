@@ -12,7 +12,7 @@ import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { signedIn as chatgptSignedIn } from "@/ui/chatgpt";
 import {
-  configFor, fetchModels, GROUPS, isConfigured, presetOf, PRESETS, problems, saveProviderConfig,
+  configFor, GROUPS, isConfigured, presetOf, PRESETS, problems, saveProviderConfig,
   type ModelSettings, type PresetId,
 } from "@/ui/settings";
 import { cn } from "@/ui/utils";
@@ -20,7 +20,7 @@ import { ChatgptAccount } from "./ChatgptAccount";
 import { NotificationSettings } from "./NotificationSettings";
 import { OAuthAccount } from "./OAuthAccount";
 import { oauthOf, signInProviders, type OAuthProvider } from "@/ui/oauth";
-import { checkAnthropicKey } from "@/ui/oauth/anthropic";
+import { listModels } from "@/ui/modelList";
 import { GithubAccount } from "./GithubAccount";
 import { WebSearchSettings } from "./WebSearchSettings";
 import { ProviderIcon } from "./ProviderIcon";
@@ -29,7 +29,7 @@ import { NetworkSettings } from "./NetworkSettings";
 import { AgentSettings } from "./AgentSettings";
 import { errorText } from "@/ui/staleBuild";
 import { LinuxSettings } from "./LinuxSettings";
-import { modelFetch, relayRequired, viaRelay } from "@/ui/modelNetwork";
+import { relayRequired, viaRelay } from "@/ui/modelNetwork";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -116,14 +116,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     setLoading(true);
     setLoadError(null);
     try {
-      // Anthropic: the registry's key check, which also says what is wrong with a key.
-      if (draft.preset === "anthropic") {
-        const check = await checkAnthropicKey(draft.apiKey.trim(), undefined, await modelFetch(draft));
-        if (!check.ok) throw new Error(check.reason);
-        setModels(check.models);
-        return;
-      }
-      let ids = await fetchModels(draft);
+      // Shared with the composer's model menu (src/ui/modelList.ts), which shows the same list.
+      let ids = await listModels(draft);
       if (draft.preset === "aperture") {
         const curated = APERTURE_CLAUDE.filter(([l]) => ids.includes(l)).map(([, id]) => id);
         ids = [...curated, ...ids.filter((x) => !APERTURE_CLAUDE.some(([l]) => l === x))];
@@ -260,7 +254,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                   </>
                 )}
 
-                <ModelField
+                {/* A signed-in account picks its model from the composer's menu, which lists the provider's own. */}
+                {provider !== "chatgpt" && !oauth && <ModelField
                   value={draft.model}
                   onChange={(model) => patch({ model })}
                   onBlur={() => touch("model")}
@@ -269,7 +264,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                   loading={loading}
                   loadError={loadError}
                   onRetry={() => { setLoadError(null); void load(); }}
-                />
+                />}
 
                 <div className="flex items-center justify-between gap-4">
                   <Label htmlFor="provider-network" className="text-[13px]">Connection</Label>

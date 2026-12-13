@@ -87,7 +87,7 @@ Safari takes extensions inside a small Mac app. `apps/extension/safari/` is that
 
 ### Noveo Relay for Mac and Windows
 
-**Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only Noveo's origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
+**Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. A Noveo page pairs with it on its own once it's running: `GET /pair` hands the token only to a request whose Origin is one of Noveo's, which a web page can't forge. Pasting the token in Settings → Network still works. Every other route accepts only Noveo's origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
 
 The Relay also gives Linux in the tab real sockets. A Wisp server on `127.0.0.1:47833` takes the same origins and token, and the next boot uses it in place of the page. Unlike the HTTP relay it can reach your local network and this computer, so Linux can talk to services there.
 

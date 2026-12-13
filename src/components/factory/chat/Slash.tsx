@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { getState, newProject, newProjectCommand, openProject, requestClear, updateSettings, useFactory } from "@/ui/factory";
 import { modelLabel, presetOf, providerLabel } from "@/ui/settings";
+import { useModelList } from "@/ui/modelList";
 import { formatUsd } from "@/ui/prices";
 import { setupOf } from "./Setup";
 import { cn } from "@/ui/utils";
@@ -102,13 +103,22 @@ export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
-/** The models the current provider offers here, the current one first. */
+/** Longer lists (OpenRouter, the AI Gateway) stay in Settings' searchable field. */
+const MENU_MAX = 40;
+
+/**
+ * The models the current provider offers: its own list (src/ui/modelList.ts, shared with Settings),
+ * or the current and default model until that loads or when it can't. Aperture lists hundreds, so it keeps its Claude set.
+ */
 function useModels(): string[] {
   const settings = useFactory((s) => s.settings);
+  const fetched = useModelList(settings, settings.preset !== "aperture");
   return useMemo(() => {
-    const list = settings.preset === "aperture" ? APERTURE_CLAUDE.map(([, id]) => id) : [presetOf(settings.preset).model];
-    return [...new Set([settings.model, ...list].filter(Boolean))];
-  }, [settings.preset, settings.model]);
+    if (settings.preset === "aperture") return [...new Set([settings.model, ...APERTURE_CLAUDE.map(([, id]) => id)].filter(Boolean))];
+    if (fetched?.length && fetched.length <= MENU_MAX)
+      return fetched.includes(settings.model) || !settings.model ? fetched : [settings.model, ...fetched];
+    return [...new Set([settings.model, presetOf(settings.preset).model].filter(Boolean))];
+  }, [settings.preset, settings.model, fetched]);
 }
 
 const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
@@ -138,9 +148,10 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
       <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Model · {providerLabel(settings)}</DropdownMenuLabel>
         {models.map((m) => (
-          <DropdownMenuItem key={m} onSelect={() => updateSettings({ ...getState().settings, model: m })}>
+          <DropdownMenuItem key={m} title={m} onSelect={() => updateSettings({ ...getState().settings, model: m })}>
             <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
-            <span className="max-w-24 truncate font-mono text-[10.5px] text-muted-foreground">{m.split("/").pop()}</span>
+            {/* The id tells apart models that share a short name (a dated snapshot and its alias). */}
+            {modelLabel(m) !== m.split("/").pop() && <span className="min-w-0 max-w-32 truncate font-mono text-[10.5px] text-muted-foreground">{m.split("/").pop()}</span>}
             <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
           </DropdownMenuItem>
         ))}
