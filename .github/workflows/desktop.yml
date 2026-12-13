@@ -55,8 +55,7 @@ jobs:
             cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig "artifacts/noveo-relay-windows.exe.sig"
           else
             cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage "artifacts/noveo-relay-linux.AppImage"
-            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz "artifacts/noveo-relay-linux.AppImage.tar.gz"
-            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig "artifacts/noveo-relay-linux.AppImage.tar.gz.sig"
+            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage.sig "artifacts/noveo-relay-linux.AppImage.sig"
           fi
       - uses: actions/upload-artifact@v4
         with:
