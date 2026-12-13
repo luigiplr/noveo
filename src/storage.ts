@@ -1,5 +1,6 @@
-// This browser's storage for the site: what can go when it runs out. Linux's disk overlay
-// (IndexedDB) holds the user's projects and is never touched here. What can go is what
+// This browser's storage for the site: what can go when it runs out. The projects are never
+// touched here: their saved files (OPFS v0id-projects, src/projects.ts), their list and chats
+// (IndexedDB), and Linux's disk overlays (IndexedDB). What can go is what
 // comes back by itself: the tab's memory snapshot (OPFS; the next visit boots cold and takes
 // a new one), Linux images kept for other bakes, and caches this build no longer uses
 // (Cache Storage; fetched again when needed).
