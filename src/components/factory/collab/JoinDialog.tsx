@@ -111,7 +111,7 @@ function Steps() {
         Copying the project
         {copied && <span className="font-mono text-xs text-muted-foreground">{copied[0]} of {copied[1]} files</span>}
       </Step>
-      {relayed && (
+      {relayed && join?.link !== "direct" && (
         <div className="mt-1 flex flex-col gap-1 rounded-lg border border-warn/30 bg-warn/8 px-3.5 py-3 text-[13px]">
           <span className="font-medium">This network blocks a direct link</span>
           <span className="leading-relaxed text-muted-foreground">Connecting through a relay instead. Still encrypted; it may feel a little slower.</span>

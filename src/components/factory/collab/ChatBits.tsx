@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { useAuiState } from "@assistant-ui/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useCollab, unask, chooseOwnerAi, type CollabState } from "@/collab/session";
+import { getCollab, present, useCollab, unask, chooseOwnerAi, type CollabState } from "@/collab/session";
 import { waiting } from "@/collab/turns";
 import { useElapsed } from "../useElapsed";
 import { Avatar } from "./People";
@@ -91,5 +91,27 @@ export function OwnersModel({ hasOwn }: { hasOwn: boolean }) {
         <DropdownMenuItem onSelect={() => chooseOwnerAi(false)} className="text-[13px]">Use my own AI</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+let typingTimer: ReturnType<typeof setTimeout> | undefined;
+/** You typed in the composer: others see it for a few seconds. */
+export function noteTyping() {
+  if (getCollab().phase !== "live") return;
+  present("typing", true);
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => present("typing", false), 3000);
+}
+
+/** "Sam is typing", in the composer's footer. */
+export function TypingNote() {
+  const who = useCollab((s) => (s.phase === "live" ? s.peers.filter((p) => !p.self && p.typing).map((p) => p.name).join(", ") : ""));
+  const color = useCollab((s) => s.peers.find((p) => !p.self && p.typing)?.color ?? "");
+  if (!who) return null;
+  return (
+    <span className="mr-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground animate-in fade-in">
+      <Avatar name={who} color={color} size={14} className="shadow-none" />
+      <span className="truncate">{who} {who.includes(",") ? "are" : "is"} typing</span>
+    </span>
   );
 }

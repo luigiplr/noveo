@@ -35,7 +35,7 @@ import { BtwAsides, useBtw } from "./chat/Btw";
 import { EditQueued, QueuedMessages } from "./chat/Queued";
 import { PlanCard, PlanToggle } from "./chat/PlanCard";
 import { usePlanMode } from "@/ui/planMode";
-import { AskedBy, RoomTurn, roomPlaceholder } from "./collab/ChatBits";
+import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
 import { useCollab } from "@/collab/session";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
@@ -251,6 +251,7 @@ function Composer() {
               addAttachmentOnPaste
               placeholder={waitTurn ?? (running ? "Queue a message" : planning ? "What should it plan?" : "What should it build?")}
               aria-label="Message"
+              onInput={noteTyping}
               onKeyDown={(e) => {
                 // /btw asks on the side, even while a turn runs; it never becomes a turn.
                 const text = e.currentTarget.value;
@@ -281,6 +282,7 @@ function Composer() {
               <ModelPicker onOpenSettings={openSettings} />
               <PlanToggle />
               <span className="ml-auto" />
+              <TypingNote />
               {/* Mid-turn, sending queues the message for after the turn. */}
               <AuiIf condition={(s) => s.thread.isRunning && !s.composer.isEmpty}>
                 <Tip label="Send after this turn">

@@ -339,14 +339,14 @@ function watchTransport(session: Session) {
     const servers = await fetch("/turn", { method: "POST" }).then((r) => (r.ok ? r.json() : null)).then((j) => (j?.iceServers as RTCIceServer[]) ?? null).catch(() => null);
     if (!servers?.length || s !== session) return;
     session.turnServers = servers;
-    await session.transport.leave();
+    await session.transport.leave(true);
     if (s !== session) return;
-    session.awareness.setLocalState({ ...(session.awareness.getLocalState() ?? {}) });
     session.transport = connect(session.doc, session.awareness, session.keys, servers);
     set({ relayed: true });
     session.transport.onPeers(() => void refreshLinks());
   };
   session.transport.onPeers(() => void refreshLinks());
+  session.transport.onStuck(() => void useTurn());
   // A guest who has found no one in 6 s, or anyone whose peer is stuck connecting, tries TURN.
   const t = setTimeout(() => {
     if (s !== session) return;
@@ -386,9 +386,11 @@ type Presence = {
   ai?: { model: string; provider: string } | null;
 };
 
-/** Where you are, every second (and at once when something changes). */
+/** Where you are, every second (and at once when something changes); how each peer is reached, every few. */
+let ticks = 0;
 function presenceTick() {
   if (!s) return;
+  if (++ticks % 4 === 0) void refreshLinks();
   const f = factoryState();
   const local = (s.awareness.getLocalState() ?? {}) as Presence;
   const next: Presence = {
@@ -439,14 +441,15 @@ function peersChanged() {
   const left = [...lastPresent].some((id) => !present.has(id));
   const came = [...present].some((id) => !lastPresent.has(id));
   lastPresent = present;
-  if (left) settleTurns();
+  // Someone who dropped off has about 10 s to come back (a rejoin through TURN) before their turn is let go.
+  if (left) setTimeout(settleTurns, 8000);
   if (left || came) pump();
   // A guest whose owner is gone for 10 s: the session is over (the owner's tab is its source).
   if (state.role === "guest" && state.phase === "live" && owner !== null) {
     if (present.has(owner)) goneSince = 0;
     else if (!goneSince) {
       goneSince = Date.now();
-      setTimeout(() => { if (s === session && goneSince && Date.now() - goneSince >= 9500) set({ ended: "left" }); }, 10_000);
+      setTimeout(() => { if (s === session && goneSince && Date.now() - goneSince >= 9500 && !state.ended) set({ ended: "left" }); }, 10_000);
     }
   }
 }
@@ -464,11 +467,12 @@ function filesChanged(events: Y.YEvent<any>[], tx: Y.Transaction) {
     if (ev.target === s?.files) for (const key of (ev as Y.YMapEvent<Y.Text>).keysChanged) pendingWrites.add(key);
     else { const path = (ev.path[0] as string) ?? null; if (path) pendingWrites.add(path); }
   }
-  scheduleFlush();
+  // Someone else's change lands at once; your own typing is saved once you pause.
+  scheduleFlush(tx.origin === REMOTE ? 60 : 400);
 }
-function scheduleFlush() {
+function scheduleFlush(ms = 60) {
   clearTimeout(writeTimer);
-  writeTimer = window.setTimeout(() => { writing = writing.then(flushWrites, flushWrites); }, 60);
+  writeTimer = window.setTimeout(() => { writing = writing.then(flushWrites, flushWrites); }, ms);
 }
 
 /** Bumps with every write from the doc, so a disk scan that overlapped one doesn't read it as a delete. */
@@ -488,7 +492,7 @@ async function flushWrites() {
       if (!t) {
         if (!synced.has(p)) continue;
         synced.delete(p);
-        await linux.exec(`rm -f -- '${p.replace(/'/g, "'\\''")}'`, 10_000);
+        await linux.guestExec("rm", ["-f", "--", p], { timeoutMs: 10_000 });
       } else {
         const text = t.toString();
         if (synced.get(p) === text) continue;
@@ -514,7 +518,7 @@ let watching: ReturnType<typeof setInterval> | undefined;
 let scanning = false;
 function startWatching() {
   clearInterval(watching);
-  void linux.exec(`touch ${MARK}`, 10_000).catch(() => {});
+  void linux.guestExec("touch", [MARK], { timeoutMs: 10_000 }).catch(() => {});
   watching = setInterval(() => void scan(), 1500);
   s?.stop.push(() => clearInterval(watching));
 }
@@ -525,8 +529,9 @@ async function scan() {
   try {
     await writing;
     const gen = writesGen;
-    const r = await linux.exec(`cd ${linux.APP_DIR} && touch ${MARK}.next && echo @all && find . ${PRUNE} -print && echo @new && find . ${PRUNE} -newer ${MARK} -print; mv -f ${MARK}.next ${MARK}`, 20_000);
-    const [, all = "", fresh = ""] = r.output.split(/^@(?:all|new)$/m);
+    const r = await linux.guestExec("sh", ["-c", `touch ${MARK}.next && echo @all && find . ${PRUNE} -print && echo @new && find . ${PRUNE} -newer ${MARK} -print; mv -f ${MARK}.next ${MARK}`], { timeoutMs: 20_000 });
+    if (r.exitCode !== 0) return;
+    const [, all = "", fresh = ""] = new TextDecoder().decode(r.stdout).split(/^@(?:all|new)$/m);
     const list = (t: string) => t.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((p) => p && shared(p));
     const onDisk = new Set(list(all));
     const changed = list(fresh);
@@ -566,7 +571,8 @@ let chatTimer: number | undefined;
 const plain = (c: ChatItem): ChatItem => JSON.parse(JSON.stringify(c));
 
 function chatChanged(_e: Y.YArrayEvent<ChatItem>, tx: Y.Transaction) {
-  if (tx.origin === LOCAL || state.phase !== "live") return;
+  // Mid-turn this tab's transcript is the newest; what it pushes next includes it.
+  if (tx.origin === LOCAL || state.phase !== "live" || factoryState().busy) return;
   adoptRemoteChat();
 }
 /** The doc's transcript becomes this tab's. The owner's tab keeps it with the project; a joiner's doesn't. */

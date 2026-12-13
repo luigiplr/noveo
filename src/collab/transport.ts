@@ -28,8 +28,10 @@ export type Transport = {
   /** Whom each peer's presence belongs to (Trystero peer id → awareness client ids). */
   clientsOf(peer: string): number[];
   onPeers(fn: () => void): () => void;
-  /** Leaves the room; what we knew of the others' presence goes. */
-  leave(): Promise<void>;
+  /** A peer was found but no route to it worked (ICE failed): time for TURN. */
+  onStuck(fn: () => void): () => void;
+  /** Leaves the room; what we knew of the others' presence goes. `rejoining`: we're back in a moment (ours stays). */
+  leave(rejoining?: boolean): Promise<void>;
 };
 
 /** Joins the room for `keys` and keeps `doc` and `awareness` in step with everyone in it. */
@@ -145,14 +147,17 @@ export function connect(doc: Y.Doc, awareness: Awareness, keys: RoomKeys, iceSer
     },
     clientsOf: (peer) => [...(clients.get(peer) ?? [])],
     onPeers(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    async leave() {
+    onStuck: (fn) => room.onError((e) => { if (e.code === "peer-connect-failed") fn(); }),
+    async leave(rejoining = false) {
       doc.off("update", onUpdate);
       awareness.off("update", onAwareness);
-      // Tell the others this presence is gone now, rather than when the connection times out.
-      removeAwarenessStates(awareness, [doc.clientID], "local");
-      const gone = [...awareness.getStates().keys()].filter((id) => id !== doc.clientID);
-      if (gone.length) removeAwarenessStates(awareness, gone, REMOTE);
-      try { const e = encoding.createEncoder(); encoding.writeVarUint(e, AWARENESS); encoding.writeVarUint8Array(e, encodeAwarenessUpdate(awareness, [doc.clientID])); send(encoding.toUint8Array(e)); await out; } catch {}
+      if (!rejoining) {
+        // Tell the others this presence is gone now, rather than when the connection times out.
+        removeAwarenessStates(awareness, [doc.clientID], "local");
+        const gone = [...awareness.getStates().keys()].filter((id) => id !== doc.clientID);
+        if (gone.length) removeAwarenessStates(awareness, gone, REMOTE);
+        try { send(awarenessOf([doc.clientID])); await out; } catch {}
+      }
       await room.leave().catch(() => {});
       listeners.clear();
     },
