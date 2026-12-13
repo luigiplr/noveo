@@ -4,6 +4,7 @@
 import { createFxTerminal, supportsJspi, xtermAdapter, type FxTerminal, type FxTerminalAdapter, type FxWorkspace } from "libfx/browser";
 import type { Terminal } from "@xterm/xterm";
 import { APP_DIR, exec, readFile } from "@/linux";
+import { LOGS, LOGS_GUIDE, refreshLogs } from "./guestLogs";
 import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
@@ -14,12 +15,15 @@ import { sharedSessionId } from "./fxSync";
 
 const HOME = "/home/user";
 
+
 export const workspace: FxWorkspace = {
   info: { version: 1, root: APP_DIR, cwd: APP_DIR, home: HOME, gitAvailable: false, ephemeral: true },
   // The guest is its own sandbox: a Linux in this tab with no network and only the app on its disk.
   permission: "allow-sandboxed",
   async exec({ command, signal, timeoutMs, outputLimitBytes }) {
     await linuxReady;
+    // The Linux tab's shells and the boot log live in the page: a command that reads them gets fresh copies first.
+    await refreshLogs(command);
     // Ctrl+C or Esc in fx aborts the signal, which kills the program in the guest.
     const r = await exec(command, timeoutMs, signal);
     let out = r.output;
@@ -28,7 +32,12 @@ export const workspace: FxWorkspace = {
   },
   async readFile({ path }) {
     await linuxReady;
-    if (path.startsWith(APP_DIR + "/")) return readFile(path.slice(APP_DIR.length + 1));
+    if (path.startsWith(LOGS)) await refreshLogs(path);
+    else if (path.startsWith(APP_DIR + "/")) {
+      const text = await readFile(path.slice(APP_DIR.length + 1));
+      // fx reads the app's AGENTS.md as its guide: add where the page's logs are.
+      return path === `${APP_DIR}/AGENTS.md` && text !== null ? `${text}\n## Logs\n\n${LOGS_GUIDE}\n` : text;
+    }
     // Outside the app (e.g. ~/.fx/AGENTS.md): cat it in the guest.
     const r = await exec(`cat '${path.replace(/'/g, "'\\''")}' 2>/dev/null || exit 3`, 10_000);
     return r.code === 0 ? r.output : null;

@@ -418,6 +418,12 @@ export async function readFile(path: string): Promise<string | null> {
   return r.exitCode === 0 ? decoder.decode(r.stdout) : null;
 }
 
+/** Writes a file anywhere in the guest (a scratch file under /tmp), not synced to the project. */
+export async function writeGuestFile(full: string, content: string) {
+  const r = await vm.exec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", full], { input: content });
+  if (r.exitCode !== 0) throw new Error(`could not write ${full}: ${r.stderr}`);
+}
+
 export async function writeFile(path: string, content: string) {
   const full = abs(path);
   const r = await vm.exec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", full], { input: content });
