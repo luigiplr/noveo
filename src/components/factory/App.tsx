@@ -28,6 +28,7 @@ import { NetworkRelayDialog } from "./NetworkRelayDialog";
 import { ClearProjectDialog } from "./ClearProjectDialog";
 import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
 import { setHistoryOpen } from "@/ui/checkpoints";
+import { OPEN_SETTINGS_EVENT } from "@/backend/command";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -80,6 +81,12 @@ export function App() {
     return "chat";
   });
   const [tab, setTab] = usePref<SideTab>("tab", "preview");
+  // /backend and the like open Settings on a page: { page: "backend" }.
+  useEffect(() => {
+    const open = (e: Event) => { setSettingsPage((e as CustomEvent<{ page?: SettingsPage }>).detail?.page); setSettingsOpen(true); };
+    window.addEventListener(OPEN_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+  }, []);
   // "View log" and similar buttons ask for a tab by event: { tab: "linux", sub?: "devserver" }.
   // The Linux pane picks up `sub` from the same event.
   useEffect(() => {

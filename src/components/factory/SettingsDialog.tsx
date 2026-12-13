@@ -30,6 +30,7 @@ import { AgentSettings } from "./AgentSettings";
 import { errorText } from "@/ui/staleBuild";
 import { useSignIn } from "@/ui/useSignIn";
 import { LinuxSettings } from "./LinuxSettings";
+import { BackendSettings } from "./BackendSettings";
 import { relayRequired } from "@/ui/modelNetwork";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
@@ -42,12 +43,12 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "general" | "agent" | "linux" | "network" | "github";
+type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "github";
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
-export type SettingsPage = "providers" | "network" | `signin:${string}`;
+export type SettingsPage = "providers" | "network" | "backend" | `signin:${string}`;
 
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
@@ -91,7 +92,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     if (!open) return;
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
-    if (page === "network") { setProvider(null); setSection("network"); return; }
+    if (page === "network" || page === "backend") { setProvider(null); setSection(page); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
     if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; setVia("signin"); pick(id); setAutoStart(id); return; }
     setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");
@@ -180,6 +181,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <LinuxSettings />
             ) : section === "network" ? (
               <NetworkSettings />
+            ) : section === "backend" ? (
+              <BackendSettings />
             ) : (
               <div className="space-y-5">
                 {/* pr-8 keeps the toggle clear of the dialog's close button. */}
@@ -336,6 +339,7 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
           <RailTab value="agent" icon="agent" label="Agent" />
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
+          <RailTab value="backend" icon="backend" label="Backend" />
           <p className="mt-4 px-2 pb-1 text-[11px] font-medium text-muted-foreground">Account</p>
           {ACCOUNTS.map((a) => <RailTab key={a.id} value={a.id} icon={a.id} label={a.label} />)}
         </TabsPrimitive.List>
@@ -379,6 +383,7 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         <option value="agent">Agent</option>
         <option value="linux">Linux</option>
         <option value="network">Network</option>
+        <option value="backend">Backend</option>
         {ACCOUNTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
       </select>
     </div>

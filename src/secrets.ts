@@ -38,6 +38,8 @@ export async function setSecret(name: string, value: string): Promise<void> {
   if (value) all[name] = value; else delete all[name];
   await kv.set(key(p), all);
   await writeEnv(p, all);
+  // The last one removed: writeEnv has nothing to write, so the old file and its link go here.
+  if (!Object.keys(all).length) await guestExec("sh", ["-c", 'rm -f "$1"; if [ -L "$2/.env.local" ]; then rm -f "$2/.env.local"; fi', "sh", RUNTIME(p), APP_DIR]);
 }
 
 export async function dropSecrets(p: string) {

@@ -1,7 +1,7 @@
 // The model sources' marks, monochrome. Logos come from simple-icons (CC0 1.0; the marks
 // themselves are their owners' trademarks); providers it doesn't carry get a neutral glyph.
-import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMistralai, siMoonshotai, siOpenrouter, siTailscale, siVercel } from "simple-icons";
-import { Bell, BookOpen, Bot, Cpu, Globe, KeyRound, MessageCircle, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from "lucide-react";
+import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMistralai, siMoonshotai, siNeon, siOpenrouter, siSupabase, siTailscale, siVercel } from "simple-icons";
+import { Bell, BookOpen, Bot, Cpu, Database, Globe, KeyRound, MessageCircle, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { oauthOf } from "@/ui/oauth";
 
@@ -17,6 +17,8 @@ const LOGOS: Record<string, SimpleIcon> = {
   gateway: siVercel,
   aperture: siTailscale,
   github: siGithub,
+  supabase: siSupabase,
+  neon: siNeon,
 };
 
 const GLYPHS: Record<string, LucideIcon> = {
@@ -36,6 +38,7 @@ const GLYPHS: Record<string, LucideIcon> = {
   agent: Bot,
   linux: Cpu,
   network: Network,
+  backend: Database,
 };
 
 export function ProviderIcon({ id, className }: { id: string; className?: string }) {
