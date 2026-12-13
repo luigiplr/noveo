@@ -19,7 +19,7 @@ type Env = {
 };
 
 /**
- * A request on another of our hostnames (vøid.dev...) goes to the primary one. A zone
+ * A request on another of our hostnames (v0id.build...) goes to the primary one (vøid.dev). A zone
  * Redirect Rule does this before the Worker or the assets (infra/redirects.tf); this is the
  * fallback for a zone without one. workers.dev and local hosts stay.
  */

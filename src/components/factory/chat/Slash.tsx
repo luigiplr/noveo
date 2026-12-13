@@ -11,6 +11,7 @@ import {
 import { getState, newChat, newProject, openProject, updateSettings, useFactory } from "@/ui/factory";
 import { modelLabel, presetOf, providerLabel } from "@/ui/settings";
 import { formatUsd } from "@/ui/prices";
+import { setupOf } from "./Setup";
 import { cn } from "@/ui/utils";
 import { APERTURE_CLAUDE } from "../SettingsDialog";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
@@ -117,6 +118,7 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
   const { picker, setPicker } = useSlash();
   const settings = useFactory((s) => s.settings);
   const models = useModels();
+  const setup = setupOf(settings);
   // A string from the store, so the selector's result stays the same between renders.
   const total = useFactory((s) => {
     const costs = s.chat.flatMap((c) => (c.kind === "meta" && c.cost ? [c.cost] : []));
@@ -126,7 +128,11 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
     <DropdownMenu open={picker === "model"} onOpenChange={(o) => setPicker(o ? "model" : null)}>
       <DropdownMenuTrigger asChild>
         <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
-          {modelLabel(settings.model)} · {providerLabel(settings)}
+          {setup ? (
+            <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-warn" aria-hidden />Choose a model</span>
+          ) : (
+            <>{modelLabel(settings.model)} · {providerLabel(settings)}</>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>

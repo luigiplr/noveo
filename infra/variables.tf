@@ -4,13 +4,13 @@ variable "account_id" {
 }
 
 variable "primary_domain" {
-  description = "The domain the app is served on, e.g. v0id.build. Empty: workers.dev only."
+  description = "The domain the app is served on, e.g. vøid.dev (Unicode for an IDN). Empty: workers.dev only."
   type        = string
   default     = ""
 }
 
 variable "redirect_domains" {
-  description = "Domains that redirect to the primary domain. Write IDNs in Unicode (vøid.dev), as Cloudflare stores them."
+  description = "Domains that redirect to the primary domain. e.g. v0id.build. Write IDNs in Unicode, as Cloudflare stores them."
   type        = list(string)
   default     = []
 }
@@ -22,7 +22,7 @@ variable "worker_name" {
 }
 
 variable "ascii_hostnames" {
-  description = "The punycode form of each IDN in redirect_domains (Terraform has no IDNA function), e.g. { \"vøid.dev\" = \"xn--vid-0na.dev\" }."
+  description = "The punycode form of each IDN among the domains (Terraform has no IDNA function), e.g. { \"vøid.dev\" = \"xn--vid-0na.dev\" }."
   type        = map(string)
   default     = {}
 }

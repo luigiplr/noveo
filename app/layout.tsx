@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import "../src/style.css";
 
 export const metadata = {
-  title: "vøid",
+  title: "vøid.dev",
   description: "Describe a small app; an agent builds it as a Next.js project on Linux running in this tab.",
 };
 

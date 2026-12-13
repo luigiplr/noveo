@@ -40,7 +40,9 @@ for (let i = 0; ; i++) {
   const t0 = Date.now();
   let up = false;
   while (Date.now() - t0 < 600_000) {
-    const st = await page.evaluate(() => window.factory ? { phase: window.factory.state.phase, turbo: window.factory.turboReady, loaded: window.factory.state.frame.loaded, step: window.factory.state.steps?.find((s) => s.state === "active")?.label } : null).catch(() => null);
+    const st = await page.evaluate(() => window.factory ? { phase: window.factory.state.phase, turbo: window.factory.turboReady, loaded: window.factory.state.frame.loaded, step: window.factory.state.steps?.find((s) => s.state === "active")?.label, started: window.factory.state.steps?.some((s) => s.state !== "pending") } : null).catch(() => null);
+    // A first load can die while Vite optimizes newly found dependencies (504): the boot never starts.
+    if (st && !st.started && st.phase === "booting" && Date.now() - t0 > 45_000) break;
     // Turbopack if it comes up within 3 minutes; the instant lane hot-reloads too.
     if (st?.phase === "ready" && st.loaded && (st.turbo || Date.now() - t0 > 180_000)) { up = true; log(`  up (${st.turbo ? "Turbopack" : "instant lane"})`); break; }
     if (!st && Date.now() - t0 > 60_000) break; // the app's code never loaded

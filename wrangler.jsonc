@@ -13,8 +13,8 @@
     // without invoking the Worker, with the headers in `_headers`. The Worker runs only for
     // what no file answers (worker/index.ts).
   },
-  // v0id.build is the site; the other custom domains (vøid.dev = xn--vid-0na.dev) 301 to it,
+  // vøid.dev (xn--vid-0na.dev) is the site; the other custom domain (v0id.build) 301s to it,
   // by a zone Redirect Rule (infra/redirects.tf), or by the Worker where there is none.
-  "vars": { "PRIMARY_HOST": "v0id.build" },
+  "vars": { "PRIMARY_HOST": "xn--vid-0na.dev" },
   "observability": { "enabled": true }
 }

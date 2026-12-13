@@ -96,6 +96,101 @@ export default {
 };
 `;
 
+/** Thrown by bootLinux when the data disk (its IndexedDB overlay) does not mount. */
+export class DiskBrokenError extends Error {
+  constructor(readonly detail: string) {
+    super("Linux's disk in this browser is damaged and did not mount. Your projects can still be saved: repair the disk (keeps them) or reset Linux.");
+    this.name = "DiskBrokenError";
+  }
+}
+let diskBroken = false;
+/** True when this boot found the data disk damaged (bootLinux threw DiskBrokenError). */
+export const diskIsBroken = () => diskBroken;
+
+// --- recovery ---------------------------------------------------------------------------
+// The guest has no e2fsck, but a damaged journal does not lose the files behind it: ext4
+// mounted read-only with `noload` (no journal replay) reads the disk as of its last
+// checkpoint. Projects are copied out from there, the overlay is dropped (the baked image
+// is whole), and the copy is put back on the next boot.
+
+const RESCUE = "v0id-rescue.tar.gz";
+/** Where the guest's /home/user lives on the data disk (the root overlay's upper dir). */
+const HOME_ON_DATA = "/mnt/old/distros/alpine/upper/home/user";
+
+/**
+ * Reads the user's projects off the damaged disk (read-only, no journal replay) as a
+ * .tar.gz: ~/app and ~/projects without node_modules or .next, and ~/.factory (the project
+ * list). Kept in OPFS too, so repairDisk/resetLinux can put it back after the reset.
+ */
+export async function saveProjects(): Promise<Blob> {
+  const r = await vm.exec("sh", ["-lc", `set -e
+mkdir -p /mnt/old
+mountpoint -q /mnt/old || mount -o ro,noload /dev/wdb /mnt/old
+cd ${HOME_ON_DATA}
+set --
+for d in app projects .factory; do [ -e "$d" ] && set -- "$@" "$d"; done
+[ $# -gt 0 ] || { echo "no projects on the disk" >&2; exit 3; }
+tar czf - --exclude=node_modules --exclude=.next "$@"`], { user: "root", encoding: "buffer", maxBuffer: 1024 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
+  if (r.exitCode !== 0) throw new Error(`could not read the projects off the disk: ${decoder.decode(r.stderr).trim()}`);
+  const blob = new Blob([r.stdout as Uint8Array<ArrayBuffer>], { type: "application/gzip" });
+  const w = await (await (await navigator.storage.getDirectory()).getFileHandle(RESCUE, { create: true })).createWritable();
+  await w.write(blob);
+  await w.close();
+  bootNote(`saved the projects off the damaged disk (${(blob.size / 1024).toFixed(0)} KiB)`);
+  return blob;
+}
+
+/** Drops this browser's copy of the disk (its overlay and the tab's snapshot) and reloads: Linux starts again from the baked image. */
+export async function resetLinux(): Promise<never> {
+  const m = disk;
+  try { await vm?.stop?.(); } catch {}
+  const { resetHttpDisk } = await loadUnkernel();
+  if (m) { await resetHttpDisk(storeName(m)); await dropSnapshot(m); }
+  location.reload();
+  return new Promise<never>(() => {});
+}
+
+/** saveProjects, then resetLinux; the next boot puts the projects back (restoreRescue). */
+export async function repairDisk(): Promise<never> {
+  await saveProjects();
+  return resetLinux();
+}
+
+/** After a reset: the saved projects go back into the fresh disk, then the copy is dropped. */
+async function restoreRescue() {
+  let file: File;
+  const root = await navigator.storage.getDirectory().catch(() => null);
+  try { file = await (await root!.getFileHandle(RESCUE)).getFile(); } catch { return; }
+  const r = await vm.exec("sh", ["-lc", `cd ~ && rm -rf app.rescued && mkdir app.rescued && tar xzf - -C app.rescued && for d in app projects .factory; do [ -e app.rescued/$d ] || continue; if [ $d = app ]; then (cd app.rescued/app && tar cf - .) | (cd ~/app && tar xf -); else rm -rf ~/$d && mv app.rescued/$d ~/$d; fi; done && rm -rf app.rescued && sync`], { input: new Uint8Array(await file.arrayBuffer()) });
+  if (r.exitCode !== 0) { bootNote(`the saved projects could not be put back: ${r.stderr.trim()}`); return; }
+  await root!.removeEntry(RESCUE).catch(() => {});
+  bootNote("put the projects saved off the damaged disk back");
+}
+
+/** Thrown when another tab of this browser runs Linux on the same disk. */
+export class DiskInUseError extends Error {
+  constructor() {
+    super("Linux is already running in another tab of this browser. Close that tab, then reload this one: two tabs on one disk would corrupt it.");
+    this.name = "DiskInUseError";
+  }
+}
+/** Takes the disk's Web Lock for this page's life; waits a few seconds for a page being replaced, then throws DiskInUseError. */
+async function holdDiskLock(name: string, status: Status) {
+  if (!navigator.locks) return; // no Web Locks: nothing to coordinate with
+  const take = (opts: LockOptions) => new Promise<boolean>((resolve) => {
+    navigator.locks.request(name, opts, (lock) => {
+      if (!lock) { resolve(false); return; }
+      resolve(true);
+      return new Promise<never>(() => {}); // held until the page goes away
+    }).catch(() => resolve(false)); // aborted
+  });
+  if (await take({ ifAvailable: true })) return;
+  bootNote("the disk is in use by another tab; waiting for it");
+  status("booting", "waiting for another tab to let go of the disk");
+  const signal = AbortSignal.timeout(5000);
+  if (!(await take({ signal }))) { bootNote("the disk is in use by another tab"); throw new DiskInUseError(); }
+}
+
 export async function bootLinux(status: Status) {
   if (!crossOriginIsolated) throw new Error("The page is not cross-origin isolated (COOP/COEP headers missing).");
   status("booting", "Linux (unkernel)");
@@ -109,6 +204,11 @@ export async function bootLinux(status: Status) {
   bootNote(`disk ${manifest.data} (baked ${manifest.version})`);
   // The Service Worker keeps the images' blocks; tell it which disk is current.
   navigator.serviceWorker?.controller?.postMessage({ type: "disk-version", data: manifest.data });
+  // One kernel per disk: two tabs (or a reload racing the page it replaces) that both mount the
+  // IndexedDB overlay interleave their writes and corrupt ext4's journal ("JBD2: Invalid
+  // checksum recovering data block", reproduced with two tabs, 3 of 3 runs). The lock is held
+  // for this page's life and released when it goes away.
+  await holdDiskLock(`v0id-disk-${manifest.version}`, status);
   // The machine as it was with next dev up and warm, if there is one this disk can resume
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
   const restore = await findRestore(manifest, NEXT_PORT, bootNote, (loaded, total) => {
@@ -169,6 +269,16 @@ export async function bootLinux(status: Status) {
     if (/404|not found|fetch/i.test(msg)) throw new Error(`The Linux disk images are missing: run \`node scripts/bake-disk.mjs\` (${msg})`);
     throw e;
   }
+  // The data disk must have mounted: a corrupt overlay (two tabs once wrote it at the same
+  // time, before the lock above) leaves /data unmounted. The machine stays up so the user's
+  // files can be saved from it (saveProjects, repairDisk, resetLinux below).
+  if ((await vm.exec("sh", ["-lc", "mountpoint -q /data"])).exitCode !== 0) {
+    diskBroken = true;
+    const why = (await vm.exec("sh", ["-lc", "dmesg | grep -iE 'jbd2|ext4-fs|kw-data' | tail -4"])).stdout.trim();
+    bootNote(`the data disk did not mount (${why.replace(/\s+/g, " ").slice(0, 300)})`);
+    throw new DiskBrokenError(why);
+  }
+  await restoreRescue();
   if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
   // The panel's pages take their WebSocket from here (the bridge injects the shim that
   // asks for it): Next's dev client needs one to the guest, for HMR and to hydrate.
@@ -403,7 +513,10 @@ export function restartPreview(): Promise<number> {
 
 /** True when the open project's files differ from the baked starter's (node_modules and .next aside). */
 export async function projectTouched(): Promise<boolean> {
-  const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 0; diff -rq ~/.factory/starter ${APP_DIR} -x node_modules -x .next -x next-env.d.ts -x .git >/dev/null && exit 1 || exit 0`]);
+  // BusyBox diff has no -x: compare the two trees' checksum lists instead.
+  const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 0
+h() { cd "$1" && find . \\( -path ./node_modules -o -path ./.next -o -path ./.git \\) -prune -o -type f ! -name next-env.d.ts -print | sort | xargs -r md5sum; }
+[ "$(h ~/.factory/starter)" = "$(h ${APP_DIR})" ] && exit 1 || exit 0`]);
   return r.exitCode === 0;
 }
 

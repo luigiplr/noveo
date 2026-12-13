@@ -82,7 +82,8 @@ export function PreviewPane() {
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
   const painted = useRef(false);
-  if (visible && !booting) painted.current = true;
+  // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
+  if (useSettled(visible && !booting, 400)) painted.current = true;
   const firstLoad = !FORCED && !painted.current && phase === "ready" && !blank;
   // A project with files of its own that shows the starter, or nothing, has a preview that stopped.
   const stopped = blank && touched && viewing === null;
@@ -234,55 +235,40 @@ function StepIcon({ step }: { step: BootStep }) {
   );
 }
 
-function LogToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <div className="mt-6">
-      <button onClick={onToggle} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-        <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} /> {open ? "Hide boot log" : "Show boot log"}
-      </button>
-      {open && <BootLogView compact className="mt-2 h-64 overflow-hidden rounded-md border" />}
-    </div>
-  );
+/** One plain line for why Linux didn't come up, from the error. */
+function bootCause(error: string): { why: string; dev: boolean } {
+  if (/next dev|kept exiting|keeps exiting|dev server/i.test(error)) return { why: "The dev server keeps stopping.", dev: true };
+  if (/mount|ext4|erofs|superblock|i\/o error|disk/i.test(error)) return { why: "The saved disk is damaged.", dev: false };
+  return { why: "Something went wrong while it started.", dev: false };
 }
 
-function StepRow({ step }: { step: BootStep }) {
-  return (
-    <li className="flex gap-3">
-      <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
-        {step.state === "done" && <Check className="size-3.5 text-ok" />}
-        {step.state === "active" && <Loader2 className="size-3.5 animate-spin text-foreground" />}
-        {step.state === "pending" && <span className="size-1.5 rounded-full bg-border" />}
-        {step.state === "error" && <CircleAlert className="size-3.5 text-destructive" />}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className={cn("text-[13px]", step.state === "pending" ? "text-muted-foreground" : "text-foreground")}>{step.label}</span>
-          {step.ms !== undefined && <span className="ml-auto font-mono text-[11px] text-muted-foreground tabular-nums">{fmtMs(step.ms)}</span>}
-        </div>
-      </div>
-    </li>
-  );
-}
-
-const fmtMs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
-
+/** Linux (or next dev in it) didn't come up: calm and centred, as the preview's other errors. */
 function BootFailed() {
-  const error = useFactory((s) => s.error);
-  const steps = useFactory((s) => s.steps);
-  const [log, setLog] = useState(true);
+  const error = useFactory((s) => s.error) ?? "";
+  const [open, setOpen] = useState<"log" | "details" | null>(null);
+  const { why, dev } = bootCause(error);
   return (
     <Center>
-      <div data-void-text className="w-full max-w-md">
-        <div className="flex items-center gap-2">
-          <CircleAlert className="size-4 text-destructive" />
-          <p className="text-[15px] font-medium tracking-tight">Linux didn't start</p>
+      <div data-void-text className="w-full max-w-md text-center">
+        <p className="text-[15px] font-medium tracking-tight">Linux couldn't start</p>
+        <p className="mt-1 text-[13px] text-muted-foreground">{why}</p>
+        <div className="mt-4 flex justify-center gap-2">
+          {dev
+            ? <Button size="sm" onClick={() => void restartPreview().catch(() => {})}><RotateCw className="size-3.5" /> Restart preview</Button>
+            : <Button size="sm" onClick={() => location.reload()}><RotateCw className="size-3.5" /> Try again</Button>}
+          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setOpen((o) => (o === "log" ? null : "log"))}>
+            {open === "log" ? "Hide boot log" : "Boot log"}
+          </Button>
         </div>
-        <pre className="mt-3 rounded-md border bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap">{error}</pre>
-        <ol className="mt-5 space-y-3">{steps.filter((s) => s.id !== "turbo").map((s) => <StepRow key={s.id} step={s} />)}</ol>
-        <LogToggle open={log} onToggle={() => setLog((o) => !o)} />
-        <Button className="mt-6" size="sm" variant="outline" onClick={() => location.reload()}>
-          <RotateCw className="size-3.5" /> Reload the page
-        </Button>
+        {open === "log" && <BootLogView compact className="mt-4 h-56 overflow-hidden rounded-md border text-left" />}
+        {error && (
+          <div className="mt-4 text-left">
+            <button onClick={() => setOpen((o) => (o === "details" ? null : "details"))} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <ChevronRight className={cn("size-3 transition-transform", open === "details" && "rotate-90")} /> Details
+            </button>
+            {open === "details" && <pre className="mt-2 max-h-48 overflow-auto rounded-md border bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{error}</pre>}
+          </div>
+        )}
       </div>
     </Center>
   );

@@ -50,7 +50,7 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
     if (pick?.result === "blocked" && pick.url.includes(".")) setAdmin(true);
     // Fill in what answered by its full name; under `pnpm dev` the proxy stays unless the direct URL works.
     if (pick && pick.url.includes(".") && (pick.result === "works" || !proxied)) {
-      console.log("apdebug onFound", pick.url, proxied); onFound(`${pick.url}/v1`);
+      onFound(`${pick.url}/v1`);
       setTailnet(tailnetName(pick.url));
     }
     setBusy(null);

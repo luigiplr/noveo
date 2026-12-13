@@ -169,7 +169,9 @@ async function started(run: Promise<string | null>): Promise<string | null> {
   return typeof quick === "string" && quick !== "running" ? quick : null;
 }
 
-export function useFactoryRuntime(onRefused: (why: string, prompt: { text: string }) => void) {
+export type RefusedPrompt = { text: string; images?: PromptImage[]; files?: PromptFile[] };
+
+export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt) => void) {
   // A streamed reply updates the transcript once per delta: React renders the thread at low
   // priority and skips stale versions, so typing and the rest of the page stay responsive.
   const chat = useDeferredValue(useFactory((s) => s.chat));

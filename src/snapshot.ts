@@ -90,6 +90,8 @@ export async function findRestore(m: DiskManifest, port: number, log: (s: string
   const { decodeSnapshot, HttpBase } = await loadUnkernel();
   let meta: StoreMeta;
   try { meta = await storeMeta(storeName(m)); } catch (e) { log(`snapshot: the disk's store cannot be read (${(e as Error).message})`); return null; }
+  // Snapshots of other disks (another bake) can never restore again.
+  try { const d = await dir(); for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(`${m.version}.`)) await d.removeEntry(name).catch(() => {}); } catch {}
   // 1. This tab's own.
   const side = await readSidecar(m);
   if (side && side.store === storeName(m) && side.port === port && !meta.reset && meta.uid === side.uid && meta.gen === side.gen) {

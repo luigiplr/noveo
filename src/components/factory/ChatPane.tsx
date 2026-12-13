@@ -22,10 +22,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useFactory } from "@/ui/factory";
+import { getState, send, useFactory } from "@/ui/factory";
+import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
 import { cn } from "@/ui/utils";
 import { MarkdownText, useCopy } from "./chat/Markdown";
-import { attachRefusals, useFactoryRuntime, type MetaData, type ToolArtifact } from "./chat/runtime";
+import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
 import { BtwAsides, useBtw } from "./chat/Btw";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
 import { useSeconds } from "./useElapsed";
@@ -39,14 +40,31 @@ const EXAMPLES: Array<[string, string]> = [
 
 const Settings = createContext<() => void>(() => {});
 const Hint = createContext<string | null>(null);
+const SetHint = createContext<(h: string | null) => void>(() => {});
+/** Attachments of a prompt waiting for a model, in words ("1 image, 2 files"). */
+const Waiting = createContext<string>("");
 
 export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [hint, setHint] = useState<string | null>(null);
+  // A prompt sent before a model is set up waits in the composer and goes once one is.
+  // Kept whole, attachments too; the composer gets the text back meanwhile.
+  const [pending, setPending] = useState<RefusedPrompt | null>(null);
   const runtime = useFactoryRuntime((why, p) => {
-    setHint(why);
+    if (setupOf(getState().settings)) setPending(p);
+    else setHint(why);
     // The prompt didn't start: give it back to the composer.
     if (p.text) queueMicrotask(() => runtime.thread.composer.setText(p.text));
   });
+  const setup = useSetup();
+  useEffect(() => {
+    if (setup || !pending) return;
+    setPending(null);
+    // What is in the composer now is the prompt (edited or not); the attachments are the ones it had.
+    const text = runtime.thread.composer.getState().text.trim();
+    if (!text && !pending.images?.length && !pending.files?.length) return;
+    runtime.thread.composer.setText("");
+    void send(text, pending.images ?? [], pending.files ?? []);
+  }, [setup, pending, runtime]);
   const chat = useFactory((s) => s.chat);
   useEffect(() => { if (chat.length) setHint(null); }, [chat.length]);
   useEffect(() => {
@@ -60,7 +78,11 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
     <AssistantRuntimeProvider runtime={runtime}>
       <Settings.Provider value={onOpenSettings}>
         <Hint.Provider value={hint}>
-          <Thread />
+          <SetHint.Provider value={setHint}>
+            <Waiting.Provider value={waitingOf(pending)}>
+              <Thread />
+            </Waiting.Provider>
+          </SetHint.Provider>
         </Hint.Provider>
       </Settings.Provider>
     </AssistantRuntimeProvider>
@@ -138,16 +160,26 @@ function Empty() {
 
 // --- the composer ------------------------------------------------------------------------
 
+function waitingOf(p: RefusedPrompt | null): string {
+  if (!p) return "";
+  const n = (k: number, w: string) => (k ? [`${k} ${w}${k > 1 ? "s" : ""}`] : []);
+  return [...n(p.images?.length ?? 0, "image"), ...n(p.files?.length ?? 0, "file")].join(", ");
+}
+
 /** Pastes this long become a "Pasted text" attachment instead of filling the box. */
 const LONG_PASTE = { lines: 25, chars: 2500 };
 
 function Composer() {
   const hint = useContext(Hint);
+  const setHint = useContext(SetHint);
+  const waiting = useContext(Waiting);
   const openSettings = useContext(Settings);
   const aui = useAui();
   const btw = useBtw();
+  const setup = useSetup();
   return (
     <SlashProvider>
+      {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <SlashHelp />
       <SlashCost />
@@ -174,6 +206,8 @@ function Composer() {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !/^\/btw\s+\S/.test(text)) return;
                 e.preventDefault();
                 e.stopPropagation();
+                // No model yet: the setup card above says what to do, and the question stays.
+                if (setup) return;
                 btw.ask(text.replace(/^\/btw\s+/, ""));
                 aui.composer().setText("");
               }}
@@ -214,7 +248,7 @@ function Composer() {
         </ComposerPrimitive.AttachmentDropzone>
       </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>
-      {hint && <p className="mt-2 px-1 text-xs text-destructive" role="alert">{hint}</p>}
+      {hint && <ErrorBanner className="mt-2" text={hint} retry={false} onOpenSettings={openSettings} onDismiss={() => setHint(null)} />}
     </SlashProvider>
   );
 }
@@ -414,9 +448,18 @@ function CopyButton() {
   );
 }
 
+/** A failed turn: a banner with a fix, retry only on the last turn. */
+function TurnError({ text }: { text: string }) {
+  const [hidden, setHidden] = useState(false);
+  const last = useAuiState((s) => s.message.isLast);
+  const openSettings = useContext(Settings);
+  if (hidden) return null;
+  return <ErrorBanner text={text} retry={last} onOpenSettings={openSettings} onDismiss={() => setHidden(true)} />;
+}
+
 const Meta: FC<DataMessagePartProps<MetaData>> = ({ data }) =>
   data.tone === "error" ? (
-    <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{data.text}</div>
+    <TurnError text={data.text} />
   ) : (
     data.cost ? (
       <Tip label={data.cost.detail}>

@@ -629,7 +629,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
-    push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: err ? "error" : "muted", ...(cost ? { cost } : {}) });
+    push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
     if (err) push({ kind: "meta", id: nextId(), text: explain(err, s), tone: "error" });
   } catch (err) {
     push({ kind: "meta", id: nextId(), text: explain(err instanceof Error ? err.message : String(err), s), tone: "error" });

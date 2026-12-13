@@ -84,7 +84,7 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, 0.92, c); s = mix(s, 2.3, c); tint = acc * 0.85 * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
-    p = T.xy; a = 0.92; s = 1.75; tint = 0.0; firm = 1.0;
+    p = T.xy; a = 0.6; s = 1.5; tint = 0.0; firm = 1.0;
   } else if (kind == ${UI}.0) {
     p = T.xy + shim * 0.45; a = 0.8; s = 1.75; tint = acc * 0.9;
   } else if (kind == ${CODEBAR}.0) {
@@ -160,8 +160,8 @@ function textPoints(text: string, at: { x: number; y: number; px: number; align:
     const font = `${weight} ${px}px "Geist Variable", ui-sans-serif, system-ui, sans-serif`;
     const setup = () => { ctx.font = font; ctx.letterSpacing = `${(-0.02 * px).toFixed(2)}px`; };
     setup();
-    const w = Math.ceil(ctx.measureText(text).width) + 4 * S, h = Math.ceil(px * 1.5);
-    cv.width = w; cv.height = h;
+    cv.width = Math.ceil(ctx.measureText(text).width + 4 * S); cv.height = Math.ceil(px * 1.5);
+    const w = cv.width, h = cv.height; // whole pixels: the row stride getImageData uses
     setup();
     ctx.textBaseline = "middle";
     ctx.fillText(text, 2 * S, h / 2);

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Terminal } from "@xterm/xterm";
-import { Columns2, Loader2, Plus, Rows2, X } from "lucide-react";
+import { Activity, Columns2, Loader2, Plus, Rows2, ScrollText, X } from "lucide-react";
 import { XTerm } from "./XTerm";
 import { attachShell, type Attached } from "@/ui/linuxShell";
 import { useFactory } from "@/ui/factory";
@@ -214,7 +214,7 @@ export function LinuxPane({ active }: { active: boolean }) {
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-1 border-b pr-1 pl-2">
-        <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" role="tablist">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" role="tablist">
           {layout.tabs.map((t) => (
             <ShellTab
               key={t.id}
@@ -225,28 +225,38 @@ export function LinuxPane({ active }: { active: boolean }) {
               onRename={(title) => setLayout((l) => T.renameTab(l, t.id, title))}
             />
           ))}
+          <IconButton label="New shell" keys={KEYS.add} onClick={() => act("add")}><Plus /></IconButton>
         </div>
-        <IconButton label="New shell" keys={KEYS.add} onClick={() => act("add")}><Plus /></IconButton>
-        <span className="flex-1" />
         {shown === "shells" && focusedMode === "line" && <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">line mode</span>}
         <IconButton label="Split right" keys={KEYS.right} disabled={!tab || shown !== "shells"} onClick={() => act("right")}><Columns2 /></IconButton>
         <IconButton label="Split down" keys={KEYS.down} disabled={!tab || shown !== "shells"} onClick={() => act("down")}><Rows2 /></IconButton>
         <span className="mx-1 h-4 w-px shrink-0 bg-border" />
-        {(["dev", "log"] as const).map((v) => (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={shown === v}
-            onClick={() => setShown((s) => (s === v ? "shells" : v))}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-[12px] whitespace-nowrap transition-colors",
-              shown === v ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {v === "dev" && <HealthDot />}
-            {v === "dev" ? "Dev server" : "Boot log"}
-          </button>
-        ))}
+        {(["dev", "log"] as const).map((v) => {
+          const label = v === "dev" ? "Dev server" : "Boot log";
+          const Icon = v === "dev" ? Activity : ScrollText;
+          // Narrow: icons, so the shells keep the room.
+          const tab = (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={shown === v}
+              aria-label={label}
+              onClick={() => setShown((s) => (s === v ? "shells" : v))}
+              className={cn(
+                "relative flex shrink-0 items-center gap-1.5 rounded py-0.5 text-[12px] whitespace-nowrap transition-colors",
+                narrow ? "h-6 px-1.5" : "px-2",
+                shown === v ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {narrow ? <Icon className="size-3.5" /> : v === "dev" && <HealthDot />}
+              {!narrow && label}
+              {narrow && v === "dev" && <HealthDot className="absolute top-0.5 right-0.5" />}
+            </button>
+          );
+          return narrow ? (
+            <Tooltip key={v}><TooltipTrigger asChild>{tab}</TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
+          ) : tab;
+        })}
       </div>
       <div className="relative min-h-0 flex-1 bg-term">
         {layout.tabs.map((t) => (

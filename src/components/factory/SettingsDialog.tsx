@@ -443,7 +443,7 @@ function ProviderSelect({ value, active, onChange }: { value: PresetId | null; a
         >
           {value && <ProviderIcon id={value} />}
           <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{value ? shortLabel(presetOf(value).label) : "Choose a provider"}</span>
-          {value === active && <span className="text-[11px] text-muted-foreground">Active</span>}
+          {value && value === active && <span className="text-[11px] text-muted-foreground">Active</span>}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </button>
       </PopoverTrigger>

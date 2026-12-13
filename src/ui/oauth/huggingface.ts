@@ -6,7 +6,7 @@
 // The client id is either
 // - VITE_HF_CLIENT_ID: an app made at huggingface.co/settings/applications/new without a
 //   secret, with {origin}/oauth/callback as its redirect URI (see README), or
-// - on https://v0id.build, its Client ID Metadata Document (public/.well-known/oauth-cimd,
+// - on https://vøid.dev, its Client ID Metadata Document (public/.well-known/oauth-cimd,
 //   a static file), which HF reads itself: no app to register. The document names one
 //   origin, so other hosts (localhost, previews) need VITE_HF_CLIENT_ID.
 import { siHuggingface } from "simple-icons";
@@ -18,8 +18,8 @@ const ROUTER = "https://router.huggingface.co/v1";
 const SCOPE = "openid profile inference-api";
 
 const configured = (import.meta.env.VITE_HF_CLIENT_ID as string | undefined)?.trim() ?? "";
-/** The origin public/.well-known/oauth-cimd is written for. */
-export const CIMD_ORIGIN = "https://v0id.build";
+/** The origin public/.well-known/oauth-cimd is written for: vøid.dev as location.origin spells it (punycode). */
+export const CIMD_ORIGIN = "https://xn--vid-0na.dev";
 export const hfClientId = () => configured || (location.origin === CIMD_ORIGIN ? `${CIMD_ORIGIN}/.well-known/oauth-cimd` : "");
 
 // https://huggingface.co/.well-known/openid-configuration

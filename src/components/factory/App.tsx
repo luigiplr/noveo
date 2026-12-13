@@ -9,6 +9,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { prefs, reload, setLane, start, useFactory, type Lane } from "@/ui/factory";
 import { modelLabel, providerLabel } from "@/ui/settings";
+import { setupOf } from "./chat/setupCheck";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
@@ -149,7 +150,7 @@ export function App() {
                 options={[["terminal", "fx", null], ["chat", "Chat", MessageSquare]]}
               />
               <button onClick={() => setSettingsOpen(true)} className="ml-auto h-7 min-w-0 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-                {settings.unset ? "Choose a model" : `${modelLabel(settings.model)} · ${providerLabel(settings)}`}
+                {setupOf(settings) ? <><span className="mr-1.5 inline-block size-1.5 rounded-full bg-warn align-middle" aria-hidden />Choose a model</> : `${modelLabel(settings.model)} · ${providerLabel(settings)}`}
               </button>
               <MaxButton on={max === "left"} onClick={() => toggleMax("left")} />
             </PaneHeader>
@@ -349,10 +350,10 @@ function LaneDot({ warming, ready }: { warming: boolean; ready: boolean }) {
   );
 }
 
-/** The tab's title follows the open project: "My app · vøid" (ø, the Latin letter, like the wordmark). */
+/** The tab's title follows the open project: "My app · vøid.dev" (ø, the Latin letter, like the wordmark). */
 function usePageTitle() {
   const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
-  useEffect(() => { document.title = name ? `${name} · vøid` : "vøid"; }, [name]);
+  useEffect(() => { document.title = name ? `${name} · vøid.dev` : "vøid.dev"; }, [name]);
 }
 
 /** True once Linux is up and the preview has loaded once; it stays true after that. */

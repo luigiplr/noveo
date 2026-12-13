@@ -32,7 +32,6 @@ function colour(line: string): string {
   if (line.includes("\x1b[") || !line.trim()) return line;
   const { reset, dim, bold, red, green, yellow, cyan, magenta } = SGR;
   let m: RegExpMatchArray | null;
-  if (/^tail: /.test(line)) return `${dim}${line}${reset}`;
   if ((m = line.match(/^(\s*)(▲)(.*)$/))) return `${m[1]}${magenta}${bold}${m[2]}${m[3]}${reset}`;
   if ((m = line.match(/^(\s*)(✓)(.*)$/))) return `${m[1]}${green}${m[2]}${reset}${m[3]}`;
   if ((m = line.match(/^(\s*)(○)(.*)$/))) return `${m[1]}${dim}${m[2]}${m[3]}${reset}`;
@@ -79,7 +78,9 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
         tail += dec.decode(value, { stream: true });
         const lines = tail.split(/\r?\n/);
         tail = lines.pop() ?? "";
-        if (lines.length) t.write(lines.map(colour).join("\r\n") + "\r\n");
+        // tail's own notes (the file is new, truncated, replaced) aren't Next's output.
+        const shown = lines.filter((l) => !/^tail: /.test(l));
+        if (shown.length) t.write(shown.map(colour).join("\r\n") + "\r\n");
       }
     }).catch((e) => { if (!gone) t.write(`\x1b[31m${String((e as Error)?.message ?? e)}\x1b[0m\r\n`); });
     return () => {
@@ -108,22 +109,22 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)} hidden={hidden}>
-      <div className="flex h-7 shrink-0 items-center gap-2 border-b px-2.5 text-[11.5px]">
+      <div className="@container flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b px-2.5 text-[11.5px]">
         <span className={cn("size-1.5 shrink-0 rounded-full", h.dot)} aria-hidden />
-        <span className="font-medium">{h.label}</span>
-        <span className="truncate font-mono text-[11px] text-muted-foreground">localhost:{linux.NEXT_PORT}</span>
+        <span className="font-medium whitespace-nowrap">{h.label}</span>
+        <span className="hidden truncate font-mono text-[11px] text-muted-foreground @[18rem]:inline">localhost:{linux.NEXT_PORT}</span>
         <span className="flex-1" />
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-5 gap-1 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground [&_svg]:size-3" disabled={restarting} onClick={restart}>
-              <RotateCw className={cn(restarting && "animate-spin")} /> Restart
+            <Button variant="ghost" size="sm" aria-label="Restart" className="h-5 shrink-0 gap-1 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground [&_svg]:size-3" disabled={restarting} onClick={restart}>
+              <RotateCw className={cn(restarting && "animate-spin")} /> <span className="hidden @[13rem]:inline">Restart</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent>Restart next dev</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-5 text-muted-foreground hover:text-foreground [&_svg]:size-3" aria-label="Clear" onClick={() => term.current?.clear()}>
+            <Button variant="ghost" size="icon" className="size-5 shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-3" aria-label="Clear" onClick={() => term.current?.clear()}>
               <Eraser />
             </Button>
           </TooltipTrigger>

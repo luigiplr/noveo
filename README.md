@@ -66,7 +66,7 @@ Settings keeps OAuth tokens in this browser's IndexedDB.
 
 ## Hosting
 
-`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [v0id.build](https://v0id.build) serves the app, and [vøid.dev](https://vøid.dev) redirects to it. `infra/` holds the Terraform for the zones, domains and redirects.
+`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [vøid.dev](https://vøid.dev) serves the app, and [v0id.build](https://v0id.build) redirects to it. `infra/` holds the Terraform for the zones, domains and redirects.
 
 Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 

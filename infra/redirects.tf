@@ -1,6 +1,11 @@
-# Every redirect domain (vøid.dev...) 301s to the primary one, path and query kept. A zone
+# Every redirect domain (v0id.build...) 301s to the primary one, path and query kept. A zone
 # Single Redirect runs before Workers and their static assets, so these requests never
 # invoke the Worker (worker/index.ts keeps a Host check only as a fallback).
+locals {
+  # The Location header is ASCII: an IDN primary goes out in punycode (browsers show it in Unicode).
+  primary_ascii = lookup(var.ascii_hostnames, var.primary_domain, var.primary_domain)
+}
+
 resource "cloudflare_ruleset" "to_primary" {
   for_each    = var.primary_domain == "" ? toset([]) : toset(var.redirect_domains)
   zone_id     = cloudflare_zone.site[each.value].id
@@ -10,7 +15,7 @@ resource "cloudflare_ruleset" "to_primary" {
   phase       = "http_request_dynamic_redirect"
   rules = [{
     ref         = "to_primary"
-    description = "301 to https://${var.primary_domain}, same path and query"
+    description = "301 to https://${local.primary_ascii}, same path and query"
     expression  = "true"
     action      = "redirect"
     action_parameters = {
@@ -18,7 +23,7 @@ resource "cloudflare_ruleset" "to_primary" {
         status_code           = 301
         preserve_query_string = true
         target_url = {
-          expression = "concat(\"https://${var.primary_domain}\", http.request.uri.path)"
+          expression = "concat(\"https://${local.primary_ascii}\", http.request.uri.path)"
         }
       }
     }

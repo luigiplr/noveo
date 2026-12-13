@@ -1,5 +1,5 @@
 account_id       = "your-cloudflare-account-id"
-primary_domain   = "example.build"
-redirect_domains = ["exämple.dev"]
+primary_domain   = "exämple.dev"
+redirect_domains = ["example.build"]
 register_domains = ["example.build"]
 ascii_hostnames  = { "exämple.dev" = "xn--exmple-cua.dev" }
