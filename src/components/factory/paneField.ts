@@ -21,6 +21,7 @@ import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { watchLayout } from "@/ui/popout";
 import { borrowRenderer } from "./paneGl";
 import { CODE, CODE_LINES, FILES, UIS, code } from "./paneShapes";
+import { setGutterLines } from "./codeGutterLines";
 import { cssColor, markPoint } from "./voidField";
 import { createPaneTerminal } from "./paneTerminal";
 import type { TermLine } from "./WorkTerminal";
@@ -396,7 +397,12 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   /** How far points scatter off a stroke: less on light, where ink shows every stray. */
   let jitter = 1, light = false;
 
+  // The lines in the file last built (0 for anything but code), and in the one showing (layoutB).
+  let builtTotal = 0, totalB = 0;
+  /** The gutter's numbers: as many lines as have started typing, or the whole file once it's there. */
+  const syncGutter = () => setGutterLines(layoutB?.kind !== "code" ? 0 : layoutB.verb === "new" ? Math.min(totalB, Math.ceil(uniforms.uHeadB.value * CODE_LINES - 1e-6)) : totalB);
   function build(l: Layout, into: Float32Array) {
+    builtTotal = 0;
     into.fill(0); // FIELD everywhere to begin with
     MathUtils.seededRandom(0x5eed);
     const put = (i: number, x: number, y: number, z: number, kind: number, accent = 0) => into.set([x, y, z, kind + accent * 0.5], i * 4);
@@ -438,6 +444,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // numbers, and the code. New: typed from the top. Edit: the file is there and a block of
       // lines is typed in as the change, marked in the gutter. Open: all of it there.
       const b = pic(), page = code(l.variant);
+      builtTotal = page.lines.length;
       const all = page.lines.map((ln) => { const [x0, y] = toBox(b, ln.x0, ln.y); return { y, x0, x1: toBox(b, ln.x1, ln.y)[0] }; });
       const s0 = editStart(l.variant), changed = (line: number) => l.verb === "edit" && line >= s0 && line < s0 + 4;
       // The caret goes where the typing is: the whole file, the changed block, or the end.
@@ -518,8 +525,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     if (opts.still || !layoutB) {
       // Nothing to morph from (or no motion): the layout, at once.
       layoutA = layoutB = l; pending = null;
-      linesA = linesB = build(l, B); A.set(B);
-      uniforms.uMix.value = 1; uniforms.uHeadA.value = uniforms.uHeadB.value = opts.still ? 1 : 0;
+      linesA = linesB = build(l, B); totalB = builtTotal; A.set(B);
+      uniforms.uMix.value = 1; uniforms.uHeadA.value = uniforms.uHeadB.value = opts.still ? 1 : 0; syncGutter();
       upload(); held = 0; wake();
       return;
     }
@@ -533,7 +540,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     // To or from code (not the reveal, which settles on the page's own shape): in place, never a flight.
     uniforms.uSwap.value = layoutA?.kind === "code" && pending.kind === "code" ? 2
       : (layoutA?.kind === "code" || pending.kind === "code") && layoutA?.kind !== "outline" && pending.kind !== "outline" ? 1 : 0;
-    linesB = build(pending, B); layoutB = pending; pending = null;
+    linesB = build(pending, B); totalB = builtTotal; layoutB = pending; pending = null;
     uniforms.uHeadB.value = 0;
     uniforms.uMix.value = 0;
     held = 0;
@@ -542,7 +549,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   /** The DOM moved or the pane resized: both layouts again, where they now are. */
   function relayout() {
     if (layoutA) linesA = build(layoutA, A);
-    if (layoutB) linesB = build(layoutB, B);
+    if (layoutB) { linesB = build(layoutB, B); totalB = builtTotal; }
     if (opts.still && layoutB) A.set(B);
     upload(); wake();
   }
@@ -648,6 +655,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       const typing = U.uHeadB.value < 1 && U.uMix.value > 0.5;
       U.uBlink.value = typing || Math.sin(U.uTime.value * 6) > -0.2 ? 1 : 0.12;
     }
+    syncGutter();
     // A still state at rest: draw this frame and stop until something changes.
     const still = mode === "failed" || !mode;
     if (!still || moving) U.uTime.value += step;
