@@ -23,6 +23,7 @@ import { getSelectionTool } from "./tools/selection";
 import { dbTools } from "./tools/db";
 import { listSecretsTool } from "./tools/secrets";
 import { redact } from "./secrets";
+import { imageTool } from "./tools/image";
 
 const save = writeFile;
 
@@ -530,7 +531,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
     instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : ""].filter(Boolean).join("\n\n"),
-    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []), ...withRedaction(user?.tools ?? [])],
+    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []), ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(user?.tools ?? [])])],
   });
 
   let current: FxSession | undefined;
