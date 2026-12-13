@@ -20,3 +20,6 @@ tauri = { version = "=2.13.0", features = ["image-png", "tray-icon"] }
 tiny_http = "=0.12.0"
 url = "=2.5.7"
 uuid = { version = "=1.19.0", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "=0.52.0"

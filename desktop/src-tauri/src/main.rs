@@ -25,6 +25,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![relay_status, start_relay, stop_relay])
         .setup(|app| {
             app.state::<RelayState>().start().map_err(std::io::Error::other)?;
+            // The browser extension's native channel uses no loopback HTTP at all.
+            let native = app.state::<RelayState>().inner().clone();
+            std::thread::spawn(move || relay::native_host(&native));
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             // Tauri's macOS runtime still dereferences a window on startup. Keep this one
@@ -38,8 +41,8 @@ fn main() {
             let stop = MenuItemBuilder::with_id("stop", "Stop relay").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit Noveo Relay").build(app)?;
             let menu = MenuBuilder::new(app).items(&[&copy, &start, &stop]).separator().item(&quit).build()?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay");
-            if let Some(icon) = app.default_window_icon().cloned() { tray = tray.icon(icon); }
+            let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/trayTemplate.png"))?;
+            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon);
             tray.on_menu_event(|app, event| {
                 let relay = app.state::<RelayState>();
                 match event.id().as_ref() {
