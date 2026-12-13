@@ -140,6 +140,6 @@ export default defineConfig(({ command }) => ({
   // keep both out of the dependency pre-bundle so neither is moved away from it.
   // Shiki and its Monaco bridge share one copy of vscode-textmate (its INITIAL state must be
   // the same object the grammars were built with), so they're pre-bundled together.
-  optimizeDeps: { exclude: ["libfx", "unkernel"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/vscode-textmate"] },
+  optimizeDeps: { exclude: ["libfx", "unkernel"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/monaco > @shikijs/vscode-textmate"] },
   build: { target: "es2022" },
 }));
