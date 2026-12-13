@@ -471,7 +471,8 @@ export async function writeFile(path: string, content: string) {
 /** App-relative paths of the app's own files (no node_modules, .next or .git). */
 export async function listFiles(): Promise<string[]> {
   const r = await vm.exec("find", [".", "-path", "./node_modules", "-prune", "-o", "-path", "./.next", "-prune", "-o", "-path", "./.git", "-prune", "-o", "-type", "f", "-print"], { cwd: APP_DIR });
-  return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts").sort();
+  // .env*.local holds the app's secrets (src/secrets.ts): never listed, so never shown or read back.
+  return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts" && !/^\.env(\..*)?\.local$/.test(f)).sort();
 }
 
 // next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there).
@@ -919,7 +920,7 @@ async function sh(script: string, input?: Uint8Array) {
 /** The app's own files as a tar. */
 async function packApp(): Promise<Uint8Array> {
   await vm.exec("sync");
-  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
+  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next --exclude='./.env*.local' .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
   if (r.exitCode !== 0) throw new Error(`could not read the project's files: ${decoder.decode(r.stderr).trim()}`);
   return r.stdout;
 }

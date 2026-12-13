@@ -38,6 +38,7 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | **Files** | A Monaco editor over the project |
 | **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
 | **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
+| **Secrets** | When the app needs an API key, the agent asks for it in a masked field. It's kept per project in this browser and given to the app as `.env.local` only while it runs: never in the project's files, commits or downloads, and never shown to the model |
 | **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel |
 
 The right-hand panes can pop out into their own windows.

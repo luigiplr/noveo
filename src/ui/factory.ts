@@ -311,6 +311,8 @@ async function refreshGitVersions() {
 
 /** On opening a project: its repository (git init on first open) and its versions. */
 async function openHistory() {
+  // The project's secrets in .env.local, at run time only (src/secrets.ts).
+  void import("@/secrets").then((m) => m.openSecrets());
   // The project's database server, if it has one (src/db/guestDb.ts).
   void import("@/db/guestDb").then((m) => m.startIfUsed()).catch((e) => console.warn("[factory] database", e));
   const git = await (await import("./history")).openRepo();
@@ -1063,10 +1065,26 @@ function askUser(questions: import("@/agent").AskQuestion[], signal?: AbortSigna
     signal?.addEventListener("abort", () => { if (asking?.id === id) asking.reject(new DOMException("Stopped", "AbortError")); }, { once: true });
   });
 }
-/** The person's answers to the open questions, one per question, in order. */
-export function answerQuestion(answers: string[]) {
+/**
+ * The person's answers to the open questions, one per question, in order. A secret's answer is
+ * stored for the project (src/secrets.ts) here, and the agent gets only a note in its place.
+ */
+export async function answerQuestion(answers: string[]) {
+  const qs = state.question?.questions ?? [];
+  if (qs.some((q) => q.secret)) {
+    const { setSecret } = await import("@/secrets");
+    answers = await Promise.all(answers.map(async (a, i) => {
+      const name = qs[i]?.secret;
+      if (!name) return a;
+      if (!a.trim() || a === DECIDE) return `(not given: ${name} is not set)`;
+      try { await setSecret(name, a.trim()); return `(saved as ${name}; read it as process.env.${name} in server code)`; }
+      catch (e) { return `(not saved: ${(e as Error).message})`; }
+    }));
+  }
   asking?.resolve(answers);
 }
+/** The question card's "Decide for me". */
+export const DECIDE = "No preference: decide for me.";
 
 // --- boot ------------------------------------------------------------------------------
 export async function start() {
@@ -1236,6 +1254,7 @@ export async function deleteProject(id: string) {
   await linux.deleteProject(id);
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
+  void import("@/secrets").then((s) => s.dropSecrets(id)).catch(() => {});
   const { clearFx } = await import("./fxHost");
   await clearFx(id);
   await refreshProjects();
