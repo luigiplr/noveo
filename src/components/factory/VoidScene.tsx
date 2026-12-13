@@ -1,4 +1,4 @@
-// The boot screen's backdrop: points that condense into v0id's mark as Linux boots
+// The boot screen's backdrop: points that condense into Noveo's mark as Linux boots
 // (voidField.ts, three.js, loaded only when this shows). It follows the boot log for its
 // progress, puts the mark where the boot screen leaves room for it ([data-void-anchor]),
 // and when the boot is done it completes the mark, fades into the preview and lets go of
@@ -8,6 +8,7 @@ import { bootLog, onBootLog } from "@/linux";
 import { useFactory } from "@/ui/factory";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
+import { Mark } from "./Mark";
 import type { VoidScene as Scene } from "./voidField";
 
 /**
@@ -98,7 +99,7 @@ export function VoidScene({ active }: { active: boolean }) {
       if (!el || !box) return;
       const r = el.getBoundingClientRect();
       if (!r.width) return;
-      // The ring's radius: the slash reaches ~1.4 radii from the centre, so the whole mark fits the box.
+      // The mark's unit (17 on its 64 grid): the mark reaches ~1.5 of them from the centre, so it fits the box.
       const next: [number, number, number] = [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2, (r.width / 2) * 0.7];
       setAnchor((a) => (a && a.every((v, i) => Math.abs(v - next[i]) < 0.5) ? a : next));
       // Keep the drifting points off the boot text: a soft hole in the scene behind it.
@@ -153,18 +154,11 @@ export function VoidScene({ active }: { active: boolean }) {
       <div className="absolute inset-0 bg-background" />
       <div className={cn("absolute inset-0 transition-opacity duration-200 ease-out", fading && "opacity-0")} style={{ maskImage: mask, WebkitMaskImage: mask }} data-void-canvas />
       {still && anchor && (
-        <svg
-          viewBox="0 0 64 64"
+        <Mark
           className="absolute text-foreground/80"
           style={{ left: anchor[0] - anchor[2] * (32 / 17), top: anchor[1] - anchor[2] * (32 / 17), width: anchor[2] * (64 / 17), height: anchor[2] * (64 / 17) }}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="6"
-          strokeLinecap="round"
-        >
-          <circle cx="32" cy="32" r="17" />
-          <path d="M47.5 8.5 16.5 55.5" />
-        </svg>
+          color
+        />
       )}
     </div>
   );

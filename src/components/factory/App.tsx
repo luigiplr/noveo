@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { FxLogo } from "./FxLogo";
+import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
 import { Eye, FileCode2, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -276,7 +277,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3.5">
       <div className="flex items-center gap-2">
-        <Mark />
+        <Mark className="size-5 text-foreground" color />
         <Wordmark className="text-[13.5px] font-medium tracking-tight" />
       </div>
       <span className="text-[13px] text-border select-none">/</span>
@@ -296,16 +297,6 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         </Tooltip>
       </div>
     </header>
-  );
-}
-
-/** v0id's mark: the empty-set sign. */
-function Mark() {
-  return (
-    <svg viewBox="0 0 64 64" className="size-5 text-foreground" aria-hidden fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round">
-      <circle cx="32" cy="32" r="17" />
-      <path d="M47.5 8.5 16.5 55.5" />
-    </svg>
   );
 }
 

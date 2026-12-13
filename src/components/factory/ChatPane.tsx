@@ -155,7 +155,7 @@ function Empty() {
   }, []);
   return (
     <div className="relative mx-auto flex w-full max-w-[44rem] flex-1 flex-col justify-end px-6 pb-4">
-      {/* The ∅ breathing over a still field, above the text and faded out before it. */}
+      {/* The mark breathing over a still field, above the text and faded out before it. */}
       <div ref={box} className="pointer-events-none absolute inset-x-0 top-0 bottom-40 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
         {mark && <ChatScene mode="empty" delay={400} mark={mark} className="inset-0" />}
       </div>

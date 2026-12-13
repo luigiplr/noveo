@@ -1,5 +1,5 @@
 // The Network dialog's picture (NetworkRelayDialog.tsx), in the factory's points: this tab (the
-// ∅) on the left, the site on the right, and a wall between them. A stream of points heads
+// mark) on the left, the site on the right, and a wall between them. A stream of points heads
 // straight for the site, reaches the wall and falls apart (the browser blocks it); a second
 // stream, in the agent's blue, arcs over the wall and lands (the extension or the Relay making the
 // request instead). One THREE.Points draw call; the motion is all in the shader. A renderer of its
@@ -24,7 +24,7 @@ void main() {
   float wallX = uSize.x * 0.5;
   vec2 p = aData.xy; float a = 0.75; float s = 1.6; vTint = 0.0; vDanger = 0.0;
   float t = fract(uTime * (0.16 + 0.08 * fract(seed * 7.1)) + seed);
-  if (kind < 0.5) {            // the tab: the ∅, breathing a little
+  if (kind < 0.5) {            // the tab: the mark, breathing a little
     p = tab + aData.xy * (1.0 + 0.03 * sin(uTime * 1.6 + seed * 6.0)); a = 0.85; s = 1.8;
   } else if (kind < 1.5) {     // the site: a ring
     p = site + aData.xy; a = 0.7; s = 1.7;

@@ -1,5 +1,5 @@
 // Everything the preview pane shows around the app, in one field of points:
-//   boot     the ∅ forming as Linux boots, with the word ("Starting", then "Ready") in points under it.
+//   boot     the mark forming as Linux boots, with the word ("Starting", then "Ready") in points under it.
 //   idle     nothing built yet: the points morph through kinds of app (paneShapes.ts UIS), each
 //            held for a beat with its name under it, to show what you can build.
 //   working  the agent at work: lines of code typed out bar by bar behind a caret, the file it is
@@ -376,8 +376,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       const wb = boxes.word ?? { x: cx - 100, y: cy + r * 1.9, w: 200, h: 34 };
       fillText(textPoints(l.word, { x: wb.x + wb.w / 2, y: wb.y + wb.h / 2, px: wb.px ?? wb.h * 0.7, align: "center" }, NT, rand));
       fillPic(Array.from({ length: NS }, () => {
-        const [mx, my] = markPoint(rand);
-        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, rand() < 0.05 ? 1 : 0];
+        const [mx, my, dot] = markPoint(rand);
+        return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, dot || rand() < 0.05 ? 1 : 0];
       }));
     } else if (l.kind === "idle") {
       const b = pic(), ui = UIS[l.ui % UIS.length];

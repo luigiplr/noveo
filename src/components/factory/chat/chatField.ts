@@ -1,6 +1,6 @@
 // The Chat's quiet point scenes, in the preview's particle language (voidField.ts) but far
 // calmer: few points, low opacity, barely moving. "restore": faint message shapes where the
-// restored conversation will land. "empty": the ∅ mark breathing over a sparse field.
+// restored conversation will land. "empty": the mark breathing over a sparse field.
 // One WebGL context of its own (the preview pane keeps its own one), made on demand and let
 // go on dispose(). Imported only when a scene shows: it pulls in three.
 import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";

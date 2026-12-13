@@ -252,7 +252,7 @@ function Center({ children, className }: { children: React.ReactNode; className?
 }
 
 /**
- * Linux starting: the ∅ forming out of the points, and the word under it in points too, over a
+ * Linux starting: the mark forming out of the points, and the word under it in points too, over a
  * transparent DOM copy of it (its box is the glyphs'; screen readers read it). The time joins the
  * word after 5 s, muted; a step shows, as one line, only once it has failed or is stuck.
  */
