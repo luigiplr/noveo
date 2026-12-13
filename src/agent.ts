@@ -19,6 +19,7 @@ import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 import type { HostTool } from "./tools/types";
 import { historyTools } from "./tools/history";
+import { getSelectionTool } from "./tools/selection";
 
 const save = writeFile;
 
@@ -357,6 +358,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
       execute: () => ui.diagnose!(),
     } satisfies HostTool] : []),
     ...historyTools((p) => ui.changed(p)),
+    getSelectionTool,
     {
       name: "run",
       description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",

@@ -1,6 +1,7 @@
 // The Chat pane: assistant-ui's thread primitives over the factory's agent (chat/runtime.ts),
 // styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
 // compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
+import { PickChip } from "./PickButton";
 import { createContext, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
 import {
   ActionBarPrimitive,
@@ -19,7 +20,7 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, Stethoscope, TextCursorInput, Wrench, X,
+  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -217,6 +218,7 @@ function Composer() {
         <ComposerPrimitive.AttachmentDropzone asChild>
           <div className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
             <div className="flex flex-wrap gap-2 px-3 pt-3 empty:hidden">
+              <PickChip />
               <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
             </div>
             <ComposerPrimitive.Input
@@ -510,6 +512,7 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   diagnostics: Stethoscope,
   diff_since: GitCompare,
   restore: History,
+  get_selection: SquareDashedMousePointer,
   run: SquareTerminal,
   // v0id-browser (src/mcp/browserServer.ts)
   get_window_state: Camera,

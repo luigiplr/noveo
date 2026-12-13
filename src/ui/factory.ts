@@ -25,6 +25,7 @@ import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
 import type { DiagnosticsResult } from "@/diagnostics";
+import { describePick, pickLabel, takePick } from "./selection";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -229,6 +230,9 @@ function isBlank(): boolean {
   }
 }
 
+/** The preview's pane and frame, for the element picker (src/ui/inspect.ts). */
+export const previewFrame = () => (iframe ? { pane, iframe } : null);
+
 /** The route the panel is on, without the lane's prefix. */
 function currentRoute(): string {
   try {
@@ -358,6 +362,9 @@ let build: BuildResult | undefined;
 let buildVersion = 0;
 
 function instantAnswer(path: string): Answer {
+  if (path.startsWith("/instant/__bundle.js.map")) {
+    return { status: build?.ok && build.map ? 200 : 404, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: build?.ok ? build.map ?? "" : "" };
+  }
   if (path.startsWith("/instant/__bundle.js")) {
     return { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" }, body: build?.ok ? build.js : "" };
   }
@@ -721,6 +728,12 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (why) return why;
   const s = state.settings;
   const route = routeOf(s)!;
+  // Visual edit: the element picked in the preview goes with the message, as text and a crop.
+  const picked = takePick();
+  if (picked) {
+    files = [...files, { name: `Selected: ${pickLabel(picked)}`, text: describePick(picked) }];
+    if (picked.image) images = [...images, picked.image];
+  }
   beforeCheckpoint = savedCheckpoint;
   void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
 
