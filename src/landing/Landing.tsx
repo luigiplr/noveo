@@ -1,9 +1,12 @@
 "use client";
-// noveo.dev's landing page: what Noveo is, shown by doing it. Each section is one of Noveo's
-// own scenes in points (scenes.js): Linux booting into an app, an editor and its page, the
-// browser tab taken apart, the providers round the mark, the wall and the ways round it. Dark
-// by default, with a switch for light (kept in this browser). The app itself is at /app.
-import { useEffect, useRef, useState } from "react";
+// noveo.dev's landing page: ridges at dusk, then what Noveo is, shown by doing it. The hero is a
+// shader (ridge.js); the sections below keep the landing's scenes in points (scenes.js): the tab
+// taken apart, the providers round the mark, the deploy targets and the wall with the ways round
+// it. Every picture is drawn by one three.js renderer, loaded after the page has painted, with
+// still SVG or plain markup standing in without WebGL. The app itself is at /app.
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import "@fontsource/spectral/300.css";
+import "@fontsource/spectral/400.css";
 import nextjs from "simple-icons/icons/nextdotjs.svg?raw";
 import nodejs from "simple-icons/icons/nodedotjs.svg?raw";
 import tailwind from "simple-icons/icons/tailwindcss.svg?raw";
@@ -15,181 +18,214 @@ import railway from "simple-icons/icons/railway.svg?raw";
 import github from "simple-icons/icons/github.svg?raw";
 import openrouter from "simple-icons/icons/openrouter.svg?raw";
 import huggingface from "simple-icons/icons/huggingface.svg?raw";
+import gemini from "simple-icons/icons/googlegemini.svg?raw";
+import mistral from "simple-icons/icons/mistralai.svg?raw";
+import deepseek from "simple-icons/icons/deepseek.svg?raw";
 import { MARKS } from "@/components/factory/providerMarks";
 import { FX_PATH, FxLogo } from "@/components/factory/FxLogo";
+import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
+import { WorkspaceDemo } from "./WorkspaceDemo";
 
 const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
+// Pollinations and EUrouter have no published icon; these are the sign-in tiles' own marks (src/ui/oauth).
+const POLLINATIONS = "M12 2a4 4 0 0 1 4 4 4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-8 0 4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4-4zm0 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+const EUROUTER = "M3 5h7v2H5v4h4v2H5v4h5v2H3zm9 0h2v10a3 3 0 0 0 6 0V5h2v10a5 5 0 0 1-10 0z";
+const ZIP = "M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17zM4 19h16v2H4z";
 /** The marks the scenes draw in points (scenes.js). */
 const LOGOS = {
-  // The sign-in tiles' marks, in their order (src/ui/oauth): ChatGPT, Anthropic, OpenRouter, Hugging Face, Pollinations, EUrouter.
-  providers: [
-    MARKS.openai, MARKS.anthropic, pathOf(openrouter), pathOf(huggingface),
-    "M12 2a4 4 0 0 1 4 4 4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-8 0 4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4-4zm0 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-    "M3 5h7v2H5v4h4v2H5v4h5v2H3zm9 0h2v10a3 3 0 0 0 6 0V5h2v10a5 5 0 0 1-10 0z",
-  ],
-  // The layers of the tab in 3D: fx (FxLogo's path, in its own viewBox), Next.js, Node.js, WebAssembly.
-  // Where the deploy scene sends the app, in the order of the list under it.
-  targets: [pathOf(vercel), pathOf(cloudflare), pathOf(railway), pathOf(github), "M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17zM4 19h16v2H4z"],
+  padlock: false,
+  providers: [MARKS.openai, MARKS.anthropic, pathOf(openrouter), pathOf(huggingface), POLLINATIONS, EUROUTER],
+  targets: [pathOf(vercel), pathOf(cloudflare), pathOf(railway), pathOf(github), ZIP],
   fx: FX_PATH, next: pathOf(nextjs), node: pathOf(nodejs), wasm: pathOf(wasm),
 };
 const GITHUB = "https://github.com/luigiplr/noveo";
-const TONE_KEY = "noveo.landing.tone";
-type Tone = "dark" | "light";
+/** The nav's sections, in page order. */
+const SECTIONS: Array<[string, string]> = [["how", "How it works"], ["inside", "Inside"], ["models", "Models"], ["deploy", "Deploy"], ["privacy", "Privacy"]];
 
-function Mark({ className }: { className?: string }) {
+function Glyph({ d, label }: { d: string; label?: string }) {
+  return label
+    ? <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={label}><path d={d} /></svg>
+    : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
+}
+/** A four-point star, the sky's glint, for the Start building buttons. */
+const Spark = () => (
+  <svg className="spark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1C8.4 5 11 7.6 15 8 11 8.4 8.4 11 8 15 7.6 11 5 8.4 1 8 5 7.6 7.6 5 8 1Z" fill="currentColor" /></svg>
+);
+const Arrow = () => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>
+);
+const CHIP = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" /></svg>
+);
+
+/** What it's built on, under the hero. */
+const BUILT_ON: Array<[string, string, React.ReactNode]> = [
+  ["fx", "https://fx.sh", <FxLogo key="fx" className="fx" />],
+  ["unkernel", "https://github.com/pithings/unkernel", CHIP],
+  ["Next.js", "https://nextjs.org", <Glyph key="n" d={pathOf(nextjs)} />],
+  ["Node.js", "https://nodejs.org", <Glyph key="o" d={pathOf(nodejs)} />],
+  ["Tailwind CSS", "https://tailwindcss.com", <Glyph key="t" d={pathOf(tailwind)} />],
+  ["WebAssembly", "https://webassembly.org", <Glyph key="w" d={pathOf(wasm)} />],
+  ["three.js", "https://threejs.org", <Glyph key="3" d={pathOf(three)} />],
+];
+
+/** Providers with a mark we can show, in one quiet row; the rest are named in the line under it. */
+const PROVIDERS: Array<[string, string]> = [
+  ["ChatGPT", MARKS.openai], ["Anthropic", MARKS.anthropic], ["Gemini", pathOf(gemini)], ["OpenRouter", pathOf(openrouter)],
+  ["Hugging Face", pathOf(huggingface)], ["Mistral", pathOf(mistral)], ["DeepSeek", pathOf(deepseek)], ["Kimi", MARKS.kimi],
+  ["AI Gateway", pathOf(vercel)],
+];
+
+/** The workspace demo in the app's window, over the hero's ridges and stars (scenes.js bRidge, bStars). */
+function Workspace() {
   return (
-    <svg className={className} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <path d="M14 52V30a14 14 0 0 1 28 0v22" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="52" cy="16" r="5" fill="var(--l-accent)" />
-    </svg>
+    <div className="ws-stage">
+      <canvas className="l-scene d-sky" data-scene="bRidge" aria-hidden="true" />
+      <canvas className="l-scene d-sky d-stars" data-scene="bStars" aria-hidden="true" />
+      <div className="win">
+        <div className="win-bar">
+          <i /><i /><i /><span className="mono">noveo.dev/app</span>
+          <span className="win-local"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>Runs in this tab</span>
+        </div>
+        <WorkspaceDemo />
+      </div>
+    </div>
   );
 }
 
-function Icon({ svg, label }: { svg: string; label: string }) {
-  return <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={label}><path d={pathOf(svg)} /></svg>;
-}
-
-/** The nav's sections, in page order. */
-const SECTIONS: Array<[string, string]> = [["how", "How it works"], ["models", "Models"], ["deploy", "Deploy"], ["privacy", "Privacy"]];
-
 export function Landing() {
   const root = useRef<HTMLDivElement>(null);
-  const scenes = useRef<{ retone(): void; dispose(): void } | null>(null);
-  const [tone, setTone] = useState<Tone>("dark");
-
-  useEffect(() => {
-    try { if (localStorage.getItem(TONE_KEY) === "light") setTone("light"); } catch {}
-  }, []);
-  useEffect(() => {
-    // The scenes load after the page has painted; three.js comes with them.
-    let gone = false;
-    const start = () => void import("./scenes.js").then(({ mountScenes }) => {
-      if (!gone && root.current) scenes.current = mountScenes(root.current, LOGOS);
-    });
-    const idle = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
-    if (idle) idle(start); else setTimeout(start, 200);
-    return () => { gone = true; scenes.current?.dispose(); scenes.current = null; };
-  }, []);
-  useEffect(() => { scenes.current?.retone(); }, [tone]);
-  // The nav marks the section in view: the last one whose top has passed the upper third.
+  // The nav marks the section in view: the one crossing the upper third of the window.
   const [at, setAt] = useState<string | null>(null);
   useEffect(() => {
-    const ids = SECTIONS.map(([id]) => id);
-    const els = ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
     const seen = new Map<string, boolean>();
     const io = new IntersectionObserver((es) => {
       for (const e of es) seen.set(e.target.id, e.isIntersecting);
-      setAt(ids.find((id) => seen.get(id)) ?? null);
+      setAt(SECTIONS.map(([id]) => id).find((id) => seen.get(id)) ?? null);
     }, { rootMargin: "-35% 0px -55% 0px" });
-    els.forEach((e) => io.observe(e));
+    SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
     return () => io.disconnect();
   }, []);
-
-  const flip = () => {
-    const next: Tone = tone === "dark" ? "light" : "dark";
-    setTone(next);
-    try { localStorage.setItem(TONE_KEY, next); } catch {}
-  };
+  useEffect(() => {
+    // The scenes load after the page has painted; three.js comes with them.
+    let gone = false, scenes: { dispose(): void } | null = null;
+    const start = () => void import("./scenes.js").then(({ mountScenes }) => {
+      if (!gone && root.current) scenes = mountScenes(root.current, LOGOS);
+    });
+    const idle = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
+    if (idle) idle(start); else setTimeout(start, 200);
+    return () => { gone = true; scenes?.dispose(); };
+  }, []);
 
   return (
-    <div ref={root} className="landing" data-tone={tone}>
+    <div ref={root} className="landing dusk" data-tone="dark">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 
-      <header className="l-nav">
-        <a className="l-logo" href="/" aria-label="noveo.dev home"><Mark className="l-mark" /><span>noveo<b>.</b>dev</span></a>
-        <nav aria-label="Sections">
+      <nav className="d-nav" aria-label="Main">
+        <a className="d-logo" href="/" aria-label="noveo.dev home">
+          <span className="d-mark" aria-hidden="true">
+            <Mark className="d-mark-svg" color />
+            <canvas className="l-scene" data-scene="bMark" />
+          </span>
+          <span aria-hidden="true">noveo<b>.</b>dev</span>
+        </a>
+        <div className="d-links">
           {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={at === id ? "true" : undefined}>{label}</a>)}
-          <span className="sep" aria-hidden="true" />
-          <a href={GITHUB} target="_blank" rel="noopener" className="ext">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={pathOf(github)} /></svg>GitHub
-          </a>
-        </nav>
-        <div className="l-actions">
-        <button type="button" className="l-tone" onClick={flip} aria-label={tone === "dark" ? "Switch to light" : "Switch to dark"}>
-          {tone === "dark" ? (
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-          ) : (
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>
-          )}
-        </button>
-        <a className="l-btn primary small" href="/app">Start building</a>
         </div>
+        <div className="d-actions">
+          <a className="d-gh" href={GITHUB} target="_blank" rel="noopener" aria-label="Noveo on GitHub"><Glyph d={pathOf(github)} /></a>
+          <a className="d-btn fun" href="/app"><Spark />Start building</a>
+        </div>
+      </nav>
+
+      <header className="d-hero">
+        <svg className="d-ridges" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <path d="M0 630C110 600 190 618 300 590C400 565 470 605 590 578C700 554 770 522 880 556C990 590 1080 548 1190 566C1290 582 1370 556 1440 570V900H0Z" fill="#8a96a6" />
+          <path d="M0 680C90 660 170 630 280 654C390 678 450 640 560 658C680 678 760 630 870 618C980 606 1050 660 1160 644C1270 628 1350 666 1440 648V900H0Z" fill="#66788c" />
+          <path d="M0 738C120 710 210 730 330 700C430 676 520 720 640 710C760 700 830 670 950 692C1070 714 1150 680 1260 698C1340 710 1400 698 1440 704V900H0Z" fill="#43576b" />
+          <path d="M0 800C100 786 200 760 320 776C440 792 520 760 640 770C770 782 860 746 980 760C1100 774 1200 750 1310 764C1370 772 1410 766 1440 768V900H0Z" fill="#27384a" />
+          <path d="M0 862C140 840 260 856 400 834C540 812 640 848 780 840C920 832 1020 812 1160 830C1280 846 1370 830 1440 836V900H0Z" fill="#0a0b0c" />
+        </svg>
+        <canvas className="l-scene d-sky" data-scene="bRidge" aria-hidden="true" />
+        <canvas className="l-scene d-sky d-stars" data-scene="bStars" aria-hidden="true" />
+        <div className="d-hero-copy">
+          <h1>A private AI app builder that runs in your browser</h1>
+          <p>Describe an app and an agent builds it, a real Next.js project running in this tab. Your code stays in your browser.</p>
+          <a className="d-btn big fun" href="/app"><Spark />Start building<Arrow /></a>
+          <p className="d-note">Free and open source. No sign-up.</p>
+        </div>
+        <ul className="d-built" aria-label="Built on">
+          {BUILT_ON.map(([name, href, icon]) => <li key={name}><a href={href} target="_blank" rel="noopener">{icon}<span>{name}</span></a></li>)}
+        </ul>
       </header>
 
       <main id="main">
-        <section className="l-s lift hero" aria-labelledby="hero-title">
-          <canvas className="l-scene" data-scene="bBoot" aria-hidden="true" />
-          <div className="l-copy">
-            <p className="l-eyebrow"><span aria-hidden="true" />Free and open source</p>
-            <h1 id="hero-title" className="l-h1">Make apps with AI, privately, in your browser.</h1>
-            <p className="l-sub">Describe an app and watch it get built, right here. Your projects stay on your computer.</p>
-            <div className="l-btns">
-              <a className="l-btn primary" href="/app">Start building<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></a>
-              <a className="l-btn" href="#how">How it works</a>
-            </div>
-            <p className="l-note">No sign-up, nothing to install.</p>
-          </div>
-          <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
-          <a className="l-scroll" href="#how" aria-label="Scroll to how it works">
-            <i aria-hidden="true" />
-          </a>
+        <section className="d-band">
+          <p>No cloud machine does the work. Linux, Node and Next.js run in the page you have open.</p>
         </section>
 
-        <section id="how" className="l-s split" aria-labelledby="how-title">
-          <div className="l-copy narrow">
-            <h2 id="how-title" className="l-h2">Watch it write the code, and the page appear</h2>
-            <p className="l-sub">Every line it writes shows up in your app, live.</p>
+        <section id="how" className="d-s" aria-labelledby="how-title">
+          <div className="d-head">
+            <h2 id="how-title">From one sentence to a running app</h2>
+            <p>Say what you want. The agent writes it, runs it and checks the page. Use the chat or the fx terminal.</p>
           </div>
-          <div className="l-scene-box wide"><canvas className="l-scene" data-scene="bBuild" aria-hidden="true" /></div>
+          <Workspace />
+          <ul className="d-caps">
+            <li><b>Undo anything</b><span>Every turn is a commit.</span></li>
+            <li><b>Point and change</b><span>Select part of the page, say what to change.</span></li>
+            <li><b>Fixes its own errors</b><span>It checks types, lint and the console.</span></li>
+            <li><b>WordPress is next</b><span>Next.js today, WordPress soon.</span></li>
+          </ul>
         </section>
 
-        <section className="l-s lift split" aria-labelledby="tab-title">
-          <div className="l-copy">
-            <h2 id="tab-title" className="l-h2">What is running inside this tab</h2>
-            <p className="l-sub">No cloud machine. The whole computer runs in this page.</p>
-            <ul className="l-facts">
-              <li><b>Linux</b><span>A real OS, in the page</span></li>
-              <li><b>Node, Next.js</b><span>Run your app, live on every change</span></li>
+        <section id="inside" className="d-s d-split" aria-labelledby="inside-title">
+          <div className="d-copy">
+            <h2 id="inside-title">What is running inside this tab</h2>
+            <p>The whole computer, in this page.</p>
+            <ul className="d-list">
+              <li><b>Your app</b><span>The page you asked for, running</span></li>
               <li><b>The AI agent</b><span>Writes, runs and checks the code</span></li>
+              <li><b>Node, Next.js</b><span>Run your app, live on every change</span></li>
+              <li><b>Linux</b><span>A real OS, in the page</span></li>
               <li><b>Your files</b><span>Kept in your browser</span></li>
             </ul>
           </div>
-          <div className="l-scene-box"><canvas className="l-scene" data-scene="bStack" aria-hidden="true" /><div data-labels="bStack" aria-hidden="true" /></div>
+          <div className="d-scene tall bs"><canvas className="l-scene" data-scene="bStack" aria-hidden="true" /><div data-labels="bStack" aria-hidden="true" /></div>
         </section>
 
-        <section id="models" className="l-s split flip" aria-labelledby="models-title">
-          <div className="l-scene-box"><canvas className="l-scene" data-scene="bModels" aria-hidden="true" /></div>
-          <div className="l-copy">
-            <h2 id="models-title" className="l-h2">Use the AI you already pay for</h2>
-            <p className="l-sub">Sign in or paste a key. Calls go straight to your provider.</p>
+        <section id="models" className="d-s d-split" aria-labelledby="models-title">
+          <div className="d-copy">
+            <h2 id="models-title">Use the AI you already pay for</h2>
+            <p>Sign in or paste a key. Noveo sells no credits.</p>
+            <ul className="d-marks" aria-label="Providers">
+              {PROVIDERS.map(([n, d]) => <li key={n} title={n}><Glyph d={d} label={n} /></li>)}
+            </ul>
+            <p className="d-more">Also xAI, Groq and any OpenAI-compatible server.</p>
+          </div>
+          <div className="d-scene"><canvas className="l-scene" data-scene="bModels" aria-hidden="true" /></div>
+        </section>
+
+        <section id="deploy" className="d-s d-split" aria-labelledby="deploy-title">
+          <div className="d-copy">
+            <h2 id="deploy-title">Put it online when it is ready</h2>
+            <p>Deploy to your own account, push to GitHub, or download a .zip.</p>
+          </div>
+          <div className="d-deploy">
+            <div className="d-scene short"><canvas className="l-scene" data-scene="bDeploy" aria-hidden="true" /></div>
+            <ul className="d-marks" aria-label="Where it can go">
+              {([["Vercel", pathOf(vercel)], ["Cloudflare", pathOf(cloudflare)], ["Railway", pathOf(railway)], ["GitHub", pathOf(github)], ["Download a .zip", ZIP]] as const).map(([n, d]) => <li key={n} title={n}><Glyph d={d} label={n} /></li>)}
+            </ul>
           </div>
         </section>
 
-        <section id="deploy" className="l-s split deploy" aria-labelledby="deploy-title">
-          <div className="l-copy">
-            <h2 id="deploy-title" className="l-h2">Put it online when it's ready</h2>
-            <p className="l-sub">Deploy to your own account, push to GitHub, or take a .zip.</p>
+        <section id="privacy" className="d-s" aria-labelledby="privacy-title">
+          <div className="d-copy">
+            <h2 id="privacy-title">Private, and still reachable</h2>
+            <p>Code, chats and keys stay in your browser. Blocked sites go through the extension or Relay app, on your computer.</p>
           </div>
-          <div className="l-deploy-side">
-          <div className="l-scene-box short"><canvas className="l-scene" data-scene="bDeploy" aria-hidden="true" /></div>
-          <ul className="l-targets" aria-label="Where it can go" data-cycle="bDeploy">
-            <li><Icon svg={vercel} label="Vercel" /><span>Vercel</span></li>
-            <li style={{ "--brand": "#f38020" } as React.CSSProperties}><Icon svg={cloudflare} label="Cloudflare" /><span>Cloudflare</span></li>
-            <li><Icon svg={railway} label="Railway" /><span>Railway</span></li>
-            <li><Icon svg={github} label="GitHub" /><span>GitHub</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16" /></svg><span>.zip</span></li>
-          </ul>
-          </div>
-        </section>
-
-        <section id="privacy" className="l-s lift split" aria-labelledby="privacy-title">
-          <div className="l-copy">
-            <h2 id="privacy-title" className="l-h2">Private, and still reachable</h2>
-            <p className="l-sub">Code, chats and keys stay in your browser. Sites that block browsers go through the extension or Relay app, on your own computer.</p>
-          </div>
-          <div className="l-scene-box mid">
+          <div className="d-scene wall">
             <canvas className="l-scene" data-scene="bWall" aria-hidden="true" />
             <span className="lab lit" style={{ left: "59%", top: "20%" }} aria-hidden="true">Extension</span>
             <span className="lab lit" style={{ left: "59%", top: "78%" }} aria-hidden="true">Relay app</span>
@@ -198,29 +234,24 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="l-rail" aria-labelledby="rail-title">
-          <h2 id="rail-title" className="l-h3">Powered by open source</h2>
-          <ul>
-            <li><a href="https://fx.sh" target="_blank" rel="noopener"><FxLogo className="h-5 w-auto" /><span>fx</span></a></li>
-            <li><a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" /></svg><span>unkernel</span></a></li>
-            <li><a href="https://nextjs.org" target="_blank" rel="noopener"><Icon svg={nextjs} label="Next.js" /><span>Next.js</span></a></li>
-            <li><a href="https://nodejs.org" target="_blank" rel="noopener"><Icon svg={nodejs} label="Node.js" /><span>Node.js</span></a></li>
-            <li><a href="https://tailwindcss.com" target="_blank" rel="noopener"><Icon svg={tailwind} label="Tailwind CSS" /><span>Tailwind CSS</span></a></li>
-            <li><a href="https://webassembly.org" target="_blank" rel="noopener"><Icon svg={wasm} label="WebAssembly" /><span>WebAssembly</span></a></li>
-            <li><a href="https://threejs.org" target="_blank" rel="noopener"><Icon svg={three} label="three.js" /><span>three.js</span></a></li>
-          </ul>
-        </section>
-
-        <section className="l-close" aria-labelledby="close-title">
+        <section className="d-close close" aria-labelledby="close-title">
+          <svg viewBox="0 380 1440 180" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 440C140 410 260 430 400 404C540 380 640 420 780 410C920 400 1020 376 1160 398C1280 416 1370 398 1440 406V560H0Z" fill="#5f7389" />
+            <path d="M0 486C120 470 220 448 340 462C460 476 540 448 660 458C790 470 880 438 1000 450C1120 462 1220 440 1330 452C1380 458 1420 454 1440 456V560H0Z" fill="#33445a" />
+            <path d="M0 528C140 510 260 522 400 504C540 488 640 516 780 510C920 504 1020 490 1160 502C1280 514 1370 502 1440 506V560H0Z" fill="#131c25" />
+          </svg>
           <canvas className="l-scene" data-scene="bClose" aria-hidden="true" />
-          <h2 id="close-title" className="l-giant"><span data-close-word="">Build in</span> <em data-close-word="lit">private.</em></h2>
-          <p className="l-sub">Nothing leaves your browser.</p>
-          <div className="l-btns"><a className="l-btn primary" href="/app">Start building</a><a className="l-btn" href={GITHUB} target="_blank" rel="noopener">Star it on GitHub</a></div>
+          <h2 id="close-title"><span data-close-word="">Build in</span> <span data-close-word="lit">private.</span></h2>
+          <p>Describe your first app. It takes a minute.</p>
+          <div className="d-btns">
+            <a className="d-btn big fun" href="/app"><Spark />Start building<Arrow /></a>
+            <a className="d-src" href={GITHUB} target="_blank" rel="noopener"><Glyph d={pathOf(github)} />Read the source on GitHub</a>
+          </div>
         </section>
       </main>
 
-      <footer className="l-foot">
-        <span>Made by <a className="l-credit" href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a className="l-credit" href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0</span>
+      <footer className="d-foot">
+        <span>Made by <a href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0</span>
         <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
       </footer>
     </div>
