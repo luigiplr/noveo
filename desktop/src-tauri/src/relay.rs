@@ -19,10 +19,12 @@ const CALLBACK_PATH: &str = "/auth/callback";
 const CALLBACK_WAIT: Duration = Duration::from_secs(300);
 // The latest wait: a new sign-in replaces one the page gave up on (it can't tell the Relay it left).
 static WAIT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Whether the Wisp server (wisp.rs) is listening: /health offers it to a paired page only then.
+static WISP_UP: AtomicBool = AtomicBool::new(false);
 const MAX_REQUEST_BODY: usize = 8 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 // noveo.dev, and the old domains that now redirect to it (vøid.dev in punycode, v0id.build).
-const ALLOWED_ORIGINS: &[&str] = &[
+pub const ALLOWED_ORIGINS: &[&str] = &[
     "https://noveo.dev",
     "https://v0id.build",
     "https://xn--vid-0na.dev",
@@ -34,11 +36,12 @@ pub struct RelayState {
     pub token: String,
     running: Arc<AtomicBool>,
     error: Mutex<Option<String>>,
+    wisp: std::sync::Once,
 }
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        Ok(Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None) })
+        Ok(Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() })
     }
 
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
@@ -70,6 +73,11 @@ impl RelayState {
                 return Err(message);
             }
         };
+        // The Wisp server (wisp.rs) binds once and follows `running`. If its port is taken, the
+        // HTTP relay still runs and /health doesn't offer Wisp.
+        self.wisp.call_once(|| {
+            if crate::wisp::spawn(self.token.clone(), ALLOWED_ORIGINS, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
+        });
         let running = self.running.clone();
         let token = self.token.clone();
         std::thread::spawn(move || {
@@ -122,7 +130,12 @@ fn handle(mut request: Request, token: &str) {
         return respond(request, 204, "", allowed_origin);
     }
     if path == "/health" && (method == Method::Get || method == Method::Post) {
-        if method == Method::Get || header(&request, "x-v0id-relay").as_deref() == Some(token) {
+        if header(&request, "x-v0id-relay").as_deref() == Some(token) {
+            // The Wisp port only to a page that has the token (src/guestWisp.ts).
+            let body = if WISP_UP.load(Ordering::SeqCst) { serde_json::json!({ "ready": true, "wisp": crate::wisp::WISP_PORT }) } else { serde_json::json!({ "ready": true }) };
+            return respond_json(request, 200, &body.to_string(), allowed_origin);
+        }
+        if method == Method::Get {
             return respond(request, 200, "{\"ready\":true}", allowed_origin);
         }
         return respond(request, 403, "invalid pairing token", allowed_origin);

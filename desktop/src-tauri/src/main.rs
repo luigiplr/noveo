@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod relay;
+mod wisp;
 
 use relay::{PORT, RelayState};
 use std::sync::Mutex;

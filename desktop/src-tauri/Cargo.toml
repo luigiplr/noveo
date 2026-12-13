@@ -19,5 +19,9 @@ arboard = "=3.6.1"
 tauri = { version = "=2.13.0", features = ["image-png", "tray-icon"] }
 tauri-plugin-updater = "=2.13.3"
 tiny_http = "=0.12.0"
+# The Wisp server (src/wisp.rs). tokio is already in the tree through reqwest.
+tokio = { version = "=1.54.2", features = ["rt", "net", "time", "sync", "io-util"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 url = "=2.5.7"
 uuid = { version = "=1.19.0", features = ["v4"] }
