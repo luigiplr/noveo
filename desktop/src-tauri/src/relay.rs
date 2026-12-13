@@ -229,6 +229,8 @@ fn cors_headers(origin: Option<&str>) -> Vec<Header> {
         headers.push(Header::from_bytes("vary", "origin").unwrap());
         headers.push(Header::from_bytes("access-control-allow-methods", "GET, POST, OPTIONS").unwrap());
         headers.push(Header::from_bytes("access-control-allow-headers", "content-type,x-v0id-relay").unwrap());
+        // Chrome's Private Network Access check for a public HTTPS page reaching loopback.
+        headers.push(Header::from_bytes("access-control-allow-private-network", "true").unwrap());
     }
     headers
 }
@@ -258,6 +260,7 @@ mod tests {
     #[test]
     fn accepts_the_current_production_origin() {
         assert!(ALLOWED_ORIGINS.contains(&"https://noveo.dev"));
+        assert!(cors_headers(Some("https://noveo.dev")).iter().any(|h| h.field.equiv("access-control-allow-private-network")));
     }
 
     #[test]
