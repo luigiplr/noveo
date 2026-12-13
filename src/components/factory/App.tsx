@@ -22,7 +22,7 @@ import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane"
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
-import { useElapsed, useSeconds } from "./useElapsed";
+import { useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
 import { ClearProjectDialog } from "./ClearProjectDialog";
 
