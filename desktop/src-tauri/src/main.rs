@@ -38,8 +38,8 @@ fn main() {
             let stop = MenuItemBuilder::with_id("stop", "Stop relay").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit vøid Relay").build(app)?;
             let menu = MenuBuilder::new(app).items(&[&copy, &start, &stop]).separator().item(&quit).build()?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("vøid Relay");
-            if let Some(icon) = app.default_window_icon().cloned() { tray = tray.icon(icon); }
+            let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/trayTemplate.png"))?;
+            let tray = TrayIconBuilder::new().menu(&menu).tooltip("vøid Relay").icon(tray_icon);
             tray.on_menu_event(|app, event| {
                 let relay = app.state::<RelayState>();
                 match event.id().as_ref() {
