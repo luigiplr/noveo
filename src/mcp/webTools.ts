@@ -10,7 +10,7 @@
 //
 // Only public hosts: the guest's own server is reached by check_preview and the browser tools.
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { BlockedByBrowser, netFetch } from "@/net";
+import { BlockedByBrowser, blockedLine, netFetch } from "@/net";
 const MAX_BYTES = 5 * 2 ** 20;
 const TIMEOUT_MS = 25_000;
 const DEFAULT_CHARS = 20_000;
@@ -37,13 +37,13 @@ export const WEB_TOOLS: Tool[] = [
   },
   {
     name: "search_docs",
-    description: "Search the bundled docs, offline: Next.js App Router, React (react.dev), shadcn/ui and Tailwind CSS v4. Returns the best sections with their URLs and text (Tailwind: titles and links only; web_fetch the URL to read it). Use it first for how-to and API questions about these.",
+    description: "Search the bundled docs, offline: Next.js App Router, React (react.dev), shadcn/ui, Radix Primitives, Drizzle ORM (Postgres), Supabase (database and auth) and Tailwind CSS v4. Returns the best sections with their URLs and text (Tailwind: titles and links only; web_fetch the URL to read it). Use it first for how-to and API questions about these.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
         query: { type: "string", description: "What to look up, e.g. \"server actions revalidatePath\" or \"container queries\"." },
-        source: { type: "string", enum: ["nextjs", "react", "shadcn", "tailwind"], description: "Only this library's docs. Default: all." },
+        source: { type: "string", enum: ["nextjs", "react", "shadcn", "radix", "drizzle", "supabase", "tailwind"], description: "Only this library's docs. Default: all." },
         limit: { type: "integer", minimum: 1, maximum: 10, description: "Sections to return. Default 5." },
       },
       required: ["query"],
@@ -52,7 +52,7 @@ export const WEB_TOOLS: Tool[] = [
   },
   {
     name: "web_search",
-    description: "Search the web; returns title, url and an excerpt per result. Use it when you need a page and have no URL (search_docs is quicker for Next.js, React, shadcn/ui and Tailwind). Then web_fetch the best result if the excerpt isn't enough.",
+    description: "Search the web; returns title, url and an excerpt per result. Use it when you need a page and have no URL (search_docs is quicker for Next.js, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind). Then web_fetch the best result if the excerpt isn't enough.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -122,7 +122,7 @@ async function get(url: string, accept: string): Promise<Fetched> {
     res = await netFetch(url, { headers: { accept }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
     if (err instanceof BlockedByBrowser) {
-      throw new Error(`${new URL(url).host} blocks direct browser requests and couldn't be reached through Noveo Relay. Install and connect the local companion, or try the project's GitHub repo, npm package, or search_docs.`);
+      throw new Error(`${blockedLine(url, err)} Or try the project's GitHub repo, npm package, or search_docs.`);
     }
     if ((err as Error)?.name === "TimeoutError") throw new Error(`${url} took over ${TIMEOUT_MS / 1000} s`);
     throw err;

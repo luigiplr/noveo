@@ -165,7 +165,7 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
   const [existing, setExisting] = useState("");
   const [priv, setPriv] = useState(true);
   const [branch, setBranch] = useState("main");
-  const [message, setMessage] = useState("Built with v0id");
+  const [message, setMessage] = useState("Built with Noveo");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [behind, setBehind] = useState(false);
@@ -188,7 +188,7 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
       let repo: Repo;
       if (mode === "new") {
         log(`Creating ${who.login}/${name} (${priv ? "private" : "public"})…`);
-        repo = await createRepo(name, priv, `${project?.name ?? "An app"}, made with v0id`);
+        repo = await createRepo(name, priv, `${project?.name ?? "An app"}, made with Noveo`);
       } else {
         const p = parseRepo(existing);
         if (!p) throw new Error("Enter owner/name or the repository's URL.");

@@ -1,4 +1,4 @@
-// GitHub for the factory, from the tab alone: v0id runs no servers, so everything here is
+// GitHub for the factory, from the tab alone: Noveo runs no servers, so everything here is
 // the browser's own fetch to what GitHub serves with CORS.
 //
 // - Connect: a pasted fine-grained token, checked against /user and kept in this browser

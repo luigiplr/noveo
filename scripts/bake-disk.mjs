@@ -49,18 +49,19 @@ const AGENTS_MD = PROJECT_AGENTS_MD;
 const GUEST = fileURLToPath(new URL("../guest/", import.meta.url));
 const filesUnder = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? filesUnder(`${dir}/${e.name}`, base) : [`${dir}/${e.name}`.slice(base.length + 1)]);
+/** Bun on the disk: its wrapper, the npm/pnpm/yarn that map onto it, and the registry proxy (guest/bun). */
+const BUN = { version: "1.4.5", sha256: "d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc1f759db7e6e3d3c5be414396c" };
+const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pm: readFileSync(GUEST + "bun/pm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
+/** The guest's network proxy and its pinned dependencies (guest/net; src/guestNet.ts starts it). */
+const NET_FILES = Object.fromEntries(["package.json", "package-lock.json", "proxy.mjs", "certs.mjs"].map((f) => [f, readFileSync(GUEST + "net/" + f, "utf8")]));
 const SKILLS = Object.fromEntries(filesUnder(GUEST + "skills").map((f) => [f, readFileSync(`${GUEST}skills/${f}`, "utf8")]));
 
 const FILES = {
-  "package.json": JSON.stringify({ name: "app", private: true, scripts: { dev: `next dev --turbopack -p ${PORT}` }, packageManager: "pnpm@10.34.9", dependencies: { next: "16.4.6", react: "19.2.9", "react-dom": "19.2.9", "lucide-react": "1.83.0", "@fontsource-variable/bricolage-grotesque": "5.3.0", "@fontsource-variable/fraunces": "5.3.0", "@fontsource-variable/geist": "5.3.0", "@fontsource-variable/geist-mono": "5.3.0", "@fontsource-variable/instrument-sans": "5.3.0", "@fontsource-variable/inter-tight": "5.3.0", "@fontsource-variable/space-grotesk": "5.3.0", "@fontsource/instrument-serif": "5.3.0" }, devDependencies: { tailwindcss: "4.3.5", "@tailwindcss/postcss": "4.3.5", postcss: "8.5.6" } }, null, 2) + "\n",
+  "package.json": JSON.stringify({ name: "app", private: true, scripts: { dev: `next dev --turbopack -p ${PORT}` }, packageManager: "bun@1.4.5", dependencies: { next: "16.4.6", react: "19.2.9", "react-dom": "19.2.9", "lucide-react": "1.83.0", "@fontsource-variable/bricolage-grotesque": "5.3.0", "@fontsource-variable/fraunces": "5.3.0", "@fontsource-variable/geist": "5.3.0", "@fontsource-variable/geist-mono": "5.3.0", "@fontsource-variable/instrument-sans": "5.3.0", "@fontsource-variable/inter-tight": "5.3.0", "@fontsource-variable/space-grotesk": "5.3.0", "@fontsource/instrument-serif": "5.3.0" }, devDependencies: { tailwindcss: "4.3.5", "@tailwindcss/postcss": "4.3.5", postcss: "8.5.6" } }, null, 2) + "\n",
   "next.config.mjs": NEXT_CONFIG,
   "AGENTS.md": AGENTS_MD,
   "DESIGN.md": readFileSync(GUEST + "starter/DESIGN.md", "utf8"),
   "NOTES.md": readFileSync(GUEST + "starter/NOTES.md", "utf8"),
-  ".npmrc": "node-linker=hoisted\n",
-  // Tailwind's WebAssembly build is a fallback for platforms without a native one; the
-  // native arm64 musl build is always there, so the fallback is 7 MiB never read.
-  "pnpm-workspace.yaml": "ignoredOptionalDependencies:\n  - \"@tailwindcss/oxide-wasm32-wasi\"\n",
   "postcss.config.mjs": `export default { plugins: { "@tailwindcss/postcss": {} } };\n`,
   "jsconfig.json": JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] } } }, null, 2) + "\n",
   // data-v0id-starter: the factory shows its own empty state over the untouched starter.
@@ -114,32 +115,52 @@ async function sh(cmd, input, quiet = false) {
 // Everything that is downloaded, unpacked or installed goes to tmpfs (guest memory)
 // first, is pruned there, and only what runs is copied onto the data disk: a block
 // written to the disk stays in the sparse image even after the file is deleted.
-// The tab has no network, so npm, its cache, Node's headers, source maps and the image
-// optimizer (sharp) are dead weight. Licence files and Next's own docs (next/dist/docs,
+// bun installs packages in the tab, so npm, its cache, Node's headers, source maps and the
+// image optimizer (sharp) are dead weight. Licence files and Next's own docs (next/dist/docs,
 // which agents read for API lookups) stay.
 await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
-// git (apk: git and its libcurl, pcre2, expat; ~9 MiB): local history works offline. The
-// GitHub CLI is not baked: the guest has no network (no relay; see src/linux.ts).
+// git (apk: git and its libcurl, pcre2, expat; ~9 MiB). The GitHub CLI is not baked: GitHub's
+// API refuses browser requests, so it would work only with Noveo Relay paired.
 await sh("sudo apk add --no-cache git >/dev/null && git --version");
 // No mise: the tools it installs come from GitHub and nodejs.org, which the tab cannot
 // reach (see NET_ROUTES in src/linux.ts), so it was 159 MiB of disk that could do nothing.
 await sh("mkdir -p /tmp/h && HOME=/tmp/h node --version"); // the node shim fetches Node's current LTS into /tmp/h
 await sh("mkdir -p ~/app");
 for (const [path, content] of Object.entries(FILES)) await sh(`mkdir -p "$(dirname ~/app/${path})" && cat > ~/app/${path}`, content);
-// pnpm is the package manager (node-linker=hoisted: a flat node_modules, which the tab's
-// in-page bundler and most tools resolve without pnpm's symlink layout): installed with npm into tmpfs, it installs the app (its
-// store stays in tmpfs, so only the app's own files reach the disk) and ships in the image.
-await sh("HOME=/tmp/h PATH=/tmp/h/.local/bin:$PATH npm_config_cache=/tmp/npm-cache /tmp/h/.local/share/node/v*/bin/npm install -g --prefix /tmp/pnpm pnpm@10.34.9 --no-audit --no-fund --loglevel=error");
-// The app is installed in place, its pnpm store on the same disk (~/.local/share/pnpm/store,
-// pnpm's default there): node_modules are hard links into it, so the store costs little, and a
-// later `pnpm add` in the tab fetches only the new packages (a store in tmpfs, gone after the
-// bake, made the first one fetch the whole tree again, ~1 GB).
-await sh("cd ~/app && HOME=/tmp/h PATH=/tmp/pnpm/bin:/tmp/h/.local/bin:$PATH pnpm install --store-dir /home/user/.local/share/pnpm/store --config.node-linker=hoisted --config.confirmModulesPurge=false --reporter=append-only; s=$?; df -h /tmp; test $s = 0 && test -d node_modules/next");
+// Bun is the package manager: it installs about 13 times faster than pnpm on the emulated CPU
+// (33 s against 2.6 s to add a package, measured 2026-12-13). Its static musl build, checked
+// against the release's SHA-256. It installs a flat node_modules (what the tab's in-page bundler
+// and most tools expect) as hard links into its cache on the same disk (~/.bun/install/cache), so
+// the cache costs little and a later `bun add` fetches only the new packages. Node still runs
+// next dev; bun only installs. The bake has the internet, so this install uses the registry as is.
 await sh([
-  "cd ~/app/node_modules && rm -rf .pnpm/sharp@* .pnpm/@img+* sharp @img",
-  "find ~/app/node_modules -name '*.map' -type f -delete",
-  "find ~/app/node_modules -type f \\( -name '*.md' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -not -path '*/next/dist/compiled/*' -not -path '*/next/dist/docs/*' -delete",
+  `curl -sSfL -o /tmp/bun.zip https://github.com/oven-sh/bun/releases/download/bun-v${BUN.version}/bun-linux-aarch64-musl.zip`,
+  `echo '${BUN.sha256}  /tmp/bun.zip' | sha256sum -c -s`,
+  "cd /tmp && unzip -oq bun.zip",
+  "mkdir -p ~/.local/share/bun ~/.local/bin && mv /tmp/bun-linux-aarch64-musl/bun ~/.local/share/bun/bun && chmod +x ~/.local/share/bun/bun",
+  "rm -rf /tmp/bun.zip /tmp/bun-linux-aarch64-musl",
+  "~/.local/share/bun/bun --version",
+].join(" && "));
+await sh("cd ~/app && PATH=/tmp/h/.local/bin:$PATH ~/.local/share/bun/bun install; s=$?; df -h /tmp; test $s = 0 && test -d node_modules/next");
+// The same pruning in node_modules and in bun's cache: they are hard links to the same files.
+await sh([
+  "cd ~/app/node_modules && rm -rf sharp @img",
+  "rm -rf ~/.bun/install/cache/sharp@* ~/.bun/install/cache/@img",
+  "find ~/app/node_modules ~/.bun/install/cache -name '*.map' -type f -delete",
+  "find ~/app/node_modules ~/.bun/install/cache -type f \\( -name '*.md' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -not -path '*/next/dist/compiled/*' -not -path '*/next/dist/docs/*' -delete",
   "rm -rf /tmp/npm-cache",
+].join(" && "));
+// The guest's network proxy (guest/net/proxy.mjs), installed with the bake's npm before npm goes
+// below. No CA here: each disk makes its own the first time the proxy runs in a tab, so no two
+// visitors share one. It needs Node's NODE_USE_ENV_PROXY (24.5 and later) for Node's own fetch.
+await sh("/tmp/h/.local/share/node/v*/bin/node -e 'const [a, b] = process.versions.node.split(\".\").map(Number); if (a < 24 || (a === 24 && b < 5)) { console.error(\"Node \" + process.version + \" has no NODE_USE_ENV_PROXY\"); process.exit(1); }'");
+for (const [path, content] of Object.entries(NET_FILES)) await sh(`mkdir -p /tmp/noveo-net && cat > /tmp/noveo-net/${path}`, content, true);
+await sh([
+  "cd /tmp/noveo-net && HOME=/tmp/h PATH=/tmp/h/.local/bin:$PATH npm_config_cache=/tmp/npm-cache /tmp/h/.local/share/node/v*/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error",
+  "find node_modules -type f \\( -name '*.md' -o -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -delete",
+  "mkdir -p ~/.local/share/noveo-net && cp -a /tmp/noveo-net/. ~/.local/share/noveo-net/",
+  "rm -rf /tmp/noveo-net /tmp/npm-cache",
+  "du -sh ~/.local/share/noveo-net",
 ].join(" && "));
 // Node without npm, its headers or docs, linked where the shim would put it.
 await sh([
@@ -150,12 +171,14 @@ await sh([
   "mkdir -p ~/.local/share/node ~/.local/bin",
   "cp -a /tmp/h/.local/share/node/v* ~/.local/share/node/",
   "ln -sf ~/.local/share/node/$(basename $(pwd))/bin/node ~/.local/bin/node",
-  // pnpm itself, without its docs.
-  "mkdir -p ~/.local/share/pnpm && cp -a /tmp/pnpm/lib/node_modules/pnpm/. ~/.local/share/pnpm/",
-  "find ~/.local/share/pnpm -name '*.md' -not -iname 'license*' -delete",
-  "printf '#!/bin/sh\\nexec node ~/.local/share/pnpm/bin/pnpm.cjs \"$@\"\\n' > ~/.local/bin/pnpm && chmod +x ~/.local/bin/pnpm",
 ].join(" && "));
-await sh("node --version && pnpm --version && du -sh ~/.local/share/node ~/.local/share/pnpm ~/app/node_modules");
+// bun's wrapper (starts the registry proxy for the commands that fetch), bunx and npx, and npm,
+// pnpm and yarn as bun (one script, linked under each name: guest/bun/pm).
+await sh("cat > ~/.local/bin/bun && chmod +x ~/.local/bin/bun", BUN_FILES.bun);
+await sh("cat > ~/.local/share/bun/pm && chmod +x ~/.local/share/bun/pm && for n in npm pnpm yarn; do ln -sf ~/.local/share/bun/pm ~/.local/bin/$n; done", BUN_FILES.pm);
+await sh("cat > ~/.local/share/bun/registry-proxy.mjs", BUN_FILES.proxy);
+await sh("printf '#!/bin/sh\\nexec \"$HOME/.local/bin/bun\" x \"$@\"\\n' > ~/.local/bin/bunx && chmod +x ~/.local/bin/bunx && ln -sf ~/.local/bin/bunx ~/.local/bin/npx");
+await sh("node --version && bun --version && npm --version && yarn --version && pnpm --version && du -sh ~/.local/share/node ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
 
 // How the tab starts next dev (startNext in src/linux.ts: keep the two the same). Node's
 // compile cache keeps V8's compiled code of next and Turbopack's JS on the disk, so a start
@@ -222,9 +245,12 @@ done
 echo "next dev did not come up; see /tmp/next.log" >&2; tail -20 /tmp/next.log >&2; exit 1
 `);
 
-// The npm registry over plain HTTP: the tab answers http://registry.npmjs.org with the page's
-// own fetch() (unkernel's fetchRoutes; the registry allows CORS), so \`pnpm add\` works there.
-await sh("printf 'registry=http://registry.npmjs.org/\\nstore-dir=/home/user/.local/share/pnpm/store\\n' > ~/.npmrc && cat ~/.npmrc");
+// The registry is the default one, https://registry.npmjs.org, through the guest's proxy like
+// everything else, and the @jsr scope is JSR's npm layer (`bun add @jsr/std__path`). Only when the
+// tab's network isn't up does the bun wrapper use the registry proxy on NET_ROUTES' plain HTTP
+// instead (guest/bun).
+await sh(`printf '[install.scopes]\\njsr = "https://npm.jsr.io/"\\n' > ~/.bunfig.toml && cat ~/.bunfig.toml`);
+await sh("rm -f ~/.npmrc");
 
 // The guides, outside the app so they stay out of the user's project (src/skills.ts reads them).
 for (const [path, content] of Object.entries(SKILLS)) await sh(`mkdir -p "$(dirname ~/.factory/skills/${path})" && cat > ~/.factory/skills/${path}`, content, true);

@@ -17,7 +17,12 @@ export type Source = {
   cachePackages?: boolean;
 };
 
-export type BuildResult = { ok: true; js: string; css: string; ms: number; files: number } | { ok: false; errors: string; ms: number };
+export type BuildResult = { ok: true; js: string; css: string; ms: number; files: number; map?: string } | { ok: false; errors: string; ms: number };
+
+// Source maps only once something reads them (the preview's element picker, src/ui/inspect.ts,
+// maps React's JSX stacks back to the app's files): a build without one is a little faster.
+let sourceMaps = false;
+export const wantSourceMaps = () => { const was = sourceMaps; sourceMaps = true; return !was; };
 
 const BASE = "/instant";
 let ready: Promise<void> | undefined;
@@ -147,12 +152,15 @@ export async function buildInstant(src: Source): Promise<BuildResult> {
       jsx: "automatic",
       target: "es2022",
       define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" },
+      ...(sourceMaps ? { sourcemap: "linked" as const, sourcesContent: false } : {}),
       logLevel: "silent",
       plugins: [plugin],
     });
-    const js = r.outputFiles.find((f) => f.path.endsWith(".js"))?.text ?? "";
+    // The bundle is served as __bundle.js (factory.ts), its map beside it.
+    const js = (r.outputFiles.find((f) => f.path.endsWith(".js"))?.text ?? "").replace(/\/\/# sourceMappingURL=\S+\s*$/, "//# sourceMappingURL=__bundle.js.map\n");
     const css = r.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
-    return { ok: true, js, css, files, ms: Math.round(performance.now() - t0) };
+    const map = r.outputFiles.find((f) => f.path.endsWith(".js.map"))?.text;
+    return { ok: true, js, css, files, ms: Math.round(performance.now() - t0), ...(map ? { map } : {}) };
   } catch (e) {
     const failure = e as esbuild.BuildFailure;
     const errors = failure.errors

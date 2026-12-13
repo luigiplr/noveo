@@ -374,7 +374,7 @@ const TMUX = {
   border: "border-[oklch(0.55_0.1_155)] dark:border-[oklch(0.7_0.1_155)]",
 };
 
-/** tmux's status line: `[vøid] 0:shell* 1:dev …` on the left; the dev server, the time and the tools on the right. */
+/** tmux's status line: `[noveo] 0:shell* 1:dev …` on the left; the dev server, the time and the tools on the right. */
 function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRename, onRenamed, onDone, act }: {
   layout: T.Layout;
   zoomed: (tabId: string) => boolean;
@@ -463,7 +463,7 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
           <button aria-label="Dismiss" onClick={() => setHint(false)} className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3" /></button>
         </div>
       )}
-      <span className="shrink-0 px-1.5 opacity-75">[vøid]</span>
+      <span className="shrink-0 px-1.5 opacity-75">[noveo]</span>
       {more.left && <span className="shrink-0 opacity-50" aria-hidden>‹</span>}
       <div ref={list} role="tablist" aria-label="Windows" className="relative flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-hidden whitespace-nowrap">
         {layout.tabs.map((t, i) => {

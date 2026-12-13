@@ -24,6 +24,8 @@ import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
+import type { DiagnosticsResult } from "@/diagnostics";
+import { describePick, pickLabel, takePick } from "./selection";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -228,6 +230,9 @@ function isBlank(): boolean {
   }
 }
 
+/** The preview's pane and frame, for the element picker (src/ui/inspect.ts). */
+export const previewFrame = () => (iframe ? { pane, iframe } : null);
+
 /** The route the panel is on, without the lane's prefix. */
 function currentRoute(): string {
   try {
@@ -262,7 +267,10 @@ function watchFrame() {
 }
 
 // --- app files: the live disk, or a saved version ---------------------------------------
-type Version = { n: number; label: string; files: Map<string, string> };
+// Versions are the project's git commits (src/ui/history.ts), one per turn; their files are read
+// from git when one is viewed. Versions saved in IndexedDB before that (store.ts) still show,
+// first, read-only; new ones are no longer written there. A disk without git keeps the old way.
+type Version = { n: number; label: string; files: Map<string, string>; sha?: string };
 let versions: Version[] = [];
 const viewingVersion = () => versions.find((v) => v.n === state.viewing) ?? null;
 
@@ -286,7 +294,38 @@ const versionSource = (v: Version): Source => ({
 
 const publishVersions = () => set({ versions: versions.map((v) => ({ n: v.n, label: v.label })) });
 
-async function snapshot(label: string) {
+/** The versions list: the saved ones from before git, then the project's commits, oldest first. */
+let legacy: Version[] = [];
+async function loadVersionList() {
+  const saved = await loadVersions(state.projectId ?? "default");
+  legacy = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
+  await refreshGitVersions();
+}
+async function refreshGitVersions() {
+  const h = await import("./history");
+  const list = await h.commits().catch(() => []);
+  const known = new Map(versions.filter((v) => v.sha).map((v) => [v.sha!, v.files]));
+  versions = [...legacy, ...list.reverse().map((c) => ({ n: 0, label: c.subject, sha: c.sha, files: known.get(c.sha) ?? new Map<string, string>() }))].map((v, i) => ({ ...v, n: i + 1 }));
+  publishVersions();
+}
+
+/** On opening a project: its repository (git init on first open) and its versions. */
+async function openHistory() {
+  // The project's secrets in .env.local, at run time only (src/secrets.ts).
+  void import("@/secrets").then((m) => m.openSecrets());
+  // The project's database server, if it has one (src/db/guestDb.ts).
+  void import("@/db/guestDb").then((m) => m.startIfUsed()).catch((e) => console.warn("[factory] database", e));
+  const git = await (await import("./history")).openRepo();
+  await loadVersionList();
+  if (!git) await snapshot("starter app");
+}
+
+async function snapshot(label: string, reply = "") {
+  const h = await import("./history");
+  if (await h.hasRepo()) {
+    await h.commitTurn(label, reply).catch((e) => console.warn("[factory] could not commit the turn", e));
+    return refreshGitVersions();
+  }
   const files = await appFiles();
   const prev = versions.at(-1);
   if (prev && prev.files.size === files.size && [...files].every(([k, v]) => prev.files.get(k) === v)) return;
@@ -296,8 +335,10 @@ async function snapshot(label: string) {
 }
 
 /** Views a saved version (null: the live files). The newest version is the live one. */
-export function viewVersion(n: number | null) {
+export async function viewVersion(n: number | null) {
   const live = n === null || n === versions.at(-1)?.n;
+  const v = versions.find((x) => x.n === n);
+  if (!live && v?.sha && !v.files.size) v.files = await (await import("./history")).filesAt(v.sha);
   set({ viewing: live ? null : n });
   void show();
 }
@@ -325,6 +366,9 @@ let build: BuildResult | undefined;
 let buildVersion = 0;
 
 function instantAnswer(path: string): Answer {
+  if (path.startsWith("/instant/__bundle.js.map")) {
+    return { status: build?.ok && build.map ? 200 : 404, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: build?.ok ? build.map ?? "" : "" };
+  }
   if (path.startsWith("/instant/__bundle.js")) {
     return { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" }, body: build?.ok ? build.js : "" };
   }
@@ -531,6 +575,22 @@ export async function check(path?: string): Promise<string> {
   return `Built in the tab in ${build.ms} ms (instant preview; Turbopack is still starting).\n\n${errors}\n\nRendered text (${route}):\n${text.slice(0, 3000) || "(empty page)"}`;
 }
 
+/** The diagnostics tool's checks (src/diagnostics.ts), on a freshly loaded preview. */
+async function diagnose(): Promise<DiagnosticsResult> {
+  const { runDiagnostics } = await import("@/diagnostics");
+  return runDiagnostics({
+    exec: (c, ms) => exec(c, ms),
+    nextLog: async () => (state.turboReady ? nextLog() : null),
+    buildErrors: () => (state.lane === "instant" && build && !build.ok ? build.errors : null),
+    runtimeErrors: async () => {
+      if (state.viewing !== null) set({ viewing: null });
+      await show(undefined, true);
+      await sleep(1500); // hydration and effects
+      return runtimeErrors.slice();
+    },
+  });
+}
+
 // --- settings --------------------------------------------------------------------------
 export function updateSettings(next: ModelSettings) {
   saveSettings(next);
@@ -580,6 +640,7 @@ let beforeCheckpoint: Uint8Array | undefined;
 const shotThumbs: string[] = [];
 let agentFull = false;
 let agentGuides = "";
+let agentServers = "";
 let controller: AbortController | undefined;
 
 const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
@@ -621,6 +682,13 @@ function doing(name: string, input: Record<string, unknown>): string | null {
     case "read_file": return `reading ${s("path")}`;
     case "list_files": return "looking at the files";
     case "check_preview": return `checking ${s("path") || "the page"}`;
+    case "diagnostics": return "checking for problems";
+    case "design_review": return "reviewing the design";
+    case "audit_page": return "auditing the page";
+    case "db_schema": case "db_query": case "migrate": return "working on the database";
+    case "generate_image": return "making an image";
+    case "diff_since": return "looking at what changed";
+    case "restore": return `going back to ${s("ref")}`;
     case "run": return `$ ${s("command").slice(0, 40)}`;
     case "spawn_agent": return `sub-agent: ${s("description").slice(0, 48)}`;
     case "ask_user": return "waiting for your answer";
@@ -670,6 +738,12 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (why) return why;
   const s = state.settings;
   const route = routeOf(s)!;
+  // Visual edit: the element picked in the preview goes with the message, as text and a crop.
+  const picked = takePick();
+  if (picked) {
+    files = [...files, { name: `Selected: ${pickLabel(picked)}`, text: describePick(picked) }];
+    if (picked.image) images = [...images, picked.image];
+  }
   beforeCheckpoint = savedCheckpoint;
   void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
 
@@ -682,6 +756,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (state.viewing !== null) { set({ viewing: null }); void show(); }
 
   let reply: number | null = null;
+  /** Whether the agent wrote a file this turn (the fix-it pass checks only then). */
+  let wrote = false;
   const tools = new Map<string, number>();
   const ui: AgentUi = {
     text(delta) {
@@ -716,10 +792,13 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       // next dev may have come up meanwhile (restart-next after a crash): take it on.
       if (name === "run" && !state.turboReady) void adoptNext();
     },
-    changed,
+    changed() { wrote = true; changed(); },
     check,
     navigate,
     ask: askUser,
+    diagnose: () => diagnose().then(async (d) => (await import("@/diagnostics")).formatDiagnostics(d)),
+    captureViews: async () => (await import("./views")).captureViews(),
+    audit: async () => (await import("./audit")).auditPage(),
     subagent(callId, step) {
       const id = tools.get(callId);
       if (!id) return;
@@ -745,8 +824,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   agentFull = state.turboReady;
   // Settings → Skills changed which guides are on: a new agent gets the new index (and the conversation).
   const guides = await guidesPrompt();
-  if (agentPair && agentGuides !== guides) dropAgent();
+  // Settings → Connections changed the MCP servers: a new agent gets their tools.
+  const servers = await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "");
+  if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
+  agentServers = servers;
   const { makeAgent, runTurn } = await agentModule();
   agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
@@ -760,15 +842,32 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const prompt = images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
-  try {
-    const r = await runTurn(pair.session(), prompt, ui, controller.signal);
-    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  const done = (r: Awaited<ReturnType<typeof runTurn>>, since: number) => {
+    const secs = ((performance.now() - since) / 1000).toFixed(1);
     const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
     push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
     const trouble = takeModelTrouble();
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
+  };
+  try {
+    let r = await runTurn(pair.session(), prompt, ui, controller.signal);
+    done(r, t0);
+    // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
+    // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
+    const { FIX_ROUNDS, errorsOf, fixPrompt } = await import("@/diagnostics");
+    for (let round = 0; round < FIX_ROUNDS && wrote && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
+      wrote = false;
+      set({ activity: "checking for problems" });
+      const d = await diagnose().catch(() => null);
+      const errors = d ? errorsOf(d).length : 0;
+      if (!d || !errors || controller.signal.aborted) break;
+      push({ kind: "meta", id: nextId(), text: `Found ${errors} problem${errors === 1 ? "" : "s"}. Fixing ${errors === 1 ? "it" : "them"}.`, tone: "muted" });
+      const t1 = performance.now();
+      r = await runTurn(pair.session(), fixPrompt(d), ui, controller.signal);
+      done(r, t1);
+    }
   } catch (err) {
     const trouble = takeModelTrouble();
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
@@ -787,10 +886,20 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     set({ busy: false, activity: "", turnStartedAt: null });
     rest();
     await show();
-    await snapshot(text);
+    await snapshot(text, lastReply());
     set((st) => ({ filesRev: st.filesRev + 1 }));
   }
   return null;
+}
+
+/** The agent's last words in the newest turn (its summary), for the turn's commit. */
+function lastReply(): string {
+  for (let i = state.chat.length - 1; i >= 0; i--) {
+    const c = state.chat[i];
+    if (c.kind === "user") return "";
+    if (c.kind === "agent" && c.text.trim()) return c.text;
+  }
+  return "";
 }
 
 // A model request waiting to be tried again says so in the turn's status line.
@@ -967,10 +1076,26 @@ function askUser(questions: import("@/agent").AskQuestion[], signal?: AbortSigna
     signal?.addEventListener("abort", () => { if (asking?.id === id) asking.reject(new DOMException("Stopped", "AbortError")); }, { once: true });
   });
 }
-/** The person's answers to the open questions, one per question, in order. */
-export function answerQuestion(answers: string[]) {
+/**
+ * The person's answers to the open questions, one per question, in order. A secret's answer is
+ * stored for the project (src/secrets.ts) here, and the agent gets only a note in its place.
+ */
+export async function answerQuestion(answers: string[]) {
+  const qs = state.question?.questions ?? [];
+  if (qs.some((q) => q.secret)) {
+    const { setSecret } = await import("@/secrets");
+    answers = await Promise.all(answers.map(async (a, i) => {
+      const name = qs[i]?.secret;
+      if (!name) return a;
+      if (!a.trim() || a === DECIDE) return `(not given: ${name} is not set)`;
+      try { await setSecret(name, a.trim()); return `(saved as ${name}; read it as process.env.${name} in server code)`; }
+      catch (e) { return `(not saved: ${(e as Error).message})`; }
+    }));
+  }
   asking?.resolve(answers);
 }
+/** The question card's "Decide for me". */
+export const DECIDE = "No preference: decide for me.";
 
 // --- boot ------------------------------------------------------------------------------
 export async function start() {
@@ -1037,11 +1162,8 @@ export async function start() {
     // Already read for this project before Linux was up: only read again if it is another one.
     if (loadedFor !== state.projectId) await loadChat();
 
-    const saved = await loadVersions(state.projectId ?? "default");
-    if (saved.length) {
-      versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
-      publishVersions();
-    }
+    // Beside the first build, not before it: git runs on the emulated CPU.
+    void openHistory();
     const t1 = performance.now();
     step("build", { state: "active" });
     await show(prefs.get("route", "/"));
@@ -1052,7 +1174,6 @@ export async function start() {
     if (!packagesKept()) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => { if (!packagesKept()) void buildInstant(liveSource).then((b) => (b.ok ? rememberPackages() : undefined)).catch(() => {}); }, { timeout: 15_000 });
     // The first turn's code, fetched and parsed while nothing else is going on.
     (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000)))(() => void agentModule().catch(() => {}), { timeout: 10_000 });
-    void snapshot("starter app");
 
   } catch (err) {
     console.error(err);
@@ -1116,12 +1237,9 @@ async function opened() {
   await refreshProjects();
   set({ chatReady: false });
   await loadChat();
-  const saved = await loadVersions(state.projectId ?? "default");
-  versions = saved.map((v) => ({ n: v.n, label: v.label, files: new Map(Object.entries(v.files)) }));
-  publishVersions();
+  await openHistory();
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
   await show("/", true);
-  void snapshot("starter app");
 }
 
 export async function openProject(id: string) {
@@ -1149,6 +1267,7 @@ export async function deleteProject(id: string) {
   await linux.deleteProject(id);
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
+  void import("@/secrets").then((s) => s.dropSecrets(id)).catch(() => {});
   const { clearFx } = await import("./fxHost");
   await clearFx(id);
   await refreshProjects();

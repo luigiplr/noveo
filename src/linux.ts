@@ -29,9 +29,16 @@ export type Status = (phase: string, detail?: string) => void;
  * Hosts the guest reaches over plain HTTP, through the page's fetch(). The npm registry
  * allows CORS (checked 2026-12-12; so do nodejs.org/dist/index.json and pypi.org/simple, but
  * not the files they point at, nor GitHub release assets or Alpine's mirrors), so
- * `pnpm add` works: the disk's ~/.npmrc names http://registry.npmjs.org/.
+ * `bun add` works: the disk's registry proxy (guest/bun) reaches http://registry.npmjs.org/.
  */
-const NET_ROUTES: Record<string, string> = { "registry.npmjs.org": "https://registry.npmjs.org" };
+const NET_ROUTES: Record<string, string> = {
+  "registry.npmjs.org": "https://registry.npmjs.org",
+  // JSR, through its npm layer (bun add @jsr/<scope>__<name>) and its own files; GitHub's raw files.
+  // All allow CORS (checked 2026-12-13).
+  "npm.jsr.io": "https://npm.jsr.io",
+  "jsr.io": "https://jsr.io",
+  "raw.githubusercontent.com": "https://raw.githubusercontent.com",
+};
 
 type VM = Awaited<ReturnType<typeof createKernel>>;
 let vm: VM;
@@ -395,11 +402,14 @@ export async function bootLinux(status: Status) {
   // (src/snapshot.ts): restoring it takes about a second; starting next dev ~16 s.
   status("booting", "Linux (unkernel)");
   const want = { ...(cfg.cpus === "auto" ? {} : { cpus }), ...machineOf(cfg) };
+  // A paired Noveo Relay's Wisp server, asked while the snapshot loads (src/guestWisp.ts).
+  const wispAsk = import("./guestWisp").then((m) => m.relayWisp(), () => null);
   const restore = !cfg.snapshots ? null : await findRestore(manifest, NEXT_PORT, want, bootNote, (loaded, total) => {
     const line = describeProgress({ what: "snapshot", loaded, total, done: loaded >= total });
     if (line) bootNote(line);
   });
   const { createKernel } = await loadUnkernel();
+  const wisp = await wispAsk;
   const options = (r?: Restore) => ({
     worker: true,
     cpus: r ? r.snap.cpus ?? 1 : cpus,
@@ -412,17 +422,17 @@ export async function bootLinux(status: Status) {
     // The tab's changes are kept in IndexedDB, one store per baked image (a new bake
     // starts clean instead of laying old writes over new blocks).
     disks: [{ kind: "http", url: dataUrl(manifest), persist: storeName(manifest) }],
-    // The only network: plain HTTP to these hosts is answered with the page's own fetch()
-    // (unkernel's fetchRoutes), so only hosts that allow CORS can be on the list. With no
-    // relay (servers: []), every other connection fails. The bake's snapshot has a network
-    // card too (the default MAC), so this must stay given.
-    net: { kind: "net", backend: { kind: "wisp", servers: [], routes: NET_ROUTES } },
+    // Plain HTTP to NET_ROUTES' hosts is answered with the page's own fetch() (unkernel's
+    // fetchRoutes), for disks baked before the guest's proxy (src/guestNet.ts). Other TCP goes
+    // to a paired Relay's Wisp server, or fails without one. The bake's snapshot has a network
+    // card too (the default MAC), so this must stay given; its backend is this boot's.
+    net: { kind: "net", backend: { kind: "wisp", servers: wisp?.servers ?? [], routes: NET_ROUTES } },
     ...(r ? { restore: r.snap, transferRestore: true } : {}),
     onProgress: (p: unknown) => {
       const line = describeProgress(p);
       if (line) bootNote(line);
     },
-    log: (msg: string) => bootNote(msg),
+    log: (msg: string) => bootNote(wisp ? wisp.redact(msg) : msg),
   }) as Parameters<typeof createKernel>[0] & { worker: true };
   try {
     restored = null;
@@ -485,6 +495,8 @@ export async function bootLinux(status: Status) {
   Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview") });
   const st = vm.stats?.() as { cpus?: number } | undefined;
   setRunning({ cpus: st?.cpus ?? cpus, memoryMiB: vm.memoryMiB ?? cfg.memoryMiB });
+  // The guest's network (src/guestNet.ts): set up beside the first prompt, not in front of it.
+  void import("./guestNet").then((m) => m.startGuestNet(vm as unknown as Parameters<typeof m.startGuestNet>[0], bootNote, { direct: !!wisp })).catch(() => {});
   bootNote(`Linux up: ${st?.cpus ?? cpus} CPUs, ${vm.memoryMiB ?? cfg.memoryMiB} MiB; app at ${APP_DIR}`);
   status("ready");
 }
@@ -557,7 +569,8 @@ export async function writeFile(path: string, content: string) {
 /** App-relative paths of the app's own files (no node_modules, .next or .git). */
 export async function listFiles(): Promise<string[]> {
   const r = await vm.exec("find", [".", "-path", "./node_modules", "-prune", "-o", "-path", "./.next", "-prune", "-o", "-path", "./.git", "-prune", "-o", "-type", "f", "-print"], { cwd: APP_DIR });
-  return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts").sort();
+  // .env*.local holds the app's secrets (src/secrets.ts): never listed, so never shown or read back.
+  return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts" && !/^\.env(\..*)?\.local$/.test(f)).sort();
 }
 
 // next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there).
@@ -638,10 +651,17 @@ async function firstStart(onLog?: (line: string) => void) {
 }
 
 /** The tab's snapshot keeper; a full disk (quota) makes room once, and stops it the second time. */
+// Secrets live in guest memory (src/secrets.ts), and a snapshot saves that memory: once any
+// were written this boot, no snapshot is taken until Linux starts again. Freed pages are not
+// wiped, so removing the file later would not be enough.
+let secretsInMemory = false;
+/** Called before secrets are written into the guest: snapshots stop for the rest of this boot. */
+export const holdSnapshots = () => { secretsInMemory = true; };
+
 function keepSnapshot(m: DiskManifest) {
   let full = 0;
   const stop = keepSnapshotFresh(vm, m, NEXT_PORT, machineOf(cfg), {
-    busy: () => inflight > 0,
+    busy: () => inflight > 0 || secretsInMemory,
     snapshotted: restored !== null,
     log: (line) => {
       bootNote(line);
@@ -752,18 +772,22 @@ async function missingDeps(): Promise<string[]> {
   return r?.exitCode === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
 }
 
+/** Installs what package.json lists: bun on a disk that has it (scripts/bake-disk.mjs), pnpm on an older one. */
+export const INSTALL_COMMAND = "if command -v bun >/dev/null 2>&1; then bun install; else pnpm install --config.node-linker=hoisted --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only; fi";
+
 /**
- * `pnpm install` in the app: puts back what package.json lists and node_modules lacks. The
- * registry is reached over plain HTTP through the page (NET_ROUTES). One at a time.
+ * Installs in the app: puts back what package.json lists and node_modules lacks. The registry is
+ * reached over plain HTTP through the page (NET_ROUTES; bun through the disk's registry proxy).
+ * One at a time.
  */
 let installing: Promise<boolean> | null = null;
 function installPackages(why: string): Promise<boolean> {
   return (installing ??= (async () => {
-    bootNote(`running pnpm install (${why})`);
+    bootNote(`installing packages (${why})`);
     const t0 = performance.now();
-    const r = await exec("pnpm install --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only > /tmp/pnpm-install.log 2>&1; c=$?; tail -15 /tmp/pnpm-install.log; exit $c", 300_000);
-    const ok = r.code === 0 && !/ERR_PNPM|ERR!/.test(r.output);
-    bootNote(`pnpm install ${ok ? "finished" : "failed"} in ${((performance.now() - t0) / 1000).toFixed(1)} s${ok ? "" : `: ${r.output.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`}`);
+    const r = await exec(`(${INSTALL_COMMAND}) > /tmp/install.log 2>&1; c=$?; tail -15 /tmp/install.log; exit $c`, 300_000);
+    const ok = r.code === 0 && !/ERR_PNPM|ERR!|^error:/m.test(r.output);
+    bootNote(`installing packages ${ok ? "finished" : "failed"} in ${((performance.now() - t0) / 1000).toFixed(1)} s${ok ? "" : `: ${r.output.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`}`);
     return ok;
   })().finally(() => { installing = null; }));
 }
@@ -903,11 +927,11 @@ export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Pr
   })().finally(() => { restarting = null; }));
 }
 
-/** True when the open project's files differ from the baked starter's (node_modules and .next aside). */
+/** True when the open project's files differ from the baked starter's (node_modules, .next and git's files aside). */
 export async function projectTouched(): Promise<boolean> {
   // BusyBox diff has no -x: compare the two trees' checksum lists instead.
   const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 0
-h() { cd "$1" && find . \\( -path ./node_modules -o -path ./.next -o -path ./.git \\) -prune -o -type f ! -name next-env.d.ts -print | sort | xargs -r md5sum; }
+h() { cd "$1" && find . \\( -path ./node_modules -o -path ./.next -o -path ./.git \\) -prune -o -type f ! -name next-env.d.ts ! -path ./.gitignore -print | sort | xargs -r md5sum; }
 [ "$(h ~/.factory/starter)" = "$(h ${APP_DIR})" ] && exit 1 || exit 0`]);
   return r.exitCode === 0;
 }
@@ -1001,7 +1025,7 @@ async function sh(script: string, input?: Uint8Array) {
 /** The app's own files as a tar. */
 async function packApp(): Promise<Uint8Array> {
   await vm.exec("sync");
-  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
+  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next --exclude='./.env*.local' .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
   if (r.exitCode !== 0) throw new Error(`could not read the project's files: ${decoder.decode(r.stderr).trim()}`);
   return r.stdout;
 }

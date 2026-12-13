@@ -1,6 +1,6 @@
 // The optional Noveo Relay desktop companion. Only a browser/CORS failure comes here.
 // Requests go from this tab to 127.0.0.1, then from the user's own network to the target;
-// nothing goes through v0id's infrastructure. The random pairing token stays in IndexedDB.
+// nothing goes through Noveo's infrastructure. The random pairing token stays in IndexedDB.
 import { kv } from "@/ui/kv";
 
 export const RELAY_URL = "http://127.0.0.1:47832";

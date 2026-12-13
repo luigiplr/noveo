@@ -11,13 +11,13 @@ import { join } from "node:path";
 const root = new URL("..", import.meta.url).pathname;
 const out = `${root}.ui-shots`;
 mkdirSync(out, { recursive: true });
-const profile = mkdtempSync(join(tmpdir(), "v0id-sources-"));
+const profile = mkdtempSync(join(tmpdir(), "noveo-sources-"));
 const results = {};
 const t0 = Date.now();
 const say = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
 
 // The folder to import: a page that says so, a nested file, and what must be skipped.
-const dir = mkdtempSync(join(tmpdir(), "v0id-folder-"));
+const dir = mkdtempSync(join(tmpdir(), "noveo-folder-"));
 const folder = join(dir, "imported-site");
 const put = (p, s) => { mkdirSync(join(folder, p, ".."), { recursive: true }); writeFileSync(join(folder, p), s); };
 put("package.json", JSON.stringify({ name: "imported-site", private: true, dependencies: { next: "16.4.6", react: "19.2.9", "react-dom": "19.2.9" }, devDependencies: { tailwindcss: "4.3.5", "@tailwindcss/postcss": "4.3.5", postcss: "8.5.6" } }, null, 2));

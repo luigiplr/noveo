@@ -68,7 +68,7 @@ export function NetworkSettings() {
           <Button disabled={checking} onClick={() => void connect()}>{checking ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Connect</Button>
         </div>
         {failure && <p className="text-xs text-destructive">{failure}</p>}
-        <p className="text-xs text-muted-foreground">Your browser will ask to let vøid reach apps on this device. That's only to talk to Noveo Relay. The token stays in this browser.</p>
+        <p className="text-xs text-muted-foreground">Your browser will ask to let Noveo reach apps on this device. That's only to talk to Noveo Relay. The token stays in this browser.</p>
       </div>
 
       <div className="space-y-2 border-t pt-4">

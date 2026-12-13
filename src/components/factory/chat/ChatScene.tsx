@@ -13,7 +13,7 @@ export function ChatScene({ mode, leaving = false, delay = 0, mark, className }:
   leaving?: boolean;
   /** Wait this long before making a WebGL context (so a short-lived scene never makes one). */
   delay?: number;
-  /** Where the ∅ goes (empty mode): centre x, y and radius in the box's CSS pixels. */
+  /** Where the mark goes (empty mode): centre x, y and radius in the box's CSS pixels. */
   mark?: [number, number, number];
   className?: string;
 }) {

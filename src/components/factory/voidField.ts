@@ -1,5 +1,5 @@
-// "Built out of the void": while Linux boots, a field of points drifts in the panel and
-// condenses into v0id's mark (∅: a ring and a slash) as the boot gets further. One
+// While Linux boots, a field of points drifts in the panel and condenses into Noveo's mark
+// (the Arch: an n and a dot) as the boot gets further. One
 // THREE.Points draw call; every point's motion is computed in the vertex shader from
 // its seed, so a frame costs the GPU little and the CPU almost nothing. This module is
 // imported only when the boot screen shows (it pulls in three).
@@ -84,25 +84,37 @@ void main() {
   gl_FragColor = vec4(mix(uColor, uAccent, vTint), alpha);
 }`;
 
-/** The mark, as in App.tsx's <Mark>: a circle of r 17 at (32,32) and a slash from (47.5,8.5) to (16.5,55.5), in units of r. */
-const SLASH = { x0: 15.5 / 17, y0: 23.5 / 17, x1: -15.5 / 17, y1: -23.5 / 17 };
-const STROKE = 6 / 17;
+/**
+ * The mark, as in App.tsx's <Mark> (the Arch, on a 64 grid): a lowercase n as one stroke, M14 52
+ * V30 a14 14 0 0 1 28 0 v22, 6 wide with round caps, and a dot of r 5 at (52,16). Points come back
+ * centred on (32,32) in units of 17, y up.
+ */
+const ARCH = { left: 14, right: 42, foot: 52, shoulder: 30, cx: 28, r: 14, dot: { x: 52, y: 16, r: 5 } };
+const STROKE = 6;
+const LEG = ARCH.foot - ARCH.shoulder;
+const ARC = Math.PI * ARCH.r;
+// The dot weighs its area over the stroke's width, so it is as dense as the stroke.
+const DOT = (Math.PI * ARCH.dot.r ** 2) / STROKE;
+const to = (x: number, y: number): [number, number] => [(x - 32) / 17, (32 - y) / 17];
 
-/** A point of the mark, by arc length: the ring takes its share, the slash the rest. */
-export function markPoint(rand: () => number): [number, number] {
-  const ring = 2 * Math.PI;
-  const slash = Math.hypot(SLASH.x1 - SLASH.x0, SLASH.y1 - SLASH.y0);
+/** A point of the mark, by length along the stroke (the dot by area), and whether it is on the dot. */
+export function markPoint(rand: () => number): [number, number, boolean] {
+  const pick = rand() * (LEG * 2 + ARC + DOT);
   const across = (rand() + rand() + rand() - 1.5) / 1.5 * STROKE * 0.5; // denser at the stroke's middle
-  if (rand() * (ring + slash) < ring) {
-    const t = rand() * ring;
-    const r = 1 + across;
-    return [Math.cos(t) * r, Math.sin(t) * r];
+  if (pick < LEG * 2) {
+    // A leg, from the shoulder down to its round-capped foot.
+    const x = pick < LEG ? ARCH.left : ARCH.right;
+    const cap = rand() < 0.12 ? rand() * STROKE * 0.4 : 0;
+    return [...to(x + across, ARCH.shoulder + rand() * LEG + cap), false];
   }
-  const t = rand();
-  const nx = -(SLASH.y1 - SLASH.y0) / slash, ny = (SLASH.x1 - SLASH.x0) / slash;
-  // Round caps, as the SVG's stroke-linecap.
-  const cap = (rand() - 0.5) * STROKE * 0.35;
-  return [SLASH.x0 + (SLASH.x1 - SLASH.x0) * t + nx * across + cap * 0.2, SLASH.y0 + (SLASH.y1 - SLASH.y0) * t + ny * across];
+  if (pick < LEG * 2 + ARC) {
+    // The arch over the top, left shoulder to right.
+    const t = Math.PI * (1 + rand());
+    const r = ARCH.r + across;
+    return [...to(ARCH.cx + Math.cos(t) * r, ARCH.shoulder + Math.sin(t) * r), false];
+  }
+  const t = rand() * 2 * Math.PI, r = ARCH.dot.r * Math.sqrt(rand());
+  return [...to(ARCH.dot.x + Math.cos(t) * r, ARCH.dot.y + Math.sin(t) * r), true];
 }
 
 /** A seeded random, so the field looks the same on every boot. */
@@ -139,14 +151,14 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
   const seed = new Float32Array(count * 4);
   const tint = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    const [x, y] = markPoint(rand);
-    // The camera's y points down: flip the mark so its slash runs from top right to bottom left.
+    const [x, y, dot] = markPoint(rand);
+    // The camera's y points down: flip the mark so its dot sits top right.
     target.set([x, -y], i * 2);
     // Start anywhere in the panel (0..2 in half-viewport units), a little beyond its edges too.
     start.set([rand() * 2.2 - 0.1, rand() * 2.2 - 0.1, rand()], i * 3);
     // Thresholds: a few points form the mark early, most of it while the kernel boots.
     seed.set([Math.pow(rand(), 0.85) * 0.92 + 0.04, rand() * 6.283, 0.08 + rand() * 0.22, rand()], i * 4);
-    tint[i] = rand() < 0.05 ? 1 : 0;
+    tint[i] = dot || rand() < 0.05 ? 1 : 0; // the dot in the accent, as in the colour mark
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("aTarget", new BufferAttribute(target, 2));

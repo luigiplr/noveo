@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds and deploys v0id, one build at a time. Several agents share this checkout and its
+// Builds and deploys Noveo, one build at a time. Several agents share this checkout and its
 // dist/: a build that starts while another build or a deploy's upload reads dist/ empties it
 // under them. So:
 //   1. take .build.lock (wait while another build holds it; a lock whose process is gone is stale),

@@ -1,7 +1,7 @@
 // The ground and the points around the app's preview (paneField.ts): Linux starting, nothing
 // built yet, the agent at work, an error. One scene for all of them: a change of state morphs
 // the points, and when the app's page has something on it the scene fades out and lets go of its
-// WebGL context. It reads the state's layout from the DOM: [data-scene-mark] (where the ∅
+// WebGL context. It reads the state's layout from the DOM: [data-scene-mark] (where the mark
 // forms), [data-scene-word] (the word under it), [data-scene-box] (the picture: an app, or
 // code), [data-scene-caption] (the words under that), and [data-void-text] (DOM text, kept clear
 // of points, as the boot scene does). Paused while the pane is out of sight (checked with the
@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
+import { Mark } from "./Mark";
 import type { Box, Outline, PaneField, PaneLayout, PaneMode } from "./paneField";
 import { ASPECT, UIS, code } from "./paneShapes";
 import { useBootProgress } from "./VoidScene";
@@ -154,10 +155,7 @@ function Fallback({ mode, found, word, term }: { mode: PaneMode | null; found: F
     const [x, y, r] = found.mark, s = r * (64 / 17), wb = found.word;
     return (
       <>
-        <svg viewBox="0 0 64 64" className="absolute text-foreground/40" style={{ left: x - s / 2, top: y - s / 2, width: s, height: s }} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="0 4.5">
-          <circle cx="32" cy="32" r="17" />
-          <path d="M47.5 8.5 16.5 55.5" />
-        </svg>
+        <Mark className="absolute text-foreground/40" style={{ left: x - s / 2, top: y - s / 2, width: s, height: s }} strokeWidth={2.2} stroke={{ strokeDasharray: "0 4.5" }} dot={{ r: 2.5 }} />
         {wb && <p className="absolute text-center text-[22px] font-medium tracking-tight" style={{ left: wb.x, top: wb.y, width: wb.w, lineHeight: `${wb.h}px` }}>{word}</p>}
       </>
     );

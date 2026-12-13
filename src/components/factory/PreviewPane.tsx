@@ -270,7 +270,7 @@ function Center({ children, className }: { children: React.ReactNode; className?
 }
 
 /**
- * Linux starting: the ∅ forming out of the points, and the word under it in points too, over a
+ * Linux starting: the mark forming out of the points, and the word under it in points too, over a
  * transparent DOM copy of it (its box is the glyphs'; screen readers read it). No timer: the
  * moving points say it is working; a step shows, as one line, only once it has failed or is stuck.
  */
@@ -358,10 +358,10 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
     setBusy("save"); setNote(null);
     saveProjects().then((blob) => {
       const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: "v0id-projects.tar.gz" });
+      const a = Object.assign(document.createElement("a"), { href: url, download: "noveo-projects.tar.gz" });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setNote("Saved v0id-projects.tar.gz.");
+      setNote("Saved noveo-projects.tar.gz.");
     }, () => setNote("Nothing on the disk could be read.")).finally(() => setBusy(null));
   };
   const reset = () => { setBusy("reset"); void resetLinux().catch(() => setBusy(null)); };

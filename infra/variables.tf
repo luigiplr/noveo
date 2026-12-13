@@ -1,16 +1,16 @@
 variable "account_id" {
-  description = "The Cloudflare account that hosts v0id."
+  description = "The Cloudflare account that hosts Noveo."
   type        = string
 }
 
 variable "primary_domain" {
-  description = "The domain the app is served on, e.g. vøid.dev (Unicode for an IDN). Empty: workers.dev only."
+  description = "The domain the app is served on, e.g. noveo.dev (Unicode for an IDN). Empty: workers.dev only."
   type        = string
   default     = ""
 }
 
 variable "redirect_domains" {
-  description = "Domains that redirect to the primary domain. e.g. v0id.build. Write IDNs in Unicode, as Cloudflare stores them."
+  description = "Domains that redirect to the primary domain. e.g. vøid.dev, v0id.build. Write IDNs in Unicode, as Cloudflare stores them."
   type        = list(string)
   default     = []
 }

@@ -1,7 +1,7 @@
-// Direct browser fetch first. If CORS blocks the request, the vøid Network browser extension
+// Direct browser fetch first. If CORS blocks the request, the Noveo Network browser extension
 // (src/extension.ts, apps/extension) makes it when it is installed; otherwise the optional Rust
 // companion (src/relay.ts, desktop/) retries it over a paired loopback socket. Either way it
-// goes from the visitor's own browser or machine. Nothing goes through v0id's infrastructure.
+// goes from the visitor's own browser or machine. Nothing goes through Noveo's infrastructure.
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {
@@ -16,27 +16,46 @@ export class BlockedByBrowser extends Error {
  * `BlockedByBrowser` naming the host, so callers can say plainly what can't be reached.
  */
 export const netFetch: typeof fetch = async (input, init) => {
-  const url = input instanceof Request ? input.url : String(input);
   try {
     return await fetch(input, init);
   } catch (err) {
     if ((err as Error)?.name === "AbortError") throw err;
-    const ext = await import("./extension");
-    if (await ext.extensionPresent()) {
-      try {
-        return await ext.extensionFetch(input, init);
-      } catch (extensionError) {
-        if ((extensionError as Error)?.name === "AbortError") throw extensionError;
-        throw new BlockedByBrowser(url, extensionError);
-      }
-    }
-    try {
-      return await (await import("./relay")).relayFetch(input, init);
-    } catch (relayError) {
-      throw new BlockedByBrowser(url, relayError);
-    }
+    return beyondBrowser(input, init);
   }
 };
+
+/** netFetch's fallback on its own, for a caller that has already tried the browser: the extension, then the Relay. */
+export const beyondBrowser: typeof fetch = async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  const ext = await import("./extension");
+  if (await ext.extensionPresent()) {
+    try {
+      return await ext.extensionFetch(input, init);
+    } catch (extensionError) {
+      if ((extensionError as Error)?.name === "AbortError") throw extensionError;
+      throw new BlockedByBrowser(url, extensionError);
+    }
+  }
+  try {
+    return await (await import("./relay")).relayFetch(input, init);
+  } catch (relayError) {
+    throw new BlockedByBrowser(url, relayError);
+  }
+};
+
+/**
+ * A blocked request in one line, with what to do about it: the same words in the guest's
+ * curl, npm and git (src/guestFetch.ts) and in the agent's own tools.
+ */
+export function blockedLine(url: string, err: unknown): string {
+  let host = url;
+  try { host = new URL(url).host; } catch {}
+  const cause = err instanceof BlockedByBrowser ? err.cause : err;
+  const why = String((cause as Error)?.message ?? "");
+  if ((cause as Error)?.name === "RelayUnavailable" && /isn't running/.test(why)) return `${host} blocks browser requests; start Noveo Relay to reach it.`;
+  if ((cause as Error)?.name === "RelayUnavailable" && /rejected/.test(why)) return `${host} blocks browser requests; paste Noveo Relay's current pairing token in Settings to reach it.`;
+  return `${host} blocks browser requests; pair Noveo Relay to reach it.`;
+}
 
 /**
  * For hosts that never allow a browser (ChatGPT's sign-in and Codex): straight through the

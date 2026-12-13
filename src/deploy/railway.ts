@@ -54,7 +54,7 @@ async function ensureProject(ctx: DeployContext, cred: Credentials["railway"]): 
   const p = await gql<{ projectCreate: { id: string; environments: { edges: { node: { id: string; name: string } }[] } } }>(
     net, cred.token,
     `mutation($input: ProjectCreateInput!) { projectCreate(input: $input) { id environments { edges { node { id name } } } } }`,
-    { input: { name: ctx.name, description: `Deployed from v0id (${ctx.projectName})`, ...(cred.workspaceId ? { workspaceId: cred.workspaceId } : {}) } },
+    { input: { name: ctx.name, description: `Deployed from Noveo (${ctx.projectName})`, ...(cred.workspaceId ? { workspaceId: cred.workspaceId } : {}) } },
     signal,
   );
   const envs = p.projectCreate.environments.edges.map((e) => e.node);

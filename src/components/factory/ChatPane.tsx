@@ -1,6 +1,7 @@
 // The Chat pane: assistant-ui's thread primitives over the factory's agent (chat/runtime.ts),
 // styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
 // compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
+import { PickChip } from "./PickButton";
 import { createContext, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
 import {
   ActionBarPrimitive,
@@ -19,7 +20,7 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Square, SquareTerminal, TextCursorInput, Wrench, X,
+  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -155,7 +156,7 @@ function Empty() {
   }, []);
   return (
     <div className="relative mx-auto flex w-full max-w-[44rem] flex-1 flex-col justify-end px-6 pb-4">
-      {/* The ∅ breathing over a still field, above the text and faded out before it. */}
+      {/* The mark breathing over a still field, above the text and faded out before it. */}
       <div ref={box} className="pointer-events-none absolute inset-x-0 top-0 bottom-40 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
         {mark && <ChatScene mode="empty" delay={400} mark={mark} className="inset-0" />}
       </div>
@@ -217,6 +218,7 @@ function Composer() {
         <ComposerPrimitive.AttachmentDropzone asChild>
           <div className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
             <div className="flex flex-wrap gap-2 px-3 pt-3 empty:hidden">
+              <PickChip />
               <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
             </div>
             <ComposerPrimitive.Input
@@ -507,6 +509,17 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   read_file: FileText,
   list_files: FolderTree,
   check_preview: Eye,
+  diagnostics: Stethoscope,
+  diff_since: GitCompare,
+  restore: History,
+  get_selection: SquareDashedMousePointer,
+  db_schema: Database,
+  db_query: Database,
+  migrate: Database,
+  list_secrets: KeyRound,
+  generate_image: ImagePlus,
+  design_review: ScanEye,
+  audit_page: Accessibility,
   run: SquareTerminal,
   // v0id-browser (src/mcp/browserServer.ts)
   get_window_state: Camera,

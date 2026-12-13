@@ -4,7 +4,7 @@
 //      particles that fly over and assemble into an app window.
 //   2. A glowing wireframe browser tab with a small Linux core pulsing inside; its particles
 //      bounce off the frame and never get out.
-//   3. The ∅ in points, with provider tiles round it; every few seconds (or on hover) one
+//   3. The mark in points, with provider tiles round it; every few seconds (or on hover) one
 //      lights up and a stream of particles curves from it into the mark, which ripples.
 // Imported only when the welcome opens (it pulls in three). DPR capped at 2, paused while the
 // canvas is off screen or the tab hidden, one still frame with reduced motion.
@@ -107,10 +107,11 @@ function lines(paths: Path[], material: LineBasicMaterial): Group {
   return g;
 }
 
-/** The ∅ mark from its SVG (the favicon's), as a mesh to sample points from. */
+/** The mark from its SVG (the favicon's), as a mesh to sample points from. */
 function markMesh(radius: number): Mesh {
   const svg = new SVGLoader().parse(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="17" fill="none" stroke="#000" stroke-width="5"/><path d="M47.5 8.5 16.5 55.5" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg>`,
+    // The dot as a ring of r 2.5 stroked 5 wide: a filled disc of r 5 that pointsToStroke can mesh.
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 52V30a14 14 0 0 1 28 0v22" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/><circle cx="52" cy="16" r="2.5" fill="none" stroke="#000" stroke-width="5"/></svg>`,
   );
   const parts = svg.paths.flatMap((p) => p.subPaths.map((sp) => SVGLoader.pointsToStroke(sp.getPoints(), p.userData!.style as StrokeStyle)).filter(Boolean) as BufferGeometry[]);
   const geo = mergeGeometries(parts)!;
@@ -529,8 +530,8 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   root.add(s2);
 
   // --- Step 3: providers plug into the mark ---------------------------------------------
-  // The ∅ in points, like step 1 and the boot screen. A provider's tile lights up, a stream
-  // of particles curves from it into the ring, and the mark ripples where it lands.
+  // The mark in points, like step 1 and the boot screen. A provider's tile lights up, a stream
+  // of particles curves from it into the mark, and the mark ripples where it lands.
   const s3 = new Group();
   const R = 0.8;
   const tmpV = new Vector3();

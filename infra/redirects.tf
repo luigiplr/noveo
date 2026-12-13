@@ -1,4 +1,4 @@
-# Every redirect domain (v0id.build...) 301s to the primary one, path and query kept. A zone
+# Every redirect domain (vøid.dev, v0id.build...) 301s to the primary one, path and query kept. A zone
 # Single Redirect runs before Workers and their static assets, so these requests never
 # invoke the Worker (worker/index.ts keeps a Host check only as a fallback).
 locals {

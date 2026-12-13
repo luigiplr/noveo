@@ -1,8 +1,8 @@
 {
-  "client_id": "https://xn--vid-0na.dev/.well-known/oauth-cimd",
-  "client_name": "v0id",
-  "client_uri": "https://xn--vid-0na.dev",
-  "redirect_uris": ["https://xn--vid-0na.dev/oauth/callback"],
+  "client_id": "https://noveo.dev/.well-known/oauth-cimd",
+  "client_name": "Noveo",
+  "client_uri": "https://noveo.dev",
+  "redirect_uris": ["https://noveo.dev/oauth/callback"],
   "grant_types": ["authorization_code", "refresh_token"],
   "response_types": ["code"],
   "token_endpoint_auth_method": "none"

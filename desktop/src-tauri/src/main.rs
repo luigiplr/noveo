@@ -1,11 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod relay;
+mod wisp;
 
 use relay::{PORT, RelayState};
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::Manager;
+use tauri::{AppHandle, Manager, Wry};
+use tauri_plugin_updater::UpdaterExt;
 
 #[tauri::command]
 fn relay_status(state: tauri::State<'_, RelayState>) -> serde_json::Value {
@@ -18,13 +23,98 @@ fn start_relay(state: tauri::State<'_, RelayState>) -> Result<(), String> { stat
 #[tauri::command]
 fn stop_relay(state: tauri::State<'_, RelayState>) { state.stop() }
 
+/// The tray items we update in place as the relay or updater changes state.
+struct TrayMenu {
+    status: MenuItem<Wry>,
+    toggle: MenuItem<Wry>,
+    update: MenuItem<Wry>,
+    tray: tauri::tray::TrayIcon<Wry>,
+    theme: Mutex<tauri::Theme>,
+    checking: AtomicBool,
+}
+
+fn tray_icon(running: bool, dark: bool) -> tauri::image::Image<'static> {
+    let bytes: &[u8] = match (running, dark) {
+        (true, true) => include_bytes!("../icons/trayRunningDark.png"),
+        (true, false) => include_bytes!("../icons/trayRunningLight.png"),
+        (false, _) => include_bytes!("../icons/trayTemplate.png"),
+    };
+    tauri::image::Image::from_bytes(bytes).expect("valid tray icon")
+}
+
+fn refresh_relay_menu(app: &AppHandle) {
+    let Some(menu) = app.try_state::<TrayMenu>() else { return };
+    let relay = app.state::<RelayState>();
+    let running = relay.is_running();
+    let dark = menu.theme.lock().map(|t| *t == tauri::Theme::Dark).unwrap_or(false);
+    let (status, toggle) = if running {
+        (format!("Running on 127.0.0.1:{PORT}"), "Stop relay")
+    } else if let Some(error) = relay.error() {
+        (format!("Stopped: {error}"), "Start relay")
+    } else {
+        ("Stopped".to_string(), "Start relay")
+    };
+    let _ = menu.status.set_text(status);
+    let _ = menu.toggle.set_text(toggle);
+    let icon = tray_icon(running, dark);
+    if running { let _ = menu.tray.set_icon(Some(icon)); } else { let _ = menu.tray.set_icon_templated(Some(icon)); }
+    let _ = menu.tray.set_tooltip(Some(format!("Noveo Relay — {toggle}")));
+}
+
+/// Checks GitHub Releases for a signed update; installs and relaunches when one is found.
+/// Silent on network errors and "already up to date" unless the visitor asked from the menu.
+fn check_for_updates(app: AppHandle, manual: bool) {
+    let Some(menu) = app.try_state::<TrayMenu>() else { return };
+    if menu.checking.swap(true, Ordering::SeqCst) { return; }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let result = tauri::async_runtime::block_on(async {
+            if let Some(m) = app.try_state::<TrayMenu>() { let _ = m.update.set_text("Checking for updates…"); }
+            let updater = app.updater()?;
+            let Some(update) = updater.check().await? else { return Ok::<bool, tauri_plugin_updater::Error>(false) };
+            if let Some(m) = app.try_state::<TrayMenu>() {
+                let _ = m.update.set_text(format!("Downloading v{}…", update.version));
+            }
+            update.download_and_install(|_, _| {}, || {}).await?;
+            Ok(true)
+        });
+        let m = app.try_state::<TrayMenu>();
+        match result {
+            Ok(true) => {
+                if let Some(m) = &m { let _ = m.update.set_text("Restarting to update…"); }
+                // Give the new binary a clean start, then swap into it.
+                std::thread::sleep(Duration::from_millis(400));
+                app.restart();
+            }
+            Ok(false) => {
+                if manual {
+                    if let Some(m) = &m { let _ = m.update.set_text("You're up to date"); }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            }
+            Err(error) => {
+                eprintln!("[relay] update check failed: {error}");
+                if manual {
+                    if let Some(m) = &m { let _ = m.update.set_text("Update check failed — try again"); }
+                    std::thread::sleep(Duration::from_secs(3));
+                }
+            }
+        }
+        if let Some(m) = &m {
+            let _ = m.update.set_text("Check for updates…");
+            m.checking.store(false, Ordering::SeqCst);
+        }
+    });
+}
+
 fn main() {
     let state = RelayState::new().expect("could not initialize Noveo Relay");
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![relay_status, start_relay, stop_relay])
         .setup(|app| {
-            app.state::<RelayState>().start().map_err(std::io::Error::other)?;
+            let _ = app.state::<RelayState>().start();
             // The browser extension's native channel uses no loopback HTTP at all.
             let native = app.state::<RelayState>().inner().clone();
             std::thread::spawn(move || relay::native_host(&native));
@@ -32,31 +122,62 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             // Tauri's macOS runtime still dereferences a window on startup. Keep this one
             // permanently hidden: the user only ever sees the menu-bar / tray icon.
-            tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("about:blank".into()))
+            let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("about:blank".into()))
                 .visible(false)
                 .build()?;
+            let theme = window.theme().unwrap_or(tauri::Theme::Light);
 
+            let status = MenuItemBuilder::with_id("status", "Stopped").enabled(false).build(app)?;
             let copy = MenuItemBuilder::with_id("copy", "Copy pairing token").build(app)?;
-            let start = MenuItemBuilder::with_id("start", "Start relay").build(app)?;
-            let stop = MenuItemBuilder::with_id("stop", "Stop relay").build(app)?;
+            let toggle = MenuItemBuilder::with_id("toggle", "Stop relay").build(app)?;
+            let update = MenuItemBuilder::with_id("update", "Check for updates…").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit Noveo Relay").build(app)?;
-            let menu = MenuBuilder::new(app).items(&[&copy, &start, &stop]).separator().item(&quit).build()?;
-            let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/trayTemplate.png"))?;
-            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon);
+            let menu = MenuBuilder::new(app)
+                .items(&[&status, &toggle, &copy, &update])
+                .separator()
+                .item(&quit)
+                .build()?;
+            let dark = theme == tauri::Theme::Dark;
+            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon(false, dark)).build(app)?;
             tray.on_menu_event(|app, event| {
-                let relay = app.state::<RelayState>();
                 match event.id().as_ref() {
                     "copy" => {
+                        let relay = app.state::<RelayState>();
                         if let Ok(mut clipboard) = arboard::Clipboard::new() {
                             let _ = clipboard.set_text(relay.token.clone());
                         }
                     }
-                    "start" => { let _ = relay.start(); }
-                    "stop" => relay.stop(),
+                    "toggle" => {
+                        let relay = app.state::<RelayState>();
+                        if relay.is_running() { relay.stop(); } else { let _ = relay.start(); }
+                        refresh_relay_menu(app);
+                    }
+                    "update" => check_for_updates(app.clone(), true),
                     "quit" => app.exit(0),
                     _ => {}
                 }
-            }).build(app)?;
+            });
+            app.manage(TrayMenu { status, toggle, update, tray, theme: Mutex::new(theme), checking: AtomicBool::new(false) });
+            refresh_relay_menu(app.handle());
+
+            let theme_handle = app.handle().clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::ThemeChanged(theme) = event {
+                    if let Some(menu) = theme_handle.try_state::<TrayMenu>() {
+                        if let Ok(mut current) = menu.theme.lock() { *current = *theme; }
+                    }
+                    refresh_relay_menu(&theme_handle);
+                }
+            });
+            // Check shortly after launch, then every six hours while the Relay stays in the tray.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(10));
+                loop {
+                    check_for_updates(handle.clone(), false);
+                    std::thread::sleep(Duration::from_secs(6 * 60 * 60));
+                }
+            });
             Ok(())
         })
         .run(tauri::generate_context!())

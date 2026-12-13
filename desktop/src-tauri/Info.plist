@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Finder and Spotlight use the same Noveo Relay name. -->
+  <!-- Finder shows Noveo Relay; Spotlight also finds it by its old name, vøid Relay. -->
   <key>CFBundleDisplayName</key>
   <string>Noveo Relay</string>
   <key>CFBundleName</key>
@@ -10,6 +10,6 @@
   <key>CFBundleSpokenName</key>
   <string>Noveo Relay</string>
   <key>CFBundleGetInfoString</key>
-  <string>Noveo Relay</string>
+  <string>Noveo Relay, vøid Relay, v0id Relay</string>
 </dict>
 </plist>

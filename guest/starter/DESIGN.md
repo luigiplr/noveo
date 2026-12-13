@@ -46,7 +46,7 @@ import "@fontsource-variable/fraunces";
 - Two families at most: one with character for headings, one quiet for body (Fraunces with Instrument Sans, Space Grotesk with Inter Tight). Geist alone suits a tool.
 - One type scale (12, 14, 16, 20, 24, 32, 48). Body 15 to 16 px with 1.5 line height. Tight tracking on large headings. Lines no longer than about 68 characters.
 - `text-balance` on headings, `text-pretty` on paragraphs, `tabular-nums` on figures in tables and prices.
-- next/font/google needs the network at compile time, which this machine doesn't have. Use the packages above.
+- Use the packages above rather than next/font/google, which downloads at compile time on a slow, emulated machine.
 
 ## Layout
 

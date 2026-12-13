@@ -6,11 +6,30 @@
   "app": {},
   "bundle": {
     "active": true,
-    "targets": ["app", "nsis"],
-    "macOS": { "infoPlist": "Info.plist" },
-    "icon": ["icons/icon.png"],
+    "targets": [
+      "app",
+      "nsis"
+    ],
+    "macOS": {
+      "infoPlist": "Info.plist"
+    },
+    "icon": [
+      "icons/icon.png"
+    ],
     "copyright": "MIT",
     "shortDescription": "Local networking for Noveo",
-    "longDescription": "A tiny local companion that lets Noveo reach sites that block browser requests. It runs only on your computer."
+    "longDescription": "A tiny local companion that lets Noveo reach sites that block browser requests. It runs only on your computer.",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBCMUMwQzAxMDJBRTAwNjIKUldSaUFLNENBUXdjQzJwaHVZUmJORjBLdDJIMDdVQkIxS0NhU1k4ZkJwZUtocXlQaHNQclRHVmQK",
+      "endpoints": [
+        "https://github.com/luigiplr/noveo/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -13,9 +13,11 @@ export type RunState = {
   startedAt: number | null;
   result: DeployOutcome | null;
   error: { message: string; hint?: string } | null;
+  /** Started by Keep in sync, not by a click. */
+  auto: boolean;
 };
 
-let state: RunState = { status: "idle", provider: null, projectId: null, lines: [], phase: "", fraction: null, startedAt: null, result: null, error: null };
+let state: RunState = { status: "idle", provider: null, projectId: null, lines: [], phase: "", fraction: null, startedAt: null, result: null, error: null, auto: false };
 const listeners = new Set<() => void>();
 export function setRun(patch: Partial<RunState> | ((s: RunState) => Partial<RunState>)) {
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
@@ -24,3 +26,8 @@ export function setRun(patch: Partial<RunState> | ((s: RunState) => Partial<RunS
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
 export const useDeployRun = <T,>(pick: (s: RunState) => T) => useSyncExternalStore(subscribe, () => pick(state));
 export const deployRun = () => state;
+
+/** ?deploy-fixture: every deploy replays fixtures (./fixtures). Here so the light modules can ask. */
+export const fixtureMode = () => {
+  try { return new URLSearchParams(location.search).has("deploy-fixture"); } catch { return false; }
+};

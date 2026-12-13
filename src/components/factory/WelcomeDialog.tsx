@@ -16,6 +16,7 @@ import { cn } from "@/ui/utils";
 import { closeWelcome, coverApp, type WelcomePhase } from "./Welcome";
 import type { WelcomeScene } from "./welcomeScene";
 import { ProviderIcon } from "./ProviderIcon";
+import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
 
 type Step = { title: string; body: string; note?: string; art: () => ReactNode };
@@ -36,7 +37,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Use the AI you already pay for.",
-    body: "vøid doesn't sell AI credits. Use your own account or key, and you pay your provider directly.",
+    body: "Noveo doesn't sell AI credits. Use your own account or key, and you pay your provider directly.",
     note: "Your key stays in this browser.",
     art: () => <OwnModel />,
   },
@@ -130,10 +131,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
 
           <header className="relative flex h-14 shrink-0 items-center justify-between px-5 sm:px-8">
             <div className="flex items-center gap-2">
-              <svg viewBox="0 0 64 64" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round">
-                <circle cx="32" cy="32" r="17" />
-                <path d="M47.5 8.5 16.5 55.5" />
-              </svg>
+              <Mark className="size-5" color />
               <Wordmark className="text-[13.5px] font-medium tracking-tight" />
             </div>
             {i < CONNECT - 1 && (
@@ -414,18 +412,12 @@ function InTab() {
           <span className="mb-1.5 size-1 rounded-full bg-foreground/20" />
           <span className="mb-1.5 size-1 rounded-full bg-foreground/20" />
           <span className="ml-1.5 flex h-3.5 w-16 items-center gap-1 rounded-t-md border border-b-0 bg-background px-1.5">
-            <svg viewBox="0 0 64 64" className="size-2" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round">
-              <circle cx="32" cy="32" r="17" />
-              <path d="M47.5 8.5 16.5 55.5" />
-            </svg>
+            <Mark className="size-2" strokeWidth={8} />
             <span className="h-1 flex-1 rounded-full bg-foreground/15" />
           </span>
         </div>
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
-          <svg viewBox="0 0 64 64" className="size-14" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round">
-            <circle className="wl-draw" pathLength={1} cx="32" cy="32" r="17" transform="rotate(-90 32 32)" />
-            <path className="wl-draw wl-draw-late" pathLength={1} d="M47.5 8.5 16.5 55.5" />
-          </svg>
+          <Mark className="size-14" strokeWidth={5} stroke={{ className: "wl-draw", pathLength: 1 }} dot={{ className: "wl-dot" }} />
           <span className="h-1 w-[46%] overflow-hidden rounded-full bg-foreground/10">
             <span className="wl-fill block h-full rounded-full bg-agent" />
           </span>
@@ -441,10 +433,7 @@ function OwnModel() {
   return (
     <div className="absolute inset-0 flex items-center gap-0 p-3.5 pl-5" aria-hidden>
       <div className="flex aspect-square w-[30%] shrink-0 items-center justify-center rounded-lg border bg-background">
-        <svg viewBox="0 0 64 64" className="size-[42%]" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round">
-          <circle cx="32" cy="32" r="17" />
-          <path d="M47.5 8.5 16.5 55.5" />
-        </svg>
+        <Mark className="size-[42%]" strokeWidth={5} />
       </div>
       <div className="relative mx-1 h-px flex-1 bg-[repeating-linear-gradient(90deg,var(--border)_0_4px,transparent_4px_8px)]">
         <span className="wl-packet absolute top-1/2 left-0 size-1.5 -translate-y-1/2 rounded-full bg-agent" />
@@ -526,9 +515,9 @@ const CSS = `
 @keyframes wl-blink { 50% { opacity: 0; } }
 
 .wl-draw { stroke-dasharray: 1; animation: wl-draw 4.8s cubic-bezier(.6,0,.2,1) infinite both; }
-.wl-draw-late { animation-name: wl-draw-late; }
 @keyframes wl-draw { 0% { stroke-dashoffset: 1; } 35%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes wl-draw-late { 0%, 30% { stroke-dashoffset: 1; } 52%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.wl-dot { transform-box: fill-box; transform-origin: center; animation: wl-dot 4.8s cubic-bezier(.3,.7,.2,1) infinite both; }
+@keyframes wl-dot { 0%, 34% { opacity: 0; transform: scale(.3); } 46%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 .wl-fill { animation: wl-fill 4.8s cubic-bezier(.4,0,.2,1) infinite both; transform-origin: left; }
 @keyframes wl-fill { 0% { transform: scaleX(0); } 60%, 85% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
@@ -544,7 +533,7 @@ const CSS = `
   .wl-root, .wl-root[data-leaving], .wl-step { animation: none; }
   .wl-root[data-leaving] { opacity: 0; }
   .wl-tile, .wl-tile svg { transition: none; }
-  .wl-in, .wl-caret, .wl-draw, .wl-fill, .wl-packet, .wl-pick { animation: none; }
+  .wl-in, .wl-caret, .wl-draw, .wl-dot, .wl-fill, .wl-packet, .wl-pick { animation: none; }
   .wl-packet { left: 50%; }
 }
 `;

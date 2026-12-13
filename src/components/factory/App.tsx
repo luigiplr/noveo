@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { FxLogo } from "./FxLogo";
+import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
 import { Eye, FileCode2, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { Notifications } from "./Notifications";
 import { AboutButton, Welcome } from "./Welcome";
 import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
+import { PickButton } from "./PickButton";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useElapsed, useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
@@ -276,7 +278,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3.5">
       <div className="flex items-center gap-2">
-        <Mark />
+        <Mark className="size-5 text-foreground" color />
         <Wordmark className="text-[13.5px] font-medium tracking-tight" />
       </div>
       <span className="text-[13px] text-border select-none">/</span>
@@ -296,16 +298,6 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         </Tooltip>
       </div>
     </header>
-  );
-}
-
-/** v0id's mark: the empty-set sign. */
-function Mark() {
-  return (
-    <svg viewBox="0 0 64 64" className="size-5 text-foreground" aria-hidden fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round">
-      <circle cx="32" cy="32" r="17" />
-      <path d="M47.5 8.5 16.5 55.5" />
-    </svg>
   );
 }
 
@@ -364,10 +356,10 @@ function LaneDot({ warming, ready }: { warming: boolean; ready: boolean }) {
   );
 }
 
-/** The tab's title follows the open project: "My app · vøid.dev" (ø, the Latin letter, like the wordmark). */
+/** The tab's title follows the open project: "My app · noveo.dev". */
 function usePageTitle() {
   const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
-  useEffect(() => { document.title = name ? `${name} · vøid.dev` : "vøid.dev"; }, [name]);
+  useEffect(() => { document.title = name ? `${name} · noveo.dev` : "noveo.dev"; }, [name]);
 }
 
 /** True once Linux is up and the preview has loaded once; it stays true after that. */
@@ -401,6 +393,7 @@ function PreviewToolbar() {
             <TooltipContent className="max-w-64">Quick preview until the full app is ready.</TooltipContent>
           </Tooltip>
         )}
+        <PickButton />
         <DevtoolsButton />
         <Tooltip>
           <TooltipTrigger asChild>

@@ -19,6 +19,10 @@ let shown = false;
 let hideTimer: number | undefined;
 /** Off until the preview shows the app (PreviewPane): over the build's own scene the cursor points at nothing. */
 let allowed = false;
+/** The faint trail behind the tip (pilotTrail.ts, three), loaded with the first move. */
+let trail: import("./pilotTrail").PilotTrail | null = null;
+let trailLoad: Promise<unknown> | null = null;
+const loadTrail = () => (trailLoad ??= import("./pilotTrail").then((m) => { trail = m.createPilotTrail(pane); }, () => {}));
 /** The badge's side: "left" when the right edge is near, "up" when the bottom is (see place). */
 let flipX = false, flipY = false;
 
@@ -45,6 +49,7 @@ export function mountPilot(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
 
 function place(x: number, y: number) {
   cursor.style.transform = `translate(${x}px, ${y}px)`;
+  if (!cursor.hidden) trail?.move(x + 3, y + 3); // the dart's tip is at (3, 3)
   fitBadge(x, y);
 }
 
@@ -102,6 +107,7 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t 
 export function moveTo(x: number, y: number): Promise<void> {
   if (!cursor) return Promise.resolve();
   if (!shown) say(badgeText.textContent || "");
+  void loadTrail();
   const from = { ...pos };
   const dx = x - from.x, dy = y - from.y;
   const dist = Math.hypot(dx, dy);
@@ -143,6 +149,7 @@ function ripple() {
   r.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
   pane.append(r);
   setTimeout(() => r.remove(), 600);
+  if (!cursor.hidden) trail?.burst(pos.x + 3, pos.y + 3);
   cursor.classList.add("press");
   setTimeout(() => cursor.classList.remove("press"), 140);
 }

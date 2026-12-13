@@ -4,7 +4,7 @@
 // pastes every skill's whole body into the system prompt and has no on-demand loading.
 // Settings → Skills (src/skillsCatalog.ts) turns guides off and adds the user's own, under user/.
 import { exec } from "./linux";
-import { isSkillEnabled, skillIdOf, userSkillFile } from "./skillsCatalog";
+import { isSkillEnabled, skillIdOf, skillText, userSkillFile } from "./skillsCatalog";
 
 const SKILL_PATH = /^(?:~|\/home\/user)\/\.factory\/skills\/([\w./-]+)$/;
 
@@ -23,6 +23,9 @@ export async function readSkillFile(path: string): Promise<string> {
     if (saved !== null) return saved;
   }
   const r = await exec(`cat "/home/user/.factory/skills/${rel}"`, 15_000);
+  // A guide newer than the disk (added since its bake): its SKILL.md is bundled with the page.
+  const bundled = r.code !== 0 && id && !id.startsWith("user/") && rel === `${id}/SKILL.md` ? skillText(id) : null;
+  if (bundled !== null) return bundled;
   if (r.code !== 0) throw new Error(`${path} does not exist (ls ~/.factory/skills to see the guides)`);
   return r.output;
 }

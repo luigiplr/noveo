@@ -1,14 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, CircleAlert, Copy, ExternalLink, Loader2, Rocket, Square } from "lucide-react";
+import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, Loader2, RefreshCw, Rocket, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { blockedProviders, cancelDeploy, nameFor, offered, PROVIDERS, resetDeploy, runDeploy, useDeployRun, type ProviderId } from "@/deploy";
+import { Switch } from "@/components/ui/switch";
+import { cancelDeploy, nameFor, needsBridge, PROVIDERS, resetDeploy, runDeploy, TARGETS, useDeployRun, type ProviderId } from "@/deploy";
 import { fixtureMode } from "@/deploy/fixtures";
+import { useReachBlocked } from "@/deploy/reach";
 import { slug } from "@/deploy/source";
-import { projectPrefs } from "@/deploy/store";
+import { projectPrefs, projectSecrets } from "@/deploy/store";
+import { setSyncLink, useSyncStatus, type SyncStatus } from "@/deploy/sync";
 import type { DeployRecord, LogLine, ProjectDeployPrefs } from "@/deploy/types";
 import { useFactory } from "@/ui/factory";
+import { exec } from "@/linux";
+import { RELAY_EVENT } from "@/relay";
 import { cn } from "@/ui/utils";
 import { ConnectedRow, ConnectForm, useCredential } from "./Connect";
 import { LaunchBand } from "./LaunchBand";
@@ -22,10 +27,15 @@ function ago(ms: number) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-/** Where the name ends up. */
-function hostOf(p: ProviderId, name: string) {
+/** The connect form's id: the footer's Connect button submits it. */
+const CONNECT_FORM = "deploy-connect";
+/** The API a blocked target calls, named in the Network dialog. */
+const API: Partial<Record<ProviderId, string>> = { cloudflare: "https://api.cloudflare.com", railway: "https://backboard.railway.com" };
+
+/** Where the name ends up. A Worker's account subdomain is known once it has deployed. */
+function hostOf(p: ProviderId, name: string, last?: DeployRecord) {
   if (p === "vercel") return `${name}.vercel.app`;
-  if (p === "cloudflare") return `${name}.<subdomain>.workers.dev`;
+  if (p === "cloudflare") return `${name}.${last?.url.match(/^https:\/\/[^./]+\.([^./]+)\.workers\.dev/)?.[1] ?? "…"}.workers.dev`;
   if (p === "railway") return `${name}-production.up.railway.app`;
   return `${name}.zip`;
 }
@@ -58,7 +68,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   useEffect(() => {
     if (!open || !prefs) return;
     if (status === "running" && runProvider) { setTarget(runProvider); return; }
-    const t = prefs.target && offered().includes(prefs.target) ? prefs.target : "vercel";
+    const t = prefs.target && TARGETS.includes(prefs.target) ? prefs.target : "vercel";
     setTarget(t);
     setName(prefs.names[t] ?? nameFor(t, projectName));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -73,6 +83,15 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
   const cred = useCredential(target === "zip" ? "vercel" : target);
   const connected = target === "zip" || !!cred;
+  const [connecting, setConnecting] = useState(false);
+  // Cloudflare and Railway answer servers only; the extension or a Relay can carry the calls.
+  const bridged = TARGETS.some(needsBridge);
+  const reach = useReachBlocked(open && bridged, open && needsBridge(target));
+  const blocked = needsBridge(target) && reach.ok === false;
+  const checking = needsBridge(target) && reach.ok === undefined;
+  const sync = useSyncStatus();
+  const linkedTo = sync.projectId === pid ? sync.provider : null;
+  const otherRun = status === "running" && runProject !== pid ? projects.find((p) => p.id === runProject)?.name ?? "Another project" : null;
   const last = prefs?.last[target];
   const cleanName = slug(name || projectName, target === "cloudflare" ? 54 : 58);
   const fixture = fixtureMode();
@@ -83,7 +102,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const mode = !showRun || zipDone ? "idle" : running ? "launch" : status === "done" ? "done" : "error";
 
   const deploy = () => {
-    if (running || !connected || waitingLinux) return;
+    if (running || !connected || waitingLinux || blocked || checking) return;
     setName(cleanName);
     void runDeploy(target, { projectId: pid, projectName, name: cleanName });
   };
@@ -101,9 +120,10 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <DialogDescription className="sr-only">To your own account.</DialogDescription>
           </DialogHeader>
 
-          <div role="radiogroup" aria-label="Target" className={cn("grid gap-1.5", offered().length > 2 ? "grid-cols-4" : "grid-cols-2")}>
-            {offered().map((p) => {
+          <div role="radiogroup" aria-label="Target" className="grid grid-cols-4 gap-1.5">
+            {TARGETS.map((p) => {
               const on = target === p;
+              const off = needsBridge(p) && reach.ok === false;
               return (
                 <button
                   key={p}
@@ -120,23 +140,23 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   <Logo provider={p} className={cn("size-[18px]", on && "text-foreground")} />
                   <span className={cn("text-[12.5px] font-medium", on && "text-foreground")}>{PROVIDERS[p].label}</span>
                   <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">{PROVIDERS[p].blurb}</span>
-                  <TargetDot provider={p} last={prefs?.last[p]} />
+                  {off ? <Cable aria-label="Needs setup" className="absolute top-1.5 right-1.5 size-3 text-muted-foreground/70" /> : <TargetDot provider={p} last={prefs?.last[p]} linked={linkedTo === p} />}
                 </button>
               );
             })}
           </div>
 
-          {blockedProviders().length > 0 && (
-            <p className="-mt-2 text-[11.5px] text-muted-foreground">
-              {blockedProviders().map((p) => PROVIDERS[p].label).join(" and ")} don't accept deploys from a browser tab yet.
-            </p>
-          )}
+          {otherRun && <Note>{otherRun} is deploying. This one can go when it's done.</Note>}
 
           {showRun && !zipDone ? (
             <RunPanel />
+          ) : blocked ? (
+            <BridgePanel provider={target} />
+          ) : checking ? (
+            <div className="h-9" />
           ) : (
             <>
-              {target !== "zip" && (cred === undefined ? null : cred ? <ConnectedRow provider={target} cred={cred} /> : <ConnectForm provider={target} />)}
+              {target !== "zip" && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target} cred={cred} /> : <ConnectForm provider={target} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
               {connected && (
                 <div className="flex h-9 items-center rounded-md border bg-background pr-3 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
                   <Input
@@ -148,9 +168,11 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     spellCheck={false}
                     className="h-full min-w-0 flex-1 border-0 bg-transparent font-mono text-[12.5px] shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
-                  <span className="shrink-0 truncate font-mono text-[11.5px] text-muted-foreground">{hostOf(target, cleanName).slice(cleanName.length)}</span>
+                  <span className="shrink-0 truncate font-mono text-[11.5px] text-muted-foreground">{hostOf(target, cleanName, last).slice(cleanName.length)}</span>
                 </div>
               )}
+              {connected && target !== "zip" && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
+              {connected && target === "vercel" && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} />}
               {last && <LastDeploy rec={last} />}
               {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {cleanName}.zip</p>}
             </>
@@ -161,8 +183,16 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{running ? "Hide" : "Close"}</Button>
           {running && showRun ? (
             <Button variant="outline" onClick={cancelDeploy}><Square className="size-3 fill-current" /> Stop</Button>
+          ) : blocked ? (
+            <Button onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: API[target] } }))}>
+              <Cable className="size-3.5" /> Set up
+            </Button>
+          ) : !connected && cred === null ? (
+            <Button type="submit" form={CONNECT_FORM} disabled={connecting}>
+              {connecting && <Loader2 className="size-3.5 animate-spin" />} Connect
+            </Button>
           ) : (
-            <Button onClick={deploy} disabled={!connected || waitingLinux || (running && !showRun)}>
+            <Button onClick={deploy} disabled={!connected || waitingLinux || checking || (running && !showRun)}>
               {waitingLinux ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
               {waitingLinux ? "Starting Linux…" : target === "zip" ? "Download" : showRun && status === "done" ? "Deploy again" : showRun && status === "error" ? "Try again" : "Deploy"}
             </Button>
@@ -173,11 +203,141 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   );
 }
 
-function TargetDot({ provider, last }: { provider: ProviderId; last?: DeployRecord }) {
+function TargetDot({ provider, last, linked }: { provider: ProviderId; last?: DeployRecord; linked: boolean }) {
   const status = useDeployRun((s) => (s.provider === provider ? s.status : "idle"));
   if (status === "running") return <Loader2 className="absolute top-1.5 right-1.5 size-3 animate-spin text-agent" />;
+  if (linked) return <RefreshCw aria-label="Kept in sync" className="absolute top-1.5 right-1.5 size-3 text-ok" />;
   if (last) return <span className="absolute top-2 right-2 size-1.5 rounded-full bg-ok" title={`Live, ${ago(last.at)}`} />;
   return null;
+}
+
+const SYNC_NOTE: Record<SyncStatus["state"], string> = {
+  off: "Deploys after each change",
+  pending: "Syncs in a moment",
+  checking: "Checking for changes",
+  deploying: "Syncing",
+  synced: "Up to date",
+  failed: "The last sync failed",
+};
+
+/** Keep in sync: one provider per project redeploys after each change (src/deploy/sync.ts). */
+function SyncRow({ provider, projectId, name, linkedTo, sync }: { provider: ProviderId; projectId: string; name: string; linkedTo: ProviderId | null; sync: SyncStatus }) {
+  const [saving, setSaving] = useState(false);
+  const linked = linkedTo === provider;
+  const note = linked ? (sync.state === "pending" && sync.wait) || SYNC_NOTE[sync.state] : linkedTo ? `Syncing to ${PROVIDERS[linkedTo].label}` : SYNC_NOTE.off;
+  const toggle = async (on: boolean) => {
+    setSaving(true);
+    try {
+      // The name in the box is the one it syncs to, deployed yet or not.
+      if (on) await projectPrefs.patch(projectId, (p) => ({ ...p, names: { ...p.names, [provider]: name } }));
+      await setSyncLink(projectId, on ? provider : null);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <label className="flex h-8 cursor-pointer items-center gap-2.5 text-[13px]">
+      <Switch checked={linked} disabled={saving} onCheckedChange={(on) => void toggle(on)} />
+      <span className="shrink-0">Keep in sync</span>
+      <span className="flex-1" />
+      <span className={cn("min-w-0 truncate text-[12px] text-muted-foreground", linked && sync.state === "failed" && "text-destructive")}>{note}</span>
+    </label>
+  );
+}
+
+/** The host of a Postgres URL, to show instead of the URL (which holds the password). */
+function dbHost(url: string) {
+  try { return new URL(url.replace(/^postgres(ql)?:/, "http:")).hostname; } catch { return "Postgres"; }
+}
+
+/**
+ * The live site's database (guest/skills/database): here the app uses the local PGlite
+ * (src/db/guestDb.ts), live it uses this URL, set as DATABASE_URL on the host. It's kept with
+ * the deploy tokens, not the project's secrets, so next dev here stays on the local database.
+ * Shown once the app has a database.
+ */
+function DatabaseRow({ projectId, linuxReady }: { projectId: string; linuxReady: boolean }) {
+  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  const [uses, setUses] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void projectSecrets.get(projectId).then((s) => live && setUrl(s.databaseUrl ?? null), () => live && setUrl(null));
+    return () => { live = false; };
+  }, [projectId]);
+  useEffect(() => {
+    if (!linuxReady) return;
+    let live = true;
+    void exec("test -f lib/db.js", 10_000).then((r) => live && setUses(r.code === 0), () => {});
+    return () => { live = false; };
+  }, [projectId, linuxReady]);
+
+  if (url === undefined || (!url && !uses && !editing)) return null;
+  const save = async (next: string | null) => {
+    const v = next?.trim() ?? "";
+    if (v && !/^postgres(ql)?:\/\/\S+$/.test(v)) { setError("That isn't a Postgres URL."); return; }
+    await projectSecrets.set(projectId, { databaseUrl: v || undefined });
+    setUrl(v || null);
+    setEditing(false);
+    setDraft("");
+    setError(null);
+  };
+
+  if (editing) {
+    return (
+      <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); void save(draft); }}>
+        <div className="flex gap-2">
+          <Input
+            aria-label="Database URL"
+            type="password"
+            value={draft}
+            onChange={(e) => { setDraft(e.target.value); setError(null); }}
+            placeholder="postgres://…"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            className="min-w-0 flex-1 font-mono text-[12.5px]"
+          />
+          <Button type="submit" variant="outline" disabled={!draft.trim()}>Save</Button>
+          <Button type="button" variant="ghost" onClick={() => { setEditing(false); setError(null); }}>Cancel</Button>
+        </div>
+        {error ? <p className="text-xs text-destructive">{error}</p> : <p className="text-[12px] text-muted-foreground">Neon, Supabase or any Postgres. It stays in this browser.</p>}
+      </form>
+    );
+  }
+  return (
+    <div className="flex h-8 items-center gap-2.5 text-[13px]">
+      <Database className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="shrink-0">Database</span>
+      <span className="flex-1" />
+      {url ? (
+        <>
+          <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{dbHost(url)}</span>
+          <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => setEditing(true)}>Change</Button>
+          <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => void save(null)}>Remove</Button>
+        </>
+      ) : (
+        <>
+          <span className="min-w-0 truncate text-[12px] text-warn">Needed for the live site</span>
+          <Button size="xs" variant="outline" className="shrink-0" onClick={() => setEditing(true)}>Add URL</Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A target whose API answers servers only, before the extension or a Relay is there to call it. */
+function BridgePanel({ provider }: { provider: ProviderId }) {
+  return (
+    <div className="space-y-1 rounded-lg border px-3.5 py-3">
+      <p className="text-[13px] font-medium">{PROVIDERS[provider].label} doesn't take deploys from a browser tab</p>
+      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+        Add the Noveo Network extension or Noveo Relay to send it from your own browser or computer.
+      </p>
+    </div>
+  );
 }
 
 function Note({ children }: { children: React.ReactNode }) {
@@ -197,8 +357,20 @@ function LastDeploy({ rec }: { rec: DeployRecord }) {
         {rec.url.replace(/^https:\/\//, "")}
       </a>
       <span className="shrink-0 text-muted-foreground">{ago(rec.at)}</span>
+      <span className="flex-1" />
       <CopyButton text={rec.url} />
+      {rec.dashboard && <DashboardLink href={rec.dashboard} provider={rec.provider} />}
     </div>
+  );
+}
+
+function DashboardLink({ href, provider }: { href: string; provider: ProviderId }) {
+  return (
+    <Button asChild size="icon-xs" variant="ghost" className="text-muted-foreground">
+      <a href={href} target="_blank" rel="noreferrer" aria-label={`Open in ${PROVIDERS[provider].label}`} title={`Open in ${PROVIDERS[provider].label}`}>
+        <LayoutDashboard className="size-3.5" />
+      </a>
+    </Button>
   );
 }
 
@@ -226,6 +398,7 @@ function RunPanel() {
   const fraction = useDeployRun((s) => s.fraction);
   const startedAt = useDeployRun((s) => s.startedAt);
   const result = useDeployRun((s) => s.result);
+  const provider = useDeployRun((s) => s.provider);
   const error = useDeployRun((s) => s.error);
   const [showLog, setShowLog] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -247,7 +420,12 @@ function RunPanel() {
           <a href={result.url} target="_blank" rel="noreferrer" className="max-w-full truncate font-mono text-[17px] font-medium tracking-tight underline-offset-4 hover:underline sm:text-[19px]">
             {result.url.replace(/^https:\/\//, "")}
           </a>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
+            {result.dashboard && provider && (
+              <Button asChild variant="ghost">
+                <a href={result.dashboard} target="_blank" rel="noreferrer"><LayoutDashboard className="size-3.5" /> {PROVIDERS[provider].label}</a>
+              </Button>
+            )}
             <CopyButton text={result.url} label="Copy" />
             <Button asChild>
               <a href={result.url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open</a>
@@ -284,14 +462,32 @@ function RunPanel() {
       )}
 
       <div>
-        <button onClick={() => setShowLog((s) => !s)} className="flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
-          <ChevronDown className={cn("size-3.5 transition-transform", !showLog && "-rotate-90")} />
-          Log
-          <span className="tabular-nums opacity-60">{lines.length}</span>
-        </button>
+        <div className="flex h-6 items-center">
+          <button onClick={() => setShowLog((s) => !s)} aria-expanded={showLog} className="flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
+            <ChevronDown className={cn("size-3.5 transition-transform", !showLog && "-rotate-90")} />
+            Log
+            <span className="tabular-nums opacity-60">{lines.length}</span>
+          </button>
+          <span className="flex-1" />
+          {showLog && status !== "running" && lines.length > 0 && <CopyLog lines={lines} />}
+        </div>
         {showLog && <LogView lines={lines} />}
       </div>
     </div>
+  );
+}
+
+function CopyLog({ lines }: { lines: LogLine[] }) {
+  const [done, setDone] = useState(false);
+  const text = () => lines.map((l) => `${(l.t / 1000).toFixed(1).padStart(6)}  ${l.text}`).join("\n");
+  return (
+    <button
+      onClick={() => void navigator.clipboard?.writeText(text()).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}
+      className="flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
+    >
+      {done ? <Check className="size-3 text-ok" /> : <Copy className="size-3" />}
+      {done ? "Copied" : "Copy log"}
+    </button>
   );
 }
 

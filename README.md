@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="https://vøid.dev"><img src="public/v0id-mark.png" width="96" height="96" alt="vøid"></a>
+  <a href="https://noveo.dev"><img src="public/noveo-mark.png" width="96" height="96" alt="Noveo"></a>
 </p>
 
-<h1 align="center">vøid</h1>
+<h1 align="center">Noveo</h1>
 
 <p align="center">
   Describe an app and watch it run.<br>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://vøid.dev"><strong>vøid.dev</strong></a>
+  <a href="https://noveo.dev"><strong>noveo.dev</strong></a>
   &nbsp;·&nbsp;
   <a href="#run-it-locally">Run it locally</a>
   &nbsp;·&nbsp;
@@ -19,13 +19,13 @@
 
 ---
 
-Open [vøid.dev](https://vøid.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
+Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
 
 ## Why it's different
 
 - **Linux in the tab.** A Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)) runs Node and `next dev --turbopack`. The agent is [fx](https://fx.sh) (Vercel Labs), also running as WebAssembly, through `libfx/browser`.
 - **Your data stays in your browser.** Code, chats and keys stay in your browser. Model calls go straight from your tab to the provider you pick. The site itself is static files on Cloudflare.
-- **Bring your own model.** vøid sells no AI credits. Sign in with ChatGPT, Anthropic (experimental), OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
+- **Bring your own model.** Noveo sells no AI credits. Sign in with ChatGPT, Anthropic (experimental), OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
 - **Fast starts.** A warmed memory snapshot gets Next.js up in seconds.
 
 ## What's in it
@@ -33,34 +33,38 @@ Open [vøid.dev](https://vøid.dev), say what you want, and an agent writes a Ne
 | | |
 |---|---|
 | **Chat** | assistant-ui, sharing one conversation with the real **fx terminal**, synced at the end of each turn |
-| **Preview** | The running app, with DevTools |
+| **Preview** | The running app, with DevTools. Select an element and your next message carries its source location and a crop of it |
 | **Linux** | A shell in the guest |
 | **Files** | A Monaco editor over the project |
-| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
-| **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel |
+| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `generate_image` (with your own OpenAI or xAI key), `design_review` (a reviewer with vision looks at the page at 400 and 1440 px, light and dark), `audit_page` (axe-core accessibility checks and timing numbers), `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind docs) |
+| **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
+| **Secrets** | When the app needs an API key, the agent asks for it in a masked field. It's kept per project in this browser and given to the app as `.env.local` only while it runs: never in the project's files, commits or downloads, and never shown to the model |
+| **Connections** | Add your own MCP servers in Settings (an address, plus a token or a sign-in) and the agent can use their tools. The tab calls them directly; the list and tokens stay in this browser |
+| **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel (Cloudflare and Railway through the extension or Noveo Relay). Keep in sync redeploys after each change, and a deploy sets the live site's `DATABASE_URL` to your own Postgres, kept in this browser |
 
 The right-hand panes can pop out into their own windows.
 
 ## Run it locally
 
 ```sh
+git clone https://github.com/luigiplr/noveo && cd noveo
 pnpm install
 pnpm disk:bake    # builds the Linux image into public/unk/ (takes a while)
 pnpm dev          # http://localhost:5173
 ```
 
-Open it in Chrome, which supports WebAssembly JSPI (vøid needs it), and add a model in Settings.
+Open it in Chrome, which supports WebAssembly JSPI (Noveo needs it), and add a model in Settings.
 
 - **Tailscale [Aperture](https://tailscale.com/kb/aperture):** `APERTURE_URL=https://aperture.<your-tailnet>.ts.net pnpm dev` sends model calls through your tailnet, with no key in the page. Put the line `APERTURE_URL=…` in `.env.local` (gitignored) and a plain `pnpm dev` uses it.
 - **Welcome screen:** `?intro=1` replays it, `?intro=0` skips it, and ⌘⇧U replays it in dev.
 
-## Getting past CORS: the vøid Network extension, or Noveo Relay
+## Getting past CORS: the Noveo Network extension, or Noveo Relay
 
-Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, vøid uses the **vøid Network** browser extension if it's installed, and otherwise **Noveo Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
+Some sites block browser requests with CORS. The browser tries direct first. When a site blocks a call, Noveo uses the **Noveo Network** browser extension if it's installed, and otherwise **Noveo Relay**, the desktop app below. Either way, the request goes from your own browser or computer, never through our servers.
 
-### vøid Network (browser extension)
+### Noveo Network (browser extension)
 
-`apps/extension` is a [WXT](https://wxt.dev) extension: one source for Chrome, Edge, Brave and Arc (Manifest V3), Firefox and Safari. Its content script runs only on vøid's pages and passes the page's requests to the extension's background, which can fetch any site without a CORS check and streams the response back. It sends no cookies, and like the Relay it refuses addresses on your computer or local network. The page and the extension share their message format through `packages/protocol`.
+`apps/extension` is a [WXT](https://wxt.dev) extension: one source for Chrome, Edge, Brave and Arc (Manifest V3), Firefox and Safari. Its content script runs only on Noveo's pages and passes the page's requests to the extension's background, which can fetch any site without a CORS check and streams the response back. It sends no cookies, and like the Relay it refuses addresses on your computer or local network. The page and the extension share their message format through `packages/protocol`.
 
 ```sh
 pnpm extension         # run it in a fresh Chrome with live reload
@@ -68,20 +72,24 @@ pnpm extension:build   # apps/extension/.output/{chrome-mv3,firefox-mv2}
 pnpm extension:zip     # store-ready zips
 ```
 
-Until it's in the stores, power users can install it by hand from the dialog vøid shows when a site blocks the tab. It offers the zips, a one-line installer, and a prompt to paste into a coding agent:
+Until it's in the stores, power users can install it by hand from the dialog Noveo shows when a site blocks the tab. It offers the zips, a one-line installer, and a prompt to paste into a coding agent:
 
 ```sh
-curl -fsSL https://xn--vid-0na.dev/extension/install.sh | sh              # Chrome, Edge, Brave, Arc, Vivaldi
-curl -fsSL https://xn--vid-0na.dev/extension/install.sh | sh -s -- firefox
+curl -fsSL https://noveo.dev/extension/install.sh | sh              # Chrome, Edge, Brave, Arc, Vivaldi
+curl -fsSL https://noveo.dev/extension/install.sh | sh -s -- firefox
 ```
 
-The script (`apps/extension/install.sh`) unpacks the build to `~/.v0id/network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
+The script (`apps/extension/install.sh`) unpacks the build to `~/.noveo/network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
 
 To try a local build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
 
+Safari takes extensions inside a small Mac app. `apps/extension/safari/` is that app's Xcode project, made by Apple's `safari-web-extension-converter` from WXT's Safari build, which it references in place. `pnpm extension:safari` (needs Xcode) rebuilds both and leaves an unsigned `Noveo Network.app` in `apps/extension/safari/build/`. To try it, open the app once, turn on Safari → Settings → Advanced → Show features for web developers, then Develop → Allow Unsigned Extensions, and enable Noveo Network in Safari's Extensions settings. Shipping it to other people needs it signed with a Developer ID (or the App Store).
+
 ### Noveo Relay for Mac and Windows
 
-**Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only v0id origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
+**Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only Noveo's origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
+
+The Relay also gives Linux in the tab real sockets. A Wisp server on `127.0.0.1:47833` takes the same origins and token, and the next boot uses it in place of the page. Unlike the HTTP relay it can reach your local network and this computer, so Linux can talk to services there.
 
 ```sh
 pnpm desktop        # run the tray app
@@ -104,7 +112,7 @@ Settings keeps OAuth tokens in this browser's IndexedDB.
 
 ## Hosting
 
-`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [vøid.dev](https://vøid.dev) serves the app, and [v0id.build](https://v0id.build) redirects to it. `infra/` holds the Terraform for the zones, domains and redirects.
+`pnpm deploy` (`scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [noveo.dev](https://noveo.dev) serves the app. [vøid.dev](https://vøid.dev) and [v0id.build](https://v0id.build), its old names, redirect to it. `infra/` holds the Terraform for the zones, domains and redirects.
 
 Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
@@ -112,8 +120,16 @@ Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
 - It needs Chrome or another browser with WebAssembly JSPI.
 - Without the extension or the Relay, the tab can only reach sites that allow browser requests (CORS).
-- Linux in the tab has no general network access, so it can only install what's already in the image.
+- Linux in the tab uses the network as usual: `bun add`, `curl`, `git` and Node's `fetch()` take ordinary `https://` addresses. Without the Relay it reaches only sites that allow browser requests, over HTTP. A blocked site says so in one line. With the Relay paired it reaches the rest, including your local network.
 
 ## Licence
 
-[MIT](LICENSE). The bundled docs keep their own licences: Next.js and shadcn/ui are MIT, and the React docs are CC BY 4.0. Tailwind's docs are indexed by title and link only.
+[MIT](LICENSE). The bundled docs keep their own licences, and each search result names its source:
+
+- Next.js (vercel/next.js) and shadcn/ui (shadcn-ui/ui): MIT.
+- Radix Primitives (radix-ui/website): MIT, © 2024 WorkOS.
+- React (reactjs/react.dev) and Drizzle ORM (drizzle-team/drizzle-orm-docs): CC BY 4.0.
+- Supabase (supabase/supabase, the database and auth guides): Apache-2.0, © Supabase, Inc.
+- Tailwind CSS (tailwindlabs/tailwindcss.com) is not openly licensed, so only its titles, headings and class names are indexed, with links.
+
+The agent's tools use bippy (MIT) to locate picked elements and axe-core (MPL-2.0) for accessibility checks, both unmodified npm packages.

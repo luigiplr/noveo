@@ -1,4 +1,4 @@
-# v0id: notes for agents
+# Noveo: notes for agents
 
 Start with `README.md`, then the code and tests for the area you are changing. This repo is open source: write every change as if a stranger will read it.
 
@@ -6,8 +6,9 @@ Start with `README.md`, then the code and tests for the area you are changing. T
 
 - **Everything runs on the user's machine, with no relay of ours.** The agent, files, Linux (unkernel) and Next.js with Turbopack run in the browser; hosting is static. An optional, user-installed Rust companion may answer a paired loopback relay for CORS-blocked requests. No hosted relay, open proxy, or API of ours.
 - **Privacy first, and say only what is true.** No sign-up. Code, chats and keys stay in the browser. Direct model calls go from the visitor's browser to the provider. A paired local companion may relay a blocked call from the visitor's own network, never through our infrastructure; the pairing token stays in the app and this browser's IndexedDB.
-- **Bring your own model.** v0id sells no AI credits. Visitors sign in to an account they already have or paste a key.
-- **The network is the browser's own `fetch` first** (`netFetch`, `src/net.ts`). Test each endpoint. Only a CORS failure falls back to the paired loopback companion. Its server must bind loopback, allow only v0id origins, require its random pairing token, refuse private targets and recheck redirects, and never log credentials. Never run an unauthenticated relay.
+- **Bring your own model.** Noveo sells no AI credits. Visitors sign in to an account they already have or paste a key.
+- **The network is the browser's own `fetch` first** (`netFetch`, `src/net.ts`). Test each endpoint. Only a CORS failure falls back to the paired loopback companion. Its server must bind loopback, allow only Noveo's origins (noveo.dev, and vøid.dev and v0id.build, which redirect to it), require its random pairing token, refuse private targets and recheck redirects, and never log credentials. Never run an unauthenticated relay.
+- **The guest's network may reach private addresses.** Linux in the tab gets the network through the page (`src/guestNet.ts`, `src/guestFetch.ts`) or the Relay's Wisp server (`desktop/src-tauri/src/wisp.rs`). Both reach the visitor's local network and their own machine, by the user's choice. Every other guard holds: only this tab's Linux can use the page's half, `credentials: "omit"`, the browser checks redirects, the Wisp server takes Noveo's origins and the pairing token, and nothing logs content. Loopback stays in the guest's `NO_PROXY`, so local traffic inside Linux stays local.
 - **Experimental sign-ins need informed consent.** An unofficial provider flow stays opt-in and is never the default. Before it starts, tell the visitor whose OAuth client it uses, that the provider may revoke the token or suspend their account, and that they accept responsibility and liability for using it. The warning must name the risk; a generic disclaimer is not enough.
 
 ## Code rules

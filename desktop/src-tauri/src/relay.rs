@@ -5,16 +5,26 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use url::Url;
 
 pub const PORT: u16 = 47832;
+// The loopback port and path a ChatGPT (Codex) sign-in returns to. /oauth/wait listens there for
+// one sign-in at a time and hands the address to the paired page, so nobody pastes it.
+const CALLBACK_PORT: u16 = 1455;
+const CALLBACK_PATH: &str = "/auth/callback";
+const CALLBACK_WAIT: Duration = Duration::from_secs(300);
+// The latest wait: a new sign-in replaces one the page gave up on (it can't tell the Relay it left).
+static WAIT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Whether the Wisp server (wisp.rs) is listening: /health offers it to a paired page only then.
+static WISP_UP: AtomicBool = AtomicBool::new(false);
 const MAX_REQUEST_BODY: usize = 8 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
-const ALLOWED_ORIGINS: &[&str] = &[
+// noveo.dev, and the old domains that now redirect to it (vøid.dev in punycode, v0id.build).
+pub const ALLOWED_ORIGINS: &[&str] = &[
     "https://noveo.dev",
     "https://v0id.build",
     "https://xn--vid-0na.dev",
@@ -26,20 +36,52 @@ const ALLOWED_ORIGINS: &[&str] = &[
 pub struct RelayState {
     pub token: String,
     running: Arc<AtomicBool>,
+    // Shared by every clone (the native host thread holds one): one status, one Wisp server.
+    error: Arc<Mutex<Option<String>>>,
+    wisp: Arc<std::sync::Once>,
 }
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        let state = Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)) };
+        let state = Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Arc::new(Mutex::new(None)), wisp: Arc::new(std::sync::Once::new()) };
         install_native_host()?;
         Ok(state)
     }
 
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
 
+    pub fn error(&self) -> Option<String> { self.error.lock().ok().and_then(|e| e.clone()) }
+
     pub fn start(&self) -> Result<(), String> {
         if self.running.swap(true, Ordering::SeqCst) { return Ok(()); }
-        let server = Server::http(("127.0.0.1", PORT)).map_err(|e| e.to_string())?;
+        // A just-stopped server may take up to one recv_timeout tick to release the port.
+        let mut bound = Server::http(("127.0.0.1", PORT));
+        for _ in 0..10 {
+            match bound {
+                Ok(_) => break,
+                Err(_) => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    bound = Server::http(("127.0.0.1", PORT));
+                }
+            }
+        }
+        let server = match bound {
+            Ok(server) => {
+                if let Ok(mut error) = self.error.lock() { *error = None; }
+                server
+            }
+            Err(e) => {
+                self.running.store(false, Ordering::SeqCst);
+                let message = format!("Port {PORT} is in use ({e})");
+                if let Ok(mut error) = self.error.lock() { *error = Some(message.clone()); }
+                return Err(message);
+            }
+        };
+        // The Wisp server (wisp.rs) binds once and follows `running`. If its port is taken, the
+        // HTTP relay still runs and /health doesn't offer Wisp.
+        self.wisp.call_once(|| {
+            if crate::wisp::spawn(self.token.clone(), ALLOWED_ORIGINS, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
+        });
         let running = self.running.clone();
         let token = self.token.clone();
         std::thread::spawn(move || {
@@ -58,6 +100,7 @@ impl RelayState {
 }
 
 fn load_or_create_token() -> Result<String, String> {
+    // The folder keeps its first name, so an updated Relay keeps its pairing token.
     let dir = dirs::config_dir().ok_or("No application config directory")?.join("v0id");
     let path = dir.join("relay.json");
     if let Ok(text) = std::fs::read_to_string(&path) {
@@ -91,10 +134,31 @@ fn handle(mut request: Request, token: &str) {
         return respond(request, 204, "", allowed_origin);
     }
     if path == "/health" && (method == Method::Get || method == Method::Post) {
-        if method == Method::Get || header(&request, "x-v0id-relay").as_deref() == Some(token) {
+        if header(&request, "x-v0id-relay").as_deref() == Some(token) {
+            // The Wisp port only to a page that has the token (src/guestWisp.ts).
+            let body = if WISP_UP.load(Ordering::SeqCst) { serde_json::json!({ "ready": true, "wisp": crate::wisp::WISP_PORT }) } else { serde_json::json!({ "ready": true }) };
+            return respond_json(request, 200, &body.to_string(), allowed_origin);
+        }
+        if method == Method::Get {
             return respond(request, 200, "{\"ready\":true}", allowed_origin);
         }
         return respond(request, 403, "invalid pairing token", allowed_origin);
+    }
+    if path == "/oauth/wait" && method == Method::Post {
+        if header(&request, "x-v0id-relay").as_deref() != Some(token) {
+            return respond(request, 403, "invalid pairing token", allowed_origin);
+        }
+        let id = WAIT_ID.fetch_add(1, Ordering::SeqCst) + 1;
+        // Waits on its own thread: the relay keeps answering /fetch (the sign-in's token request) meanwhile.
+        let origin = allowed_origin.map(str::to_string);
+        std::thread::spawn(move || {
+            let result = wait_for_callback(CALLBACK_PORT, CALLBACK_WAIT, id);
+            match result {
+                Ok(address) => respond_json(request, 200, &serde_json::json!({ "url": address }).to_string(), origin.as_deref()),
+                Err((status, text)) => respond(request, status, &text, origin.as_deref()),
+            }
+        });
+        return;
     }
     if path != "/fetch" || method != Method::Post {
         return respond(request, 404, "not found", allowed_origin);
@@ -218,6 +282,47 @@ fn stream(response: UpstreamResponse, final_url: Url, request: Request, origin: 
     let _ = request.respond(response);
 }
 
+/**
+ * Listens on 127.0.0.1:`port` until the sign-in's browser tab comes back to CALLBACK_PATH with a
+ * code (or an error), answers it with a page that says it can be closed, and returns the full
+ * address. Anything else on that port gets a 404. Gives up after `wait`.
+ */
+fn wait_for_callback(port: u16, wait: Duration, id: u64) -> Result<String, (u16, String)> {
+    // A wait it replaces lets the port go within half a second.
+    let mut server = None;
+    for _ in 0..10 {
+        if let Ok(s) = Server::http(("127.0.0.1", port)) { server = Some(s); break; }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let server = server.ok_or_else(|| (409, format!("port {port} is in use (is Codex signing in?)")))?;
+    let deadline = std::time::Instant::now() + wait;
+    while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+        if WAIT_ID.load(Ordering::SeqCst) != id { return Err((409, "a newer sign-in started".into())); }
+        let Ok(Some(request)) = server.recv_timeout(left.min(Duration::from_millis(500))) else { continue };
+        let url = request.url().to_string();
+        let host_ok = header(&request, "host").is_some_and(|h| h == format!("localhost:{port}") || h == format!("127.0.0.1:{port}"));
+        let query = Url::parse(&format!("http://localhost{url}")).ok();
+        let done = host_ok && request.method() == &Method::Get && query.as_ref().is_some_and(|u| u.path() == CALLBACK_PATH && u.query_pairs().any(|(k, _)| k == "code" || k == "error"));
+        if !done {
+            respond(request, 404, "not found", None);
+            continue;
+        }
+        let page = "<!doctype html><meta charset=utf-8><title>Signed in</title><body style=\"font:15px system-ui;display:grid;place-content:center;height:100vh;margin:0\"><p>Signed in. You can close this tab and go back to Noveo.</p>";
+        let mut headers = cors_headers(None);
+        headers.push(Header::from_bytes("content-type", "text/html; charset=utf-8").unwrap());
+        let _ = request.respond(Response::new(StatusCode(200), headers, std::io::Cursor::new(page.as_bytes().to_vec()), Some(page.len()), None));
+        return Ok(format!("http://localhost:{port}{url}"));
+    }
+    Err((408, "the sign-in timed out".into()))
+}
+
+fn respond_json(request: Request, status: u16, text: &str, origin: Option<&str>) {
+    let mut headers = cors_headers(origin);
+    headers.push(Header::from_bytes("content-type", "application/json").unwrap());
+    let response = Response::new(StatusCode(status), headers, std::io::Cursor::new(text.as_bytes().to_vec()), Some(text.len()), None);
+    let _ = request.respond(response);
+}
+
 fn respond(request: Request, status: u16, text: &str, origin: Option<&str>) {
     let mut headers = cors_headers(origin);
     headers.push(Header::from_bytes("content-type", "text/plain; charset=utf-8").unwrap());
@@ -252,6 +357,35 @@ mod tests {
             let parsed = Url::parse(url).unwrap();
             assert!(validate_public_url(&parsed).is_err(), "accepted {url}");
         }
+    }
+
+    #[test]
+    fn allows_noveo_and_the_old_domains_only() {
+        for origin in ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost:5173"] {
+            assert!(ALLOWED_ORIGINS.contains(&origin), "refused {origin}");
+        }
+        for origin in ["https://noveo.dev.example.com", "http://noveo.dev", "https://evil.dev"] {
+            assert!(!ALLOWED_ORIGINS.contains(&origin), "allowed {origin}");
+        }
+    }
+
+    #[test]
+    fn catches_the_callback_and_ignores_other_paths() {
+        let port = 48111;
+        let id = WAIT_ID.fetch_add(1, Ordering::SeqCst) + 1;
+        let waiter = std::thread::spawn(move || wait_for_callback(port, Duration::from_secs(10), id));
+        std::thread::sleep(Duration::from_millis(300));
+        let client = Client::new();
+        let other = client.get(format!("http://127.0.0.1:{port}/favicon.ico")).header("host", format!("localhost:{port}")).send().unwrap();
+        assert_eq!(other.status(), 404);
+        let ok = client.get(format!("http://127.0.0.1:{port}/auth/callback?code=abc&state=xyz")).header("host", format!("localhost:{port}")).send().unwrap();
+        assert_eq!(ok.status(), 200);
+        assert_eq!(waiter.join().unwrap().unwrap(), format!("http://localhost:{port}/auth/callback?code=abc&state=xyz"));
+    }
+
+    #[test]
+    fn answers_chromes_private_network_check() {
+        assert!(cors_headers(Some("https://noveo.dev")).iter().any(|h| h.field.equiv("access-control-allow-private-network")));
     }
 
     #[test]

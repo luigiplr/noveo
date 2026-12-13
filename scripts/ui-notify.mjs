@@ -46,7 +46,7 @@ const check = (name, cond, extra = "") => { out(`${cond ? "PASS" : "FAIL"} ${nam
   const r2 = await page.evaluate(() => v0idNotify({ title: "Away one", body: "in the background", tag: "b", kind: "done", action: { url: "https://example.com/" } }));
   const calls = await page.evaluate(() => __calls);
   check("hidden -> system via SW", r2 === "system" && calls[0]?.via === "sw" && calls[0].title === "Away one", JSON.stringify(calls[0]));
-  check("icon + tag + url data", calls[0]?.opts.icon === "/v0id-mark.png" && calls[0]?.opts.tag === "v0id:b" && calls[0]?.opts.data?.url === "https://example.com/");
+  check("icon + tag + url data", calls[0]?.opts.icon === "/noveo-mark.png" && calls[0]?.opts.tag === "v0id:b" && calls[0]?.opts.data?.url === "https://example.com/");
   const r3 = await page.evaluate(() => v0idNotify({ title: "Away again", tag: "b" }));
   check("same tag within 3 s collapses", r3 === "skipped");
 

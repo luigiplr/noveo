@@ -55,6 +55,31 @@ export const credentials = {
   },
 };
 
+/** A project's own secrets for its deploys: the live site's database URL (guest/skills/database). */
+export type ProjectSecrets = { databaseUrl?: string };
+const secretKey = (projectId: string) => `project:${projectId}`;
+export const projectSecrets = {
+  get: (projectId: string) => run<ProjectSecrets | undefined>(SECRETS, "readonly", (s) => s.get(secretKey(projectId))).then((v) => v ?? {}),
+  async set(projectId: string, value: ProjectSecrets) {
+    if (value.databaseUrl) await run(SECRETS, "readwrite", (s) => s.put(value, secretKey(projectId)));
+    else await run(SECRETS, "readwrite", (s) => s.delete(secretKey(projectId)));
+    changed();
+  },
+};
+
+/**
+ * What a deploy is made from: the files' fingerprint, and a short SHA-256 of the variables it
+ * sets (so a new database URL redeploys; the URL itself is never kept outside the secrets).
+ */
+export async function deployKey(fingerprint: string | undefined, env: Record<string, string>): Promise<string | undefined> {
+  if (!fingerprint) return undefined;
+  const keys = Object.keys(env).sort();
+  if (!keys.length) return fingerprint;
+  const bytes = new TextEncoder().encode(keys.map((k) => `${k}=${env[k]}`).join("\n"));
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `${fingerprint}+${[...sum.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
 const emptyPrefs = (): ProjectDeployPrefs => ({ target: null, names: {}, last: {}, ids: {} });
 
 export const projectPrefs = {
@@ -70,7 +95,7 @@ export const projectPrefs = {
   async record(projectId: string, rec: DeployRecord) {
     return projectPrefs.patch(projectId, (p) => ({ ...p, target: rec.provider, last: { ...p.last, [rec.provider]: rec } }));
   },
-  del: (projectId: string) => run(PREFS, "readwrite", (s) => s.delete(projectId)).then(() => {}),
+  del: (projectId: string) => Promise.all([run(PREFS, "readwrite", (s) => s.delete(projectId)), projectSecrets.set(projectId, {})]).then(() => {}),
 };
 
 export type { ProviderId };

@@ -79,10 +79,15 @@ function useDeployEvents() {
   useEffect(() => {
     const was = prev.current;
     prev.current = status;
-    if (status === "running" && was !== "running") return askToNotify("deploy");
+    // Keep in sync runs quietly: only a failed one is news.
+    if (status === "running" && was !== "running") return run.auto ? undefined : askToNotify("deploy");
     if (was !== "running" || !run.provider || run.provider === "zip") return;
     const label = PROVIDERS[run.provider].label;
-    if (status === "done" && run.result) {
+    if (run.auto && status === "error" && run.error && run.error.message !== "Cancelled.") {
+      void notify({ title: `Sync to ${label} failed`, body: firstLine(run.error.message), kind: "error", tag: "deploy", watching: dialogOpen });
+    } else if (run.auto) {
+      return;
+    } else if (status === "done" && run.result) {
       const url = run.result.url;
       void notify({ title: `Live on ${label}`, body: url.replace(/^https?:\/\//, ""), kind: "done", tag: "deploy", action: { url, label: "Open" }, watching: dialogOpen });
     } else if (status === "error" && run.error && run.error.message !== "Cancelled.") {

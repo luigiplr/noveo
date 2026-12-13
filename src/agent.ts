@@ -17,6 +17,15 @@ import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
+import type { HostTool } from "./tools/types";
+import { historyTools } from "./tools/history";
+import { getSelectionTool } from "./tools/selection";
+import { dbTools } from "./tools/db";
+import { listSecretsTool } from "./tools/secrets";
+import { redact } from "./secrets";
+import { imageTool } from "./tools/image";
+import { designReviewTool, type Capture } from "./tools/designReview";
+import { auditTool } from "./tools/audit";
 
 const save = writeFile;
 
@@ -35,20 +44,33 @@ export type AgentUi = {
   subagent?(callId: string, step: { id: string; name: string; arg: string; state: "run" | "done" | "error" }): void;
   /** Asks the person in the chat (ask_user) and waits for their answers, one per question. */
   ask?(questions: AskQuestion[], signal?: AbortSignal): Promise<string[]>;
+  /** The project's problems as text (src/diagnostics.ts): tsc, ESLint, next dev, the preview's console. */
+  diagnose?(): Promise<string>;
+  /** Screenshots of the preview at 400 and 1440 px, light and dark (design_review, src/ui/views.ts). */
+  captureViews?: Capture;
+  /** axe-core and timing numbers for the preview's page (audit_page, src/ui/audit.ts). */
+  audit?(): Promise<string>;
 };
 
 /** One question for the person: up to five short options, and they can always answer in their own words. */
-export type AskQuestion = { question: string; options?: { label: string; description?: string }[] };
+export type AskQuestion = {
+  question: string;
+  options?: { label: string; description?: string }[];
+  /** A secret's variable name (STRIPE_SECRET_KEY): the answer is masked and stored, never shown to the model (src/secrets.ts). */
+  secret?: string;
+};
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
 const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "web_search", "search_docs"]);
 
+
+
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
-- The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code.
+- Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. A site that blocks browser requests fails with one line saying so: don't retry it.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
-- For docs, use search_docs (Next.js, React, shadcn/ui, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
+- For docs, use search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - ${LOGS_GUIDE}
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
 
@@ -56,7 +78,7 @@ const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
 2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
 3. Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see.
-4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).
+4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error). After a big visual change, run design_review and fix what matters.
 Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 
 const ASK = `Questions
@@ -85,7 +107,7 @@ const INSTANT = `You build a Next.js app for the person in this chat. The side p
 ${COMMON}
 - In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
 - Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
-- next dev is still starting; the panel switches to it by itself.
+- next dev is starting; the panel switches to it once it answers, and then all of Next.js works. If it is down, run \`bun dev\` (it waits until next dev answers).
 
 ${ASK}
 
@@ -265,9 +287,21 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
   return { tools, instructions: mcp.instructions, close: async () => { await mcp.close(); await conn.server.close(); } };
 }
 
+/** A tool's result with any of the app's secret values masked (src/secrets.ts). */
+function redacted(r: any): any {
+  if (typeof r === "string") return redact(r);
+  if (r && typeof r.text === "string") return { ...r, text: redact(r.text) };
+  return r;
+}
+/** .env*.local is the secrets' link (src/secrets.ts): the agent neither reads nor writes it. */
+const SECRETS_FILE = /(^|\/)\.env(\..*)?\.local$/;
+function notSecrets(path: string) {
+  if (SECRETS_FILE.test(String(path ?? "").trim())) throw new Error("The app's secrets aren't readable or writable here. ask_user with a secret field stores one; list_secrets names them; code reads process.env.NAME.");
+}
+
 /** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user. */
 function hostTools(browser: any[], ui: AgentUi): any[] {
-  return [
+  return withRedaction([
     ...browser,
     {
       name: "list_files",
@@ -285,6 +319,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
       inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
       async execute({ path }: { path: string }) {
         if (isSkillPath(path)) return readSkillFile(path);
+        notSecrets(path);
         const text = await readFile(path);
         if (text === null) throw new Error(`${path} does not exist`);
         return text;
@@ -300,6 +335,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
         required: ["path", "content"],
       },
       async execute({ path, content }: { path: string; content: string }) {
+        notSecrets(path);
         await save(path, content);
         ui.changed(path);
         return `wrote ${path} (${content.length} chars)`;
@@ -315,6 +351,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
         required: ["path", "old_text", "new_text"],
       },
       async execute({ path, old_text, new_text }: { path: string; old_text: string; new_text: string }) {
+        notSecrets(path);
         const text = await readFile(path);
         if (text === null) throw new Error(`${path} does not exist`);
         const at = text.indexOf(old_text);
@@ -343,6 +380,17 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
         return how === "skipped" ? "Not sent (sent one moments ago)." : "Sent.";
       },
     },
+    ...(ui.diagnose ? [{
+      name: "diagnostics",
+      description: "Lists the project's problems in one go: TypeScript (tsc --noEmit) and ESLint when the project has them, next dev's compile errors, and the preview's runtime console errors and hydration warnings, each with file:line where known. Reloads the preview to read its console. Slower than check_preview (tsc and ESLint run on the emulated CPU): use it before you finish a larger change.",
+      idempotent: true,
+      inputSchema: { type: "object", properties: {} },
+      execute: () => ui.diagnose!(),
+    } satisfies HostTool] : []),
+    ...historyTools((p) => ui.changed(p)),
+    getSelectionTool,
+    ...dbTools((p) => ui.changed(p)),
+    listSecretsTool,
     {
       name: "run",
       description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",
@@ -356,8 +404,9 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
         return r.code === null ? `${r.output}\n[stopped after 60 s]` : `${r.output}\n[exit ${r.code}]`;
       },
     },
-  ];
+  ]);
 }
+const withRedaction = (tools: any[]) => tools.map((t) => ({ ...t, execute: async (input: unknown, ctx: unknown) => redacted(await t.execute(input, ctx)) }));
 
 /** Tools that drive the one shared preview (the cursor, the page's state): the main agent's alone. */
 const DRIVING_TOOLS = new Set(["click", "type_text", "set_value", "press_key", "scroll", "move_cursor", "navigate"]);
@@ -379,6 +428,9 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
     name: "spawn_agent",
     description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
     idempotent: false,
+    // Each sub-agent writes only the files its task gives it, so calls run side by side (libfx runs
+    // a tool that may write alone, one call after another).
+    writes: false,
     inputSchema: {
       type: "object",
       properties: {
@@ -395,7 +447,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         ...providerOptions(route, model),
         model,
         instructions: [SUB, COMMON, await guidesPrompt(), full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].filter(Boolean).join("\n\n"),
-        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user"),
+        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user" && t.name !== "restore"),
       });
       let text = "";
       try {
@@ -410,7 +462,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         }
         const r = await turn.result;
         if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
-        return text.trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
+        return withoutModelEcho(text).trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
       } finally {
         subRunning--;
         subQueue.shift()?.();
@@ -440,6 +492,7 @@ function askUser(ui: AgentUi) {
             type: "object",
             properties: {
               question: { type: "string", description: "The question, one or two sentences." },
+              secret: { type: "string", pattern: "^[A-Z][A-Z0-9_]{0,63}$", description: "For an API key, token or password: the env var name to keep it under (e.g. STRIPE_SECRET_KEY). The person types it masked; it is saved for this project and put in .env.local, and you get only a note that it was saved, never the value. Read it in server code as process.env.NAME. No options with it." },
               options: {
                 type: "array",
                 maxItems: 5,
@@ -453,7 +506,11 @@ function askUser(ui: AgentUi) {
       required: ["questions"],
     },
     async execute({ questions }: { questions: AskQuestion[] }, ctx: { signal?: AbortSignal; observation?: any }) {
-      const qs = (questions ?? []).slice(0, 4).map((q) => ({ question: String(q.question ?? "").slice(0, 600), options: (q.options ?? []).slice(0, 5).map((o) => ({ label: String(o.label ?? "").slice(0, 60), ...(o.description ? { description: String(o.description).slice(0, 200) } : {}) })) }));
+      const qs = (questions ?? []).slice(0, 4).map((q) => {
+        const secret = typeof q.secret === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(q.secret) ? q.secret : undefined;
+        const options = secret ? [] : (q.options ?? []).slice(0, 5).map((o) => ({ label: String(o.label ?? "").slice(0, 60), ...(o.description ? { description: String(o.description).slice(0, 200) } : {}) }));
+        return { question: String(q.question ?? "").slice(0, 600), options, ...(secret ? { secret } : {}) };
+      });
       if (!qs.length || qs.some((q) => !q.question)) throw new Error("ask_user needs at least one question");
       const run = async () => ({ outcome: "accepted" as const, answers: await ui.ask!(qs, ctx.signal) });
       // libfx's observation (when on) records the wait as a question; the answers come from the card either way.
@@ -466,7 +523,11 @@ function askUser(ui: AgentUi) {
 
 let agentSeq = 0;
 export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): Promise<AgentPair> {
-  const browser = await browserTools(route, ui);
+  // The visitor's own MCP servers (Settings → Connections), connected beside the browser's.
+  const [browser, user] = await Promise.all([
+    browserTools(route, ui),
+    import("./mcp/userServers").then((m) => m.userMcpTools()).catch((e) => { console.warn("[mcp]", e); return null; }),
+  ]);
   const agent = createFxAgent({
     // A saved conversation (after a reload, or another model source): new sessions continue it.
     ...(checkpoint ? { checkpoint } : {}),
@@ -475,8 +536,11 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions].filter(Boolean).join("\n\n"),
-    tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : [])],
+    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : ""].filter(Boolean).join("\n\n"),
+    tools: [
+      ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
+      ...withRedaction([imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? [])]),
+    ],
   });
 
   let current: FxSession | undefined;
@@ -486,18 +550,56 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     async close() {
       await agent.close();
       await browser.close();
+      await user?.close();
     },
   };
 }
 
+/**
+ * fx's engine says so in the reply's text when a server answers with another name for the model it
+ * was asked for (Aperture answers "anthropic/claude-sonnet-5" for "claude-sonnet-5"). It is the
+ * same model, so the line is noise to the person: it goes to the console instead.
+ */
+const MODEL_ECHO = /^\s*requested model "[^"\n]*", but the server answered with "[^"\n]*"\s*/;
+function withoutModelEcho(text: string): string {
+  const m = MODEL_ECHO.exec(text);
+  if (!m) return text;
+  console.info("[factory]", m[0].trim());
+  return text.slice(m[0].length);
+}
+
 export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentUi, signal?: AbortSignal) {
   const turn = session.prompt(prompt, { signal });
+  // The reply's first text is held until a line ends (or 240 characters), so that notice can be taken out.
+  let lead: string | null = "";
+  const flush = () => { if (lead) { const t = withoutModelEcho(lead); if (t) ui.text(t); } lead = null; };
   for await (const ev of turn as AsyncIterable<any>) {
-    if (ev.type === "text_delta") ui.text(ev.delta);
-    else if (ev.type === "tool_start") ui.toolStart(ev.id, ev.name, ev.input ?? ev.inputPreview);
+    if (ev.type === "text_delta") {
+      if (lead === null) ui.text(ev.delta);
+      else { lead += ev.delta; if (/\n\s*\S/.test(lead) || lead.length > 240) flush(); }
+      continue;
+    }
+    if (ev.type === "tool_start" || ev.type === "tool_end") flush();
+    if (ev.type === "tool_start") ui.toolStart(ev.id, ev.name, ev.input ?? ev.inputPreview);
     else if (ev.type === "tool_end") ui.toolEnd(ev.id, ev.name, ev.isError, ev.content);
   }
+  flush();
   return turn.result;
+}
+
+/** One tool-less turn of a child agent on the same model (design_review's reviewer): its text. */
+async function askOnce(route: ModelRoute, model: string, instructions: string, prompt: TurnPrompt, signal?: AbortSignal): Promise<string> {
+  const agent = createFxAgent({ name: `review-${++agentSeq}`, ...providerOptions(route, model), model, instructions, tools: [] });
+  let text = "";
+  try {
+    const turn = agent.session().prompt(prompt, { signal });
+    for await (const ev of turn as AsyncIterable<any>) if (ev.type === "text_delta") text += ev.delta;
+    const r = await turn.result;
+    if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
+    return withoutModelEcho(text);
+  } finally {
+    void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
+  }
 }
 
 const ASIDE = `The user asks a quick side question about the conversation so far. Answer it briefly and directly from what the conversation shows. You have no tools this time; if the answer needs one, say what you would check. This answer is not part of the conversation.`;

@@ -5,9 +5,7 @@
 // the flow works before Linux has booted.
 import type { BuildOutput, Guest, SourceFile } from "./types";
 
-export const fixtureMode = () => {
-  try { return new URLSearchParams(location.search).has("deploy-fixture"); } catch { return false; }
-};
+export { fixtureMode } from "./state";
 
 const enc = new TextEncoder();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

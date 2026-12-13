@@ -1,13 +1,13 @@
-// search_docs: the Next.js App Router, React, shadcn/ui and Tailwind CSS v4 docs, offline.
+// search_docs: the Next.js App Router, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind CSS v4 docs, offline.
 // docs-index.json (built by scripts/build-docs-index.mjs) is a static asset of this site; the
-// first search downloads it (about 1.4 MB compressed) and indexes it with Orama in the tab.
+// first search downloads it (about 2 MB compressed) and indexes it with Orama in the tab.
 import indexUrl from "./docs-index.json?url";
 
 type Section = { source: string; title: string; heading: string; url: string; text: string; keywords: string };
 type Index = { built: string; versions: Record<string, string>; licenses: Record<string, string>; docs: Section[] };
 
-export const DOC_SOURCES = ["nextjs", "react", "shadcn", "tailwind"] as const;
-const LABEL: Record<string, string> = { nextjs: "Next.js", react: "React", shadcn: "shadcn/ui", tailwind: "Tailwind v4" };
+export const DOC_SOURCES = ["nextjs", "react", "shadcn", "radix", "drizzle", "supabase", "tailwind"] as const;
+const LABEL: Record<string, string> = { nextjs: "Next.js", react: "React", shadcn: "shadcn/ui", radix: "Radix", drizzle: "Drizzle", supabase: "Supabase", tailwind: "Tailwind v4" };
 
 let ready: Promise<{ db: any; search: typeof import("@orama/orama").search; index: Index }> | undefined;
 

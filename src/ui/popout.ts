@@ -161,7 +161,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   reopenable = reopenable.filter((r) => r !== id);
 
   const doc = win.document;
-  doc.title = `vøid · ${PANE_TITLES[id]}`;
+  doc.title = `noveo · ${PANE_TITLES[id]}`;
   const stopHead = mirrorHead(doc);
   const icon = doc.createElement("link");
   icon.rel = "icon";
