@@ -1,14 +1,26 @@
-// A copy-code sign-in (Anthropic), as three steps in one dialog: open the provider in a new tab
-// (that click opens it, so the browser lets it), sign in there and copy the code it shows,
-// paste it here. OAuthAccount runs the flow; this only shows it.
+// A copy-code sign-in (Anthropic), stepped through in one dialog (Stepper): its warning to accept,
+// the extension or Relay app to connect when the provider needs one (its sign-in and model calls
+// can't come from a page; the same NetworkWays as Settings → Network), the provider opened in a
+// new tab (that click opens it, so the browser lets it), and the code it shows pasted here.
+// OAuthAccount runs the flow; this only shows it.
+import { useEffect, useState } from "react";
 import { Check, ExternalLink, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { extensionPresent } from "@/extension";
+import { relayHealthy } from "@/relay";
+import type { OAuthWarning } from "@/ui/oauth";
 import { cn } from "@/ui/utils";
+import { NetworkWays } from "./NetworkWays";
+import { WarningPicture } from "./OAuthWarningDialog";
+import { Stepper, type Step } from "./Stepper";
 
-export function PasteSignInDialog({ label, opened, url, placeholder, value, onValue, onOpen, onFinish, onCancel, finishing, failure }: {
+export function PasteSignInDialog({ label, warning, needsNetwork = false, opened, url, placeholder, value, onValue, onOpen, onFinish, onCancel, finishing, failure }: {
   label: string;
+  /** An unofficial sign-in's warning: accepting it is the first step. */
+  warning?: OAuthWarning;
+  /** The provider only works through the extension or the Relay app: connecting one is a step. */
+  needsNetwork?: boolean;
   /** The tab has been opened (the flow is waiting for the code). */
   opened: boolean;
   /** The sign-in page, to open again. */
@@ -22,59 +34,83 @@ export function PasteSignInDialog({ label, opened, url, placeholder, value, onVa
   finishing: boolean;
   failure?: string | null;
 }) {
-  const step = !opened ? 1 : 3;
+  const [at, setAt] = useState(0);
+  const [accepted, setAccepted] = useState(false);
+  // null while checking; true once the extension or a paired Relay answers.
+  const [net, setNet] = useState<boolean | null>(needsNetwork ? null : true);
+  useEffect(() => {
+    if (!needsNetwork) return;
+    void Promise.all([extensionPresent(), relayHealthy()]).then(([ext, relay]) => setNet(ext || relay));
+  }, [needsNetwork]);
+
+  const steps: Step[] = [];
+  if (warning) steps.push({
+    id: "consent",
+    title: warning.title,
+    content: (
+      <div className="space-y-3">
+        <WarningPicture className="relative h-28 overflow-hidden rounded-lg border bg-warn/[0.03]" />
+        <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+          {warning.points.map((p, k) => <li key={k} className="flex gap-2.5"><span aria-hidden className="mt-[0.6em] size-1 shrink-0 rounded-full bg-warn" />{p}</li>)}
+        </ul>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-[13px] leading-relaxed font-medium has-[:checked]:border-warn/50 has-[:checked]:bg-warn/5">
+          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-current" />
+          <span>{warning.acknowledge}</span>
+        </label>
+      </div>
+    ),
+    action: { label: "Continue", disabled: !accepted, onClick: () => setAt((i) => i + 1) },
+  });
+  if (needsNetwork) steps.push({
+    id: "network",
+    title: net ? "Noveo is connected" : "Connect Noveo",
+    content: net === null ? (
+      <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Checking</p>
+    ) : net ? (
+      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-[13px] text-ok"><Check className="size-4 shrink-0" /> The extension or the Relay app is set up. {label} will go through it.</p>
+    ) : (
+      <div className="space-y-3">
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{label} doesn't accept sign-ins from a web page. Set up one of these and Noveo signs in from your browser or computer instead.</p>
+        <NetworkWays compact onReady={() => { setNet(true); setAt((i) => i + 1); }} />
+      </div>
+    ),
+    action: { label: "Next", disabled: !net, onClick: () => setAt((i) => i + 1) },
+  });
+  const openAt = steps.length;
+  steps.push({
+    id: "open",
+    title: `Open ${label}`,
+    content: <p className="text-[13px] leading-relaxed text-muted-foreground">{label} opens in a new tab. Sign in there and it shows you a code. Copy it and come back to this tab.</p>,
+    action: { label: <>Open {label} <ExternalLink className="size-3.5" /></>, onClick: () => { onOpen(); setAt(openAt + 1); } },
+  });
+  steps.push({
+    id: "paste",
+    title: "Paste the code",
+    content: (
+      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (opened && value.trim()) onFinish(); }}>
+        <Input
+          value={value} onChange={(e) => onValue(e.target.value)} placeholder={placeholder ?? "Paste the code"} spellCheck={false} autoComplete="off" autoFocus
+          disabled={finishing} aria-label={`${label} code`} className="h-9 font-mono text-[12.5px]"
+        />
+        {failure ? <p className="text-xs text-destructive">{failure}</p> : (
+          url && <a href={url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Didn't see the tab? Open it again <ExternalLink className="size-3" /></a>
+        )}
+      </form>
+    ),
+    // After a refused code the flow has ended: Back goes to the open step to start it again.
+    action: opened
+      ? { label: <>{finishing && <Loader2 className="size-3.5 animate-spin" />} Connect</>, disabled: !value.trim() || finishing, onClick: onFinish }
+      : { label: <>Open {label} again <ExternalLink className="size-3.5" /></>, onClick: onOpen },
+    noBack: finishing,
+  });
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent overlayClassName="z-[70]" className="z-[80] grid-cols-[minmax(0,1fr)] gap-5 sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle className="text-[16px]">Connect {label}</DialogTitle>
-          <DialogDescription className="text-[13px]">{label} gives you a code to bring back here.</DialogDescription>
-        </DialogHeader>
-
-        <ol className="space-y-4">
-          <Step n={1} done={opened} current={step === 1} title={`Open ${label} in a new tab`}>
-            {opened ? (
-              url && <a href={url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Open it again <ExternalLink className="size-3" /></a>
-            ) : (
-              <Button size="sm" className="h-8 gap-1.5" onClick={onOpen}>Open {label} <ExternalLink className="size-3.5" /></Button>
-            )}
-          </Step>
-          <Step n={2} done={false} current={opened} title="Sign in and copy the code it shows" />
-          <Step n={3} done={false} current={opened} title="Paste it here">
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (opened && value.trim()) onFinish(); }}>
-              <Input
-                value={value} onChange={(e) => onValue(e.target.value)} placeholder={placeholder ?? "Paste the code"} spellCheck={false} autoComplete="off"
-                autoFocus={opened} disabled={!opened || finishing} aria-label={`${label} code`} className="h-8 min-w-0 flex-1 font-mono text-[12px]"
-              />
-              <Button size="sm" className="h-8" disabled={!opened || !value.trim() || finishing}>
-                {finishing && <Loader2 className="size-3.5 animate-spin" />} Connect
-              </Button>
-            </form>
-            {failure && <p className="text-xs text-destructive">{failure}</p>}
-          </Step>
-        </ol>
-
-        <DialogFooter>
-          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        </DialogFooter>
+      <DialogContent overlayClassName="z-[70]" className={cn("z-[80] max-h-[92vh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto", steps[at]?.id === "network" && net === false ? "sm:max-w-lg" : "sm:max-w-md")} onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogTitle className="text-[13px] font-medium text-muted-foreground">Connect {label}</DialogTitle>
+        <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
+        <Stepper steps={steps} at={at} onAt={setAt} onCancel={onCancel} />
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Step({ n, done, current, title, children }: { n: number; done: boolean; current: boolean; title: string; children?: React.ReactNode }) {
-  return (
-    <li className="flex gap-3">
-      <span className={cn(
-        "grid size-6 shrink-0 place-items-center rounded-full border text-[11px] font-medium transition-colors",
-        done ? "border-ok/40 bg-ok/15 text-ok" : current ? "border-foreground/40 text-foreground" : "text-muted-foreground",
-      )}>
-        {done ? <Check className="size-3" /> : n}
-      </span>
-      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-        <p className={cn("text-[13px]", done || current ? "text-foreground" : "text-muted-foreground")}>{title}</p>
-        {children}
-      </div>
-    </li>
   );
 }

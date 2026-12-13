@@ -7,6 +7,7 @@ import { reserveTab } from "@/ui/signInTab";
 import { errorText } from "@/ui/staleBuild";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
 import { PasteSignInDialog } from "./PasteSignInDialog";
+import { relayRequired } from "@/ui/modelNetwork";
 
 /** Sign in to a provider from the OAuth registry (src/ui/oauth): a pop-up, device code, or pasted code. */
 /** `autoStart`: chosen from the sign-in tiles, so it begins at once (with its warning first, if it has one). */
@@ -35,13 +36,14 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
   useEffect(() => {
     if (!autoStart || provider.status().signedIn) return;
     onStarted?.();
-    if (provider.warning) setWarning(true);
-    else if (pasteFlow) setGuide(true);
+    // A copy-code sign-in steps through its warning in its own dialog.
+    if (pasteFlow) setGuide(true);
+    else if (provider.warning) setWarning(true);
   }, [autoStart, provider]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function signIn() {
-    if (provider.warning) { setWarning(true); return; }
     if (pasteFlow) { setFailure(null); setGuide(true); return; }
+    if (provider.warning) { setWarning(true); return; }
     begin();
   }
 
@@ -156,7 +158,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted }: { provid
       {warning && provider.warning && <OAuthWarningDialog warning={provider.warning} onCancel={() => setWarning(false)} onAccept={accepted} />}
       {guide && (
         <PasteSignInDialog
-          label={provider.label} opened={!!paste} url={paste?.url} placeholder={paste?.placeholder}
+          label={provider.label} warning={provider.warning} needsNetwork={relayRequired({ preset: provider.id })} opened={!!paste} url={paste?.url} placeholder={paste?.placeholder}
           value={pasteInput} onValue={setPasteInput} onOpen={begin} onFinish={finishPaste} onCancel={cancel}
           finishing={finishing} failure={failure}
         />
