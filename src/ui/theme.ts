@@ -7,7 +7,8 @@ const media = window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
 
 let mode: ThemeMode = (() => {
-  try { return (localStorage.getItem(KEY) as ThemeMode) || "system"; } catch { return "system"; }
+  // Dark until the visitor picks otherwise (Settings → Appearance).
+  try { return (localStorage.getItem(KEY) as ThemeMode) || "dark"; } catch { return "dark"; }
 })();
 
 const resolved = () => (mode === "system" ? (media.matches ? "dark" : "light") : mode);

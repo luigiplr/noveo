@@ -31,8 +31,8 @@ export const viewport = { width: "device-width", initialScale: 1, viewportFit: "
 const ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cstyle%3Epath%7Bstroke:%2318191c%7Dcircle%7Bfill:%2318191c%7D@media (prefers-color-scheme:dark)%7Bpath%7Bstroke:%23f2f4f7%7Dcircle%7Bfill:%23f2f4f7%7D%7D%3C/style%3E%3Cg transform='translate(-2 -1)'%3E%3Cpath d='M14 52V30a14 14 0 0 1 28 0v22' fill='none' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='52' cy='16' r='5'/%3E%3C/g%3E%3C/svg%3E";
 
-// The theme before first paint, so a dark system never flashes white.
-const THEME = `try{var m=localStorage.getItem("factory.theme")||"system";if(m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+// The theme before first paint (dark unless the visitor picked another), so nothing flashes white.
+const THEME = `try{var m=localStorage.getItem("factory.theme")||"dark";if(m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
 
 // The welcome before first paint (src/components/factory/Welcome.tsx): a first visit, or
 // ?intro=1, hides the app until the welcome is dismissed. ?intro=0 and automated browsers

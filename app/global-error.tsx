@@ -9,7 +9,7 @@ import { ErrorPage } from "@/components/errors/ErrorPage";
 // The same choice as app/layout.tsx's theme script (src/ui/theme.ts keeps it in factory.theme).
 function applyTheme() {
   try {
-    const m = localStorage.getItem("factory.theme") || "system";
+    const m = localStorage.getItem("factory.theme") || "dark";
     const dark = m === "dark" || (m === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
   } catch {}
