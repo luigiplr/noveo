@@ -4,8 +4,9 @@
 // fetch answers those calls from any OpenAI Chat Completions server instead, so the
 // terminal runs on the same model source as Chat. The model catalog still comes from
 // AI Gateway (public, CORS-allowed); fx's usage and credit calls get neutral answers.
-import { ANTHROPIC_BROWSER, headerRecord, viaTunnel, type ModelSettings } from "./settings";
-import { tunnelFetch } from "@/net";
+import { ANTHROPIC_BROWSER, headerRecord, type ModelSettings } from "./settings";
+import { viaRelay, viaTunnel } from "./modelNetwork";
+import { relayedFetch, tunnelFetch } from "@/net";
 
 type Json = Record<string, any>;
 const enc = new TextEncoder();
@@ -223,8 +224,8 @@ function toV4Stream(upstream: ReadableStream<Uint8Array>, model: string): Readab
 export function bridgeFetch(s: ModelSettings): typeof fetch {
   const base = s.baseUrl.replace(/\/+$/, "");
   const extra = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}) };
-  // The model calls go the way Settings says: the tunnel (no CORS) or the browser's fetch.
-  const send: typeof fetch = viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n);
+  // The model calls go the way Settings says: relay-only, direct-first, or same-origin direct.
+  const send: typeof fetch = viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n);
   let listed: Promise<Response> | undefined;
   const catalog = () => (listed ??= (async () => {
     const headers: Record<string, string> = { ...extra };

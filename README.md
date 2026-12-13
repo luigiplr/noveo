@@ -102,11 +102,13 @@ pnpm desktop:build  # build the Mac .dmg; the GitHub workflow builds Mac and Win
 
 Settings keeps OAuth tokens in this browser's IndexedDB.
 
-- **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API and is refreshed before it expires.
+- **ChatGPT** uses OpenAI's dynamic public client with PKCE. Its token calls the OpenAI Responses API through the Noveo Network extension or paired Noveo Relay app, and is refreshed before it expires.
 - **ChatGPT plan (Codex)** signs in the way Codex does. OpenAI's sign-in and Codex refuse requests from a web page, so they go through the paired Noveo Relay. With the Relay running, OpenAI's page comes back to it on `localhost:1455` and the sign-in finishes by itself; without it, you enter a short code at OpenAI or paste the address it opened.
-- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued Noveo integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. Anthropic's token hosts block browser CORS, so the paired local Noveo Relay companion exchanges and refreshes them on the user's machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
+- **Anthropic** is experimental and follows Pi's `custom-provider-anthropic` example: Claude Code's OAuth client, PKCE and a pasted authorization code. It is not an Anthropic-issued Noveo integration. Before every sign-in, Settings warns that Anthropic may revoke the token, throttle the account or suspend Claude access. The visitor must explicitly accept responsibility and liability, including possible loss of access. The Noveo Network extension or paired Noveo Relay app exchanges and refreshes tokens and makes model calls on the user's own machine. Tokens then stay in the browser's IndexedDB. API keys remain available.
 - **OpenRouter, Hugging Face, Pollinations and EUrouter** use their own public app flows.
 - **Kimi** takes an API key. Its account sign-in is for Kimi's own apps, not third-party OAuth clients.
+
+Every model source has a **Connection** setting. **Automatic** tries the browser first and uses the extension or Relay when CORS blocks it. **Extension or Relay** forces every model request through the visitor's own extension or paired app, including for custom OpenAI-compatible servers. OpenAI and Anthropic OAuth require this mode.
 
 `node scripts/oauth-check.mjs` checks these in Chrome: the authorize addresses, popup callbacks, handling of a bad code, and the public model endpoints. A full sign-in and model turn needs an account.
 

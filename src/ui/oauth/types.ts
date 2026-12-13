@@ -57,5 +57,6 @@ export interface OAuthProvider {
   token(): Promise<string>;
   /** Extra headers every model request needs (beyond authorization). */
   headers(): Record<string, string>;
-  models(): Promise<string[]>;
+  /** Model discovery over the caller's selected transport (defaults to the provider's usual one). */
+  models(net?: typeof fetch): Promise<string[]>;
 }

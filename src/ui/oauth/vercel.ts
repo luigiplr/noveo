@@ -7,6 +7,7 @@
 // One click: the window opens inside the click, and goes to Vercel's page with the code already
 // in it (verification_uri_complete) as soon as Vercel hands one out; the tab polls for the token.
 import { siVercel } from "simple-icons";
+import { netFetch } from "@/net";
 import { abortError, jsonOrThrow, messageOf, modelIds, publicClient, tokenStore } from "./core";
 import type { OAuthProvider } from "./types";
 
@@ -76,7 +77,7 @@ export const vercel: OAuthProvider = {
   defaultModel: "anthropic/claude-sonnet-5.5",
   token: () => store.token("Vercel"),
   headers: () => ({}),
-  async models() {
-    return modelIds(await jsonOrThrow(await fetch(`${GATEWAY}/models`)));
+  async models(net = netFetch) {
+    return modelIds(await jsonOrThrow(await net(`${GATEWAY}/models`)));
   },
 };

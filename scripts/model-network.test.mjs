@@ -1,0 +1,30 @@
+// Provider-agnostic model transport: any saved source can opt into the extension/Relay,
+// while the sign-ins that require it can never accidentally fall back to a direct request.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { relayRequired, viaRelay } from "../src/ui/modelNetwork.ts";
+
+const source = (preset = "custom", network) => ({ preset, baseUrl: "https://models.example/v1", network });
+
+test("providers are automatic/direct-first by default", () => {
+  for (const preset of ["openai", "openrouter", "oauth-openrouter", "custom"]) assert.equal(viaRelay(source(preset)), false);
+  assert.equal(viaRelay(source("custom", "direct")), false);
+});
+
+test("any provider, including a custom server, can use the extension or Relay", () => {
+  for (const preset of ["openai", "anthropic", "openrouter", "oauth-openrouter", "oauth-huggingface", "custom"]) {
+    assert.equal(viaRelay(source(preset, "relay")), true, preset);
+  }
+});
+
+test("older tunnel configurations keep their relay behavior", () => {
+  assert.equal(viaRelay(source("custom", "tunnel")), true);
+});
+
+test("OpenAI and Anthropic OAuth always require the relay", () => {
+  for (const preset of ["chatgpt", "oauth-openai", "oauth-anthropic"]) {
+    assert.equal(relayRequired(source(preset)), true, preset);
+    assert.equal(viaRelay(source(preset, "direct")), true, preset);
+  }
+  assert.equal(relayRequired(source("oauth-openrouter")), false);
+});

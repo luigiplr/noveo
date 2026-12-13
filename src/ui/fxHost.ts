@@ -10,8 +10,8 @@ import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
 import { bridgeFetch } from "./gatewayBridge";
-import { viaTunnel } from "./settings";
-import { relayFirstFetch, tunnelFetch } from "@/net";
+import { viaRelay, viaTunnel } from "./modelNetwork";
+import { relayedFetch, relayFirstFetch, tunnelFetch } from "@/net";
 import { sharedSessionId } from "./fxSync";
 
 const HOME = "/home/user";
@@ -233,7 +233,7 @@ export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd
     env,
     ...(shared ? { args: ["--resume", shared] } : {}),
     workspace,
-    fetch: codex ? openaiFetch : bridged ? bridgeFetch(s) : terminalFetch(viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)),
+    fetch: codex ? openaiFetch : bridged ? bridgeFetch(s) : terminalFetch(viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)),
     configStore,
     promptHistoryStore,
     sessionStore,

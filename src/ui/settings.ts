@@ -1,5 +1,6 @@
 import { codexModels, signedIn as chatgptSignedIn } from "./chatgpt";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
+import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
 
 // Where model calls go: an OpenAI-compatible base URL, an optional key, custom headers
 // and a model id. Saved in this browser's localStorage. The Vercel AI Gateway preset
@@ -20,25 +21,14 @@ export type ModelSettings = {
   model: string;
   /** No source chosen yet (a fresh visitor with no dev Aperture): nothing is active until one is set. */
   unset?: boolean;
-  /** No longer used (requests always go through the tunnel); old saved settings may still carry it. */
-  network?: "direct" | "tunnel";
+  /** Automatic/direct-first, or always through the extension or paired Relay app. */
+  network?: SavedModelNetwork;
 };
 
 /** Whether the relay behind the tunnel answers (set once at start). */
 let relayUp: boolean | null = null; // null until checked
 export const setRelayUp = (up: boolean) => { relayUp = up; };
 export const relayIsUp = () => relayUp !== false;
-
-export function isCrossOrigin(s: ModelSettings) {
-  if (s.preset === "chatgpt") return false; // always the tunnel, no choice to make
-  try { return new URL(s.baseUrl).origin !== location.origin; } catch { return false; }
-}
-
-/** Whether this source's requests go through the tunnel. */
-/** Every request to another origin goes through the tunnel (no CORS, no browser request); our own origin's proxies need none. */
-export function viaTunnel(s: ModelSettings) {
-  return isCrossOrigin(s);
-}
 
 export type Preset = {
   id: PresetId;
@@ -271,9 +261,9 @@ export function problems(s: ModelSettings): Problem[] {
 /** Model ids from `{baseUrl}/models`, with the key and headers. */
 export async function fetchModels(s: ModelSettings): Promise<string[]> {
   if (s.preset === "chatgpt") return codexModels();
+  const net = await modelFetch(s);
   const signIn = oauthOf(s.preset);
-  if (signIn) return signIn.models();
-  const net: typeof fetch = viaTunnel(s) ? (await import("@/net")).tunnelFetch : (i, n) => fetch(i, n);
+  if (signIn) return signIn.models(net);
   const headers: Record<string, string> = { ...headerRecord(s) };
   if (s.apiKey.trim()) headers.authorization = `Bearer ${s.apiKey.trim()}`;
   // Anthropic's model list is its native API: the key in x-api-key, with a version.

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { signedIn as chatgptSignedIn } from "@/ui/chatgpt";
@@ -28,6 +29,7 @@ import { NetworkSettings } from "./NetworkSettings";
 import { AgentSettings } from "./AgentSettings";
 import { errorText } from "@/ui/staleBuild";
 import { LinuxSettings } from "./LinuxSettings";
+import { modelFetch, relayRequired, viaRelay } from "@/ui/modelNetwork";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -103,7 +105,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   const notes = issues.filter((p) => !p.field);
   const patch = (p: Partial<ModelSettings>) => {
     setDraft((d) => ({ ...d, ...p }));
-    if ("baseUrl" in p || "apiKey" in p) { setModels(null); setLoadError(null); }
+    if ("baseUrl" in p || "apiKey" in p || "network" in p) { setModels(null); setLoadError(null); }
   };
 
   // Models load on their own once the source can answer: a key in, a URL set, or signed in.
@@ -116,7 +118,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     try {
       // Anthropic: the registry's key check, which also says what is wrong with a key.
       if (draft.preset === "anthropic") {
-        const check = await checkAnthropicKey(draft.apiKey.trim());
+        const check = await checkAnthropicKey(draft.apiKey.trim(), undefined, await modelFetch(draft));
         if (!check.ok) throw new Error(check.reason);
         setModels(check.models);
         return;
@@ -139,7 +141,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     const t = setTimeout(() => void load(), 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, ready, draft.apiKey, draft.baseUrl, provider, models, loadError]);
+  }, [open, ready, draft.apiKey, draft.baseUrl, draft.network, provider, models, loadError]);
 
   function use() {
     if (!isProvider) return onOpenChange(false);
@@ -183,7 +185,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               </div>
             ) : (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* pr-8 keeps the toggle clear of the dialog's close button. */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
                   <h2 className="text-[15px] font-medium tracking-tight">Model</h2>
                   {/* Sign in with an account, or paste a key: only that way's options show below. */}
                   <div role="radiogroup" aria-label="How to connect" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
@@ -228,8 +231,6 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                     </p>
                   )}
                 </div>}
-
-                {chosen && via === "signin" && preset.note && <p className="-mt-2 text-xs text-muted-foreground">{preset.label}: {preset.note}</p>}
 
                 {chosen && (<>
                 {provider === "chatgpt" ? (
@@ -281,6 +282,21 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                   loadError={loadError}
                   onRetry={() => { setLoadError(null); void load(); }}
                 />
+
+                <div className="flex items-center justify-between gap-4">
+                  <Label htmlFor="provider-network" className="text-[13px]">Connection</Label>
+                  <Select
+                    value={viaRelay(draft) ? "relay" : "direct"}
+                    disabled={relayRequired(draft)}
+                    onValueChange={(network) => patch({ network: network as "direct" | "relay" })}
+                  >
+                    <SelectTrigger id="provider-network" size="sm" className="w-[172px]"><SelectValue /></SelectTrigger>
+                    <SelectContent position="popper">
+                      <SelectItem value="direct">Automatic</SelectItem>
+                      <SelectItem value="relay">Extension or Relay</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
                 {!signsIn && (
                   <div>
@@ -440,7 +456,7 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {providers.map((p) => {
           const st = p.status();
           const on = active === p.id;

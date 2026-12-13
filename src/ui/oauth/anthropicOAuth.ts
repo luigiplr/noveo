@@ -1,10 +1,10 @@
 // Experimental Claude Pro/Max sign-in, after Pi's custom-provider-anthropic example.
 // This uses Claude Code's public OAuth client and Anthropic's copy-code callback. It is
 // not an Anthropic-issued Noveo integration: Settings requires the visitor to accept that
-// risk before every sign-in. When Anthropic's token host refuses browser CORS, the paired
-// local Relay companion exchanges and refreshes tokens; they are kept in IndexedDB.
+// risk before every sign-in. The extension or paired local Relay app exchanges and refreshes
+// tokens and makes model calls; tokens are kept in IndexedDB.
 import { siAnthropic } from "simple-icons";
-import { netFetch } from "@/net";
+import { relayedFetch } from "@/net";
 import { challengeOf, jsonOrThrow, messageOf, modelIds, randomSecret, tokenStore, type Tokens } from "./core";
 import type { OAuthProvider } from "./types";
 
@@ -40,7 +40,7 @@ function readCode(input: string, expectedState: string) {
 }
 
 async function tokenRequest(body: Record<string, string>, signal?: AbortSignal) {
-  const r = await netFetch(TOKEN, {
+  const r = await relayedFetch(TOKEN, {
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -119,9 +119,9 @@ export const anthropic: OAuthProvider = {
   defaultModel: "claude-sonnet-5-5",
   token: () => store.token("Anthropic"),
   headers,
-  async models() {
+  async models(net = relayedFetch) {
     const token = await store.token("Anthropic");
-    const body = await jsonOrThrow(await netFetch(`${API}/v1/models?limit=1000`, { headers: { ...headers(), authorization: `Bearer ${token}` } }));
+    const body = await jsonOrThrow(await net(`${API}/v1/models?limit=1000`, { headers: { ...headers(), authorization: `Bearer ${token}` } }));
     return modelIds(body);
   },
 };
