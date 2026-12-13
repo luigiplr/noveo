@@ -1223,3 +1223,49 @@ export async function touchProject() {
 
 /** The project open in this tab. */
 export const openProjectId = () => openId;
+
+// --- a shared session's project (src/collab/session.ts) ------------------------------------------
+/** The project this tab had open before it joined someone's session: it comes back when they leave. */
+let beforeShared: string | null = null;
+
+/**
+ * Puts someone else's shared project on this disk, apart from this browser's own: the open
+ * project is saved first and set aside, and nothing here saves the session's files or lists it
+ * (openId stays null) until closeShared.
+ */
+export async function openShared(files: [string, string][], progress: (n: number, total: number) => void) {
+  if (saving) await saving.catch(() => {});
+  if (openId) await saveOpen();
+  beforeShared = openId ?? beforeShared;
+  openId = null;
+  await sh(`cd ${APP_DIR} && ${OWN_FILES} -exec rm -rf {} + ; mkdir -p ~/.factory && echo shared > ~/.factory/current && echo 0 > ~/.factory/rev`);
+  let n = 0;
+  for (const [path, text] of files) {
+    await writeFile(path, text);
+    progress(++n, files.length);
+  }
+  await keepConfig();
+}
+
+/**
+ * Leaves a shared project: kept as a new project of this browser's named `copyName`, or closed,
+ * with the project from before coming back. Returns the id of the project now open.
+ */
+export async function closeShared(copyName: string | null): Promise<string> {
+  const back = beforeShared;
+  beforeShared = null;
+  if (copyName) {
+    const now = Date.now();
+    const id = projects.newId();
+    await projects.updateList((list) => { list.push({ id, name: copyName, createdAt: now, updatedAt: now, rev: 0 }); });
+    await projects.hold(id);
+    await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current`);
+    openId = id;
+    await saveOpen();
+    return id;
+  }
+  if (back && (await projects.readList()).some((p) => p.id === back)) {
+    try { await openHere(back); return back; } catch (e) { if (!(e instanceof ProjectOpenElsewhereError)) throw e; }
+  }
+  return (await createProject("My app")).id;
+}

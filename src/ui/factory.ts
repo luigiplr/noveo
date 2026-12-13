@@ -52,7 +52,11 @@ export type PromptImage = { data: string; mimeType: string; url: string; name?: 
 /** A text or code file the user attached (or a long paste): it goes to the model as text. */
 export type PromptFile = { name: string; text: string };
 export type ChatItem =
-  | { kind: "user"; id: number; text: string; images?: PromptImage[]; files?: PromptFile[] }
+  | {
+      kind: "user"; id: number; text: string; images?: PromptImage[]; files?: PromptFile[];
+      /** In a shared session (src/collab): who asked, and whose AI ran it when it wasn't theirs. */
+      by?: { name: string; color: string }; ai?: string;
+    }
   | { kind: "agent"; id: number; text: string; /** A plan turn's reply that holds a plan: shown as the plan card. */ plan?: boolean; /** The card's edits and whether it was built. */ card?: PlanCardState }
   | {
       kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string;
@@ -834,7 +838,7 @@ function markPlan(since: number) {
 }
 
 /** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
-export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = []): Promise<string | null> {
+export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = [], from?: { by: { name: string; color: string }; ai?: string }): Promise<string | null> {
   // A turn a reload cut short, carrying on (resumeAfterReload): its message is shown already.
   const resume = pendingResume;
   pendingResume = null;
@@ -858,7 +862,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (!resume) {
     beforeCheckpoint = savedCheckpoint;
     void kv.set(chatKey("before"), beforeCheckpoint ?? null).catch(() => {});
-    push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) });
+    push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...from });
     // Kept at once: a reload mid-turn still shows what was asked.
     void kv.set(chatKey("items"), state.chat).catch(() => {});
   }
@@ -1521,6 +1525,20 @@ export async function deleteProject(id: string) {
   const { clearFx } = await import("./fxHost");
   await clearFx(id);
   await refreshProjects();
+}
+
+// --- a shared session (src/collab/session.ts) -------------------------------------------------
+/** The room's transcript becomes this tab's (kept with the project only when it is ours). */
+export function adoptChat(items: ChatItem[], keep: boolean) {
+  seq = Math.max(seq, ...items.map((c) => c.id));
+  set({ chat: items });
+  if (keep) void kv.set(chatKey("items"), items).catch(() => {});
+}
+
+/** The disk now holds another project (a shared session's, or ours again after one): the views start over on it. */
+export async function openSharedProject(id: string) {
+  set({ projectId: id });
+  await opened();
 }
 
 /** Reloads the preview as it is (the user's rebuild). */
