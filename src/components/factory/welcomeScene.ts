@@ -6,6 +6,9 @@
 //      bounce off the frame and never get out.
 //   3. The mark in points, with provider tiles round it; every few seconds (or on hover) one
 //      lights up and a stream of particles curves from it into the mark, which ripples.
+//   4. The terms: a page of points gathers line by line while a band of light reads down it;
+//      agreeing lifts a share of its points into a seal with a check, which pulses once.
+//   5. Connect: step 3's mark, without the tiles; a stream rises into it on sign-in.
 // Imported only when the welcome opens (it pulls in three). DPR capped at 2, paused while the
 // canvas is off screen or the tab hidden, one still frame with reduced motion.
 import {
@@ -44,11 +47,13 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { MARKS } from "./providerMarks";
 
 export type WelcomeScene = {
-  /** 0..3; step 4 (index 3) keeps step 3's mark, without the tiles round it. */
+  /** 0..4: 3 is the terms' page; 4 keeps step 3's mark, without the tiles round it. */
   setStep(i: number): void;
-  /** Step 4: a source was just connected; a stream rises into the mark. */
+  /** Step 4 (the terms): whether they are agreed to (the page's seal forms, or comes apart). */
+  setAccepted(on: boolean): void;
+  /** Step 5: a source was just connected; a stream rises into the mark. */
   connect(): void;
-  /** Step 4: whether a source is in use (the mark keeps a soft tint). */
+  /** Step 5: whether a source is in use (the mark keeps a soft tint). */
   setConnected(on: boolean): void;
   /** CSS colours for the current theme. */
   setColors(fg: string, accent: string, dark: boolean): void;
@@ -297,6 +302,49 @@ void main() {
   float r = length(vUv - 0.5) * 2.0;
   float a = pow(max(0.0, 1.0 - r), 2.2);
   gl_FragColor = vec4(uAccent, a * uOpacity);
+}`;
+// Step 4: each point has a scattered start (aA), a place on the page (aB) and, for a share
+// of the text's points, a place in the seal (aC). uForm: seconds since the step showed.
+const TERMS_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uDpr;
+uniform float uSize;
+uniform float uForm;
+uniform float uAccept;  // 0..1, eased
+uniform float uSince;   // seconds since the seal formed (its pulse)
+uniform float uStill;
+attribute vec3 aA;
+attribute vec3 aB;
+attribute vec3 aC;
+attribute vec4 aSeed;   // x: reading order (0..1), y, z, w: random
+attribute float aKind;  // 0: the page's edge, 1: a line of text, 2: text that joins the seal
+varying float vTint;
+varying float vAlpha;
+void main() {
+  // The page gathers in reading order: edge first, then each line from its left.
+  float d = aKind < 0.5 ? aSeed.x * 0.5 : 0.35 + aSeed.x * 1.25;
+  float k = uStill > 0.5 ? 1.0 : smoothstep(d, d + 0.75, uForm);
+  float arc = sin(k * 3.14159);
+  vec3 p = mix(aA, aB, k);
+  p.z += arc * (aSeed.z - 0.5) * 1.2;
+  // Reading: a soft band of light runs down the page and loops.
+  float band = 1.05 - fract(uTime * 0.16 + 0.3) * 2.4;
+  float read = aKind > 0.5 ? exp(-pow((aB.y - band) * 5.5, 2.0)) : 0.0;
+  // Agreeing: the seal's points leave their line on an arc, staggered, and land in the seal.
+  float s = aKind > 1.5 ? smoothstep(aSeed.y * 0.45, aSeed.y * 0.45 + 0.55, uAccept) : 0.0;
+  float sa = sin(s * 3.14159);
+  p = mix(p, aC, s);
+  p.z += sa * 0.5;
+  p.y += sa * 0.18;
+  float pulse = s * exp(-max(uSince, 0.0) * 2.2) * step(0.0, uSince);
+  p.xy += (aC.xy - vec2(0.52, -0.78)) * pulse * 0.25;
+  p.xy += vec2(sin(uTime * 1.2 + aSeed.w * 19.0), cos(uTime * 1.05 + aSeed.y * 13.0)) * 0.006 * (1.0 + aKind);
+  float base = aKind < 0.5 ? 0.55 : 0.32 + 0.4 * aSeed.z;
+  vAlpha = k * mix(base * (1.0 + read * 1.3), 0.95, s) * (1.0 + arc * 0.3);
+  vTint = max(read * 0.75, s);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (0.7 + 0.6 * aSeed.w) * (1.0 + s * 0.45 + pulse * 0.8 + read * 0.25) * (6.0 / -mv.z);
 }`;
 const HALO_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -612,8 +660,65 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const leave = () => { hovered = -1; };
   tiles.forEach((el) => el.addEventListener("pointerleave", leave));
 
+  // --- Step 4: the terms --------------------------------------------------------------
+  const s4 = new Group();
+  const PAGE_W = 1.62, PAGE_H = 2.3;
+  const page = roundRect(0, 0, PAGE_W, PAGE_H, 0.12);
+  const SEAL: P2 = [0.52, -0.78], SEAL_R = 0.2;
+  // The text: a heading, two paragraphs, a signature line on the left of the seal.
+  const L0 = -PAGE_W / 2 + 0.2;
+  const rows: Array<[number, number, number]> = [[0.86, 0.78, 1.6]]; // y, width, weight
+  for (let r = 0; r < 4; r++) rows.push([0.54 - r * 0.15, r === 3 ? 0.72 : 1.08 + rand() * 0.14, 1]);
+  for (let r = 0; r < 4; r++) rows.push([-0.14 - r * 0.15, r === 3 ? 0.58 : 1.02 + rand() * 0.2, 1]);
+  rows.push([-0.86, 0.6, 1.1]); // the signature line
+  const rowLen = rows.reduce((n, r) => n + r[1] * r[2], 0);
+  const check = poly([[SEAL[0] - 0.085, SEAL[1] + 0.005], [SEAL[0] - 0.02, SEAL[1] - 0.065], [SEAL[0] + 0.1, SEAL[1] + 0.075]]);
+  const ring = new Path().absarc(SEAL[0], SEAL[1], SEAL_R, 0, Math.PI * 2, false);
+  const N4 = 2100;
+  const tA = new Float32Array(N4 * 3), tB = new Float32Array(N4 * 3), tC = new Float32Array(N4 * 3), tSeed = new Float32Array(N4 * 4), tKind = new Float32Array(N4);
+  let sealN = 0;
+  for (let i = 0; i < N4; i++) {
+    const a = [(rand() - 0.5) * 6, (rand() - 0.5) * 3.6, (rand() - 0.5) * 2.4];
+    let b: P2, order = rand(), kind = 0;
+    if (rand() < 0.27) b = at(page);
+    else {
+      // A point on a line, by length (the heading is bolder: more points per unit).
+      let u = rand() * rowLen, r = 0;
+      while (r < rows.length - 1 && u > rows[r][1] * rows[r][2]) { u -= rows[r][1] * rows[r][2]; r++; }
+      const [y, wdt, wt] = rows[r];
+      const f = u / (wdt * wt);
+      b = [L0 + f * wdt, y + (rand() - 0.5) * (wt > 1.3 ? 0.05 : 0.025)];
+      order = (r + f) / rows.length;
+      kind = rand() < 0.2 ? 2 : 1;
+    }
+    // A seal point: on the ring (two in three) or the check.
+    let c: P2 = b;
+    if (kind === 2) { c = sealN++ % 3 === 2 ? at(check) : at(ring); c = [c[0] + (rand() - 0.5) * 0.015, c[1] + (rand() - 0.5) * 0.015]; }
+    tA.set(a, i * 3);
+    tB.set([b[0], b[1], (rand() - 0.5) * 0.04], i * 3);
+    tC.set([c[0], c[1], 0.06], i * 3);
+    tSeed.set([order, rand(), rand(), rand()], i * 4);
+    tKind[i] = kind;
+  }
+  const termsGeo = new BufferGeometry();
+  termsGeo.setAttribute("position", new BufferAttribute(new Float32Array(N4 * 3), 3));
+  termsGeo.setAttribute("aA", new BufferAttribute(tA, 3));
+  termsGeo.setAttribute("aB", new BufferAttribute(tB, 3));
+  termsGeo.setAttribute("aC", new BufferAttribute(tC, 3));
+  termsGeo.setAttribute("aSeed", new BufferAttribute(tSeed, 4));
+  termsGeo.setAttribute("aKind", new BufferAttribute(tKind, 1));
+  const termsMat = soft(TERMS_VERT, 2.3, { uForm: { value: 0 }, uAccept: { value: 0 }, uSince: { value: -1 }, uStill: { value: opts.reduced ? 1 : 0 } });
+  const termsPts = new Points(termsGeo, termsMat);
+  termsPts.frustumCulled = false;
+  const pageMat = lineMat(false, 0.22);
+  const sealMat = lineMat(true, 0.5);
+  const sealLine = lines([ring], sealMat);
+  s4.add(lines([page], pageMat), sealLine, termsPts);
+  root.add(s4);
+  let shownAt = 0, accept = 0, acceptGoal = 0, acceptAt = -99;
+
   // --- fades between steps -------------------------------------------------------------
-  const groups = [s1, s2, s3];
+  const groups = [s1, s2, s3, s4];
   const fades: Fade[][] = groups.map((g) => {
     const out: Fade[] = [];
     const seen = new Set<unknown>();
@@ -626,8 +731,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     });
     return out;
   });
-  const vis = [1, 0, 0];
+  const vis = [1, 0, 0, 0];
   let step = 0;
+  /** The group each step shows: the connect step (4) keeps step 3's mark. */
+  const groupOf = (i: number) => (i === 3 ? 3 : i === 4 ? 2 : Math.min(i, 2));
   const applyVis = () => {
     groups.forEach((g, i) => {
       const v = vis[i];
@@ -682,10 +789,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const frame = (dt: number) => {
     time += dt;
     // Reduced motion: each step's still frame is a moment that shows what it means.
-    const t = opts.reduced ? [3.9, 2.2, 0, 0][step] : time;
-    const gi = Math.min(step, 2); // step 4 keeps step 3's group
-    if (!opts.reduced) for (let i = 0; i < 3; i++) vis[i] = MathUtils.damp(vis[i], i === gi ? 1 : 0, 6, dt);
-    const connectMode = step === 3;
+    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0][step] : time;
+    const gi = groupOf(step);
+    if (!opts.reduced) for (let i = 0; i < groups.length; i++) vis[i] = MathUtils.damp(vis[i], i === gi ? 1 : 0, 6, dt);
+    const connectMode = step === 4;
     tilesVis = opts.reduced ? (connectMode ? 0 : 1) : MathUtils.damp(tilesVis, connectMode ? 0 : 1, 7, dt);
     conn = opts.reduced ? connGoal : MathUtils.damp(conn, connGoal, 3, dt);
     applyVis();
@@ -807,6 +914,16 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       haloMat.uniforms.uOpacity.value = (haloBase + glow * haloBase * 1.4) * vis[2] * vis[2];
       mark.scale.setScalar(1 + Math.sin(t * 1.4) * 0.008 + glow * 0.025);
     }
+    if (s4.visible) {
+      accept = opts.reduced ? acceptGoal : MathUtils.damp(accept, acceptGoal, 2.6, dt);
+      termsMat.uniforms.uForm.value = time - shownAt;
+      termsMat.uniforms.uAccept.value = accept;
+      // The pulse starts as the seal's points land.
+      termsMat.uniforms.uSince.value = opts.reduced || !acceptGoal ? -1 : time - acceptAt - 0.75;
+      sealMat.opacity *= smooth(0.55, 1, accept);
+      s4.rotation.y = opts.reduced ? 0 : Math.sin(t * 0.3) * 0.12;
+      s4.position.y = opts.reduced ? 0 : Math.sin(t * 0.7) * 0.025;
+    }
     renderer.render(scene, camera);
   };
 
@@ -833,8 +950,14 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   return {
     setStep(i) {
       if (i === 0 && step !== 0 && !opts.reduced) newCycle(time); // back on step 1: type afresh
+      if (i === 3 && step !== 3) shownAt = time; // the page gathers afresh each time it shows
       step = i;
-      if (opts.reduced) { vis.fill(0); vis[Math.min(i, 2)] = 1; frame(0); }
+      if (opts.reduced) { vis.fill(0); vis[groupOf(i)] = 1; frame(0); }
+    },
+    setAccepted(on) {
+      if (on && !acceptGoal) acceptAt = time;
+      acceptGoal = on ? 1 : 0;
+      if (opts.reduced) frame(0);
     },
     connect() {
       connectAt = time;

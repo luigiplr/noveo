@@ -1,12 +1,14 @@
-// The first-visit welcome, full screen on an opaque ground: four steps over one three.js
-// picture (welcomeScene.ts, loaded with three only now), the last one where you connect a
+// The first-visit welcome, full screen on an opaque ground: five steps over one three.js
+// picture (welcomeScene.ts, loaded with three only now). The fourth is the Terms of Use and
+// Privacy Policy, agreed to before anything is connected; the last is where you connect a
 // model. Without WebGL each step falls back to a small CSS picture. Loaded lazily by
 // Welcome.tsx; the app (and Linux) keeps starting behind it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound, Loader2 } from "lucide-react";
 import useEmblaCarousel from "embla-carousel-react";
 import Fade from "embla-carousel-fade";
-import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";
+import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";
+import { acceptTerms, termsAccepted } from "@/legal";
 import { Button } from "@/components/ui/button";
 import { updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders, type DeviceCode, type OAuthProvider } from "@/ui/oauth";
@@ -42,11 +44,17 @@ const STEPS: Step[] = [
     art: () => <OwnModel />,
   },
   {
+    title: "The ground rules.",
+    body: "You use your own AI account under its terms, and you’re responsible for what you build and deploy. Noveo is free, open source, and comes with no warranty.",
+    art: () => <TermsArt />,
+  },
+  {
     title: "Connect your AI.",
     body: "Sign in with an account you already have.",
     art: () => <OwnModel />,
   },
 ];
+const TERMS = STEPS.length - 2;
 const CONNECT = STEPS.length - 1;
 
 /** onOpenSettings("providers") opens Settings on the Model page with the provider list open. */
@@ -61,6 +69,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<WelcomeScene | null>(null);
   const [gl, setGl] = useState<"loading" | "on" | "off">("loading");
+  const [agreed, setAgreed] = useState(termsAccepted);
 
   // One renderer for all three steps; three.js loads now, never for a returning visitor.
   useEffect(() => {
@@ -82,8 +91,9 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
     scene.current.setColors(css.getPropertyValue("--foreground").trim(), css.getPropertyValue("--agent").trim(), resolved === "dark");
   }, [resolved, gl]);
 
+  // Nothing past the terms until they are agreed to.
   const go = (n: number) => {
-    const next = Math.max(0, Math.min(STEPS.length - 1, n));
+    const next = Math.max(0, Math.min(agreed ? STEPS.length - 1 : TERMS, n));
     if (next === i) return;
     setDir(next > i ? 1 : -1);
     setI(next);
@@ -108,6 +118,10 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   const useKey = () => closeWelcome(() => onOpenSettings("providers"));
   const onConnected = () => scene.current?.connect();
   useEffect(() => { if (i === CONNECT) scene.current?.setConnected(!needsModel); }, [i, needsModel, gl]);
+  useEffect(() => { scene.current?.setAccepted(agreed); }, [agreed, gl]);
+  const agree = (on: boolean) => { acceptTerms(on); setAgreed(on); };
+  /** Leaving (Escape, the close request) goes to the terms first when they aren't agreed to. */
+  const leave = () => (agreed ? closeWelcome() : go(TERMS));
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -117,7 +131,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
 
   const step = STEPS[i];
   return (
-    <DialogPrimitive.Root open onOpenChange={(o) => { if (!o) closeWelcome(); }}>
+    <DialogPrimitive.Root open onOpenChange={(o) => { if (!o) leave(); }}>
       <DialogPrimitive.Portal>
         <style>{CSS}</style>
         <DialogPrimitive.Content
@@ -134,8 +148,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               <Mark className="size-5" color />
               <Wordmark className="text-[13.5px] font-medium tracking-tight" />
             </div>
-            {i < CONNECT - 1 && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(CONNECT)}>
+            {i < TERMS && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(agreed ? CONNECT : TERMS)}>
                 Skip
               </Button>
             )}
@@ -159,6 +173,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                 {step.body}
               </DialogPrimitive.Description>
               {step.note && <p className="mt-2.5 text-[12.5px] text-muted-foreground/80">{step.note}</p>}
+              {i === TERMS && <Agree agreed={agreed} onChange={agree} />}
               {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} />}
             </div>
 
@@ -171,7 +186,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                     key={n}
                     value={String(n)}
                     aria-label={`Step ${n + 1}: ${s.title}`}
-                    className="group flex h-6 items-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    disabled={n > TERMS && !agreed}
+                    className="group flex h-6 items-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed"
                   >
                     <span
                       className={cn(
@@ -205,8 +221,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                     </Button>
                   )
                 ) : (
-                  <Button ref={primary} className="h-10 px-5" onClick={() => go(i + 1)}>
-                    Next <ArrowRight />
+                  <Button ref={primary} className="h-10 px-5" onClick={() => go(i + 1)} disabled={i === TERMS && !agreed}>
+                    {i === TERMS ? "Continue" : "Next"} <ArrowRight />
                   </Button>
                 )}
               </div>
@@ -218,9 +234,54 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   );
 }
 
-/** Step 4: sign-in tiles from the OAuth registry, or the source already in use. */
+/** Step 4: the agreement, with the Terms and the Privacy Policy a click away (a new tab). */
+function Agree({ agreed, onChange }: { agreed: boolean; onChange: (on: boolean) => void }) {
+  const link = "font-medium text-foreground underline decoration-foreground/25 underline-offset-[3px] transition-colors hover:decoration-foreground/70";
+  return (
+    <div className="mt-6 space-y-2.5">
+      <label data-on={agreed || undefined} className="wl-conn wl-agree flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3.5 transition-[border-color,box-shadow] duration-300">
+        <CheckboxPrimitive.Root
+          checked={agreed}
+          onCheckedChange={(v) => onChange(v === true)}
+          aria-describedby="welcome-terms-note"
+          className="peer mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-foreground/30 bg-background outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-agent data-[state=checked]:bg-agent"
+        >
+          <CheckboxPrimitive.Indicator forceMount className="wl-tick text-white data-[state=unchecked]:opacity-0">
+            <Check className="size-3" strokeWidth={3.2} />
+          </CheckboxPrimitive.Indicator>
+        </CheckboxPrimitive.Root>
+        <span className="text-[13.5px] leading-snug text-foreground/90">
+          I agree to the{" "}
+          <a href="/terms" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Terms of Use</a>
+          {" "}and{" "}
+          <a href="/privacy" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
+        </span>
+      </label>
+      <p id="welcome-terms-note" className="px-1 text-[12px] text-muted-foreground/85">They cover sign-ins, costs from your provider, and what the agent does for you.</p>
+    </div>
+  );
+}
+
+/** Step 4 without WebGL: a page of lines, sealed once agreed (the scene's picture, still). */
+function TermsArt() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center p-3.5" aria-hidden>
+      <div className="relative flex aspect-[1/1.42] h-[86%] flex-col gap-1.5 rounded-lg border bg-background p-3.5">
+        <span className="mb-1 h-2 w-[48%] rounded-full bg-foreground/50" />
+        {[92, 86, 90, 60, 0, 88, 82, 52].map((w, n) => (w ? <span key={n} className="h-1 rounded-full bg-foreground/15" style={{ width: `${w}%` }} /> : <span key={n} className="h-1.5" />))}
+        <span className="mt-auto h-px w-[40%] bg-foreground/30" />
+        <span className="absolute right-3 bottom-3 grid size-7 place-items-center rounded-full border-2 border-agent/70 text-agent">
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Step 5: sign-in tiles from the OAuth registry, or the source already in use. */
 function Connect({ needsModel, onConnected, onUseKey }: { needsModel: boolean; onConnected: () => void; onUseKey: () => void }) {
-  const providers = signInProviders();
+  // Experimental sign-ins stay in Settings, which shows their warning before each one starts.
+  const providers = signInProviders().filter((p) => !p.warning);
   const settings = useFactory((s) => s.settings);
   const active = settings.unset ? null : settings.preset;
   const [, setTick] = useState(0);
@@ -475,6 +536,12 @@ const CSS = `
   box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 6%, transparent), 0 10px 24px -18px rgb(0 0 0 / .5);
 }
 .wl-conn:hover:not(:disabled) { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); }
+.wl-agree[data-on] {
+  border-color: color-mix(in oklch, var(--agent) 50%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 8%, transparent), 0 0 0 3px color-mix(in oklch, var(--agent) 10%, transparent);
+}
+.wl-tick { display: grid; transition: opacity .15s, transform .25s cubic-bezier(.3,1.6,.5,1); }
+.wl-tick[data-state="unchecked"] { transform: scale(.4); }
 .wl-conn[data-on] {
   border-color: color-mix(in oklch, var(--agent) 50%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 8%, transparent), 0 0 0 2px color-mix(in oklch, var(--agent) 9%, transparent);
@@ -532,7 +599,7 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) {
   .wl-root, .wl-root[data-leaving], .wl-step { animation: none; }
   .wl-root[data-leaving] { opacity: 0; }
-  .wl-tile, .wl-tile svg { transition: none; }
+  .wl-tile, .wl-tile svg, .wl-tick { transition: none; }
   .wl-in, .wl-caret, .wl-draw, .wl-dot, .wl-fill, .wl-packet, .wl-pick { animation: none; }
   .wl-packet { left: 50%; }
 }
