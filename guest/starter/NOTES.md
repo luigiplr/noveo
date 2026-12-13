@@ -13,7 +13,7 @@ The traps that break most often. When an API isn't here, read its page in
 - Metadata: export `metadata` (title, description) from each page, written from the brief.
 - Env: server code reads `process.env.X` from `.env.local`. Client code sees only `NEXT_PUBLIC_X`.
 - JSX text: escape apostrophes (`{"We'd"}` or `&apos;`) and literal `<`, `>`, `{` and `}`.
-- Fonts: `next/font/google` downloads at compile time and fails here with no network. Import the installed `@fontsource` packages (DESIGN.md, Type).
+- Fonts: import the installed `@fontsource` packages (DESIGN.md, Type). `next/font/google` downloads at compile time, which is slow here.
 
 ## Tailwind v4
 

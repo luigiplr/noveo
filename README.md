@@ -89,6 +89,8 @@ Safari takes extensions inside a small Mac app. `apps/extension/safari/` is that
 
 **Noveo Relay** is a small Rust/Tauri app that lives only in the Mac menu bar or Windows tray. It has no window. Its menu copies the pairing token, starts or stops the relay, and quits. Pair it in Settings → Network. The loopback server accepts only Noveo's origins with that token, refuses private targets, rechecks redirects, and streams responses. Requests go from your computer to the target, never through our infrastructure.
 
+The Relay also gives Linux in the tab real sockets. A Wisp server on `127.0.0.1:47833` takes the same origins and token, and the next boot uses it in place of the page. Unlike the HTTP relay it can reach your local network and this computer, so Linux can talk to services there.
+
 ```sh
 pnpm desktop        # run the tray app
 pnpm desktop:build  # build the Mac .dmg; the GitHub workflow builds Mac and Windows
@@ -118,7 +120,7 @@ Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
 - It needs Chrome or another browser with WebAssembly JSPI.
 - Without the extension or the Relay, the tab can only reach sites that allow browser requests (CORS).
-- Linux in the tab reaches only the npm registry, so it can install packages but can't call other sites.
+- Linux in the tab uses the network as usual: `bun add`, `curl`, `git` and Node's `fetch()` take ordinary `https://` addresses. Without the Relay it reaches only sites that allow browser requests, over HTTP. A blocked site says so in one line. With the Relay paired it reaches the rest, including your local network.
 
 ## Licence
 

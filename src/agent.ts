@@ -68,7 +68,7 @@ const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
-- The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code.
+- Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. A site that blocks browser requests fails with one line saying so: don't retry it.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - ${LOGS_GUIDE}

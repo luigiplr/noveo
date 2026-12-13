@@ -115,8 +115,8 @@ async function sh(cmd, input, quiet = false) {
 // Everything that is downloaded, unpacked or installed goes to tmpfs (guest memory)
 // first, is pruned there, and only what runs is copied onto the data disk: a block
 // written to the disk stays in the sparse image even after the file is deleted.
-// The tab has no network, so npm, its cache, Node's headers, source maps and the image
-// optimizer (sharp) are dead weight. Licence files and Next's own docs (next/dist/docs,
+// bun installs packages in the tab, so npm, its cache, Node's headers, source maps and the
+// image optimizer (sharp) are dead weight. Licence files and Next's own docs (next/dist/docs,
 // which agents read for API lookups) stay.
 await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // git (apk: git and its libcurl, pcre2, expat; ~9 MiB). The GitHub CLI is not baked: GitHub's
