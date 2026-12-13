@@ -35,7 +35,7 @@ const GUIDE = `v0id-browser drives the app in the side panel like a person, with
 - type_text inserts text into the field (focus it with element_index); press_key sends Return, Escape, Tab, arrows, with modifiers.
 - Action results say the route, the focused element and the page text; read again with get_window_state to see the new layout.
 - navigate opens a route in the panel; check_preview reports server/build/runtime errors and the rendered text.
-- search_docs looks things up in bundled Next.js, React, shadcn/ui and Tailwind v4 docs; web_fetch reads a public URL that allows browser requests (a page as markdown, JSON, or an image to look at); web_search finds pages when you have no URL.`;
+- search_docs looks things up in bundled Next.js, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind v4 docs; web_fetch reads a public URL that allows browser requests (a page as markdown, JSON, or an image to look at); web_search finds pages when you have no URL.`;
 
 // Argument shapes copied from cua-driver's tools (cua-driver describe <tool>, 0.73.7), minus the desktop parts.
 const elementIndex = { type: "integer", minimum: 0, description: "Element index [N] from the latest get_window_state. Stale once the page is read again." };

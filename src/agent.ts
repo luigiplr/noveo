@@ -70,7 +70,7 @@ const COMMON = `Environment
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
 - The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
-- For docs, use search_docs (Next.js, React, shadcn/ui, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
+- For docs, use search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - ${LOGS_GUIDE}
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
 

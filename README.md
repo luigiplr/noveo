@@ -36,7 +36,7 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | **Preview** | The running app, with DevTools. Select an element and your next message carries its source location and a crop of it |
 | **Linux** | A shell in the guest |
 | **Files** | A Monaco editor over the project |
-| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `generate_image` (with your own OpenAI or xAI key), `design_review` (a reviewer with vision looks at the page at 400 and 1440 px, light and dark), `audit_page` (axe-core accessibility checks and timing numbers), `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn and Tailwind docs) |
+| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `generate_image` (with your own OpenAI or xAI key), `design_review` (a reviewer with vision looks at the page at 400 and 1440 px, light and dark), `audit_page` (axe-core accessibility checks and timing numbers), `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind docs) |
 | **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
 | **Secrets** | When the app needs an API key, the agent asks for it in a masked field. It's kept per project in this browser and given to the app as `.env.local` only while it runs: never in the project's files, commits or downloads, and never shown to the model |
 | **Connections** | Add your own MCP servers in Settings (an address, plus a token or a sign-in) and the agent can use their tools. The tab calls them directly; the list and tokens stay in this browser |
@@ -122,4 +122,12 @@ Contributors and coding agents: read [`AGENTS.md`](AGENTS.md) first.
 
 ## Licence
 
-[MIT](LICENSE). The bundled docs keep their own licences: Next.js and shadcn/ui are MIT, and the React docs are CC BY 4.0. Tailwind's docs are indexed by title and link only.
+[MIT](LICENSE). The bundled docs keep their own licences, and each search result names its source:
+
+- Next.js (vercel/next.js) and shadcn/ui (shadcn-ui/ui): MIT.
+- Radix Primitives (radix-ui/website): MIT, © 2024 WorkOS.
+- React (reactjs/react.dev) and Drizzle ORM (drizzle-team/drizzle-orm-docs): CC BY 4.0.
+- Supabase (supabase/supabase, the database and auth guides): Apache-2.0, © Supabase, Inc.
+- Tailwind CSS (tailwindlabs/tailwindcss.com) is not openly licensed, so only its titles, headings and class names are indexed, with links.
+
+The agent's tools use bippy (MIT) to locate picked elements and axe-core (MPL-2.0) for accessibility checks, both unmodified npm packages.
