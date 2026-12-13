@@ -54,9 +54,18 @@ export function wispRelay(request: Request): Response {
   touch();
   send(packet(T_CONTINUE, 0, u32(BUFFER)));
 
-  ws.addEventListener("message", async (ev) => {
+  // Messages are handled one at a time, in order (a stream's DATA must follow its CONNECT).
+  // workerd hands a binary frame over as a Blob, not an ArrayBuffer.
+  let inbox = Promise.resolve();
+  ws.addEventListener("message", (ev) => {
+    inbox = inbox.then(() => onMessage(ev.data as string | ArrayBuffer | Blob)).catch(() => {});
+  });
+  const onMessage = async (raw: string | ArrayBuffer | Blob) => {
     touch();
-    const data = typeof ev.data === "string" ? new TextEncoder().encode(ev.data) : new Uint8Array(ev.data as ArrayBuffer);
+    const data =
+      typeof raw === "string" ? new TextEncoder().encode(raw)
+      : raw instanceof ArrayBuffer ? new Uint8Array(raw)
+      : new Uint8Array(await raw.arrayBuffer());
     if (data.length < 5) return;
     const type = data[0];
     const id = new DataView(data.buffer, data.byteOffset).getUint32(1, true);
@@ -116,7 +125,7 @@ export function wispRelay(request: Request): Response {
       streams.delete(id);
       try { stream.socket.close(); } catch {}
     }
-  });
+  };
   const shutdown = () => { for (const s of streams.values()) try { s.socket.close(); } catch {} streams.clear(); clearTimeout(idle); };
   ws.addEventListener("close", shutdown);
   ws.addEventListener("error", shutdown);

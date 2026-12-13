@@ -1,5 +1,7 @@
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
+import vinext from "vinext";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
@@ -21,8 +23,44 @@ const isolation = {
 const aperture = process.env.APERTURE_URL?.replace(/\/+$/, "");
 const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
 
-export default defineConfig({
+/**
+ * In a build, public/ is not copied (public/unk holds the 4 GiB dev disk images; production
+ * serves them from R2 through worker/disk.ts). The Service Worker is the one public file the
+ * site needs: it is emitted into the client output, with an .assetsignore for safety.
+ */
+function publicForBuild(): Plugin {
+  return {
+    name: "factory-public-for-build",
+    apply: "build",
+    generateBundle() {
+      if (this.environment?.name !== "client") return;
+      this.emitFile({ type: "asset", fileName: "preview-sw.js", source: readFileSync(new URL("./public/preview-sw.js", import.meta.url)) });
+      this.emitFile({ type: "asset", fileName: ".assetsignore", source: "unk/\n" });
+    },
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  // Dev serves public/ as before (public/unk included); a build ships only the Service Worker.
+  publicDir: command === "build" ? false : "public",
   plugins: [
+    // The App Router (app/) with React and RSC; the factory itself renders on the client only.
+    vinext(),
+    // Production runs on Cloudflare Workers (wrangler.jsonc, worker/index.ts). Dev stays
+    // vinext's own server with the dev-only plugins below.
+    ...(command === "build" ? [cloudflare({ viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] } }), publicForBuild()] : []),
+    {
+      // COOP/COEP on every dev response, vinext's pages included (next.config.ts sets them
+      // too, and the Worker in production).
+      name: "factory-isolation-dev",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use((_req, res, next) => {
+          for (const [k, v] of Object.entries(isolation)) res.setHeader(k, v);
+          next();
+        });
+      },
+    },
     {
       // The Wisp relay for src/net.ts (fetch with no CORS) and, later, the guest's network:
       // WebSocket upgrades on /wisp/ become TCP connections from this machine. Public
@@ -35,7 +73,6 @@ export default defineConfig({
         });
       },
     },
-    react(),
     tailwindcss(),
     {
       // Aperture refuses any request that carries a browser Origin ("cross-origin request
@@ -77,4 +114,4 @@ export default defineConfig({
   // keep both out of the dependency pre-bundle so neither is moved away from it.
   optimizeDeps: { exclude: ["libfx", "unkernel"] },
   build: { target: "es2022" },
-});
+}));
