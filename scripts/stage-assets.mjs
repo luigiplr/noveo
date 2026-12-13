@@ -80,6 +80,8 @@ writeFileSync(file, lines.join("\n"));
     if (!f) throw new Error(`no ${b} zip in ${out}`);
     cpSync(join(out, f), join(client, "extension", `v0id-network-${b}.zip`));
   }
+  // The one-line installer the dialog offers: curl -fsSL <site>/extension/install.sh | sh
+  cpSync(join(ext, "install.sh"), join(client, "extension", "install.sh"));
   console.log(`staged the extension's zips (${zips.filter((f) => !f.includes("sources")).join(", ")}) into dist/client/extension`);
 }
 

@@ -68,7 +68,16 @@ pnpm extension:build   # apps/extension/.output/{chrome-mv3,firefox-mv2}
 pnpm extension:zip     # store-ready zips
 ```
 
-To try a build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
+Until it's in the stores, power users can install it by hand from the dialog vøid shows when a site blocks the tab. It offers the zips, a one-line installer, and a prompt to paste into a coding agent:
+
+```sh
+curl -fsSL https://xn--vid-0na.dev/extension/install.sh | sh              # Chrome, Edge, Brave, Arc, Vivaldi
+curl -fsSL https://xn--vid-0na.dev/extension/install.sh | sh -s -- firefox
+```
+
+The script (`apps/extension/install.sh`) unpacks the build to `~/.v0id/network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
+
+To try a local build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
 
 ### vøid Relay for Mac and Windows
 

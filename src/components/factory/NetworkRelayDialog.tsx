@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpRight, ChevronRight } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, Check, ChevronRight, Copy, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RELAY_EVENT } from "@/relay";
@@ -12,6 +12,26 @@ const DOWNLOADS = {
 };
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
 const EXTENSION = { chrome: "/extension/v0id-network-chrome.zip", firefox: "/extension/v0id-network-firefox.zip" };
+const VOID = "https://xn--vid-0na.dev";
+
+/** The one-line installer (apps/extension/install.sh), from this site; for Firefox it says so. */
+function installCommand(firefox: boolean) {
+  const site = location.origin;
+  const env = site === VOID ? "" : `V0ID_SITE=${site} `;
+  return `curl -fsSL ${site}/extension/install.sh | ${env}sh${firefox ? " -s -- firefox" : ""}`;
+}
+/** A prompt for the person's own coding agent (Claude Code, Codex...) to set the extension up with them. */
+function aiPrompt(firefox: boolean) {
+  return [
+    "Help me install the vøid Network browser extension by hand (it isn't in the stores yet).",
+    `1. Read this script, then run it: ${installCommand(firefox)}`,
+    "   It downloads the extension, unpacks it under ~/.v0id/network-extension, copies the folder's path and opens my browser's extensions page.",
+    firefox
+      ? "2. Walk me through Load Temporary Add-on in about:debugging, picking the manifest.json it printed."
+      : "2. Walk me through turning on Developer mode and choosing Load unpacked with the folder it printed.",
+    "3. Then tell me to reload vøid. Don't change anything else on my computer.",
+  ].join("\n");
+}
 
 /**
  * Appears when a site blocks requests from the tab and nothing can make them instead: the two
@@ -39,7 +59,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
 
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open) setHost(null); }}>
-      <DialogContent overlayClassName="z-[70]" className="z-[80] gap-5 overflow-hidden sm:max-w-md">
+      <DialogContent overlayClassName="z-[70]" className="z-[80] grid-cols-[minmax(0,1fr)] gap-5 overflow-hidden sm:max-w-md">
         <Scene open={!!host} />
         <DialogHeader>
           <DialogTitle className="text-[17px]">{host} blocks browser tabs</DialogTitle>
@@ -48,8 +68,8 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2.5">
-          <div className="rounded-xl border px-3.5 py-3">
+        <div className="min-w-0 space-y-2.5">
+          <div className="min-w-0 rounded-xl border px-3.5 py-3">
             <div className="flex items-center gap-2">
               <p className="text-[13.5px] font-medium">Browser extension</p>
               <span className="rounded-full bg-agent/10 px-2 py-0.5 text-[11px] font-medium text-agent">Coming soon</span>
@@ -65,6 +85,11 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
             </button>
             {manual && (
               <div className="mt-2.5 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+                <CopyLine label="In a terminal" text={installCommand(firefox)} />
+                <CopyButton text={aiPrompt(firefox)} done="Copied: paste it to your coding agent">
+                  <Sparkles className="size-3.5" /> Set up with AI
+                </CopyButton>
+                <p className="text-[12px] text-muted-foreground">Or download it and add it yourself:</p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild size="sm" variant={firefox ? "outline" : "default"} className="h-8"><a href={EXTENSION.chrome} download><ArrowDownToLine className="size-3.5" /> Chrome, Edge, Brave, Arc</a></Button>
                   <Button asChild size="sm" variant={firefox ? "default" : "outline"} className="h-8"><a href={EXTENSION.firefox} download><ArrowDownToLine className="size-3.5" /> Firefox</a></Button>
@@ -103,6 +128,32 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A command to copy, in a mono box with a copy button. */
+function CopyLine({ label, text }: { label: string; text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="min-w-0">
+      <p className="mb-1 text-[12px] text-muted-foreground">{label}</p>
+      <div className="flex items-center gap-1 rounded-lg border bg-surface py-1 pr-1 pl-2.5">
+        <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-foreground" title={text}>{text}</code>
+        <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label="Copy the command" onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); })}>
+          {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A button that copies `text`, and says `done` for a moment. */
+function CopyButton({ text, done, children }: { text: string; done: string; children: React.ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button size="sm" variant="outline" className="h-8" onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2400); })}>
+      {copied ? <><Check className="size-3.5 text-ok" /> {done}</> : children}
+    </Button>
   );
 }
 
