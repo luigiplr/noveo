@@ -112,7 +112,7 @@ export function PreviewPane() {
   // the boot scene stays, and hands over to the page itself.
   const painted = useRef(false);
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
-  if (useSettled(visible && !booting, 400)) painted.current = true;
+  if (useSettled(visible && !booting, 200)) painted.current = true;
   // Held until it is known whether the project has changes, so its page never flashes up first.
   const firstLoad = !FORCED && (!painted.current || !touchedKnown) && phase === "ready" && !blank;
   // A project with files of its own that shows the starter, or nothing, has a preview that
@@ -147,7 +147,7 @@ export function PreviewPane() {
     if (reveal?.until === null || (was && !REDUCED)) {
       const o = outlineOf(frame.current);
       if (!o) { setReveal(null); return; }
-      setReveal({ outline: o, until: Date.now() + (reveal?.until === null ? 1500 : 1800) });
+      setReveal({ outline: o, until: Date.now() + (reveal?.until === null ? 600 : 700) });
     }
   }, [base, visible]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -256,8 +256,8 @@ function Center({ children, className }: { children: React.ReactNode; className?
 
 /**
  * Linux starting: the mark forming out of the points, and the word under it in points too, over a
- * transparent DOM copy of it (its box is the glyphs'; screen readers read it). The time joins the
- * word after 5 s, muted; a step shows, as one line, only once it has failed or is stuck.
+ * transparent DOM copy of it (its box is the glyphs'; screen readers read it). No timer: the
+ * moving points say it is working; a step shows, as one line, only once it has failed or is stuck.
  */
 function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
@@ -267,14 +267,12 @@ function Booting({ word = "Starting", note }: { word?: string; note?: string | n
   const waiting = useFactory((s) => s.bootWaiting);
   const failed = steps.find((s) => s.state === "error");
   const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined);
-  const time = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
   return (
     <Center>
       <div className="flex w-full max-w-md flex-col items-center text-center">
         <div data-scene-mark className="mb-7 size-36" />
-        <p role="status" className="relative leading-none">
+        <p role="status" className="leading-none">
           <span data-scene-word className="inline-block px-1 text-[30px] leading-[44px] font-medium tracking-[-0.02em] text-transparent select-none">{word}</span>
-          {secs >= 5 && <span data-void-text="tight" className="absolute top-1/2 left-full ml-3 -translate-y-1/2 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums animate-in fade-in">· {time}</span>}
         </p>
         <div className="mt-2 flex min-h-5 flex-col items-center">
           {waiting && (

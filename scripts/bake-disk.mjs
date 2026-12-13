@@ -14,6 +14,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { PROJECT_AGENTS_MD } from "../src/projectGuide.ts";
 
 const OUT = fileURLToPath(new URL("../public/unk/", import.meta.url));
 // The port next dev listens on in the guest (NEXT_PORT in src/linux.ts): fixed, not the
@@ -38,50 +39,10 @@ export default {
 };
 `;
 
-// The environment guide every agent in the tab reads (fx loads AGENTS.md).
-const AGENTS_MD = `# This environment
-
-You are editing a Next.js 16 app (App Router, React 19, JavaScript .jsx) in /home/user/app.
-It runs on Linux inside the user's browser tab (unkernel: Alpine, aarch64, emulated, so it
-is correct but several times slower than a laptop).
-
-- \`next dev --turbopack\` starts with Linux on port ${PORT} with basePath /preview; until it
-  answers the panel renders the app in the browser. It then hot-reloads every file you save
-  (about 0.1 s once warm), and the factory restarts it within a few seconds if it goes down.
-  If it stays down, run \`pnpm dev\` (it waits until next dev answers, and never starts a
-  second one).
-- Its log is /tmp/next.log: read the end of it after a change to see compile and runtime
-  errors. \`curl -s localhost:${PORT}/preview\` (or /preview/<route>) shows what a page renders.
-- \`git\` is installed for local history. The only network is the npm registry:
-  \`pnpm add <pkg>\` works (slowly; prefer what is installed). Other hosts (GitHub,
-  nodejs.org, apk mirrors) are unreachable, so do not fetch from the internet. Use next, react,
-  react-dom, Tailwind CSS v4 (utility classes in className; app/globals.css starts with
-  \`@import "tailwindcss"\`, add theme tokens there with @theme), lucide-react (icons), the
-  @fontsource fonts listed in DESIGN.md, and your own code. pnpm is the package manager
-  (\`pnpm exec\`, \`pnpm run\`); there is no npm.
-- The React Compiler is on: write plain components; no manual useMemo/useCallback needed.
-- All of Next.js works: server components (async too), "use client" components, server
-  actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx.
-- Leave next.config.mjs alone. Prefer small, complete files; make the UI look designed.
-
-## Guides (~/.factory/skills; read them with read_file)
-
-- Before designing a new app or page, read ~/.factory/skills/design/SKILL.md. It points to
-  DESIGN.md (the house rules, the installed fonts) and to Anthropic's and Vercel's guides.
-- Before using a Next.js API you are unsure of, read NOTES.md, then
-  ~/.factory/skills/nextjs/SKILL.md (the bundled docs, Vercel's React performance rules).
-- ~/.factory/skills/README.md lists every guide with its source and licence.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in \`node_modules/next/dist/docs/\` (resolved from this file's directory; in monorepos the \`next\` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by \`next dev\` — verify at \`node_modules/next/dist/server/lib/generate-agent-files.js\`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-`;
+// The starter's AGENTS.md is about the project only (src/projectGuide.ts). Where it runs is the
+// harness's to say: the chat agent's system prompt, and fx's ~/.fx/AGENTS.md, which the factory
+// writes at boot (src/ui/fxEnvironment.ts).
+const AGENTS_MD = PROJECT_AGENTS_MD;
 
 // Files in this repo that go onto the guest disk: the starter's DESIGN.md and NOTES.md, and
 // the guides in ~/.factory/skills (guest/skills/README.md lists their sources and licences).

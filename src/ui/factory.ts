@@ -17,11 +17,13 @@ import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, pr
 import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble } from "@/modelRetry";
 import { relayAvailable, tunnelFetch } from "@/net";
 import { kv } from "./kv";
+import { guidesPrompt, syncUserSkills } from "@/skillsCatalog";
 import { costOf, formatUsd, refreshPrices, type Cost } from "./prices";
 import { chatToTerminal, finishedHistory, readCheckpoint, sameTurn, writeCheckpoint, type FxHistory } from "./fxSync";
 import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
+import { installGuides } from "./fxEnvironment";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -576,6 +578,7 @@ let beforeCheckpoint: Uint8Array | undefined;
 /** Browser screenshots' thumbnails, waiting for their tool_end. */
 const shotThumbs: string[] = [];
 let agentFull = false;
+let agentGuides = "";
 let controller: AbortController | undefined;
 
 const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
@@ -709,7 +712,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       const id = tools.get(callId);
       const image = name === "get_window_state" ? shotThumbs.shift() : undefined;
       if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000), ...(image ? { image } : {}) });
-      // The agent may have started next dev (restart-next): take it on.
+      // next dev may have come up meanwhile (restart-next after a crash): take it on.
       if (name === "run" && !state.turboReady) void adoptNext();
     },
     changed,
@@ -739,6 +742,10 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // The prompt says what the panel runs: all of Next.js once Turbopack is up.
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
   agentFull = state.turboReady;
+  // Settings → Skills changed which guides are on: a new agent gets the new index (and the conversation).
+  const guides = await guidesPrompt();
+  if (agentPair && agentGuides !== guides) dropAgent();
+  agentGuides = guides;
   const { makeAgent, runTurn } = await agentModule();
   agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, savedCheckpoint);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
@@ -1009,6 +1016,9 @@ export async function start() {
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     linuxUp();
+    // fx's guide to this machine, and the project's AGENTS.md about the project only (fxEnvironment.ts).
+    void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
+    void syncUserSkills().catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
     linux.onPreviewHealth((h, note) => {
       const was = state.previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
@@ -1095,6 +1105,7 @@ export async function refreshProjects() {
 /** After the guest's files changed under the views: the open project is another one. */
 export const projectChanged = () => opened();
 async function opened() {
+  void installGuides().catch(() => {}); // the project just opened may carry the older AGENTS.md
   stop();
   versions = [];
   publishVersions();

@@ -14,6 +14,7 @@ import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { retryingFetch } from "./modelRetry";
+import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
 import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 
@@ -46,11 +47,10 @@ const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 - It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
 - The tab has no network: no new npm packages, no fetching from the internet at runtime. Use what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code.
-- Before designing a new app or page, read ~/.factory/skills/design/SKILL.md once and follow it.
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use search_docs (Next.js, React, shadcn/ui, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
 - ${LOGS_GUIDE}
-- Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone.`;
+- Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
 
 const LOOP = `Loop
 1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
@@ -394,7 +394,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         name: `sub-${++agentSeq}`,
         ...providerOptions(route, model),
         model,
-        instructions: [SUB, COMMON, full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].join("\n\n"),
+        instructions: [SUB, COMMON, await guidesPrompt(), full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].filter(Boolean).join("\n\n"),
         tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user"),
       });
       let text = "";
@@ -474,7 +474,8 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     name: `chat-${++agentSeq}`,
     ...providerOptions(route, model),
     model,
-    instructions: [full ? FULL : INSTANT, browser.instructions].filter(Boolean).join("\n\n"),
+    // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
+    instructions: [full ? FULL : INSTANT, await guidesPrompt(), browser.instructions].filter(Boolean).join("\n\n"),
     tools: [...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : [])],
   });
 

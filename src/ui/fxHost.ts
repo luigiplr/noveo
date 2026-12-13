@@ -4,7 +4,7 @@
 import { createFxTerminal, supportsJspi, xtermAdapter, type FxTerminal, type FxTerminalAdapter, type FxWorkspace } from "libfx/browser";
 import type { Terminal } from "@xterm/xterm";
 import { APP_DIR, exec, readFile } from "@/linux";
-import { LOGS, LOGS_GUIDE, refreshLogs } from "./guestLogs";
+import { LOGS, refreshLogs } from "./guestLogs";
 import { isDevCommand, runDevCommand } from "./devCommand";
 import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
@@ -35,12 +35,8 @@ export const workspace: FxWorkspace = {
   async readFile({ path }) {
     await linuxReady;
     if (path.startsWith(LOGS)) await refreshLogs(path);
-    else if (path.startsWith(APP_DIR + "/")) {
-      const text = await readFile(path.slice(APP_DIR.length + 1));
-      // fx reads the app's AGENTS.md as its guide: add where the page's logs are.
-      return path === `${APP_DIR}/AGENTS.md` && text !== null ? `${text}\n## Logs\n\n${LOGS_GUIDE}\n` : text;
-    }
-    // Outside the app (e.g. ~/.fx/AGENTS.md): cat it in the guest.
+    else if (path.startsWith(APP_DIR + "/")) return readFile(path.slice(APP_DIR.length + 1));
+    // Outside the app: cat it in the guest.
     const r = await exec(`cat '${path.replace(/'/g, "'\\''")}' 2>/dev/null || exit 3`, 10_000);
     return r.code === 0 ? r.output : null;
   },

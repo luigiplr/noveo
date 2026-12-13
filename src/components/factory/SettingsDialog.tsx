@@ -25,6 +25,8 @@ import { WebSearchSettings } from "./WebSearchSettings";
 import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
+import { SkillsSettings } from "./SkillsSettings";
+import { LinuxSettings } from "./LinuxSettings";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -36,7 +38,7 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "appearance" | "notifications" | "search" | "network" | "github";
+type Section = "model" | "appearance" | "notifications" | "search" | "skills" | "linux" | "network" | "github";
 const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
@@ -159,6 +161,10 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <Appearance />
             ) : section === "search" ? (
               <WebSearchSettings />
+            ) : section === "skills" ? (
+              <SkillsSettings />
+            ) : section === "linux" ? (
+              <LinuxSettings />
             ) : section === "network" ? (
               <NetworkSettings />
             ) : section === "notifications" ? (
@@ -297,6 +303,8 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
           <RailTab value="appearance" icon="appearance" label="Appearance" />
           <RailTab value="notifications" icon="notifications" label="Notifications" />
           <RailTab value="search" icon="search" label="Web search" />
+          <RailTab value="skills" icon="skills" label="Skills" />
+          <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
           <p className="mt-4 px-2 pb-1 text-[11px] font-medium text-muted-foreground">Account</p>
           {ACCOUNTS.map((a) => <RailTab key={a.id} value={a.id} icon={a.id} label={a.label} />)}
@@ -340,6 +348,8 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         <option value="appearance">Appearance</option>
         <option value="notifications">Notifications</option>
         <option value="search">Web search</option>
+        <option value="skills">Skills</option>
+        <option value="linux">Linux</option>
         <option value="network">Network</option>
         {ACCOUNTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
       </select>

@@ -32,7 +32,7 @@ function holes(texts: HTMLElement[], box: DOMRect): string {
 }
 
 /** Seconds the scene takes to leave: the ground and the points dissolve together, and the app comes up through them. */
-const LEAVE_MS = 900;
+const LEAVE_MS = 400;
 
 export function PaneScene({ mode, activity = "", word = "Starting", outline = null }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null }) {
   const [mounted, setMounted] = useState(mode !== null);

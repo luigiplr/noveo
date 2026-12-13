@@ -156,7 +156,7 @@ void main() {
 }`;
 
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
-const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 1.15;
+const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
 
 type Layout =
   | { kind: "boot"; word: string }
@@ -499,10 +499,13 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     }
     renderer.render(scene, camera);
   };
-  const frame = () => {
+  const frame = (now: number) => {
     raf = rafIn!.requestAnimationFrame(frame);
-    timer.update(); // its own clock: a popped-out pane's frame times count from another origin
-    acc += Math.min(0.1, timer.getDelta());
+    // The frame's own (vsync) time, not performance.now() when the callback runs: that lags by
+    // whatever the main thread did first, so the steps would wobble and the motion judder. A
+    // popped-out pane's times count from another origin: its first step after a move is clamped.
+    timer.update(now);
+    acc += Math.min(0.1, Math.max(0, timer.getDelta()));
     if (acc < 1 / 62) return;
     const step = acc; acc = 0;
     if (!w || !h) return;
@@ -513,8 +516,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     else if (pending) { advance(); moving = true; }
     else held += step;
     const op = mode ? 1 : 0;
-    // Out slowly enough to read as a dissolve, with the ground (PaneScene fades it over 0.9 s).
-    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 3.2, step);
+    // Out with the ground (PaneScene fades it over 0.4 s): still a dissolve, not a cut.
+    U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 7, step);
     if (Math.abs(op - U.uOpacity.value) > 0.002) moving = true;
     U.uBootP.value = MathUtils.damp(U.uBootP.value, bootGoal, mode === "boot" ? 3 : 5, step);
     U.uPointerOn.value = MathUtils.damp(U.uPointerOn.value, pointerGoal, 1.5, step);

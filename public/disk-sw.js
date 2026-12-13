@@ -6,8 +6,11 @@
 //   <snapshot>  next-*.snap.gz, the warmed memory snapshot, whole
 // On the site they are not files. scripts/split-disk.mjs splits each bake into static,
 // immutable pieces under /unk/<version>/ (no file over Workers Static Assets' 25 MiB):
-//   index.json, blocks/<n> (4 MiB each, empty ones left out; gzipped when index.encoding
-//   is "gzip"), <distro>, snap/<i> (20 MiB parts)
+//   index.json, blocks/<n> (4 MiB each, empty ones left out; packed as index.encoding says),
+//   <distro>, snap/<i> (the snapshot in 20 MiB parts; packed as index.snapEncoding says)
+// Packed pieces are unpacked once, when they arrive, and kept unpacked: a later visit reads
+// them as they are, with no decoding. zstd has no DecompressionStream, so fzstd unpacks it
+// (a maintained 8 KB decoder, importScripts'd as /fzstd-sw.js; vite.config.ts serves it).
 // This answers each request from those pieces: the data disk's ranges are stitched from
 // the blocks they cover (zeros where a block is empty), the distro's are cut from the whole
 // file, and the snapshot is the parts end to end. Every piece is kept in Cache Storage under
@@ -18,7 +21,11 @@
 // In dev (vite serves public/unk as plain files) there is no /unk/<version>/index.json, so
 // requests go to the network as they are.
 
+importScripts("/fzstd-sw.js"); // self.fzstd
+
 const DISK_CACHE = "linux-disk-v2";
+/** Marks a cached piece that is kept unpacked (older ones were cached as shipped). */
+const UNPACKED = "x-v0id-unpacked";
 const BLOCK_RAM = 12; // blocks kept unpacked in memory (48 MiB): a boot reads each many times
 
 /** version → Promise<index | null> */
@@ -76,7 +83,7 @@ const inflight = new Map(); // url → Promise<Uint8Array>
  * the body) or a 5xx/429, after 0.5, 1, 2 and 4 s: a piece that fails reaches the kernel as
  * an I/O error on its disk. Other statuses (a 404: a deploy removed the bake) fail at once.
  */
-async function fetchPiece(url, init) {
+async function fetchRetrying(url, init) {
   for (let attempt = 0; ; attempt++) {
     let error;
     try {
@@ -93,9 +100,44 @@ async function fetchPiece(url, init) {
   }
 }
 
-/** Unpacks a gzipped piece (DecompressionStream: no library). */
-async function gunzip(bytes) {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+/**
+ * How a piece is packed: { encoding, size } (size: its unpacked bytes, so the decoder fills
+ * one buffer), or null for one shipped as it is (index.json, the distro, boot.json).
+ */
+function packingOf(index, url) {
+  if (!index) return null;
+  const rest = url.slice(`/unk/${index.version}/`.length);
+  if (rest.startsWith("blocks/") && index.encoding) return { encoding: index.encoding, size: index.block };
+  const part = /^snap\/(\d+)$/.exec(rest);
+  if (part && index.snapEncoding) return { encoding: index.snapEncoding, size: Math.min(index.part, index.snapshotSize - Number(part[1]) * index.part) };
+  return null;
+}
+
+/** A packed piece's bytes. gzip: the browser's own DecompressionStream; zstd: fzstd. */
+async function unpack(bytes, { encoding, size }) {
+  if (encoding === "zstd") return self.fzstd.decompress(bytes, new Uint8Array(size));
+  if (encoding === "gzip") return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  throw new Error(`unknown encoding ${encoding}`);
+}
+
+/** The piece from the network, unpacked and put in Cache Storage that way. */
+async function fetchPiece(cache, abs, url, packing, init, onShipped) {
+  const shipped = await fetchRetrying(abs, init);
+  onShipped?.(shipped.length);
+  const bytes = packing ? await unpack(shipped, packing) : shipped;
+  await cache.put(abs, new Response(bytes, { headers: { "content-type": "application/octet-stream", [UNPACKED]: "1" } })).catch(() => {});
+  return bytes;
+}
+
+/** The piece from Cache Storage, or null. One cached packed (an older Service Worker) is unpacked and kept unpacked from now on. */
+async function cachedPiece(cache, abs, packing) {
+  const res = await cache.match(abs);
+  if (!res) return null;
+  const stored = new Uint8Array(await res.arrayBuffer());
+  if (!packing || res.headers.get(UNPACKED)) return stored;
+  const bytes = await unpack(stored, packing);
+  await cache.put(abs, new Response(bytes, { headers: { "content-type": "application/octet-stream", [UNPACKED]: "1" } })).catch(() => {});
+  return bytes;
 }
 
 /** Every piece the page asked for, in first-use order (scripts/trace-boot.mjs reads it). */
@@ -103,11 +145,10 @@ const needed = [];
 const neededSet = new Set();
 
 /**
- * A piece's bytes; `gzipped` ones are kept packed in Cache Storage and unpacked in memory.
- * `inflight` holds a piece as shipped (packed), so anything else that fetches pieces can
- * join a fetch already running; unpacking happens after it.
+ * A piece's bytes, unpacked. `inflight` holds the unpacked bytes, so anything else that
+ * fetches pieces (warming) joins a fetch already running instead of starting another.
  */
-async function diskPiece(url, gzipped = false) {
+async function diskPiece(url, packing = null) {
   if (!neededSet.has(url)) { neededSet.add(url); needed.push(url); }
   const held = ram.get(url);
   if (held) { ram.delete(url); ram.set(url, held); return held; }
@@ -116,17 +157,12 @@ async function diskPiece(url, gzipped = false) {
     p = (async () => {
       const cache = await caches.open(DISK_CACHE);
       const abs = new URL(url, self.location.origin).href;
-      const res = await cache.match(abs);
-      if (res) return new Uint8Array(await res.arrayBuffer());
-      const body = await fetchPiece(abs);
-      await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
-      return body;
+      return (await cachedPiece(cache, abs, packing)) ?? fetchPiece(cache, abs, url, packing);
     })();
     inflight.set(url, p);
     p.finally(() => { if (inflight.get(url) === p) inflight.delete(url); }).catch(() => {});
   }
-  const shipped = await p;
-  const bytes = gzipped ? await gunzip(shipped) : shipped;
+  const bytes = await p;
   ram.set(url, bytes);
   while (ram.size > BLOCK_RAM) ram.delete(ram.keys().next().value);
   return bytes;
@@ -157,7 +193,8 @@ async function dataBytes(index, start, end) {
   for (let n = Math.floor(start / index.block); n * index.block <= end; n++) {
     if (!kept.has(n)) continue; // an empty block: zeros, as `out` already is
     const b0 = n * index.block;
-    jobs.push(diskPiece(`/unk/${index.version}/blocks/${n}`, index.encoding === "gzip").then((block) => {
+    const url = `/unk/${index.version}/blocks/${n}`;
+    jobs.push(diskPiece(url, packingOf(index, url)).then((block) => {
       const from = Math.max(start, b0), to = Math.min(end, b0 + index.block - 1);
       out.set(block.subarray(from - b0, to - b0 + 1), from - start);
     }));
@@ -182,9 +219,10 @@ function snapshotAnswer(index) {
     async pull(c) {
       if (i >= index.parts) return c.close();
       const url = `/unk/${index.version}/snap/${i++}`;
-      if (i < index.parts) diskPiece(`/unk/${index.version}/snap/${i}`).catch(() => {}); // the next part, meanwhile
+      const next = `/unk/${index.version}/snap/${i}`;
+      if (i < index.parts) diskPiece(next, packingOf(index, next)).catch(() => {}); // the next part, meanwhile
       try {
-        c.enqueue(await diskPiece(url));
+        c.enqueue(await diskPiece(url, packingOf(index, url)));
         ram.delete(url); // 20 MiB each: not worth holding
       } catch (e) {
         c.error(e);
@@ -237,21 +275,19 @@ const WARM_PARALLEL = 3;
 let warming = null; // { version, promise }
 self.diskWarmState = null; // { version, done, total, bytes, totalBytes, state }
 
-/** Puts one piece in the cache without holding it in memory; joins a fetch already running. */
-async function warmPiece(url) {
+/** Puts one piece in the cache (unpacked) without holding it in memory; joins a fetch already running. Returns the bytes it downloaded. */
+async function warmPiece(url, packing) {
   if (ram.has(url)) return 0;
   if (inflight.has(url)) { await inflight.get(url).catch(() => {}); return 0; }
   const cache = await caches.open(DISK_CACHE);
   const abs = new URL(url, self.location.origin).href;
   if (await cache.match(abs)) return 0;
   if (inflight.has(url)) { await inflight.get(url).catch(() => {}); return 0; }
-  const p = (async () => {
-    const body = await fetchPiece(abs, { priority: "low" });
-    await cache.put(abs, new Response(body, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
-    return body;
-  })();
+  let shipped = 0;
+  const p = fetchPiece(cache, abs, url, packing, { priority: "low" }, (n) => (shipped = n));
   inflight.set(url, p);
-  try { return (await p).length; } finally { if (inflight.get(url) === p) inflight.delete(url); }
+  try { await p; } finally { if (inflight.get(url) === p) inflight.delete(url); }
+  return shipped;
 }
 
 function slowNetwork() {
@@ -284,7 +320,7 @@ async function runWarm() {
     const worker = async () => {
       while (next < list.length) {
         const url = list[next++];
-        try { st.bytes += await warmPiece(url); } catch {}
+        try { st.bytes += await warmPiece(url, packingOf(index, url)); } catch {}
         st.done++;
         if (Date.now() - lastTell > 250 || st.done === st.total) { lastTell = Date.now(); void tellPages(st); }
       }

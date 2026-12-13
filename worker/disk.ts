@@ -5,9 +5,20 @@
 //   /unk/<data>      Range requests over the 4 GiB data disk, from its 4 MiB blocks (zeros elsewhere)
 //   /unk/<distro>    Range requests over alpine.erofs (static assets answer a Range with 200)
 //   /unk/<snapshot>  the snapshot's parts end to end
+// Pieces are packed as index.json says (zstd, or gzip in older bakes); this unpacks them
+// before answering. Workers can't compile Wasm at run time, so zstd is fzstd (plain JS).
+import { decompress } from "fzstd";
 
 type Assets = { fetch(request: Request | string): Promise<Response> };
-type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; encoding?: "gzip"; parts: number; snapshotSize: number };
+type Encoding = "gzip" | "zstd";
+type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; encoding?: Encoding; part: number; parts: number; snapshotSize: number; snapEncoding?: Encoding };
+
+/** A piece's bytes, unpacked; `size` is how many there are (fzstd fills one buffer). */
+async function unpacked(r: Response, encoding: Encoding | undefined, size: number): Promise<Uint8Array> {
+  if (encoding === "zstd") return decompress(new Uint8Array(await r.arrayBuffer()), new Uint8Array(size));
+  const body = encoding === "gzip" ? r.body!.pipeThrough(new DecompressionStream("gzip")) : r.body!;
+  return new Uint8Array(await new Response(body).arrayBuffer());
+}
 
 const HEADERS = { "accept-ranges": "bytes", "content-type": "application/octet-stream", "cross-origin-resource-policy": "same-origin", "cache-control": "no-store" };
 
@@ -65,9 +76,7 @@ export async function serveDisk(request: Request, assets: Assets): Promise<Respo
         if (!kept.has(n)) continue;
         const b0 = n * index.block;
         jobs.push(asset(assets, url.origin, `${base}blocks/${n}`).then(async (r) => {
-          // Blocks are gzipped when index.encoding says so (scripts/split-disk.mjs).
-          const body = index.encoding === "gzip" ? r.body!.pipeThrough(new DecompressionStream("gzip")) : r.body!;
-          const block = new Uint8Array(await new Response(body).arrayBuffer());
+          const block = await unpacked(r, index.encoding, index.block);
           const from = Math.max(start, b0), to = Math.min(end, b0 + index.block - 1);
           out.set(block.subarray(from - b0, to - b0 + 1), from - start);
         }));
@@ -85,7 +94,17 @@ export async function serveDisk(request: Request, assets: Assets): Promise<Respo
     if (request.method === "HEAD") return new Response(null, { headers: { ...HEADERS, "content-length": String(index.snapshotSize) } });
     const { readable, writable } = new FixedLengthStream(index.snapshotSize);
     (async () => {
-      for (let i = 0; i < index.parts; i++) await (await asset(assets, url.origin, `${base}snap/${i}`)).body!.pipeTo(writable, { preventClose: i < index.parts - 1 });
+      if (!index.snapEncoding) {
+        for (let i = 0; i < index.parts; i++) await (await asset(assets, url.origin, `${base}snap/${i}`)).body!.pipeTo(writable, { preventClose: i < index.parts - 1 });
+        return;
+      }
+      // Packed parts: one at a time, so the Worker holds at most one part unpacked.
+      const w = writable.getWriter();
+      for (let i = 0; i < index.parts; i++) {
+        const size = Math.min(index.part, index.snapshotSize - i * index.part);
+        await w.write(await unpacked(await asset(assets, url.origin, `${base}snap/${i}`), index.snapEncoding, size));
+      }
+      await w.close();
     })().catch((e) => writable.abort(e).catch(() => {}));
     return new Response(readable, { headers: HEADERS });
   }
