@@ -379,6 +379,9 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
     name: "spawn_agent",
     description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
     idempotent: false,
+    // Each sub-agent writes only the files its task gives it, so calls run side by side (libfx runs
+    // a tool that may write alone, one call after another).
+    writes: false,
     inputSchema: {
       type: "object",
       properties: {
@@ -410,7 +413,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         }
         const r = await turn.result;
         if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
-        return text.trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
+        return withoutModelEcho(text).trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
       } finally {
         subRunning--;
         subQueue.shift()?.();
@@ -490,13 +493,35 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
   };
 }
 
+/**
+ * fx's engine says so in the reply's text when a server answers with another name for the model it
+ * was asked for (Aperture answers "anthropic/claude-sonnet-5" for "claude-sonnet-5"). It is the
+ * same model, so the line is noise to the person: it goes to the console instead.
+ */
+const MODEL_ECHO = /^\s*requested model "[^"\n]*", but the server answered with "[^"\n]*"\s*/;
+function withoutModelEcho(text: string): string {
+  const m = MODEL_ECHO.exec(text);
+  if (!m) return text;
+  console.info("[factory]", m[0].trim());
+  return text.slice(m[0].length);
+}
+
 export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentUi, signal?: AbortSignal) {
   const turn = session.prompt(prompt, { signal });
+  // The reply's first text is held until a line ends (or 240 characters), so that notice can be taken out.
+  let lead: string | null = "";
+  const flush = () => { if (lead) { const t = withoutModelEcho(lead); if (t) ui.text(t); } lead = null; };
   for await (const ev of turn as AsyncIterable<any>) {
-    if (ev.type === "text_delta") ui.text(ev.delta);
-    else if (ev.type === "tool_start") ui.toolStart(ev.id, ev.name, ev.input ?? ev.inputPreview);
+    if (ev.type === "text_delta") {
+      if (lead === null) ui.text(ev.delta);
+      else { lead += ev.delta; if (/\n\s*\S/.test(lead) || lead.length > 240) flush(); }
+      continue;
+    }
+    if (ev.type === "tool_start" || ev.type === "tool_end") flush();
+    if (ev.type === "tool_start") ui.toolStart(ev.id, ev.name, ev.input ?? ev.inputPreview);
     else if (ev.type === "tool_end") ui.toolEnd(ev.id, ev.name, ev.isError, ev.content);
   }
+  flush();
   return turn.result;
 }
 
