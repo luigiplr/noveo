@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cancelDeploy, nameFor, needsBridge, PROVIDERS, resetDeploy, runDeploy, TARGETS, useDeployRun, type ProviderId } from "@/deploy";
 import { fixtureMode } from "@/deploy/fixtures";
+import { ago } from "@/deploy/publishPlan";
 import { useReachBlocked } from "@/deploy/reach";
 import { slug } from "@/deploy/source";
 import { projectPrefs, projectSecrets } from "@/deploy/store";
@@ -19,13 +20,6 @@ import { ConnectedRow, ConnectForm, useCredential } from "./Connect";
 import { LaunchBand } from "./LaunchBand";
 import { Logo } from "./Logo";
 
-function ago(ms: number) {
-  const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
-}
 
 /** The connect form's id: the footer's Connect button submits it. */
 const CONNECT_FORM = "deploy-connect";
@@ -114,7 +108,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
         <DialogBody className="pt-5">
           <DialogHeader className="flex-row items-center gap-2 p-0 pr-6">
-            <DialogTitle className="text-[15px]">Deploy</DialogTitle>
+            <DialogTitle className="text-[15px]">Publish</DialogTitle>
             <span className="max-w-48 truncate rounded-md bg-muted px-1.5 py-0.5 text-[12px] text-muted-foreground">{projectName}</span>
             {fixture && <span className="rounded-md bg-warn/15 px-1.5 py-0.5 text-[11px] text-foreground">fixture</span>}
             <DialogDescription className="sr-only">To your own account.</DialogDescription>
@@ -194,7 +188,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           ) : (
             <Button onClick={deploy} disabled={!connected || waitingLinux || checking || (running && !showRun)}>
               {waitingLinux ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
-              {waitingLinux ? "Starting Linux…" : target === "zip" ? "Download" : showRun && status === "done" ? "Deploy again" : showRun && status === "error" ? "Try again" : "Deploy"}
+              {waitingLinux ? "Starting Linux…" : target === "zip" ? "Download" : showRun && status === "error" ? "Try again" : last || (showRun && status === "done") ? "Update" : "Publish"}
             </Button>
           )}
         </DialogFooter>
