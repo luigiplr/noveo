@@ -41,9 +41,9 @@ void main() {
   float t = fract(uTime * (0.16 + 0.08 * fract(seed * 7.1)) + seed);
   float ways = max(uOver, uUnder);
   if (kind < 0.5) {            // the tab: the mark, tight like the logo, breathing a little; its dot blue
-    bool dot = seed > 0.5;
-    p = tab + aData.xy * (1.0 + 0.02 * sin(uTime * 1.4)); a = dot ? 0.95 : 0.85; s = 1.7;
-    vTint = dot ? 1.0 : 0.0;
+    bool onDot = seed > 0.5;
+    p = tab + aData.xy * (1.0 + 0.02 * sin(uTime * 1.4)); a = onDot ? 0.95 : 0.85; s = 1.7;
+    vTint = onDot ? 1.0 : 0.0;
   } else if (kind < 1.5) {     // the site: a globe, its meridians turning; brighter once something reaches it
     float ang = aData.x, part = aData.y;
     vec2 q;
