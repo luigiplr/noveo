@@ -5,6 +5,8 @@
 // takes milliseconds, not minutes. `next/*` imports get small shims.
 import * as esbuild from "esbuild-wasm";
 import wasmURL from "esbuild-wasm/esbuild.wasm?url";
+// Tailwind's browser build: the in-tab preview has no PostCSS, so utilities are made in the page.
+import tailwindURL from "@tailwindcss/browser?url";
 
 export type Source = {
   /** Reads an app-relative path ("app/page.jsx", "node_modules/react/index.js"); null when missing. */
@@ -104,6 +106,9 @@ export async function buildInstant(src: Source): Promise<BuildResult> {
       b.onLoad({ filter: /.*/, namespace: "entry" }, async () => ({ contents: await entrySource(src), loader: "jsx", resolveDir: "" }));
       b.onResolve({ filter: /^next(\/|$)/ }, (a) => ({ path: a.path, namespace: "shim" }));
       b.onLoad({ filter: /.*/, namespace: "shim" }, (a) => ({ contents: shim(a.path), loader: "jsx", resolveDir: "" }));
+      // `@import "tailwindcss"` is Tailwind's browser build's job here (see shellHtml).
+      b.onResolve({ filter: /^tailwindcss$/ }, (a) => (a.kind === "import-rule" ? { path: "tailwindcss", namespace: "empty-css" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "empty-css" }, () => ({ contents: "", loader: "css" }));
       b.onResolve({ filter: /.*/ }, async (a) => {
         const spec = a.path.replace(/^node:/, "");
         if (BUILTINS.has(spec.split("/")[0])) return { path: spec, namespace: "empty" };
@@ -295,8 +300,8 @@ const ce = console.error; console.error = (...a) => { send("console.error", a.ma
   if (!build) return `<!doctype html><html><body style="font-family:system-ui;display:grid;place-content:center;height:100vh;color:#888">Building…</body></html>`;
   if (!build.ok)
     return `<!doctype html><html><head><meta charset="utf-8"><title>Build error</title></head><body style="margin:0;background:#1a1010;color:#ffb4ab;font:13px/1.5 ui-monospace,Menlo,monospace"><div style="padding:24px"><div style="color:#fff;font:600 15px system-ui;margin-bottom:12px">Build failed</div><pre style="white-space:pre-wrap">${escapeHtml(build.errors)}</pre></div></body></html>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${report}</head><body><script type="module">
-const css = document.createElement("style"); css.id = "__instant_css"; css.textContent = ${JSON.stringify(build.css).replace(/</g, "\\u003c")};
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${report}<script src="${tailwindURL}"></script></head><body><script type="module">
+const css = document.createElement("style"); css.id = "__instant_css"; css.type = "text/tailwindcss"; css.textContent = '@import "tailwindcss";\\n' + ${JSON.stringify(build.css).replace(/</g, "\\u003c")};
 const keep = () => { if (!document.getElementById("__instant_css")) document.head.appendChild(css); };
 keep(); new MutationObserver(keep).observe(document.documentElement, { childList: true, subtree: true });
 import(${JSON.stringify(`${BASE}/__bundle.js?v=${version}`)});
