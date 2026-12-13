@@ -26,7 +26,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
 
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open) setHost(null); }}>
-      <DialogContent nested size="lg">
+      <DialogContent nested className="sm:max-w-[min(1040px,94vw)]">
         <DialogHeader>
           <DialogTitle>Connect your session to {host}</DialogTitle>
           <DialogDescription>

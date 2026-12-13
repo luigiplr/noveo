@@ -55,7 +55,7 @@ const OS_LABEL: Record<Os, string> = { mac: "macOS", windows: "Windows", linux: 
 const OS_LOGO: Record<Os, typeof AppleLogo> = { mac: AppleLogo, windows: WindowsLogo, linux: LinuxLogo };
 
 /**
- * The picture and both cards. `compact`: one column and a shorter picture (the dialog).
+ * The picture and both cards, side by side. `compact`: a shorter picture and the short install (the dialog).
  * `onReady`: a way has just been set up (the dialog says to try again).
  */
 export function NetworkWays({ compact = false, onReady }: { compact?: boolean; onReady?: (way: Way) => void }) {
@@ -85,7 +85,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
 
   return (
     <div className="min-w-0 space-y-3">
-      <NetworkPicture open over={over} under={under} connected={!!using} className={cn("overflow-hidden rounded-xl border bg-surface/40", compact ? "h-36" : "h-44")}>
+      <NetworkPicture open over={over} under={under} connected={!!using} className={cn("overflow-hidden rounded-xl border bg-surface/40", compact ? "h-28" : "h-44")}>
         {status && (
           <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-full border bg-background/80 px-2 py-0.5 text-[11px] font-medium text-foreground backdrop-blur" role="status">
             <span className="size-1.5 rounded-full bg-ok" />{status}
@@ -97,7 +97,7 @@ export function NetworkWays({ compact = false, onReady }: { compact?: boolean; o
         <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Desktop app</PictureLabel>
       </NetworkPicture>
 
-      <div className={cn("grid gap-3", !compact && "sm:grid-cols-2")}>
+      <div className="grid gap-3 sm:grid-cols-2">
         <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />
         <RelayCard
           up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
