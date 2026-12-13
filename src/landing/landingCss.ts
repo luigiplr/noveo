@@ -90,19 +90,24 @@ export const CSS = `
 .l-sub { margin: 0; color: var(--l-muted); font-size: 17px; line-height: 1.55; max-width: 46ch; }
 .l-meta { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 12px; color: var(--l-muted); }
 .l-meta li::before { content: "·"; color: var(--l-accent); margin-right: 6px; }
-/* The hero's scroll nudge: a glass ring, its arrow sliding down and fading in, again and again; it
-   steps on hover and fades as the page leaves the top. */
-.l-scroll { position: absolute; left: 50%; bottom: 24px; translate: -50% 0; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 999px; color: var(--l-ink);
-  border: 1px solid color-mix(in oklch, var(--l-ink) 14%, transparent); background: color-mix(in oklch, var(--l-panel) 55%, transparent); backdrop-filter: blur(8px);
-  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--l-ink) 8%, transparent), 0 8px 24px -12px rgb(0 0 0 / .6);
-  transition: border-color .2s, background-color .2s, transform .15s, opacity .3s; }
-.l-scroll:hover { border-color: color-mix(in oklch, var(--l-accent) 60%, transparent); background: color-mix(in oklch, var(--l-accent) 12%, var(--l-panel)); }
-.l-scroll:active { transform: scale(.94); }
-.l-scroll svg { width: 16px; height: 16px; animation: l-scroll 2.2s cubic-bezier(.5,0,.3,1) infinite; }
-@keyframes l-scroll { 0% { transform: translateY(-12px); opacity: 0; } 30%, 60% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } }
+/* The hero's scroll nudge: a quiet glass pill, a light running round its edge and its chevron
+   nodding down; it fades as the page leaves the top. */
+@property --l-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.l-scroll { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; isolation: isolate; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px 0 14px; border-radius: 999px;
+  color: var(--l-muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em; background: color-mix(in oklch, var(--l-panel) 45%, transparent); backdrop-filter: blur(10px);
+  transition: color .2s, transform .15s, opacity .3s; }
+.l-scroll::before { content: ""; position: absolute; inset: 0; z-index: -1; padding: 1px; border-radius: inherit;
+  background: conic-gradient(from var(--l-a), transparent 0 68%, color-mix(in oklch, var(--l-accent) 85%, transparent) 84%, transparent 96%), color-mix(in oklch, var(--l-ink) 12%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: l-orbit 3.2s linear infinite; }
+@keyframes l-orbit { to { --l-a: 360deg; } }
+.l-scroll:hover { color: var(--l-ink); }
+.l-scroll:active { transform: scale(.96); }
+.l-scroll svg { width: 14px; height: 14px; animation: l-nod 1.6s ease-in-out infinite; }
+@keyframes l-nod { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(2px); } }
 @supports (animation-timeline: scroll()) { .l-scroll { animation: l-scroll-out linear both; animation-timeline: scroll(); animation-range: 0 30vh; } }
 @keyframes l-scroll-out { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .l-scroll svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .l-scroll::before, .l-scroll svg { animation: none; } }
 @media (max-height: 640px) { .l-scroll { display: none; } }
 .l-stage { position: absolute; right: var(--gut); bottom: 24px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid color-mix(in oklch, var(--l-line) 85%, transparent); background: color-mix(in oklch, var(--l-panel) 60%, transparent); backdrop-filter: blur(8px); font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.02em; color: color-mix(in oklch, var(--l-muted) 75%, transparent); }
 .l-stage span { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; transition: color .4s, background-color .4s; }
