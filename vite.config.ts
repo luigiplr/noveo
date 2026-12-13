@@ -135,7 +135,8 @@ export default defineConfig(({ command }) => ({
     },
   },
   preview: { headers: isolation, port: 4173, strictPort: true },
-  define: { __APERTURE__: JSON.stringify(Boolean(aperture)) },
+  // The Aperture host only under `pnpm dev` (Settings fills it in); a build never carries a tailnet name.
+  define: { __APERTURE__: JSON.stringify(Boolean(aperture)), __APERTURE_HOST__: JSON.stringify(command === "serve" && aperture ? new URL(aperture).host : "") },
   // libfx and unkernel find their .wasm next to their entry (`new URL(..., import.meta.url)`):
   // keep both out of the dependency pre-bundle so neither is moved away from it.
   // Shiki and its Monaco bridge share one copy of vscode-textmate (its INITIAL state must be

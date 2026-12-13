@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { ArrowUpRight, Check, ChevronDown, CircleAlert, Eye, EyeOff, Info, KeyRound, Loader2, LogIn, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -26,6 +26,7 @@ import { WebSearchSettings } from "./WebSearchSettings";
 import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
+import type { TileGlow } from "./tileGlow";
 import { AgentSettings } from "./AgentSettings";
 import { errorText } from "@/ui/staleBuild";
 import { LinuxSettings } from "./LinuxSettings";
@@ -486,8 +487,9 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
   const groups = GROUPS.filter(([g]) => g !== "signin")
     .map(([g, title]) => [g, title, PRESETS.filter((p) => p.group === g && (p.available?.() ?? true))] as const)
     .filter(([, , list]) => list.length);
+  const glow = useTileGlow();
   return (
-    <div className="space-y-5">
+    <div className="relative space-y-5" ref={glow.box} onPointerMove={glow.move} onPointerLeave={glow.leave} onFocus={glow.focus} onBlur={glow.leave}>
       <p className="text-[13px] leading-relaxed text-muted-foreground">Bring a key from any of these providers. It stays in this browser and is only sent to that provider.</p>
       {groups.map(([g, title, list]) => (
         <section key={g} className="space-y-2">
@@ -498,7 +500,7 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
               const line = on ? "In use" : saved ? "Key saved" : p.note || p.model;
               return (
                 <button
-                  key={p.id} type="button" onClick={() => onChange(p.id)} title={p.label}
+                  key={p.id} type="button" data-tile onClick={() => onChange(p.id)} title={p.label}
                   className={cn(
                     "group flex h-14 min-w-0 items-center gap-3 rounded-lg border px-3 text-left outline-none transition-[border-color,background-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                     on ? "border-agent/55 bg-agent/[0.06]" : "hover:border-foreground/25 hover:bg-accent/50",
@@ -520,6 +522,36 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
       ))}
     </div>
   );
+}
+
+/** The tiles' hover (tileGlow.ts): made on the first pointer over the grid, none with reduced motion or no WebGL. */
+function useTileGlow() {
+  const box = useRef<HTMLDivElement>(null);
+  const scene = useRef<TileGlow | null | "loading">(null);
+  const { resolved } = useTheme();
+  useEffect(() => () => { if (scene.current && scene.current !== "loading") scene.current.dispose(); scene.current = null; }, [resolved]);
+  const at = (el: EventTarget | null, x?: number, y?: number) => {
+    const tile = (el as HTMLElement | null)?.closest?.("[data-tile]");
+    const s = scene.current;
+    if (s && s !== "loading") return s.hover(tile ? tile.getBoundingClientRect() : null, x, y);
+    if (s === "loading" || !tile || !box.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    scene.current = "loading";
+    const el2 = box.current;
+    void import("./tileGlow").then(({ createTileGlow }) => {
+      if (scene.current !== "loading") return;
+      if (!el2.isConnected) { scene.current = null; return; }
+      try {
+        scene.current = createTileGlow(el2, { dark: resolved === "dark", color: getComputedStyle(document.documentElement).getPropertyValue("--agent").trim() });
+        scene.current.hover(tile.getBoundingClientRect(), x, y);
+      } catch (e) { console.warn("[tiles] no hover without WebGL", e); }
+    });
+  };
+  return {
+    box,
+    move: (e: React.PointerEvent) => at(e.target, e.clientX, e.clientY),
+    focus: (e: React.FocusEvent) => at(e.target),
+    leave: () => { const s = scene.current; if (s && s !== "loading") s.hover(null); },
+  };
 }
 
 /** The provider whose form shows below: what it is, where to get a key, and a way back to the list. */

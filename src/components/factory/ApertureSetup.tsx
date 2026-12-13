@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronDown, CircleAlert, Copy, Loader2, Search, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,8 @@ function say(p: Probe | null, tailnet: string): { ok: boolean; text: string } {
 /** Aperture's page: find it on the tailnet, check it, and the grant an admin adds. */
 export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: (baseUrl: string) => void }) {
   const fromUrl = /\.ts\.net/.test(baseUrl) ? tailnetName(baseUrl) : "";
-  const [tailnet, setTailnet] = useState(() => fromUrl || savedTailnet());
+  // Under `pnpm dev` the dev server already knows which Aperture it forwards to: start from it.
+  const [tailnet, setTailnet] = useState(() => fromUrl || savedTailnet() || (__APERTURE_HOST__ ? tailnetName(__APERTURE_HOST__) : ""));
   const [busy, setBusy] = useState<"find" | "check" | null>(null);
   const [tried, setTried] = useState<string[]>([]);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -66,6 +67,17 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
     setBusy(null);
   }
 
+  // Through the dev server's proxy there is nothing to find: check it once, by itself.
+  useEffect(() => {
+    if (!proxied) return;
+    setBusy("check");
+    void probeAperture(baseUrl).then((p) => {
+      setResult(p.result === "works" ? { ok: true, text: `Works through the dev server${__APERTURE_HOST__ ? `, to ${__APERTURE_HOST__}` : ""}.` } : say(p, ""));
+      setBusy(null);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proxied, baseUrl]);
+
   const needsTailnet = !tailnet || (result && !result.ok && result.text.includes("tailnet name"));
   let validBase = false;
   try { validBase = !!new URL(baseUrl).hostname; } catch {}
@@ -73,12 +85,12 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
   return (
     <div className="space-y-2.5">
       {/* Tailnet addresses count as the local network, so Chrome asks first: say so before it does. */}
-      <p className="text-xs text-muted-foreground">Your browser may ask to let Noveo reach devices on your network. That's how it finds Aperture on your tailnet.</p>
+      {!proxied && <p className="text-xs text-muted-foreground">Your browser may ask to let Noveo reach devices on your network. That's how it finds Aperture on your tailnet.</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void find()} disabled={busy !== null}>
+        {!proxied && <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void find()} disabled={busy !== null}>
           {busy === "find" ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />} Find Aperture
-        </Button>
-        {needsTailnet && (
+        </Button>}
+        {needsTailnet && !proxied && (
           <Input
             value={tailnet}
             onChange={(e) => setTailnet(e.target.value)}
@@ -103,7 +115,7 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
               <span>{result.text}</span>
             </p>
           )}
-          {tried.length > 0 && <p className="font-mono text-[11px] text-muted-foreground">{busy ? "Trying" : "Tried"} {tried.join(", ")}</p>}
+          {tried.length > 0 && !proxied && <p className="font-mono text-[11px] text-muted-foreground">{busy ? "Trying" : "Tried"} {tried.join(", ")}</p>}
         </div>
       )}
 
