@@ -41,6 +41,8 @@ attribute vec4 aSeed;     // x: when it condenses (0..1), y: phase, z: drift spe
 attribute float aTint;
 varying float vAlpha;
 varying float vTint;
+varying float vDot;
+varying float vGlow;
 
 void main() {
   // Each point condenses once the boot passes its threshold, over a short window.
@@ -67,7 +69,12 @@ void main() {
   vec2 pos = mix(drift, target, a) + side * sin(a * 3.14159) * length(d) * 0.22 * (aSeed.w - 0.5);
 
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
-  float size = mix(0.9 + 1.4 * fract(aSeed.w * 7.0), mix(2.4, 2.0, uLight), a) * mix(0.75, 1.0, depth);
+  // The dot (aTint 1) draws a smaller core in a halo: its sprite is a little larger to hold the glow.
+  vDot = step(0.75, aTint) * a;
+  float size = mix(0.9 + 1.4 * fract(aSeed.w * 7.0), mix(2.4, 2.0, uLight) * mix(1.0, 1.35, vDot), a) * mix(0.75, 1.0, depth);
+  // A slow wave of light through the dot, across it and around.
+  float wave = 0.5 + 0.5 * sin(uTime * 1.9 - (pos.x * 0.21 + pos.y * 0.13) + aSeed.y * 1.5);
+  vGlow = vDot * wave * wave;
   gl_PointSize = size * uDpr;
   // On light, grey specks drifting over a pale ground read as dirt: they come in faint and firm up on the mark.
   vAlpha = mix((0.16 + 0.3 * depth) * (1.0 - 0.85 * uLight), mix(0.92, 0.78, uLight), a);
@@ -82,11 +89,20 @@ uniform float uOpacity;
 uniform float uLight;
 varying float vAlpha;
 varying float vTint;
+varying float vDot;
+varying float vGlow;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float alpha = (1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
-  gl_FragColor = vec4(mix(uColor, uAccent, vTint), alpha);
+
+  // The mark's dot (vDot): a small bright core in a soft halo, lit by the wave passing through it (vGlow),
+  // a touch lighter and more violet where the wave is. Every other point: the plain round one.
+  float core = 1.0 - smoothstep(mix(0.15, 0.22, uLight), 0.5, d); // edges in order: reversed ones are undefined in GLSL
+  float spark = (1.0 - smoothstep(0.08, 0.26, d)) * (0.7 + 0.3 * vGlow);
+  float halo = (1.0 - smoothstep(0.0, 0.5, d)) * (0.14 + 0.3 * vGlow) * (1.0 - 0.4 * uLight);
+  float shape = mix(core, max(spark, halo), vDot);
+  vec3 accent = mix(uAccent, min(uAccent * vec3(1.06, 0.92, 1.28) + 0.1, 1.0), vGlow * vDot);
+  gl_FragColor = vec4(mix(uColor, accent, vTint), shape * vAlpha * uOpacity);
 }`;
 
 /**
