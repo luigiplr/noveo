@@ -48,6 +48,9 @@ function Icon({ svg, label }: { svg: string; label: string }) {
   return <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={label}><path d={pathOf(svg)} /></svg>;
 }
 
+/** The nav's sections, in page order. */
+const SECTIONS: Array<[string, string]> = [["how", "How it works"], ["models", "Models"], ["deploy", "Deploy"], ["privacy", "Privacy"]];
+
 export function Landing() {
   const root = useRef<HTMLDivElement>(null);
   const scenes = useRef<{ retone(): void; dispose(): void } | null>(null);
@@ -67,6 +70,19 @@ export function Landing() {
     return () => { gone = true; scenes.current?.dispose(); scenes.current = null; };
   }, []);
   useEffect(() => { scenes.current?.retone(); }, [tone]);
+  // The nav marks the section in view: the last one whose top has passed the upper third.
+  const [at, setAt] = useState<string | null>(null);
+  useEffect(() => {
+    const ids = SECTIONS.map(([id]) => id);
+    const els = ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
+    const seen = new Map<string, boolean>();
+    const io = new IntersectionObserver((es) => {
+      for (const e of es) seen.set(e.target.id, e.isIntersecting);
+      setAt(ids.find((id) => seen.get(id)) ?? null);
+    }, { rootMargin: "-35% 0px -55% 0px" });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
 
   const flip = () => {
     const next: Tone = tone === "dark" ? "light" : "dark";
@@ -82,11 +98,11 @@ export function Landing() {
       <header className="l-nav">
         <a className="l-logo" href="/" aria-label="noveo.dev home"><Mark className="l-mark" /><span>noveo<b>.</b>dev</span></a>
         <nav aria-label="Sections">
-          <a href="#how">How it works</a>
-          <a href="#models">Models</a>
-          <a href="#deploy">Deploy</a>
-          <a href="#privacy">Privacy</a>
-          <a href={GITHUB} target="_blank" rel="noopener">GitHub</a>
+          {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={at === id ? "true" : undefined}>{label}</a>)}
+          <span className="sep" aria-hidden="true" />
+          <a href={GITHUB} target="_blank" rel="noopener" className="ext">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={pathOf(github)} /></svg>GitHub
+          </a>
         </nav>
         <div className="l-actions">
         <button type="button" className="l-tone" onClick={flip} aria-label={tone === "dark" ? "Switch to light" : "Switch to dark"}>

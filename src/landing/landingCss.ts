@@ -29,9 +29,15 @@ export const CSS = `
 .l-logo b { color: var(--l-accent); font-weight: 700; }
 .l-actions { display: flex; align-items: center; gap: 10px; justify-self: end; }
 .l-mark { width: 18px; height: 18px; }
-.l-nav nav { display: flex; gap: 22px; font-size: 14px; color: var(--l-muted); }
-.l-nav nav a { transition: color .15s; }
-.l-nav nav a:hover { color: var(--l-ink); }
+.l-nav nav { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; font-size: 13.5px; font-weight: 450; color: var(--l-muted);
+  border: 1px solid color-mix(in oklch, var(--l-line) 85%, transparent); background: color-mix(in oklch, var(--l-panel) 55%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--l-ink) 5%, transparent); }
+.l-nav nav a { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border-radius: 999px; white-space: nowrap; transition: color .15s, background-color .2s; }
+.l-nav nav a:hover { color: var(--l-ink); background: color-mix(in oklch, var(--l-ink) 6%, transparent); }
+.l-nav nav a:active { background: color-mix(in oklch, var(--l-ink) 10%, transparent); }
+.l-nav nav a[aria-current="true"] { color: var(--l-ink); background: color-mix(in oklch, var(--l-ink) 9%, transparent); }
+.l-nav nav .sep { width: 1px; height: 16px; margin: 0 5px; background: var(--l-line); }
+.l-nav nav .ext svg { width: 14px; height: 14px; fill: currentColor; opacity: .75; }
 .l-tone { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--l-line); background: none; color: var(--l-ink); cursor: pointer; transition: border-color .15s, transform .1s; }
 .l-tone:hover { border-color: var(--l-muted); }
 .l-tone:active { transform: scale(.94); }
