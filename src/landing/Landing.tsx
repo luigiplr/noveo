@@ -104,14 +104,14 @@ export function Landing() {
         <section className="l-s lift hero" aria-labelledby="hero-title">
           <canvas className="l-scene" data-scene="bBoot" aria-hidden="true" />
           <div className="l-copy">
-            <p className="l-eyebrow"><span aria-hidden="true" />Open source, no sign-up</p>
-            <h1 id="hero-title" className="l-h1">Make a web app by asking for it.</h1>
-            <p className="l-sub">Noveo's agent writes a Next.js app and runs it on Linux inside this tab, so you see the page take shape while it works. Use the ChatGPT or Claude account you already have.</p>
+            <p className="l-eyebrow"><span aria-hidden="true" />No sign-up, no servers of ours</p>
+            <h1 id="hero-title" className="l-h1">Build apps with AI, and keep them to yourself.</h1>
+            <p className="l-sub">The agent, your files and a Linux machine all run inside this tab. Your code, chats and keys stay in this browser. Prompts go straight from here to the AI provider you choose, with your own account or key.</p>
             <div className="l-btns">
               <a className="l-btn primary" href="/app">Start building<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></a>
               <a className="l-btn" href="#how">How it works</a>
             </div>
-            <p className="l-note">Your code and keys stay in this browser. Nothing to install.</p>
+            <p className="l-note">Open source, so you can check every word of that.</p>
           </div>
           <div className="l-stage" data-stage aria-hidden="true"><span>boot</span><span>build</span><span>run</span></div>
         </section>
