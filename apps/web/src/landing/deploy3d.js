@@ -14,7 +14,7 @@ const HOST_X = 3.0, HOST_GAP = 0.74;
 
 export const DEPLOY_VERT = `
   uniform float uTime, uDpr, uActive;
-  attribute vec3 aFrom, aCube;
+  attribute vec3 aCube;
   attribute vec4 aInfo; // kind, host index, seed, tint
   varying float vAlpha, vTint, vGlow, vDanger;
   const float P = ${DEPLOY_PERIOD.toFixed(1)};
@@ -89,16 +89,16 @@ export function deployPoints(targets, sample, onRoundRect, rand) {
     return v.map((x) => x * K);
   };
   const app = (x, y, tint = 0) => {
-    pts.push({ p: [CX + x, y, 0], from: [CX + x, y, 0], cube: [0, 0, 0], info: [0, 0, rand(), tint] });
+    pts.push({ p: [CX + x, y, 0], cube: [0, 0, 0], info: [0, 0, rand(), tint] });
     // Every other point of the window also has a twin that becomes the package.
-    if (rand() < 0.5) pts.push({ p: [CX + x, y, 0], from: [CX + x, y, 0], cube: cube(), info: [4, 0, rand(), tint] });
+    if (rand() < 0.5) pts.push({ p: [CX + x, y, 0], cube: cube(), info: [4, 0, rand(), tint] });
   };
   for (let i = 0; i < 900; i++) { const [x, y] = onRoundRect(-W / 2, -H / 2, W, H, 0.12, rand()); app(x, y); }
   for (let i = 0; i < 160; i++) app(-W / 2 + rand() * W, H / 2 - 0.22, i % 4 === 0 ? 1 : 0);
   const fill = (x0, y0, w, h, n, tint = 0) => { for (let i = 0; i < n; i++) app(x0 + rand() * w, y0 - rand() * h, tint); };
   fill(-0.9, 0.36, 1.1, 0.12, 240); fill(-0.9, 0.16, 0.75, 0.04, 70); fill(-0.9, 0.02, 0.42, 0.12, 160, 1);
   [0, 1].forEach((c) => { const x = -0.9 + c * 0.92; for (let i = 0; i < 160; i++) { const [px, py] = onRoundRect(x, -0.62, 0.82, 0.44, 0.05, rand()); app(px, py); } fill(x + 0.08, -0.26, 0.4, 0.04, 30); });
-  const other = (x, y, kind, idx = 0) => pts.push({ p: [x, y, 0], from: [x, y, 0], cube: [0, 0, 0], info: [kind, idx, rand(), 0] });
+  const other = (x, y, kind, idx = 0) => pts.push({ p: [x, y, 0], cube: [0, 0, 0], info: [kind, idx, rand(), 0] });
   targets.forEach((d, idx) => {
     for (let i = 0; i < 300; i++) { const [x, y] = onRoundRect(-0.29, -0.29, 0.58, 0.58, 0.1, rand()); other(x, y, 1, idx); }
     sample(d, 0.55).forEach((q) => other(q.x * 0.34, -q.y * 0.34, 1, idx));

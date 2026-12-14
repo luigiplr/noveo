@@ -1,15 +1,15 @@
 // noveo.dev/packages: the package catalog. The site is a static export, so this is prerendered
 // from the hub index at build (src/landing/hub/data.ts); PackagesBrowser applies the URL's
 // ?q=&type=&sort=&page= in the browser and refreshes from hub.noveo.dev.
+import { PART_KINDS } from "@/ext/manifest";
 import { hubEntries } from "@/landing/hub/data";
+import { keywords, openGraph } from "@/seo";
 import { GUIDE, HubShell, Sky } from "@/landing/hub/HubShell";
 import { CatalogControls, PackagesBrowser } from "@/landing/hub/PackagesBrowser";
 
-export const metadata = {
-  title: "Packages for Noveo",
-  description: "Templates, extensions, skills, prompts and themes for Noveo, listed by their authors. Install one with a link.",
-  alternates: { canonical: "/packages" },
-};
+const title = "Packages for Noveo";
+const description = "Templates, extensions, skills, prompts and themes for Noveo, listed by their authors. Install one with a link.";
+export const metadata = { title, description, alternates: { canonical: "/packages" }, keywords: keywords("Noveo packages", "project templates", "AI agent skills", "prompts", "extensions", "themes"), openGraph: openGraph(title, description, "/packages") };
 
 const STARTER = "https://github.com/luigiplr/noveo/tree/main/packages/noveo-saas-starter";
 
@@ -21,7 +21,7 @@ export default async function Packages() {
         <div className="hub-wrap hub-hero">
           <h1 className="serif">Start from more, add what you need</h1>
           <p>Templates, extensions, skills and themes for Noveo, made by people who build with it. Each one asks before it reaches anything.</p>
-          <CatalogControls />
+          <CatalogControls kinds={PART_KINDS} />
         </div>
       </Sky>
 

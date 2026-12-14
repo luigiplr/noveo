@@ -690,6 +690,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   caretDots.frustumCulled = false;
   /** Where the typing is (0..1) at time t: types for 6 s, holds 2 s, clears, again. */
   const typedAt = (t: number) => (opts.reduced ? 1 : Math.min(1, (t % 8) / 6));
+  let codeHead = -1;
   // Particles loose inside the tab, bouncing off its walls.
   const BN = 220;
   const bPos = new Float32Array(BN * 3), bVel = new Float32Array(BN * 3), bA = new Float32Array(BN), bT = new Float32Array(BN);
@@ -1062,8 +1063,12 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       s2.rotation.y = Math.sin(t * 0.35) * 0.22;
       // The session types in, in order; what is typed shows, the rest waits.
       const head = typedAt(t);
-      for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k]! <= head ? codeAlpha[k]! : 0;
-      codeAAttr.needsUpdate = true;
+      // Uploaded only when the typing moved: it holds for 2 s of every 8, and for good with reduced motion.
+      if (head !== codeHead) {
+        codeHead = head;
+        for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k]! <= head ? codeAlpha[k]! : 0;
+        codeAAttr.needsUpdate = true;
+      }
       // The caret: after the newest typed point on its line, or at the start of the next line.
       // lineEnds has one entry per line of SESSION.
       let cx = lineEnds[0]![0], cy = lineEnds[0]![1], best = -1;
@@ -1139,7 +1144,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       // It lands about 1.1 s in: the ripple starts where it hits and the mark takes the tint.
       const rip = since - 1.05;
       markMat.uniforms.uRip.value = rip;
-      markMat.uniforms.uHit.value = [to.x, to.y];
+      markMat.uniforms.uHit.value[0] = to.x; markMat.uniforms.uHit.value[1] = to.y;
       markMat.uniforms.uConn.value = conn;
       const glow = rip > 0 ? Math.exp(-rip * 1.3) * Math.min(1, rip * 6) : 0;
       haloOpacity.value = (haloBase + glow * haloBase * 1.4) * vis[2]! * vis[2]!;
@@ -1164,9 +1169,11 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
         c.arrow.visible = c.on > 0.01;
         if (c.on < 0.003) continue;
         const arr = c.pos.array as Float32Array;
+        const q = c.path;
         for (let j = 0; j < TRAIL; j++) {
-          const [x, y] = head(c, t - j * 0.028);
-          arr[j * 3] = x; arr[j * 3 + 1] = y; arr[j * 3 + 2] = 0.08;
+          // head() inlined: no array per trail point per frame.
+          const tj = t - j * 0.028;
+          arr[j * 3] = q.cx + q.ax * Math.sin(q.w1 * tj + q.p1); arr[j * 3 + 1] = q.cy + q.ay * Math.sin(q.w2 * tj + q.p2); arr[j * 3 + 2] = 0.08;
         }
         c.pos.needsUpdate = true;
         const [hx, hy] = head(c, t);
@@ -1191,16 +1198,21 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   };
 
   // --- loop: only while visible --------------------------------------------------------
-  let raf = 0, last = 0, onScreen = true;
+  let raf = 0, last = 0, acc = 0, onScreen = true;
   const loop = (now: number) => {
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+    const first = !last;
+    acc += first ? 0.016 : Math.min(0.05, (now - last) / 1000);
     last = now;
-    frame(dt);
     raf = requestAnimationFrame(loop);
+    // At most ~60 fps: a 120 Hz screen would otherwise draw twice as often for nothing.
+    if (!first && acc < 1 / 62) return;
+    const dt = Math.min(0.05, acc);
+    acc = 0;
+    frame(dt);
   };
   const run = () => {
     const want = !opts.reduced && onScreen && !document.hidden;
-    if (want && !raf) { last = 0; raf = requestAnimationFrame(loop); }
+    if (want && !raf) { last = 0; acc = 0; raf = requestAnimationFrame(loop); }
     else if (!want && raf) { cancelAnimationFrame(raf); raf = 0; }
   };
   const io = new IntersectionObserver((es) => { onScreen = es.some((e) => e.isIntersecting); run(); });

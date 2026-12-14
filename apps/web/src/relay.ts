@@ -213,8 +213,8 @@ function base64(bytes: Uint8Array): string {
  * Waits (up to 5 min) for a ChatGPT sign-in to come back to localhost:1455: the Relay listens
  * there and returns the address OpenAI opened, so nobody pastes it. Null without a paired Relay.
  * `port` 8976 waits for wrangler's sign-in (localhost:8976/oauth/callback) instead, and 47836 for
- * neonctl's (127.0.0.1:47836/callback, src/backend/oauth.ts); a Relay from before it knew a port
- * would wait on 1455, so check /health's `callbacks` first (relayCallbacks).
+ * neonctl's or Grok CLI's (127.0.0.1:47836/callback); a Relay from before it knew a port would
+ * wait on 1455, so check /health's `callbacks` first (relayCallbacks).
  */
 export async function relayCallback(signal?: AbortSignal, port: 1455 | 8976 | 47836 = 1455): Promise<string | null> {
   const cred = await credential();

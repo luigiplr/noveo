@@ -1,0 +1,26 @@
+// The CSS of the landing's client islands (Marquee.tsx, StackTicker.tsx), kept out of their
+// "use client" modules so the server-rendered page (Landing.tsx) can inline it: a server
+// component importing a constant from a client module gets a reference, not the string.
+export const MARQUEE_CSS = `
+/* The strip is held to the page's width (it would otherwise grow to the row's), so a row that
+   doesn't fit overflows the box, which turns the marquee on, rather than widening the page. */
+.d-built { width: 100%; box-sizing: border-box; min-width: 0; }
+.mq { width: 100%; max-width: 100%; min-width: 0; display: flex; justify-content: center; }
+.d-built .mq-track { flex-wrap: nowrap; justify-content: flex-start; width: max-content; }
+.mq[data-run] { justify-content: flex-start; overflow: hidden;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+.mq[data-run] .mq-track { animation: mq-run 45s linear infinite; padding-right: 36px; }
+.mq[data-run]:hover .mq-track, .mq[data-run]:focus-within .mq-track { animation-play-state: paused; }
+@keyframes mq-run { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .mq { overflow-x: auto; justify-content: flex-start; } }
+`;
+
+export const STACK_TICKER_CSS = `
+.st { position: relative; display: inline-grid; vertical-align: bottom; text-align: left; }
+.st-item { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; opacity: 0; transition: opacity .18s ease; }
+.st-item[data-on] { opacity: 1; }
+.st[data-moving] .st-item { opacity: 0; }
+.st-item svg { width: .9em; height: .9em; flex: none; }
+.st-pts { position: absolute; left: 0; top: 0; pointer-events: none; }
+.st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+`;

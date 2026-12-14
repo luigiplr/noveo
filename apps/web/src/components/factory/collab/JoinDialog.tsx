@@ -10,12 +10,7 @@ import { cn } from "@/ui/utils";
 import { join, leave, parseCodeInput, setName, useCollab } from "@/collab/session";
 import { savedName } from "@/collab/identity";
 import { Spinner } from "@/components/ui/spinner";
-
-const JOIN = "noveo:join", LEAVE = "noveo:leave";
-/** Opens the Join dialog, with a code filled in if given. */
-export const openJoin = (code?: string) => window.dispatchEvent(new CustomEvent(JOIN, { detail: { code } }));
-/** Asks a joiner whether to keep a copy, then leaves. */
-export const openLeave = () => window.dispatchEvent(new CustomEvent(LEAVE));
+import { JOIN, LEAVE } from "./joinEvents";
 
 export function JoinDialog() {
   const [open, setOpen] = useState(false);

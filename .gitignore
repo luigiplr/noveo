@@ -12,6 +12,8 @@ apps/web/public/unk/
 .ui-shots
 .lab-profile
 dist-disk/
+# The packed CLI harnesses (apps/web/scripts/pack-harness.mjs): made from npm at deploy time.
+dist-harness/
 .ui-profile-*
 infra/.terraform/
 infra/*.tfstate*

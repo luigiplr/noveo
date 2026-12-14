@@ -267,7 +267,10 @@ export function platformKit({ dpr, reduced, ctx2d }, opts) {
     before(v, now) { if (v.name === "pRun" && !v.seen) { v.seen = 1; v.t0 = now; } },
     update(v, b, t) {
       const u = b.u, w = b.w, h = b.h;
-      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
+      // Eased by 0.05 a 60th of a second, so the sky (30 fps, spec.fps) leans as fast as the rest.
+      const dt = v.tLast === undefined ? 1 / 60 : Math.min(0.25, Math.max(0, t - v.tLast)), f = 1 - Math.pow(0.95, dt * 60);
+      v.tLast = t;
+      v.lean[0] += (v.pointer[0] - v.lean[0]) * f; v.lean[1] += (v.pointer[1] - v.lean[1]) * f;
       if (b.spec.ridge) u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
       else if (b.spec.stars) u.uLean.value.set(-v.lean[0], -v.lean[1]);
       else if (b.spec.logo) {

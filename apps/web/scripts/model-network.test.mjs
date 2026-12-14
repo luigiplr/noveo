@@ -30,8 +30,8 @@ test("an older saved tunnel choice is automatic, so it never needs a relay the v
   assert.equal(viaRelay(source("custom", "tunnel")), false);
 });
 
-test("OpenAI, Anthropic and Kimi OAuth always require the relay", () => {
-  for (const preset of ["chatgpt", "oauth-openai", "oauth-anthropic", "oauth-kimi"]) {
+test("OpenAI, Anthropic, Kimi and Grok OAuth always require the relay", () => {
+  for (const preset of ["chatgpt", "oauth-openai", "oauth-anthropic", "oauth-kimi", "oauth-grok"]) {
     assert.equal(relayRequired(source(preset)), true, preset);
     assert.equal(viaRelay(source(preset, "direct")), true, preset);
   }

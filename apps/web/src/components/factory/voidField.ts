@@ -150,6 +150,7 @@ export function mulberry(seed: number) {
   };
 }
 
+let probe: CanvasRenderingContext2D | null = null;
 /** A CSS colour (oklch included) as a three.js Color, read back through a canvas. */
 /**
  * A CSS colour for a shader uniform. The scenes' ShaderMaterials write their colour straight to
@@ -158,7 +159,10 @@ export function mulberry(seed: number) {
  * CSS does: light uses it. Dark keeps the converted colours its additive glow was tuned with.
  */
 export function cssColor(css: string, exact = false): Color {
-  const c = document.createElement("canvas").getContext("2d")!;
+  // One 1×1 canvas for every scene's theme change, not a new one per colour.
+  const c = (probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true })!);
+  c.clearRect(0, 0, 1, 1);
+  c.fillStyle = "#000"; // a fresh canvas's default, kept when `css` doesn't parse
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
   const px = c.getImageData(0, 0, 1, 1).data;
@@ -169,7 +173,7 @@ export function cssColor(css: string, exact = false): Color {
 export function createVoidScene(container: HTMLElement, opts: { count?: number } = {}): VoidScene {
   // The pane's one WebGL context (paneGl.ts): the pane's other states take it over from here.
   let revoked = false;
-  const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); ro.disconnect(); }, "boot");
+  const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); ro.disconnect(); io.disconnect(); }, "boot");
   const renderer = lease.renderer;
 
   const scene = new Scene();
@@ -242,7 +246,7 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
   ro.observe(container);
   resize();
 
-  let raf = 0, last = performance.now(), acc = 0, alive = true;
+  let raf = 0, last = performance.now(), acc = 0, alive = true, onScreen = true;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -256,10 +260,13 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
     uniforms.uOpacity.value += (1 - uniforms.uOpacity.value) * (1 - Math.exp(-step * 2.5));
     renderer.render(scene, camera);
   };
-  const run = () => { if (alive && !raf && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const run = () => { if (alive && !raf && onScreen && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const pause = () => { cancelAnimationFrame(raf); raf = 0; };
   const onVis = () => (document.visibilityState === "visible" ? run() : pause());
   document.addEventListener("visibilitychange", onVis);
+  // The pane can be out of sight while Linux boots (the Linux tab, the other pane fullscreen): no frames then.
+  const io = new IntersectionObserver((es) => { onScreen = es.some((e) => e.isIntersecting); if (onScreen) run(); else pause(); });
+  io.observe(container);
   run();
 
   return {
@@ -278,6 +285,7 @@ export function createVoidScene(container: HTMLElement, opts: { count?: number }
       pause();
       document.removeEventListener("visibilitychange", onVis);
       ro.disconnect();
+      io.disconnect();
       geometry.dispose();
       material.dispose();
       lease.release();

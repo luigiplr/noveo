@@ -115,6 +115,7 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
     position: new BufferAttribute(pos, 3), aColor: new BufferAttribute(col, 3), aAlpha: new BufferAttribute(alpha, 1), aSize: new BufferAttribute(size, 1),
   };
   for (const [name, a] of Object.entries(attrs)) geometry.setAttribute(name, a);
+  const attrList = Object.values(attrs);
   const material = new ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, uniforms: { uDpr: { value: dpr } },
     transparent: true, depthTest: false, depthWrite: false, blending: opts.dark ? AdditiveBlending : NormalBlending,
@@ -130,6 +131,8 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
   const fg = cssColor(opts.fg);
   const people = new Map<number, Person>();
   const seatAlpha = new Float32Array(SEATS);
+  /** Which seats someone has taken, worked out once a frame. */
+  const seatTaken = new Uint8Array(SEATS);
   let me = cssColor(opts.view.me);
   let live = opts.view.live, pulse = 1, relayA = 0, time = 0;
   let w = 0, h = 0, cx = 0, cy = 0, ww = 0, wh = 0;
@@ -232,9 +235,17 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
     }
     page(live ? 0.2 : 0.14);
 
+    // Who has a seat, and whether anyone's link goes through a relay: one pass, no arrays.
+    seatTaken.fill(0);
+    let relayed = false;
+    for (const p of people.values()) {
+      if (p.dir > 0 && p.t > 0.3) seatTaken[p.seat] = 1;
+      if (p.dir > 0 && p.link === "relay") relayed = true;
+    }
+
     // The empty seats: ghost cursors, bobbing out of step, each fading as someone takes it.
     for (let s = 0; s < SEATS; s++) {
-      const taken = [...people.values()].some((p) => p.seat === s && p.dir > 0 && p.t > 0.3);
+      const taken = seatTaken[s] === 1;
       seatAlpha[s]! += ((taken ? 0 : live ? 0.36 : 0.22) - seatAlpha[s]!) * k;
       const [x, y] = seatAt(s);
       cursor(x, y + Math.sin(time * 1.2 + s * 1.9) * 2, fg, seatAlpha[s]!, GHOST_SC, true);
@@ -244,7 +255,6 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
     const [ux, uy] = wander(0.4, time);
 
     // The relay, while anyone's link goes through one.
-    const relayed = [...people.values()].some((p) => p.dir > 0 && p.link === "relay");
     relayA += ((relayed ? 1 : 0) - relayA) * k;
     const mx = cx, my = cy - wh / 2 - 18;
     for (let i = 0; i < 12; i++) {
@@ -310,8 +320,10 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
     cursor(ux, uy, me, 1, ME_SC * (c >= 0 && c < 0.25 ? 0.9 : 1));
 
     geometry.setDrawRange(0, n);
-    for (const a of Object.values(attrs)) a.needsUpdate = true;
-    if (w && h) renderer.render(scene, camera);
+    if (!w || !h) return;
+    // Upload only the points written this frame, not the whole MAX-sized buffers.
+    if (n) for (const a of attrList) { a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+    renderer.render(scene, camera);
   };
 
   const resize = () => {

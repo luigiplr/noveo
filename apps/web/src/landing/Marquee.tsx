@@ -33,17 +33,3 @@ export function Marquee({ items, label }: { items: Array<{ key: string; node: Re
     </div>
   );
 }
-
-export const MARQUEE_CSS = `
-/* The strip is held to the page's width (it would otherwise grow to the row's), so a row that
-   doesn't fit overflows the box, which turns the marquee on, rather than widening the page. */
-.d-built { width: 100%; box-sizing: border-box; min-width: 0; }
-.mq { width: 100%; max-width: 100%; min-width: 0; display: flex; justify-content: center; }
-.d-built .mq-track { flex-wrap: nowrap; justify-content: flex-start; width: max-content; }
-.mq[data-run] { justify-content: flex-start; overflow: hidden;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
-.mq[data-run] .mq-track { animation: mq-run 45s linear infinite; padding-right: 36px; }
-.mq[data-run]:hover .mq-track, .mq[data-run]:focus-within .mq-track { animation-play-state: paused; }
-@keyframes mq-run { to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { .mq { overflow-x: auto; justify-content: flex-start; } }
-`;

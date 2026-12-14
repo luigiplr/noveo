@@ -278,6 +278,8 @@ export function bridgeFetch(s: ModelSettings): typeof fetch {
       }
       const model = req.headers.get("ai-language-model-id") || s.model;
       const headers: Record<string, string> = { ...await authorized(), "content-type": "application/json", accept: "text/event-stream" };
+      // Grok CLI's proxy routes from this header, not the body's model (grok-build is its default).
+      if (s.preset === "oauth-grok") headers["x-grok-model-override"] = model;
       let r: Response;
       try {
         r = await send(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(toChatCompletions(opts, model)), signal: req.signal, redirect: "manual" });

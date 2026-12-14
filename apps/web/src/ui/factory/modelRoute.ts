@@ -5,6 +5,7 @@ import { repairBaseUrl } from "../baseUrl";
 import { ANTHROPIC_BROWSER, headerRecord, saveSettings, type ModelSettings } from "../settings";
 import { relayOnly, viaTunnel } from "../modelNetwork";
 import { loadCredentials, saveCredentials } from "../chatgpt";
+import { loadCredentials as loadGrokCredentials, saveCredentials as saveGrokCredentials } from "../oauth/grok";
 import { oauthOf } from "../oauth";
 import { chatAgent } from "./conversation";
 import { set } from "./store";
@@ -27,6 +28,19 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
         return c;
       },
       onCredentials: saveCredentials,
+    };
+  }
+  // Grok's own plan: libfx's native provider refreshes and authorizes its Responses API calls.
+  if (s.preset === "oauth-grok") {
+    return {
+      kind: "grok",
+      async credentials() {
+        const c = await loadGrokCredentials();
+        if (!c) throw new Error("Sign in with Grok in Settings first.");
+        return c;
+      },
+      onCredentials: saveGrokCredentials,
+      forceRelay: relayOnly(s),
     };
   }
   // Sign in with Vercel: AI Gateway, as fx login uses it, with the login's token for a key (AI Gateway allows CORS: no tunnel).

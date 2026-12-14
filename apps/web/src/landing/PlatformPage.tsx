@@ -1,19 +1,18 @@
-"use client";
 // noveo.dev/build/<slug>: a page per stack (platforms.ts), in the homepage's own look: the hero's
 // ridges at dusk with the stack's logo drawn in points beside the copy, what it does here, how it
 // runs (a 3D stack of points), where a project starts, and the other stacks. Its pictures share
 // one three.js renderer (platformScenes.js), loaded after the page has painted; without WebGL the
 // page reads the same, the logo drawn plainly. "Start" opens the app with the stack picked.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import "@fontsource/spectral/300.css";
-import "@fontsource/spectral/400.css";
+// A server component: only PlatformIslands.tsx (the scenes' mount, the browser's name) ships JavaScript.
 import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, Upload, type LucideIcon } from "lucide-react";
-import { siBrave, siDuckduckgo, siFirefoxbrowser, siGithub, siGooglechrome, siOpera, siSafari, siVivaldi } from "simple-icons";
+import { siGithub } from "simple-icons";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { PLATFORM_CSS } from "./platformCss";
 import { PLATFORMS, platformBySlug } from "./platforms";
 import { Footer } from "./Footer";
+import { BrowserMark, PlatformEffects } from "./PlatformIslands";
+import { jsonLd, pageGraph } from "@/seo";
 
 /** The same icons New project shows beside each start (src/components/factory/wp/NewProjectDialog.tsx). */
 const START_ICONS: Record<string, LucideIcon> = {
@@ -38,60 +37,16 @@ const RIDGES = (
   </svg>
 );
 
-/** By slug, not the platform itself: the route would otherwise send every icon's whole SVG to
- *  the page as a prop. The route has already checked the slug. */
-const WINDOW = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5" /><path d="M2.5 8.5h19" /><circle cx="5.5" cy="6.25" r=".6" fill="currentColor" stroke="none" /><circle cx="7.75" cy="6.25" r=".6" fill="currentColor" stroke="none" /></svg>
-);
-
-/** The browser this page is open in, by name with its logo; a window and "Your browser" until
- *  it's known (the page is prerendered) or when it isn't one we have a logo for. Edge has no
- *  logo in simple-icons, so it gets the window and its name; Arc reads as Chrome. */
-function useBrowser(): { name: string; path?: string } | null {
-  // Read once the page is in the browser (the prerender has no user agent).
-  const ua = useSyncExternalStore(noSubscribe, () => navigator.userAgent, () => null);
-  const [brave, setBrave] = useState(false);
-  useEffect(() => {
-    const nav = navigator as Navigator & { brave?: { isBrave(): Promise<boolean> } };
-    // Brave says it's Chrome in its user agent; it answers this instead.
-    void nav.brave?.isBrave().then((yes) => { if (yes) setBrave(true); }).catch(() => {});
-  }, []);
-  const picked = useMemo((): { name: string; path?: string } | null =>
-    ua === null ? null
-      : /Edg(A|iOS)?\//.test(ua) ? { name: "Edge" }
-      : /OPR\/|Opera/.test(ua) ? { name: "Opera", path: siOpera.path }
-      : /Vivaldi/.test(ua) ? { name: "Vivaldi", path: siVivaldi.path }
-      : /Ddg\//.test(ua) ? { name: "DuckDuckGo", path: siDuckduckgo.path }
-      : /Firefox\/|FxiOS/.test(ua) ? { name: "Firefox", path: siFirefoxbrowser.path }
-      : /Chrome\/|CriOS/.test(ua) ? { name: "Chrome", path: siGooglechrome.path }
-      : /Safari\//.test(ua) ? { name: "Safari", path: siSafari.path }
-      : null, [ua]);
-  return brave ? { name: "Brave", path: siBrave.path } : picked;
-}
-const noSubscribe = () => () => {};
-
-function BrowserMark() {
-  const b = useBrowser();
-  return <>{b?.path ? <Glyph d={b.path} /> : WINDOW}{b?.name ?? "Your browser"}</>;
-}
-
 export function PlatformPage({ slug }: { slug: string }) {
   const p = platformBySlug(slug) ?? PLATFORMS[0]!;
-  const root = useRef<HTMLDivElement>(null);
   const start = `/app?stack=${encodeURIComponent(p.kind)}`;
-  useEffect(() => {
-    let gone = false, scenes: { dispose(): void } | null = null;
-    const go = () => void import("./sceneMount").then(({ mountPlatformScenes }) => {
-      if (!gone && root.current) scenes = mountPlatformScenes(root.current, { mark: p.icon.path, hex: p.icon.hex, runtimeMark: p.runtime.icon.path, runtimeHex: p.runtime.icon.hex, shape: p.shape });
-    });
-    const idle = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
-    if (idle) idle(go); else setTimeout(go, 200);
-    return () => { gone = true; scenes?.dispose(); };
-  }, [p]);
+  const opts = { mark: p.icon.path, hex: p.icon.hex, runtimeMark: p.runtime.icon.path, runtimeHex: p.runtime.icon.hex, shape: p.shape };
 
   return (
     // Keyed by the page, so another platform's scenes get fresh canvases (one handed to a worker can't be again).
-    <div key={slug} ref={root} className="landing dusk" data-tone="dark">
+    <div key={slug} className="landing dusk" data-tone="dark">
+      <PlatformEffects opts={opts} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pageGraph({ path: `/build/${p.slug}`, name: p.title, description: p.lede, crumbs: [[`/build/${p.slug}`, p.name]] })) }} />
       <style dangerouslySetInnerHTML={{ __html: CSS + PLATFORM_CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 

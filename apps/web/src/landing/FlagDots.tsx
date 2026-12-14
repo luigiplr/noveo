@@ -1,3 +1,4 @@
+"use client";
 // The footer's Canadian flag, in points: the flag is drawn once off screen and sampled on a grid,
 // and each point waves on a 2D canvas, pinned at the hoist like cloth on a pole. The points
 // gather into the flag the first time it scrolls into view. A few hundred dots on a canvas this

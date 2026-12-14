@@ -8,7 +8,6 @@ import { bootLinux, fetchApp } from "@/linux";
 import * as linux from "@/linux";
 import { setRelayUp } from "../settings";
 import { relayAvailable } from "@/net";
-import { syncUserSkills } from "@/skillsCatalog";
 import { refreshPrices } from "../prices";
 import { loadCredentials } from "../chatgpt";
 import { loadSignIns } from "../oauth";
@@ -51,6 +50,10 @@ export async function start() {
   const lastList = prefs.get<linux.Project[]>("projects", []);
   if (lastList.length && !getState().projects.length) set({ projects: lastList.map((p) => ({ ...p, elsewhere: false })) });
   void refreshPrices();
+  // The guides catalogue (its bundled SKILL.md files and yaml) is its own chunk, out of the app's
+  // first one; loading it now still lists installed packages' skills as early as before.
+  const skills = import("@/skillsCatalog");
+  void skills.catch(() => {}); // reported where it's used, if Linux comes up
   // Whether ChatGPT and the other sign-ins (src/ui/oauth) are signed in, read from IndexedDB.
   // Their status isn't in the store, so a fresh settings object makes the setup card and
   // model picker look again once they're read; until then a reload showed "Sign in".
@@ -94,7 +97,7 @@ export async function start() {
     markLinuxUp();
     // fx's guide to this machine, and the project's AGENTS.md about the project only (fxEnvironment.ts).
     void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
-    void syncUserSkills().catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
+    void skills.then((m) => m.syncUserSkills()).catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
     linux.onPreviewHealth((h, note) => {
       const was = getState().previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });

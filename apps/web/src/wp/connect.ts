@@ -9,7 +9,6 @@
 // here; once the administrator allows it, the popup lands on /oauth/callback with a one-time
 // code, and the secret plus that code buy the token (POST /claim). The token is kept in this
 // browser's IndexedDB (`wp.sites`) and never logged or put in a URL.
-import { unzip } from "fflate";
 import { netFetch } from "@/net";
 import { kv } from "@/ui/kv";
 import { popupFlow } from "@/ui/oauth/core";
@@ -153,6 +152,8 @@ async function call(site: string, route: string, init: { method?: string; body?:
 export async function pullFiles(site: string, { uploads = false, signal }: { uploads?: boolean; signal?: AbortSignal } = {}): Promise<FileEntry[]> {
   const r = await call(site, "/export/files", { params: { uploads: uploads ? "1" : "0" }, signal });
   const zip = new Uint8Array(await r.arrayBuffer());
+  // fflate loads on the first pull, not with the app (the Connect dialog is in the first chunk).
+  const { unzip } = await import("fflate");
   const files = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
     unzip(zip, (err, data) => (err ? reject(new SiteError("failed", "The site's files came back damaged.", { cause: err })) : resolve(data)));
   });

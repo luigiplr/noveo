@@ -14,14 +14,16 @@ export type HarnessState = Saved & {
   installed: Partial<Record<CliId, boolean>>;
   download: { id: CliId; bytes: number; total: number } | null;
   error: { id: CliId; text: string } | null;
-  /** A download that just finished, offered in the composer until switched to or dismissed. */
-  ready: CliId | null;
   /** Connected gateways and the Claude and GPT models each has (src/harness/gateways.ts). */
   gateways: Gateway[];
+  /** The packed CLIs this site serves (/harness/index.json, scripts/pack-harness.mjs); empty under pnpm dev. */
+  packs: Record<string, Pack>;
+  /** Bumped to start the CLI again (the pane header's Restart). */
+  run: number;
 };
 
 const KEY = "harness.choice";
-let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, ready: null, gateways: [] };
+let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, gateways: [], packs: {}, run: 0 };
 const listeners = new Set<() => void>();
 
 export function setHarnessState(patch: Partial<HarnessState>) {
@@ -56,6 +58,21 @@ export function chooseModel(id: CliId, model: string) {
   setHarnessState({ model: { ...state.model, [id]: model } });
   void save();
 }
+export type Pack = { version: string; base: string; size: number; sha512: string; parts: number; windowLog: number };
+/** Reads which CLIs this site serves packed. Same origin; absent under pnpm dev. */
+export const loadPacks = () => fetch("/harness/index.json", { cache: "no-cache" })
+  .then((r) => (r.ok ? r.json() : {}), () => ({}))
+  .then((packs: Record<string, Pack>) => setHarnessState({ packs }), () => {});
+/** The packed copy of a CLI's catalog version, if this site serves one. */
+export const packFor = (c: { id: string; version: string }) => {
+  const p = state.packs[c.id];
+  return p?.version === c.version ? p : null;
+};
+/** What a CLI's download weighs: its packed copy here, else its npm tarball. */
+export const downloadSize = (id: CliId) => packFor(CLIS[id])?.size ?? CLIS[id].download;
+
+export const restartCli = () => setHarnessState({ run: state.run + 1 });
+
 /** Asks the app to show the harness's pane (App.tsx listens), after a switch from the composer. */
 const SHOW = "noveo:show-harness";
 export const showHarness = () => window.dispatchEvent(new Event(SHOW));

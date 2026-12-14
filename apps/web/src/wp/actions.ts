@@ -1,6 +1,5 @@
 // What the WordPress UI does: new projects, restoring a backup, a live site's pull and push,
 // and the project's PHP version.
-import { packTar } from "modern-tar";
 import { APP_DIR, createProject, guestExec } from "@/linux";
 import { updateList } from "@/projects";
 import { getState, projectChanged, refreshProjects } from "@/ui/factory";
@@ -17,6 +16,7 @@ export async function createWordPressProject(name: string, start: WpStart, php: 
   const title = name.trim() || "My site";
   const settings: WpSettings = { start, php, ...(startNeedsSlug(start) ? { slug: slugOf(title) } : {}), ...extra };
   const files = starterFiles(title, settings);
+  const { packTar } = await import("modern-tar");
   const tar = await packTar(Object.entries(files).map(([path, text]) => {
     const body = enc.encode(text);
     return { header: { name: `./${path}`, size: body.length, mode: 0o644, type: "file" as const }, body };

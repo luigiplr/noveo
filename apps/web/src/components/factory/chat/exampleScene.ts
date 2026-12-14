@@ -1,10 +1,11 @@
 // The example cards' sketches as moving points (ExampleCards): every card's dotted strokes
 // (exampleSketches.ts) sampled along their length, and moved on a loop so each app acts itself
-// out. One THREE.Points draw for the whole row, on one canvas over the cards (one WebGL context
-// for the surface); points are placed on the CPU each frame, a few hundred of them. Loaded with
-// three when the cards show, paused while they're off screen or the tab is hidden, disposed
-// when they go.
-import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
+// out. One THREE.Points draw for the whole row, on one canvas over the cards, through the Chat's
+// one WebGL context (chatGl.ts, shared with the mark above); points are placed on the CPU each
+// frame, a few hundred of them. Loaded with three when the cards show, paused while they're off
+// screen or the tab is hidden, disposed when they go.
+import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial } from "three";
+import { borrowChatGl } from "./chatGl";
 import type { Anim, Example } from "./exampleSketches";
 
 export type ExampleScene = {
@@ -88,9 +89,11 @@ function sample(examples: Example[]): { pts: Pt[]; shapes: ShapeInfo[] } {
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const frac = (x: number) => x - Math.floor(x);
 
-/** Where a shape is at card time `t`: its offset, turn and opacity, and how much of its length shows. */
-function pose(a: Anim | undefined, t: number): { dx: number; dy: number; rot: number; alpha: number; upTo: number; size: number } {
-  const out = { dx: 0, dy: 0, rot: 0, alpha: 1, upTo: 1, size: 1 };
+type Pose = { dx: number; dy: number; rot: number; alpha: number; upTo: number; size: number };
+
+/** Where a shape is at card time `t`: its offset, turn and opacity, and how much of its length shows. Written into `out`, reused each frame. */
+function pose(a: Anim | undefined, t: number, out: Pose): Pose {
+  out.dx = 0; out.dy = 0; out.rot = 0; out.alpha = 1; out.upTo = 1; out.size = 1;
   if (!a) return out;
   switch (a.kind) {
     case "sweep": {
@@ -151,12 +154,13 @@ function pose(a: Anim | undefined, t: number): { dx: number; dy: number; rot: nu
  * over the container, and each card's points are drawn into its slot's box (fitted like the SVG).
  */
 export function createExampleScene(container: HTMLElement, slots: HTMLElement[], examples: Example[], opts: { onLost?: () => void } = {}): ExampleScene {
-  const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
-  renderer.setClearColor(0x000000, 0);
-  renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-  container.appendChild(renderer.domElement);
-  const lost = (e: Event) => { e.preventDefault(); opts.onLost?.(); };
-  renderer.domElement.addEventListener("webglcontextlost", lost);
+  const gl = borrowChatGl(opts.onLost);
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) { gl.release(); throw new Error("no 2D canvas"); }
+  canvas.width = canvas.height = 0; // sized by measure(); nothing is drawn until then
+  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+  container.appendChild(canvas);
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -10, 10);
 
@@ -189,8 +193,10 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
     w = c.width; h = c.height;
     if (!w || !h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(w, h, false);
+    const cw = Math.floor(w * dpr), ch = Math.floor(h * dpr);
+    // Setting a size clears the canvas even when it's the same: only on a real change.
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
     uniforms.uDpr.value = dpr;
     camera.right = w; camera.bottom = h;
     camera.updateProjectionMatrix();
@@ -201,6 +207,8 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
     });
   };
 
+  // One pose per shape, rewritten in place each frame rather than allocated.
+  const poses: Pose[] = shapes.map(() => ({ dx: 0, dy: 0, rot: 0, alpha: 1, upTo: 1, size: 1 }));
   const place = (dt: number) => {
     for (let c = 0; c < examples.length; c++) {
       const on = hover === c ? 1 : 0;
@@ -208,12 +216,12 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
       glow[c]! += (on - glow[c]!) * (1 - Math.exp(-dt * 6));
       clock[c]! += dt * speed[c]!;
     }
-    const poses = shapes.map((s) => pose(s.anim, clock[s.card]!));
+    for (let i = 0; i < shapes.length; i++) pose(shapes[i]!.anim, clock[shapes[i]!.card]!, poses[i]!);
     for (let i = 0; i < n; i++) {
       const p = pts[i]!, s = shapes[p.shape]!, q = poses[p.shape]!, b = boxes[p.card];
       if (!b) continue;
       let x = p.x - s.cx, y = p.y - s.cy;
-      if (q.rot) { const cs = Math.cos(q.rot), sn = Math.sin(q.rot); [x, y] = [x * cs - y * sn, x * sn + y * cs]; }
+      if (q.rot) { const cs = Math.cos(q.rot), sn = Math.sin(q.rot), rx = x * cs - y * sn; y = x * sn + y * cs; x = rx; }
       x += s.cx + q.dx; y += s.cy + q.dy;
       pos[i * 3] = b.x + x * b.k;
       pos[i * 3 + 1] = b.y + y * b.k;
@@ -221,8 +229,8 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
       // The quiet strokes shimmer a little; the accent is what moves.
       const base = s.accent ? 0.85 + 0.15 * g : 0.5 + 0.06 * Math.sin(clock[p.card]! * 1.7 + p.seed * 40);
       const shown = p.u <= q.upTo ? 1 : 0;
-      const [r, gg, bb] = s.accent ? accent : muted;
-      col[i * 4] = r; col[i * 4 + 1] = gg; col[i * 4 + 2] = bb;
+      const rgbOf = s.accent ? accent : muted;
+      col[i * 4] = rgbOf[0]; col[i * 4 + 1] = rgbOf[1]; col[i * 4 + 2] = rgbOf[2];
       col[i * 4 + 3] = base * q.alpha * shown * (0.8 + 0.2 * g);
       size[i] = (s.width + 0.2) * b.k * 1.35 * q.size;
     }
@@ -230,21 +238,23 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
   };
 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let raf = 0, last = performance.now(), visible = false, alive = true, skip = 0;
+  let raf = 0, last = performance.now(), visible = false, alive = true;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    // About 20 frames a second at rest, when hardly anything moves; every frame while a card is
-    // hovered, and while one is still slowing down after the pointer left.
-    skip = (skip + 1) % 3;
-    if (hover === null && skip && Math.max(...speed) < REST_SPEED * 1.5) return;
+    // About 20 frames a second at rest, when hardly anything moves; up to 60 while a card is
+    // hovered, and while one is still slowing down after the pointer left. Timed rather than
+    // counted, so a 120 Hz screen doesn't draw twice as often (a little under, for vsync jitter).
+    let resting = hover === null;
+    for (let c = 0; resting && c < speed.length; c++) if (speed[c]! >= REST_SPEED * 1.5) resting = false;
+    if (now - last < (resting ? 50 : 1000 / 60) - 1.5) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     place(dt);
-    renderer.render(scene, camera);
+    gl.draw(scene, camera, ctx);
   };
   const run = () => { if (alive && !raf && !still && visible && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const pause = () => { cancelAnimationFrame(raf); raf = 0; };
-  const draw = () => { place(0); renderer.render(scene, camera); };
+  const draw = () => { place(0); gl.draw(scene, camera, ctx); };
   const onVis = () => (document.visibilityState === "visible" ? run() : pause());
   document.addEventListener("visibilitychange", onVis);
   const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; if (visible) run(); else pause(); });
@@ -267,12 +277,10 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
       io.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVis);
-      renderer.domElement.removeEventListener("webglcontextlost", lost);
       geometry.dispose();
       material.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
+      gl.release();
+      canvas.remove();
     },
   };
 }

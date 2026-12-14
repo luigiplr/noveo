@@ -1,13 +1,14 @@
-// The framework starters (src/frameworks.ts): pinned exactly, and each one reachable by the
+// The framework starters (src/frameworks.ts, src/frameworkFiles.ts): pinned exactly, and each one reachable by the
 // preview (port 3000, base path /preview). Starting them for real needs npm and a few seconds
 // each; this checks what can go wrong without that.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FRAMEWORKS } from "../src/frameworks.ts";
+import { STARTERS } from "../src/frameworkFiles.ts";
 
 for (const f of Object.values(FRAMEWORKS)) {
   test(`${f.label}: exact versions, port 3000, base /preview`, () => {
-    const files = f.files("Café & Co");
+    const files = STARTERS[f.kind]("Café & Co");
     const pkg = JSON.parse(files["package.json"]);
     for (const [name, v] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
       assert.match(v, /^\d+\.\d+\.\d+$/, `${name} is pinned to an exact version`);

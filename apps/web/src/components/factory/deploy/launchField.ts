@@ -19,6 +19,7 @@ import {
   WebGLRenderer,
 } from "three";
 import type { TrioMark } from "./trio";
+import { sceneLoop } from "../sceneLoop";
 
 export type LaunchMode = "idle" | "launch" | "done" | "error" | "bridge" | "signin";
 export type LaunchScene = {
@@ -287,11 +288,7 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
   };
   const draw = () => { if (w && h) renderer.render(scene, camera); };
 
-  let raf = 0, last = performance.now(), alive = true;
-  const frame = (now: number) => {
-    raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+  const frame = (dt: number) => {
     const e = (rate: number) => 1 - Math.exp(-dt * rate);
     uniforms.uTime.value += dt;
     uniforms.uMix.value += (1 - uniforms.uMix.value) * e(2.4);
@@ -302,14 +299,12 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
     uniforms.uBridge.value += (goal.bridge - uniforms.uBridge.value) * e(2.4);
     draw();
   };
-  const run = () => { if (alive && !raf && !opts.still && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  const pause = () => { cancelAnimationFrame(raf); raf = 0; };
-  const onVis = () => (document.visibilityState === "visible" ? run() : pause());
-  document.addEventListener("visibilitychange", onVis);
   const ro = new ResizeObserver(resize);
   ro.observe(container);
   resize();
-  run();
+  // The shared loop: paused off screen and in a hidden tab, and capped at 60 fps (the plume is
+  // fast), so a 120 Hz screen doesn't draw it twice as often for nothing.
+  const loop = sceneLoop(container, frame, { still: opts.still, fps: 60 });
 
   /** Still frames jump to their goals. */
   const settle = () => {
@@ -393,9 +388,7 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
       draw();
     },
     dispose() {
-      alive = false;
-      pause();
-      document.removeEventListener("visibilitychange", onVis);
+      loop.dispose();
       renderer.domElement.removeEventListener("webglcontextlost", onLost);
       ro.disconnect();
       geometry.dispose();

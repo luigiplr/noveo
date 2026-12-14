@@ -9,7 +9,6 @@ import { rest } from "@/pilot";
 import { modelLabel, problems } from "../settings";
 import { newTurn, onModelRetry, retryNote, takeModelTrouble } from "@/modelRetry";
 import { kv } from "../kv";
-import { guidesPrompt } from "@/skillsCatalog";
 import { agentConfigKey } from "@/agentConfig";
 import { costOf, formatUsd } from "../prices";
 import { chatMode, setChatMode, setTurnMode } from "../planMode";
@@ -226,7 +225,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
   // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
   void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
-  const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}\0${await import("@/host").then((m) => m.hostSignature()).catch(() => "offline")}`;
+  const guides = `${kind}\0${await import("@/skillsCatalog").then((m) => m.guidesPrompt(kind))}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}\0${await import("@/host").then((m) => m.hostSignature()).catch(() => "offline")}`;
   const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (chatAgent.pair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
@@ -247,7 +246,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
   const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
   // Attached files go along as text, each in its own fenced block.
-  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  // What Claude Code, Codex, OpenCode or pi did since fx's last turn (src/harness/handoff.ts).
+  const handoff = resume ? "" : await import("@/harness/handoff").then((m) => m.fxHandoff(getState().projectId ?? "default")).catch(() => "");
+  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``), handoff].filter(Boolean).join("\n\n");
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;

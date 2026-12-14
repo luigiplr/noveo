@@ -350,7 +350,7 @@ export const CSS = `
 .wd-build:not([data-on]) { visibility: hidden; }
 .wd-build canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wd-build span { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #7d858e; }
-.wd-preview { position: relative; opacity: 0; transition: opacity .7s ease; }
+.wd-preview { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity .7s ease; }
 .wd-preview[data-on] { opacity: 1; }
 /* Each new app: the conversation swaps in softly. */
 .wd-swap { animation: wd-swap .6s cubic-bezier(.2, .7, .2, 1) both; }
@@ -367,7 +367,7 @@ export const CSS = `
 .ws-bake { align-items: center; text-align: center; }
 .ws-bake .ws-meta { width: 100%; }
 .ws-loaf { width: 30px; height: 30px; border-radius: 50%; }
-.ws-expo { height: 100%; box-sizing: border-box; padding: 0; display: grid; place-items: center; }
+.ws-expo { position: absolute; inset: 0; padding: 0; display: grid; place-items: center; }
 .ws-phone { position: relative; height: 86%; aspect-ratio: 1 / 2; box-sizing: border-box; border: 6px solid #1d1b19; border-radius: 26px; background: #fbf8f2; padding: 22px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
 .ws-notch { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #1d1b19; }
 .ws-phone .ws-h { margin: 0; font-family: var(--d-serif); font-size: 18px; }

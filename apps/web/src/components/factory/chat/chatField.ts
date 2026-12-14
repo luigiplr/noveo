@@ -1,10 +1,12 @@
 // The Chat's quiet point scenes, in the preview's particle language (voidField.ts) but far
 // calmer: few points, low opacity, barely moving. "restore": faint message shapes where the
 // restored conversation will land. "empty": the mark breathing over a sparse field.
-// One WebGL context of its own (the preview pane keeps its own one), made on demand and let
-// go on dispose(). Imported only when a scene shows: it pulls in three.
-import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
+// It draws through the Chat's one WebGL context (chatGl.ts, shared with the example cards) into
+// a 2D canvas of its own. Imported only when a scene shows: it pulls in three.
+import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial } from "three";
+import { borrowChatGl } from "./chatGl";
 import { cssColor, markPoint, mulberry } from "../voidField";
+import { sceneLoop } from "../sceneLoop";
 
 export type ChatFieldMode = "restore" | "empty";
 export type ChatField = { fadeOut(ms: number): void; setColors(fg: string, accent: string, dark: boolean): void; dispose(): void };
@@ -73,15 +75,16 @@ function inShape(s: Shape, rand: () => number): [number, number] {
 }
 
 export function createChatField(container: HTMLElement, mode: ChatFieldMode, opts: { still: boolean; mark?: [number, number, number] }): ChatField {
-  const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
-  renderer.setClearColor(0x000000, 0);
-  const canvas = renderer.domElement;
+  const gl = borrowChatGl();
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) { gl.release(); throw new Error("no 2D canvas"); }
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
   container.appendChild(canvas);
   const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(dpr);
-  renderer.setSize(w, h, false);
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
   const camera = new OrthographicCamera(0, w, 0, h, -10, 10);
 
   const rand = mulberry(mode === "restore" ? 0x5eed : 0x0f0f);
@@ -115,28 +118,19 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
   const scene = new Scene();
   scene.add(points);
 
-  let goal = 1, fadeRate = 2.5, raf = 0, last = performance.now(), visible = true, alive = true;
-  const draw = () => renderer.render(scene, camera);
-  const frame = (now: number) => {
-    raf = 0;
-    if (!alive) return;
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+  let goal = 1, fadeRate = 2.5, faded = false;
+  const draw = () => gl.draw(scene, camera, ctx);
+  // About 30 fps is plenty for this much motion (sceneLoop: paused off screen and in a hidden tab).
+  const loop = sceneLoop(container, (dt) => {
     uniforms.uTime.value += dt;
     // The mark breathes on a ~6 s cycle, by under 2 %.
     uniforms.uBreath.value = 1 + 0.018 * Math.sin((uniforms.uTime.value / 6) * Math.PI * 2);
     uniforms.uOpacity.value += (goal - uniforms.uOpacity.value) * (1 - Math.exp(-dt * fadeRate));
+    // Faded out, it would go on drawing nothing until it's disposed: settle on empty and stop.
+    if (goal === 0 && uniforms.uOpacity.value < 0.002) { uniforms.uOpacity.value = 0; faded = true; }
     draw();
-    // About 30 fps is plenty for this much motion.
-    if (visible && document.visibilityState === "visible") raf = window.setTimeout(() => requestAnimationFrame(frame), 33);
-  };
-  const run = () => { if (!raf && alive && !opts.still) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  const onVis = () => run();
-  document.addEventListener("visibilitychange", onVis);
-  const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; if (visible) run(); });
-  io.observe(container);
+  }, { still: opts.still, more: () => !faded });
   if (opts.still) requestAnimationFrame(draw);
-  else run();
 
   return {
     fadeOut(ms) {
@@ -148,18 +142,13 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
       uniforms.uColor.value.copy(cssColor(fg, !dark));
       uniforms.uAccent.value.copy(cssColor(accent, !dark));
       uniforms.uLight.value = dark ? 0 : 1;
-      if (opts.still || !raf) draw();
+      draw();
     },
     dispose() {
-      alive = false;
-      clearTimeout(raf);
-      cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", onVis);
-      io.disconnect();
+      loop.dispose();
       geometry.dispose();
       material.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
+      gl.release();
       canvas.remove();
     },
   };

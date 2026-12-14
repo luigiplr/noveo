@@ -141,6 +141,13 @@ export type ModelRoute =
       kind: "codex";
       credentials: () => Promise<FxProviderCredentials>;
       onCredentials: (c: FxProviderCredentials) => void | Promise<void>;
+    }
+  /** The user's Grok plan through libfx's native Grok provider. */
+  | {
+      kind: "grok";
+      credentials: () => Promise<FxProviderCredentials>;
+      onCredentials: (c: FxProviderCredentials) => void | Promise<void>;
+      forceRelay?: boolean;
     };
 
 /** Adds the user's custom headers to every request, without replacing what libfx set. */
@@ -212,6 +219,10 @@ function providerOptions(route: ModelRoute, model?: string) {
   }
   if (route.kind === "openai-responses") {
     return { provider: "codex" as const, credentials: () => route.credentials(), fetch: retryingFetch(openAIResponsesFetch) };
+  }
+  if (route.kind === "grok") {
+    const transport: typeof fetch = (input, init) => route.forceRelay || relayPreferred() ? relayedFetch(input, init) : netFetch(input, init);
+    return { provider: "grok" as const, credentials: () => route.credentials(), onCredentials: (c: FxProviderCredentials) => route.onCredentials(c), fetch: retryingFetch(transport) };
   }
   // A moment's failure (429, 5xx, a dropped connection) is tried again (src/modelRetry.ts).
   // Read the Relay default per request: a cached agent starts using it as soon as it connects.

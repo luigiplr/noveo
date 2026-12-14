@@ -13,8 +13,8 @@ use url::Url;
 
 pub const PORT: u16 = 47832;
 // The loopback ports and paths a sign-in returns to: ChatGPT (Codex) on 1455 by default,
-// wrangler's Cloudflare sign-in on 8976 (`/oauth/wait?port=8976`), and neonctl's Neon sign-in on
-// 47836 (Neon takes that client's return on any 127.0.0.1 port, but only at /callback).
+// wrangler's Cloudflare sign-in on 8976 (`/oauth/wait?port=8976`), and neonctl's or Grok CLI's
+// on 47836 (both take that client's return on any 127.0.0.1 port, but only at /callback).
 // /oauth/wait listens there for one sign-in at a time and hands the address to the paired page,
 // so nobody pastes it. Only these.
 const CALLBACKS: &[(u16, &str)] = &[(1455, "/auth/callback"), (8976, "/oauth/callback"), (47836, "/callback")];

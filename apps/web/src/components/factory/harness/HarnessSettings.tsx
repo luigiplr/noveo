@@ -11,7 +11,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
 import { CLIS, HARNESSES, harnessName, isCli, mb, type HarnessId } from "@/harness/catalog";
-import { chooseHarness, harnessFor, useHarnessState } from "@/harness/state";
+import { chooseHarness, downloadSize, harnessFor, useHarnessState } from "@/harness/state";
 import { ensureHarness, installCli, removeCli } from "@/harness/install";
 import { connectName, routeFor } from "@/harness/launch";
 import { HarnessMark } from "./HarnessMark";
@@ -28,7 +28,7 @@ export function HarnessSettings() {
     if (!isCli(id)) return { tone: "ok" as const, text: "Built in" };
     if (s.download?.id === id) return { tone: "agent" as const, text: `Downloading, ${Math.round((s.download.bytes / s.download.total) * 100)}%` };
     if (!routeFor(id)) return { tone: "warn" as const, text: `Needs ${connectName(id)} or a gateway` };
-    return s.installed[id] ? { tone: "ok" as const, text: "Ready" } : { tone: "muted" as const, text: `${mb(CLIS[id].download)} download` };
+    return s.installed[id] ? { tone: "ok" as const, text: "Ready" } : { tone: "muted" as const, text: `${mb(downloadSize(id))} download` };
   };
 
   return (
@@ -76,7 +76,7 @@ function Details({ id, installed, busy }: { id: Exclude<HarnessId, "fx">; instal
       <span className="font-mono text-xs">{c.id} {c.version}</span>
       <span />
       <span className="text-muted-foreground max-sm:hidden">Download</span>
-      <span>{mb(c.download)}, once per browser{c.terms && <> · <a className="underline underline-offset-2" href={c.terms.url} target="_blank" rel="noreferrer">{c.terms.label}</a></>}</span>
+      <span>{mb(downloadSize(id))}, once per browser{c.terms && <> · <a className="underline underline-offset-2" href={c.terms.url} target="_blank" rel="noreferrer">{c.terms.label}</a></>}</span>
       {installed
         ? <Button size="xs" variant="ghost" onClick={() => void removeCli(id)}>Remove</Button>
         : <Button size="xs" variant="outline" disabled={busy} onClick={() => void installCli(id)}>Download</Button>}

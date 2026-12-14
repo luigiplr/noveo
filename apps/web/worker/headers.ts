@@ -54,6 +54,9 @@ export const CACHE_RULES: [path: string, value: string][] = [
   ["/unk/*", "public, max-age=31536000, immutable"],
   // Names the current bake: revalidate every time (a 304 when unchanged).
   ["/unk/disk.json", "no-cache"],
+  // The packed CLI harnesses, under their version (scripts/pack-harness.mjs); the list revalidates.
+  ["/harness/*", "public, max-age=31536000, immutable"],
+  ["/harness/index.json", "no-cache"],
   // The Service Worker and its import: revalidate, so a deploy reaches open tabs promptly.
   ["/preview-sw.js", "no-cache"],
   ["/disk-sw.js", "no-cache"],

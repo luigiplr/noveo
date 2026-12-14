@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KNIP_VERSION, formatUnused, unusedCommand } from "../src/projectUnused.ts";
-import { FRAMEWORKS } from "../src/frameworks.ts";
+import { STARTERS } from "../src/frameworkFiles.ts";
 
 const REPORT = "Unused files (1)\nsrc/dead.js\nUnused exports (1)\nb  src/a.js:2:14\n";
 
@@ -60,10 +60,10 @@ test("a long report is cut, not dropped", () => {
 });
 
 test("each starter's knip.jsonc is valid JSON once its comments are gone", () => {
-  for (const f of Object.values(FRAMEWORKS)) {
-    const text = f.files("Demo")["knip.jsonc"];
+  for (const [kind, files] of Object.entries(STARTERS)) {
+    const text = files("Demo")["knip.jsonc"];
     if (!text) continue;
     const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, ""));
-    assert.ok(config.entry || config.ignoreDependencies, `${f.label} says something`);
+    assert.ok(config.entry || config.ignoreDependencies, `${kind} says something`);
   }
 });

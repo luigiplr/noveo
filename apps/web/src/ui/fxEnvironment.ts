@@ -5,7 +5,6 @@
 import { APP_DIR, NEXT_PORT, guestExec } from "@/linux";
 import { LOGS_GUIDE } from "./guestLogs";
 import { migrateGuide } from "@/projectGuide";
-import { SKILLS_DIR, bundledGuides } from "@/skillsCatalog";
 
 const FX_ENVIRONMENT = `# This machine
 
@@ -52,6 +51,7 @@ export async function installGuides() {
  * to ~/.factory/skills, so fx, which reads the files, finds it too. Present ones stay as baked.
  */
 async function installBundledGuides() {
+  const { SKILLS_DIR, bundledGuides } = await import("@/skillsCatalog");
   const guides = bundledGuides();
   const r = await guestExec("sh", ["-c", 'cd "$1" 2>/dev/null && ls -1', "sh", SKILLS_DIR]);
   const onDisk = new Set(decoder.decode(r.stdout).split("\n").map((l) => l.trim()));

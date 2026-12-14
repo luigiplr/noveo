@@ -14,7 +14,11 @@ import {
   addReply, createThread, deleteReply, deleteThread, markAgent, reopen, resolve, sane,
   type AgentMark, type Anchor, type Author, type Thread,
 } from "./model";
-import { commentsOf, mergeInto, putThread, removeThread, threadsIn, type CommentsMap } from "./ydoc";
+import type { CommentsMap } from "./ydoc";
+
+// ./ydoc (and yjs with it) loads with the first session, not with the app.
+type YdocModule = typeof import("./ydoc");
+let ydocModule: YdocModule | null = null;
 
 const ME_KEY = "noveo.comments.me";
 const ORIGIN = "comments";
@@ -88,25 +92,25 @@ async function loadLocal(id: string | null) {
 }
 
 // --- the session's doc -----------------------------------------------------------------------------
-let doc: { map: CommentsMap; ydoc: Y.Doc; off: () => void } | null = null;
+let doc: { map: CommentsMap; ydoc: Y.Doc; y: YdocModule; off: () => void } | null = null;
 
-function attach(ydoc: Y.Doc, owner: boolean) {
-  const map = commentsOf(ydoc);
+function attach(ydoc: Y.Doc, owner: boolean, y: YdocModule) {
+  const map = y.commentsOf(ydoc);
   // The owner's project brings its threads; yours made before sharing take your name and colour now.
   if (owner) {
     const mine = me();
     const local = state.threads.map((t) => (t.author.id === mine.id && !t.author.name ? { ...t, author: mine } : t));
-    ydoc.transact(() => mergeInto(map, local), ORIGIN);
+    ydoc.transact(() => y.mergeInto(map, local), ORIGIN);
   }
   saveTo = owner ? project : null;
   const read = () => {
-    const threads = sane(threadsIn(map));
+    const threads = sane(y.threadsIn(map));
     const open = state.open && threads.some((t) => t.id === state.open) ? state.open : null;
     set({ threads, open, shared: true });
     save();
   };
   map.observeDeep(read);
-  doc = { map, ydoc, off: () => map.unobserveDeep(read) };
+  doc = { map, ydoc, y, off: () => map.unobserveDeep(read) };
   read();
 }
 
@@ -127,7 +131,7 @@ function update(id: string, fn: (t: Thread) => Thread) {
   if (!th) return;
   const next = fn(th);
   if (next === th) return;
-  if (doc) { const d = doc; d.ydoc.transact(() => putThread(d.map, next), ORIGIN); return; }
+  if (doc) { const d = doc; d.ydoc.transact(() => d.y.putThread(d.map, next), ORIGIN); return; }
   set({ threads: state.threads.map((t) => (t.id === id ? next : t)) });
   save();
 }
@@ -152,7 +156,7 @@ export function post(text: string): string | null {
   if (!d) return null;
   const th = createThread(d.anchor, me(), text);
   if (!th) return null;
-  if (doc) { const x = doc; x.ydoc.transact(() => putThread(x.map, th), ORIGIN); }
+  if (doc) { const x = doc; x.ydoc.transact(() => x.y.putThread(x.map, th), ORIGIN); }
   else { set({ threads: [...state.threads, th] }); save(); }
   set({ draft: null, open: th.id });
   return th.id;
@@ -169,7 +173,7 @@ export const markThreads = (ids: string[], mark: AgentMark["state"] | null) => {
 export function removeThreadById(id: string) {
   const next = deleteThread(state.threads, id, meId());
   if (next === state.threads) return;
-  if (doc) { const d = doc; d.ydoc.transact(() => removeThread(d.map, id), ORIGIN); }
+  if (doc) { const d = doc; d.ydoc.transact(() => d.y.removeThread(d.map, id), ORIGIN); }
   else { set({ threads: next }); save(); }
   if (state.open === id) set({ open: null });
 }
@@ -194,7 +198,8 @@ export function startComments() {
   const follow = () => {
     const c = getCollab();
     const d = c.phase === "live" ? sharedDoc() : null;
-    if (d && doc?.ydoc !== d) { if (doc) detach(); attach(d, c.role === "owner"); }
+    if (d && !ydocModule) { void import("./ydoc").then((m) => { ydocModule = m; follow(); }); return; }
+    if (d && ydocModule && doc?.ydoc !== d) { if (doc) detach(); attach(d, c.role === "owner", ydocModule); }
     else if (!d && doc) detach();
   };
   onCollab(follow);

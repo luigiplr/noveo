@@ -4,6 +4,7 @@
 // rendered as text, never as HTML. The site is a static export: every package in the index is
 // prerendered at build, so a newly listed one gets its page with the next deploy.
 import { installLink, pagePath, parseSource } from "@/ext/source";
+import { clip, keywords, openGraph } from "@/seo";
 import { entryById, hubEntries, idFromSegments, reportUrl, segmentsOf } from "@/landing/hub/data";
 import { CopyLink } from "@/landing/hub/CopyLink";
 import { imageUrl, kindLabel, mainKind, TemplatePreview, variantOf } from "@/landing/hub/cards";
@@ -24,9 +25,10 @@ export async function generateMetadata({ params }: { params: Params }) {
   const e = id ? await entryById(id) : null;
   if (!e) return { title: "Package not listed · Noveo", robots: { index: false, follow: true } };
   const title = `${e.displayName ?? e.name} · Noveo package`;
-  const description = (e.description || `A Noveo package by ${e.author ?? "its author"}.`).slice(0, 200);
+  const description = clip(e.description || `A Noveo package by ${e.author ?? "its author"}.`);
   const path = pagePath(parseSource(e.id)!);
-  return { title, description, alternates: { canonical: path }, openGraph: { title, description, url: path, type: "website" } };
+  const own = [e.displayName ?? e.name, ...e.keywords.filter((k) => !k.startsWith("noveo")), ...e.types.map((k) => `Noveo ${k}`)];
+  return { title, description, alternates: { canonical: path }, keywords: keywords(...new Set(own)), openGraph: openGraph(title, description, path) };
 }
 
 export default async function PackagePage({ params }: { params: Params }) {

@@ -6,18 +6,19 @@
 //
 // One click: the window opens inside the click, and goes to Vercel's page with the code already
 // in it (verification_uri_complete) as soon as Vercel hands one out; the tab polls for the token.
+// The sign-in itself (./vercelFlow.ts) loads on first use.
 import { siVercel } from "simple-icons";
 import { netFetch } from "@/net";
-import { abortError, jsonOrThrow, messageOf, modelIds, onSignInWindowLeft, openSignInWindow, publicClient, tokenStore } from "./core";
+import { jsonOrThrow, lazyStart, modelIds, publicClient, tokenStore } from "./core";
 import type { OAuthProvider } from "./types";
 
 /** fx's OAuth client (oauth_session.zig default_client_id), the one `fx login` uses. */
 const FX_CLIENT_ID = "cl_zzh5hiOZbwJ9bfqEcYqPIJv3TaPaEYL0";
-const SCOPE = "openid offline_access";
+export const SCOPE = "openid offline_access";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1";
 
 // https://vercel.com/.well-known/openid-configuration
-const client = publicClient(
+export const client = publicClient(
   {
     issuer: "https://vercel.com",
     device_authorization_endpoint: "https://api.vercel.com/login/oauth/device-authorization",
@@ -27,7 +28,7 @@ const client = publicClient(
   () => FX_CLIENT_ID,
 );
 
-const store = tokenStore("vercel", (t) => client.refresh(t));
+export const store = tokenStore("vercel", (t) => client.refresh(t));
 
 export const vercel: OAuthProvider = {
   id: "oauth-vercel",
@@ -39,33 +40,7 @@ export const vercel: OAuthProvider = {
   status: store.status,
   load: async () => (await store.load(), store.status()),
   onChange: store.onChange,
-  async start({ signal, onDeviceCode } = {}) {
-    // Inside the click, before any await, or the browser blocks the window.
-    const w = openSignInWindow();
-    // Closing the window (or leaving it) cancels, as in every popup sign-in (core.ts).
-    const left = new AbortController();
-    const stopWatching = onSignInWindowLeft(() => left.abort(abortError()));
-    try {
-      const { tokens, claims } = await client.device(SCOPE, {
-        signal: signal ? AbortSignal.any([signal, left.signal]) : left.signal,
-        onDeviceCode: (code) => {
-          onDeviceCode?.(code);
-          if (w && !w.closed) w.location.href = code.verificationUrl;
-        },
-      });
-      const who = (claims?.email ?? claims?.preferred_username ?? claims?.name) as string | undefined;
-      await store.save({ ...tokens, account: who ?? "Vercel", detail: "AI Gateway" });
-      try { w?.close(); } catch {}
-      return store.status();
-    } catch (e) {
-      try { w?.close(); } catch {}
-      if ((e as Error)?.name === "AbortError") throw e;
-      if (signal?.aborted || left.signal.aborted) throw abortError();
-      throw new Error(messageOf(e), { cause: e });
-    } finally {
-      stopWatching();
-    }
-  },
+  start: lazyStart(async () => (await import("./vercelFlow")).start, true),
   async signOut() {
     const t = await store.load();
     await store.clear();

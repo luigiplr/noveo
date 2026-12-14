@@ -7,6 +7,7 @@ import { hubEntries, reportUrl, templateBySlug } from "@/landing/hub/data";
 import { CopyLink } from "@/landing/hub/CopyLink";
 import { TemplatePreview, templateImage, variantOf } from "@/landing/hub/cards";
 import { DetailHead, HubShell, NotListed, PartsList, Permissions, Sky } from "@/landing/hub/HubShell";
+import { fuller, jsonLd, keywords, openGraph, pageGraph, SITE } from "@/seo";
 
 type Params = Promise<{ slug: string }>;
 
@@ -21,8 +22,8 @@ export async function generateMetadata({ params }: { params: Params }) {
   if (!found) return { title: "Template not listed · Noveo", robots: { index: false, follow: true } };
   const { entry, template } = found;
   const title = `${template.name} template · Noveo`;
-  const description = (template.description || entry.description || `A project template from ${entry.displayName ?? entry.name}.`).slice(0, 200);
-  return { title, description, alternates: { canonical: `/templates/${template.slug}` }, openGraph: { title, description, url: `/templates/${template.slug}`, type: "website" } };
+  const description = fuller(template.description || entry.description || `A project template from ${entry.displayName ?? entry.name}.`, "Start a project from it in Noveo, the AI app builder that runs in your browser.");
+  return { title, description, alternates: { canonical: `/templates/${template.slug}` }, keywords: keywords(`${template.name} template`, "website template", "app template", "AI website builder"), openGraph: openGraph(title, description, `/templates/${template.slug}`) };
 }
 
 export default async function TemplatePage({ params }: { params: Params }) {
@@ -36,6 +37,13 @@ export default async function TemplatePage({ params }: { params: Params }) {
 
   return (
     <HubShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pageGraph({
+        path: `/templates/${template.slug}`,
+        name: `${template.name} template`,
+        description: template.description || entry.description,
+        crumbs: [["/packages", "Packages"], ["/packages?type=templates", "Templates"], [`/templates/${template.slug}`, template.name]],
+        about: { "@type": "CreativeWork", name: template.name, description: template.description || entry.description, isPartOf: { "@type": "SoftwareApplication", name: pkg, url: `${SITE}${pagePath(src)}` } },
+      })) }} />
       <Sky kind="detail">
         <DetailHead
           crumbs={[["/packages", "Packages"], ["/packages?type=templates", "Templates"]]}

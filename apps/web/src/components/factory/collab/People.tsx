@@ -9,8 +9,11 @@ import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { shortCode, useCollab } from "@/collab/session";
 import { COLORS, colorFor } from "@/collab/identity";
+import { lazyDialog, OnceOpen } from "../lazyDialog";
 import { Avatar } from "./Avatar";
-import { ShareSheet } from "./ShareSheet";
+
+// The share sheet loads the first time it opens, or on hover, focus or idle before that.
+const ShareSheet = lazyDialog(() => import("./ShareSheet").then((m) => m.ShareSheet));
 
 export { Avatar };
 
@@ -40,6 +43,8 @@ export function ShareButton() {
           <button
             type="button"
             onClick={() => setOpen(true)}
+            onPointerEnter={ShareSheet.preload}
+            onFocus={ShareSheet.preload}
             disabled={!linuxReady && phase === "idle"}
             aria-label={live ? `Shared live, ${here}` : "Share"}
             className={cn(
@@ -64,7 +69,7 @@ export function ShareButton() {
         </TooltipTrigger>
         <TooltipContent>{live ? `Live · ${here}` : "Work on this together"}</TooltipContent>
       </Tooltip>
-      <ShareSheet open={open} onOpenChange={setOpen} />
+      <OnceOpen open={open} preload={ShareSheet.preload}><ShareSheet open={open} onOpenChange={setOpen} /></OnceOpen>
     </>
   );
 }

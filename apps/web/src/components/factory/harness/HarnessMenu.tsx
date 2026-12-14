@@ -1,20 +1,23 @@
-// The harness half of the composer's model menu (chat/ModelPicker.tsx): a row of harnesses at
-// its top (fx by default; Claude Code, Codex, OpenCode or pi in this project's Linux), and, for
-// a CLI, its models where fx's would be. A CLI whose provider isn't connected, or that isn't
-// downloaded yet, says so there; its download runs in the background (HarnessDownload).
-import { useEffect, type ReactNode } from "react";
-import { Check } from "lucide-react";
+// The composer's harness picker, beside the model menu: fx by default, or Claude Code, Codex,
+// OpenCode or pi in this project's Linux. Each row says whether that harness can run now; one
+// that needs a download or a key offers it in place, and a download shows its progress there
+// (and in the pill above the composer, HarnessDownload, once this closes). With a CLI picked,
+// the model menu (chat/ModelPicker.tsx) lists that CLI's models (CliModels).
+import { useEffect, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/status-dot";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
-import { CLIS, HARNESSES, harnessName, isCli, mb, providerNote, runsOn, type CliId, type HarnessId } from "@/harness/catalog";
-import { chooseHarness, chooseModel, harnessFor, showHarness, useHarnessState } from "@/harness/state";
-import { ensureHarness, installCli } from "@/harness/install";
+import { CLIS, HARNESSES, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
+import { chooseHarness, chooseModel, downloadSize, harnessFor, showHarness, useHarnessState } from "@/harness/state";
+import { cancelInstall, ensureHarness, installCli } from "@/harness/install";
 import { connectName, modelsFor, routeFor, startModel } from "@/harness/launch";
 import { detectGateways } from "@/harness/gateways";
 import { HarnessMark } from "./HarnessMark";
+
+const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
 
 /** The open project's harness, and switching it (with a toast to undo). */
 export function useHarness() {
@@ -34,71 +37,124 @@ export function useHarness() {
   return { s, current, select, model: isCli(current) ? startModel(current) : null };
 }
 
-/** The trigger's label for a CLI: "Claude Code · Opus 5.5", or its name alone on its own default. */
-export function cliLabel(id: CliId, model: string) {
-  const m = modelsFor(id).find((x) => x.id === model);
-  return m?.id ? `${CLIS[id].name} · ${m.label}` : CLIS[id].name;
+/** The model menu's label for a CLI's model: "Opus 5.5", or "Default" on its own default. */
+export function cliModelLabel(id: CliId, model: string) {
+  return modelsFor(id).find((x) => x.id === model)?.label ?? "Default";
 }
 
-/** The harnesses, as a row of tabs at the top of the menu. */
-export function HarnessTabs({ view, current, onView }: { view: HarnessId; current: HarnessId; onView: (id: HarnessId) => void }) {
-  return (
-    <div role="tablist" aria-label="Harness" className="flex gap-1 overflow-x-auto border-b p-1.5">
-      {HARNESSES.map((id) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-selected={view === id}
-          title={providerNote(id)}
-          onClick={() => onView(id)}
-          className={cn("group flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50", view === id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}
-        >
-          <HarnessMark id={id} size="sm" on={view === id} className="bg-transparent" />
-          {harnessName(id)}
-          {id === current && <StatusDot tone="agent" label="In use" />}
+const row = "flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1.5";
+
+/** The composer's harness button and its list. */
+/** `place`: the composer's half pill (its mark only), or the pane header's labelled dropdown. */
+export function HarnessPicker({ onOpenSettings, place = "composer" }: { onOpenSettings: () => void; place?: "composer" | "header" }) {
+  const composer = place === "composer";
+  const { s, current, select } = useHarness();
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (open) void detectGateways(); }, [open]); // a gateway connected since shows here
+  const close = () => { setOpen(false); if (composer) focusComposer(); };
+  // A download in the background: the button shimmers, and says how far it is.
+  const busy = s.download ? `Downloading ${CLIS[s.download.id].name}, ${Math.min(100, Math.round((s.download.bytes / s.download.total) * 100))}%` : null;
+
+  const cliRow = (id: CliId) => {
+    const c = CLIS[id];
+    const route = routeFor(id);
+    const installed = !!s.installed[id];
+    const on = current === id;
+    if (s.download?.id === id) {
+      const pct = Math.min(100, Math.round((s.download.bytes / s.download.total) * 100));
+      return (
+        <div key={id} className="my-0.5 flex flex-col gap-2 rounded-lg border px-2 py-2">
+          <div className="flex items-center gap-2.5">
+            <HarnessMark id={id} on />
+            <span className="min-w-0 flex-1 truncate text-ui font-medium">Downloading {c.name}</span>
+            <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={cancelInstall}>Cancel</Button>
+          </div>
+          <div role="progressbar" aria-label={`${c.name} download`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+          </div>
+          <span className="text-2xs text-muted-foreground tabular-nums">{mb(s.download.bytes)} of {mb(s.download.total)} · {pct}%</span>
+        </div>
+      );
+    }
+    const ready = !!route && installed;
+    const failed = s.error?.id === id;
+    const note = !route ? `Needs ${connectName(id)} or a gateway` : !installed ? (failed ? "Didn’t download" : mb(downloadSize(id))) : `Ready · ${route.label}`;
+    const body = (
+      <>
+        <HarnessMark id={id} on={on} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cn("truncate text-ui", on && "font-medium")}>{c.name}</span>
+          <span className="truncate text-2xs text-muted-foreground">{note}</span>
+        </span>
+      </>
+    );
+    if (ready) {
+      return (
+        <button key={id} type="button" onClick={() => { select(id); close(); }} className={cn(row, "group w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50", on ? "bg-accent" : "hover:bg-accent/60")}>
+          {body}
+          {on && <Check className="size-3.5 shrink-0" aria-label="In use" />}
         </button>
-      ))}
-    </div>
+      );
+    }
+    return (
+      <div key={id} className={row}>
+        {body}
+        {!route ? (
+          <Button size="xs" variant="outline" onClick={() => { setOpen(false); onOpenSettings(); }}>Connect</Button>
+        ) : (
+          <Button size="xs" variant="outline" disabled={!!s.download} onClick={() => void installCli(id)}>{failed ? "Try again" : "Download"}</Button>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        {!composer ? (
+          <Button size="xs" variant="ghost" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? undefined} className={cn("group gap-1.5 text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground", busy && "shimmer")}>
+            <HarnessMark id={current} size="sm" on className="bg-transparent" />
+            {harnessName(current)}
+            <ChevronDown className="size-3 opacity-60" />
+          </Button>
+        ) : (
+        <button type="button" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? harnessName(current)} className={cn("group grid h-6 w-7 shrink-0 place-items-center rounded-l-md rounded-r-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent data-[state=open]:text-foreground", busy && "shimmer")}>
+          <HarnessMark id={current} size="sm" on className="bg-transparent" />
+        </button>
+        )}
+      </PopoverTrigger>
+      <PopoverContent side={composer ? "top" : "bottom"} align={composer ? "start" : "end"} className="w-[min(20rem,calc(100vw-1.5rem))] p-1" onCloseAutoFocus={composer ? (e) => { e.preventDefault(); focusComposer(); } : undefined}>
+        <div role="group" aria-label="Harness" className="flex flex-col gap-0.5">
+          {HARNESSES.map((id) => isCli(id) ? cliRow(id) : (
+            <button key={id} type="button" onClick={() => { select(id); close(); }} className={cn(row, "group w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50", current === id ? "bg-accent" : "hover:bg-accent/60")}>
+              <HarnessMark id={id} on={current === id} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={cn("truncate text-ui", current === id && "font-medium")}>fx</span>
+                <span className="truncate text-2xs text-muted-foreground">Built in</span>
+              </span>
+              {current === id && <Check className="size-3.5 shrink-0" aria-label="In use" />}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
-/** A CLI's side of the menu: whether it can run, then its models. */
-export function CliPanel({ id, current, onPick, onOpenSettings }: { id: CliId; current: HarnessId; onPick: (model: string) => void; onOpenSettings: () => void }) {
-  const s = useHarnessState();
-  useEffect(() => { void detectGateways(); }, []); // a gateway connected since shows here
-  const c = CLIS[id];
-  const who = connectName(id);
+/** The model menu while a CLI runs the chat: its models, and what it runs on. */
+export function CliModels({ id, onPick, onOpenSettings }: { id: CliId; onPick: () => void; onOpenSettings: () => void }) {
   const route = routeFor(id);
-  const installed = !!s.installed[id];
-  const downloading = s.download?.id === id;
-  const blocked = !route || !installed;
-  const models = modelsFor(id);
   const model = startModel(id);
   return (
-    <div className="flex min-h-56 flex-col gap-0.5 p-1.5">
-      <div className="mx-1 mb-1 flex items-start gap-2 rounded-md bg-muted/60 px-2.5 py-2 text-xs">
-        <StatusDot tone={route ? "ok" : "warn"} className="mt-1" />
-        <span className="flex-1">{route ? `Runs on ${route.label}.` : runsOn(id)}</span>
-      </div>
-      {!route ? (
-        <Card title={`Connect ${who} or a gateway`} body={c.provider ? `Add an ${who} key, or connect Tailscale Aperture or Vercel AI Gateway with ${who} models, in Settings.` : "Add an API key or connect a gateway in Settings. Sign-ins don’t carry over to it."}>
-          <Button size="sm" onClick={onOpenSettings}>Open Settings</Button>
-        </Card>
-      ) : !installed && (
-        <Card title={downloading ? `Downloading ${c.name}…` : `Download ${c.name} first`} body={`${mb(c.download)}, once per browser. Keys go in when it starts and stay off the Linux disk.`}>
-          <Button size="sm" disabled={!!s.download} onClick={() => void installCli(id)}>{downloading ? "Downloading…" : "Download in background"}</Button>
-          {!s.download && <span className="text-2xs text-muted-foreground">Keep working with fx. We’ll tell you when it’s ready.</span>}
-        </Card>
-      )}
-      {models.map((m) => {
-        const on = current === id && model === m.id;
+    <div className="flex flex-col gap-0.5 p-1">
+      {modelsFor(id).map((m) => {
+        const on = model === m.id;
         return (
           <button
             key={m.id || "default"}
             type="button"
-            disabled={blocked}
-            onClick={() => { chooseModel(id, m.id); onPick(m.id); }}
+            disabled={!route}
+            onClick={() => { chooseModel(id, m.id); onPick(); }}
             className={cn("flex min-h-10 items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-45", on ? "bg-accent" : "enabled:hover:bg-accent/60")}
           >
             <span className="min-w-0 flex-1">
@@ -109,18 +165,10 @@ export function CliPanel({ id, current, onPick, onOpenSettings }: { id: CliId; c
           </button>
         );
       })}
-      <span className="flex-1" />
-      <p className="mx-1 mt-1 border-t px-1 pt-2 pb-1 text-2xs text-muted-foreground">{c.name} keeps its own chat in this project. Your fx chat stays where it is.</p>
-    </div>
-  );
-}
-
-function Card({ title, body, children }: { title: string; body: string; children: ReactNode }) {
-  return (
-    <div className="mx-1 mb-1.5 flex flex-col items-start gap-2 rounded-lg border p-3">
-      <span className="text-ui font-medium">{title}</span>
-      <span className="text-xs text-muted-foreground">{body}</span>
-      {children}
+      <div className="mt-1 flex items-center gap-2 border-t px-2 pt-2 pb-1 text-2xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">{route ? `Runs on ${route.label}` : `Needs ${connectName(id)} or a gateway`}</span>
+        {!route && <Button size="xs" variant="outline" onClick={onOpenSettings}>Connect</Button>}
+      </div>
     </div>
   );
 }
