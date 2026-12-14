@@ -16,6 +16,21 @@ export const previewQuietMs = () => (inflight > 0 ? 0 : performance.now() - last
 
 const HOP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive", "host"]);
 
+// next dev drops what it is answering when it restarts itself (a project switch rewrites its
+// config) and refuses connections until it listens again. A read is asked again for a few
+// seconds before the frame gets the "down" page; a write is never repeated.
+const SETTLE_TRIES = 15, SETTLE_MS = 1000;
+const transient = (e: unknown) => /closed before a response|ECONNREFUSED|ECONNRESET/.test(String(e));
+async function settled(preview: (r: PreviewRequest) => Promise<Response>, r: PreviewRequest): Promise<Response> {
+  const read = r.method === "GET" || r.method === "HEAD";
+  for (let i = 1; ; i++) {
+    try { return await preview(r); } catch (e) {
+      if (!read || i >= SETTLE_TRIES || !transient(e)) throw e;
+      await new Promise((ok) => setTimeout(ok, SETTLE_MS));
+    }
+  }
+}
+
 export function listenForPreview(instant: (path: string) => Answer, preview: (r: PreviewRequest) => Promise<Response>) {
   navigator.serviceWorker.addEventListener("message", async (e: MessageEvent) => {
     const port = e.ports[0];
@@ -27,7 +42,7 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
     try {
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(e.data.headers as Record<string, string>)) if (!HOP.has(k)) headers[k] = v;
-      const res = await preview({ method: e.data.method, path: e.data.path, headers, body: e.data.body });
+      const res = await settled(preview, { method: e.data.method, path: e.data.path, headers, body: e.data.body });
       const out: Record<string, string> = {};
       res.headers.forEach((v, k) => { if (!HOP.has(k)) out[k] = v; });
       let body = await res.arrayBuffer();

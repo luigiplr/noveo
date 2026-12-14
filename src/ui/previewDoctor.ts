@@ -90,7 +90,11 @@ export function watchPreviewFrame(d: Doctor) {
     if (t === "loading") return;
     // Blank: only once the page has stopped asking for anything (a cold compile can keep it blank for a while).
     if (!t && d.onTurbo() && d.health() === "up" && d.blank() && d.quietMs() > 8000) t = "blank";
-    if (t !== kind) { kind = t; tries = 0; nextAt = 0; }
+    // A reload's own requests make the page busy for a moment, which isn't the page getting
+    // better: the count goes on until the page shows something, or the doctor would reload a
+    // page that is blank on purpose every few seconds, forever.
+    const stillBlank = !t && kind === "blank" && d.blank();
+    if (t !== kind && !stillBlank) { kind = t; tries = 0; nextAt = 0; }
     if (!t) return;
     // While next dev is on its way back the factory reloads the frame when it is up.
     if (d.health() !== "up") { nextAt = 0; return; }

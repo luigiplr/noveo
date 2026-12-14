@@ -1637,6 +1637,16 @@ async function opened() {
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
   // Back from a WordPress project to an app that never had next dev this visit: start it now.
   if (!state.turboReady && !linux.nextIsPaused()) void adoptNext(true);
+  // next dev sees the swapped files a moment after they land: until then "/" is its 404.
+  if (state.lane === "turbo" && !linux.nextIsPaused()) {
+    const until = performance.now() + 15_000;
+    while (performance.now() < until) {
+      const r = await fetchApp("/preview", { method: "HEAD", signal: AbortSignal.timeout(5000) }).catch(() => null);
+      void r?.arrayBuffer().catch(() => {});
+      if (r && r.status !== 404) break;
+      await sleep(400);
+    }
+  }
   await show("/", true);
 }
 

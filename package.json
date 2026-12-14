@@ -14,6 +14,7 @@
     "skills:install": "cd guest && DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 skills experimental_install --frozen-lockfile -a codex",
     "disk:split": "node scripts/split-disk.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "e2e": "playwright test -c e2e/playwright.config.ts",
     "test": "node --test --test-concurrency=1 scripts/*.test.mjs",
     "lab": "portless lab.noveo vite --config vite.lab.config.ts",
     "desktop": "pnpm --filter @noveo/relay-desktop dev",
@@ -117,6 +118,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.70.2",
     "@mercuryworkshop/wisp-js": "0.5.3",
+    "@playwright/test": "1.65.1",
     "@resvg/resvg-wasm": "2.4.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/qrcode": "1.5.5",

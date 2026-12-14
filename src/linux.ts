@@ -1204,7 +1204,10 @@ async function packApp(): Promise<Uint8Array> {
 }
 /** Replaces the app's own files with `tar` (null: the starter's), and records which project and save it is. */
 async function unpackApp(id: string, rev: number, tar: Uint8Array | null) {
-  await sh(`cd ${APP_DIR} && ${OWN_FILES} -exec rm -rf {} + && ${tar ? "tar xf -" : "cp -a ~/.factory/starter/. ."}`, tar ?? undefined);
+  // A git process can still be writing into .git (the versions' history) as it goes: rm -rf then
+  // finds a directory that filled up again. Cleared a few times over before giving up.
+  const clear = `for i in 1 2 3 4 5; do ${OWN_FILES} -exec rm -rf {} + 2>/dev/null; [ -z "$(${OWN_FILES} | head -1)" ] && break; sleep 0.4; done; [ -z "$(${OWN_FILES} | head -1)" ] || { echo "could not clear the app's files" >&2; exit 1; }`;
+  await sh(`cd ${APP_DIR} && ${clear} && ${tar ? "tar xf -" : "cp -a ~/.factory/starter/. ."}`, tar ?? undefined);
   await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current && echo ${rev} > ~/.factory/rev && touch ~/.factory/saved`);
   openKind = (await projects.readList()).find((p) => p.id === id)?.kind ?? "next";
   await keepConfig();
