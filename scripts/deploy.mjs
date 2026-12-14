@@ -51,6 +51,18 @@ const run = (cmd, args, opts = {}) => {
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} exited with ${r.status}`);
 };
 
+// Several checkouts deploy the same site, and the last upload wins: a checkout without
+// origin/main's latest commits would roll the live site back. So a deploy first checks that
+// origin/main is in HEAD (NOVEO_DEPLOY_STALE=1 skips this, for a deliberate rollback).
+if (deploy && process.env.NOVEO_DEPLOY_STALE !== "1") {
+  execFileSync("git", ["fetch", "-q", "origin", "main"], { cwd: root, stdio: "inherit" });
+  const missing = execFileSync("git", ["rev-list", "--count", "HEAD..origin/main"], { cwd: root, encoding: "utf8" }).trim();
+  if (missing !== "0") {
+    console.error(`origin/main has ${missing} commit(s) this checkout lacks: deploying would roll the live site back. Merge origin/main first.`);
+    process.exit(1);
+  }
+}
+
 await lock();
 let clone = null;
 try {
