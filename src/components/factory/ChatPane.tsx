@@ -32,6 +32,7 @@ import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 const builtAs = (kind?: string) => kind === "wordpress" ? "It's built as WordPress code" : isFrameworkKind(kind) ? `It's built with ${FRAMEWORKS[kind].label}` : "It's built as a Next.js app";
 import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
 import { QuestionCard } from "./chat/Question";
+import { SecretRequestCard } from "./packages/SecretRequestCard";
 import { cn } from "@/ui/utils";
 import { MarkdownText, useCopy } from "./chat/Markdown";
 import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
@@ -235,6 +236,7 @@ function Composer() {
     <SlashProvider>
       {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
       <QuestionCard />
+      <SecretRequestCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <RoomTurn />
       <QueuedMessages />

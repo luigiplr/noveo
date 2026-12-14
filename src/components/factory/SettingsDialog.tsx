@@ -44,6 +44,7 @@ import { errorText } from "@/ui/staleBuild";
 import { useSignIn } from "@/ui/useSignIn";
 import { LinuxSettings } from "./LinuxSettings";
 import { BackendSettings } from "./BackendSettings";
+import { PackagesSettings } from "./packages/PackagesSettings";
 import { relayRequired } from "@/ui/modelNetwork";
 import { onOwnersAi, useCollab } from "@/collab/session";
 import { SetByOwner } from "./collab/SetByOwner";
@@ -59,12 +60,12 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "noveo" | "billing" | "github";
+type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "packages" | "noveo" | "billing" | "github";
 const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }, { id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
-export type SettingsPage = "providers" | "network" | "backend" | "account" | "billing" | `signin:${string}`;
+export type SettingsPage = "providers" | "network" | "backend" | "packages" | "account" | "billing" | `signin:${string}`;
 
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
@@ -106,7 +107,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     if (!open) return;
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
-    if (page === "network" || page === "backend") { setProvider(null); setSection(page); return; }
+    if (page === "network" || page === "backend" || page === "packages") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
     if (page === "billing" && ACCOUNTS_LIVE) { setProvider(null); setSection("billing"); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
@@ -206,6 +207,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <NetworkSettings />
             ) : section === "backend" ? (
               <BackendSettings />
+            ) : section === "packages" ? (
+              <PackagesSettings />
             ) : (
               <div className="space-y-5">
                 {/* pr-8 keeps the toggle clear of the dialog's close button. */}
@@ -350,6 +353,7 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
           <RailTab value="backend" icon="backend" label="Backend" />
+          <RailTab value="packages" icon="packages" label="Packages" />
           <p className="mt-4 px-2 pb-1 text-2xs font-medium text-muted-foreground">Account</p>
           {ACCOUNTS.map((a) => <RailTab key={a.id} value={a.id} icon={a.id} label={a.label} />)}
         </TabsPrimitive.List>
@@ -394,6 +398,7 @@ function MobilePicker({ section, active, onSelect }: { section: Section; active:
         <NativeSelectOption value="linux">Linux</NativeSelectOption>
         <NativeSelectOption value="network">Network</NativeSelectOption>
         <NativeSelectOption value="backend">Backend</NativeSelectOption>
+        <NativeSelectOption value="packages">Packages</NativeSelectOption>
         {ACCOUNTS.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.label}</NativeSelectOption>)}
       </NativeSelect>
     </div>

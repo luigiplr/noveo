@@ -3,7 +3,8 @@ import { useSyncExternalStore } from "react";
 import type { PhpVersion } from "./protocol";
 
 export type WpDialog =
-  | { kind: "new" }
+  /** New project; `template` (a hub slug, from /app?template=) starts it on that template. */
+  | { kind: "new"; template?: string }
   | { kind: "restore"; name?: string; php?: PhpVersion }
   | { kind: "connect"; name?: string; php?: PhpVersion; newProject: boolean }
   | { kind: "push" }

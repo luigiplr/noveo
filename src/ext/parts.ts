@@ -83,3 +83,19 @@ export function selectParts(declared: Parts, filter: PartFilter | undefined): Pa
   }
   return out;
 }
+
+/** A pattern that matches exactly this path (gitignore syntax, as selectParts reads it). */
+const exact = (path: string) => path.replace(/[\\*?[\]!#]/g, "\\$&");
+
+/**
+ * The filter after the person turns one part on or off (Settings › Packages): a kind that's all
+ * on drops out of the filter, one that's all off is [], and anything between lists its paths.
+ */
+export function togglePart(declared: Parts, filter: PartFilter | undefined, kind: PartKind, path: string, on: boolean): PartFilter | undefined {
+  const now = selectParts(declared, filter)[kind];
+  const want = on ? declared[kind].filter((p) => p === path || now.includes(p)) : now.filter((p) => p !== path);
+  const f: PartFilter = { ...(filter ?? {}) };
+  if (want.length === declared[kind].length) delete f[kind];
+  else f[kind] = want.map(exact);
+  return Object.keys(f).length ? f : undefined;
+}
