@@ -264,6 +264,7 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
               </p>
             </div>
           )}
+          {choice === "open" && <p className="text-xs leading-relaxed text-muted-foreground">Noveo copies the files on main into a new project in this tab. Nothing on GitHub changes.</p>}
           {busy && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Spinner className="size-3" /> {status || "Opening…"}</p>}
           {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
