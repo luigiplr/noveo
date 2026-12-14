@@ -7,11 +7,18 @@
 import { useEffect, useRef } from "react";
 import "@fontsource/spectral/300.css";
 import "@fontsource/spectral/400.css";
+import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, Upload, type LucideIcon } from "lucide-react";
 import { siGithub } from "simple-icons";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { PLATFORM_CSS } from "./platformCss";
 import { PLATFORMS, platformBySlug } from "./platforms";
+
+/** The same icons New project shows beside each start (src/components/factory/wp/NewProjectDialog.tsx). */
+const START_ICONS: Record<string, LucideIcon> = {
+  "Starter app": Sparkles, Template: LayoutGrid, "GitHub repo": GitBranch, Folder: FolderInput,
+  "New plugin": Plug, "New theme": LayoutTemplate, "Empty site": Globe, "Your live site": Link2, "Backup file": Archive,
+};
 
 const GITHUB = "https://github.com/luigiplr/noveo";
 
@@ -121,10 +128,21 @@ export function PlatformPage({ slug }: { slug: string }) {
             <p>Pick one in New project.</p>
           </div>
           <ul className="p-starts">
-            {p.starts.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
+            {p.starts.map(([b, s]) => {
+              const Icon = START_ICONS[b] ?? Sparkles;
+              return (
+                <li key={b}>
+                  <a href={start}>
+                    <span className="p-ico" aria-hidden="true"><Icon /></span>
+                    <b>{b}</b>
+                    <span>{s}</span>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
           <div className="p-after">
-            <p>{p.ship}</p>
+            <p className="p-ship"><Upload aria-hidden="true" />{p.ship}</p>
             {p.note && <p>{p.note}</p>}
           </div>
         </section>

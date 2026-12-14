@@ -16,12 +16,17 @@ export const PLATFORM_CSS = `
 .p-runs li + li::before { content: ""; width: 18px; height: 1px; margin-right: 5px; background: color-mix(in oklch, #cfd6dc 40%, transparent); }
 .p-runs svg { width: 18px; height: 18px; flex: none; }
 .p-starts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.p-starts li { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border: 1px solid #2a2f34; border-radius: 14px; font-size: 15px; transition: border-color .2s; }
-.p-starts li:hover { border-color: #46505a; }
+.p-starts li { display: flex; }
+.p-starts a { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 20px; border: 1px solid #2a2f34; border-radius: 14px; font-size: 15px; transition: border-color .2s, background-color .2s; }
+.p-starts a:hover { border-color: #46505a; background: color-mix(in oklch, #fff 2%, transparent); }
 .p-starts b { font-weight: 500; }
-.p-starts span { color: var(--l-muted); font-size: 14px; }
-.p-after { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px 40px; color: var(--l-muted); font-size: 15px; }
-.p-after p { max-width: 520px; }
+.p-starts span:not(.p-ico) { color: var(--l-muted); font-size: 14px; text-wrap: pretty; }
+.p-ico { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border: 1px solid #2a2f34; border-radius: 10px; color: var(--l-ink); }
+.p-ico svg { width: 16px; height: 16px; stroke-width: 1.75; }
+.p-after { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 12px 40px; color: var(--l-muted); font-size: 15px; }
+.p-ship { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border: 1px dashed #2a2f34; border-radius: 14px; text-wrap: pretty; }
+.p-ship svg { width: 16px; height: 16px; flex: none; color: var(--l-ink); }
+.p-after p { max-width: 640px; }
 .p-after b { color: var(--l-ink); font-weight: 500; }
 /* The other stacks, as chips; this page's own is lit. */
 .p-stacks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -40,4 +45,6 @@ export const PLATFORM_CSS = `
   .p-copy { align-items: center; }
   .p-logo { min-height: 240px; max-width: 420px; width: 100%; margin: 0 auto; }
 }
+/* No points mark on these pages (platformScenes.js draws no bMark), so the logo's SVG stays. */
+.landing[data-points="on"] .d-mark .d-mark-svg { opacity: 1; }
 `;
