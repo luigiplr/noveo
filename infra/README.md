@@ -6,7 +6,7 @@ Worker's code and its static assets, the Linux disk's pieces included (`pnpm dep
 
 ```sh
 cp terraform.tfvars.example terraform.tfvars   # your account id and domains (not committed)
-export CLOUDFLARE_API_TOKEN=...                  # a token for that account (e.g. from a password manager)
+source .env.cloudflare                           # the noveo-terraform-v2 token (gitignored; or export CLOUDFLARE_API_TOKEN yourself)
 terraform init
 terraform apply
 terraform output nameservers                     # set these at your registrar for domains registered elsewhere
