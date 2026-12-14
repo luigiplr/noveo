@@ -45,14 +45,14 @@ function sampleMark(path, n, rand) {
   return out;
 }
 
-/** What you build, as points in a window about 1.5 wide and 1 tall (y down): a page of content
+/** What you build, as points in an area about 1.5 wide and 1 tall (y down), with no frame: a page of content
  *  (a header, a big picture, an article beside a column) or an app's screen (a sidebar, a bar,
  *  numbers and a chart). */
 function sampleShape(kind, n, rand) {
   const parts = [];
   const rect = (x0, y0, x1, y1, w, fill = false) => parts.push({ x0, y0, x1, y1, w, fill });
-  rect(-0.75, -0.5, 0.75, 0.5, 3); // the window
-  rect(-0.75, -0.5, 0.75, -0.42, 1, true); // its bar
+  // No frame round it: an outline of points reads as a box. A bar on top, and the content.
+  rect(-0.7, -0.5, 0.7, -0.46, 1, true); // its bar
   if (kind === "site") {
     rect(-0.62, -0.34, 0.62, -0.06, 3, true); // the picture
     for (let i = 0; i < 5; i++) rect(-0.62, 0.02 + i * 0.07, -0.62 + (i === 4 ? 0.5 : 0.82), 0.035 + i * 0.07, 1, true); // the article
@@ -126,7 +126,9 @@ const LOGO_VERT = `
     // Where it starts: a soft ring round the logo's place, unseen until it moves, then spiralling
     // in to its point (a haze condensing, not a box of dots).
     float a0 = fract(seed * 91.7) * 6.28318;
-    vec2 from = vec2(cos(a0), sin(a0)) * (0.55 + sqrt(fract(seed * 57.3)) * 0.7);
+    // Kept inside the canvas (it is about 0.8 of k from the centre to its nearest edge), so the
+    // haze is never cut off by the canvas's own edges.
+    vec2 from = vec2(cos(a0), sin(a0)) * (0.5 + sqrt(fract(seed * 57.3)) * 0.22);
     vec2 q = mix(from, p, g);
     float turn = (1.0 - g) * 2.2;
     p = vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn));
