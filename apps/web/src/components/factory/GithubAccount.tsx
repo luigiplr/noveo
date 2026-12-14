@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { connectApp, disconnect, findAppInstall, githubMode, installApp, loadGithub, onGithubChange, signInWithToken, type GithubAccount as Account, type GithubMode } from "@/github";
+import { connectApp, disconnect, findAppInstall, githubMode, hasKeptApp, installApp, loadGithub, onGithubChange, signInWithToken, type GithubAccount as Account, type GithubMode } from "@/github";
 import { installationSettingsUrl } from "@/githubApp";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,6 +43,9 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [useTokenForm, setUseTokenForm] = useState(false);
   const signIn = useGithubSignIn(gh === null && !useTokenForm);
+  // An app from before a Disconnect: Connect reuses it (and finds its install) instead of making another.
+  const [kept, setKept] = useState(false);
+  useEffect(() => { if (gh === null) void hasKeptApp().then(setKept); }, [gh]);
 
   async function run(step: "create" | "install" | "find", fn: () => Promise<unknown>) {
     setBusy(step);
@@ -65,7 +68,7 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
     function forget() {
       void disconnect();
       if (app) toast("GitHub disconnected", {
-        description: "Your Noveo app is still on GitHub. Delete it there if you don't need it.",
+        description: "Connect again to use the same app. To remove it for good, delete it on GitHub.",
         action: { label: "Open", onClick: () => window.open(`${app.app.htmlUrl.replace("/apps/", "/settings/apps/")}/advanced`, "_blank", "noopener") },
       });
       else if (mode?.kind === "token" && mode.signedIn) toast("GitHub disconnected", {
@@ -115,7 +118,7 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
         {/* Noveo's own sign-in leads; gh's follows the app, opt-in. */}
         {signIn.available && signIn.official && <SignInButton signIn={signIn} primary disabled={!!busy} />}
         <Button size="sm" variant={signIn.available && signIn.official ? "outline" : "default"} className="h-8 gap-1.5" disabled={!!busy || signIn.busy} onClick={() => void run("create", () => connectApp())}>
-          {busy === "create" ? <Spinner /> : <GithubMark className="size-3.5" />} {signIn.available && signIn.official ? "Make a Noveo app" : "Connect GitHub"}
+          {busy === "create" ? <Spinner /> : <GithubMark className="size-3.5" />} {kept ? "Connect GitHub again" : signIn.available && signIn.official ? "Make a Noveo app" : "Connect GitHub"}
         </Button>
         {signIn.available && !signIn.official && <SignInButton signIn={signIn} disabled={!!busy} />}
       </div>
@@ -123,7 +126,7 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
       {signIn.notice}
       {error && <p className="text-xs text-destructive">{error}</p>}
       <p className="text-2xs leading-relaxed text-muted-foreground">
-        GitHub makes a private Noveo app in your account, and you choose which repositories it can use. Its key stays in this browser.{" "}
+        {kept ? "Uses the Noveo app you made before, and the repositories you gave it." : "GitHub makes a private Noveo app in your account, and you choose which repositories it can use."} Its key stays in this browser.{" "}
         <Button size="inline" variant="link" className="text-2xs text-foreground underline underline-offset-2" onClick={() => setUseTokenForm(true)}>Use a token instead</Button>
       </p>
     </div>

@@ -103,6 +103,19 @@ async function saveToken(t: string, signedIn: boolean): Promise<GithubAccount> {
  */
 export async function connectApp(signal?: AbortSignal): Promise<GithubAccount> {
   const m = await import("@/githubApp");
+  // The app from before a Disconnect, if GitHub still has it: no second app, and its install is found again.
+  const kept = await kv.get<KeptApp>(KEPT_KEY).catch(() => undefined);
+  if (kept) {
+    const installationId = await m.findInstallation(kept.app).catch((e) => (statusOf(e) === 401 || statusOf(e) === 404 ? undefined : null));
+    if (installationId !== undefined) {
+      cached = { app: kept.app, installationId, account: kept.account };
+      await kv.set(KEY, cached);
+      await kv.del(KEPT_KEY);
+      changed();
+      return cached.account;
+    }
+    await kv.del(KEPT_KEY); // deleted on GitHub: make a new one
+  }
   const app = await m.createApp(signal);
   // The owner's display name is public; without it the login stands in.
   const name = await (await octokit(null)).rest.users.getByUsername({ username: app.owner.login }).then((r) => r.data.name ?? null, () => null);
@@ -146,7 +159,14 @@ export async function githubToken(): Promise<string | null> {
   return a.token ?? null;
 }
 
+/** A disconnected app, kept in this browser: GitHub gives out its key only once, when it's made. */
+type KeptApp = { app: GithubApp; account: GithubAccount };
+const KEPT_KEY = "github.keptApp";
+/** Whether Connect will reuse an app from before (rather than make one). */
+export const hasKeptApp = () => kv.get<KeptApp>(KEPT_KEY).then((k) => !!k, () => false);
+
 export async function disconnect() {
+  if (cached?.app) await kv.set(KEPT_KEY, { app: cached.app, account: cached.account } satisfies KeptApp);
   cached = null;
   appClient = null;
   await kv.del(KEY);

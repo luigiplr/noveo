@@ -1,13 +1,13 @@
-// Push to GitHub, in the factory's points: the project as a stack of files on the left, the
-// repository as a ring on the right, a faint bridge between them. While GitHub isn't connected a
-// pulse runs along the bridge; once it is, the bridge holds. A chosen repository lights up, a push
-// streams the files across on an arc, and when it lands they settle inside the ring. One THREE.Points
+// Save to GitHub, in the factory's points: the project as a file card on the left, the repository
+// as a ring on the right, a bridge between them with a pulse running along it. The ring is open
+// until a repository is chosen, then closes and lights; saving reads the card out line by line and
+// streams it across; when it's saved a check mark draws inside the ring. One THREE.Points
 // draw call with the motion in the shader; the dialog moves it between states with set().
 import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { sceneLoop } from "./sceneLoop";
 import { cssColor, mulberry } from "./voidField";
 
-const FILE = 0, RING = 1, BRIDGE = 2, FLOW = 3, INSIDE = 4, FIELD = 5;
+const CARD = 0, TEXT = 1, RING = 2, BRIDGE = 3, FLOW = 4, CHECK = 5, FIELD = 6;
 
 /** How far along the push is: each 0..1, eased toward by the frame loop. */
 export type GithubStage = { link: number; repo: number; flow: number; done: number };
@@ -24,48 +24,57 @@ attribute vec4 aData;   // kind, a, b, seed
 varying float vAlpha;
 varying float vTint;
 const float PI = 3.14159265;
-vec2 left() { return vec2(uSize.x * 0.27, uSize.y * 0.52); }
-vec2 right() { return vec2(uSize.x * 0.73, uSize.y * 0.52); }
+// Falls from 1 at d = 0 to 0 at d >= w (smoothstep needs its edges in order).
+float near(float d, float w) { return 1.0 - smoothstep(0.0, w, d); }
+vec2 cardC() { return vec2(uSize.x * 0.3, uSize.y * 0.5); }
+vec2 cardHalf() { return vec2(0.15, 0.2) * uSize.y; }
+vec2 ringC() { return vec2(uSize.x * 0.7, uSize.y * 0.5); }
+float ringR() { return uSize.y * 0.21; }
 vec2 arc(float u) {
-  vec2 a = left() + vec2(uSize.y * 0.15, 0.0), b = right() - vec2(uSize.y * 0.2, 0.0);
-  vec2 c = (a + b) * 0.5 - vec2(0.0, uSize.y * 0.2);
+  vec2 a = cardC() + vec2(cardHalf().x + uSize.y * 0.04, 0.0);
+  vec2 b = ringC() - vec2(ringR() + uSize.y * 0.04, 0.0);
+  vec2 c = (a + b) * 0.5 - vec2(0.0, uSize.y * 0.16);
   return mix(mix(a, c, u), mix(c, b, u), u);
 }
 void main() {
   float kind = aData.x, A = aData.y, B = aData.z, seed = aData.w;
   float H = uSize.y;
-  vec2 p = vec2(0.0); float a = 0.0; float s = 1.6; vTint = 0.0;
-  if (kind < 0.5) {                 // the project: three stacked pages of dots
-    float page = floor(B);
-    vec2 off = vec2(page * 0.035, -page * 0.035) * H;
-    p = left() + off + vec2((A - 0.5) * H * 0.2, (fract(B) - 0.5) * H * 0.26);
-    // While pushing, rows light in turn, as if read out.
-    float row = fract(B);
-    float read = uFlow * smoothstep(0.08, 0.0, abs(fract(uTime * 0.5) - row));
-    a = (0.3 + 0.12 * page) + 0.45 * read; vTint = read; s = 1.5;
-  } else if (kind < 1.5) {          // the repository: a ring, slowly turning, lit once chosen
-    float r = H * (0.17 + 0.004 * sin(A * 5.0 + uTime));
-    float aa = A + uTime * 0.08;
-    p = right() + vec2(cos(aa), sin(aa)) * r;
-    float dash = step(0.5, fract(A * 9.0 / PI)) * (1.0 - uRepo);
-    a = (0.18 + 0.5 * uRepo + 0.2 * uDone) * (1.0 - 0.6 * dash); vTint = 0.6 * uRepo + 0.4 * uDone; s = 1.6 + 0.3 * uDone;
-  } else if (kind < 2.5) {          // the bridge; a pulse runs along it until GitHub is connected
+  float t = uTime;
+  vec2 p = vec2(0.0); float a = 0.0; float s = 1.8; vTint = 0.0;
+  if (kind < 0.5) {                 // the project: a file card's outline (A runs 0..1 round it)
+    vec2 h = cardHalf();
+    float per = 4.0 * (h.x + h.y), d = A * per;
+    if (d < 2.0 * h.x) p = vec2(-h.x + d, -h.y);
+    else if (d < 2.0 * h.x + 2.0 * h.y) p = vec2(h.x, -h.y + d - 2.0 * h.x);
+    else if (d < 4.0 * h.x + 2.0 * h.y) p = vec2(h.x - (d - 2.0 * h.x - 2.0 * h.y), h.y);
+    else p = vec2(-h.x, h.y - (d - 4.0 * h.x - 2.0 * h.y));
+    p += cardC();
+    a = 0.55 + 0.25 * uFlow; vTint = 0.35 * uFlow;
+  } else if (kind < 1.5) {          // its lines of text; read out row by row while saving
+    vec2 h = cardHalf();
+    p = cardC() + vec2(-h.x * 0.62 + A * h.x * 1.24, -h.y * 0.55 + B * h.y * 0.37);
+    float read = uFlow * near(abs(fract(t * 0.7) * 4.0 - B), 0.6);
+    a = 0.32 + 0.6 * read; vTint = read; s = 1.6;
+  } else if (kind < 2.5) {          // the repository: a ring, open until one is chosen
+    float aa = A + t * 0.25;
+    p = ringC() + vec2(cos(aa), sin(aa)) * ringR();
+    float gap = near(abs(A - PI), 1.1) * (1.0 - uRepo);
+    a = (0.4 + 0.35 * uRepo + 0.25 * uDone) * (1.0 - gap); vTint = 0.7 * uRepo + 0.3 * uDone; s = 1.8 + 0.4 * uDone;
+  } else if (kind < 3.5) {          // the bridge, a pulse running along it until the save is done
     p = arc(A);
-    float pulse = smoothstep(0.08, 0.0, abs(A - fract(uTime * 0.45))) * (1.0 - uLink);
-    a = 0.06 + 0.22 * uLink + 0.55 * pulse; vTint = pulse + 0.3 * uLink * uRepo; s = 1.3;
-  } else if (kind < 3.5) {          // files in flight
-    float u = fract(uTime * 0.42 + seed);
-    vec2 q = arc(u);
-    vec2 jit = vec2(sin(seed * 40.0 + uTime), cos(seed * 23.0 + uTime)) * H * 0.012;
-    p = q + jit;
-    a = uFlow * 0.9 * sin(PI * u); vTint = 1.0; s = 1.3 + seed;
-  } else if (kind < 4.5) {          // files arrived: settled inside the ring
-    float r = H * 0.13 * sqrt(B);
-    float aa = A + uTime * 0.05;
-    p = right() + vec2(cos(aa), sin(aa)) * r * (0.6 + 0.4 * uDone);
-    a = 0.6 * uDone; vTint = 0.8 * uDone; s = 1.5;
+    float pulse = near(abs(A - fract(t * 0.35)), 0.1) * (1.0 - uFlow) * (1.0 - uDone);
+    a = 0.18 + 0.22 * uLink + 0.6 * pulse; vTint = pulse * uLink + 0.3 * uDone; s = 1.6;
+  } else if (kind < 4.5) {          // files in flight while saving
+    float u = fract(t * 0.5 + seed);
+    p = arc(u) + vec2(sin(seed * 40.0 + t * 2.0), cos(seed * 23.0 + t * 2.0)) * H * 0.018;
+    a = uFlow * sin(PI * u); vTint = 1.0; s = 1.6 + seed * 1.2;
+  } else if (kind < 5.5) {          // a check mark, drawn into the ring when it's saved
+    vec2 k0 = vec2(-0.085, 0.0), k1 = vec2(-0.025, 0.06), k2 = vec2(0.09, -0.065);
+    vec2 q = A < 0.35 ? mix(k0, k1, A / 0.35) : mix(k1, k2, (A - 0.35) / 0.65);
+    p = ringC() + q * H;
+    a = 0.95 * smoothstep(A, A + 0.15, uDone * 1.15); vTint = 1.0; s = 2.2;
   } else {                          // a faint drifting field behind
-    p = vec2(A, B) * uSize + vec2(sin(uTime * 0.3 + seed * 6.0), cos(uTime * 0.25 + A * 4.0)) * 3.0;
+    p = vec2(A, B) * uSize + vec2(sin(t * 0.3 + seed * 6.0), cos(t * 0.25 + A * 4.0)) * 3.0;
     a = 0.1; s = 1.2;
   }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
@@ -96,11 +105,13 @@ export function createGithubScene(container: HTMLElement, opts: { still: boolean
 
   const rand = mulberry(0x6177);
   const data: number[] = [];
-  for (let page = 0; page < 3; page++) for (let x = 0; x < 6; x++) for (let y = 0; y < 8; y++) data.push(FILE, x / 5, page + y / 7.999, rand());
-  for (let i = 0; i < 96; i++) data.push(RING, (i / 96) * Math.PI * 2, 0, rand());
-  for (let i = 0; i < 44; i++) data.push(BRIDGE, i / 43, 0, rand());
+  for (let i = 0; i < 84; i++) data.push(CARD, i / 84, 0, rand());
+  // Four lines of text, of different lengths.
+  [0.95, 0.7, 0.85, 0.45].forEach((len, row) => { for (let i = 0; i <= Math.round(len * 9); i++) data.push(TEXT, i / 9, row, rand()); });
+  for (let i = 0; i < 120; i++) data.push(RING, (i / 120) * Math.PI * 2, 0, rand());
+  for (let i = 0; i < 56; i++) data.push(BRIDGE, i / 55, 0, rand());
   for (let i = 0; i < 48; i++) data.push(FLOW, 0, 0, rand());
-  for (let i = 0; i < 40; i++) data.push(INSIDE, rand() * Math.PI * 2, rand(), rand());
+  for (let i = 0; i < 30; i++) data.push(CHECK, i / 29, 0, rand());
   if (opts.dark) for (let i = 0; i < 90; i++) data.push(FIELD, rand(), rand(), rand());
 
   const geometry = new BufferGeometry();
