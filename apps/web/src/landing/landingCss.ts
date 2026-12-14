@@ -345,8 +345,44 @@ export const CSS = `
 .ws-left i { display: block; height: 100%; background: #5f6b45; border-radius: 2px; }
 .ws-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #5b554c; font-size: 10.5px; }
 .ws-meta em { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #e9d7c0; color: #6e3a20; font-size: 9px; }
+/* While the agent builds, the preview is the points picture (scenes.js, bForm), the app's outline gathering; the page fades in over it. */
+.wd-build { position: absolute; inset: 0; background: #0d0f12; }
+.wd-build:not([data-on]) { visibility: hidden; }
+.wd-build canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wd-build span { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #7d858e; }
+.wd-preview { position: relative; opacity: 0; transition: opacity .7s ease; }
+.wd-preview[data-on] { opacity: 1; }
+/* Each new app: the conversation swaps in softly. */
+.wd-swap { animation: wd-swap .6s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes wd-swap { from { opacity: 0; filter: blur(4px); transform: translateY(6px); } }
+.wd-runs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #17191d; margin-right: 4px; }
+.wd-runs button { border: 0; background: none; color: var(--l-muted); font: inherit; font-size: 11.5px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.wd-runs button:hover { color: var(--l-ink); }
+.wd-runs button[aria-pressed="true"] { background: #2a2f35; color: var(--l-ink); }
+.ws-banner { position: relative; border-radius: 10px; overflow: hidden; }
+.ws-banner svg { display: block; width: 100%; height: clamp(96px, 12vw, 150px); }
+.ws-banner > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 12px; }
+.ws-banner .ws-h { margin: 0; font-family: var(--d-serif); font-weight: 400; font-size: clamp(18px, 1.9vw, 26px); line-height: 1.1; }
+.ws-banner p { margin: 4px 0 0; font-size: 11.5px; color: #5b554c; }
+.ws-bake { align-items: center; text-align: center; }
+.ws-bake .ws-meta { width: 100%; }
+.ws-loaf { width: 30px; height: 30px; border-radius: 50%; }
+.ws-expo { height: 100%; box-sizing: border-box; padding: 0; display: grid; place-items: center; }
+.ws-phone { position: relative; height: 86%; aspect-ratio: 1 / 2; box-sizing: border-box; border: 6px solid #1d1b19; border-radius: 26px; background: #fbf8f2; padding: 22px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
+.ws-notch { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #1d1b19; }
+.ws-phone .ws-h { margin: 0; font-family: var(--d-serif); font-size: 18px; }
+.ws-ring { position: relative; width: 52%; aspect-ratio: 1; align-self: center; }
+.ws-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ws-ring circle { fill: none; stroke: #eadfcd; stroke-width: 9; }
+.ws-ring circle + circle { stroke: #b5532f; stroke-linecap: round; }
+.ws-ring span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 9px; color: #5b554c; }
+.ws-ring b { font-family: var(--d-serif); font-weight: 400; font-size: 22px; color: #1f1b16; line-height: 1; }
+.ws-habit { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #e6dccb; border-radius: 8px; background: #fff; font-size: 10.5px; }
+.ws-habit i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #c9bba5; box-sizing: border-box; }
+.ws-habit.done i { background: #5f6b45; border-color: #5f6b45; }
 @media (max-width: 700px) { .ws-hero { grid-template-columns: minmax(0, 1fr); } .ws-hero svg { display: none; } .ws-week { grid-template-columns: minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { .wd-fx .cur, .ws-site > * { animation: none; } }
+@media (max-width: 560px) { .wd-runs { display: none; } }
+@media (prefers-reduced-motion: reduce) { .wd-fx .cur, .ws-site > *, .wd-swap { animation: none; } .wd-preview { transition: none; } }
 
 /* Close and footer */
 .d-close { position: relative; overflow: hidden; min-height: 620px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 24px; padding: 72px var(--gut) 220px; box-sizing: border-box;
