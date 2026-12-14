@@ -24,6 +24,7 @@ import { routeOf } from "./modelRoute";
 import { adoptNext, changed, show } from "./preview";
 import { check, diagnose, navigate } from "./previewCheck";
 import { getState, nextId, onFactory, set, type ChatItem, type PromptFile, type PromptImage } from "./store";
+import { frameBuffer } from "./frameBuffer";
 import { BROWSER_TOOLS, browserArg, doing, explain, thumbnail, troubleText } from "./turnText";
 import { takeRestoredNote } from "./versionActions";
 import { snapshot } from "./versions";
@@ -112,7 +113,26 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
 
   let reply: number | null = null;
   let thought: number | null = null;
+  // Deltas after an item's first are applied once per frame (./frameBuffer.ts), to the item
+  // they arrived for; every switch to another item flushes first.
+  const thoughtText = frameBuffer((delta) => {
+    const id = thought;
+    if (id !== null) set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "thought" ? { ...c, text: c.text + delta } : c)) }));
+  });
+  const replyText = frameBuffer((delta) => {
+    const id = reply;
+    if (id === null) return;
+    // A plan shows as its card while it streams, once its first step is in.
+    const card = (c: { plan?: boolean }, text: string) => planning && !c.plan && /\[[ xX]\]/.test(text) && !!parsePlan(text);
+    set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "agent" ? { ...c, text: c.text + delta, ...(card(c, c.text + delta) ? { plan: true } : {}) } : c)) }));
+  });
+  const endReply = () => {
+    replyText.flush();
+    reply = null;
+  };
   const endThought = () => {
+    replyText.flush();
+    thoughtText.flush();
     if (thought !== null) patchItem(thought, { endedAt: Date.now() });
     thought = null;
   };
@@ -121,13 +141,12 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const tools = new Map<string, number>();
   const ui: AgentUi = rec.wrap({
     reasoning(delta) {
-      reply = null;
+      endReply();
       if (thought === null) {
         thought = nextId();
         push({ kind: "thought", id: thought, text: delta, startedAt: Date.now() });
       } else {
-        const id = thought;
-        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "thought" ? { ...c, text: c.text + delta } : c)) }));
+        thoughtText.add(delta);
       }
     },
     text(delta) {
@@ -136,14 +155,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
         reply = nextId();
         push({ kind: "agent", id: reply, text: delta });
       } else {
-        const id = reply;
-        // A plan shows as its card while it streams, once its first step is in.
-        const card = (c: { plan?: boolean }, text: string) => planning && !c.plan && /\[[ xX]\]/.test(text) && !!parsePlan(text);
-        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "agent" ? { ...c, text: c.text + delta, ...(card(c, c.text + delta) ? { plan: true } : {}) } : c)) }));
+        replyText.add(delta);
       }
     },
     toolStart(callId, name, input) {
-      reply = null;
+      endReply();
       endThought();
       const i = (input ?? {}) as Record<string, unknown>;
       const d = doing(name, i);
