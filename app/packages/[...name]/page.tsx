@@ -1,12 +1,13 @@
 // noveo.dev/packages/npm/<name> (scoped names too) and /packages/git/github.com/<owner>/<repo>[/<subdir>]:
-// one package. What it adds, what its extensions may do in plain words, its pin, licence and
+// one package. What's in it, what its extensions may do in plain words, its pin, licence and
 // links, the install link, and where to report it. Text from the package (its description) is
 // rendered as text, never as HTML. The site is a static export: every package in the index is
 // prerendered at build, so a newly listed one gets its page with the next deploy.
-import { PART_KINDS } from "@/ext/manifest";
 import { installLink, pagePath, parseSource } from "@/ext/source";
 import { entryById, hubEntries, idFromSegments, reportUrl, segmentsOf } from "@/landing/hub/data";
-import { HubShell, kindLabel, NotListed, Permissions } from "@/landing/hub/HubShell";
+import { CopyLink } from "@/landing/hub/CopyLink";
+import { kindLabel, mainKind, TemplatePreview, variantOf } from "@/landing/hub/cards";
+import { DetailHead, HubShell, NotListed, PartsList, Permissions, Sky } from "@/landing/hub/HubShell";
 
 type Params = Promise<{ name: string[] }>;
 
@@ -14,7 +15,7 @@ export async function generateStaticParams() {
   const all = await hubEntries();
   const params = [...new Map(all.map((e) => [e.id, { name: segmentsOf(e.id) }])).values()];
   // A static export needs at least one path. With an empty index this unlisted one renders the
-  // 404 page (the page below calls notFound() for an id the index lacks).
+  // not-listed page (noindex).
   return params.length ? params : [{ name: ["npm", "_"] }];
 }
 
@@ -34,6 +35,8 @@ export default async function PackagePage({ params }: { params: Params }) {
   if (!e) return <NotListed what="package" />;
   const src = parseSource(e.id)!;
   const link = installLink(src);
+  const kind = mainKind(e);
+  const first = e.templates[0];
   // Structured data for search engines; JSON.stringify output can't close the script tag once < is escaped.
   const ld = JSON.stringify({
     "@context": "https://schema.org",
@@ -48,57 +51,70 @@ export default async function PackagePage({ params }: { params: Params }) {
     url: `https://noveo.dev${pagePath(src)}`,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   }).replace(/</g, "\\u003c");
+  // A picture only when there's something to picture: the package's image, or its template.
+  const preview = e.image || first ? <TemplatePreview image={e.image} variant={variantOf(first?.slug ?? e.id)} large label={e.image ? `${e.displayName ?? e.name}` : "A drawing of a page"} /> : null;
 
   return (
     <HubShell>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ld }} />
-      <section>
-        <p className="note mono">{e.id}</p>
-        <h1 style={{ marginTop: 8 }}>{e.displayName ?? e.name}</h1>
-        <p className="lede">{e.description || "No description."}</p>
-        <div className="pills" style={{ marginTop: 22 }}>
-          <a className="d-btn" href={link.replace("https://noveo.dev", "")}>Install in Noveo</a>
-          {e.homepage && <a className="d-btn ghost" href={e.homepage} rel="nofollow noopener">Homepage</a>}
-          {e.repository && <a className="d-btn ghost" href={e.repository} rel="nofollow noopener">Source</a>}
-        </div>
-        <input className="copy" readOnly value={link} aria-label="Install link" style={{ marginTop: 14, maxWidth: 520 }} />
-        {!e.reviewed && <p className="note" style={{ marginTop: 12 }}>Listed by its author. Noveo hasn't reviewed it.</p>}
-        {!e.compatible && <p className="note" style={{ marginTop: 6 }}>This version needs a newer Noveo.</p>}
-      </section>
+      <Sky kind="detail">
+        <DetailHead
+          crumbs={[["/packages", "Packages"], ...(kind ? [[`/packages?type=${kind}`, kindLabel(kind)] as [string, string]] : [])]}
+          title={e.displayName ?? e.name}
+          here={e.name}
+          hereMono
+          lede={e.description}
+          tags={<>
+            {e.reviewed && <span className="hub-tag">Reviewed</span>}
+            {e.license && <span className="hub-tag">{e.license}</span>}
+            <span className="hub-tag mono">{e.version}</span>
+            {!e.compatible && <span className="hub-tag">Needs a newer Noveo</span>}
+          </>}
+          actions={<>
+            {first && <a className="d-btn big" href={`/app?template=${encodeURIComponent(first.slug)}`}>Use this template</a>}
+            <a className={first ? "d-btn big ghost" : "d-btn big"} href={link.replace("https://noveo.dev", "")}>Install the package</a>
+          </>}
+        />
+      </Sky>
 
-      <section aria-labelledby="adds">
-        <h2 id="adds">What it adds</h2>
-        <div className="meta" style={{ marginTop: 14, fontSize: 15 }}>
-          {PART_KINDS.filter((k) => e.parts[k]).map((k) => <span key={k}>{kindLabel(k)} {e.parts[k]}</span>)}
-          {!e.types.length && <span>Nothing Noveo can run yet.</span>}
-        </div>
-        {e.templates.length > 0 && (
-          <div className="pills" style={{ marginTop: 14 }}>
-            {e.templates.map((t) => <a key={t.slug} className="pill" href={`/templates/${t.slug}`}>{t.name}</a>)}
-          </div>
-        )}
-      </section>
+      <main id="main" className="hub-wrap hub-detail">
+        <article>
+          {preview && <div className="card hub-shot">{preview}</div>}
+          <section className="hub-sec" aria-labelledby="inside">
+            <h2 id="inside" className="serif">What&apos;s inside</h2>
+            <PartsList e={e} />
+          </section>
+        </article>
 
-      <section aria-labelledby="perms">
-        <h2 id="perms">What it may do</h2>
-        <div style={{ marginTop: 14 }}><Permissions e={e} /></div>
-        <p className="note" style={{ marginTop: 12 }}>Its extensions run in a sandbox. Noveo shows you this list and asks before installing.</p>
-      </section>
-
-      <section aria-labelledby="facts">
-        <h2 id="facts">Details</h2>
-        <dl className="facts" style={{ marginTop: 14 }}>
-          <dt>Version</dt><dd className="mono">{e.version}</dd>
-          <dt>Pinned to</dt><dd className="mono">{e.source}</dd>
-          <dt>Licence</dt><dd>{e.license ?? "Not stated"}</dd>
-          {e.author && <><dt>Author</dt><dd>{e.author}</dd></>}
-          <dt>Published</dt><dd>{new Date(e.published).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" })}</dd>
-          {src.kind === "npm" && <><dt>npm</dt><dd><a href={`https://www.npmjs.com/package/${src.name}`} rel="nofollow noopener">npmjs.com/package/{src.name}</a></dd></>}
-          {e.downloads > 0 && <><dt>Downloads</dt><dd>{e.downloads.toLocaleString("en")} last month</dd></>}
-        </dl>
-        <p className="note" style={{ marginTop: 18 }}><a href={reportUrl(e)} rel="nofollow noopener">Report this package</a></p>
-      </section>
+        <aside>
+          <section className="card hub-box" aria-labelledby="install">
+            <h2 id="install">Install</h2>
+            <CopyLink href={link} label="the install link" />
+            <p>Noveo shows what it can do and asks before installing.</p>
+          </section>
+          <section className="card hub-box" aria-labelledby="can">
+            <h2 id="can">What it can do</h2>
+            <Permissions e={e} />
+          </section>
+          <dl className="hub-facts">
+            {e.author && <><dt>Author</dt><dd>{e.author}</dd></>}
+            <dt>Version</dt><dd className="mono">{e.version}</dd>
+            <dt>Licence</dt><dd>{e.license ?? "Not stated"}</dd>
+            <dt>Published</dt><dd>{new Date(e.published).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" })}</dd>
+            {e.downloads > 0 && <><dt>Downloads</dt><dd>{e.downloads.toLocaleString("en")} last month</dd></>}
+            <dt>Pinned to</dt><dd className="mono">{e.source}</dd>
+            <dt>Source</dt>
+            <dd>
+              {[
+                src.kind === "npm" && <a key="npm" href={`https://www.npmjs.com/package/${src.name}`} rel="nofollow noopener">npm</a>,
+                e.repository && <a key="repo" href={e.repository} rel="nofollow noopener">{/github\.com/.test(e.repository) ? "GitHub" : "Repository"}</a>,
+                e.homepage && <a key="home" href={e.homepage} rel="nofollow noopener">Homepage</a>,
+                <a key="report" href={reportUrl(e)} rel="nofollow noopener">Report</a>,
+              ].filter(Boolean).flatMap((a, i) => (i ? [" · ", a] : [a]))}
+            </dd>
+          </dl>
+        </aside>
+      </main>
     </HubShell>
   );
 }
-

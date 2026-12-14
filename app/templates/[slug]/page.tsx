@@ -3,14 +3,16 @@
 // with New project and this template picked (/app?template=<slug>); nothing installs without
 // the person's say-so.
 import { parseSource, pagePath } from "@/ext/source";
-import { hubEntries, templateBySlug } from "@/landing/hub/data";
-import { HubShell, NotListed, Permissions } from "@/landing/hub/HubShell";
+import { hubEntries, reportUrl, templateBySlug } from "@/landing/hub/data";
+import { CopyLink } from "@/landing/hub/CopyLink";
+import { TemplatePreview, templateImage, variantOf } from "@/landing/hub/cards";
+import { DetailHead, HubShell, NotListed, PartsList, Permissions, Sky } from "@/landing/hub/HubShell";
 
 type Params = Promise<{ slug: string }>;
 
 export async function generateStaticParams() {
   const params = (await hubEntries()).flatMap((e) => e.templates.map((t) => ({ slug: t.slug })));
-  // A static export needs at least one path; with no templates yet this one renders the 404 page.
+  // A static export needs at least one path; with no templates yet this one renders the not-listed page (noindex).
   return params.length ? params : [{ slug: "_" }];
 }
 
@@ -28,22 +30,69 @@ export default async function TemplatePage({ params }: { params: Params }) {
   if (!found) return <NotListed what="template" />;
   const { entry, template } = found;
   const src = parseSource(entry.id)!;
+  const pkg = entry.displayName ?? entry.name;
+  const use = `/app?template=${encodeURIComponent(template.slug)}`;
+  const others = entry.templates.length > 1 || entry.types.some((k) => k !== "templates");
+
   return (
     <HubShell>
-      <section>
-        <p className="note">Template from <a href={pagePath(src)}>{entry.displayName ?? entry.name}</a></p>
-        <h1 style={{ marginTop: 8 }}>{template.name}</h1>
-        <p className="lede">{template.description || entry.description || "A project to start from."}</p>
-        <div className="pills" style={{ marginTop: 22 }}>
-          <a className="d-btn" href={`/app?template=${encodeURIComponent(template.slug)}`}>Start a project with it</a>
-          <a className="d-btn ghost" href={pagePath(src)}>About the package</a>
-        </div>
-        {!entry.reviewed && <p className="note" style={{ marginTop: 12 }}>Listed by its author. Noveo hasn't reviewed it.</p>}
-      </section>
-      <section aria-labelledby="perms">
-        <h2 id="perms">What its package may do</h2>
-        <div style={{ marginTop: 14 }}><Permissions e={entry} /></div>
-      </section>
+      <Sky kind="detail">
+        <DetailHead
+          crumbs={[["/packages", "Packages"], ["/packages?type=templates", "Templates"]]}
+          here={template.name}
+          title={template.name}
+          lede={template.description || entry.description}
+          tags={<>
+            {entry.reviewed && <span className="hub-tag">Reviewed</span>}
+            {entry.license && <span className="hub-tag">{entry.license}</span>}
+            <span className="hub-tag mono">{entry.version}</span>
+          </>}
+          actions={<>
+            <a className="d-btn big" href={use}>Use this template</a>
+            <a className="d-btn big ghost" href={pagePath(src)}>About the package</a>
+          </>}
+        />
+      </Sky>
+
+      <main id="main" className="hub-wrap hub-detail">
+        <article>
+          <div className="card hub-shot">
+            <TemplatePreview image={templateImage(found)} variant={variantOf(template.slug)} large label={templateImage(found) ? template.name : "A drawing of a page"} />
+          </div>
+          {others && (
+            <section className="hub-sec" aria-labelledby="inside">
+              <h2 id="inside" className="serif">Also in {pkg}</h2>
+              <PartsList e={entry} skipTemplate={template.slug} />
+            </section>
+          )}
+        </article>
+
+        <aside>
+          <section className="card hub-box" aria-labelledby="start">
+            <h2 id="start">Start with it</h2>
+            <CopyLink href={`https://noveo.dev${use}`} label="the template link" />
+            <p>Opens New project with this template picked. Nothing happens until you say so.</p>
+          </section>
+          <section className="card hub-box" aria-labelledby="can">
+            <h2 id="can">What its package can do</h2>
+            <Permissions e={entry} />
+          </section>
+          <dl className="hub-facts">
+            <dt>Package</dt><dd><a href={pagePath(src)}>{pkg}</a></dd>
+            {entry.author && <><dt>Author</dt><dd>{entry.author}</dd></>}
+            <dt>Version</dt><dd className="mono">{entry.version}</dd>
+            <dt>Licence</dt><dd>{entry.license ?? "Not stated"}</dd>
+            <dt>Source</dt>
+            <dd>
+              {[
+                src.kind === "npm" && <a key="npm" href={`https://www.npmjs.com/package/${src.name}`} rel="nofollow noopener">npm</a>,
+                entry.repository && <a key="repo" href={entry.repository} rel="nofollow noopener">{/github\.com/.test(entry.repository) ? "GitHub" : "Repository"}</a>,
+                <a key="report" href={reportUrl(entry)} rel="nofollow noopener">Report</a>,
+              ].filter(Boolean).flatMap((a, i) => (i ? [" · ", a] : [a]))}
+            </dd>
+          </dl>
+        </aside>
+      </main>
     </HubShell>
   );
 }
