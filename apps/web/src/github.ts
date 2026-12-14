@@ -273,10 +273,21 @@ export class BehindError extends Error {
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 const base64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 
+/** The newest commit on a branch, or null when it doesn't exist (or the repository is empty). */
+export async function branchHead(owner: string, name: string, branch: string): Promise<string | null> {
+  try {
+    return (await (await octokit()).rest.git.getRef({ owner, repo: name, ref: `heads/${branch}` })).data.object.sha;
+  } catch (e) {
+    if (statusOf(e) === 404 || statusOf(e) === 409) return null;
+    throw e;
+  }
+}
+
 /**
  * One commit with exactly `files` on `branch` (created from the default branch when missing).
  * `base` is the commit the project started from: if the branch has moved past it, BehindError,
- * unless `anyway`.
+ * unless `anyway`. Never the repository's default branch, and never a branch with commits the
+ * project didn't come from (no `base`): someone's own files live there. Noveo saves on its own branch.
  */
 export async function pushFiles(opts: { owner: string; name: string; branch: string; files: Map<string, Uint8Array>; message: string; base?: string; anyway?: boolean; log: (l: string) => void }) {
   const { owner, name: repo, branch, log } = opts;
@@ -287,8 +298,11 @@ export async function pushFiles(opts: { owner: string; name: string; branch: str
   } catch (e) {
     if (statusOf(e) !== 404) throw e;
   }
+  const { defaultBranch } = await getRepo(owner, repo);
+  if (branch === defaultBranch) throw new Error(`Noveo doesn't save to ${defaultBranch}. It saves on a branch of its own.`);
+  if (head && !opts.base) throw new Error(`${branch} in ${owner}/${repo} already has files. Save on a new branch instead.`);
   if (head && opts.base && head !== opts.base && !opts.anyway) throw new BehindError(head);
-  const parent = head ?? (await ok.rest.git.getRef({ owner, repo, ref: `heads/${(await getRepo(owner, repo)).defaultBranch}` })).data.object.sha;
+  const parent = head ?? (await ok.rest.git.getRef({ owner, repo, ref: `heads/${defaultBranch}` })).data.object.sha;
 
   // Text goes into the tree request itself; binary files are blobs first.
   const entries = await pool([...opts.files], 6, async ([path, bytes]) => {

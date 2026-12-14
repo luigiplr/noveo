@@ -1,8 +1,10 @@
 // "Save to GitHub": the push dialog as steps (connect GitHub, pick or make a repository, save, done),
 // with one picture across the top that follows along (githubScene.ts). Words a visitor knows:
-// "save" and "repository", never "push", "owner/name" or "branch" unless they open More options.
+// "save" and "repository", never "push" or "owner/name". It always saves on a branch of Noveo's own
+// (noveo/<project>), never on main: a repository that already has files gets a page that asks
+// first (open it as a new project, or save to it on that branch, overwriting the branch's files).
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ExternalLink, Lock, Plus, RefreshCw } from "lucide-react";
+import { ArrowRight, CircleAlert, ExternalLink, FolderGit2, GitBranch, Lock, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -10,9 +12,9 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
-import { BehindError, createRepo, getLink, getRepo, listRepos, parseRepo, pushFiles, setLink, type Link, type Repo } from "@/github";
+import { BehindError, branchHead, createRepo, getLink, getRepo, listRepos, parseRepo, pushFiles, setLink, type Link, type Repo } from "@/github";
 import { installationSettingsUrl } from "@/githubApp";
-import { filesToPush, slug } from "@/importDir";
+import { filesToPush, importRepo, slug } from "@/importDir";
 import { getState, useFactory } from "@/ui/factory";
 import { dialogOpen, notifyAfter } from "@/ui/notify";
 import { openSource } from "@/ui/sources";
@@ -47,7 +49,11 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [behind, setBehind] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ url: string; branch: string; compare: string } | null>(null);
+  /** A repository picked that isn't this project's yet: whether it has files (the page that asks), and what to do. */
+  const [hasFiles, setHasFiles] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [choice, setChoice] = useState<"open" | "save">("save");
 
   // Connected already (or just now): straight on to the repository.
   const [moved, setMoved] = useState(false);
@@ -82,6 +88,50 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
   const picked = target && !("fresh" in target) ? target : null;
   const where = fresh ? `${who?.login ?? "you"}/${name.trim()}` : picked?.fullName ?? "";
   const sameAsLink = !!link && !!picked && link.owner === picked.owner && link.name === picked.name;
+  const ownBranch = `noveo/${slug(title)}`;
+  const shownBranch = branch.trim() || (sameAsLink && link && !/^(main|master)$/.test(link.branch) ? link.branch : ownBranch);
+
+  // From the repository step: a repository with files that isn't this project's asks first.
+  async function next() {
+    if (!picked || sameAsLink) { setHasFiles(false); setAt(2); return; }
+    setChecking(true);
+    try {
+      const repo = await getRepo(picked.owner, picked.name);
+      const files = !!(await branchHead(repo.owner, repo.name, repo.defaultBranch));
+      setHasFiles(files);
+    } catch {
+      setHasFiles(true); // couldn't tell: ask, to be safe
+    } finally {
+      setChecking(false);
+      // The page that asks is step 3 only when it's shown; either way the next page is at 2.
+      setAt(2);
+    }
+  }
+
+  /** The branch to save on, never the default one: this project's from before, the one asked for, or noveo/<project> (-2, -3… if taken by something else). */
+  async function branchFor(repo: Repo): Promise<{ branch: string; base?: string }> {
+    const asked = branch.trim();
+    if (asked === repo.defaultBranch) throw new Error(`Noveo doesn't save to ${repo.defaultBranch}. Pick another branch name.`);
+    if (link && link.owner === repo.owner && link.name === repo.name && link.branch !== repo.defaultBranch && (!asked || asked === link.branch)) return { branch: link.branch, base: link.sha };
+    const want = asked || ownBranch;
+    for (let n = 1; n < 50; n++) {
+      const b = n === 1 ? want : `${want}-${n}`;
+      if (!(await branchHead(repo.owner, repo.name, b))) return { branch: b };
+      if (asked) throw new Error(`${b} already has files. Pick a new branch name.`);
+    }
+    throw new Error("Couldn't find a free branch name.");
+  }
+
+  async function openAsProject() {
+    if (!picked) return;
+    setBusy(true); setWorking(true); setError(null);
+    try {
+      await importRepo({ owner: picked.owner, name: picked.name }, { name: picked.name, log: setStatus });
+      openSource(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally { setBusy(false); setWorking(false); setStatus(""); }
+  }
 
   async function save(anyway = false) {
     if (!who || !projectId || !target) return;
@@ -93,10 +143,9 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
         log("Making the repository…");
         repo = await createRepo(name.trim(), priv, `${title}, made with Noveo`);
       } else repo = await getRepo(target.owner, target.name);
-      const b = branch.trim() || repo.defaultBranch;
+      const { branch: b, base } = await branchFor(repo);
       log("Gathering the project's files…");
       const files = await filesToPush();
-      const base = link && link.owner === repo.owner && link.name === repo.name && link.branch === b ? link.sha : undefined;
       const push = pushFiles({ owner: repo.owner, name: repo.name, branch: b, files, message: message.trim() || "Update from Noveo", base, anyway, log });
       const r = await notifyAfter(
         push.catch((e) => { throw e instanceof BehindError ? Object.assign(e, { quiet: true }) : e; }),
@@ -107,8 +156,8 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
       );
       await setLink(projectId, { owner: repo.owner, name: repo.name, branch: b, sha: r.sha });
       setLinkState({ owner: repo.owner, name: repo.name, branch: b, sha: r.sha });
-      setDone(r.url);
-      setAt(3);
+      setDone({ url: r.url, branch: b, compare: `https://github.com/${repo.owner}/${repo.name}/compare/${encodeURIComponent(repo.defaultBranch)}...${encodeURIComponent(b)}?expand=1` });
+      setAt(99); // the last step (the stepper keeps it in range)
     } catch (e) {
       if (e instanceof BehindError) setBehind(true);
       else setError((e as Error).message);
@@ -117,7 +166,7 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
     }
   }
 
-  const steps: Step[] = [
+  const allSteps: Step[] = [
     {
       id: "connect",
       title: "Connect GitHub",
@@ -195,7 +244,33 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
           </div>
         </div>
       ),
-      action: { label: <>Next <ArrowRight className="size-3.5" /></>, disabled: !target || (fresh && (!!app || !name.trim())), onClick: () => setAt(2) },
+      action: { label: <>{checking ? <Spinner /> : null} Next <ArrowRight className="size-3.5" /></>, disabled: checking || !target || (fresh && (!!app || !name.trim())), onClick: () => void next() },
+    },
+    {
+      id: "ask",
+      title: `${picked?.fullName ?? "It"} already has files`,
+      label: "Check",
+      noBack: busy,
+      content: (
+        <div className="space-y-3">
+          <p className="text-ui leading-relaxed text-muted-foreground">What do you want to do?</p>
+          <Choice on={choice === "open"} onClick={() => setChoice("open")} icon={<FolderGit2 className="size-4" />} title="Open it as a new project" hint={`Work on ${picked?.fullName ?? "it"}'s files in a new Noveo project. ${title} stays as it is.`} />
+          <Choice on={choice === "save"} onClick={() => setChoice("save")} icon={<GitBranch className="size-4" />} title={`Save ${title} to it`} hint={`On a new branch, ${ownBranch}. Never on main.`} />
+          {choice === "save" && (
+            <div className="flex gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-ui">
+              <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <p className="leading-relaxed">
+                <span className="font-medium">This overwrites the repository's files on that branch.</span> The branch gets {title}'s files only; anything that's in {picked?.fullName ?? "the repository"} but not in {title} won't be on it. main stays exactly as it is.
+              </p>
+            </div>
+          )}
+          {busy && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Spinner className="size-3" /> {status || "Opening…"}</p>}
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
+      ),
+      action: choice === "open"
+        ? { label: <>{busy && <Spinner />} Open as a new project</>, disabled: busy, onClick: () => void openAsProject() }
+        : { label: <>Overwrite on a new branch <ArrowRight className="size-3.5" /></>, onClick: () => setAt((a) => a + 1) },
     },
     {
       id: "save",
@@ -211,10 +286,12 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
             <span className="min-w-0 truncate">{where}</span>
             {fresh && <span className="ml-auto shrink-0 text-xs text-muted-foreground">new{priv ? ", private" : ""}</span>}
           </div>
+          <p className="flex items-center gap-1.5 text-ui text-muted-foreground"><GitBranch className="size-3.5 shrink-0" /> On the branch <span className="font-mono text-xs text-foreground">{shownBranch}</span>. Noveo never saves to main.</p>
           <p className="text-ui leading-relaxed text-muted-foreground">
-            {fresh ? "Noveo makes the repository and saves every file in it."
-              : sameAsLink ? "Your latest changes are saved on top of what's there."
-              : "This project's files replace the ones in it. Earlier versions stay in its history on GitHub."}
+            {fresh ? "Noveo makes the repository and saves every file on that branch."
+              : sameAsLink ? "Your latest changes are saved on top of the last save."
+              : hasFiles ? `That branch gets ${title}'s files, overwriting what's in the repository there.`
+              : `Every file of ${title} is saved there.`}
           </p>
           {!more ? (
             <Button size="inline" variant="link" className="text-xs text-muted-foreground" onClick={() => setMore(true)}>More options</Button>
@@ -222,7 +299,7 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
             <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
               <Field>
                 <FieldLabel htmlFor="gh-branch">Branch</FieldLabel>
-                <Input id="gh-branch" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" disabled={busy} spellCheck={false} className="h-8 font-mono text-xs" />
+                <Input id="gh-branch" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={ownBranch} disabled={busy} spellCheck={false} className="h-8 font-mono text-xs" />
               </Field>
               <Field>
                 <FieldLabel htmlFor="gh-msg">What changed</FieldLabel>
@@ -249,19 +326,26 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
       noBack: true,
       content: (
         <div className="space-y-3">
-          <p className="text-ui leading-relaxed text-muted-foreground">{title} is on GitHub in <span className="font-medium text-foreground">{where}</span>. Next time, it saves to the same place.</p>
+          <p className="text-ui leading-relaxed text-muted-foreground">{title} is on GitHub in <span className="font-medium text-foreground">{where}</span>, on the branch <span className="font-mono text-xs text-foreground">{done?.branch}</span>. main isn't changed: open a pull request to merge it when you're ready. Next time, it saves to the same branch.</p>
           {done && (
-            <Button variant="outline" size="sm" className="h-8 gap-1.5" asChild>
-              <a href={done} target="_blank" rel="noopener">Open on GitHub <ExternalLink className="size-3.5" /></a>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" className="h-8 gap-1.5" asChild>
+                <a href={done.compare} target="_blank" rel="noopener">Open a pull request <ExternalLink className="size-3.5" /></a>
+              </Button>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5" asChild>
+                <a href={done.url} target="_blank" rel="noopener">See the branch <ExternalLink className="size-3.5" /></a>
+              </Button>
+            </div>
           )}
         </div>
       ),
       action: { label: "Done", onClick: () => openSource(null) },
     },
   ];
+  // The page that asks shows only for a repository that already has files.
+  const steps = allSteps.filter((st) => st.id !== "ask" || hasFiles);
 
-  const stage = { link: connected ? 1 : 0, repo: at >= 1 && target ? 1 : 0, flow: busy ? 1 : 0, done: at === 3 ? 1 : 0 };
+  const stage = { link: connected ? 1 : 0, repo: at >= 1 && target ? 1 : 0, flow: busy ? 1 : 0, done: steps[Math.min(at, steps.length - 1)]?.id === "done" ? 1 : 0 };
   return (
     <>
       <DialogTitle className="sr-only">Save to GitHub</DialogTitle>
@@ -272,6 +356,18 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
         heading={<div className="space-y-1"><p className="text-title font-medium tracking-tight">Save to GitHub</p><p className="text-xs leading-relaxed text-muted-foreground">Keep a copy of {title} on GitHub, and save to it again any time.</p></div>}
       />
     </>
+  );
+}
+
+function Choice({ on, onClick, icon, title, hint }: { on: boolean; onClick: () => void; icon: React.ReactNode; title: string; hint: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} className={cn("flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-accent/60", on && "border-ring bg-accent/60")}>
+      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-muted">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-ui font-medium">{title}</span>
+        <span className="block text-xs leading-relaxed text-muted-foreground">{hint}</span>
+      </span>
+    </button>
   );
 }
 
