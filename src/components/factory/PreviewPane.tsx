@@ -376,6 +376,8 @@ function Center({ children, className }: { children: React.ReactNode; className?
  */
 /** The line under the scene's word: what it is doing now. Each new line fades up into place. */
 const NOTE = BOOT_NOTE;
+/** A boot line the scene draws in points: the text here is invisible and only places them. */
+const SCENE_LINE = "text-heading leading-7 font-medium tracking-tight text-transparent select-none";
 
 /**
  * Linux or the dev server starting (word "Starting"/"Restarting"), or the page loading ("Loading"):
@@ -396,7 +398,7 @@ function Booting({ word = "Starting", note, stack }: { word?: string; note?: str
           {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
         </p>
       )}
-      {!waiting && note && <p key={note} data-void-text="tight" role="status" className={NOTE}>{note}</p>}
+      {!waiting && note && <p key={note} data-scene-word role="status" className={SCENE_LINE}>{note}</p>}
       {!waiting && !note && stuck && (
         <p data-void-text="tight" className={cn(NOTE, "flex items-center gap-1.5")}>
           <StepIcon step={stuck} />
@@ -405,7 +407,8 @@ function Booting({ word = "Starting", note, stack }: { word?: string; note?: str
           <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
         </p>
       )}
-      {!waiting && !note && !stuck && stack && <p data-void-text="tight" className={NOTE}>Booting {stack}</p>}
+      {/* Simple lines are the scene's own words, in points (PaneScene reads them here): the DOM copy only sets their place and size. */}
+      {!waiting && !note && !stuck && stack && <p data-scene-word className={SCENE_LINE}>Booting {stack}</p>}
       {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
     </BootStage>
   );

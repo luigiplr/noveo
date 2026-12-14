@@ -19,7 +19,8 @@ import { showIdleExample } from "./idleExample";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type Found = PaneLayout & { mask: string };
+/** text: the words in [data-scene-word], when the DOM names them (the boot line), drawn in points in place of `word`. */
+type Found = PaneLayout & { mask: string; text?: string };
 
 /** A hole in the points over each DOM text block: an ellipse that holds the whole box, fading out past it. */
 function holes(texts: HTMLElement[], box: DOMRect): string {
@@ -96,6 +97,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
       const next: Found = {
         mark: m && [m.x + m.w / 2, m.y + m.h / 2, (m.w / 2) * 0.7],
         word: rel("[data-scene-word]"),
+        text: root.querySelector("[data-scene-word]")?.textContent?.trim() || undefined,
         box: rel("[data-scene-box]"),
         uis: (root.querySelector("[data-scene-box]")?.getAttribute("data-uis") as UiSet | null) ?? undefined,
         caption: rel("[data-scene-caption]"),
@@ -153,13 +155,14 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
     };
   }, [mounted, still, gen]);
 
-  const { mask, ...boxes } = found;
+  const { mask, text, ...boxes } = found;
+  const said = text ?? word;
   const layoutKey = JSON.stringify(boxes);
   useEffect(() => { if (gl === "ok") scene.current?.setLayout(JSON.parse(layoutKey)); }, [gl, layoutKey]);
   useEffect(() => { if (gl === "ok") scene.current?.setOutline(outline); }, [gl, outline]);
   useEffect(() => { if (gl === "ok" && mode) scene.current?.setMode(mode); }, [gl, mode]);
   // Linux's progress forms the mark; a stack's logo shows once Linux is up, so it's whole.
-  useEffect(() => { if (gl === "ok") scene.current?.setBoot(logo ? 1 : progress, word); }, [gl, progress, word, logo]);
+  useEffect(() => { if (gl === "ok") scene.current?.setBoot(logo ? 1 : progress, said); }, [gl, progress, said, logo]);
   useEffect(() => { if (gl === "ok") scene.current?.setLogo(logo); }, [gl, logo]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);
@@ -174,7 +177,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
     <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")} style={leaving ? { transition: `opacity ${LEAVE_MS}ms cubic-bezier(.4,0,.2,1)` } : undefined}>
       <div className="absolute inset-0 bg-background" />
       <div ref={canvas} className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}>
-        {gl === "none" && <Fallback mode={shown} found={found} word={word} term={term} page={page} logo={logo} />}
+        {gl === "none" && <Fallback mode={shown} found={found} word={said} term={term} page={page} logo={logo} />}
       </div>
     </div>
   );
