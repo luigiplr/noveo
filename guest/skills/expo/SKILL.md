@@ -44,6 +44,8 @@ Save under `assets/images/` and load with `require` and a relative path: `<Image
 
 ## Checking an API
 
+`search_docs` searches this framework's docs, indexed in the tab: start there. Then:
+
 1. Every Expo package's docs as one index: `https://docs.expo.dev/llms.txt`; a package's page: `https://docs.expo.dev/versions/latest/sdk/<name>/`; Expo Router: `https://docs.expo.dev/router/introduction/`.
 2. The types that ship with this version: `node_modules/expo-router/build/index.d.ts`, and each package's `build/*.d.ts`.
 3. React: `search_docs`.

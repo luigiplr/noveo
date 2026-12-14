@@ -4,17 +4,24 @@
 // person rewrite it (src/agentConfig.ts). Keep it lean: detail belongs in the kind's guide.
 import { LOGS_GUIDE } from "./ui/guestLogs";
 import { targetOf, type Target } from "./targets";
+import manifest from "./mcp/docs-manifest.json";
 
 const LINUX = "- It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). `run` gives you sh and Node there; use it only when you need it.";
 const BLOCKED = "A site that blocks browser requests fails with one line saying so: don't retry it.";
-const DOCS = "search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.";
+const WEB = "web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.";
+/** The docs line: search_docs's sources for this kind (src/mcp/docs-manifest.json), then the web. */
+function docsLine(t: Target): string {
+  const sources = manifest.sources as Record<string, { label: string }>;
+  const names = t.docs.map((id) => sources[id]?.label ?? id);
+  return names.length ? `search_docs (${names.join(", ")}; searched in the tab), then ${WEB}` : WEB.replace(/^w/, "W");
+}
 
 const COMMON = `Environment
 - Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
 ${LINUX}
 - Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. ${BLOCKED}
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
-- For docs, use ${DOCS}
+- For docs, use ${docsLine(targetOf("next"))}
 - Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) under public/images/, retrying hotlink refusals through the visitor's extension or paired Relay; use the local import it returns. This is the default because it also works after deployment. For a massive image over 20 MiB, use a plain <img> with the session-only same-origin proxy \`/preview-image?url=\${encodeURIComponent(url)}\` (not next/image); the proxy allows up to 100 MiB. generate_image makes a new image when no suitable source image exists.
 - ${LOGS_GUIDE}
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
@@ -73,7 +80,7 @@ function kindEnvironment(t: Target): string {
     `- ${project}`,
     LINUX,
     wp ? `- Prefer WordPress's own APIs and plain PHP to new dependencies. ${BLOCKED}` : `- Prefer what is installed (package.json) and plain code; \`bun add\` works when you need more. ${BLOCKED}`,
-    `- Before using an API you are unsure of, read_skill the ${t.guide} guide: it says where this version's docs are. Then ${DOCS}`,
+    `- Before using an API you are unsure of, read_skill the ${t.guide} guide: it says where this version's docs are. Then ${docsLine(t)}`,
     `- Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) into the project and says how to use them; it works after deployment too. generate_image makes a new image when no suitable source image exists.`,
     ...(wp ? [] : [`- ${LOGS_GUIDE}`]),
     ...rest.map((l) => `- ${l}`),

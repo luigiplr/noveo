@@ -1,8 +1,16 @@
-// Builds src/mcp/docs-index.json, the agent's offline docs (search_docs in src/mcp/docsSearch.ts):
-// the Next.js App Router, React, shadcn/ui, Radix Primitives, Drizzle ORM (Postgres), Supabase
-// (database and auth guides) and Tailwind CSS v4 docs, cut into sections by heading. The tab loads it on the first search and indexes it with Orama there.
+// Builds the agent's docs (search_docs in src/mcp/docsSearch.ts): the Next.js App Router, React,
+// shadcn/ui, Radix Primitives, Drizzle ORM (Postgres), Supabase (database and auth guides),
+// Tailwind CSS v4, Astro, Svelte, SvelteKit, Nuxt, Vite, React Router and Expo docs, cut into
+// sections by heading. Each source is one gzipped file named by its content's hash, served from
+// the noveo-docs R2 bucket at docs.noveo.dev (infra/docs.tf) with a year's immutable caching, so
+// it stays out of the app's bundle and its deploys, and the edge answers repeat loads (Cloudflare
+// caches .gz by default; the tab unzips it with DecompressionStream). The app
+// bundles only src/mcp/docs-manifest.json (which file each source is); the tab fetches the
+// sources the open project's kind uses on its first search and indexes them with Orama there.
 //
-//   node scripts/build-docs-index.mjs          # clone or update the sources, then build
+//   node scripts/build-docs-index.mjs            # clone or update the sources, then build
+//   node scripts/build-docs-index.mjs --publish  # and upload the files the bucket lacks
+//                                                # (wrangler; on Luigi's Mac XDG_CONFIG_HOME=~/.config/wrangler-v0id)
 //
 // Sources are shallow sparse clones in node_modules/.cache/docs-src. Licences:
 // - Next.js (vercel/next.js docs/, MIT), React (reactjs/react.dev, CC BY 4.0), shadcn/ui
@@ -14,13 +22,21 @@
 //   open-source license"), so only its page titles, headings and the class names they mention
 //   are indexed, with links; the agent reads the page itself with web_fetch (tailwindcss.com
 //   allows browser requests).
+// - Astro (withastro/docs), Svelte (sveltejs/svelte), SvelteKit (sveltejs/kit), Nuxt (nuxt/nuxt),
+//   Vite (vitejs/vite), React Router (remix-run/react-router) and Expo (expo/expo): MIT, each
+//   notice in its file's `license`.
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const CACHE = join(ROOT, "node_modules/.cache/docs-src");
-const OUT = join(ROOT, "src/mcp/docs-index.json");
+const OUT_DIR = join(ROOT, "node_modules/.cache/docs-out");
+const MANIFEST = join(ROOT, "src/mcp/docs-manifest.json");
+const BUCKET = "noveo-docs";
+const HOST = "https://docs.noveo.dev/";
 const MAX_SECTION = 6000;
 
 const SOURCES = [
@@ -69,12 +85,54 @@ const SOURCES = [
     url: (rel) => "https://tailwindcss.com/docs/" + clean(rel), text: false,
     license: "Tailwind CSS documentation is not openly licensed: titles, headings and class names only, with links to tailwindcss.com.",
   },
+  {
+    // English only; CMS and migration guides left out to keep it small.
+    id: "astro", label: "Astro", repo: "withastro/docs", branch: "main", paths: ["/src/content/docs/en/"], dir: "src/content/docs/en",
+    skip: (rel) => /^guides\/(cms|migrate-to-astro|media)\//.test(rel),
+    url: (rel) => "https://docs.astro.build/en/" + clean(rel) + "/", text: true,
+    license: "Astro documentation (withastro/docs), Copyright (c) 2022 withastro. MIT License.",
+  },
+  {
+    id: "svelte", label: "Svelte", repo: "sveltejs/svelte", branch: "main", paths: ["/documentation/docs/"], dir: "documentation/docs",
+    url: (rel) => "https://svelte.dev/docs/svelte/" + last(rel), text: true,
+    license: "Svelte documentation (sveltejs/svelte), Copyright (c) 2016-25 these people (github.com/sveltejs/svelte/graphs/contributors). MIT License.",
+  },
+  {
+    id: "sveltekit", label: "SvelteKit", repo: "sveltejs/kit", branch: "main", paths: ["/documentation/docs/"], dir: "documentation/docs",
+    url: (rel) => "https://svelte.dev/docs/kit/" + last(rel), text: true,
+    license: "SvelteKit documentation (sveltejs/kit), Copyright (c) 2020 these people (github.com/sveltejs/kit/graphs/contributors). MIT License.",
+  },
+  {
+    id: "nuxt", label: "Nuxt", repo: "nuxt/nuxt", branch: "main", paths: ["/docs/"], dir: "docs",
+    url: (rel) => "https://nuxt.com/docs/4.x/" + clean(rel), text: true,
+    license: "Nuxt documentation (nuxt/nuxt), Copyright (c) 2016-present Nuxt Team. MIT License.",
+  },
+  {
+    id: "vite", label: "Vite", repo: "vitejs/vite", branch: "main", paths: ["/docs/guide/", "/docs/config/"], dir: "docs",
+    url: (rel) => "https://vite.dev/" + clean(rel), text: true,
+    license: "Vite documentation (vitejs/vite), Copyright (c) 2019-present VoidZero Inc. and Vite contributors. MIT License.",
+  },
+  {
+    id: "react-router", label: "React Router", repo: "remix-run/react-router", branch: "main", paths: ["/docs/"], dir: "docs",
+    skip: (rel) => /^(community|upgrading)\//.test(rel),
+    url: (rel) => "https://reactrouter.com/" + clean(rel), text: true,
+    license: "React Router documentation (remix-run/react-router), Copyright (c) React Training LLC 2015-2019, Copyright (c) Remix Software Inc. 2020-2021, Copyright (c) Shopify Inc. 2022-2023. MIT License.",
+  },
+  {
+    // The guides an app needs and SDK 58's reference (the starter's), not every SDK or EAS's account pages.
+    id: "expo", label: "Expo", repo: "expo/expo", branch: "main",
+    paths: ["/docs/pages/router/", "/docs/pages/guides/", "/docs/pages/develop/", "/docs/pages/get-started/", "/docs/pages/versions/v58.0.0/", "/docs/pages/workflow/", "/docs/pages/linking/", "/docs/pages/build/", "/docs/pages/deploy/"], dir: "docs/pages",
+    url: (rel) => "https://docs.expo.dev/" + clean(rel) + "/", text: true,
+    license: "Expo documentation (expo/expo), Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). MIT License.",
+  },
 ];
 
-/** A docs path to a URL path: drop number prefixes, extensions and index. */
+/** A docs path to a URL path: drop number prefixes ("01-", Nuxt's "1."), extensions and index. */
 function clean(rel) {
-  return rel.replace(/\.mdx?$/, "").split("/").map((s) => s.replace(/^\d+-/, "")).filter((s) => s !== "index").join("/");
+  return rel.replace(/\.mdx?$/, "").split("/").map((s) => s.replace(/^\d+[-.]/, "")).filter((s) => s !== "index").join("/");
 }
+/** Svelte's pages are named by their file alone, without the section folders. */
+const last = (rel) => clean(rel).split("/").pop();
 
 function sync(src) {
   const dir = join(CACHE, src.id);
@@ -156,13 +214,13 @@ function codeWords(text) {
   return [...words].slice(0, 60).join(" ");
 }
 
-const docs = [];
-const licenses = {};
-const versions = {};
+const manifest = { built: new Date().toISOString().slice(0, 10), base: HOST, sources: {} };
+rmSync(OUT_DIR, { recursive: true, force: true });
+mkdirSync(OUT_DIR, { recursive: true });
 for (const src of SOURCES) {
+  const docs = [];
   const { dir, commit } = sync(src);
-  versions[src.id] = `${src.repo}@${commit.slice(0, 10)}`;
-  licenses[src.id] = src.license;
+  const version = `${src.repo}@${commit.slice(0, 10)}`;
   const base = join(dir, src.dir);
   for (const file of walk(base)) {
     const rel = relative(base, file);
@@ -182,9 +240,23 @@ for (const src of SOURCES) {
       docs.push({ source: src.id, title: title || rel, heading: s.heading, url, text, keywords: "" });
     }
   }
-  console.log(`${src.label}: ${docs.filter((d) => d.source === src.id).length} sections (${versions[src.id]})`);
+  const json = JSON.stringify({ source: src.id, version, license: src.license, docs });
+  const file = `${src.id}.${createHash("sha256").update(json).digest("hex").slice(0, 12)}.json.gz`;
+  const gz = gzipSync(json, { level: 9 });
+  writeFileSync(join(OUT_DIR, file), gz);
+  manifest.sources[src.id] = { label: src.label, file, version, license: src.license, sections: docs.length, bytes: gz.length };
+  console.log(`${src.label}: ${docs.length} sections, ${(gz.length / 2 ** 20).toFixed(2)} MB gzipped (${version}) -> ${file}`);
 }
+writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + "\n");
+console.log(`-> ${relative(ROOT, MANIFEST)}`);
 
-const json = JSON.stringify({ built: new Date().toISOString().slice(0, 10), versions, licenses, docs });
-writeFileSync(OUT, json);
-console.log(`${docs.length} sections, ${(json.length / 2 ** 20).toFixed(2)} MB -> ${relative(ROOT, OUT)}`);
+// Upload what the bucket doesn't have yet. A file's name is its content's hash, so one that is
+// there is the same file: nothing is overwritten, and the cached copies at the edge stay true.
+if (process.argv.includes("--publish")) {
+  for (const { file } of Object.values(manifest.sources)) {
+    const there = await fetch(HOST + file, { method: "HEAD" }).then((r) => r.ok, () => false);
+    if (there) { console.log(`${file}: already published`); continue; }
+    execFileSync("pnpm", ["exec", "wrangler", "r2", "object", "put", `${BUCKET}/${file}`, "--remote", "--file", join(OUT_DIR, file),
+      "--content-type", "application/gzip", "--cache-control", "public, max-age=31536000, immutable"], { cwd: ROOT, stdio: "inherit" });
+  }
+}

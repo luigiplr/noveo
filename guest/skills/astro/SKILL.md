@@ -27,9 +27,10 @@ The preview reaches the dev server at `/preview` on port 3000. `astro.config.mjs
 
 ## Checking an API
 
-1. Search the Astro docs through the "Astro docs" connection, if the person added it (Settings → Connections).
-2. The types that ship with this version: `grep -rl "<name>" node_modules/astro/dist --include=*.d.ts | head`.
-3. Online: `https://docs.astro.build/en/reference/api-reference/` and the guides beside it (may need the visitor's extension or Relay).
+`search_docs` searches this framework's docs, indexed in the tab: start there. Then:
+
+1. The types that ship with this version: `grep -rl "<name>" node_modules/astro/dist --include=*.d.ts | head`.
+2. Online: `https://docs.astro.build/en/reference/api-reference/` and the guides beside it (may need the visitor's extension or Relay).
 
 ## Styling
 

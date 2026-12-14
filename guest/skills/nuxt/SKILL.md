@@ -27,6 +27,8 @@ Import from `app/assets/images/` in `<script setup>` (`import hero from "~/asset
 
 ## Checking an API
 
+`search_docs` searches this framework's docs, indexed in the tab: start there. Then:
+
 1. The types that ship with this version: `node_modules/@nuxt/schema/dist/index.d.mts` documents every config key; grep `node_modules/nuxt/dist` for a composable.
 2. Online: `https://nuxt.com/llms.txt` lists the docs; pages like `https://nuxt.com/docs/4.x/getting-started/data-fetching` (these may need the visitor's extension or Relay).
 
