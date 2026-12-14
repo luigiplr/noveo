@@ -12,11 +12,10 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { joinRoom, type Room } from "trystero";
 import { seal, unseal, type RoomKeys } from "./code";
+import { REMOTE } from "./remote";
 
 const APP_ID = "noveo.dev/collab";
 const SYNC = 0, AWARENESS = 1;
-/** The transaction origin of updates that came from the room (so they aren't sent back). */
-export const REMOTE = Symbol("collab-remote");
 
 export type PeerLink = "direct" | "relay" | "connecting";
 
