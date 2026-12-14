@@ -11,7 +11,7 @@ export type HostState = {
   phase: HostPhase;
   caption: string;
   fraction: number;
-  /** The page the frame shows, within the site ("/wp-admin/"). */
+  /** The page the frame shows, within the site ("/", "/wp-admin/"). */
   path: string;
   title: string;
   error: string | null;
@@ -20,7 +20,7 @@ export type HostState = {
   rev: number;
 };
 
-let state: HostState = { project: null, phase: "off", caption: "", fraction: 0, path: "/wp-admin/", title: "", error: null, errors: [], rev: 0 };
+let state: HostState = { project: null, phase: "off", caption: "", fraction: 0, path: "/", title: "", error: null, errors: [], rev: 0 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<HostState>) {
   state = { ...state, ...patch };
@@ -118,7 +118,7 @@ async function reboot() {
 export function openSite(project: string, settings: WpSettings, activate?: { plugin?: string; theme?: string }): Promise<void> {
   if (state.project === project && (state.phase === "ready" || state.phase === "booting" || state.phase === "loading") && want?.settings.php === settings.php) return opening ?? Promise.resolve();
   want = { project, settings, activate };
-  set({ project, phase: "loading", caption: "Loading WordPress", fraction: 0.02, error: null, errors: [], path: "/wp-admin/" });
+  set({ project, phase: "loading", caption: "Loading WordPress", fraction: 0.02, error: null, errors: [], path: "/" });
   makeFrame(project);
   const run = (async () => {
     const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("The WordPress host didn't load. Check your connection and reload.")), 45_000));

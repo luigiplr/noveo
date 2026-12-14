@@ -65,7 +65,7 @@ function call<T = unknown>(body: CallBody, transfer: Transferable[] = []): Promi
   });
 }
 
-async function bootSite(args: Omit<Extract<WorkerCall, { type: "boot" }>, "id">, path = "/wp-admin/") {
+async function bootSite(args: Omit<Extract<WorkerCall, { type: "boot" }>, "id">, path = "/") {
   cover.hidden = false;
   bar.hidden = false;
   caption.textContent = "Starting WordPress";
