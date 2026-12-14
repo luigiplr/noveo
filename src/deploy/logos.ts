@@ -4,11 +4,11 @@
 import cloudflareSvg from "simple-icons/icons/cloudflare.svg?raw";
 import railwaySvg from "simple-icons/icons/railway.svg?raw";
 import vercelSvg from "simple-icons/icons/vercel.svg?raw";
-import type { ProviderId } from "./types";
+import type { BuiltinProviderId } from "./types";
 
 const pathOf = (svg: string) => svg.match(/ d="([^"]+)"/)?.[1] ?? "";
 
-export const LOGO_PATHS: Record<ProviderId, string> = {
+export const LOGO_PATHS: Record<BuiltinProviderId, string> = {
   vercel: pathOf(vercelSvg),
   cloudflare: pathOf(cloudflareSvg),
   railway: pathOf(railwaySvg),

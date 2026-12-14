@@ -6,7 +6,8 @@
 // live deploy was made from (as Keep in sync does, ./sync). It's taken once per burst of edits,
 // when the agent's turn is over and Linux is up; until then an edit counts as a change.
 import { useSyncExternalStore } from "react";
-import { changedSince, HOSTS, publishPlan, type PublishPlan } from "./publishPlan";
+import { changedSince, publishPlan, type PublishPlan } from "./publishPlan";
+import { hostIds } from "./targets";
 import { deployRun, fixtureMode, type RunState } from "./state";
 import { loadDeployEnv } from "./env";
 import { credentials, deployKey, onCredentialsChange, projectPrefs, type CredentialProvider } from "./store";
@@ -35,15 +36,16 @@ export const usePublish = () => useSyncExternalStore(subscribe, () => state);
 const lastOf = (s: PublishState) => (s.prefs?.target ? s.prefs.last[s.prefs.target] : undefined);
 
 /** The click's plan for the current project. */
-export const planNow = (): PublishPlan => publishPlan(state.prefs, (p) => !!state.connected[p]);
+export const planNow = (): PublishPlan => publishPlan(state.prefs, (p) => !!state.connected[p], undefined, hostIds());
 
 async function load(projectId: string) {
+  const hosts = hostIds();
   const [prefs, ...creds] = await Promise.all([
     projectPrefs.get(projectId).catch(() => null),
-    ...HOSTS.map((p) => credentials.get(p as CredentialProvider).catch(() => undefined)),
+    ...hosts.map((p) => credentials.get(p as CredentialProvider).catch(() => undefined)),
   ]);
   if (snap?.projectId !== projectId) return;
-  const connected = Object.fromEntries(HOSTS.map((p, i) => [p, !!creds[i]]));
+  const connected = Object.fromEntries(hosts.map((p, i) => [p, !!creds[i]]));
   set({ projectId, prefs, connected, changed: changedSince(lastOf({ ...state, prefs }), undefined, edited) });
 }
 

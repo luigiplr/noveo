@@ -4,14 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { cancelDeploy, nameFor, needsBridge, PROVIDERS, resetDeploy, runDeploy, TARGETS, useDeployRun, type ProviderId } from "@/deploy";
+import { cancelDeploy, nameFor, needsBridge, resetDeploy, runDeploy, targetIds, targetOf, useDeployRun, type ProviderId } from "@/deploy";
 import { useDeployEnvNames } from "@/deploy/env";
 import { envSummary } from "@/deploy/envVars";
 import { fixtureMode } from "@/deploy/fixtures";
 import { ago } from "@/deploy/publishPlan";
 import { useReachBlocked } from "@/deploy/reach";
 import { slug } from "@/deploy/source";
-import { projectPrefs, projectSecrets } from "@/deploy/store";
+import { projectPrefs, projectSecrets, type CredentialProvider } from "@/deploy/store";
 import { setSyncLink, useSyncStatus, type SyncStatus } from "@/deploy/sync";
 import type { DeployRecord, LogLine, ProjectDeployPrefs } from "@/deploy/types";
 import { useFactory } from "@/ui/factory";
@@ -25,16 +25,6 @@ import { Logo } from "./Logo";
 
 /** The connect form's id: the footer's Connect button submits it. */
 const CONNECT_FORM = "deploy-connect";
-/** The API a blocked target calls, named in the Network dialog. */
-const API: Partial<Record<ProviderId, string>> = { cloudflare: "https://api.cloudflare.com", railway: "https://backboard.railway.com" };
-
-/** Where the name ends up. A Worker's account subdomain is known once it has deployed. */
-function hostOf(p: ProviderId, name: string, last?: DeployRecord) {
-  if (p === "vercel") return `${name}.vercel.app`;
-  if (p === "cloudflare") return `${name}.${last?.url.match(/^https:\/\/[^./]+\.([^./]+)\.workers\.dev/)?.[1] ?? "…"}.workers.dev`;
-  if (p === "railway") return `${name}-production.up.railway.app`;
-  return `${name}.zip`;
-}
 
 function usePrefs(projectId: string, rev: unknown) {
   const [prefs, setPrefs] = useState<ProjectDeployPrefs | null>(null);
@@ -66,7 +56,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   useEffect(() => {
     if (!open || !prefs) return;
     if (status === "running" && runProvider) { setTarget(runProvider); return; }
-    const t = prefs.target && TARGETS.includes(prefs.target) ? prefs.target : "vercel";
+    const t = prefs.target && targetIds().includes(prefs.target) ? prefs.target : "vercel";
     setTarget(t);
     setName(prefs.names[t] ?? nameFor(t, projectName));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,11 +69,11 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (status !== "idle") resetDeploy();
   };
 
-  const cred = useCredential(target === "zip" ? "vercel" : target);
+  const cred = useCredential((target === "zip" ? "vercel" : target) as CredentialProvider);
   const connected = target === "zip" || !!cred;
   const [connecting, setConnecting] = useState(false);
   // Cloudflare and Railway answer servers only; the extension or a Relay can carry the calls.
-  const bridged = TARGETS.some(needsBridge);
+  const bridged = targetIds().some(needsBridge);
   const reach = useReachBlocked(open && bridged, open && needsBridge(target));
   const blocked = needsBridge(target) && reach.ok === false;
   const checking = needsBridge(target) && reach.ok === undefined;
@@ -91,7 +81,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const linkedTo = sync.projectId === pid ? sync.provider : null;
   const otherRun = status === "running" && runProject !== pid ? projects.find((p) => p.id === runProject)?.name ?? "Another project" : null;
   const last = prefs?.last[target];
-  const cleanName = slug(name || projectName, target === "cloudflare" ? 54 : 58);
+  const cleanName = slug(name || projectName, targetOf(target).nameMax);
   const fixture = fixtureMode();
   const showRun = status !== "idle" && runProvider === target && runProject === pid;
   const running = status === "running";
@@ -119,7 +109,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           </DialogHeader>
 
           <div role="radiogroup" aria-label="Target" className="grid grid-cols-4 gap-1.5">
-            {TARGETS.map((p) => {
+            {targetIds().map((p) => {
               const on = target === p;
               const off = needsBridge(p) && reach.ok === false;
               return (
@@ -127,7 +117,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   key={p}
                   role="radio"
                   aria-checked={on}
-                  aria-label={PROVIDERS[p].label}
+                  aria-label={targetOf(p).label}
                   disabled={running && !on}
                   onClick={() => choose(p)}
                   className={cn(
@@ -136,8 +126,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   )}
                 >
                   <Logo provider={p} className={cn("size-[18px]", on && "text-foreground")} />
-                  <span className={cn("text-[12.5px] font-medium", on && "text-foreground")}>{PROVIDERS[p].label}</span>
-                  <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">{PROVIDERS[p].blurb}</span>
+                  <span className={cn("text-[12.5px] font-medium", on && "text-foreground")}>{targetOf(p).label}</span>
+                  <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">{targetOf(p).blurb}</span>
                   {off ? <Cable aria-label="Needs setup" className="absolute top-1.5 right-1.5 size-3 text-muted-foreground/70" /> : <TargetDot provider={p} last={prefs?.last[p]} linked={linkedTo === p} />}
                 </button>
               );
@@ -154,7 +144,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <div className="h-9" />
           ) : (
             <>
-              {target !== "zip" && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target} cred={cred} /> : <ConnectForm provider={target} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
+              {target !== "zip" && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
               {connected && (
                 <div className="flex h-9 items-center rounded-md border bg-background pr-3 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
                   <Input
@@ -166,7 +156,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     spellCheck={false}
                     className="h-full min-w-0 flex-1 border-0 bg-transparent font-mono text-[12.5px] shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
-                  <span className="shrink-0 truncate font-mono text-[11.5px] text-muted-foreground">{hostOf(target, cleanName, last).slice(cleanName.length)}</span>
+                  <span className="shrink-0 truncate font-mono text-[11.5px] text-muted-foreground">{targetOf(target).hostname(cleanName, last).slice(cleanName.length)}</span>
                 </div>
               )}
               {connected && target !== "zip" && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
@@ -183,7 +173,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           {running && showRun ? (
             <Button variant="outline" onClick={cancelDeploy}><Square className="size-3 fill-current" /> Stop</Button>
           ) : blocked ? (
-            <Button onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: API[target] } }))}>
+            <Button onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: targetOf(target).api } }))}>
               <Cable className="size-3.5" /> Set up
             </Button>
           ) : !connected && cred === null ? (
@@ -223,7 +213,7 @@ const SYNC_NOTE: Record<SyncStatus["state"], string> = {
 function SyncRow({ provider, projectId, name, linkedTo, sync }: { provider: ProviderId; projectId: string; name: string; linkedTo: ProviderId | null; sync: SyncStatus }) {
   const [saving, setSaving] = useState(false);
   const linked = linkedTo === provider;
-  const note = linked ? (sync.state === "pending" && sync.wait) || SYNC_NOTE[sync.state] : linkedTo ? `Syncing to ${PROVIDERS[linkedTo].label}` : SYNC_NOTE.off;
+  const note = linked ? (sync.state === "pending" && sync.wait) || SYNC_NOTE[sync.state] : linkedTo ? `Syncing to ${targetOf(linkedTo).label}` : SYNC_NOTE.off;
   const toggle = async (on: boolean) => {
     setSaving(true);
     try {
@@ -334,7 +324,7 @@ function DatabaseRow({ projectId, linuxReady, fromSecrets, onChange }: { project
 function BridgePanel({ provider }: { provider: ProviderId }) {
   return (
     <div className="space-y-1 rounded-lg border px-3.5 py-3">
-      <p className="text-[13px] font-medium">{PROVIDERS[provider].label} doesn't take deploys from a browser tab</p>
+      <p className="text-[13px] font-medium">{targetOf(provider).label} doesn't take deploys from a browser tab</p>
       <p className="text-[12.5px] leading-relaxed text-muted-foreground">
         Add the Noveo Network extension or Noveo Relay to send it from your own browser or computer.
       </p>
@@ -369,7 +359,7 @@ function LastDeploy({ rec }: { rec: DeployRecord }) {
 function DashboardLink({ href, provider }: { href: string; provider: ProviderId }) {
   return (
     <Button asChild size="icon-xs" variant="ghost" className="text-muted-foreground">
-      <a href={href} target="_blank" rel="noreferrer" aria-label={`Open in ${PROVIDERS[provider].label}`} title={`Open in ${PROVIDERS[provider].label}`}>
+      <a href={href} target="_blank" rel="noreferrer" aria-label={`Open in ${targetOf(provider).label}`} title={`Open in ${targetOf(provider).label}`}>
         <LayoutDashboard className="size-3.5" />
       </a>
     </Button>
@@ -425,7 +415,7 @@ function RunPanel() {
           <div className="flex flex-wrap justify-center gap-2">
             {result.dashboard && provider && (
               <Button asChild variant="ghost">
-                <a href={result.dashboard} target="_blank" rel="noreferrer"><LayoutDashboard className="size-3.5" /> {PROVIDERS[provider].label}</a>
+                <a href={result.dashboard} target="_blank" rel="noreferrer"><LayoutDashboard className="size-3.5" /> {targetOf(provider).label}</a>
               </Button>
             )}
             <CopyButton text={result.url} label="Copy" />

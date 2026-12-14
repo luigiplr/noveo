@@ -7,7 +7,8 @@ import { kv } from "@/ui/kv";
 import { exec, openProjectId, readFile, writeFile } from "@/linux";
 import { setSecret } from "@/secrets";
 import type { HostTool } from "@/tools/types";
-import { backendLine, ENV_NAMES, envFor, migrationPath, rowsText, SUPABASE_FILES, SUPABASE_PACKAGES, type BackendLink, type BackendProvider } from "./format";
+import { backends } from "./registry";
+import { ENV_NAMES, envFor, migrationPath, rowsText, SUPABASE_FILES, SUPABASE_PACKAGES, type BackendLink, type BackendProvider } from "./format";
 
 export const BACKEND_EVENT = "noveo:backend";
 const tokenKey = (p: BackendProvider) => `backend.token.${p}`;
@@ -83,7 +84,7 @@ export async function connectNeon(token: string, link: Omit<BackendLink, "databa
 export async function disconnect(): Promise<void> {
   const link = await currentLink();
   if (!link) return;
-  await setEnv(Object.fromEntries(ENV_NAMES[link.provider].map((n) => [n, ""])));
+  await setEnv(Object.fromEntries((backends.get(link.provider)?.envNames ?? ENV_NAMES[link.provider] ?? []).map((n) => [n, ""])));
   const id = openProjectId();
   if (link.databaseUrl && id) {
     const { projectSecrets } = await import("@/deploy/store");
@@ -94,18 +95,19 @@ export async function disconnect(): Promise<void> {
 }
 
 /** The agent's line (src/agent.ts); empty with no backend. */
-export const backendPrompt = async () => backendLine(await currentLink());
+export const backendPrompt = async () => {
+  const link = await currentLink();
+  return link ? (backends.get(link.provider)?.line(link) ?? "") : "";
+};
 
 /** run_sql, only while a backend is connected, and only ever on that project. */
 export async function backendTools(fileChanged: (path: string) => void): Promise<HostTool[]> {
   const link = await currentLink();
-  if (!link) return [];
-  const supabase = link.provider === "supabase";
+  const backend = link && backends.get(link.provider);
+  if (!link || !backend) return [];
   return [{
     name: "run_sql",
-    description: supabase
-      ? "Runs SQL on the connected Supabase project's database as its owner and returns the rows. With name, it also saves the SQL as supabase/migrations/<timestamp>_<name>.sql once it has run: use that for every schema change (tables, policies, functions). Several statements may go in one call."
-      : "Runs one SQL statement on the connected Neon database and returns the rows. With name, it also saves the SQL as db/migrations/<timestamp>_<name>.sql once it has run: use that for every schema change. One statement per call.",
+    description: backend.sql.description,
     idempotent: false,
     inputSchema: {
       type: "object",
@@ -120,13 +122,11 @@ export async function backendTools(fileChanged: (path: string) => void): Promise
       if (!now || now.provider !== link.provider || now.id !== link.id) return "That backend isn't connected any more.";
       const text = String(sql ?? "").trim();
       if (!text) return "No SQL given.";
-      const rows = supabase
-        ? await (await import("./supabase")).supabaseQuery(await savedToken("supabase"), now.id, text)
-        : await (await import("./neon")).neonQuery(now.databaseUrl ?? "", text);
+      const rows = await backend.sql.run(now, await savedToken(now.provider), text);
       // Saved once it has run, so a failed change leaves no file behind.
       let saved = "";
       if (name?.trim()) {
-        const path = migrationPath(supabase ? "supabase/migrations" : "db/migrations", name);
+        const path = migrationPath(backend.sql.migrations, name);
         await writeFile(path, text + "\n");
         fileChanged(path);
         saved = `Saved ${path}.\n`;

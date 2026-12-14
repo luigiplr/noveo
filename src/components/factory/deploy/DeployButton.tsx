@@ -5,6 +5,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { feedPublish, planNow, usePublish } from "@/deploy/publish";
 import { publishPlan } from "@/deploy/publishPlan";
+import { hostIds } from "@/deploy/targets";
 import { deployRun, fixtureMode, useDeployRun } from "@/deploy/state";
 import { feedSync, useSyncStatus, type SyncStatus } from "@/deploy/sync";
 import { useFactory } from "@/ui/factory";
@@ -62,7 +63,7 @@ export function DeployButton() {
   useDeploySync();
   const sync = useSyncStatus();
   const pub = usePublish();
-  const plan = pub.projectId === projectId ? publishPlan(pub.prefs, (p) => !!pub.connected[p]) : { kind: "pick" as const };
+  const plan = pub.projectId === projectId ? publishPlan(pub.prefs, (p) => !!pub.connected[p], undefined, hostIds()) : { kind: "pick" as const };
   const changed = plan.kind === "update" && pub.changed;
   const syncTip = sync.state === "off" ? null : sync.state === "pending" && sync.wait ? sync.wait : SYNC_TIP[sync.state];
   useEffect(() => {

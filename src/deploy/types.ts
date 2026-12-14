@@ -1,4 +1,6 @@
-export type ProviderId = "vercel" | "cloudflare" | "railway" | "zip";
+/** A deploy target's id in the registry (./targets): a built-in one, or an extension's. */
+export type ProviderId = string;
+export type BuiltinProviderId = "vercel" | "cloudflare" | "railway" | "zip";
 
 export type LogLevel = "info" | "step" | "warn" | "error" | "build" | "ok";
 export type LogLine = { t: number; level: LogLevel; text: string };
