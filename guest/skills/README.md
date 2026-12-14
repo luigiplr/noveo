@@ -7,10 +7,23 @@ Noveo bakes these into the guest at `~/.factory/skills` (scripts/bake-disk.mjs).
 | `design/` | Noveo's own entry point: brief, tokens first, the rules in the app's DESIGN.md, a look at 390 px | this repo | Apache-2.0 (this repo) |
 | `nextjs/` | Noveo's own: where to check Next.js 16 before using an API | this repo | Apache-2.0 (this repo) |
 | `database/` | Noveo's own: the local Postgres (PGlite) and Drizzle, the database tools, and deploying with Supabase or Neon | this repo | Apache-2.0 (this repo) |
-| `frontend-design/` | Anthropic's frontend-design skill, unchanged | [anthropics/skills](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design) at `c82f95b` (2026-12-04) | Apache-2.0, `frontend-design/LICENSE.txt` |
-| `web-design-guidelines/` | Vercel's web-design-guidelines skill (1.1.0), unchanged, with the Web Interface Guidelines it bundles | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/web-design-guidelines) at `18e8440` (2026-12-11); `references/command.md` from [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md) at `434b7f9`, SHA-256 `d246b026…0234` as the skill pins it | MIT, `web-design-guidelines/LICENSE` (© 2025 Vercel Labs). agent-skills states MIT in its README and has no LICENSE file. |
-| `react-best-practices/` | Vercel's React and Next.js performance rules (1.0.0), `SKILL.md` and `REFERENCE.md` unchanged. The `rules/` folder is left out: `REFERENCE.md` holds every rule. | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices) at `18e8440` | MIT, as its frontmatter and the repo's README state |
+| `vite/`, `astro/`, `sveltekit/`, `nuxt/`, `react-router/`, `expo/`, `wordpress/` | Noveo's own, one per kind of project (`src/targets.ts`): its base path, conventions, traps here, and where its docs are | this repo | Apache-2.0 (this repo) |
 | `design-taste/` | The rules of tasteskill 2.5.1 that hold without its kit and scripts, rewritten for this environment; `references/copy-tells.md` unchanged | `design-taste-frontend` 2.5.1 by Leonxlnx | MIT, `design-taste/LICENSE` (© 2026 Leonxlnx) |
+
+## Published skills, pinned
+
+The rest come from their publishers, pinned by commit and content hash in `guest/skills-lock.json` and pulled down with the `skills` CLI (vercel-labs/skills, exact version in package.json): `pnpm skills:install` restores them into `guest/.agents/skills/` (gitignored). `pnpm build`, `pnpm deploy` and `pnpm disk:bake` run it first, and the bake puts them next to the guides above in `~/.factory/skills`.
+
+| Skill | Publisher | Licence |
+|---|---|---|
+| `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills) | Apache-2.0, its `LICENSE.txt` |
+| `vercel-react-best-practices`, `web-design-guidelines`, `vercel-react-native-skills` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | MIT |
+| `expo-overview`, `expo-router`, `expo-native-ui` | [expo/skills](https://github.com/expo/skills) | MIT |
+| `svelte-core-bestpractices` | [sveltejs/ai-tools](https://github.com/sveltejs/ai-tools) | MIT |
+| `antfu-vite`, `antfu-nuxt` (renamed from `vite`, `nuxt`, so they sit beside ours), `vue` | [antfu/skills](https://github.com/antfu/skills) | MIT |
+| `wordpress-router`, `wp-plugin-development`, `wp-block-development`, `wp-block-themes`, `wp-rest-api` | [WordPress/agent-skills](https://github.com/WordPress/agent-skills) | GPL-2.0-or-later. On the disk only: Settings bundles the others' SKILL.md into the app, and GPL code stays out of Noveo's bundle |
+
+To add or update one, run the `skills` CLI in `guest/` (`DO_NOT_TRACK=1 pnpm exec skills add <owner/repo> -s <skill> -a codex --copy -y`, or `skills update`), add it to `src/targets.ts` and `BUILTIN_META` in `src/skillsCatalog.ts`, commit the lock and rebake.
 
 Left out on purpose:
 
@@ -18,6 +31,6 @@ Left out on purpose:
 - **Next.js's own docs** are not copied here. They already ship with Next.js at `node_modules/next/dist/docs/` (MIT), and the bake keeps them.
 - **tasteskill's scripts, assets and browser gate.** They need Chrome, ffmpeg and Claude Code hooks.
 
-Visitors turn guides off and add their own in Settings → Skills (`src/skillsCatalog.ts`). Added ones go to `~/.factory/skills/user/<name>/` and stay in the browser's IndexedDB too, so a fresh disk gets them back on boot. The agent's prompt lists only the guides that are on, one line each, and `read_file` refuses the rest.
+The chat agent's index lists only the built-in guides that fit the open project's kind (`guides` in `src/targets.ts`); every guide stays readable. Visitors turn guides off and add their own in Settings → Skills (`src/skillsCatalog.ts`). Added ones go to `~/.factory/skills/user/<name>/` and stay in the browser's IndexedDB too, so a fresh disk gets them back on boot. The agent's prompt lists only the guides that are on, one line each, and `read_file` refuses the rest.
 
-To update one, fetch the new commit, copy the files over unchanged, update the row above and rebake.
+Noveo's own guides are edited here and baked as they are.

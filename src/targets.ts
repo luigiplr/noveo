@@ -56,7 +56,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "public/images", use: "import it rather than writing the URL (the preview runs under a base path): import img from \"@/{path}\"; then <Image src={img} alt=\"…\" /> (next/image) or <img src={img.src} alt=\"…\" />." },
     guide: "nextjs",
-    guides: [...DESIGN, "nextjs", "react-best-practices", "database"],
+    guides: [...DESIGN, "nextjs", "vercel-react-best-practices", "database"],
     connections: [],
   },
   vite: {
@@ -71,7 +71,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "src/assets/images", use: "import it with a path relative to the file that uses it (import hero from \"./assets/images/…\"), then <img src={hero} alt=\"…\" />. Vite adds the base path." },
     guide: "vite",
-    guides: [...DESIGN, "vite", "react-best-practices"],
+    guides: [...DESIGN, "vite", "antfu-vite", "vercel-react-best-practices"],
     connections: [],
   },
   static: {
@@ -86,7 +86,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "public/images", use: "refer to it relative to the page, without a leading slash: <img src=\"{url}\" alt=\"…\">, so the base path holds." },
     guide: "vite",
-    guides: [...DESIGN, "vite"],
+    guides: [...DESIGN, "vite", "antfu-vite"],
     connections: [],
   },
   astro: {
@@ -116,7 +116,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "src/lib/images", use: "import it: import hero from \"$lib/images/…\"; then <img src={hero} alt=\"…\" />. Vite adds the base path." },
     guide: "sveltekit",
-    guides: [...DESIGN, "sveltekit", "database"],
+    guides: [...DESIGN, "sveltekit", "svelte-core-bestpractices", "database"],
     connections: [SVELTE],
   },
   nuxt: {
@@ -130,7 +130,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "app/assets/images", use: "import it in <script setup>: import hero from \"~/assets/images/…\"; then <img :src=\"hero\" alt=\"…\" />." },
     guide: "nuxt",
-    guides: [...DESIGN, "nuxt", "database"],
+    guides: [...DESIGN, "nuxt", "antfu-nuxt", "vue", "database"],
     connections: [],
   },
   "react-router": {
@@ -145,7 +145,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "app/assets/images", use: "import it with a path relative to the route (import hero from \"../assets/images/…\"), then <img src={hero} alt=\"…\" />. Vite adds the base path." },
     guide: "react-router",
-    guides: [...DESIGN, "react-router", "react-best-practices", "database"],
+    guides: [...DESIGN, "react-router", "vercel-react-best-practices", "database"],
     connections: [],
   },
   expo: {
@@ -161,7 +161,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     browse: true,
     images: { dir: "assets/images", use: "load it with require and a path relative to the screen: <Image source={require(\"../assets/images/…\")} style={{ width, height }} /> from react-native." },
     guide: "expo",
-    guides: ["frontend-design", "expo", "react-best-practices"],
+    guides: ["frontend-design", "expo", "expo-overview", "expo-router", "expo-native-ui", "vercel-react-native-skills"],
     connections: [EXPO],
   },
   wordpress: {

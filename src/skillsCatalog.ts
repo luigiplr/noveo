@@ -87,7 +87,9 @@ export function noveoSkillUri(path: string) {
   return `${NOVEO_SKILLS}${path}/SKILL.md`;
 }
 
-const BUNDLED = import.meta.glob("../guest/skills/*/SKILL.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+// Noveo's own (guest/skills) and the published ones pinned in guest/skills-lock.json (pnpm skills:install).
+// WordPress's are GPL-2.0-or-later: they go on the disk but stay out of this bundle (AGENTS.md).
+const BUNDLED = import.meta.glob(["../guest/skills/*/SKILL.md", "../guest/.agents/skills/*/SKILL.md", "!../guest/.agents/skills/{wordpress-router,wp-*}/SKILL.md"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /** Where each came from and its licence (guest/skills/README.md), and its line in the agent's index. */
 const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; license: string }> = {
@@ -96,7 +98,15 @@ const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; 
   database: { hint: "a local Postgres (PGlite) with Drizzle, and deploying with Supabase or Neon", label: "Noveo", license: "Apache-2.0" },
   "frontend-design": { hint: "Anthropic's guide to a distinctive visual direction", label: "Anthropic", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" },
   "web-design-guidelines": { hint: "Vercel's checklist for reviewing UI, accessibility and UX", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines", license: "MIT" },
-  "react-best-practices": { hint: "Vercel's React and Next.js performance rules", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices", license: "MIT" },
+  "vercel-react-best-practices": { hint: "Vercel's React and Next.js performance rules", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices", license: "MIT" },
+  "vercel-react-native-skills": { hint: "Vercel's React Native and Expo performance rules", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-native-skills", license: "MIT" },
+  "expo-overview": { hint: "Expo's own map of its skills: read first for any Expo task", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
+  "expo-router": { hint: "Expo's guide to Expo Router: layouts, links, tabs, stacks", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
+  "expo-native-ui": { hint: "Expo's guide to native-feeling UI in React Native", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
+  "svelte-core-bestpractices": { hint: "Svelte's own rules for Svelte 5: runes, events, styling", label: "Svelte", url: "https://github.com/sveltejs/ai-tools", license: "MIT" },
+  "antfu-vite": { hint: "Vite config, plugins and SSR, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
+  "antfu-nuxt": { hint: "Nuxt routing, data fetching and modules, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
+  vue: { hint: "Vue 3 Composition API and reactivity, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
   "design-taste": { hint: "rules for landing pages, company sites and marketing copy", label: "tasteskill by Leonxlnx", license: "MIT" },
   // One guide per kind of project (src/targets.ts): its docs, conventions and traps here.
   vite: { hint: "Vite 8 here: base path, React or plain HTML, where its docs are", label: "Noveo", license: "Apache-2.0" },
@@ -223,6 +233,9 @@ export function skillText(id: string): string | null {
   if (id.startsWith("user/")) return users.find((u) => `user/${u.name}` === id)?.files["SKILL.md"] ?? null;
   return builtIns.find((s) => s.id === id)?.text ?? null;
 }
+
+/** The built-in guides' SKILL.md files, by folder, as bundled with the page. */
+export const bundledGuides = (): Record<string, string> => Object.fromEntries(builtIns.map((s) => [s.id, s.text]));
 
 /** An added guide's file, from IndexedDB (rel is the path inside ~/.factory/skills). */
 export async function userSkillFile(rel: string): Promise<string | null> {

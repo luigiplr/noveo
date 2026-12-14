@@ -10,8 +10,9 @@
 //
 // Needs Node 24.20+ (unkernel uses JSPI) and network access while baking.
 import { createKernel, fetchDistro, createImageFromKwsparse, bundledBoot, loadKernelModule, encodeSnapshot } from "unkernel/node";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { PROJECT_AGENTS_MD } from "../src/projectGuide.ts";
@@ -54,7 +55,14 @@ const BUN = { version: "1.4.5", sha256: "d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc
 const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pm: readFileSync(GUEST + "bun/pm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
 /** The guest's network proxy and its pinned dependencies (guest/net; src/guestNet.ts starts it). */
 const NET_FILES = Object.fromEntries(["package.json", "package-lock.json", "proxy.mjs", "certs.mjs"].map((f) => [f, readFileSync(GUEST + "net/" + f, "utf8")]));
-const SKILLS = Object.fromEntries(filesUnder(GUEST + "skills").map((f) => [f, readFileSync(`${GUEST}skills/${f}`, "utf8")]));
+// Noveo's own guides (guest/skills) and the published ones pinned in guest/skills-lock.json,
+// restored into guest/.agents/skills (pnpm skills:install) before they are read.
+execFileSync("pnpm", ["skills:install"], { stdio: "inherit", cwd: fileURLToPath(new URL("..", import.meta.url)) });
+const VENDOR = GUEST + ".agents/skills";
+const SKILLS = Object.fromEntries([
+  ...filesUnder(GUEST + "skills").map((f) => [f, readFileSync(`${GUEST}skills/${f}`, "utf8")]),
+  ...filesUnder(VENDOR).map((f) => [f, readFileSync(`${VENDOR}/${f}`, "utf8")]),
+]);
 
 const FILES = {
   "package.json": JSON.stringify({ name: "app", private: true, scripts: { dev: `next dev --turbopack -p ${PORT}` }, packageManager: "bun@1.4.5", dependencies: { next: "16.4.6", react: "19.2.9", "react-dom": "19.2.9", "lucide-react": "1.83.0", "@fontsource-variable/bricolage-grotesque": "5.3.0", "@fontsource-variable/fraunces": "5.3.0", "@fontsource-variable/geist": "5.3.0", "@fontsource-variable/geist-mono": "5.3.0", "@fontsource-variable/instrument-sans": "5.3.0", "@fontsource-variable/inter-tight": "5.3.0", "@fontsource-variable/space-grotesk": "5.3.0", "@fontsource/instrument-serif": "5.3.0" }, devDependencies: { tailwindcss: "4.3.5", "@tailwindcss/postcss": "4.3.5", postcss: "8.5.6" } }, null, 2) + "\n",

@@ -40,3 +40,5 @@ apps/wp-host/dist/
 public/wp/noveo-connect.zip
 .claude/settings.local.json
 .claude/worktrees/
+# Agent skills restored from guest/skills-lock.json (pnpm skills:install)
+guest/.agents/

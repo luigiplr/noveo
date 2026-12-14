@@ -17,12 +17,12 @@ The preview reaches the dev server at `/preview` on port 3000. `astro.config.mjs
 
 - An `.astro` component renders on the server and ships no JavaScript. Most of a content site needs none.
 - Small behaviour: a `<script>` tag in the component (bundled, runs once per page).
-- A real interactive part: add a UI framework integration (`bunx astro add react`, or `svelte`, `vue`), write that part as a component of it, and hydrate it with a `client:` directive (`client:load`, `client:visible`, `client:idle`). Only that island ships JavaScript.
+- A real interactive part: add a UI framework integration (`bun add @astrojs/react react react-dom`, then `react()` in `integrations` in `astro.config.mjs`; Svelte and Vue work the same way), write that part as a component of it, and hydrate it with a `client:` directive (`client:load`, `client:visible`, `client:idle`). Only that island ships JavaScript.
 
 ## Content and data
 
 - Collections of posts or entries: content collections in `src/content.config.ts` with a loader (`glob` for Markdown files) and a schema; read them with `getCollection()`.
-- Server code: endpoints in `src/pages/**/*.js` exporting `GET`/`POST`. Pages that must render on each request set `export const prerender = false;` and need an adapter when deployed (the publish step says which).
+- Server code: endpoints in `src/pages/**/*.js` exporting `GET`/`POST`. Pages that must render on each request set `export const prerender = false;` and need the adapter for the host when deployed (`@astrojs/node`, `-cloudflare`, `-vercel`); say so when you add one.
 - A real database: see the `database` guide. Query it only in frontmatter, endpoints or actions, never in client code.
 
 ## Checking an API

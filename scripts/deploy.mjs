@@ -55,6 +55,8 @@ await lock();
 let clone = null;
 try {
   run("node", ["scripts/build-wp-plugin.mjs"]);
+  // The agent skills pinned in guest/skills-lock.json, which the build bundles (src/skillsCatalog.ts).
+  run("pnpm", ["skills:install"]);
   run("pnpm", ["exec", "vite", "build"]);
   run("node", ["scripts/stage-assets.mjs"]);
   run("pnpm", ["--filter", "@noveo/wp-host", "build"]);
