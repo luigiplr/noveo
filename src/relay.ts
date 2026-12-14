@@ -39,7 +39,7 @@ async function credential(): Promise<Credential | null> {
 }
 
 /** The auth value for one request: `<id>.<ms>.<nonce>.<hex HMAC>` over method, path, time, nonce and the body's hash. */
-async function sign(cred: Credential, method: string, path: string, body: Uint8Array = new Uint8Array()): Promise<string> {
+async function sign(cred: Credential, method: string, path: string, body: Uint8Array<ArrayBuffer> = new Uint8Array()): Promise<string> {
   const ts = String(Date.now());
   const nonce = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
   const bodyHash = hex(await crypto.subtle.digest("SHA-256", body));
