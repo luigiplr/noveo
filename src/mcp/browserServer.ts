@@ -6,17 +6,8 @@
 // navigate and check_preview are Noveo's own; web_fetch and web_search (webTools.ts) read the
 // public web with the tab's own fetch. A client reaches it over the
 // SDK's in-memory transport pair (connectBrowserMcp).
-import { Server } from "@modelcontextprotocol/sdk/server";
-import { Client } from "@modelcontextprotocol/sdk/client";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import {
-  CallToolRequestSchema,
-  ListResourcesRequestSchema,
-  ListToolsRequestSchema,
-  ReadResourceRequestSchema,
-  type CallToolResult,
-  type Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+import { InMemoryTransport, Server, type CallToolResult, type Tool } from "@modelcontextprotocol/server";
+import { Client } from "@modelcontextprotocol/client";
 import { click, moveCursor, pressKey, say, scroll, setValue, typeText, windowState } from "@/pilot";
 import { callWebTool, WEB_TOOLS } from "./webTools";
 
@@ -184,15 +175,15 @@ export function createBrowserServer(host: BrowserHost): Server {
     { name: SERVER_NAME, title: "Noveo preview browser", version: "1.0.0" },
     { capabilities: { tools: {}, resources: {} }, instructions: GUIDE },
   );
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...TOOLS, ...WEB_TOOLS] }));
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+  server.setRequestHandler("tools/list", async () => ({ tools: [...TOOLS, ...WEB_TOOLS] }));
+  server.setRequestHandler("resources/list", async () => ({
     resources: [{ uri: GUIDE_URI, name: "guide", title: "How to use v0id-browser", mimeType: "text/plain" }],
   }));
-  server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
+  server.setRequestHandler("resources/read", async ({ params }) => {
     if (params.uri !== GUIDE_URI) throw new Error(`Unknown resource ${params.uri}`);
     return { contents: [{ uri: GUIDE_URI, mimeType: "text/plain", text: GUIDE }] };
   });
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }): Promise<CallToolResult> => {
+  server.setRequestHandler("tools/call", async ({ params }): Promise<CallToolResult> => {
     const a = (params.arguments ?? {}) as any;
     try {
       switch (params.name) {

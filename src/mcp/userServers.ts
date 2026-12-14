@@ -162,10 +162,7 @@ function fetchFor(s: UserServer): typeof fetch {
 }
 
 export async function connect(s: UserServer) {
-  const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
-    import("@modelcontextprotocol/sdk/client"),
-    import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
-  ]);
+  const { Client, StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
   const client = new Client({ name: "noveo", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(s.url), { fetch: fetchFor(s) }));
   return client;
@@ -192,12 +189,12 @@ export async function testServer(s: UserServer): Promise<{ tools: string[] }> {
 export async function userMcpTools(): Promise<{ tools: any[]; instructions: string; failed: string[]; close(): Promise<void> }> {
   const list = (await loadServers()).filter((s) => s.enabled);
   if (!list.length) return { tools: [], instructions: "", failed: [], close: async () => {} };
-  const { createMcpAdapter } = await import("libfx/mcp");
+  const [{ createMcpAdapter }, { fxClient }] = await Promise.all([import("libfx/mcp"), import("./fxClient")]);
   const failed: string[] = [];
   const adapters = (await Promise.all(list.map(async (s) => {
     try {
       const client = await withTimeout(connect(s), 15_000, s.name);
-      const mcp = await createMcpAdapter(client as never, { serverName: s.name, prefix: prefixOf(s) });
+      const mcp = await createMcpAdapter(fxClient(client), { serverName: s.name, prefix: prefixOf(s) });
       return { s, mcp };
     } catch (e) {
       console.warn(`[mcp] ${s.name} is unavailable:`, (e as Error).message);

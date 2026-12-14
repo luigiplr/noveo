@@ -7,7 +7,8 @@ import type { FxAgent, FxProviderCredentials, FxSession } from "libfx/browser";
 /** A turn's prompt: text, or text and image blocks (base64). */
 export type TurnPrompt = Parameters<FxSession["prompt"]>[0];
 import { exec, listFiles, readFile, writeFile } from "./linux";
-import { createMcpAdapter, type McpClient } from "libfx/mcp";
+import { createMcpAdapter } from "libfx/mcp";
+import { fxClient } from "./mcp/fxClient";
 import { toolArgsFetch } from "./toolArgsFetch";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
@@ -292,7 +293,7 @@ export type AgentPair = { agent: FxAgent; session: () => FxSession; close(): Pro
  */
 async function browserTools(route: ModelRoute, ui: AgentUi) {
   const conn = await connectBrowserMcp({ navigate: (p) => ui.navigate(p), checkPreview: (p) => ui.check(p) }, "v0id-chat");
-  const mcp = await createMcpAdapter(conn.client as unknown as McpClient, { serverName: SERVER_NAME, resources: [GUIDE_URI] });
+  const mcp = await createMcpAdapter(fxClient(conn.client), { serverName: SERVER_NAME, resources: [GUIDE_URI] });
   const tools = mcp.tools.map((tool) => ({
     ...tool,
     idempotent: READ_ONLY_TOOLS.has(tool.name),
