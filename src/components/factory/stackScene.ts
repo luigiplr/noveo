@@ -1,9 +1,11 @@
-// New project's picture (wp/NewProjectDialog.tsx): the chosen stack's logo in points. A scatter
-// gathers into it when the dialog opens; picking another stack sends every point from its place
-// in the old logo to one in the new, on a slight arc, and some of them take the stack's own
-// colour. One THREE.Points draw call, the motion in the shader; the logos are sampled from their
-// simple-icons paths on a small canvas. A renderer of its own, made with the dialog and let go
-// with it; the shared frame loop (sceneLoop.ts) draws at 30 fps, only while it can be seen.
+// The chosen stack's logo in points: New project's picture (wp/NewProjectDialog.tsx) and the
+// welcome's "What are you building?" (welcomeScene.ts). A scatter gathers into it when it first
+// shows; picking another stack sends every point from its place in the old logo to one in the
+// new, on a slight arc, and some of them take the stack's own colour. One THREE.Points draw call,
+// the motion in the shader; the logos are sampled from their simple-icons paths on a small canvas.
+// createStackLayer is the picture alone, for a renderer that already exists (the welcome's);
+// createStackScene gives it a renderer of its own, made with the dialog and let go with it, and
+// the shared frame loop (sceneLoop.ts) draws it at 30 fps, only while it can be seen.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { sceneLoop } from "./sceneLoop";
 import { cssColor, mulberry } from "./voidField";
@@ -39,13 +41,14 @@ void main() {
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform vec3 uBrand;
+uniform float uOpacity;
 varying float vAlpha;
 varying float vBrand;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
   // Edges in order: reversed ones are undefined in GLSL, and draw nothing on Apple GPUs.
-  gl_FragColor = vec4(mix(uColor, uBrand, vBrand), (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha);
+  gl_FragColor = vec4(mix(uColor, uBrand, vBrand), (1.0 - smoothstep(0.15, 0.5, d)) * vAlpha * uOpacity);
 }`;
 
 const N = 2200;
@@ -77,18 +80,24 @@ function brandOn(hex: string, fg: Color, dark: boolean): Color {
   return (dark ? l < 0.12 : l > 0.85) ? fg.clone() : c;
 }
 
-export type StackScene = { show(mark: { path: string; hex: string }): void; dispose(): void };
+type Mark = { path: string; hex: string };
 
-export function createStackScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; mark: { path: string; hex: string } }): StackScene {
-  const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
-  renderer.setClearColor(0x000000, 0);
-  container.appendChild(renderer.domElement);
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(dpr);
+/** The picture without a renderer: its scene and camera, sized and timed by whoever draws it. */
+export type StackLayer = {
+  scene: Scene;
+  camera: OrthographicCamera;
+  /** The drawing's size in CSS px, and the device pixel ratio it is drawn at. */
+  setSize(w: number, h: number, dpr: number): void;
+  /** Moves time on by `dt` seconds. */
+  tick(dt: number): void;
+  show(mark: Mark): void;
+  setColors(fg: string, dark: boolean): void;
+  setOpacity(a: number): void;
+  dispose(): void;
+};
+
+export function createStackLayer(opts: { still: boolean; dark: boolean; fg: string; mark: Mark }): StackLayer {
   const camera = new OrthographicCamera(0, 1, 0, 1, -10, 10);
-
   const rand = mulberry(0x57ac);
   // It opens from a loose scatter across the picture.
   const scatter = new Float32Array(N * 2);
@@ -103,51 +112,90 @@ export function createStackScene(container: HTMLElement, opts: { still: boolean;
   geometry.setAttribute("aTo", toAttr);
   geometry.setAttribute("aSeed", new BufferAttribute(seeds, 2));
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(N * 3), 3));
-  const fg = cssColor(opts.fg);
+  let fg = cssColor(opts.fg), dark = opts.dark, hex = opts.mark.hex;
   const uniforms = {
-    uTime: { value: 0 }, uAt: { value: opts.still ? -10 : 0.1 }, uDpr: { value: dpr }, uSize: { value: [1, 1] as [number, number] },
-    uColor: { value: fg }, uBrand: { value: brandOn(opts.mark.hex, fg, opts.dark) },
+    uTime: { value: 0 }, uAt: { value: opts.still ? -10 : 0.1 }, uDpr: { value: 1 }, uSize: { value: [1, 1] as [number, number] },
+    uColor: { value: fg }, uBrand: { value: brandOn(hex, fg, dark) }, uOpacity: { value: 1 },
   };
-  const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: opts.dark ? AdditiveBlending : NormalBlending });
+  const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: dark ? AdditiveBlending : NormalBlending });
   const points = new Points(geometry, material);
   points.frustumCulled = false;
   const scene = new Scene();
   scene.add(points);
 
+  return {
+    scene,
+    camera,
+    setSize(w, h, dpr) {
+      camera.right = w; camera.bottom = h;
+      camera.updateProjectionMatrix();
+      uniforms.uSize.value = [w, h];
+      uniforms.uDpr.value = dpr;
+    },
+    tick(dt) { uniforms.uTime.value += dt; },
+    show(mark) {
+      // From wherever the last logo's points were headed to the new logo's.
+      fromAttr.array.set(toAttr.array);
+      toAttr.array.set(sample(mark.path, rand));
+      fromAttr.needsUpdate = toAttr.needsUpdate = true;
+      hex = mark.hex;
+      uniforms.uBrand.value = brandOn(hex, fg, dark);
+      uniforms.uAt.value = opts.still ? -10 : uniforms.uTime.value;
+    },
+    setColors(fgCss, isDark) {
+      fg = cssColor(fgCss);
+      dark = isDark;
+      uniforms.uColor.value = fg;
+      uniforms.uBrand.value = brandOn(hex, fg, dark);
+      material.blending = dark ? AdditiveBlending : NormalBlending;
+      material.needsUpdate = true;
+    },
+    setOpacity(a) { uniforms.uOpacity.value = a; },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+export type StackScene = { show(mark: Mark): void; dispose(): void };
+
+export function createStackScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; mark: Mark }): StackScene {
+  const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
+  renderer.setClearColor(0x000000, 0);
+  container.appendChild(renderer.domElement);
+  renderer.domElement.style.width = "100%";
+  renderer.domElement.style.height = "100%";
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr);
+  const layer = createStackLayer(opts);
+
   let w = 0, h = 0;
-  const draw = () => { if (w && h) renderer.render(scene, camera); };
+  const draw = () => { if (w && h) renderer.render(layer.scene, layer.camera); };
   const resize = () => {
     const nw = container.clientWidth, nh = container.clientHeight;
     if (!nw || !nh || (nw === w && nh === h)) return;
     w = nw; h = nh;
     renderer.setSize(w, h, false);
-    camera.right = w; camera.bottom = h;
-    camera.updateProjectionMatrix();
-    uniforms.uSize.value = [w, h];
+    layer.setSize(w, h, dpr);
     draw();
   };
   resize();
   const watch = new ResizeObserver(resize);
   watch.observe(container);
 
-  const loop = sceneLoop(container, (dt) => { uniforms.uTime.value += dt; draw(); }, { still: opts.still });
+  const loop = sceneLoop(container, (dt) => { layer.tick(dt); draw(); }, { still: opts.still });
   if (opts.still) draw();
 
   return {
     show(mark) {
-      // From wherever the last logo's points were headed to the new logo's.
-      fromAttr.array.set(toAttr.array);
-      toAttr.array.set(sample(mark.path, rand));
-      fromAttr.needsUpdate = toAttr.needsUpdate = true;
-      uniforms.uBrand.value = brandOn(mark.hex, fg, opts.dark);
-      uniforms.uAt.value = opts.still ? -10 : uniforms.uTime.value;
+      layer.show(mark);
       if (opts.still) draw(); else loop.wake();
     },
     dispose() {
       loop.dispose();
       watch.disconnect();
-      geometry.dispose();
-      material.dispose();
+      layer.dispose();
       renderer.domElement.remove();
       renderer.dispose();
       renderer.forceContextLoss();

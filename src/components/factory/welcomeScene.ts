@@ -11,8 +11,11 @@
 //   5. Connect: step 3's mark, without the tiles; a stream rises into it on sign-in.
 //   6. An invite (InviteWelcome.tsx): the app being worked on, gathered from points, with each
 //      person here as a comet of light in their own colour, drifting over it as cursors do.
+//   7. "What are you building?": the chosen stack's logo in points (stackScene.ts's layer, drawn
+//      by this renderer), moving into the next logo as the choice changes.
 // Imported only when the welcome opens (it pulls in three). DPR capped at 2, paused while the
 // canvas is off screen or the tab hidden, one still frame with reduced motion.
+import { createStackLayer, type StackLayer } from "./stackScene";
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -55,6 +58,8 @@ export type WelcomeScene = {
   connect(): void;
   /** Step 5: whether a source is in use (the mark keeps a soft tint). */
   setConnected(on: boolean): void;
+  /** Step 7 (scene step 6): the stack whose logo shows; the first call makes the picture. */
+  setStack(mark: { path: string; hex: string }): void;
   /** Step 6: the colours of the people here, you included once you've a name (at most four). */
   setPeople(colors: string[]): void;
   /** CSS colours for the current theme. */
@@ -934,8 +939,11 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     });
     return out;
   });
-  /** The group each step shows: the connect step (4) keeps step 3's mark; 5 is an invite. */
-  const groupOf = (i: number) => (i === 5 ? 4 : i === 3 ? 3 : i === 4 ? 2 : Math.min(i, 2));
+  /** The group each step shows: the connect step (4) keeps step 3's mark; 5 is an invite; 6 (the stack) is none of them. */
+  const groupOf = (i: number) => (i === 6 ? -1 : i === 5 ? 4 : i === 3 ? 3 : i === 4 ? 2 : Math.min(i, 2));
+  /** Step 6's picture, made the first time a stack is shown; it fades in as the groups fade out. */
+  let stack: StackLayer | null = null;
+  let stackVis = 0;
   let step = opts.start ?? 0;
   const vis: number[] = groups.map((_, i) => (i === groupOf(step) ? 1 : 0));
   const applyVis = () => {
@@ -978,6 +986,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     const tan = Math.tan((camera.fov * Math.PI) / 360);
     camera.position.z = Math.max(halfH / tan, halfW / (tan * camera.aspect));
     camera.updateProjectionMatrix();
+    stack?.setSize(w, h, dpr.value);
     slots = layout(w < 370);
     tileLayer.dataset.narrow = w < 370 ? "1" : "";
     if (opts.reduced) frame(0);
@@ -992,7 +1001,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const frame = (dt: number) => {
     time += dt;
     // Reduced motion: each step's still frame is a moment that shows what it means.
-    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0, 4.2][step] : time;
+    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0, 4.2, 0][step] : time;
     const gi = groupOf(step);
     if (!opts.reduced) for (let i = 0; i < groups.length; i++) vis[i] = MathUtils.damp(vis[i], i === gi ? 1 : 0, 6, dt);
     const connectMode = step === 4;
@@ -1151,6 +1160,16 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       s5.position.y = opts.reduced ? 0 : Math.sin(t * 0.6) * 0.02;
     }
     renderer.render(scene, camera);
+    if (stack) {
+      stackVis = opts.reduced ? (step === 6 ? 1 : 0) : MathUtils.damp(stackVis, step === 6 ? 1 : 0, 6, dt);
+      if (stackVis > 0.003) {
+        stack.tick(opts.reduced ? 0 : dt);
+        stack.setOpacity(stackVis * stackVis * (3 - 2 * stackVis));
+        renderer.autoClear = false;
+        renderer.render(stack.scene, stack.camera);
+        renderer.autoClear = true;
+      }
+    }
   };
 
   // --- loop: only while visible --------------------------------------------------------
@@ -1179,7 +1198,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       if (i === 3 && step !== 3) shownAt = time; // the page gathers afresh each time it shows
       if (i === 5 && step !== 5) inviteAt = time;
       step = i;
-      if (opts.reduced) { vis.fill(0); vis[groupOf(i)] = 1; frame(0); }
+      if (opts.reduced) { vis.fill(0); if (groupOf(i) >= 0) vis[groupOf(i)] = 1; frame(0); }
     },
     setAccepted(on) {
       if (on && !acceptGoal) acceptAt = time;
@@ -1193,6 +1212,13 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     },
     setConnected(on) {
       connGoal = on ? 1 : 0;
+      if (opts.reduced) frame(0);
+    },
+    setStack(mark) {
+      if (!stack) {
+        stack = createStackLayer({ still: opts.reduced, dark, fg: `#${fg.getHexString()}`, mark });
+        if (w && h) stack.setSize(w, h, dpr.value);
+      } else stack.show(mark);
       if (opts.reduced) frame(0);
     },
     setPeople(colors) {
@@ -1212,6 +1238,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       for (const m of shaders) m.blending = dark ? AdditiveBlending : NormalBlending;
       for (const m of lineMats) m.color.copy((m.userData as { accent?: boolean }).accent ? accent : fg);
       haloBase = dark ? 0.24 : 0.12;
+      stack?.setColors(fgCss, dark);
       for (const m of shaders) m.needsUpdate = true;
       frame(0);
     },
@@ -1231,6 +1258,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       });
       tiles.forEach((el, i) => { el.removeEventListener("pointerenter", enter[i]); el.removeEventListener("pointerleave", leave); });
       tileLayer.remove();
+      stack?.dispose();
 
       renderer.dispose();
       renderer.forceContextLoss();

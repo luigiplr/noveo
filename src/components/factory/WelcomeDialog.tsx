@@ -22,6 +22,7 @@ import { configFor, PRESETS, problems, providerLabel, saveProviderConfig, type P
 import { cn } from "@/ui/utils";
 import { closeWelcome, coverApp, isFirstVisit, type WelcomePhase } from "./Welcome";
 import { BuildChoice, BuildArt, useBuildChoice } from "./WelcomeBuild";
+import { markOf } from "./wp/ProjectMark";
 import { startFirstProject } from "@/ui/firstProject";
 import type { WelcomeScene } from "./welcomeScene";
 import { ProviderIcon } from "./ProviderIcon";
@@ -76,16 +77,20 @@ const ALL_STEPS: Step[] = [
     art: () => <OwnModel />,
   },
 ];
-// "What are you building?" only on a first visit: it picks the first project.
-const STEPS = isFirstVisit() ? ALL_STEPS : ALL_STEPS.filter((s) => s.id !== "build");
-const TERMS = STEPS.findIndex((s) => s.id === "terms");
-const BUILD = STEPS.findIndex((s) => s.id === "build"); // -1 when it isn't shown
-const CONNECT = STEPS.length - 1;
-/** The scene's own steps: 0–2 the three about Noveo, 3 the terms, 4 connect (the build step shows the stack instead). */
-const sceneStep = (i: number) => (i === CONNECT ? 4 : i === BUILD ? TERMS : i);
+/**
+ * This opening's steps: the terms only until they're agreed to (in this browser, ever), and
+ * "What are you building?" only on a first visit, where it picks the first project. TERMS and
+ * BUILD are -1 when left out; GATE is the first step past the three about Noveo.
+ */
+function makeFlow() {
+  const steps = ALL_STEPS.filter((s) => (s.id !== "build" || isFirstVisit()) && (s.id !== "terms" || !termsAccepted()));
+  const at = (id: string) => steps.findIndex((s) => s.id === id);
+  return { STEPS: steps, TERMS: at("terms"), BUILD: at("build"), CONNECT: steps.length - 1, GATE: steps.findIndex((s) => !["describe", "tab", "model"].includes(s.id)) };
+}
 
 /** onOpenSettings("providers") opens Settings on the Model page with the provider list open. */
 export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: (page?: SettingsPage) => void }) {
+  const [{ STEPS, TERMS, BUILD, CONNECT, GATE }] = useState(makeFlow);
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<1 | -1>(1);
   const primary = useRef<HTMLButtonElement>(null);
@@ -98,6 +103,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   const [gl, setGl] = useState<"loading" | "on" | "off">("loading");
   const [agreed, setAgreed] = useState(termsAccepted);
   const build = useBuildChoice();
+  // The chosen stack's logo, in points (the scene makes it the first time the step shows).
+  useEffect(() => { if (BUILD >= 0 && i === BUILD) scene.current?.setStack(markOf(build.kind)); }, [build.kind, gl, i, BUILD]);
 
   // One renderer for all three steps; three.js loads now, never for a returning visitor.
   useEffect(() => {
@@ -112,7 +119,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
       .catch((e) => { console.warn("[factory] the welcome has no WebGL", e); if (!gone) setGl("off"); });
     return () => { gone = true; scene.current?.dispose(); scene.current = null; };
   }, []);
-  useEffect(() => { scene.current?.setStep(sceneStep(i)); }, [i, gl]);
+  // The scene's own steps: 0–2 the three about Noveo, 3 the terms, 4 connect, 6 the stack.
+  useEffect(() => { scene.current?.setStep(i === CONNECT ? 4 : i === BUILD ? 6 : i === TERMS ? 3 : i); }, [i, gl, CONNECT, BUILD, TERMS]);
   useEffect(() => {
     if (!scene.current) return;
     const css = getComputedStyle(document.documentElement);
@@ -150,7 +158,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   /** Keys and self-hosted servers live in Settings: leave the welcome (it counts as seen) and open it there. */
   const useKey = () => enter(() => onOpenSettings("providers"));
   const onConnected = () => scene.current?.connect();
-  useEffect(() => { if (i === CONNECT) scene.current?.setConnected(!needsModel); }, [i, needsModel, gl]);
+  useEffect(() => { if (i === CONNECT) scene.current?.setConnected(!needsModel); }, [i, needsModel, gl, CONNECT]);
   useEffect(() => { scene.current?.setAccepted(agreed); }, [agreed, gl]);
   const agree = (on: boolean) => { acceptTerms(on); setAgreed(on); };
   /** Leaving (Escape, the close request) goes to the terms first when they aren't agreed to. */
@@ -181,7 +189,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               <Mark className="size-5" color />
               <Wordmark className="text-ui font-medium tracking-tight" />
             </div>
-            {i < TERMS && (
+            {i < GATE && (
               <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(agreed ? (BUILD >= 0 ? BUILD : CONNECT) : TERMS)}>
                 Skip
               </Button>
@@ -189,9 +197,9 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
           </header>
 
           <main className="relative mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-6 pt-2 pb-10">
-            <div ref={stage} aria-hidden data-blank={i === BUILD || undefined} className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i >= TERMS ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
+            <div ref={stage} aria-hidden className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i >= GATE ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
               {gl === "off" && i !== BUILD && <div key={i} className="wl-step absolute inset-0">{step.art()}</div>}
-              {i === BUILD && <BuildArt kind={build.kind} />}
+              {i === BUILD && <BuildArt kind={build.kind} mark={gl !== "on"} />}
             </div>
             <div
               key={i}
@@ -212,7 +220,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} onSettingsSignIn={(id) => enter(() => onOpenSettings(`signin:${id}`))} />}
             </div>
 
-            <div className={cn("flex items-center gap-3", i >= TERMS ? "mt-7" : "mt-10")}>
+            <div className={cn("flex items-center gap-3", i >= GATE ? "mt-7" : "mt-10")}>
               {/* The step indicator is Radix Tabs: roving focus and arrow keys come with it. */}
               <TabsPrimitive.Root value={String(i)} onValueChange={(v) => go(Number(v))} activationMode="automatic">
               <TabsPrimitive.List className="flex items-center gap-1.5" aria-label="Steps">

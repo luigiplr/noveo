@@ -86,14 +86,19 @@ export function BuildChoice({ choice }: { choice: BuildChoiceState }) {
   );
 }
 
-/** The step's picture: the chosen stack's mark, in place of the scene. */
-export function BuildArt({ kind }: { kind: ProjectKind }) {
+/**
+ * The step's picture over the scene (which draws the logo in points): the stack's name, and the
+ * logo itself only where there is no scene (no WebGL, or three still loading).
+ */
+export function BuildArt({ kind, mark }: { kind: ProjectKind; mark: boolean }) {
   return (
-    <div className="absolute inset-0 grid place-items-center">
-      <div key={kind} className="wl-step flex flex-col items-center gap-3">
-        <ProjectMark kind={kind} className="size-12 text-foreground" />
-        <span className="text-ui font-medium text-muted-foreground">{labelOf(kind)}</span>
-      </div>
+    <div className="pointer-events-none absolute inset-0">
+      {mark && (
+        <div key={kind} className="wl-step absolute inset-0 grid place-items-center pb-6">
+          <ProjectMark kind={kind} className="size-12 text-foreground" />
+        </div>
+      )}
+      <span key={`n${kind}`} className="wl-step absolute inset-x-0 bottom-3 text-center text-2xs font-medium tracking-wide text-muted-foreground">{labelOf(kind)}</span>
     </div>
   );
 }
