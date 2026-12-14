@@ -5,6 +5,7 @@
 // transcript, with images, plan cards and screenshots fx doesn't keep), and redraws it from
 // fx's history whenever the two disagree (`inStep`).
 import { kv } from "./kv";
+import { sessionRecord } from "./fxSession";
 import { SHARED_ID, writeCheckpoint, type FxHistory } from "./fxSync";
 import { costOf, formatUsd } from "./prices";
 import { modelLabel } from "./modelNames";
@@ -57,23 +58,8 @@ export async function writeConversation(project: string, history: FxHistory, mod
   const prev = await kv.get<Rec>(sessionKey(project, id));
   const base = (prev && decode(prev.bytes)) || {};
   const now = Date.now();
-  const start = Number(base.context_history_start ?? 0);
-  const record = {
-    origin_workspace_root: "/",
-    workspace_root: "/",
-    created_at_ms: now,
-    conversation_language: "und-Latn",
-    total_input_tokens: 0,
-    total_output_tokens: 0,
-    permission_state: { schema_version: 2, next_generation: 1, rules: [] },
-    ...base,
-    id,
-    updated_at_ms: now,
-    preferences: { effort: "auto", fast_mode: false, provider: "gateway", ...base.preferences, model },
-    history,
-    // fx's context starts after what it compacted; a shorter history than that starts at the top.
-    context_history_start: start <= history.length ? start : 0,
-  };
+  // In fx's own key order, or fx won't resume it (src/ui/fxSession.ts).
+  const record = sessionRecord(base, id, history, model, now);
   await kv.set(sessionKey(project, id), {
     bytes: new TextEncoder().encode(JSON.stringify(record)),
     revision: String(Number(prev?.revision ?? 0) + 1),
