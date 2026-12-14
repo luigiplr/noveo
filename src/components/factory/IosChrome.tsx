@@ -1,11 +1,13 @@
 // What iOS draws over an app at Tablet or Phone size: the status bar (time, signal, Wi-Fi,
 // battery), the Dynamic Island on a phone, and the home indicator at the bottom. In the device's
 // own CSS px, centred and scaled like the screen (deviceStyle), so it sits where iOS puts it.
-// Over the app it takes the inverse of the page under it, as iOS picks light or dark for the
-// page; over the idle scene it is the theme's ink. The island is black either way. No pointer events.
+// Over the app, the page sits in iOS's safe area (screenInsets) and the bars around it take the
+// page's own colours, black or white ink to match, as Safari does (usePageTone); over the idle
+// scene the ink is the theme's. The island is black either way. No pointer events.
 import { cn } from "@/ui/utils";
-import { deviceStyle, type Device } from "@/ui/previewDevice";
+import { deviceStyle, screenInsets, type Device } from "@/ui/previewDevice";
 import { DEVICE_RADIUS } from "./DeviceChrome";
+import type { PageTone } from "./usePageTone";
 
 type Fit = { width: number; height: number; scale: number; bezel: number };
 
@@ -41,30 +43,44 @@ function WifiGlyph() {
 function Battery() {
   return (
     <svg width="27" height="13" viewBox="0 0 27 13" aria-hidden>
-      <rect x="0.5" y="0.5" width="23" height="12" rx="3.6" fill="none" stroke="currentColor" strokeOpacity="0.4" />
-      <rect x="2" y="2" width="20" height="9" rx="2.2" fill="currentColor" />
-      <path d="M25 4.4v4.2a2.1 2.1 0 0 0 0 -4.2z" fill="currentColor" fillOpacity="0.45" />
+      <rect x="0.5" y="0.5" width="24" height="12" rx="3.8" fill="none" stroke="currentColor" strokeOpacity="0.35" />
+      <rect x="2" y="2" width="21" height="9" rx="2.5" fill="currentColor" />
+      <path d="M26 4.5v4a2 2 0 0 0 0 -4z" fill="currentColor" fillOpacity="0.4" />
     </svg>
   );
 }
 
-export function IosChrome({ device, rotated, fit, over }: { device: Exclude<Device, "desktop">; rotated: boolean; fit: Fit; over: "app" | "scene" }) {
+/** The status bar's type: iOS's own system font (SF Pro on a Mac), not the app's, at 17 px. */
+const SYSTEM = "[font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif] tracking-[-0.02em]";
+
+export function IosChrome({ device, rotated, fit, over, tone }: { device: Exclude<Device, "desktop">; rotated: boolean; fit: Fit; over: "app" | "scene"; tone?: PageTone | null }) {
   const phone = device === "phone";
   const screen = { ...deviceStyle(fit), borderRadius: DEVICE_RADIUS[device] - fit.bezel };
   // A phone on its side hides the status bar, as iOS does.
   const bar = !(phone && rotated);
+  const inset = screenInsets(device, rotated);
+  const app = over === "app";
+  // Over the app: the page's colours in the bars, the theme's until the page has been read.
+  const top = app ? (tone?.top ?? "var(--background)") : undefined;
+  const bottom = app ? (tone?.bottom ?? "var(--background)") : undefined;
+  const ink = app && tone ? (tone.ink === "black" ? "text-black" : "text-white") : "text-foreground";
   return (
     <>
-      <div
-        aria-hidden
-        style={screen}
-        className={cn("pointer-events-none absolute z-10 origin-center select-none", over === "app" ? "text-white mix-blend-difference" : "text-foreground")}
-      >
+      <div aria-hidden style={screen} className={cn("pointer-events-none absolute z-10 origin-center overflow-hidden select-none", ink)}>
+        {app && (
+          <>
+            {inset.top > 0 && <div className="absolute inset-x-0 top-0" style={{ height: inset.top, background: top }} />}
+            {inset.bottom > 0 && <div className="absolute inset-x-0 bottom-0" style={{ height: inset.bottom, background: bottom }} />}
+            {inset.left > 0 && <div className="absolute left-0" style={{ top: inset.top, bottom: inset.bottom, width: inset.left, background: top }} />}
+            {inset.right > 0 && <div className="absolute right-0" style={{ top: inset.top, bottom: inset.bottom, width: inset.right, background: top }} />}
+          </>
+        )}
         {bar && (
-          <div className={cn("absolute inset-x-0 top-0 flex items-center font-semibold tabular-nums", phone ? "h-[54px] text-heading" : "h-6 px-5 text-ui")}>
-            <span className={cn(phone && "flex flex-1 justify-center pl-4")}>9:41</span>
+          // On a phone the clock and the glyphs centre on the island's middle, each in its own ear.
+          <div className={cn("absolute inset-x-0 top-0 flex items-center font-semibold tabular-nums", SYSTEM, phone ? "h-[54px] pt-[5px] text-heading" : "h-6 px-5 text-ui")}>
+            <span className={cn(phone && "flex flex-1 justify-center pl-5")}>9:41</span>
             {phone && <span className="w-[126px]" />}
-            <span className={cn("flex items-center gap-1.5", phone ? "flex-1 justify-center pr-4" : "ml-auto")}>
+            <span className={cn("flex items-center gap-[5px]", phone ? "flex-1 justify-center pr-3" : "ml-auto")}>
               <Cellular />
               <WifiGlyph />
               <Battery />

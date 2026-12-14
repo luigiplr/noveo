@@ -6,6 +6,8 @@
 // and the preview's console come from the factory.
 // The parsers are pure (scripts/diagnostics.test.mjs tests them without a VM).
 
+import { lintCommand } from "./projectLint.ts";
+
 export type ProblemSource = "tsc" | "eslint" | "oxlint" | "next" | "build" | "runtime" | "hydration";
 export type Problem = { source: ProblemSource; message: string; file?: string; line?: number; col?: number; severity: "error" | "warning" };
 
@@ -129,9 +131,8 @@ export const TOOLS = "$HOME/.local/share/noveo-check";
 const TOOL_VERSIONS = "typescript@7.0.2 oxlint@1.95.0";
 const ENSURE_TOOLS = `T=${TOOLS}; [ -x "$T/node_modules/.bin/oxlint" ] && [ -x "$T/node_modules/.bin/tsc" ] && [ "$(cat "$T/.versions" 2>/dev/null)" = "${TOOL_VERSIONS}" ] && exit 0
 mkdir -p "$T" && cd "$T" && echo '{"private":true}' > package.json && bun add ${TOOL_VERSIONS} >/tmp/noveo-check.log 2>&1 && echo "${TOOL_VERSIONS}" > .versions`;
-/** oxlint's plugins for what the project uses, from package.json. */
-const OXLINT = `P=""; grep -q '"react"' package.json 2>/dev/null && P="$P --react-plugin --jsx-a11y-plugin"; grep -q '"next"' package.json 2>/dev/null && P="$P --nextjs-plugin"; grep -q '"vue"' package.json 2>/dev/null && P="$P --vue-plugin"
-${TOOLS}/node_modules/.bin/oxlint --format unix --import-plugin $P . 2>/dev/null`;
+/** oxlint with the project's own config, else the rules for its kind (src/projectLint.ts). */
+const OXLINT = lintCommand(`${TOOLS}/node_modules/.bin/oxlint`, `${TOOLS}/lint`);
 
 export type DiagnosticsResult = { problems: Problem[]; ran: ProblemSource[]; skipped: string[] };
 

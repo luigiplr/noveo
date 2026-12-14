@@ -17,7 +17,7 @@ import { allowPilot } from "@/pilot";
 import { previewQuietMs } from "@/bridge";
 import { VoidScene } from "./VoidScene";
 import { FixItButton } from "./FixItButton";
-import { deviceFit, deviceStyle, setDeviceScale, useDeviceView } from "@/ui/previewDevice";
+import { deviceFit, deviceStyle, insetRadius, screenInsets, setDeviceScale, useDeviceView } from "@/ui/previewDevice";
 import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
 import { SessionBadge } from "./collab/People";
@@ -28,6 +28,7 @@ import { markOf } from "./wp/ProjectMark";
 import { DEVICE_RADIUS, DeviceChrome } from "./DeviceChrome";
 import { DeviceGrid } from "./DeviceGrid";
 import { IosChrome } from "./IosChrome";
+import { usePageTone } from "./usePageTone";
 import { uiSetOf } from "./paneShapes";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 
@@ -102,6 +103,11 @@ export function PreviewPane() {
   const paneSize = usePaneSize(pane);
   const fit = paneSize ? deviceFit(view, paneSize[0], paneSize[1]) : null;
   const device = fit ? deviceStyle(fit) : null;
+  // On a device the page gets iOS's safe area, as in Safari: the status bar and the home
+  // indicator sit on bars in the page's own colours, not over its content.
+  const inset = fit && view.device !== "desktop" ? screenInsets(view.device, view.rotated) : null;
+  const frameStyle = fit && inset && view.device !== "desktop" ? { ...deviceStyle(fit, 0, inset), borderRadius: insetRadius(DEVICE_RADIUS[view.device] - fit.bezel, inset) } : undefined;
+  const tone = usePageTone(frame, !!inset);
   // The idle scene draws the examples on this device's screen.
   const idleDevice: IdleDevice | null = fit && view.device !== "desktop" ? { device: view.device, rotated: view.rotated, fit } : null;
   const scale = fit ? fit.scale : null;
@@ -276,14 +282,14 @@ export function PreviewPane() {
           id="preview"
           ref={frame}
           title="App preview"
-          style={device && view.device !== "desktop" ? { ...device, borderRadius: DEVICE_RADIUS[view.device] - (fit?.bezel ?? 0) } : undefined}
+          style={frameStyle}
           className={cn(
             "absolute bg-background transition-opacity ease-out",
             device ? "origin-center border-0" : "inset-0 size-full border-0",
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
-        {fit && view.device !== "desktop" && !scene && <IosChrome device={view.device} rotated={view.rotated} fit={fit} over="app" />}
+        {fit && view.device !== "desktop" && !scene && <IosChrome device={view.device} rotated={view.rotated} fit={fit} over="app" tone={tone} />}
         {/* Pins on the page; only over the app itself, never over a scene. */}
         <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />

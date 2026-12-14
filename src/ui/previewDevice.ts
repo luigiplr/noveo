@@ -64,15 +64,40 @@ export function deviceFit(v: DeviceView, paneW: number, paneH: number): { width:
   return { width: w, height: Math.max(1, roomH / scale - 2 * b), scale, bezel: b };
 }
 
-/** The iframe's style for a fit (or, with `pad`, its frame's: that much bigger on each side), centred in the pane and scaled about its centre. */
-export function deviceStyle(fit: { width: number; height: number; scale: number }, pad = 0) {
+export type Insets = { top: number; right: number; bottom: number; left: number };
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * The screen iOS keeps for the page, as Safari does: below the status bar and clear of the home
+ * indicator, and on a phone on its side clear of the island on both long edges (iOS's safe area
+ * for an iPhone 15 and an iPad Air, in CSS px). IosChrome paints the rest in the page's colours.
+ */
+export function screenInsets(device: Exclude<Device, "desktop">, rotated: boolean): Insets {
+  if (device === "tablet") return { top: 24, right: 0, bottom: 20, left: 0 };
+  return rotated ? { top: 0, right: 59, bottom: 21, left: 59 } : { top: 54, right: 0, bottom: 34, left: 0 };
+}
+
+/** Corner radii for a box inset in a screen with corners of `radius`: what's left of each curve past the inset. */
+export function insetRadius(radius: number, i: Insets) {
+  const r = (a: number, b: number) => `${Math.max(0, radius - Math.max(a, b))}px`;
+  return `${r(i.top, i.left)} ${r(i.top, i.right)} ${r(i.bottom, i.right)} ${r(i.bottom, i.left)}`;
+}
+
+/**
+ * The iframe's style for a fit (or, with `pad`, its frame's: that much bigger on each side), centred
+ * in the pane and scaled about its centre. With `inset`, the part of the screen inside those insets.
+ */
+export function deviceStyle(fit: { width: number; height: number; scale: number }, pad = 0, inset: Insets = NO_INSETS) {
   const s = Math.round(fit.scale * 1e4) / 1e4;
+  // The box's centre moves by half the difference of opposite insets, in the pane's (scaled) px.
+  const dx = ((inset.left - inset.right) / 2) * s, dy = ((inset.top - inset.bottom) / 2) * s;
+  const shift = dx || dy ? ` translate(${dx}px, ${dy}px)` : "";
   return {
-    width: `${fit.width + 2 * pad}px`,
-    height: `${Math.round(fit.height) + 2 * pad}px`,
+    width: `${fit.width + 2 * pad - inset.left - inset.right}px`,
+    height: `${Math.round(fit.height) + 2 * pad - inset.top - inset.bottom}px`,
     left: "50%",
     top: "50%",
-    transform: s === 1 ? "translate(-50%, -50%)" : `translate(-50%, -50%) scale(${s})`,
+    transform: `translate(-50%, -50%)${shift}${s === 1 ? "" : ` scale(${s})`}`,
   };
 }
 
