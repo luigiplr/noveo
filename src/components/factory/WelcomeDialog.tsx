@@ -20,8 +20,8 @@ import { useSignIn } from "@/ui/useSignIn";
 import { useTheme } from "@/ui/theme";
 import { configFor, PRESETS, problems, providerLabel, saveProviderConfig, type PresetId } from "@/ui/settings";
 import { cn } from "@/ui/utils";
-import { closeWelcome, coverApp, isFirstVisit, type WelcomePhase } from "./Welcome";
-import { BuildChoice, BuildArt, useBuildChoice } from "./WelcomeBuild";
+import { closeWelcome, coverApp, isFirstVisit, setWelcomeHash, welcomeStepInHash, type WelcomePhase } from "./Welcome";
+import { BuildChoice, BuildArt, deviceOf, PLACE, useBuildChoice } from "./WelcomeBuild";
 import { markOf } from "./wp/ProjectMark";
 import { startFirstProject } from "@/ui/firstProject";
 import type { WelcomeScene } from "./welcomeScene";
@@ -66,7 +66,7 @@ const ALL_STEPS: Step[] = [
   },
   {
     id: "build",
-    title: "What are you building?",
+    title: "What are we building today?",
     body: "Your first project starts with it. You can start any other kind later.",
     art: () => null,
   },
@@ -79,7 +79,7 @@ const ALL_STEPS: Step[] = [
 ];
 /**
  * This opening's steps: the terms only until they're agreed to (in this browser, ever), and
- * "What are you building?" only on a first visit, where it picks the first project. TERMS and
+ * "What are we building today?" only on a first visit, where it picks the first project. TERMS and
  * BUILD are -1 when left out; GATE is the first step past the three about Noveo.
  */
 function makeFlow() {
@@ -91,7 +91,12 @@ function makeFlow() {
 /** onOpenSettings("providers") opens Settings on the Model page with the provider list open. */
 export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: (page?: SettingsPage) => void }) {
   const [{ STEPS, TERMS, BUILD, CONNECT, GATE }] = useState(makeFlow);
-  const [i, setI] = useState(0);
+  // A reload comes back to the step in the address, but never past terms not yet agreed to.
+  const [i, setI] = useState(() => {
+    const at = STEPS.findIndex((s) => s.id === welcomeStepInHash());
+    return at < 0 ? 0 : TERMS >= 0 && !termsAccepted() ? Math.min(at, TERMS) : at;
+  });
+  useEffect(() => { if (phase !== "leaving") setWelcomeHash(STEPS[i].id); }, [i, phase, STEPS]);
   const [dir, setDir] = useState<1 | -1>(1);
   const primary = useRef<HTMLButtonElement>(null);
   const needsModel = useFactory((s) => problems(s.settings).some((p) => p.level === "error"));
@@ -104,7 +109,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   const [agreed, setAgreed] = useState(termsAccepted);
   const build = useBuildChoice();
   // The chosen stack's logo, in points (the scene makes it the first time the step shows).
-  useEffect(() => { if (BUILD >= 0 && i === BUILD) scene.current?.setStack(markOf(build.kind)); }, [build.kind, gl, i, BUILD]);
+  useEffect(() => { if (BUILD >= 0 && i === BUILD) scene.current?.setStack(markOf(build.kind), PLACE[deviceOf(build.kind)]); }, [build.kind, gl, i, BUILD]);
 
   // One renderer for all three steps; three.js loads now, never for a returning visitor.
   useEffect(() => {
@@ -197,7 +202,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
           </header>
 
           <main className="relative mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-6 pt-2 pb-10">
-            <div ref={stage} aria-hidden className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i >= GATE ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
+            {/* On "What are we building today?" the box gives way to a device drawn round the picture (WelcomeBuild.tsx). */}
+            <div ref={stage} aria-hidden data-bare={i === BUILD || undefined} className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface transition-[background-color,border-color,box-shadow] duration-300", i === BUILD ? "mb-6 aspect-[16/10]" : i >= GATE ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
               {gl === "off" && i !== BUILD && <div key={i} className="wl-step absolute inset-0">{step.art()}</div>}
               {i === BUILD && <BuildArt kind={build.kind} mark={gl !== "on"} />}
             </div>

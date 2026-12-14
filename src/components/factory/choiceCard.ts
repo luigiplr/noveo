@@ -1,5 +1,5 @@
 // A whole-card radio's look (Radix RadioGroup items with artwork, which shadcn has no part for):
-// the New project dialog's stack and start pickers, and the welcome's "What are you building?".
+// the New project dialog's stack and start pickers, and the welcome's "What are we building today?".
 import { cn } from "@/ui/utils";
 
 export const CHOICE_CARD = cn(
