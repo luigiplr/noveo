@@ -88,6 +88,13 @@ ${notes.map((n) => `- ${n}`).join("\n")}
 
 const GITIGNORE = (extra: string[]) => ["node_modules/", "dist/", ".env*.local", ...extra].join("\n") + "\n";
 
+/** A knip.jsonc for a starter where knip can't see a use on its own (the find_unused tool, src/projectUnused.ts). */
+const KNIP = (body: string) => `// What knip (the find_unused check) can't see on its own: https://knip.dev/reference/configuration
+{
+${body}
+}
+`;
+
 // The Expo starter's web tab bar. On the web, Expo Router 58 draws NativeTabs
 // as a pill at the top of the page; on iOS it is the tab bar at the bottom. Noveo's preview shows
 // the web build in a phone, so the starter's metro.config.js swaps in this file for the web build
@@ -322,6 +329,7 @@ export default defineConfig({
         "main.js": `// Scripts for the page go here.\n`,
         ".gitignore": GITIGNORE([]),
         "AGENTS.md": agentsMd(name, "a plain HTML site with Tailwind CSS, served by Vite", ["Each page is an `.html` file at the root; add pages to `vite.config.js`'s `build.rollupOptions.input` when building.", "Styling is Tailwind CSS 4 (`style.css`)."]),
+        "knip.jsonc": KNIP('  // index.html links style.css, and knip doesn\'t read HTML.\n  "entry": ["style.css"]'),
       };
     },
   },
@@ -475,6 +483,7 @@ export default defineNuxtConfig({
 `,
         "app/assets/css/main.css": TW_CSS,
         ".gitignore": GITIGNORE([".nuxt/", ".output/", ".data/"]),
+        "knip.jsonc": KNIP('  // Nuxt imports these for you.\n  "ignoreDependencies": ["vue", "vue-router"]'),
         "AGENTS.md": agentsMd(name, "a Nuxt 4 app (Vue 3)", ["App code is under `app/` (`app/app.vue`, `app/pages/` for routes); server routes under `server/`.", "Use `<NuxtLink>` and `useRuntimeConfig().app.baseURL` so links keep `/preview`.", "Styling is Tailwind CSS 4 (`app/assets/css/main.css`)."]),
       };
     },
@@ -670,6 +679,7 @@ const styles = StyleSheet.create({
 });
 `,
         ".gitignore": GITIGNORE([".expo/", "web-build/", "ios/", "android/"]),
+        "knip.jsonc": KNIP('  // metro.config.js loads this by path, for the web build.\n  "entry": ["noveo/native-tabs.web.jsx"],\n  // app.json\'s settings suggest these to knip; only a native build needs them.\n  "ignoreDependencies": ["expo-updates", "expo-system-ui"]'),
         "AGENTS.md": agentsMd(name, "an Expo app (React Native, Expo Router), previewed here as its web build", [
           "Screens are files in `app/` (Expo Router); `app/_layout.jsx` wraps them.",
           "Use native UI: Stack headers for titles, `NativeTabs` (`expo-router/unstable-native-tabs`) for tabs, and `@expo/ui` (inside `<Host>`) for sheets, switches, pickers, sliders and settings rows. They are SwiftUI on iOS and Compose on Android; the preview shows their web versions.",

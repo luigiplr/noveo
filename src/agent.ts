@@ -367,6 +367,17 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi): FxAgentHostTool[] {
       inputSchema: { type: "object", properties: {} },
       execute: () => ui.diagnose!(),
     } satisfies HostTool] : []),
+    {
+      name: "find_unused",
+      description: "Lists the files, exports and dependencies nothing in the project uses (knip), with file:line. Dead code slows every install, build and check on this tab's emulated CPU. Slower than diagnostics (the first run installs knip): run it once before you finish a change that removed, moved or replaced code, then clean up what it lists.",
+      idempotent: true,
+      inputSchema: { type: "object", properties: {} },
+      async execute(_input: unknown, { signal }: { signal: AbortSignal }) {
+        const { unusedCommand, formatUnused } = await import("./projectUnused");
+        const r = await exec(unusedCommand(), 240_000, signal);
+        return formatUnused(r.code, r.output);
+      },
+    },
     ...historyTools((p) => ui.changed(p)),
     getSelectionTool,
     ...dbTools((p) => ui.changed(p)),
