@@ -14,7 +14,8 @@ import { cn } from "@/ui/utils";
 /** A template to start from: its package (a spec installTemplate takes) and its hub slug. */
 export type TemplatePick = { spec: string; slug: string; name: string; from: string; installed: boolean };
 
-function useTemplates(): TemplatePick[] | null {
+/** Installed packages' templates, then the hub's; null while either is loading. */
+export function useTemplates(): TemplatePick[] | null {
   const installed = useInstalled();
   const { entries, error } = useHub();
   return useMemo(() => {

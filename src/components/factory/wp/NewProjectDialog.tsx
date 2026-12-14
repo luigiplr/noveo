@@ -25,7 +25,7 @@ import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 import { createFrameworkProject } from "@/frameworkProject";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
-import { TemplateStart, type TemplatePick } from "../packages/TemplateStart";
+import { TemplateStart, useTemplates, type TemplatePick } from "../packages/TemplateStart";
 import { extensionStart } from "@/ext/contributions";
 
 // The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
@@ -36,7 +36,8 @@ const startsOf = (kind: ProjectKind): Start[] | undefined => projectKinds.get(ki
 const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKind, label: k.label, hint: k.hint, ext: k.origin.kind === "extension" }));
 /** Next.js apps can also start from a package's template (TemplateStart). */
 const TEMPLATE: Start = { id: "template", label: "Template", hint: "Ready-made apps from packages", icon: LayoutGrid, cta: "Create" };
-const withTemplate = (kind: ProjectKind, list: Start[]) => (kind === "next" ? [list[0], TEMPLATE, ...list.slice(1)] : list);
+/** Template sits second for Next.js, and only when there is one to pick (or a link asked for one). */
+const withTemplate = (kind: ProjectKind, list: Start[], offer: boolean) => (kind === "next" && offer ? [list[0], TEMPLATE, ...list.slice(1)] : list);
 
 /** A whole-card radio, shared by the stack and start pickers so they read as one control. */
 const CARD = cn(
@@ -69,7 +70,8 @@ export function NewProjectDialog() {
     else if (open && d.stack && projectKinds.get(d.stack)) setKind(d.stack as ProjectKind);
   }, [open]);
 
-  const list = withTemplate(kind, startsOf(kind) ?? STARTER);
+  const templates = useTemplates();
+  const list = withTemplate(kind, startsOf(kind) ?? STARTER, !!templates?.length || !!linked);
   const current = list.find((s) => s.id === start[kind]) ?? list[0];
   const wp = kind === "wordpress";
   const showVersions = wp && (current.id === "plugin" || current.id === "theme" || current.id === "empty");
@@ -168,17 +170,18 @@ export function NewProjectDialog() {
                 value={current.id}
                 onValueChange={(v) => setStart((s) => ({ ...s, [kind]: v }))}
                 aria-labelledby="np-start"
-                className="grid grid-cols-1 gap-1.5 min-[480px]:grid-cols-2 sm:grid-cols-3"
+                className="flex flex-wrap gap-1.5"
                 disabled={busy}
               >
                 {list.map((s) => (
-                  <RadioGroupPrimitive.Item key={s.id} value={s.id} className={cn(CARD, "group flex min-w-0 flex-col items-start gap-1 p-3")}>
-                    <s.icon className="mb-1 size-4 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
-                    <span className="text-ui font-medium">{s.label}</span>
-                    <span className="text-xs leading-snug text-muted-foreground">{s.hint}</span>
+                  <RadioGroupPrimitive.Item key={s.id} value={s.id} title={s.hint} className={cn(CARD, "group flex h-9 min-w-0 items-center gap-2 px-3")}>
+                    <s.icon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
+                    <span className="truncate text-ui font-medium">{s.label}</span>
                   </RadioGroupPrimitive.Item>
                 ))}
               </RadioGroupPrimitive.Root>
+              {/* What the chosen one is, once, under the row. */}
+              <p className="text-xs text-muted-foreground">{current.hint}</p>
               {current.id === "template" && <TemplateStart value={template} onChange={(t) => { setTemplate(t); setError(null); }} initialSlug={linked} disabled={busy} />}
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (
