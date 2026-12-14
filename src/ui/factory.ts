@@ -689,6 +689,7 @@ async function diagnose(): Promise<DiagnosticsResult> {
   const { runDiagnostics } = await import("@/diagnostics");
   return runDiagnostics({
     exec: (c, ms) => exec(c, ms),
+    typecheck: async () => (await import("@/typecheck")).typecheckInPage(),
     nextLog: async () => (state.turboReady ? nextLog() : null),
     buildErrors: () => (state.lane === "instant" && build && !build.ok ? build.errors : null),
     runtimeErrors: async () => {

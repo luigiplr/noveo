@@ -85,3 +85,36 @@ test("the native checkers run when installed: TypeScript 7 and oxlint", async ()
   assert.equal(errorsOf(r).length, 1);
   assert.equal(r.problems.find((p) => p.source === "oxlint")?.line, 2);
 });
+
+test("a config TypeScript 7 refuses is told apart from real errors", async () => {
+  const { configRefused } = await import("../src/diagnostics.ts");
+  assert.equal(configRefused("tsconfig.json(12,5): error TS5102: Option 'baseUrl' has been removed.\n"), true);
+  assert.equal(configRefused("src/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"), false);
+  assert.equal(configRefused(""), false);
+});
+
+test("the typecheck in the page is used when it can run, and Linux's tsc isn't", async () => {
+  const commands = [];
+  const r = await runDiagnostics({
+    exec: async (c) => { commands.push(c); return c.includes("bun add") ? { code: 0, output: "" } : c.includes("oxlint") ? { code: 0, output: "" } : { code: 99, output: "" }; },
+    typecheck: async () => ({ output: "src/a.ts(2,3): error TS2304: Cannot find name 'x'.\n" }),
+    nextLog: async () => null,
+    buildErrors: () => null,
+    runtimeErrors: async () => [],
+  });
+  assert.deepEqual(r.ran, ["tsc", "oxlint", "runtime"]);
+  assert.equal(errorsOf(r)[0].file, "src/a.ts");
+  assert.ok(!commands.some((c) => c.includes("tsc --noEmit")), "Linux's tsc didn't run");
+});
+
+test("a refused config in the page falls back to Linux", async () => {
+  const r = await runDiagnostics({
+    exec: async (c) => c.includes("bun add") ? { code: 0, output: "" } : c.includes("tsc --noEmit") ? { code: 0, output: "" } : { code: 0, output: "" },
+    typecheck: async () => ({ output: "tsconfig.json(12,5): error TS5102: Option 'baseUrl' has been removed.\n" }),
+    nextLog: async () => null,
+    buildErrors: () => null,
+    runtimeErrors: async () => [],
+  });
+  assert.ok(r.ran.includes("tsc"));
+  assert.equal(errorsOf(r).length, 0);
+});

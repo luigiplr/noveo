@@ -19,7 +19,15 @@ export type DiagnosticsHost = {
   buildErrors(): string | null;
   /** The preview's console errors since its last load (reloads it first when asked). */
   runtimeErrors(): Promise<string[]>;
+  /** The typecheck in the page (tsrs, src/typecheck/): tsc's text, or null to check in Linux instead. */
+  typecheck?(): Promise<{ output: string } | null>;
 };
+
+/** Only TS5xxx errors (options this TypeScript dropped): the config was refused, nothing was checked. */
+export function configRefused(output: string): boolean {
+  const all = parseTsc(output);
+  return all.length > 0 && all.every((p) => /^TS5\d{3}\b/.test(p.message));
+}
 
 // tsc --pretty false: "app/page.tsx(3,5): error TS2322: Type ..." (continuation lines are indented).
 const TSC_LINE = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+: .*)$/;
@@ -131,24 +139,31 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
   const problems: Problem[] = [];
   const ran: ProblemSource[] = [];
   const skipped: string[] = [];
+  // The typecheck in the page first: WebAssembly there beats any compiler on the emulated CPU.
+  const inPage = host.typecheck ? await host.typecheck().catch(() => null) : null;
+  const pageDone = !!inPage && !configRefused(inPage.output);
+  if (pageDone) { ran.push("tsc"); problems.push(...parseTsc(inPage!.output)); }
+
   // One at a time: the guest's CPU is emulated. The native tools first (a one-time install).
   const native = (await host.exec(`(${ENSURE_TOOLS})`, 300_000)).code === 0;
 
   if (native) {
-    const tsc = await host.exec(`test -f tsconfig.json || exit 99; ${TOOLS}/node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
-    // A config TypeScript 7 refuses (TS5xxx: options it dropped) falls back to the project's own tsc.
-    const refused = tsc.code !== 99 && tsc.code !== null && /error TS5\d{3}/.test(tsc.output) && !parseTsc(tsc.output).length;
-    if (tsc.code === 99) skipped.push("tsc (no tsconfig.json in this project)");
-    else if (tsc.code === null) skipped.push("tsc (took over 2 minutes)");
-    else if (!refused) { ran.push("tsc"); problems.push(...parseTsc(tsc.output)); }
-    if (refused) await projectTsc(host, ran, skipped, problems);
+    if (!pageDone) {
+      const tsc = await host.exec(`test -f tsconfig.json || exit 99; ${TOOLS}/node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
+      // A config TypeScript 7 refuses (TS5xxx: options it dropped) falls back to the project's own tsc.
+      const refused = tsc.code !== 99 && tsc.code !== null && configRefused(tsc.output);
+      if (tsc.code === 99) skipped.push("tsc (no tsconfig.json in this project)");
+      else if (tsc.code === null) skipped.push("tsc (took over 2 minutes)");
+      else if (!refused) { ran.push("tsc"); problems.push(...parseTsc(tsc.output)); }
+      if (refused) await projectTsc(host, ran, skipped, problems);
+    }
 
     const lint = await host.exec(OXLINT, 120_000);
     if (lint.code === null) skipped.push("oxlint (took over 2 minutes)");
     else { ran.push("oxlint"); problems.push(...parseOxlint(lint.output)); }
   } else {
     skipped.push("the fast checkers (they couldn't be installed; see /tmp/noveo-check.log)");
-    await projectTsc(host, ran, skipped, problems);
+    if (!pageDone) await projectTsc(host, ran, skipped, problems);
     const lint = await host.exec(`${HAS_ESLINT} || exit 99; node_modules/.bin/eslint -f json . 2>/dev/null`, 120_000);
     if (lint.code === 99) skipped.push("eslint (not set up in this project)");
     else if (lint.code === null) skipped.push("eslint (took over 2 minutes)");
