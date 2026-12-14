@@ -50,7 +50,7 @@ export const TAB_FRAME_CSS = `
 .tf-plus { font-size: 18px; line-height: 1; color: color-mix(in oklch, #fff 42%, transparent); }
 .tf-url { margin: 0 auto; width: min(380px, 34vw); height: 30px; display: grid; place-items: center; border-radius: 999px;
   background: color-mix(in oklch, #0a0e14 32%, transparent); font: 400 12.5px "Geist Mono Variable", ui-monospace, monospace; color: color-mix(in oklch, #fff 80%, transparent); }
-.tf-cap { margin: 0; font-size: 13px; color: color-mix(in oklch, #fff 80%, transparent); white-space: nowrap; }
+.tf-cap { margin: 0 0 0 auto; font-size: 13px; color: color-mix(in oklch, #fff 80%, transparent); white-space: nowrap; }
 /* The same line under the button, for widths where the bar has no room for it. */
 .tf-note { display: none; }
 /* The hero subhead's second sentence, on its own line. */
@@ -60,7 +60,8 @@ export const TAB_FRAME_CSS = `
 @media (max-width: 1200px) { .tf-cap { display: none; } .tf-note { display: block; } }
 /* Narrower: no tab or new-tab button, just the dots and the address, which the line runs under unbroken. */
 @media (max-width: 1100px) { .tf-tab, .tf-plus { display: none; } .tf-rest { padding-left: 0; } }
-@media (max-width: 1100px) and (min-width: 641px) { .tf-url { transform: translateX(-30px); } }
+/* The address sits on the window's centre, whatever the tab and caption either side take. */
+@media (min-width: 641px) { .tf-url { position: absolute; left: 50%; top: 9px; margin: 0; transform: translateX(-50%); } }
 @media (max-width: 640px) {
   .tf { left: 10px; right: 10px; top: 6px; bottom: 0; }
   .tf-line, .tf-glass { border-radius: 22px; }
