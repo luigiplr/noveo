@@ -143,7 +143,7 @@ export function PlatformPage({ slug }: { slug: string }) {
           </ul>
         </section>
 
-        <section className="d-close close" aria-labelledby="close-title">
+        <section className="d-close close p-close" aria-labelledby="close-title">
           <svg viewBox="0 380 1440 180" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 440C140 410 260 430 400 404C540 380 640 420 780 410C920 400 1020 376 1160 398C1280 416 1370 398 1440 406V560H0Z" fill="#5f7389" />
             <path d="M0 486C120 470 220 448 340 462C460 476 540 448 660 458C790 470 880 438 1000 450C1120 462 1220 440 1330 452C1380 458 1420 454 1440 456V560H0Z" fill="#33445a" />
