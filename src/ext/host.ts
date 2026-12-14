@@ -24,7 +24,8 @@ export function sandboxUrl(): string {
     here.hostname = here.hostname === "localhost" ? "127.0.0.1" : "localhost";
     return `${here.origin}/ext-sandbox.html`;
   }
-  return "https://noveo-sandbox.dev/ext-sandbox.html";
+  // Production needs its own origin (infra/hub.tf has the note); never guess a domain.
+  throw new Error("Extensions aren't set up on this site yet.");
 }
 
 /**
