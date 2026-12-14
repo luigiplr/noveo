@@ -24,14 +24,9 @@ would be published.
 
 ## Publish
 
-For the maintainer, from this folder, with a version that isn't on npm yet:
-
-```sh
-npm publish --access public
-```
-
-`--access public` is only required for a scoped name, but it's harmless here and keeps the
-command the same if the package is ever renamed to `@noveo/saas-starter`.
+Bump `version` in `package.json` and push to main. The `packages` workflow
+(`.github/workflows/packages.yml`) publishes any version that isn't on npm yet, through npm's
+trusted publishing: no token and no one-time password.
 
 ## License
 

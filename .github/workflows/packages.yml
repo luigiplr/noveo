@@ -1,0 +1,45 @@
+# Publishes Noveo's own packages (packages/* that aren't private) to npm with trusted
+# publishing: GitHub's OIDC token stands in for an npm token, so nothing secret is stored and
+# no one-time password is needed. npm adds provenance on its own.
+#
+# A package publishes when its version on main isn't on npm yet: bump "version" in its
+# package.json and push. Each package must have this repository and workflow set as its
+# trusted publisher on npmjs.com (the package's Settings → Trusted Publisher).
+name: packages
+
+on:
+  push:
+    branches: [main]
+    paths: ["packages/*/package.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@11.21.3
+      - name: Publish new versions
+        run: |
+          set -euo pipefail
+          for dir in packages/*/; do
+            name=$(node -p "require('./${dir}package.json').name")
+            version=$(node -p "require('./${dir}package.json').version")
+            private=$(node -p "!!require('./${dir}package.json').private")
+            if [ "$private" = "true" ]; then continue; fi
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm"
+              continue
+            fi
+            echo "Publishing $name@$version"
+            (cd "$dir" && npm publish --access public)
+          done
