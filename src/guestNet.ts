@@ -22,7 +22,7 @@ type Guest = {
 // for the tools that read an environment variable instead; Node and bun take NODE_EXTRA_CA_CERTS.
 // The environment is set only while the proxy runs, so a shell never points at a dead one.
 const PROFILE = `# The tab's network for this Linux (written at boot by Noveo: src/guestNet.ts).
-if { read -r _p < /tmp/noveo-net/proxy.pid; } 2>/dev/null && kill -0 "$_p" 2>/dev/null; then
+if _p=$(cat /tmp/noveo-net/proxy.pid 2>/dev/null) && kill -0 "$_p" 2>/dev/null; then
   export HTTP_PROXY=http://127.0.0.1:${PROXY_PORT} HTTPS_PROXY=http://127.0.0.1:${PROXY_PORT}
   export http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY
   export NO_PROXY=localhost,127.0.0.1,::1,.localhost no_proxy=localhost,127.0.0.1,::1,.localhost
@@ -41,7 +41,8 @@ proxy=$HOME/.local/share/noveo-net/proxy.mjs
 dir=$HOME/.config/noveo-net run=/tmp/noveo-net
 mkdir -p "$dir" "$run" && chmod 700 "$dir"
 printf '%s\\n' "$1" > "$dir/mode"
-alive() { { read -r p < "$run/proxy.pid"; } 2>/dev/null && kill -0 "$p" 2>/dev/null; }
+# The proxy writes its pid with no newline, so read would fail on it: cat.
+alive() { p=$(cat "$run/proxy.pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null; }
 if ! alive; then
   rm -f "$run/proxy.pid"
   (cd / && env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY NODE_COMPILE_CACHE="$HOME/.cache/node" setsid nohup node "$proxy" >> "$run/proxy.log" 2>&1 < /dev/null &)

@@ -593,7 +593,9 @@ async function adoptNext(start = false) {
     const ms = await startNext();
     step("turbo", { state: "done", ms });
     set({ turboReady: true, turboMs: ms, lane: "turbo" });
-    if (state.viewing === null && !state.busy) await show();
+    // Even mid-turn: until now the preview shows the early build or nothing, and after this the
+    // dev server's hot reload is what moves it (changed() doesn't load it again on this lane).
+    if (state.viewing === null) await show();
   } catch (err) {
     // next dev did not come up (it kept exiting): say so, with the error state's Restart.
     console.error(err);

@@ -652,9 +652,20 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
 }
 
 async function firstStart(onLog?: (line: string) => void) {
+  // A restored snapshot keeps the dev server it was taken with: the bake's is next dev, which
+  // isn't this project's when another stack is open (and answering, it would never be replaced).
+  // Only the open project's own dev server is taken on.
+  let running = restored !== null && (await nextProcessAlive());
+  if (restored && !running) {
+    bootNote(`the snapshot's dev server isn't this ${openKind} project's: starting its own`);
+    await vm.exec("sh", ["-lc", NEXT_STOP]);
+  }
+  // One taken while it rested (freezeDev) would come back stopped, holding its port and never answering.
+  if (running) await vm.exec("sh", ["-c", `pkill -CONT -f '${DEV_PROCESSES}'; true`]).catch(() => {});
   // Already listening (the agent ran restart-next): take it on rather than start a second one.
-  if (!restored && (await nextListening(3000)) !== "ok") await vm.exec("sh", ["-lc", devStart()]);
-  bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
+  if (!running) running = !restored && (await nextListening(3000)) === "ok";
+  if (!running) await vm.exec("sh", ["-lc", devStart()]);
+  bootNote(running ? "the dev server is running (restored)" : "starting the dev server");
   const t0 = performance.now();
   let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
   for (;;) {
