@@ -78,6 +78,13 @@ const RULES = [
     fix: 'import { cn } from "@/ui/utils" (it carries the type scale); `shadcn add` writes from "cn", so repoint it',
   },
   {
+    name: "dialog primitive",
+    test: (line) => /Dialog as DialogPrimitive|from "vaul"/.test(line),
+    fix: "use Dialog from @/components/ui/dialog (a bottom sheet on phones, stacked when nested)",
+    // The welcome and the invite are full-screen pages, not dialogs or sheets.
+    allow: ["components/ui/dialog.tsx", "components/factory/WelcomeDialog.tsx", "components/factory/collab/InviteWelcome.tsx"],
+  },
+  {
     name: "padless button",
     test: (line) => /<Button\b[^>]*className="[^"]*\bh-auto\b[^"]*\bp-0\b/.test(line),
     fix: 'use <Button size="inline"> (with variant="quiet" for muted text actions)',

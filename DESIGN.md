@@ -133,7 +133,8 @@ These come from the shadcn registry (`new-york`, Radix) and stay close to upstre
 | `skeleton` | A placeholder while something loads, using the app's shimmer |
 | `spinner` | Loading inside a control or a row |
 | `kbd` | A key or shortcut |
-| `dialog`, `popover`, `tooltip`, `dropdown-menu`, `context-menu`, `command` | Overlays and menus |
+| `dialog` | Every modal. Under 640 px it is a bottom sheet (vaul, shadcn's drawer), and one opened from inside a sheet stacks on it. Build with `DialogContent`, `DialogHeader`, `DialogBody` and `DialogFooter`; never import Radix's or vaul's dialog directly |
+| `popover`, `tooltip`, `dropdown-menu`, `context-menu`, `command` | Menus and floating panels |
 | `tabs`, `separator`, `scroll-area`, `resizable`, `label`, `sonner` | Layout, structure and toasts |
 
 To add one, run `pnpm dlx shadcn@4.23.1 add <name>` (use a release at least two weeks old) and review the diff. The registry imports `cn` from `"cn"`, so repoint it to `@/ui/utils`. Never let it overwrite a file listed above without reading `--diff` first.
