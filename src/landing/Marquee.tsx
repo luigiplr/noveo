@@ -16,9 +16,12 @@ export function Marquee({ items, label }: { items: Array<{ key: string; node: Re
       const one = run ? r.scrollWidth / 2 : r.scrollWidth;
       setRun(one > b.clientWidth + 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches);
     };
+    // The box and the row both: the row grows when the fonts and icons arrive.
     const ro = new ResizeObserver(check);
     ro.observe(b);
+    ro.observe(r);
     check();
+    document.fonts?.ready.then(check);
     return () => ro.disconnect();
   }, [run]);
   return (
@@ -32,7 +35,10 @@ export function Marquee({ items, label }: { items: Array<{ key: string; node: Re
 }
 
 export const MARQUEE_CSS = `
-.mq { width: 100%; display: flex; justify-content: center; }
+/* The strip is held to the page's width (it would otherwise grow to the row's), so a row that
+   doesn't fit overflows the box, which turns the marquee on, rather than widening the page. */
+.d-built { width: 100%; box-sizing: border-box; min-width: 0; }
+.mq { width: 100%; max-width: 100%; min-width: 0; display: flex; justify-content: center; }
 .d-built .mq-track { flex-wrap: nowrap; justify-content: flex-start; width: max-content; }
 .mq[data-run] { justify-content: flex-start; overflow: hidden;
   -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }

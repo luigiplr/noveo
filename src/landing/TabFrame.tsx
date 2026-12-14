@@ -60,6 +60,9 @@ export const TAB_FRAME_CSS = `
 @keyframes tf-draw { from { --tf-a: 0deg; } to { --tf-a: 360deg; } }
 @keyframes tf-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 1200px) { .tf-cap { display: none; } .tf-note { display: block; } }
+/* Narrower: no tab or new-tab button, just the dots and the address, which the line runs under unbroken. */
+@media (max-width: 1100px) { .tf-tab, .tf-plus { display: none; } .tf-rest { padding-left: 0; } }
+@media (max-width: 1100px) and (min-width: 641px) { .tf-url { transform: translateX(-30px); } }
 @media (max-width: 640px) {
   .tf { left: 10px; right: 10px; top: 6px; bottom: 0; }
   .tf-line, .tf-glass { border-radius: 22px; }
