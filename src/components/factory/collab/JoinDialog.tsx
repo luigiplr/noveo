@@ -7,7 +7,8 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input, NO_AUTOFILL } from "@/components/ui/input";
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { join, leave, parseCodeInput, savedName, setName, useCollab } from "@/collab/session";
+import { join, leave, parseCodeInput, setName, useCollab } from "@/collab/session";
+import { savedName } from "@/collab/identity";
 import { Spinner } from "@/components/ui/spinner";
 
 const JOIN = "noveo:join", LEAVE = "noveo:leave";
