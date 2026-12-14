@@ -289,6 +289,11 @@ await sh(START_NEXT);
 await warmPage();
 console.log(T(), `next dev up and warm in ${((Date.now() - ts) / 1000).toFixed(1)} s (a cold start in the tab)`);
 await settle("snapshot boot");
+// Free what the kernel can rebuild before saving: the clean page cache (left out of a snapshot
+// anyway), dentries and inodes (not), then compact what is left, so fewer pages are in it.
+const before = (await sh("free -m | awk 'NR==2{print $3}'", undefined, true)).trim();
+await vm.exec("sh", ["-c", "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; true"], { user: "root" });
+console.log(T(), `caches dropped: ${before} → ${(await sh("free -m | awk 'NR==2{print $3}'", undefined, true)).trim()} MiB used`);
 let encoded;
 // A snapshot refuses while vsock packets are in flight, and the last `sh` (settle's) can
 // still have some: wait and try again rather than lose the bake.
