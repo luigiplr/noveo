@@ -11,7 +11,7 @@ import { siGithub } from "simple-icons";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { PLATFORM_CSS } from "./platformCss";
-import { PLATFORMS, type Platform } from "./platforms";
+import { PLATFORMS, platformBySlug } from "./platforms";
 
 const GITHUB = "https://github.com/luigiplr/noveo";
 
@@ -30,7 +30,10 @@ const RIDGES = (
   </svg>
 );
 
-export function PlatformPage({ platform: p }: { platform: Platform }) {
+/** By slug, not the platform itself: the route would otherwise send every icon's whole SVG to
+ *  the page as a prop. The route has already checked the slug. */
+export function PlatformPage({ slug }: { slug: string }) {
+  const p = platformBySlug(slug) ?? PLATFORMS[0];
   const root = useRef<HTMLDivElement>(null);
   const start = `/app?stack=${encodeURIComponent(p.kind)}`;
   useEffect(() => {

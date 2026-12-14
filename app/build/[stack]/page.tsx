@@ -20,5 +20,5 @@ export async function generateMetadata({ params }: { params: Params }) {
 export default async function Page({ params }: { params: Params }) {
   const p = platformBySlug((await params).stack);
   if (!p) notFound();
-  return <PlatformPage platform={p} />;
+  return <PlatformPage slug={p.slug} />;
 }
