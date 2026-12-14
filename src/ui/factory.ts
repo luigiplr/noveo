@@ -556,7 +556,8 @@ export function show(at?: string, force = false): Promise<void> {
         return;
       }
       const t0 = performance.now();
-      await load("/preview" + tail);
+      // Vite-based dev servers serve their base path with its slash only ("did you mean /preview/?").
+      await load("/preview" + (tail || (linux.devKind() === "next" ? "" : "/")));
       set({ route, buildError: null, location: `next dev --turbopack · ${Math.round(performance.now() - t0)} ms` });
     }
   }).catch((e) => console.error("[factory] show", e));
