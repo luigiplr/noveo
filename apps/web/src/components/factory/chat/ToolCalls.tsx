@@ -152,6 +152,8 @@ export function ToolRow({ toolName, args, result, artifact }: ToolCallMessagePar
   const a = (artifact ?? { arg: "", state: "done" }) as ToolArtifact;
   const [open, setOpen] = useState(false);
   if (bare(toolName) === "spawn_agent") return <SubAgentRow args={args} result={result} a={a} />;
+  // The checklist shows above the chat box (TodoCard), not as a step.
+  if (bare(toolName) === "update_todos") return null;
   // A step that runs shows as the reply's live status line (Step) until it is done.
   if (a.state === "run") return null;
   const Icon = TOOL_ICON[bare(toolName)] ?? Wrench;

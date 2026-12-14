@@ -2,7 +2,9 @@
 // in it, and waiting for something to show up. The preview is same-origin, so its window is
 // read directly: the console is wrapped as each page loads (watchConsole, from preview.ts), and
 // requests come from the page's own Resource Timing entries, with nothing in the Service Worker.
+import { devKind } from "./linux";
 import { doc, ready, settle, sleep, win } from "./pilotPage";
+import { setDeviceView } from "./ui/previewDevice";
 
 type Entry = { at: number; level: string; text: string };
 const MAX = 300;
@@ -127,4 +129,21 @@ export async function waitFor(a: { text?: string; selector?: string; gone?: bool
   }
   await settle(2000);
   return `${what} ${a.gone ? "is gone" : "is there"} after ${Math.round(performance.now() - started)} ms.`;
+}
+
+/**
+ * The preview's size, as the panel's device menu sets it (src/ui/previewDevice.ts): the person
+ * sees the same change. Returns the page's new viewport.
+ */
+export async function setViewport(a: { device: "desktop" | "tablet" | "phone"; rotated?: boolean }): Promise<string> {
+  setDeviceView({ device: a.device, rotated: !!a.rotated }, devKind());
+  // The frame takes its new size on the next layout; the page reflows after that.
+  await sleep(300);
+  try {
+    ready();
+    const w = win();
+    return `Preview is ${a.device}${a.rotated ? ", sideways" : ""}: viewport ${w.innerWidth}x${w.innerHeight}. Set it back to desktop when you're done unless the user asked for this size.`;
+  } catch {
+    return `Preview is ${a.device}${a.rotated ? ", sideways" : ""}.`;
+  }
 }

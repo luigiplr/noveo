@@ -3,6 +3,7 @@
 // chat, /btw, and a turn a reload cut short carrying on.
 // The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
 import type { AgentUi } from "@/agent";
+import { clearTodos } from "../todos";
 import * as linux from "@/linux";
 import { rest } from "@/pilot";
 import { modelLabel, problems } from "../settings";
@@ -329,6 +330,7 @@ export async function newChat() {
   dropAgent();
   chatAgent.savedCheckpoint = chatAgent.beforeCheckpoint = undefined;
   set({ chat: [] });
+  clearTodos();
   await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("drawn"))]).catch(() => {});
   await toTerminal();
 }

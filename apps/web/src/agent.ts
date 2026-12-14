@@ -28,6 +28,9 @@ import { historyTools } from "./tools/history";
 import { getSelectionTool } from "./tools/selection";
 import { dbTools } from "./tools/db";
 import { listSecretsTool } from "./tools/secrets";
+import { addIntegrationTool } from "./tools/integrations";
+import { searchCodeTool } from "./tools/search";
+import { updateTodosTool } from "./tools/todos";
 import { redact } from "./secrets";
 import { imageTool } from "./tools/image";
 import { downloadImageTool } from "./tools/downloadImage";
@@ -78,7 +81,7 @@ export type AskQuestion = {
 };
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
-const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "console_messages", "network_requests", "wait_for", "web_fetch", "get_web_content", "web_search", "search_docs"]);
+const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "console_messages", "network_requests", "wait_for", "screenshot_site", "web_fetch", "get_web_content", "web_search", "search_docs"]);
 
 
 
@@ -383,6 +386,9 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi): FxAgentHostTool[] {
     getSelectionTool,
     ...dbTools((p) => ui.changed(p)),
     listSecretsTool,
+    searchCodeTool,
+    updateTodosTool,
+    addIntegrationTool(ui.ask ? (q, signal) => ui.ask!(q, signal) : undefined),
     {
       name: "run",
       description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",

@@ -25,6 +25,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "read_file", label: "Read a file", locked: true },
       { name: "write_file", label: "Write a file", locked: true },
       { name: "edit_file", label: "Edit a file", locked: true },
+      { name: "search_code", label: "Search the code" },
       { name: "restore", label: "Go back to a version" },
     ],
   },
@@ -49,6 +50,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "network_requests", label: "List requests" },
       { name: "evaluate", label: "Run JavaScript" },
       { name: "wait_for", label: "Wait for the page" },
+      { name: "set_viewport", label: "Resize the preview" },
     ],
   },
   {
@@ -62,12 +64,15 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "web_fetch", label: "Fetch a page" },
       { name: "web_search", label: "Search the web" },
       { name: "get_web_content", label: "Read a fetched page" },
+      { name: "screenshot_site", label: "Look at a site" },
     ],
   },
   {
     id: "helpers", label: "Helpers", note: "Ways to work with you",
     tools: [
       { name: "spawn_agent", label: "Sub-agents" },
+      { name: "update_todos", label: "Step checklist" },
+      { name: "add_integration", label: "Add integrations" },
       { name: "generate_image", label: "Make images" },
       { name: "download_image", label: "Download an image" },
       { name: "ask_user", label: "Ask you questions" },

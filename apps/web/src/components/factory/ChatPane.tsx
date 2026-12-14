@@ -27,6 +27,7 @@ import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 const builtAs = (kind?: string) => kind === "wordpress" ? "It's built as WordPress code" : isFrameworkKind(kind) ? `It's built with ${FRAMEWORKS[kind].label}` : "It's built as a Next.js app";
 import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
 import { QuestionCard } from "./chat/Question";
+import { TodoCard } from "./chat/TodoCard";
 import { SecretRequestCard } from "./packages/SecretRequestCard";
 import { PublishRequestCard } from "./deploy/PublishRequestCard";
 import { cn } from "@/ui/utils";
@@ -224,6 +225,7 @@ function Composer() {
       <PublishRequestCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <RoomTurn />
+      <TodoCard />
       <QueuedMessages />
       <SlashHelp />
       <SlashCost />

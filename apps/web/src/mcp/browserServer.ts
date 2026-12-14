@@ -11,7 +11,8 @@ import { InMemoryTransport, Server, type CallToolResult, type Tool } from "@mode
 import { Client } from "@modelcontextprotocol/client";
 import { say } from "@/pilot";
 import { click, moveCursor, pressKey, scroll, setValue, typeText } from "@/pilotInput";
-import { consoleMessages, evaluate, networkRequests, waitFor } from "@/pilotDevtools";
+import { consoleMessages, evaluate, networkRequests, setViewport, waitFor } from "@/pilotDevtools";
+import { screenshotSite } from "@/siteShot";
 import { windowState } from "@/pilotPage";
 import { callWebTool, WEB_TOOLS } from "./webTools";
 
@@ -30,6 +31,7 @@ const GUIDE = `v0id-browser drives the app in the side panel like a person, with
 - type_text inserts text into the field (focus it with element_index); press_key sends Return, Escape, Tab, arrows, with modifiers.
 - Action results say the route, the focused element and the page text; read again with get_window_state to see the new layout.
 - navigate opens a route in the panel; check_preview reports server/build/runtime errors and the rendered text.
+- set_viewport resizes the panel to a phone or tablet (the user sees it); screenshot_site shows another site's look (colours, fonts, type) to match a design.
 - Like DevTools: console_messages reads the page's console, network_requests its requests (status, time, size), evaluate runs JavaScript in the page and returns the result, wait_for waits for text or a selector.
 - search_docs looks things up in the docs for this project's framework and libraries; web_fetch reads a public URL that allows browser requests (a page as markdown, JSON, a PDF's text, or an image to look at; a GitHub repo is copied into ~/repos); web_search finds pages when you have no URL; get_web_content reads on in a page either kept.`;
 
@@ -221,6 +223,35 @@ const TOOLS: Tool[] = [
     },
     annotations: { title: "Wait for the page", readOnlyHint: true },
   },
+  {
+    name: "set_viewport",
+    description: "Resize the preview panel like its device menu: desktop (the panel's width), tablet (820 px) or phone (390 px), optionally sideways. The user sees the change. Then get_window_state shows that layout; set it back to desktop when done, unless the user asked for the size.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        device: { type: "string", enum: ["desktop", "tablet", "phone"] },
+        rotated: { type: "boolean", description: "Landscape. Default false; ignored for desktop." },
+      },
+      required: ["device"],
+    },
+    annotations: { title: "Resize the preview", readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: "screenshot_site",
+    description: "Another website's look, to match a design: a screenshot of the page laid out without its scripts, and its colours, fonts, heading sizes, button style and corner radii. Pages that only render with JavaScript come out bare; some images and fonts may be missing.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        url: { type: "string", description: "A public http(s) page." },
+        width: { type: "integer", minimum: 320, maximum: 1920, description: "Viewport width. Default 1440." },
+        full_page: { type: "boolean", description: "The page from the top down (up to 4000 px) instead of the first screen." },
+      },
+      required: ["url"],
+    },
+    annotations: { title: "Look at a site", readOnlyHint: true, openWorldHint: true },
+  },
 ];
 
 const text = (t: string): CallToolResult => ({ content: [{ type: "text", text: t }] });
@@ -267,6 +298,11 @@ function createBrowserServer(host: BrowserHost): Server {
         case "network_requests": return text(networkRequests(a));
         case "evaluate": return text(await evaluate(a as Parameters<typeof evaluate>[0]));
         case "wait_for": return text(await waitFor(a));
+        case "set_viewport": return text(await setViewport(a as Parameters<typeof setViewport>[0]));
+        case "screenshot_site": {
+          const shot = await screenshotSite(a as Parameters<typeof screenshotSite>[0]);
+          return { content: [{ type: "text", text: shot.text }, ...(shot.image ? [{ type: "image" as const, data: shot.image.data, mimeType: shot.image.mimeType }] : [])] };
+        }
         case "web_fetch":
         case "get_web_content":
         case "web_search":

@@ -157,15 +157,21 @@ export function pageText(d: Document, max = 600) {
 /** A computed colour, unless it's transparent (a PNG over it would show as black). */
 const opaque = (c: string) => (!c || c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c) ? null : c);
 
-/** The visible viewport as a PNG, 1 px = 1 CSS px. modern-screenshot loads on the first call. */
-export async function screenshot(d: Document): Promise<PageImage> {
+/**
+ * The visible viewport as a PNG, 1 px = 1 CSS px (`maxHeight`: the page from the top, up to that
+ * tall). `fetchFn` fetches the images and fonts it embeds, as data URLs (false: the plain fetch).
+ * modern-screenshot loads on the first call.
+ */
+export async function screenshot(d: Document, opts: { fetchFn?: (url: string) => Promise<string | false>; maxHeight?: number } = {}): Promise<PageImage> {
   const w = d.defaultView!;
   const { domToPng } = await import("modern-screenshot");
-  const sx = w.scrollX, sy = w.scrollY;
+  const full = opts.maxHeight !== undefined;
+  const sx = full ? 0 : w.scrollX, sy = full ? 0 : w.scrollY;
   const png = await domToPng(d.documentElement, {
     width: w.innerWidth,
-    height: w.innerHeight,
+    height: full ? Math.min(Math.max(d.documentElement.scrollHeight, w.innerHeight), opts.maxHeight!) : w.innerHeight,
     scale: 1,
+    ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}),
     backgroundColor: (d.body && opaque(w.getComputedStyle(d.body).backgroundColor)) ?? opaque(w.getComputedStyle(d.documentElement).backgroundColor) ?? "#fff",
     // The visible viewport, like a window screenshot: shift the clone by the scroll offset.
     ...(sx || sy ? { style: { transform: `translate(${-sx}px, ${-sy}px)` } } : {}),
