@@ -17,14 +17,15 @@ export default function Privacy() {
         <p>Everything below goes from your browser, or from your own computer through the optional Relay app or Network extension, straight to the service named. None of it passes through us.</p>
         <ul>
           <li><strong>Your AI provider</strong> receives your prompts, the files and context the agent sends, and its tool calls. Web searches the agent runs go through that provider too.</li>
-          <li><strong>Sites the agent reaches</strong> for you (a page it fetches, the npm registry for packages) see an ordinary request from you.</li>
+          <li><strong>Sites the agent reaches</strong> for you (a page it fetches, the npm registry for packages) see an ordinary request from you. So do the places packages are published, when you browse or install one.</li>
+          <li><strong>Packages you install</strong> get only the access you allow when you install them, and handle what they receive under their authors’ terms.</li>
           <li><strong>Services you connect</strong> (Vercel, Cloudflare, Railway, GitHub, your database) receive what you send them, such as your app’s code on deploy.</li>
         </ul>
         <p>Each of those services handles your data under its own privacy policy.</p>
       </Section>
 
       <Section n={3} title="What we see">
-        <p>noveo.dev is a set of static files served by Cloudflare. Like any website, serving them means the host processes standard request data (your IP address, browser, the files requested and when) for delivery and security, under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
+        <p>noveo.dev and its package catalog are static files served by Cloudflare. Like any website, serving them means the host processes standard request data (your IP address, browser, the files requested and when) for delivery and security, under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
         <p>We don’t use analytics, tracking pixels, advertising or cookies of our own, and we don’t sell or share data, because we don’t collect any.</p>
       </Section>
 

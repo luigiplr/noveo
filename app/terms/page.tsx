@@ -6,7 +6,7 @@ export default function Terms() {
   return (
     <LegalShell title="Terms of Use" other={{ href: "/privacy", label: "Privacy Policy" }}>
       <p className="mb-8 text-[15px] leading-relaxed text-pretty text-muted-foreground">
-        These terms cover your use of Noveo at noveo.dev, the Noveo Relay app and the Noveo Network extension (together, “Noveo”). By using Noveo you agree to them. If you don’t agree, don’t use it.
+        These terms cover your use of Noveo at noveo.dev, its package catalog, the Noveo Relay app and the Noveo Network extension (together, “Noveo”). By using Noveo you agree to them. If you don’t agree, don’t use it.
       </p>
 
       <Section n={1} title="What Noveo is">
@@ -29,11 +29,16 @@ export default function Terms() {
         <p>What you make is yours. We claim no rights in your code, prompts or apps.</p>
       </Section>
 
-      <Section n={5} title="Your data lives in your browser">
+      <Section n={5} title="Packages">
+        <p>Packages (extensions, skills, templates, prompts and themes) are made by third parties, not by us. The catalog lists them automatically and we don’t review them unless they’re marked Reviewed, which is not a guarantee either. Each comes under its author’s own license and terms. You decide what to install and what access to allow, and you use packages at your own risk.</p>
+        <p>If you publish a package for Noveo, you let us list and link to it and show its name, description, author and other public details, and you’re responsible for it. We may hide or remove any listing at any time, for any reason.</p>
+      </Section>
+
+      <Section n={6} title="Your data lives in your browser">
         <p>Your projects, chats, keys and settings are stored in this browser. Clearing site data, a browser reset, a full disk or a bug can lose them, and we can’t recover them for you. Keep copies of anything you care about, for example by pushing to GitHub or downloading a .zip. The <a href="/privacy">Privacy Policy</a> explains what leaves your browser and where it goes.</p>
       </Section>
 
-      <Section n={6} title="Acceptable use">
+      <Section n={7} title="Acceptable use">
         <p>Don’t use Noveo to:</p>
         <ul>
           <li>break the law or infringe anyone’s rights;</li>
@@ -45,25 +50,25 @@ export default function Terms() {
         <p>You must be old enough to agree to these terms where you live, and old enough to use the AI provider you connect.</p>
       </Section>
 
-      <Section n={7} title="No warranty">
+      <Section n={8} title="No warranty">
         <p>Noveo is provided <strong>“as is” and “as available”</strong>, without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose, non-infringement and that it will be accurate, secure, uninterrupted or error-free. It is experimental software. Features can change or stop working at any time.</p>
       </Section>
 
-      <Section n={8} title="Limitation of liability">
-        <p>To the fullest extent the law allows, the people who make and run Noveo aren’t liable for any indirect, incidental, special, consequential or punitive damages, or for lost data, profits, revenue, accounts or business, arising from your use of Noveo or anything it makes, even if told they were possible. That includes charges from AI providers or hosts, actions a provider takes on your account, and code the agent writes, runs or deploys.</p>
+      <Section n={9} title="Limitation of liability">
+        <p>To the fullest extent the law allows, the people who make and run Noveo aren’t liable for any indirect, incidental, special, consequential or punitive damages, or for lost data, profits, revenue, accounts or business, arising from your use of Noveo or anything it makes, even if told they were possible. That includes charges from AI providers or hosts, actions a provider takes on your account, packages made by others, and code the agent writes, runs or deploys.</p>
         <p>Where liability can’t be excluded, it is limited to the amount you paid us to use Noveo in the twelve months before the claim. Noveo is free, so that amount is normally zero.</p>
       </Section>
 
-      <Section n={9} title="Indemnity">
-        <p>If someone makes a claim against us because of how you used Noveo, what you built or deployed with it, or a breach of these terms, you agree to cover the resulting losses and reasonable costs, as far as the law allows.</p>
+      <Section n={10} title="Indemnity">
+        <p>If someone makes a claim against us because of how you used Noveo, what you built, deployed or published with it, or a breach of these terms, you agree to cover the resulting losses and reasonable costs, as far as the law allows.</p>
       </Section>
 
-      <Section n={10} title="Changes and ending">
+      <Section n={11} title="Changes and ending">
         <p>We may change these terms. The date at the top says when they last changed, and Noveo asks you to agree again when the change matters. You can stop using Noveo at any time by clearing this site’s data. We may change, limit or stop the hosted service at any time.</p>
         <p>If part of these terms can’t be enforced, the rest still applies.</p>
       </Section>
 
-      <Section n={11} title="Contact">
+      <Section n={12} title="Contact">
         <p>Questions about these terms: open an issue at <a href="https://github.com/luigiplr/noveo/issues">github.com/luigiplr/noveo/issues</a>.</p>
       </Section>
     </LegalShell>

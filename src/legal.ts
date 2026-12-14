@@ -3,7 +3,7 @@
 // localStorage beside the welcome's own flag; nothing about it leaves the browser.
 
 /** Bump with a change people should agree to again. */
-export const TERMS_VERSION = "2026-12-13";
+export const TERMS_VERSION = "2026-12-13.2";
 /** The date both pages show, as written. */
 export const TERMS_DATE = "December 13, 2026";
 
