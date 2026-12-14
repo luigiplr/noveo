@@ -16,6 +16,7 @@ import { bootConfig } from "./projectMemory";
 import { cpusOf, linuxConfig, setBootedConfig, setRunning, type LinuxConfig } from "./linuxConfig";
 import { FRAMEWORKS, isFrameworkKind } from "./frameworks";
 import { projectName } from "./projectNames";
+import { OUTPUT_PREVIEW, outputPreview } from "./tools/output";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -542,6 +543,8 @@ if (typeof document !== "undefined") {
 }
 
 /** Runs a shell command line in the app directory and returns its output. */
+let outputSeq = 0;
+
 export async function exec(command: string, timeoutMs = 120_000, signal?: AbortSignal): Promise<{ code: number | null; output: string }> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -551,8 +554,16 @@ export async function exec(command: string, timeoutMs = 120_000, signal?: AbortS
     await thaw();
     const r = await vm.exec("sh", ["-lc", command], { cwd: APP_DIR, signal: ctl.signal });
     syncSoon();
-    let output = (r.stdout + r.stderr).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
-    if (output.length > 20_000) output = output.slice(0, 4000) + "\n…\n" + output.slice(-16_000);
+    const output = (r.stdout + r.stderr).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+    if (output.length > OUTPUT_PREVIEW) {
+      const path = `/tmp/noveo/output/${Date.now()}-${++outputSeq}.log`;
+      try {
+        await writeGuestFile(path, output);
+        return { code: r.exitCode, output: outputPreview(output, path) };
+      } catch {
+        // A scratch-file failure must not hide the command's own result.
+      }
+    }
     return { code: r.exitCode, output };
   } catch (e) {
     if (signal?.aborted) return { code: 130, output: "[cancelled]" };
@@ -564,7 +575,9 @@ export async function exec(command: string, timeoutMs = 120_000, signal?: AbortS
 }
 
 export async function readFile(path: string): Promise<string | null> {
-  const r = await vm.exec("cat", [abs(path)], { encoding: "buffer" });
+  // Tool output is a guest scratch file, not a project path. All other reads stay under app.
+  const full = path.startsWith("/tmp/noveo/") && !path.split("/").includes("..") ? path : abs(path);
+  const r = await vm.exec("cat", [full], { encoding: "buffer" });
   return r.exitCode === 0 ? decoder.decode(r.stdout) : null;
 }
 

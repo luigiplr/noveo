@@ -16,7 +16,7 @@ import { check, navigate } from "./factory/previewCheck";
 import { refreshProjects } from "./factory/projectList";
 import { deleteProject, newProject, openProject, renameProject } from "./factory/projects";
 import { getState, set, type State } from "./factory/store";
-import { newChat, redoLast, send } from "./factory/turn";
+import { newChat, redoLast, send, steerTurn } from "./factory/turn";
 import { versionCount } from "./factory/versions";
 
 export { prefs, getState, onFactory, useFactory, linuxReady, clearNotice } from "./factory/store";
@@ -28,7 +28,7 @@ export { check } from "./factory/previewCheck";
 export { updateSettings, routeOf } from "./factory/modelRoute";
 export { answerQuestion, DECIDE } from "./factory/ask";
 export { terminalStep, terminalIdle, fromTerminal } from "./factory/terminalSync";
-export { savePlanCard, send, stop, newChat, askBtw, redoLast } from "./factory/turn";
+export { savePlanCard, send, steerTurn, stop, newChat, askBtw, redoLast } from "./factory/turn";
 export { adoptChat } from "./factory/chatLoad";
 export { refreshProjects } from "./factory/projectList";
 export {
@@ -44,7 +44,7 @@ const browserMcp = () => (pageMcp ??= import("@/mcp/browserServer").then((m) => 
 // For the scripts in scripts/ and the console.
 Object.assign(window, {
   factory: {
-    exec, readFile, writeFile, show, check, setLane, fetchApp, nextLog, send, redoLast, newChat,
+    exec, readFile, writeFile, show, check, setLane, fetchApp, nextLog, send, steerTurn, redoLast, newChat,
     /** v0id-browser over MCP: `await factory.mcp.call("get_window_state")`, `factory.mcp.tools()`. */
     mcp: {
       tools: async () => (await (await browserMcp()).client.listTools()).tools,

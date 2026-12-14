@@ -17,7 +17,7 @@ import {
   type DataMessagePartProps,
   type ImageMessagePartProps,
 } from "@assistant-ui/react";
-import { ArrowDown, ArrowUp, Check, Copy, FileText, Pencil, RotateCcw, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, CornerDownRight, FileText, Pencil, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getState, send, useFactory } from "@/ui/factory";
@@ -249,7 +249,7 @@ function Composer() {
               autoFocus
               submitMode="enter"
               addAttachmentOnPaste
-              placeholder={waitTurn ?? (running ? "Queue a message" : MODE[mode].placeholder)}
+              placeholder={waitTurn ?? (running ? "Steer this turn" : MODE[mode].placeholder)}
               aria-label="Message"
               onInput={noteTyping}
               onKeyDown={(e) => {
@@ -277,11 +277,15 @@ function Composer() {
               <ModePicker />
               <span className="ml-auto" />
               <TypingNote />
-              {/* Mid-turn, sending queues the message for after the turn. */}
               <AuiIf condition={(s) => s.thread.isRunning && !s.composer.isEmpty}>
                 <Tip label="Send after this turn">
+                  <Button type="button" size="icon" variant="ghost" className="size-7 rounded-lg" aria-label="Queue" onClick={() => aui.composer.send({ steer: false })}>
+                    <CornerDownRight className="size-4" />
+                  </Button>
+                </Tip>
+                <Tip label="Steer this turn now">
                   <ComposerPrimitive.Send asChild>
-                    <Button type="button" size="icon" variant="outline" className="size-7 rounded-lg" aria-label="Queue">
+                    <Button type="button" size="icon" variant="outline" className="size-7 rounded-lg" aria-label="Steer">
                       <ArrowUp className="size-4" />
                     </Button>
                   </ComposerPrimitive.Send>

@@ -1,9 +1,9 @@
-// Messages sent while the agent works wait their turn, like Claude's: assistant-ui's message
-// queue (createMessageQueue) fed by the factory's own busy flag. A queued message goes when
-// the turn ends, one per turn. An open question is answered at once instead of queued, and
-// Stop hands the queued messages back to the composer.
+// assistant-ui's message queue (createMessageQueue), fed by the factory's busy flag. A text
+// message can steer the running fx turn at its next safe point, or explicitly wait in the
+// queue. An open question is answered at once; Stop hands queued messages back to the composer.
 import { createMessageQueue, type AppendMessage, type MessageQueueController, type QueueItemState } from "@assistant-ui/react";
-import { getState, onFactory, send, type PromptImage } from "@/ui/factory";
+import { getState, onFactory, send, steerTurn, type PromptImage } from "@/ui/factory";
+import { ask as askRoom, live } from "@/collab/session";
 import { promptOf, type RefusedPrompt } from "./prompt";
 
 type Prompt = ReturnType<typeof promptOf>;
@@ -32,12 +32,19 @@ export function createChatQueue(onRefused: (why: string, prompt: RefusedPrompt) 
     return m ? promptOf(m) : { text: item.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n"), images: [], files: [] };
   };
   const controller = createMessageQueue({
-    run(message) {
+    run(message, { steer: now }) {
       const rest = [...controller.adapter.steerItems, ...controller.adapter.items];
       // The dispatched item has left its lane: forget its original.
       for (const id of originals.keys()) if (!rest.some((i) => i.id === id)) originals.delete(id);
       const p = promptOf(message);
-      const turn = send(p.text, p.images, p.files);
+      // A shared session's owner runs the turn. A guest asks the room; it never steers that
+      // owner's local fx session directly.
+      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) onRefused(why, p); return; }
+      const turn = now ? steerTurn(p.text, p.images, p.files) : send(p.text, p.images, p.files);
+      if (now) {
+        void turn.then((why) => { if (why) onRefused(why, p); });
+        return;
+      }
       // send sets busy synchronously when the turn starts, and the listener below marks the edge.
       if (getState().busy) return;
       // It didn't start (no model yet, Linux still booting): this message and any queued after it
@@ -54,7 +61,9 @@ export function createChatQueue(onRefused: (why: string, prompt: RefusedPrompt) 
       controller.notifyIdle();
       void turn.then((why) => { if (why) onRefused(why, back); });
     },
-    // No cancel: a message sent mid-turn waits for the turn instead of interrupting it.
+    // assistant-ui cancels its active dispatch before a steer. The fx turn stays alive:
+    // steerTurn joins the instruction to it instead of cancelling the model's work.
+    cancel() {},
   });
 
   // While the agent waits on a question, what is typed answers it; it doesn't queue behind the turn.
@@ -67,7 +76,12 @@ export function createChatQueue(onRefused: (why: string, prompt: RefusedPrompt) 
   };
   // Patched in place: the runtime keys its dispatch bookkeeping on this adapter object.
   adapter.enqueue = remember(() => adapter.items, adapter.enqueue.bind(adapter));
-  adapter.steer = remember(() => adapter.steerItems, adapter.steer.bind(adapter));
+  const steerNow = adapter.steer.bind(adapter);
+  adapter.steer = (m) => {
+    // fx can join text to a running turn; an image becomes its next turn, so keep it queued.
+    if (promptOf(m).images.length) { adapter.enqueue(m); return; }
+    remember(() => adapter.steerItems, steerNow)(m);
+  };
   const remove = adapter.remove.bind(adapter);
   adapter.remove = (id) => { originals.delete(id); remove(id); };
 

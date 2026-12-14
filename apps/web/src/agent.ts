@@ -38,6 +38,10 @@ import { designReviewTool, type Capture } from "./tools/designReview";
 import { auditTool } from "./tools/audit";
 import { securityTool } from "./tools/security";
 import { publishTool } from "./tools/publish";
+import { BackgroundTasks, backgroundTools } from "./tools/background";
+import { formatTextPage } from "./tools/output";
+import { PROGRESS_STEER, TurnProgress } from "./tools/progress";
+import { EXPLORE_PROMPT, exploreTools } from "./tools/explore";
 import { planGuard } from "./plan";
 import { turnMode } from "./ui/planMode";
 import { currentInstructions } from "./projectInstructions";
@@ -71,6 +75,8 @@ export type AgentUi = {
   captureViews?: Capture;
   /** axe-core and timing numbers for the preview's page (audit_page, src/ui/audit.ts). */
   audit?(): Promise<string>;
+  /** A background command finished, whether the turn is still running or not. */
+  background?(text: string): void;
 };
 
 /** One question for the person: up to five short options, and they can always answer in their own words. */
@@ -284,7 +290,7 @@ function notSecrets(path: string) {
 }
 
 /** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user, and any authorized native tools. */
-function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] = []): FxAgentHostTool[] {
+function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] = [], tasks?: BackgroundTasks): FxAgentHostTool[] {
   return withRedaction([
     ...browser,
     ...native,
@@ -300,15 +306,15 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
     },
     {
       name: "read_file",
-      description: "Reads a file. Paths are relative to /home/user/app; ~/.factory/skills/… reads the guides.",
+      description: "Reads a UTF-8 file, including a saved command output under /tmp/noveo/. Paths are relative to /home/user/app; ~/.factory/skills/… reads the guides. Long files take offset (zero-based character) and limit (500-100000); the result names the next offset.",
       idempotent: true,
-      inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
-      async execute({ path }: { path: string }) {
-        if (isSkillPath(path)) return readSkillFile(path);
+      inputSchema: { type: "object", properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 500, maximum: 100_000 } }, required: ["path"] },
+      async execute({ path, offset, limit }: { path: string; offset?: number; limit?: number }) {
+        if (isSkillPath(path)) return formatTextPage(path, await readSkillFile(path), offset, limit);
         notSecrets(path);
         const text = await readFile(path);
         if (text === null) throw new Error(`${path} does not exist`);
-        return text;
+        return formatTextPage(path, text, offset, limit);
       },
     },
     {
@@ -393,17 +399,19 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
     addIntegrationTool(ui.ask ? (q, signal) => ui.ask!(q, signal) : undefined),
     {
       name: "run",
-      description: "Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available, and returns its output (60 s limit).",
+      description: `Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available. Foreground commands have a 60 s limit. Large output keeps its full text in a guest file and returns a preview plus its path.${tasks ? " Set background: true for a long build or test; it returns a task id and completion arrives automatically." : ""}`,
       idempotent: false,
-      inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
-      async execute({ command }: { command: string }, { signal }: { signal: AbortSignal }) {
+      inputSchema: { type: "object", properties: { command: { type: "string" }, ...(tasks ? { background: { type: "boolean", description: "Run without the 60 s foreground limit. Default false." } } : {}) }, required: ["command"] },
+      async execute({ command, background }: { command: string; background?: boolean }, { signal }: { signal: AbortSignal }) {
         await refreshLogs(command);
         if (isDevCommand(command)) { const d = await runDevCommand(); return `${d.output}\n[exit ${d.code}]`; }
+        if (background && tasks) return tasks.start(command, signal);
         // Stop (a cancelled turn) kills the command in the guest too.
         const r = await exec(command, 60_000, signal);
         return r.code === null ? `${r.output}\n[stopped after 60 s]` : `${r.output}\n[exit ${r.code}]`;
       },
     },
+    ...(tasks ? backgroundTools(tasks) : []),
   ]);
 }
 const withRedaction = (tools: (FxAgentHostTool | HostTool)[]): FxAgentHostTool[] =>
@@ -436,34 +444,47 @@ function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[]
       type: "object",
       properties: {
         description: { type: "string", description: "3-6 words on what it does, shown to the user." },
+        role: { type: "string", enum: ["builder", "explore"], description: "builder (default) may write its assigned files; explore only reads." },
         task: { type: "string", description: "The complete task." },
       },
       required: ["description", "task"],
     },
-    async execute({ task }: { description: string; task: string }, { signal, executionId }: { signal?: AbortSignal; executionId?: string }) {
+    async execute({ task, role = "builder" }: { description: string; task: string; role?: "builder" | "explore" }, { signal, executionId }: { signal?: AbortSignal; executionId?: string }) {
       if (subRunning >= MAX_SUB) await new Promise<void>((r) => subQueue.push(r));
       subRunning++;
+      const explore = role === "explore";
+      const shared = hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui, native).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name));
       const agent = createFxAgent({
         name: `sub-${++agentSeq}`,
         ...providerOptions(route, model),
         model,
-        instructions: [SUB, subAgentContext(full, kind), native.length ? "The authorized native workspace is available through host_* tools. Use those by default for tasks in that workspace; they are separate from the in-tab app." : "", await guidesPrompt(kind)].filter(Boolean).join("\n\n"),
-        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui, native).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name)),
+        instructions: [explore ? EXPLORE_PROMPT : SUB, subAgentContext(full, kind), native.length ? "The authorized native workspace is available through host_* tools. Use those by default for tasks in that workspace; they are separate from the in-tab app." : "", await guidesPrompt(kind)].filter(Boolean).join("\n\n"),
+        tools: explore ? exploreTools(shared) : shared,
       });
       let text = "";
+      const session = agent.session();
+      const progress = new TurnProgress();
+      let stopped = false;
       try {
-        const turn = agent.session().prompt(task, { signal });
+        const turn = session.prompt(task, { signal });
         for await (const ev of turn) {
           if (ev.type === "text_delta") text += ev.delta;
+          if (ev.type === "tool_start") progress.start({ id: ev.id, name: ev.name, input: ev.input ?? ev.inputPreview });
+          if (ev.type === "tool_end") {
+            const action = progress.end(ev);
+            if (action === "steer") await session.steer(PROGRESS_STEER).catch(() => {});
+            if (action === "stop") { stopped = true; await session.cancel().catch(() => {}); }
+          }
           // Its steps show under its row in the chat, as they happen.
-          else if (executionId && ev.type === "tool_start") {
+          if (executionId && ev.type === "tool_start") {
             const i = (ev.input ?? ev.inputPreview ?? {}) as Record<string, unknown>;
             ui.subagent?.(executionId, { id: ev.id, name: ev.name, arg: String(i.path ?? i.command ?? i.query ?? i.url ?? "").slice(0, 120), state: "run" });
           } else if (executionId && ev.type === "tool_end") ui.subagent?.(executionId, { id: ev.id, name: ev.name, arg: "", state: ev.isError ? "error" : "done" });
         }
         const r = await turn.result;
         if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
-        return withoutModelEcho(text).trim().slice(0, 20_000) || "(the sub-agent finished without a report)";
+        const report = withoutModelEcho(text).trim().slice(0, explore ? 4000 : 6000);
+        return [report || "(the sub-agent finished without a report)", stopped ? "Stopped after repeated tool calls made no progress." : ""].filter(Boolean).join("\n\n");
       } finally {
         subRunning--;
         subQueue.shift()?.();
@@ -526,6 +547,8 @@ function askUser(ui: AgentUi) {
 export { basePrompt };
 
 let agentSeq = 0;
+const ACTIVE_TURNS = new Set<FxSession>();
+
 /** `kind`: the open project's (src/targets.ts), which picks the prompt, the guides and where images go. */
 export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next", effort?: "low" | "medium" | "high"): Promise<AgentPair> {
   const images = targetOf(kind).images;
@@ -551,26 +574,45 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ? `Native workspace: ${host.workspace}. The user allowed files and commands on this computer. Use host_* tools by default for software work there instead of the in-tab file/run tools. The open in-tab project is separate: use its ordinary tools only for that project or when the user asks. Native changes do not update the in-tab preview.`
     : "";
   const browser = { ...loaded, tools: loaded.tools.filter(on) };
-  const agent = createFxAgent({
+  let current: FxSession | undefined;
+  const tasks = new BackgroundTasks(({ id, command, code }) => {
+    const text = `${id} finished with exit ${code}: ${command.slice(0, 160)}`;
+    ui.background?.(text);
+    if (current && ACTIVE_TURNS.has(current)) {
+      void current.steer(`${text}. Use task_status to read its result, then continue the request. Do not restart the command unless its result says to.`).catch(() => {});
+    } else {
+      // An idle session must not start another model turn by itself.
+      void agentPing(`${id} finished with exit ${code}.`, "done").catch(() => {});
+    }
+  });
+  const create = async (useEffort: boolean) => createFxAgent({
     // A saved conversation (after a reload, or another model source): new sessions continue it.
     ...(checkpoint ? { checkpoint } : {}),
     // A new agent per provider, model or prompt: agents sharing a name must share a configuration.
     name: `chat-${++agentSeq}`,
     ...providerOptions(route, model),
-    ...(effort ? { model: { id: model, effort } } : { model }),
+    ...(effort && useEffort ? { model: { id: model, effort } } : { model }),
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
     instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
-      ...hostTools(browser.tools, ui, native), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
+      ...hostTools(browser.tools, ui, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
       ...withRedaction([downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
   });
+  // A custom provider can omit its model's effort metadata. As for the small status model,
+  // retry the agent itself without the optional level instead of refusing every turn.
+  let agent: FxAgent;
+  try { agent = await create(true); }
+  catch (e) {
+    if (!effort || (e as { code?: unknown }).code !== "LIBFX_MODEL_UNSUPPORTED_EFFORT") throw e;
+    agent = await create(false);
+  }
 
-  let current: FxSession | undefined;
   return {
     agent,
     session: () => (current ??= agent.session()),
     async close() {
+      await tasks.close();
       await agent.close();
       await browser.close();
       await user?.close();
@@ -594,27 +636,43 @@ function withoutModelEcho(text: string): string {
 
 export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentUi, signal?: AbortSignal) {
   const turn = session.prompt(prompt, { signal });
+  const progress = new TurnProgress();
+  let stopped = false;
+  ACTIVE_TURNS.add(session);
   // The reply's first text is held until a line ends (or 240 characters), so that notice can be taken out.
   let lead: string | null = "";
   const flush = () => { if (lead) { const t = withoutModelEcho(lead); if (t) ui.text(t); } lead = null; };
-  for await (const ev of turn) {
-    if (ev.type === "text_delta") {
-      if (lead === null) ui.text(ev.delta);
-      else { lead += ev.delta; if (/\n\s*\S/.test(lead) || lead.length > 240) flush(); }
-      continue;
+  try {
+    for await (const ev of turn) {
+      if (ev.type === "text_delta") {
+        if (lead === null) ui.text(ev.delta);
+        else { lead += ev.delta; if (/\n\s*\S/.test(lead) || lead.length > 240) flush(); }
+        continue;
+      }
+      if (ev.type === "reasoning_delta") {
+        // Held reply text goes first, so the transcript keeps the order the model wrote in.
+        if (lead) flush();
+        ui.reasoning?.(ev.delta);
+        continue;
+      }
+      if (ev.type === "tool_start" || ev.type === "tool_end") flush();
+      if (ev.type === "tool_start") {
+        progress.start({ id: ev.id, name: ev.name, input: ev.input ?? ev.inputPreview });
+        ui.toolStart(ev.id, ev.name, ev.input ?? ev.inputPreview);
+      } else if (ev.type === "tool_end") {
+        ui.toolEnd(ev.id, ev.name, ev.isError, ev.content);
+        const action = progress.end(ev);
+        if (action === "steer") await session.steer(PROGRESS_STEER).catch(() => {});
+        if (action === "stop") { stopped = true; await session.cancel().catch(() => {}); }
+      }
     }
-    if (ev.type === "reasoning_delta") {
-      // Held reply text goes first, so the transcript keeps the order the model wrote in.
-      if (lead) flush();
-      ui.reasoning?.(ev.delta);
-      continue;
-    }
-    if (ev.type === "tool_start" || ev.type === "tool_end") flush();
-    if (ev.type === "tool_start") ui.toolStart(ev.id, ev.name, ev.input ?? ev.inputPreview);
-    else if (ev.type === "tool_end") ui.toolEnd(ev.id, ev.name, ev.isError, ev.content);
+  } finally {
+    ACTIVE_TURNS.delete(session);
   }
   flush();
-  return turn.result;
+  const result = await turn.result;
+  if (!stopped) return result;
+  return { ...result, error: { name: "NoProgress", message: "Stopped after repeated tool calls made no progress. Review the steps, then ask for a different approach." } };
 }
 
 /**

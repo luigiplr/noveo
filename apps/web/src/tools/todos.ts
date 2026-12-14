@@ -9,7 +9,7 @@ const STATUSES = new Set<TodoStatus>(["pending", "active", "done"]);
 export const updateTodosTool: HostTool = {
   name: "update_todos",
   description:
-    "A short checklist for a task with three or more steps, shown to the user above the chat box. Send the whole list each time: one item active while you work on it, done when finished. Skip it for small tasks.",
+    "A short checklist for a task with three or more steps, shown to the user above the chat box. Send the whole list each time: exactly one item active while work remains, and done only when that step is fully finished. Update it as each step starts and finishes; don't batch completions. Leave a blocked step active rather than marking it done. Skip it for small tasks.",
   idempotent: true,
   writes: false,
   inputSchema: {

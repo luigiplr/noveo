@@ -50,6 +50,9 @@ test("write tools are refused, reading tools are not", () => {
   assert.match(planRefusal("write_file", { path: "a" }), /read-only/);
   assert.match(planRefusal("spawn_agent", {}), /read-only/);
   assert.match(planRefusal("run", { command: "rm x" }), /read-only/);
+  assert.match(planRefusal("run", { command: "ls", background: true }), /background commands/);
+  assert.match(planRefusal("task_stop", { id: "bg-1" }), /read-only/);
+  assert.equal(planRefusal("task_status", { id: "bg-1" }), null);
   assert.equal(planRefusal("read_file", { path: "a" }), null);
   assert.equal(planRefusal("run", { command: "ls" }), null);
 });

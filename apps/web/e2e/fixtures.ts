@@ -23,6 +23,7 @@ type Factory = {
   writeFile(path: string, content: string): Promise<void>;
   exec(cmd: string): Promise<{ code: number | null; output: string }>;
   send(text: string): Promise<string | null>;
+  steerTurn(text: string): Promise<string | null>;
   newChat(): Promise<void>;
   projects: { open(id: string): Promise<void>; create(name: string): Promise<unknown>; rename(id: string, name: string): Promise<void>; remove(id: string): Promise<void>; refresh(): Promise<void> };
 };

@@ -2,7 +2,7 @@
 // attachments and mode, the fix-it pass, and the version it leaves), and retry, stop, a new
 // chat, /btw, and a turn a reload cut short carrying on.
 // The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
-import type { AgentUi } from "@/agent";
+import type { AgentUi, TurnPrompt } from "@/agent";
 import { clearTodos } from "../todos";
 import * as linux from "@/linux";
 import { rest } from "@/pilot";
@@ -35,6 +35,7 @@ let agentFull = false;
 let agentGuides = "";
 let agentServers = "";
 let controller: AbortController | undefined;
+let recordSteer: ((prompt: TurnPrompt) => void) | null = null;
 /** A turn a reload cut short, about to carry on (resumeAfterReload), and the cancel of its wait. */
 let pendingResume: Resume | null = null;
 let cancelResume: (() => void) | null = null;
@@ -106,6 +107,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const planning = mode === "plan";
   // The turn's steps as they happen, so a reload can carry it on (src/ui/reloadResume.ts).
   const rec = turnRecorder(getState().projectId ?? "default", () => kv.set(chatKey("items"), getState().chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined, mode);
+  recordSteer = rec.steer;
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
   // The agent cursor appears only for actions on the page (pilot.ts); thinking and file
   // work show in the activity line instead.
@@ -189,6 +191,10 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     diagnose: () => diagnose().then(async (d) => (await import("@/diagnostics")).formatDiagnostics(d)),
     captureViews: async () => (await import("../views")).captureViews(),
     audit: async () => (await import("../audit")).auditPage(),
+    background(text) {
+      push({ kind: "meta", id: nextId(), text, tone: "muted" });
+      void kv.set(chatKey("items"), getState().chat).catch(() => {});
+    },
     subagent(callId, step) {
       const id = tools.get(callId);
       if (!id) return;
@@ -251,14 +257,23 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
-    push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
+    const label = r.stopReason === "end_turn" ? "Done" : r.stopReason === "max_model_turns" ? "Step limit reached" : r.stopReason === "max_output_tokens" ? "Output limit reached" : r.stopReason === "cancelled" ? "Stopped" : r.stopReason;
+    push({ kind: "meta", id: nextId(), text: `${label} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
     const trouble = takeModelTrouble();
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
+    else if (r.stopReason === "max_model_turns" || r.stopReason === "max_output_tokens") push({ kind: "meta", id: nextId(), text: "Send “continue” to pick up from here.", tone: "error" });
   };
   const since = getState().chat.length;
   try {
     setTurnMode(mode);
     let r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+    // A custom provider can reject an optional effort level only when its first turn starts.
+    // Nothing ran: rebuild once without it and replay from before the prompt.
+    if (r.error?.code === "LIBFX_MODEL_UNSUPPORTED_EFFORT" && s.effort && getState().chat.length === since) {
+      dropAgent();
+      chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, undefined);
+      r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+    }
     // libfx refused the saved conversation before doing anything: carry on from its finished
     // turns, then from none, rather than fail every turn from now on (src/ui/journalRepair.ts).
     if (r.error && getState().chat.length === since) {
@@ -295,6 +310,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const trouble = takeModelTrouble();
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
+    recordSteer = null;
     endThought();
     stopStatus();
     setTurnMode("build");
@@ -337,6 +353,26 @@ function lastReply(): string {
 
 // A model request waiting to be tried again says so in the turn's status line.
 onModelRetry((w) => set({ turnNote: w ? retryNote(w) : null }));
+
+/** Joins an instruction to the active fx turn. Images stay queued: fx cannot join those mid-turn. */
+export async function steerTurn(text: string, images: PromptImage[] = [], files: PromptFile[] = [], from?: { by: { name: string; color: string }; ai?: string }): Promise<string | null> {
+  if (!getState().busy || !chatAgent.pair) return send(text, images, files, from);
+  if (images.length) return "Images can't join a running turn. Queue them instead.";
+  text = text.trim();
+  const withFiles = [text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  if (!withFiles) return null;
+  push({ kind: "user", id: nextId(), text, ...(files.length ? { files } : {}), ...from });
+  void kv.set(chatKey("items"), getState().chat).catch(() => {});
+  recordSteer?.(withFiles);
+  try {
+    await chatAgent.pair.session().steer(withFiles);
+    return null;
+  } catch (e) {
+    const why = explain(e instanceof Error ? e.message : String(e), getState().settings);
+    push({ kind: "meta", id: nextId(), text: why, tone: "error" });
+    return why;
+  }
+}
 
 export const stop = () => { cancelResume?.(); controller?.abort(); };
 

@@ -21,7 +21,7 @@ import type { ChatMode } from "@/plan";
 /** One tool call of a turn, with the text the model wrote before it. */
 type JournalStep = { text: string; id: string; name: string; args: string; ok?: boolean; output?: string };
 /** One fx turn: the user's prompt (the first one's is kept apart, see TurnStore.savePrompt), or a follow-up's. */
-export type JournalTurn = { prompt?: string; steps: JournalStep[]; text: string; done: boolean; startedAt: number };
+export type JournalTurn = { prompt?: string; steps: JournalStep[]; text: string; done: boolean; startedAt: number; steering?: string[] };
 /** `plan` / `ask`: a Plan or Ask turn (src/plan.ts), so it carries on read-only after a reload too. */
 export type TurnJournal = { v: 1; attempts: number; turns: JournalTurn[]; plan?: boolean; ask?: boolean };
 
@@ -124,6 +124,13 @@ export function recordTurns(store: TurnStore, from?: TurnJournal, onFirstStep?: 
       }
       flush();
       return prompt;
+    },
+    /** A user's instruction joins this turn without starting another fx turn. */
+    steer(prompt: TurnPrompt) {
+      const t = current();
+      if (!t) return;
+      t.steering = [...(t.steering ?? []), cut(promptText(prompt))];
+      flush();
     },
     wrap(ui: AgentUi): AgentUi {
       let first = onFirstStep;
@@ -246,7 +253,12 @@ export async function resumeFrom(before: Uint8Array | undefined, journal: TurnJo
   const schema = Number(json.history.findLast((h) => h?.execution?.schema_version)?.execution?.schema_version ?? 10);
   const turns = j.turns.map((t) => ({ ...t, steps: t.steps.map((s) => ({ ...s })) }));
   for (const t of turns) close(t);
-  const history = [...json.history, ...turns.map((t, i) => historyTurn(i === 0 ? promptText(first) : (t.prompt ?? ""), t, schema))];
+  // A rebuilt turn's execution schema has no portable steering entry. Keep each steered
+  // instruction as an empty follow-up history turn after the work it redirected.
+  const history = [...json.history, ...turns.flatMap((t, i) => [
+    historyTurn(i === 0 ? promptText(first) : (t.prompt ?? ""), t, schema),
+    ...(t.steering ?? []).map((text) => historyTurn(text, { steps: [], text: "", done: true, startedAt: t.startedAt }, schema)),
+  ])];
   const checkpoint = await sealCheckpoint({ ...json, history }, open?.tail ?? new Uint8Array(4));
   // The images of the first message aren't in the rebuilt history: they come along again.
   const images = promptImages(first);

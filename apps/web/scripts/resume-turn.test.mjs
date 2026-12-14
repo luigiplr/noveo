@@ -108,3 +108,24 @@ test("the rebuilt conversation loads in libfx and goes on from the cut", async (
   assert.match(msgs[6].content, /Not finished/);
   assert.equal(msgs[7].content, CONTINUE_NOTE);
 });
+
+test("a steered instruction survives a reload's rebuilt conversation", async () => {
+  const store = fakeStore();
+  const rec = recordTurns(store);
+  const w = rec.wrap(ui());
+  rec.turn("Build the page");
+  w.toolStart("c1", "read_file", { path: "app/page.jsx" });
+  w.toolEnd("c1", "read_file", false, "export default …");
+  rec.steer("Use a quieter layout instead");
+  await tick(400);
+  const journal = { ...structuredClone(store.saves.at(-1)), attempts: 1 };
+  await rec.end();
+
+  const r = await resumeFrom(undefined, journal, "Build the page", "m");
+  const sent = [];
+  const session = agentOn(sent, r.checkpoint).session();
+  const turn = session.prompt(r.prompt);
+  for await (const _ of turn);
+  assert.equal((await turn.result).stopReason, "end_turn");
+  assert.ok(sent[0].messages.some((m) => m.role === "user" && m.content === "Use a quieter layout instead"));
+});

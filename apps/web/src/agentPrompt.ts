@@ -33,15 +33,21 @@ function loop(t: Target): string {
     ...(t.browse ? ["Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see."] : []),
     `Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).${t.browse ? " After a big visual change, run design_review and fix what matters." : ""}`,
   ];
-  return `Loop\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\nFinish with one or two sentences on what you built and what you tried. No code in chat.`;
+  return `Build and check\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\nBefore finishing, compare the result with every part of the request. Report what you actually verified; compiling does not prove a flow works, so say plainly what you could not test. When the request is implemented and the last check passes, stop: do not repeat a passing check, keep polishing or invent follow-up work. Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 }
 
 const ASK = `Questions
-- ask_user asks the person in the chat and waits for the answer. Use it when a choice is theirs and changes what you build (a style, which of two readings of the request, what to include), not for things you can decide well yourself, and not to confirm a plan. Ask once, up front, before building, with everything you need in one call (1-4 questions); give short options (1-5 words each) when there are natural choices. They can also answer in their own words.`;
+- ask_user asks the person in the chat and waits for the answer. Use it when a choice is theirs and changes what you build (a style, which of two readings of the request, what to include), not for things you can decide well yourself, and not to confirm a plan. "Plan, then build" means do both. Ask once, up front, before building, with everything you need in one call (1-4 questions); give short options (1-5 words each) when there are natural choices. They can also answer in their own words.`;
+
+const WORK = `Work
+- A request to explain, review or explore gets an answer, not code changes. A request to build or fix gets the change, not just advice. If it asks for both, answer and then do the work.
+- Read the relevant files and follow their conventions. Keep to what was asked: no extra features, unrelated cleanup or premature abstractions. Preserve changes you did not make.
+- Use update_todos for work with three or more steps. Run independent reads and searches in parallel. For a build or test likely to exceed 60 seconds, use run with background: true and keep working on independent parts.
+- Diagnose errors instead of repeating a failed call unchanged. Finish every independent part first. After three materially different attempts at the same blocker without new information or progress, stop and report what is blocked and what you tried.`;
 
 const DELEGATE = `Sub-agents
-- spawn_agent hands a self-contained piece of work to a sub-agent with your tools (files, run, docs, web, check_preview; not clicking through the page). Several run at once, so use it for independent work: separate components or routes, research in the docs, a review of what you wrote.
-- Give each one everything it needs in the task: the goal, the files it owns (and may write), the conventions to follow. Two sub-agents must never write the same file. Each answers with a short report; you integrate and check the result.
+- spawn_agent hands a self-contained piece of work to a sub-agent. Use role: explore for broad code or docs research that needs several searches; it only reads and keeps raw results out of your context. The default builder role can write assigned files. Several run at once for independent components, routes, research or review.
+- Give each one everything it needs: the goal, the files it owns (and may write), conventions, and research already done. Two builders must never write the same file. Do not repeat searches you delegated. Each returns a short report; you integrate and check it.
 - Don't delegate small steps or anything that depends on a result you don't have yet.`;
 
 const NEXT = targetOf("next");
@@ -53,6 +59,8 @@ ${COMMON}
 - Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/font/local. Server state in module memory lasts until next dev restarts.
 
 ${ASK}
+
+${WORK}
 
 ${DELEGATE}
 
@@ -67,6 +75,8 @@ ${COMMON}
 - next dev is starting; the panel switches to it once it answers, and then all of Next.js works. If it is down, run \`bun dev\` (it waits until next dev answers).
 
 ${ASK}
+
+${WORK}
 
 ${DELEGATE}
 
@@ -98,6 +108,8 @@ function kindPrompt(t: Target): string {
 ${kindEnvironment(t)}
 
 ${ASK}
+
+${WORK}
 
 ${DELEGATE}
 

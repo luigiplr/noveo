@@ -6,7 +6,7 @@
 // install pins and the checklist's folding are unit tests (scripts/agent-tools.test.mjs).
 import type { Page, TestInfo } from "@playwright/test";
 import { test, expect, preview, allowIssue } from "./fixtures";
-import { scripted, tool } from "./agent";
+import { chat, scripted, tool } from "./agent";
 
 /** A route of the app for a test, opened in the preview (next dev may need a moment to see it). */
 async function page(app: Page, route: string, jsx: string) {
@@ -243,6 +243,71 @@ test.describe("the agent's own tools, through a scripted turn", () => {
     // All done, the card goes once the turn ends.
     await scripted(app, [["update_todos", { todos: ["Read the page", "Make the background white", "Check it in the preview"].map((text) => ({ text, status: "done" })) }]]);
     await expect(card).toBeHidden();
+  });
+
+  test("a text message steers the active fx turn", async ({ app }) => {
+    const script = 'Run the e2e script.\n[e2e] call run {"command":"sleep 3; printf steered"}';
+    await app.evaluate((text) => { void window.factory.send(text); }, script);
+    await expect.poll(async () => (await chat(app)).some((i) => i.kind === "tool" && i.state === "run")).toBe(true);
+    const why = await app.evaluate(() => window.factory.steerTurn("Keep the change small."));
+    expect(why).toBeNull();
+    expect((await chat(app)).some((i) => i.kind === "user" && i.text === "Keep the change small.")).toBe(true);
+    await app.waitForFunction(() => !window.factory.state.busy, null, { timeout: 30_000 });
+    expect((await chat(app)).some((i) => i.kind === "agent" && i.text?.startsWith("e2e done"))).toBe(true);
+  });
+
+  test("repeated failures steer, then stop instead of looping", async ({ app }) => {
+    const from = (await chat(app)).length;
+    const script = `Run the e2e script.\n${Array.from({ length: 3 }, () => '[e2e] call read_file {"path":"missing-e2e"}').join("\n")}`;
+    await app.evaluate((text) => { void window.factory.send(text); }, script);
+    await app.waitForFunction(() => !window.factory.state.busy, null, { timeout: 60_000 });
+    const items = (await chat(app)).slice(from);
+    expect(items.filter((i) => i.kind === "tool" && i.name === "read_file")).toHaveLength(3);
+    expect(items.some((i) => i.kind === "meta" && i.text?.includes("repeated tool calls made no progress"))).toBe(true);
+  });
+
+  test("background commands finish and keep their output", async ({ app }) => {
+    const started = await scripted(app, [["run", { command: "sleep 2; printf 'background-e2e'", background: true }]]);
+    const id = /bg-[a-z0-9-]+/i.exec(started.reply)?.[0];
+    expect(id, started.reply).toBeTruthy();
+    await app.waitForTimeout(3000);
+    const done = await scripted(app, [["task_status", { id }]]);
+    expect(done.reply).toContain("finished with exit 0");
+    expect(done.reply).toContain("background-e2e");
+    expect(done.reply).toContain(`/tmp/noveo/tasks/${id}/output.log`);
+  });
+
+  test("a background command can be stopped", async ({ app }) => {
+    const started = await scripted(app, [["run", { command: "sleep 60", background: true }]]);
+    const id = /bg-[a-z0-9-]+/i.exec(started.reply)?.[0];
+    expect(id, started.reply).toBeTruthy();
+    const stopped = await scripted(app, [["task_stop", { id }]]);
+    expect(stopped.reply).toContain("finished with exit 143");
+  });
+
+  test("large command output is recoverable through paged read_file", async ({ app }) => {
+    const result = await app.evaluate(() => window.factory.exec(`node -e 'process.stdout.write("BEGIN" + "x".repeat(30000) + "END")'`));
+    expect(result.output).toContain("BEGIN");
+    expect(result.output).toContain("END");
+    const path = /Full output: (\/tmp\/noveo\/output\/[^.]+\.log)/.exec(result.output)?.[1];
+    expect(path, result.output).toBeTruthy();
+    const read = await scripted(app, [["read_file", { path, offset: 29990, limit: 500 }]]);
+    expect(read.reply).toContain("END");
+    expect(read.reply).toContain("characters 29991–30008 of 30008");
+  });
+
+  test("Explore sub-agents get no write tools and only read-only run", async ({ app }) => {
+    const result = await app.evaluate(async () => {
+      const { exploreTools } = await import(/* @vite-ignore */ "/src/tools/explore.ts") as typeof import("@/tools/explore");
+      const fake = (name: string) => ({ name, description: name, idempotent: true, inputSchema: { type: "object" }, execute: () => "ran" });
+      const tools = exploreTools([fake("read_file"), fake("write_file"), fake("run"), fake("web_search")]);
+      let refused = "";
+      try { await tools.find((t) => t.name === "run")!.execute({ command: "rm -rf x" }, { signal: new AbortController().signal, executionId: "e", sessionId: "s" }); }
+      catch (e) { refused = (e as Error).message; }
+      return { names: tools.map((t) => t.name), refused };
+    });
+    expect(result.names).toEqual(["read_file", "run", "web_search"]);
+    expect(result.refused).toContain("Explore is read-only");
   });
 
   test("add_integration asks for the key, installs, and says what to write", async ({ app }) => {
