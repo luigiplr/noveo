@@ -12,6 +12,7 @@ import type * as OAuthLib from "oauth4webapi";
 import { netFetch } from "@/net";
 import { kv } from "@/ui/kv";
 import { popupSignIn, publicClient, redirectUri, tokenStore, type Tokens } from "@/ui/oauth/core";
+import { attachSkills, detachSkills, forgetSkills } from "./skillHub";
 
 export type UserServer = {
   id: string;
@@ -61,10 +62,12 @@ export async function addServer(s: Omit<UserServer, "id">): Promise<UserServer> 
 
 export async function updateServer(id: string, patch: Partial<UserServer>) {
   const list = await loadServers();
+  if (patch.enabled === false || patch.url !== undefined) forgetSkills(skillKey(id));
   await saveServers(list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
 }
 
 export async function removeServer(id: string) {
+  forgetSkills(skillKey(id));
   await saveServers((await loadServers()).filter((s) => s.id !== id));
   await tokensOf(id).clear().catch(() => {});
 }
@@ -195,6 +198,8 @@ export async function userMcpTools(): Promise<{ tools: any[]; instructions: stri
     try {
       const client = await withTimeout(connect(s), 15_000, s.name);
       const mcp = await createMcpAdapter(fxClient(client), { serverName: s.name, prefix: prefixOf(s) });
+      // A server that serves skills lists them in Settings → Skills and the agent's index (./skillHub).
+      await attachSkills(skillKey(s.id), s.name, "connection", client, () => connect(s)).catch((e) => console.warn(`[mcp] ${s.name}'s skills:`, (e as Error).message));
       return { s, mcp };
     } catch (e) {
       console.warn(`[mcp] ${s.name} is unavailable:`, (e as Error).message);
@@ -206,9 +211,14 @@ export async function userMcpTools(): Promise<{ tools: any[]; instructions: stri
     tools: adapters.flatMap((a) => a.mcp.tools),
     instructions: adapters.filter((a) => a.mcp.instructions.trim()).map((a) => `${a.s.name} (tools ${prefixOf(a.s)}*):\n${a.mcp.instructions.trim().slice(0, 2000)}`).join("\n\n"),
     failed,
-    close: async () => { await Promise.all(adapters.map((a) => a.mcp.close().catch(() => {}))); },
+    close: async () => {
+      for (const a of adapters) detachSkills(skillKey(a.s.id));
+      await Promise.all(adapters.map((a) => a.mcp.close().catch(() => {})));
+    },
   };
 }
+
+const skillKey = (id: string) => `connection:${id}`;
 
 /** Changes when the agent's set of servers does (factory.ts makes a new agent then). */
 export async function serversSignature(): Promise<string> {

@@ -14,11 +14,15 @@ export type SkillSource =
   | { kind: "builtin"; label: string; url?: string }
   | { kind: "github"; url: string; repo: string; ref: string }
   | { kind: "upload"; file: string }
-  | { kind: "made" };
+  | { kind: "made" }
+  /** Served by an MCP server: a connection in Settings, or an extension (src/mcp/skillHub.ts). */
+  | { kind: "mcp"; label: string; via: "connection" | "extension"; key: string };
 
 export type Skill = {
-  /** The folder under ~/.factory/skills: "design", or "user/<name>" for an added one. */
+  /** The folder under ~/.factory/skills: "design", or "user/<name>" for an added one; "mcp/<server>/<name>" for a server's. */
   id: string;
+  /** Its SKILL.md as an MCP skill resource (read_skill reads it; src/mcp/skillsServer.ts serves Noveo's). */
+  uri: string;
   name: string;
   description: string;
   /** One short line for the agent's index. */
@@ -96,6 +100,7 @@ const builtIns: Array<Omit<Skill, "enabled"> & { text: string }> = Object.entrie
     try { fm = parseSkill(text); } catch { /* listed by folder name */ }
     return {
       id,
+      uri: noveoSkillUri(fm?.name ?? id),
       name: fm?.name ?? id,
       description: fm?.description ?? "",
       hint: meta?.hint ?? shortHint(fm?.description ?? id),
@@ -132,12 +137,26 @@ export const onSkillsChange = (l: () => void) => (listeners.add(l), () => void l
 /** Bumps on every change (useSyncExternalStore's snapshot). */
 export const skillsVersion = () => version;
 
-/** Every guide, built-in first, then added ones in the order they were added. */
+// Skills served by MCP servers (connections, extensions), as src/mcp/skillHub.ts last listed them.
+const remote = new Map<string, Skill[]>();
+
+/** Lists (or, with no skills, clears) what one MCP server serves. The on/off setting applies by id. */
+export function setRemoteSkills(source: Extract<SkillSource, { kind: "mcp" }>, skills: Array<{ uri: string; name: string; description: string; license?: string }>) {
+  if (!skills.length) remote.delete(source.key);
+  else remote.set(source.key, skills.map((s) => ({
+    id: `mcp/${source.key}/${s.name}`, uri: s.uri, name: s.name, description: s.description, hint: shortHint(s.description),
+    license: s.license, source, builtIn: false, enabled: true,
+  })));
+  changed();
+}
+
+/** Every guide, built-in first, then added ones in the order they were added, then servers'. */
 export function listSkills(): Skill[] {
   return [
     ...builtIns.map(({ text: _t, ...s }) => ({ ...s, enabled: !disabled.has(s.id) })),
     ...users.map((u) => ({
       id: `user/${u.name}`,
+      uri: noveoSkillUri(`user/${u.name}`),
       name: u.name,
       description: u.description,
       hint: shortHint(u.description),
@@ -146,7 +165,20 @@ export function listSkills(): Skill[] {
       builtIn: false,
       enabled: !disabled.has(`user/${u.name}`),
     })),
+    ...[...remote.values()].flat().map((s) => ({ ...s, enabled: !disabled.has(s.id) })),
   ];
+}
+
+/** Noveo's own guides as MCP skills: skill://noveo/<name>/SKILL.md, added ones under user/. */
+export const NOVEO_SKILLS = "skill://noveo/";
+export function noveoSkillUri(path: string) {
+  return `${NOVEO_SKILLS}${path}/SKILL.md`;
+}
+
+/** An added guide's files, by path inside its folder. */
+export async function userSkillFiles(name: string): Promise<Record<string, string> | null> {
+  await ready;
+  return users.find((u) => u.name === name)?.files ?? null;
 }
 
 /** The guide a path under ~/.factory/skills belongs to ("design", "user/x"), or null for README.md and the like. */
@@ -188,8 +220,8 @@ export async function guidesPrompt(): Promise<string> {
   const on = listSkills().filter((s) => s.enabled);
   if (!on.length) return "";
   return [
-    "Guides (read_file the path when one fits the task; Settings turns them on and off):",
-    ...on.map((s) => `- ${s.name}: ${s.hint}. ~/.factory/skills/${s.id}/SKILL.md`),
+    "Guides (read_skill the uri when one fits the task; Settings turns them on and off):",
+    ...on.map((s) => `- ${s.name}: ${s.hint}. ${s.uri}`),
   ].join("\n");
 }
 

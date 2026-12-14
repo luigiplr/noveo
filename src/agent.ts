@@ -16,6 +16,7 @@ import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { relayedFetch, relayFirstFetch, tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
+import { readSkillTool } from "./tools/readSkill";
 import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
@@ -325,6 +326,7 @@ function notSecrets(path: string) {
 function hostTools(browser: any[], ui: AgentUi): any[] {
   return withRedaction([
     ...browser,
+    readSkillTool,
     {
       name: "list_files",
       description: "Lists the app's files (without node_modules and .next).",
