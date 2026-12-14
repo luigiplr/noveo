@@ -11,15 +11,20 @@ const presets = [
   { id: "anthropic", label: "Anthropic", group: "key" },
   { id: "oauth-anthropic", label: "Anthropic", group: "signin" },
   { id: "google", label: "Google Gemini", group: "key" },
+  { id: "xai", label: "xAI", group: "key" },
+  { id: "oauth-grok", label: "Grok", group: "signin" },
   { id: "oauth-somethingnew", label: "New", group: "signin" },
 ];
 
 test("the big labs come first, a sign-in joins its lab, and the lab names it", () => {
   const b = brandsOf(presets);
-  assert.deepEqual(b.map((x) => x.id), ["anthropic", "openai", "google", "gateway", "aperture", "oauth-somethingnew"]);
+  assert.deepEqual(b.map((x) => x.id), ["anthropic", "openai", "google", "xai", "gateway", "aperture", "oauth-somethingnew"]);
   const openai = b.find((x) => x.id === "openai");
   assert.equal(openai.label, "OpenAI");
   assert.deepEqual(openai.ways, [{ way: "signin", preset: "oauth-openai" }, { way: "key", preset: "openai" }]);
+  const xai = b.find((x) => x.id === "xai");
+  assert.equal(xai.label, "xAI");
+  assert.deepEqual(xai.ways, [{ way: "signin", preset: "oauth-grok" }, { way: "key", preset: "xai" }]);
 });
 
 test("a tile says how a lab is reached", () => {

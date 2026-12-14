@@ -10,6 +10,7 @@ export type Brand = { id: string; label: string; ways: Array<{ way: Way; preset:
 const SIGN_IN_OF: Record<string, string> = {
   "oauth-anthropic": "anthropic",
   "oauth-openai": "openai",
+  "oauth-grok": "xai",
   "oauth-mistral": "mistral",
   "oauth-kimi": "moonshot",
   "oauth-openrouter": "openrouter",
