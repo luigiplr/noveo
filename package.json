@@ -22,6 +22,7 @@
     "extension": "pnpm --filter @noveo/extension dev",
     "extension:build": "pnpm --filter @noveo/extension build && pnpm --filter @noveo/extension build:firefox",
     "extension:zip": "pnpm --filter @noveo/extension zip",
+    "extension:store": "pnpm --filter @noveo/extension zip:store",
     "extension:safari": "pnpm --filter @noveo/extension build:safari"
   },
   "dependencies": {

@@ -26,8 +26,8 @@ export function App() {
       </header>
       <p className="text-xs leading-relaxed text-muted-foreground">
         {s.enabled
-          ? "Noveo can reach sites that block browser tabs, from this browser. Only Noveo's pages can use it, with no cookies and nothing on your local network."
-          : "Off: sites that block browser tabs stay out of Noveo's reach."}
+          ? "Noveo's connection to the web, straight from this browser. Only Noveo's pages can use it. It sends no cookies and stays off your local network."
+          : "Off. Noveo connects through the tab alone, so some providers and sites won't answer it."}
       </p>
       <div className="rounded-lg bg-surface px-3 py-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground tabular-nums">{s.requests}</span> request{s.requests === 1 ? "" : "s"} made for Noveo
