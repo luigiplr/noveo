@@ -32,19 +32,35 @@ import { connect, REMOTE, type PeerLink, type Transport } from "./transport";
 import { EMPTY, enqueue, finish, nextFor, reap, start as startTurn, unqueue, type Ask, type Person, type Room, type TurnState } from "./turns";
 
 // --- who you are ------------------------------------------------------------------------------
-export const COLORS = ["#f59e0b", "#2dd4bf", "#f472b6", "#a78bfa", "#84cc16", "#fb923c", "#38bdf8", "#fb7185"];
+/** Soft pastels, one per person, around the hue circle so neighbours in the list look different.
+ *  Dark text (text-black/80) reads on every one of them. */
+export const COLORS = ["#fca5a5", "#fdba74", "#fcd34d", "#bef264", "#86efac", "#5eead4", "#7dd3fc", "#a5b4fc", "#c4b5fd", "#f9a8d4"];
 const NAME_KEY = "noveo.collab.name";
-const COLOR_KEY = "noveo.collab.color";
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 /** The name you gave, or null until you've given one (asked once, the first time you share or join). */
 export const savedName = () => read(NAME_KEY);
-function myColor(): string {
-  const c = read(COLOR_KEY);
-  if (c && COLORS.includes(c)) return c;
-  const pick = COLORS[Math.floor(Math.random() * COLORS.length)];
-  write(COLOR_KEY, pick);
-  return pick;
+/** A name's place in COLORS (FNV-1a over its lowercase form): the same name, the same colour. */
+function colorIndex(name: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of name.trim().toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193);
+  return (h >>> 0) % COLORS.length;
+}
+export const colorFor = (name: string) => COLORS[colorIndex(name)];
+const myColor = () => colorFor(savedName() || "Guest");
+
+/** Colours for everyone here: each by name, and when two names land on the same colour, the
+ *  one who came later takes the next free one. Every browser sees the same people in the same
+ *  order (by client id), so everyone works out the same colours; nobody's own claim is trusted. */
+function colorsFor(people: Array<{ id: number; name: string }>): Map<number, string> {
+  const taken = new Set<number>(), out = new Map<number, string>();
+  for (const p of [...people].sort((a, b) => a.id - b.id)) {
+    let i = colorIndex(p.name);
+    for (let k = 0; k < COLORS.length && taken.has(i); k++) i = (i + 1) % COLORS.length;
+    taken.add(i);
+    out.set(p.id, COLORS[i]);
+  }
+  return out;
 }
 
 // --- what the views read ----------------------------------------------------------------------
@@ -133,12 +149,13 @@ export const sharedDoc = () => s?.doc ?? null;
 
 const LOCAL = "local", DISK = "disk";
 
-function newSession(keys: RoomKeys, me: Person): Session {
+function newSession(keys: RoomKeys): Session {
   const doc = new Y.Doc();
   const awareness = new Awareness(doc);
   // Our own presence is renewed every 15 s; someone silent for 30 s is gone. A dropped peer also
-  // goes when its connection closes (transport.ts), which is sooner.
-  awareness.setLocalState({ user: { name: me.name, color: me.color } });
+  // goes when its connection closes (transport.ts), which is sooner. It carries the name given
+  // here, so the others see it from the first moment, not "Guest".
+  awareness.setLocalState({ user: { name: savedName() || "Guest", color: myColor() } });
   const session: Session = {
     doc, awareness, keys,
     transport: null as unknown as Transport,
@@ -177,7 +194,7 @@ export async function startSharing(): Promise<void> {
   try {
     const code = newCode();
     const keys = await deriveKeys(code);
-    s = newSession(keys, { id: 0, name: "", color: "" });
+    s = newSession(keys);
     const me = person();
     const name = f.projects.find((p) => p.id === f.projectId)?.name ?? "Project";
     // The owner's AI is on offer from the start when they have one set up.
@@ -220,7 +237,7 @@ export async function join(input: string): Promise<void> {
   set({ phase: "joining", code, role: "guest", error: null, ended: null, join: { found: false, link: null, copied: null } });
   try {
     const keys = await deriveKeys(code);
-    s = newSession(keys, { id: 0, name: "", color: "" });
+    s = newSession(keys);
     set({ me: person() });
     wire();
     // The owner's doc arrives in one piece (their answer to our sync step 1): its meta says how
@@ -426,12 +443,13 @@ function peersChanged() {
   if (!session) return;
   const owner = (session.meta.get("owner") as number | undefined) ?? null;
   const peers: Peer[] = [];
-  session.awareness.getStates().forEach((st: Presence, id) => {
-    if (!st.user) return;
-    // Names and colours come from other browsers: kept to plain text and one of our colours.
-    const color = COLORS.includes(st.user.color) ? st.user.color : COLORS[id % COLORS.length];
+  const states = [...session.awareness.getStates()].filter(([, st]) => (st as Presence).user) as Array<[number, Presence]>;
+  // Names come from other browsers, kept to plain text; colours are worked out here (colorsFor).
+  const nameOf = (st: Presence) => String(st.user!.name ?? "Guest").slice(0, 40) || "Guest";
+  const colors = colorsFor(states.map(([id, st]) => ({ id, name: nameOf(st) })));
+  states.forEach(([id, st]) => {
     peers.push({
-      id, name: String(st.user.name ?? "Guest").slice(0, 40) || "Guest", color, self: id === session.doc.clientID, owner: id === owner,
+      id, name: nameOf(st), color: colors.get(id)!, self: id === session.doc.clientID, owner: id === owner,
       tab: st.tab ?? null, route: st.route ?? null, file: st.file ?? null, pointer: st.pointer ?? null, following: st.following ?? null,
       typing: !!st.typing, doing: st.doing ?? null, link: id === session.doc.clientID ? null : links[id] ?? "connecting", ai: st.ai ?? null,
     });

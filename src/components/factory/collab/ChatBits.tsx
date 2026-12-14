@@ -17,7 +17,7 @@ export function AskedBy() {
   if (!by) return null;
   const mine = by.name === me;
   return (
-    <span className="flex items-center gap-1.5 text-2xs" style={mine ? undefined : { color: by.color }}>
+    <span className="flex items-center gap-1.5 text-2xs" style={mine ? undefined : { color: `color-mix(in oklch, ${by.color} 45%, var(--foreground))` }}>
       {!mine && <Avatar name={by.name} color={by.color} size={16} className="shadow-none" />}
       <span className={mine ? "text-muted-foreground" : "font-medium"}>{mine ? "You" : by.name}</span>
       {ai && <span className="text-muted-foreground">· on {ai}'s AI</span>}

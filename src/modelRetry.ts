@@ -105,6 +105,9 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
       } catch (e) {
         if (e instanceof ModelUnavailableError) throw e;
         if (signal?.aborted || (e as Error)?.name === "AbortError") throw e;
+        // The Relay (and the extension, when there is none) refused or isn't there: say so now,
+        // since waiting won't change it.
+        if ((e as Error)?.name === "RelayUnavailable") throw e;
         // Up but refusing the browser (CORS): no wait helps.
         if (navigator.onLine && (await reachable(req.url))) throw e;
         failures++;

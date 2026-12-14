@@ -67,11 +67,20 @@ export function blockedLine(url: string, err: unknown): string {
  */
 export const relayedFetch: typeof fetch = async (input, init) => {
   const relay = await import("./relay");
-  if (relayIsUp() && await relay.relayPaired()) return relay.relayFetch(input, init);
+  if (relayIsUp() && await relay.relayPaired()) return relay.relayFetch(input, init).catch((e) => viaExtension(e, input, init));
   const ext = await import("./extension");
   if (await ext.extensionPresent()) return ext.extensionFetch(input, init);
   return relay.relayFetch(input, init);
 };
+
+/** A Relay that refuses or has stopped (an older version after a pairing change, say) hands the
+ *  request to the extension when it is installed, rather than failing the turn. */
+async function viaExtension(e: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if ((e as Error)?.name !== "RelayUnavailable") throw e;
+  const ext = await import("./extension");
+  if (!(await ext.extensionPresent())) throw e;
+  return ext.extensionFetch(input, init);
+}
 
 /**
  * For hosts that never allow a browser (ChatGPT's sign-in and Codex): straight through the
@@ -80,7 +89,7 @@ export const relayedFetch: typeof fetch = async (input, init) => {
  */
 export const relayFirstFetch: typeof fetch = async (input, init) => {
   const relay = await import("./relay");
-  return (await relay.relayPaired()) ? relay.relayFetch(input, init) : netFetch(input, init);
+  return (await relay.relayPaired()) ? relay.relayFetch(input, init).catch((e) => viaExtension(e, input, init)) : netFetch(input, init);
 };
 
 /** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */
