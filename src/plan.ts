@@ -65,8 +65,11 @@ export function parsePlan(text: string): Plan | null {
   return { title: title || "Plan", ...(summary ? { summary } : {}), steps, questions };
 }
 
-/** The plan card as the person left it: each step's text and check, answers to its questions, and whether it was built. */
-export type PlanCardState = { steps: { text: string; on: boolean }[]; answers?: string[]; built?: boolean };
+/**
+ * The plan card as the person left it: each step's text and check, answers to its questions,
+ * and whether it was built, or sent back with a revision request (a newer plan replaces it).
+ */
+export type PlanCardState = { steps: { text: string; on: boolean }[]; answers?: string[]; built?: boolean; revised?: boolean };
 
 /** The card's state: what was saved with its reply, else every step of the plan, checked. */
 export const planCard = (plan: Plan | null, saved?: PlanCardState): PlanCardState =>
@@ -79,6 +82,18 @@ export const keptSteps = (card: PlanCardState) => card.steps.filter((s) => s.on 
 export function buildPrompt(steps: string[], questions: string[] = [], answers: string[] = []) {
   const answered = questions.flatMap((q, i) => (answers[i]?.trim() ? [`- ${q} ${answers[i].trim()}`] : []));
   return `Build this plan:\n${steps.map((s) => `- ${s.trim()}`).join("\n")}${answered.length ? `\n\nAnswers to your questions:\n${answered.join("\n")}` : ""}`;
+}
+
+/** The plan turn that sends a plan back: the plan as the person left it, and what should change. */
+export function revisePrompt(title: string, card: PlanCardState, questions: string[], request: string) {
+  const steps = card.steps.filter((s) => s.text.trim()).map((s) => `- ${s.on ? "" : "(skipped) "}${s.text.trim()}`);
+  const answers = card.answers ?? [];
+  const answered = questions.flatMap((q, i) => (answers[i]?.trim() ? [`- ${q} ${answers[i].trim()}`] : []));
+  return [
+    `Revise this plan, "${title}":\n${steps.join("\n")}`,
+    answered.length ? `Answers to your questions:\n${answered.join("\n")}` : "",
+    `What should change:\n${request.trim()}`,
+  ].filter(Boolean).join("\n\n");
 }
 
 /** "/plan <ask>" or "/ask <ask>": the mode and the ask, or null when the text isn't either command. */

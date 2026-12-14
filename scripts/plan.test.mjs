@@ -1,7 +1,7 @@
 // Plan mode's pure parts (src/plan.ts) and the project instructions' AGENTS.md section (src/projectGuide.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt, isReadOnlyCommand, keptSteps, modeCommand, modeNote, parsePlan, planCard, planCommand, planGuard, planRefusal } from "../src/plan.ts";
+import { buildPrompt, isReadOnlyCommand, keptSteps, modeCommand, revisePrompt, modeNote, parsePlan, planCard, planCommand, planGuard, planRefusal } from "../src/plan.ts";
 import { isPlanTurn, recordTurns, resumeFrom, turnModeOf } from "../src/ui/resumeTurn.ts";
 import { INSTRUCTIONS_CAP, instructionsIn, instructionsPrompt, PROJECT_AGENTS_MD, withInstructions } from "../src/projectGuide.ts";
 
@@ -159,4 +159,12 @@ test("an Ask turn's journal keeps its mode", async () => {
   assert.equal(turnModeOf(rec.journal), "ask");
   assert.equal(isPlanTurn(rec.journal), false);
   await rec.end();
+});
+
+test("a revision sends the plan as it was left, with what should change", () => {
+  const card = { steps: [{ text: "Hero", on: true }, { text: "Pricing", on: false }, { text: " ", on: true }], answers: ["Yes"] };
+  assert.equal(
+    revisePrompt("Landing page", card, ["Dark mode too?"], " Add a FAQ "),
+    'Revise this plan, "Landing page":\n- Hero\n- (skipped) Pricing\n\nAnswers to your questions:\n- Dark mode too? Yes\n\nWhat should change:\nAdd a FAQ',
+  );
 });

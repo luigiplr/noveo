@@ -3,12 +3,14 @@
 // it (Enter adds a step after it, Backspace on an empty one removes it), skip it from its row,
 // and answer the plan's questions. The tile fills in while the plan streams.
 // "Build it" sends the steps still kept, with the answers, as a normal turn (the mode goes back
-// to Build); "Revise" puts the cursor in the composer in Plan mode to ask for another plan.
-// The card's edits and whether it was built are kept with its reply (savePlanCard), so a
-// reload shows it as it was left: a built plan says "Built" and can't be edited.
+// to Build); "Revise" sends the plan back, as it was left, with what should change, as a
+// Plan turn: the new plan comes as a new card and this one says "Revised".
+// The card's edits and whether it was built or revised are kept with its reply (savePlanCard),
+// so a reload shows it as it was left; a built or revised plan can't be edited.
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
 import type { DataMessagePartProps } from "@assistant-ui/react";
 import { Check, ChevronRight, Hammer, ListChecks, PencilLine, Plus, Undo2, X } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,7 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { savePlanCard, send, useFactory, type ChatItem } from "@/ui/factory";
 import { setChatMode } from "@/ui/planMode";
 import { cn } from "@/ui/utils";
-import { buildPrompt, keptSteps, parsePlan, planCard, type Plan, type PlanCardState } from "@/plan";
+import { buildPrompt, keptSteps, parsePlan, planCard, revisePrompt, type Plan, type PlanCardState } from "@/plan";
 import type { PlanData } from "./runtime";
 
 /** Typing in a step or an answer saves once it pauses for this long; anything else saves at once. */
@@ -48,8 +50,8 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
   const [edited, setEdited] = useState<PlanCardState | null>(null);
   const card = edited ?? planCard(plan, data.card);
   const [open, setOpen] = useState(false);
-  // The build this card started is still running (after a reload it is simply built).
-  const [building, setBuilding] = useState(false);
+  // The build or revision this card started is still running (after a reload it is simply done).
+  const [building, setBuilding] = useState<"build" | "revise" | null>(null);
   const busy = useFactory((s) => s.busy);
   // The plan is still being written: the turn runs and this is its latest reply.
   const drafting = useFactory((s) => s.busy && !data.card && lastReply(s.chat) === data.id);
@@ -73,26 +75,25 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
 
   if (!plan) return null;
   const built = card.built === true;
+  const done = built || card.revised === true;
   const kept = keptSteps(card);
   const answers = card.answers ?? [];
-  const canBuild = !busy && !built && kept.length > 0;
+  const canBuild = !busy && !done && kept.length > 0;
 
-  const build = () => {
+  // Building or revising closes the card for edits; if the turn can't start, it opens again.
+  const finish = (how: "build" | "revise", prompt: string) => {
     setOpen(false);
-    setChatMode("build");
+    setChatMode(how === "build" ? "build" : "plan");
     const was = card;
-    update({ ...card, built: true }, true);
-    setBuilding(true);
-    void send(buildPrompt(kept, plan.questions, answers)).then((why) => {
-      setBuilding(false);
-      if (why) update({ ...was, built: false }, true);
+    update({ ...card, ...(how === "build" ? { built: true } : { revised: true }) }, true);
+    setBuilding(how);
+    void send(prompt).then((why) => {
+      setBuilding(null);
+      if (why) update(was, true);
     });
   };
-  const revise = () => {
-    setOpen(false);
-    setChatMode("plan");
-    setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
-  };
+  const build = () => finish("build", buildPrompt(kept, plan.questions, answers));
+  const revise = (request: string) => finish("revise", revisePrompt(plan.title, card, plan.questions, request));
 
   const count = [
     kept.length === card.steps.length ? plural(card.steps.length, "step") : `${kept.length} of ${plural(card.steps.length, "step")}`,
@@ -115,11 +116,15 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
         </button>
-        {built && !building ? (
+        {building ? (
+          <Badge variant="muted" className="shrink-0"><Spinner className="size-3" /> {building === "build" ? "Building" : "Revising"}</Badge>
+        ) : built ? (
           <Badge variant="ok" className="shrink-0"><Check /> Built</Badge>
+        ) : done ? (
+          <Badge variant="muted" className="shrink-0"><PencilLine /> Revised</Badge>
         ) : !drafting && (
           <Button size="sm" className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs" onClick={build} disabled={!canBuild}>
-            {building ? <Spinner /> : <Hammer className="size-3.5" />} {building ? "Building" : "Build it"}
+            <Hammer className="size-3.5" /> Build it
           </Button>
         )}
       </div>
@@ -128,7 +133,7 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
         onOpenChange={(o) => { if (!o) flush(); setOpen(o); }}
         plan={plan}
         card={card}
-        locked={built || drafting}
+        locked={done || drafting}
         drafting={drafting}
         canBuild={canBuild}
         count={count}
@@ -153,7 +158,7 @@ type DialogProps = {
   update(next: PlanCardState, now: boolean): void;
   flush(): void;
   build(): void;
-  revise(): void;
+  revise(request: string): void;
 };
 
 function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild, count, update, flush, build, revise }: DialogProps) {
@@ -161,6 +166,9 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
   const answers = card.answers ?? [];
   const ids = useId();
   const [editing, setEditing] = useState<number | null>(null);
+  const [request, setRequest] = useState("");
+  const canRevise = canBuild && request.trim().length > 0;
+  const sendRevision = () => { if (canRevise) { revise(request); setRequest(""); } };
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = field.current;
@@ -285,10 +293,27 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
               ))}
             </div>
           )}
+          {!card.built && !card.revised && (
+            <div className="flex flex-col gap-1.5 border-t pt-4">
+              <label htmlFor={`${ids}-revise`} className="text-2xs font-medium text-muted-foreground">Ask for changes</label>
+              <Textarea
+                id={`${ids}-revise`}
+                value={request}
+                onChange={(e) => setRequest(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendRevision(); }
+                }}
+                placeholder="What should change?"
+                disabled={drafting}
+                rows={2}
+                className="min-h-16 resize-none text-ui"
+              />
+            </div>
+          )}
         </DialogBody>
-        {!card.built && (
+        {!card.built && !card.revised && (
           <DialogFooter>
-            <Button variant="ghost" onClick={revise} disabled={drafting}>
+            <Button variant="outline" onClick={sendRevision} disabled={!canRevise}>
               <PencilLine className="size-3.5" /> Revise
             </Button>
             <Button onClick={build} disabled={!canBuild}>
