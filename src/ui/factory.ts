@@ -502,7 +502,8 @@ let touchedTimer: number | undefined;
 /** Re-reads state.projectTouched (debounced; a `diff` against ~/.factory/starter in the guest). */
 function refreshTouched() {
   clearTimeout(touchedTimer);
-  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t, touchedKnown: true }), () => set({ touchedKnown: true })), 400);
+  // A check that fails shows the page rather than the examples: a project's own page is never hidden.
+  touchedTimer = window.setTimeout(() => void linux.projectTouched().then((t) => set({ projectTouched: t, touchedKnown: true }), () => set({ projectTouched: true, touchedKnown: true })), 400);
 }
 
 /**
@@ -1454,6 +1455,8 @@ export async function start() {
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });
      refreshTouched();
+    // Files written outside the agent and the editor (a shell, fx) count too.
+    linux.onFilesChanged(refreshTouched);
     // next dev now, so the preview runs on it as soon as it can (a restored snapshot has it running already).
     void adoptNext(true);
 

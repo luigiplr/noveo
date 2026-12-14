@@ -255,11 +255,13 @@ export function PreviewPane() {
   if (base !== null && reveal && reveal.until !== null) setReveal(null);
   // The stack's logo forms once Linux is up; the line under it names the stack.
   const stack = phase === "ready" ? (isFrameworkKind(kind) ? FRAMEWORKS[kind].label : "Next.js") : undefined;
+  // What the dev server is doing (installing packages, trying again) while the first page waits on it.
+  const serverNote = phase === "ready" && health !== "up" ? note : null;
   /* oxlint-disable react/jsx-key -- [overlay, scene] tuples */
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
   else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
   else if (handingOver) [overlay, scene] = [null, before];
-  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
+  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} stack={stack} note={serverNote} />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
@@ -271,7 +273,7 @@ export function PreviewPane() {
   else if (blankHeld && down === null && !busy) [overlay, scene] = [<PageBlank route={route} onReload={reload} />, "failed"];
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
-  else if (blank && !started) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
+  else if (blank && !started) [overlay, scene] = [<Booting word={firstWord} stack={stack} note={serverNote} />, "boot"];
   else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} kind={kind} />, "idle"];
   /* oxlint-enable react/jsx-key */
   // The agent's cursor only over the app: over the build's own scene it would point at nothing.
@@ -395,13 +397,17 @@ const SCENE_LINE = "text-heading leading-7 font-medium tracking-tight text-trans
  * the mark and the word, and under them what it is waiting on and for how long.
  */
 function Booting({ word = "Starting", note, stack }: { word?: string; note?: string | null; stack?: string }) {
-  const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
+  const all = useFactory((s) => s.steps);
+  const steps = all.filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
   const [log, setLog] = useState(false);
   const waiting = useFactory((s) => s.bootWaiting);
   const failed = steps.find((s) => s.state === "error");
-  const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined);
+  // The dev server's own start (a stack's first install can take minutes) says so past a minute, with the log.
+  const turbo = all.find((s) => s.id === "turbo");
+  const slowServer = secs > 60 && turbo?.state === "active" ? { ...turbo, label: stack ?? turbo.label } : undefined;
+  const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined) ?? slowServer;
   return (
     <BootStage word={word}>
       {waiting && (

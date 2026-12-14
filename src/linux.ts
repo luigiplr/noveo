@@ -1220,6 +1220,9 @@ function saveSoon() {
   saveCalm = 0;
   if (saveLoop) { clearTimeout(saveTimer); saveTimer = setTimeout(saveLoop, SAVE_EVERY[0]); }
 }
+// Told when the save loop finds the project's files changed, whoever wrote them (a shell, fx, git).
+const filesListeners = new Set<() => void>();
+export function onFilesChanged(l: () => void) { filesListeners.add(l); return () => void filesListeners.delete(l); }
 /** Saves the open project whenever its files changed: every few seconds (a quick `find`), and as the tab is hidden or closed. */
 function keepSaving() {
   clearTimeout(saveTimer);
@@ -1227,7 +1230,10 @@ function keepSaving() {
     if (!openId || diskGone || saving) return;
     const changed = await changedSinceSave().catch(() => false);
     saveCalm = changed ? 0 : saveCalm + 1;
-    if (changed) await saveOpen().catch(() => {});
+    if (changed) {
+      await saveOpen().catch(() => {});
+      for (const l of filesListeners) l();
+    }
   };
   saveLoop = () => void check().finally(() => {
     if (diskGone) return;
