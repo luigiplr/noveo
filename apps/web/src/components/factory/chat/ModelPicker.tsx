@@ -15,6 +15,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { ModelsPicture } from "./ModelsPicture";
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
 import { OwnersModel } from "../collab/ChatBits";
@@ -202,7 +204,22 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-[min(36rem,calc(100vw-1.5rem))] p-0" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
-        {/* Our own search across every source: cmdk's filter would only see the rows on screen. */}
+        {sources.length === 0 ? (
+          // Nothing set up yet: a picture of a source joining, and the one way on.
+          <Empty className="gap-4 px-6 pt-2 pb-6">
+            <ModelsPicture className="h-36 w-full" />
+            <EmptyHeader>
+              <EmptyTitle>No models yet</EmptyTitle>
+              <EmptyDescription>Sign in with ChatGPT or Claude, or add an API key.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button size="sm" onClick={() => { onOpenChange(false); onOpenSettings(); }}>
+                <Plus className="size-3.5" /> Add a provider
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+        // Our own search across every source: cmdk's filter would only see the rows on screen.
         <Command shouldFilter={false}>
           <CommandInput value={q} onValueChange={setQ} placeholder="Search all models" className="text-ui" />
           {typed ? (
@@ -269,6 +286,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
             </Button>
           </div>
         </Command>
+        )}
       </PopoverContent>
     </Popover>
   );
