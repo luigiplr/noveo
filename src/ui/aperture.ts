@@ -16,7 +16,7 @@
 // doesn't apply there, so Aperture works without the admin's grant.
 import { relayIsUp } from "./modelNetwork";
 
-export type ProbeResult =
+type ProbeResult =
   /** Lists models: ready to use. */
   | "works"
   /** Answers with 401/403: up, CORS allowed, but this login has no grant. */

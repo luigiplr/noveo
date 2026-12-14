@@ -31,12 +31,12 @@ export function meId(): string {
   return myId;
 }
 /** You as an author: in a session your name and colour, alone no name (shown as "You"). */
-export function me(): Author {
+function me(): Author {
   const c = getCollab();
   return c.phase === "live" && c.me ? { id: meId(), name: c.me.name, color: c.me.color } : { id: meId(), name: "", color: null };
 }
 
-export type Draft = { anchor: Anchor };
+type Draft = { anchor: Anchor };
 
 export type CommentsState = {
   threads: Thread[];
@@ -51,19 +51,16 @@ export type CommentsState = {
 };
 
 let state: CommentsState = { threads: [], mode: false, open: null, draft: null, shared: false };
-let rev = 0;
 const listeners = new Set<() => void>();
 function set(patch: Partial<CommentsState>) {
   state = { ...state, ...patch };
-  rev++;
   for (const l of listeners) l();
 }
 export const getComments = () => state;
-export const onComments = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+const onComments = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 export function useComments<T>(pick: (s: CommentsState) => T): T {
   return useSyncExternalStore(onComments, () => pick(state), () => pick(state));
 }
-export const useCommentsRev = () => useSyncExternalStore(onComments, () => rev);
 
 // --- where they're kept ------------------------------------------------------------------------
 const keyOf = (project: string) => `comments:${project}`;

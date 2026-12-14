@@ -10,7 +10,7 @@ type Kind = (value: string) => Promise<string | null>;
 /** A name that says the value is private. Public-by-design names are excluded first. */
 const PUBLIC_NAME = /ANON|PUBLISHABLE|PUBLIC_KEY|SITE_KEY|MEASUREMENT_ID|_DSN$|_URL$/;
 const SECRET_NAME = /SECRET|PRIVATE|PASSWORD|PASSWD|SERVICE_ROLE|SERVICE_KEY|ADMIN_KEY|ACCESS_KEY_ID|WEBHOOK_KEY|SIGNING_KEY|_PAT$/;
-export const secretName = (name: string) => SECRET_NAME.test(name) && !PUBLIC_NAME.test(name);
+const secretName = (name: string) => SECRET_NAME.test(name) && !PUBLIC_NAME.test(name);
 /** A wider net for a .env file's names, where every name is a variable. */
 const LOOSE_SECRET_NAME = /SECRET|PRIVATE|PASSWORD|PASSWD|TOKEN|API_KEY|_KEY$|SERVICE_ROLE|DATABASE_URL|_DSN$/;
 const PLACEHOLDER = /^(?:x+|\*+|changeme|change-me|todo|your[-_ ].*|<.*>|\.\.\.|example.*|placeholder|dummy|test|none|null|false|true|0|1)$/i;

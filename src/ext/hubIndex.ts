@@ -49,7 +49,7 @@ export type IndexMeta = { generated: string; total: number; pages: number; pageS
 export type IndexPage = { page: number; entries: IndexEntry[] };
 
 export const SORTS = ["downloads", "recent", "az"] as const;
-export type Sort = (typeof SORTS)[number];
+type Sort = (typeof SORTS)[number];
 export type Query = { q?: string; type?: PartKind; sort?: Sort; page?: number; perPage?: number };
 
 /** Search (name, description, author, keywords), filter by part type, sort and page. */

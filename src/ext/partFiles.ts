@@ -15,7 +15,7 @@ const FOLDER_KINDS: PartKind[] = ["skills", "templates"];
 const FILE_KINDS: PartKind[] = ["extensions", "prompts", "themes"];
 
 /** Whether a path inside a part's folder is worth keeping. */
-export function keepInPart(rel: string): boolean {
+function keepInPart(rel: string): boolean {
   const segs = rel.split("/");
   return !segs.slice(0, -1).some((s) => SKIP_DIRS.has(s)) && !SKIP_FILES.has(segs[segs.length - 1]);
 }

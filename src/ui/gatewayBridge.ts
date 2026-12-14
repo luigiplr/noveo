@@ -63,7 +63,7 @@ function toolOutputText(output: Json | undefined): { text: string; images: strin
 }
 
 /** LanguageModelV4 call options to an OpenAI Chat Completions request body. */
-export function toChatCompletions(opts: Json, model: string): Json {
+function toChatCompletions(opts: Json, model: string): Json {
   const messages: Json[] = [];
   for (const m of opts.prompt ?? []) {
     if (m.role === "system") messages.push({ role: "system", content: m.content });

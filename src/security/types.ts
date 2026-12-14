@@ -4,7 +4,7 @@
 /** must: fix before going live. should: worth fixing soon. note: worth a look. */
 export type Level = "must" | "should" | "note";
 
-export type CheckId = "secret" | "public-env" | "env-file" | "gitignore" | "supabase" | "auth" | "html" | "sql" | "cors" | "deps";
+type CheckId = "secret" | "public-env" | "env-file" | "gitignore" | "supabase" | "auth" | "html" | "sql" | "cors" | "deps";
 
 export type Finding = {
   check: CheckId;

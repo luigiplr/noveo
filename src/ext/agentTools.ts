@@ -7,7 +7,7 @@
 import { isCompatible } from "./manifest";
 
 /** A tool-name prefix: letters, digits and _ only; the entry's file name too when a package has several. */
-export function extPrefix(name: string, entry?: string): string {
+function extPrefix(name: string, entry?: string): string {
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   const base = slug(name.replace(/^@[^/]+\//, "")).slice(0, 20) || "ext";
   const tail = entry ? slug(entry.split("/").at(-1)!.replace(/\.m?js$/, "")).slice(0, 16) : "";

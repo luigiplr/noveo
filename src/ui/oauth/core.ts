@@ -14,8 +14,8 @@ import { kv } from "../kv";
 import type { DeviceCode, OAuthStatus } from "./types";
 
 // public/oauth/callback.html: the Worker's assets serve it here, and so does the dev server (vite.config.ts).
-export const CALLBACK_PATH = "/oauth/callback";
-export const CHANNEL = "v0id-oauth";
+const CALLBACK_PATH = "/oauth/callback";
+const CHANNEL = "v0id-oauth";
 export const redirectUri = () => `${location.origin}${CALLBACK_PATH}`;
 
 // oauth4webapi loads on the first sign-in, not with the page.

@@ -179,7 +179,7 @@ let commands: Promise<void> | null = null;
 let bridgeUp: Promise<void> | null = null;
 
 /** Linux's `noveo-pg` and `pg` host commands, once per boot. */
-export function ensureCommands(): Promise<void> {
+function ensureCommands(): Promise<void> {
   return (commands ??= Promise.all([addHostCommand("noveo-pg", bridge), addHostCommand("pg", shell)]).then(() => {}).catch((e) => { commands = null; throw e; }));
 }
 

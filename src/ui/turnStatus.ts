@@ -33,7 +33,7 @@ export function useTurnStatus(): string | null {
 }
 
 /** The smallest model of the chat model's own family that the source offers, or the chat model itself. */
-export function smallModel(s: Pick<ModelSettings, "preset" | "baseUrl" | "model">): string {
+function smallModel(s: Pick<ModelSettings, "preset" | "baseUrl" | "model">): string {
   const model = s.model.trim();
   const ids = knownModels(s) ?? [];
   // Keep the source's naming: "anthropic/claude-…" on a gateway, "claude-…" direct.

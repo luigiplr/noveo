@@ -9,7 +9,7 @@ import { readFile } from "@/linux";
 import { useFactory, type ChatItem } from "@/ui/factory";
 import { PAGE_ROWS, editRows, linesOf, plain, type CodePage, type CodeVerb } from "./codeRows";
 
-export type { CodePage, CodeRow, CodeVerb } from "./codeRows";
+export type { CodePage } from "./codeRows";
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 

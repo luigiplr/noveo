@@ -181,7 +181,7 @@ export function importFolder(p: Picked, opts: { name: string; withGit: boolean; 
 export const addFiles = (files: PickedFile[], progress: (done: number, total: number) => void = () => {}) => writeFiles(files, APP_DIR, progress);
 
 /** The open project's own files (no node_modules, .next or .git), from the guest. */
-export async function projectFiles(): Promise<Map<string, Uint8Array>> {
+async function projectFiles(): Promise<Map<string, Uint8Array>> {
   const r = await guestExec("tar", ["cf", "-", "--exclude=./node_modules", "--exclude=./.next", "--exclude=./.git", "."], { timeoutMs: 300_000 });
   if (r.exitCode !== 0) throw new Error(`tar failed in Linux: ${dec.decode(r.stderr).trim().slice(0, 300)}`);
   // busybox writes GNU long names for paths over 100 bytes; modern-tar reads them.
@@ -195,7 +195,7 @@ export async function projectFiles(): Promise<Map<string, Uint8Array>> {
 export async function downloadZip(name: string) {
   const [files, { zipSync }] = await Promise.all([projectFiles(), import("fflate")]);
   const zip = zipSync(Object.fromEntries(files), { level: 6 });
-  const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
+  const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `${slug(name)}.zip` });
   document.body.append(a);
   a.click();

@@ -9,9 +9,9 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-export type NotifyKind = "done" | "question" | "error" | "info";
+type NotifyKind = "done" | "question" | "error" | "info";
 /** What a click does: open a URL (a deploy), and/or run something in the page. */
-export type NotifyAction = { label?: string; url?: string; run?: () => void };
+type NotifyAction = { label?: string; url?: string; run?: () => void };
 export type NotifyOptions = {
   title: string;
   body?: string;
@@ -50,9 +50,9 @@ function writePref(p: Partial<Pref>) {
 }
 
 const supported = () => typeof window !== "undefined" && "Notification" in window;
-export const permission = (): NotificationPermission | "unsupported" => (supported() ? Notification.permission : "unsupported");
+const permission = (): NotificationPermission | "unsupported" => (supported() ? Notification.permission : "unsupported");
 /** System notifications are on: the browser allows them and the user hasn't turned them off. */
-export const systemOn = () => permission() === "granted" && pref.enabled;
+const systemOn = () => permission() === "granted" && pref.enabled;
 
 // --- what Settings reads ---------------------------------------------------------------------
 type View = { on: boolean; permission: ReturnType<typeof permission> };
@@ -66,7 +66,7 @@ const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.del
 export const useNotify = <T,>(pick: (v: View) => T) => useSyncExternalStore(subscribe, () => pick(view), () => pick(view));
 
 /** The user is not looking at this tab. */
-export const away = () => document.visibilityState !== "visible" || !document.hasFocus();
+const away = () => document.visibilityState !== "visible" || !document.hasFocus();
 /** A dialog is open: the user is watching what it shows. */
 export const dialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]');
 
@@ -188,7 +188,7 @@ export function askToNotify(_why: Asked) {
     cancel: { label: "Not now", onClick: () => void answerPrompt(false) },
   });
 }
-export async function answerPrompt(allow: boolean) {
+async function answerPrompt(allow: boolean) {
   prompting = false;
   toast.dismiss("v0id:ask");
   if (!allow) return writePref({ asked: "dismissed" });

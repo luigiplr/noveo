@@ -6,8 +6,8 @@
 import { useSyncExternalStore } from "react";
 import type { SecretPrompt } from "./host";
 
-export type SecretField = { key: string; name: string; title: string; description?: string };
-export type SecretRequest = { id: number; ext: string; message: string; fields: SecretField[] };
+type SecretField = { key: string; name: string; title: string; description?: string };
+type SecretRequest = { id: number; ext: string; message: string; fields: SecretField[] };
 type Answer = Awaited<ReturnType<SecretPrompt>>;
 
 const waiting = new Map<number, (a: Answer) => void>();
@@ -29,7 +29,7 @@ function fieldsOf(schema: unknown): SecretField[] {
 }
 
 /** What host.ts calls: shows a card and waits for Save or Not now. */
-export const promptForSecret: SecretPrompt = (ext, request) => new Promise((resolve) => {
+const promptForSecret: SecretPrompt = (ext, request) => new Promise((resolve) => {
   const fields = fieldsOf(request.requestedSchema);
   if (!fields.length) { resolve({ action: "decline" }); return; }
   const id = next++;

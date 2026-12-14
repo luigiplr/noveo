@@ -11,7 +11,7 @@ const where = (a: Anchor) => a.file ? `${a.file}${a.line ? `:${a.line}${a.col ? 
 const chipFor = (a: Anchor) => a.component ? `${a.component}${a.file ? ` · ${a.file}${a.line ? `:${a.line}` : ""}` : ""}` : a.file ?? a.tag;
 
 /** One comment's context, as the model reads it. */
-export function describeThread(th: Thread, nameOf: (id: string, name: string) => string): string {
+function describeThread(th: Thread, nameOf: (id: string, name: string) => string): string {
   const a = th.anchor;
   return [
     "A comment pinned to this element of the preview. Change the app so it is addressed.",

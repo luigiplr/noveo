@@ -5,7 +5,7 @@ import { PreviewPane } from "../PreviewPane";
 import { WordPressPane, WordPressToolbar } from "./WordPressPane";
 
 /** Whether the open project is a WordPress one. */
-export function useIsWordPress() {
+function useIsWordPress() {
   return useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind === "wordpress");
 }
 

@@ -9,11 +9,11 @@ import { deployRun, setRun as set } from "./state";
 import { loadDeployEnv } from "./env";
 import { envNames, envSummary } from "./envVars";
 import { credentials, deployKey, projectPrefs, type CredentialProvider } from "./store";
-import { deployTargets, targetOf, type DeployTarget } from "./targets";
+import { deployTargets, targetOf } from "./targets";
 import { DeployError, type DeployContext, type DeployOutcome, type DeployRecord, type LogLevel, type ProviderId } from "./types";
 
 export type { ProviderId } from "./types";
-export { deployRun, useDeployRun, type RunState } from "./state";
+export { useDeployRun } from "./state";
 
 let controller: AbortController | null = null;
 export const cancelDeploy = () => controller?.abort();
@@ -89,15 +89,11 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
   }
 }
 
-export type ProviderInfo = Pick<DeployTarget, "id" | "label" | "blurb" | "needsAccount" | "blocked">;
-export { deployTargets, targetOf, type DeployTarget } from "./targets";
+export { targetOf } from "./targets";
 
 /** ?deploy-fixture=all also offers the blocked targets, to check their flows. */
 const showAll = () => { try { return new URLSearchParams(location.search).get("deploy-fixture") === "all"; } catch { return false; } };
 /** Every target the Deploy dialog shows, in registry order; a blocked one works once the extension or a Relay can reach it (./reach). */
 export const targetIds = (): ProviderId[] => deployTargets.ids();
-/** The targets offered. */
-export const offered = (): ProviderId[] => targetIds().filter((p) => showAll() || !targetOf(p).blocked);
-export const blockedProviders = (): ProviderId[] => (showAll() ? [] : targetIds().filter((p) => targetOf(p).blocked));
 /** Whether a target needs the extension or a Relay to deploy from here. */
 export const needsBridge = (p: ProviderId) => !showAll() && !!targetOf(p).blocked;

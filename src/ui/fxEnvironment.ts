@@ -7,7 +7,7 @@ import { LOGS_GUIDE } from "./guestLogs";
 import { migrateGuide } from "@/projectGuide";
 import { SKILLS_DIR, bundledGuides } from "@/skillsCatalog";
 
-export const FX_ENVIRONMENT = `# This machine
+const FX_ENVIRONMENT = `# This machine
 
 - The project is ${APP_DIR}. It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct, but several times slower than a laptop).
 - The project's dev server starts with Linux, on port ${NEXT_PORT} under the base path /preview, and the user's preview panel shows it: \`next dev --turbopack\` for a Next.js app (until it answers, the panel renders the app in the browser), the framework's own for a Vite, Astro, SvelteKit, Nuxt, React Router or Expo project (the project's AGENTS.md says which). It hot-reloads every file you save. Don't stop or kill it: the factory restarts it within seconds if it goes down (installing missing packages first). If it stays down, run \`pnpm dev\`. A WordPress project has no dev server: its site runs in the preview, and \`wp\` reaches it.

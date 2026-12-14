@@ -9,7 +9,7 @@ const STALE = /Failed to fetch dynamically imported module|Importing a module sc
 let told = false;
 
 /** Whether `e` is a missing chunk of an older build; if so, says so once, with a Reload button. */
-export function noteIfStale(e: unknown): boolean {
+function noteIfStale(e: unknown): boolean {
   const text = e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e ?? "");
   if (!STALE.test(text)) return false;
   if (!told) {

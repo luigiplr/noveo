@@ -42,7 +42,6 @@ export type DiskManifest = {
 // one disk there always was (its store and snapshot keep their names), slot n > 0 has "-s<n>".
 let slot = 0;
 export const setSlot = (n: number) => { slot = n; };
-export const currentSlot = () => slot;
 const slotKey = (m: DiskManifest) => (slot ? `${m.version}-s${slot}` : m.version);
 /** The IndexedDB store (persist name) of this slot's writes to this image. */
 export const storeName = (m: DiskManifest) => `v0id-disk-${slotKey(m)}`;

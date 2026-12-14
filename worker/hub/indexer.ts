@@ -51,7 +51,7 @@ type State = { npm: Record<string, NpmCache>; git: Record<string, GitCache> };
 
 const DAY = 86_400_000;
 const STATE = "state/indexer.json";
-export const USER_AGENT = "noveo-hub-indexer (+https://github.com/luigiplr/noveo)";
+const USER_AGENT = "noveo-hub-indexer (+https://github.com/luigiplr/noveo)";
 
 /** GitHub asked us to slow down (403 or 429): skip it this run. */
 class Backoff extends Error {}
@@ -63,7 +63,7 @@ const repoUrl = (m: Manifest) => (typeof m.repository === "string" ? m.repositor
 const slug = (s: string) => s.toLowerCase().replace(/^@[^/]+\//, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
 /** One index entry from a checked manifest and its file list. */
-export function entryFor(source: Source, m: Manifest, files: string[], extra: { downloads: number; published: string; stars?: number; description?: string }): IndexEntry {
+function entryFor(source: Source, m: Manifest, files: string[], extra: { downloads: number; published: string; stars?: number; description?: string }): IndexEntry {
   const parts: Parts = resolveParts(m, files);
   return {
     id: packageId(source),

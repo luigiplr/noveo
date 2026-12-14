@@ -25,13 +25,13 @@ export type EditError =
   | "dynamic-attr" // the attribute is an expression
   | "empty"; // text can't be emptied from here
 
-export type Edit = { code: string; /** where the change starts */ at: number; /** how much longer the file got */ delta: number };
+type Edit = { code: string; /** where the change starts */ at: number; /** how much longer the file got */ delta: number };
 export type EditResult = Edit | { error: EditError };
 
-export type ClassSource =
+type ClassSource =
   | { kind: "literal" | "call" | "none"; value: string; forwards: boolean }
   | { kind: "dynamic"; forwards: boolean };
-export type TextSource = { kind: "text" | "literal"; value: string } | { kind: "dynamic" | "none" };
+type TextSource = { kind: "text" | "literal"; value: string } | { kind: "dynamic" | "none" };
 
 export type ElementInfo = {
   start: number;
@@ -52,7 +52,7 @@ const CLASS_HELPERS = new Set(["cn", "clsx", "cx", "classNames", "classnames", "
 let cache: { code: string; ast: Any | null } | null = null;
 
 /** The file's syntax tree, or null when it doesn't parse. The last one is kept: edits come in bursts. */
-export function parseSource(code: string): Any | null {
+function parseSource(code: string): Any | null {
   if (cache?.code === code) return cache.ast;
   let ast: Any | null = null;
   try {

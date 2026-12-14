@@ -7,7 +7,7 @@
 // bytes. Pure (no imports), so scripts/guest-net.test.mjs runs it in Node.
 
 export type GuestRequest = { method: string; url: string; headers: [string, string][] };
-export type GuestAnswer = { status: number; statusText: string; headers: [string, string][] };
+type GuestAnswer = { status: number; statusText: string; headers: [string, string][] };
 /** What a host command gets (unkernel's HostCommandContext, the parts used here). */
 export type CommandIo = { stdin: ReadableStream<Uint8Array>; stdout: WritableStream<Uint8Array | string>; signal: AbortSignal };
 export type FetchDeps = {
@@ -101,7 +101,7 @@ export function simpleVariant(method: string, headers: [string, string][]): [str
 }
 
 /** The response head for the proxy: the body comes decoded, so its length and coding go. */
-export function answerHead(res: Response): GuestAnswer {
+function answerHead(res: Response): GuestAnswer {
   const headers: [string, string][] = [];
   res.headers.forEach((v, k) => { if (!RESPONSE_DROP.has(k)) headers.push([k, v]); });
   return { status: res.status, statusText: res.statusText, headers };
@@ -147,7 +147,7 @@ async function readBody(reader: ReadableStreamDefaultReader<Uint8Array>, parts: 
 const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
 
 /** Relay first when one is the default; otherwise browser, preflight-free retry, then fallback. */
-export async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps: FetchDeps, signal: AbortSignal): Promise<Response> {
+async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps: FetchDeps, signal: AbortSignal): Promise<Response> {
   const url = targetUrl(req.url, deps.secure);
   const headers = sendable(req.method, req.headers);
   const init = (h: [string, string][]): RequestInit => ({

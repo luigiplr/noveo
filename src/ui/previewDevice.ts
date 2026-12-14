@@ -7,7 +7,7 @@ export type Device = "desktop" | "tablet" | "phone";
 export type DeviceView = { device: Device; rotated: boolean };
 
 /** Each device's CSS size, upright: width by height. */
-export const DEVICE_SIZE: Record<Exclude<Device, "desktop">, [number, number]> = { tablet: [820, 1180], phone: [390, 844] };
+const DEVICE_SIZE: Record<Exclude<Device, "desktop">, [number, number]> = { tablet: [820, 1180], phone: [390, 844] };
 
 /** Stacks whose apps are phone apps: no Desktop size. */
 export const isMobileKind = (kind?: string) => kind === "expo";
@@ -26,7 +26,7 @@ function read(lane: Lane): DeviceView {
 
 const views: Record<Lane, DeviceView> = { web: read("web"), mobile: read("mobile") };
 const laneOf = (kind?: string): Lane => (isMobileKind(kind) ? "mobile" : "web");
-export const deviceView = (kind?: string) => views[laneOf(kind)];
+const deviceView = (kind?: string) => views[laneOf(kind)];
 export function setDeviceView(next: Partial<DeviceView>, kind?: string) {
   const lane = laneOf(kind);
   const view = { ...views[lane], ...next };

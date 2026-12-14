@@ -13,7 +13,7 @@ import { dedupe, sortFindings } from "./report";
 import type { SecretHit } from "./secrets";
 import type { Finding, Report, SourceText } from "./types";
 
-export type { Finding, Level, Report } from "./types";
+export type { Report } from "./types";
 
 // Text the scanners read. Lockfiles are read on their own; images and fonts can't hold code.
 const TEXT = /\.(m?[jt]sx?|cjs|json|html?|md|mdx|txt|ya?ml|toml|xml|sql|sh)$|(^|\/)\.env(\.[\w.-]+)?$|(^|\/)\.npmrc$/i;

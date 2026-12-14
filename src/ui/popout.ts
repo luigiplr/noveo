@@ -26,7 +26,7 @@ const popped = new Map<PaneId, Popped>();
 const slots = new Map<PaneId, Slot>();
 const listeners = new Set<() => void>();
 /** What React reads: a new object on every change (the React Compiler memoizes on identity). */
-export type PopoutState = {
+type PopoutState = {
   has(id: PaneId): boolean;
   kind(id: PaneId): PopKind | null;
   header(id: PaneId): HTMLElement | null;
@@ -73,7 +73,6 @@ export const usePopouts = () => useSyncExternalStore(subscribe, () => state);
 export const isPopped = (id: PaneId) => popped.has(id);
 /** Whether any pane is in its own window (it can be seen while this page is hidden). */
 export const anyPopped = () => popped.size > 0;
-export const poppedWindow = (id: PaneId) => popped.get(id)?.win ?? null;
 export const paneHost = (id: PaneId) => slots.get(id)?.host ?? null;
 export function dismissReopen() { reopenable = []; emit(); }
 

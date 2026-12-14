@@ -4,11 +4,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createHtmlPortalNode, InPortal, OutPortal } from "react-reverse-portal";
-import { AppWindow, PictureInPicture2, Undo2, X } from "lucide-react";
+import { AppWindow, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  PANE_TITLES, afterMove, bringBack, dismissReopen, pipSupported, popOut, registerSlot, usePopouts, type PaneId,
+  PANE_TITLES, afterMove, bringBack, dismissReopen, popOut, registerSlot, usePopouts, type PaneId,
 } from "@/ui/popout";
 import { PortalContainer } from "@/ui/portalContainer";
 
@@ -89,30 +89,6 @@ function Placeholder({ id }: { id: PaneId }) {
         </div>
       </div>
     </div>
-  );
-}
-
-/** The header button that pops the pane out (⌥-click: always on top, where Chrome allows it). */
-export function PopoutButton({ id, onPop }: { id: PaneId | null; onPop?: (kind: "window" | "pip") => void }) {
-  const pip = pipSupported();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-          disabled={!id}
-          onClick={(e) => { if (!id) return; const kind = e.altKey ? "pip" : "window"; if (onPop) onPop(kind); else void popOut(id, kind); }}
-          aria-label="Pop out"
-        >
-          <PictureInPicture2 className="size-3.5" strokeWidth={1.75} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        Pop out (⌘⇧P){pip && <span className="block opacity-70">⌥-click keeps it on top</span>}
-      </TooltipContent>
-    </Tooltip>
   );
 }
 

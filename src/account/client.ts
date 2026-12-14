@@ -11,7 +11,7 @@ const make = async () => {
   return createAuthClient({ baseURL: `${location.origin}/api/auth`, plugins: [emailOTPClient(), passkeyClient(), stripeClient({ subscription: true })] });
 };
 
-export type AuthClient = Awaited<ReturnType<typeof make>>;
+type AuthClient = Awaited<ReturnType<typeof make>>;
 
 let client: Promise<AuthClient> | undefined;
 export const authClient = () => (client ??= make());

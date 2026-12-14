@@ -20,7 +20,7 @@ export type PasteRequest = { url: string; message: string; placeholder?: string 
 /** An experimental provider's warning. Settings shows it before every sign-in. */
 export type OAuthWarning = { title: string; points: string[]; acknowledge: string; confirm: string };
 
-export type StartOptions = {
+type StartOptions = {
   signal?: AbortSignal;
   /** Device flows call this with the code to show; popup flows never do. */
   onDeviceCode?: (code: DeviceCode) => void;

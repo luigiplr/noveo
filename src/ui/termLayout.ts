@@ -8,9 +8,9 @@ export type Dir = "row" | "col"; // row: side by side (split right); col: stacke
 /** A pane: a shell (in `cwd`), the dev server's log (`view: "dev"`) or the boot log (`"boot"`). */
 export type View = "dev" | "boot";
 export type Leaf = { kind: "leaf"; id: string; cwd?: string; view?: View };
-export type Split = { kind: "split"; id: string; dir: Dir; children: Node[]; sizes: number[] };
+type Split = { kind: "split"; id: string; dir: Dir; children: Node[]; sizes: number[] };
 export type Node = Leaf | Split;
-export type Tab = { id: string; title: string; root: Node; focus: string };
+type Tab = { id: string; title: string; root: Node; focus: string };
 /** Tabs are tmux windows; `v` marks the layout's shape (older ones start over). */
 export type Layout = { v?: 2; tabs: Tab[]; active: string | null };
 
@@ -22,7 +22,7 @@ export function leaves(n: Node): Leaf[] {
 }
 
 /** A shell, the dev server and the boot log, the shell open. */
-export function newLayout(): Layout {
+function newLayout(): Layout {
   const l = addTab(addTab(addTab({ v: 2, tabs: [], active: null }), undefined, "dev"), undefined, "boot");
   return { ...l, active: l.tabs[0].id };
 }

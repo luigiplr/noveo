@@ -1,8 +1,8 @@
 // Fetching an image to save in the generated app. Kept free of browser and Linux imports so
 // scripts/image-download.test.mjs can prove the hotlink fallback with ordinary Responses.
 
-export const MAX_REMOTE_IMAGE_BYTES = 20 * 2 ** 20;
-export const IMAGE_PROXY_PATH = "/preview-image";
+const MAX_REMOTE_IMAGE_BYTES = 20 * 2 ** 20;
+const IMAGE_PROXY_PATH = "/preview-image";
 
 /** The session-only, same-origin URL a generated app's plain <img> can use. */
 export function imageProxyUrl(url: string): string {

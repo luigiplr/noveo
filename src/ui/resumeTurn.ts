@@ -19,7 +19,7 @@ import type { AgentUi, TurnPrompt } from "@/agent";
 import type { ChatMode } from "@/plan";
 
 /** One tool call of a turn, with the text the model wrote before it. */
-export type JournalStep = { text: string; id: string; name: string; args: string; ok?: boolean; output?: string };
+type JournalStep = { text: string; id: string; name: string; args: string; ok?: boolean; output?: string };
 /** One fx turn: the user's prompt (the first one's is kept apart, see TurnStore.savePrompt), or a follow-up's. */
 export type JournalTurn = { prompt?: string; steps: JournalStep[]; text: string; done: boolean; startedAt: number };
 /** `plan` / `ask`: a Plan or Ask turn (src/plan.ts), so it carries on read-only after a reload too. */
@@ -57,13 +57,13 @@ const cut = (s: string) => (s.length > KEEP ? `${s.slice(0, KEEP)}\n… (cut aft
 const argsOf = (input: unknown) => {
   try { return JSON.stringify(input ?? {}, (_k, v) => (typeof v === "string" ? cut(v) : v)); } catch { return "{}"; }
 };
-export const promptText = (p: TurnPrompt): string =>
+const promptText = (p: TurnPrompt): string =>
   typeof p === "string" ? p : (p as ReadonlyArray<{ type: string; text?: string }>).flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
 const promptImages = (p: TurnPrompt) =>
   typeof p === "string" ? [] : (p as ReadonlyArray<{ type: string }>).filter((b) => b.type === "image");
 
 /** Whether a journal holds anything the agent did. */
-export const progressed = (j: TurnJournal | null | undefined) => !!j && j.turns.some((t) => t.steps.length || t.text.trim());
+const progressed = (j: TurnJournal | null | undefined) => !!j && j.turns.some((t) => t.steps.length || t.text.trim());
 
 /** Closes a turn: a call with no result was cut off by the reload. */
 function close(t: JournalTurn) {

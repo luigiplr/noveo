@@ -17,7 +17,6 @@ const listeners = new Set<() => void>();
 const set = (patch: Partial<SecurityState>) => { state = { ...state, ...patch }; for (const l of listeners) l(); };
 const subscribe = (l: () => void) => (listeners.add(l), () => { listeners.delete(l); });
 
-export const securityState = () => state;
 export function useSecurity<T>(pick: (s: SecurityState) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));
 }

@@ -9,7 +9,7 @@
 /** Who added an entry: Noveo itself, or an installed extension by its npm name. */
 export type Origin = { kind: "builtin" } | { kind: "extension"; pkg: string };
 
-export const BUILTIN: Origin = Object.freeze({ kind: "builtin" });
+const BUILTIN: Origin = Object.freeze({ kind: "builtin" });
 
 export type Registered<T> = T & { id: string; origin: Origin };
 

@@ -37,7 +37,7 @@ export async function refreshPrices() {
 }
 
 /** The list price for a model id as Noveo names it ("anthropic/claude-haiku-5.5", "gpt-5.2"...). */
-export function priceOf(model: string, preset: string): Price | null {
+function priceOf(model: string, preset: string): Price | null {
   const id = model.trim().toLowerCase();
   const [vendor, name] = id.includes("/") ? [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)] : ["", id];
   const names = [name, name.replace(/\./g, "-")];

@@ -12,8 +12,7 @@ const SERVER_ONLY = /\bimport\s+["']server-only["']|^(?:\s|\/\/[^\n]*\n|\/\*[\s\
 const IMPORT = /(?:\bimport|\bexport)\s+(?:type\s+)?(?:[\w*{}\s,$]+\s+from\s+)?["']([^"'\n]+)["']|\bimport\(\s*["']([^"'\n]+)["']\s*\)|\brequire\(\s*["']([^"'\n]+)["']\s*\)/g;
 const EXTS = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
 
-export const isPublicAsset = (path: string) => path.startsWith("public/");
-export const isClientEntry = (f: SourceText) =>
+const isClientEntry = (f: SourceText) =>
   CODE.test(f.path) && (CLIENT_DIRECTIVE.test(f.text) || (/^(src\/)?pages\//.test(f.path) && !/^(src\/)?pages\/api\//.test(f.path)));
 
 /** The aliases in tsconfig/jsconfig `paths` ("@/*": ["./src/*"]), as prefix to directory. */

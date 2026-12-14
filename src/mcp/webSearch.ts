@@ -39,8 +39,8 @@ export function saveSearchSettings(s: SearchSettings) {
 
 // --- Search ---------------------------------------------------------------------------------
 
-export type Recency = "day" | "week" | "month" | "year";
-export type SearchFilters = { domains?: string[]; recency?: Recency };
+type Recency = "day" | "week" | "month" | "year";
+type SearchFilters = { domains?: string[]; recency?: Recency };
 type Options = SearchFilters & { limit: number; content?: (url: string) => Promise<{ id: string; title: string; text: string }> };
 
 const host = (d: string) => d.trim().toLowerCase().replace(/^-/, "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
@@ -99,7 +99,7 @@ async function pool<T, R>(items: T[], n: number, run: (t: T) => Promise<R>): Pro
   return out;
 }
 
-export async function webSearch(query: string, limit: number, f: SearchFilters = {}): Promise<string> {
+async function webSearch(query: string, limit: number, f: SearchFilters = {}): Promise<string> {
   query = query.trim();
   if (!query) throw new Error("query is empty");
   limit = Math.max(1, Math.min(20, Math.round(limit) || 8));

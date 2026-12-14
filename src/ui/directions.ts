@@ -26,7 +26,7 @@ export const useDirections = () => useSyncExternalStore((l) => (listeners.add(l)
 export const currentDirection = () => list.find((d) => d.current) ?? null;
 
 /** Why the files can't change under the person now, or null when they can. */
-export async function whyNotSwitch(): Promise<string | null> {
+async function whyNotSwitch(): Promise<string | null> {
   if (getState().busy) return "Wait for the agent to finish.";
   const { getCollab } = await import("@/collab/session");
   const c = getCollab();

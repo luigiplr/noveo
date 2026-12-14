@@ -12,7 +12,6 @@ export function setPlacement(route: string | null, detached: Set<string>) {
   state = { route, detached };
   for (const l of listeners) l();
 }
-export const getPlacement = () => state;
 export function usePlacement(): Placement {
   return useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => state);
 }

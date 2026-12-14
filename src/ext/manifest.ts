@@ -47,7 +47,7 @@ const tool = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/, "Name a tool on the exte
 const label = z.string().trim().min(1).max(60);
 const hint = z.string().trim().max(160);
 /** A host the extension may reach: example.com, or *.example.com for its subdomains. No paths, ports or schemes. */
-export const HostSchema = z
+const HostSchema = z
   .string()
   .toLowerCase()
   .regex(/^(\*\.)?(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Name a public host, like api.example.com.");
@@ -140,7 +140,7 @@ const CommandSchema = z.object({
   prompt: z.string().min(1).max(64),
 });
 
-export const ContributesSchema = z.object({
+const ContributesSchema = z.object({
   kinds: z.array(KindSchema).max(8).default([]),
   templates: z.array(TemplateSchema).max(64).default([]),
   deployTargets: z.array(DeployTargetSchema).max(8).default([]),
@@ -150,7 +150,7 @@ export const ContributesSchema = z.object({
   commands: z.array(CommandSchema).max(32).default([]),
 });
 
-export const CATEGORIES = ["deploy", "backend", "models", "templates", "design", "testing", "data", "productivity", "other"] as const;
+const CATEGORIES = ["deploy", "backend", "models", "templates", "design", "testing", "data", "productivity", "other"] as const;
 
 /**
  * Where a package's parts are: paths or globs relative to the package root, gitignore-style,
@@ -183,7 +183,7 @@ const NoveoBlockSchema = z.object({
   net: z.array(HostSchema).max(32).default([]),
 });
 
-export const ManifestSchema = z
+const ManifestSchema = z
   .object({
     name: z.string().regex(/^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/, "Not an npm package name.").max(214),
     version: z.string().refine((v) => valid(v) !== null, "Not a semver version."),

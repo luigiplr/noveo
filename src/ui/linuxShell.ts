@@ -5,7 +5,7 @@ import type { Terminal } from "@xterm/xterm";
 import * as linux from "@/linux";
 import { linuxReady } from "./factory";
 
-export type Shell = {
+type Shell = {
   output: ReadableStream<Uint8Array>;
   write(data: string | Uint8Array): void;
   resize(cols: number, rows: number): void;

@@ -9,7 +9,7 @@
 // gives the extension the same thing as globalThis.noveoHost.transport().
 import type { JSONRPCMessage, Transport } from "@modelcontextprotocol/server";
 
-export const ENVELOPE = "noveo/host";
+const ENVELOPE = "noveo/host";
 
 export class EnvelopeTransport implements Transport {
   onclose?: () => void;

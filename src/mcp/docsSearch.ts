@@ -12,7 +12,7 @@ type SourceFile = { source: string; version: string; license: string; docs: Sect
 type SourceMeta = { label: string; file: string; version: string; license: string; sections: number; bytes: number };
 
 const SOURCES = manifest.sources as Record<string, SourceMeta>;
-export const DOC_SOURCES = Object.keys(SOURCES);
+const DOC_SOURCES = Object.keys(SOURCES);
 const label = (id: string) => SOURCES[id]?.label ?? id;
 
 const SCHEMA = { source: "enum", title: "string", heading: "string", text: "string", keywords: "string" } as const;

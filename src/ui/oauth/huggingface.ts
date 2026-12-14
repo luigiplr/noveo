@@ -19,11 +19,11 @@ const SCOPE = "openid profile inference-api";
 
 const configured = (import.meta.env.VITE_HF_CLIENT_ID as string | undefined)?.trim() ?? "";
 /** The origin public/.well-known/oauth-cimd is written for. */
-export const CIMD_ORIGIN = "https://noveo.dev";
-export const hfClientId = () => configured || (location.origin === CIMD_ORIGIN ? `${CIMD_ORIGIN}/.well-known/oauth-cimd` : "");
+const CIMD_ORIGIN = "https://noveo.dev";
+const hfClientId = () => configured || (location.origin === CIMD_ORIGIN ? `${CIMD_ORIGIN}/.well-known/oauth-cimd` : "");
 
 // https://huggingface.co/.well-known/openid-configuration
-export const hf = publicClient(
+const hf = publicClient(
   {
     issuer: "https://huggingface.co",
     authorization_endpoint: "https://huggingface.co/oauth/authorize",

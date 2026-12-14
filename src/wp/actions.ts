@@ -53,7 +53,7 @@ export function siteReady(timeoutMs = 180_000): Promise<void> {
 }
 
 /** Writes code files into the open project's folder in Linux. */
-export async function writeCode(files: FileEntry[], progress: (done: number, total: number) => void = () => {}) {
+async function writeCode(files: FileEntry[], progress: (done: number, total: number) => void = () => {}) {
   const picked: PickedFile[] = files.map((f) => ({ path: f.path, size: f.data.length, file: async () => new File([f.data as BlobPart], f.path) }));
   await writeFiles(picked, APP_DIR, progress);
 }
@@ -79,7 +79,7 @@ export async function restoreIntoNewProject(name: string, file: File, opts: { ph
 }
 
 /** The open project's files under `folder` (e.g. plugins/acme), relative to it. */
-export async function folderFiles(folder: string): Promise<FileEntry[]> {
+async function folderFiles(folder: string): Promise<FileEntry[]> {
   const r = await guestExec("sh", ["-c", `cd ${APP_DIR} && [ -d "$1" ] && tar cf - -C "$1" . || exit 3`, "sh", folder]);
   if (r.exitCode === 3) throw new Error(`There's no ${folder} folder in this project`);
   const { unpackTar } = await import("modern-tar");

@@ -108,7 +108,7 @@ export const LINT_CONFIGS: Record<LintFlavor, Config> = {
 };
 
 /** Folders a build or dev server writes: never the project's own code. */
-export const LINT_IGNORE = [".next", ".svelte-kit", ".nuxt", ".output", ".astro", ".expo", ".react-router", ".vercel", "dist", "build", "out", "coverage"]
+const LINT_IGNORE = [".next", ".svelte-kit", ".nuxt", ".output", ".astro", ".expo", ".react-router", ".vercel", "dist", "build", "out", "coverage"]
   .map((d) => `${d}/**`).concat("**/*.min.js");
 
 /** A shell test on package.json, first match wins (Next and Astro projects also list react). */

@@ -8,7 +8,7 @@
 // Pure apart from the calls it's given, for `node --test`.
 import type { Finding } from "./types";
 
-export const TABLES_SQL = `select c.relname as name, c.relrowsecurity as rls,
+const TABLES_SQL = `select c.relname as name, c.relrowsecurity as rls,
   has_table_privilege('anon', c.oid, 'SELECT') as anon_read,
   has_table_privilege('anon', c.oid, 'INSERT,UPDATE,DELETE') as anon_write,
   has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE') as signed_in
@@ -16,7 +16,7 @@ from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind in ('r', 'p')
 order by 1`;
 
-export const POLICIES_SQL = `select tablename as table, policyname as name, cmd, roles::text[] as roles, qual, with_check, permissive
+const POLICIES_SQL = `select tablename as table, policyname as name, cmd, roles::text[] as roles, qual, with_check, permissive
 from pg_policies where schemaname = 'public' order by 1, 2`;
 
 type TableRow = { name: string; rls: boolean; anon_read: boolean; anon_write: boolean; signed_in: boolean };

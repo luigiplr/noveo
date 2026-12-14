@@ -11,8 +11,8 @@
 /** A person in the room: their presence id (the Yjs awareness client id), name and colour. */
 export type Person = { id: number; name: string; color: string };
 
-export type AskImage = { data: string; mimeType: string; url: string; name?: string };
-export type AskFile = { name: string; text: string };
+type AskImage = { data: string; mimeType: string; url: string; name?: string };
+type AskFile = { name: string; text: string };
 
 export type Ask = {
   id: string;

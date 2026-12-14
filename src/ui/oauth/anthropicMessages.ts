@@ -134,7 +134,7 @@ async function sha256(text: string): Promise<string> {
 }
 
 /** Pi/Claude's billing header, with the cch placeholder patched after serialization. */
-export async function billingHeader(firstUserText: string): Promise<string> {
+async function billingHeader(firstUserText: string): Promise<string> {
   const sample = [4, 7, 20].map((i) => firstUserText[i] ?? "0").join("");
   const suffix = (await sha256(`59cf53e54c78${sample}${CLAUDE_VERSION}`)).slice(0, 3);
   return `${BILLING_PREFIX} cc_version=${CLAUDE_VERSION}.${suffix}; cc_entrypoint=claude-desktop; ${CCH_PLACEHOLDER};`;
@@ -190,7 +190,7 @@ function indexOf(haystack: Uint8Array, needle: Uint8Array, start = 0): number {
 }
 
 /** Writes the low 20 bits of the seeded XXH64 over cch=00000, in place. */
-export function patchCch(body: Uint8Array): boolean {
+function patchCch(body: Uint8Array): boolean {
   const enc = new TextEncoder();
   const marker = enc.encode(`"system":[{"type":"text","text":"${BILLING_PREFIX}`);
   const placeholder = enc.encode(CCH_PLACEHOLDER);

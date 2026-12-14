@@ -17,7 +17,7 @@ const firstSentence = (s: string) => firstLine(s.replace(/\s+/g, " ").match(/^.*
 const base = (p: string) => p.split("/").pop() || p;
 
 /** A finished turn in one line: why it stopped, or what it changed. */
-export function turnOutcome(chat: ChatItem[], startedAt: number | null): Parameters<typeof notify>[0] | null {
+function turnOutcome(chat: ChatItem[], startedAt: number | null): Parameters<typeof notify>[0] | null {
   const at = chat.findLastIndex((c) => c.kind === "user");
   const turn = chat.slice(at + 1);
   const metas = turn.filter((c): c is Extract<ChatItem, { kind: "meta" }> => c.kind === "meta");

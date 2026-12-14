@@ -43,9 +43,9 @@ export type Thread = {
   agent?: AgentMark;
 };
 
-export const MAX_TEXT = 4000;
+const MAX_TEXT = 4000;
 
-export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 const clean = (text: string) => text.trim().slice(0, MAX_TEXT);
 
@@ -168,7 +168,7 @@ export function sane(v: unknown): Thread[] {
   return out;
 }
 
-export function clamp01(x: unknown): number {
+function clamp01(x: unknown): number {
   const n = Number(x);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.5;
 }

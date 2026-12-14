@@ -8,7 +8,7 @@ import type { Manifest, PartKind } from "./manifest";
 import { PART_KINDS } from "./manifest";
 
 /** Where each kind lives when the manifest doesn't say. */
-export const CONVENTIONS: Record<PartKind, string[]> = {
+const CONVENTIONS: Record<PartKind, string[]> = {
   extensions: ["extensions/*.js", "extensions/*.mjs"],
   skills: ["skills/*"],
   templates: ["templates/*"],

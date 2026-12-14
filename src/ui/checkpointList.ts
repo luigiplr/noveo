@@ -18,8 +18,8 @@ export type Checkpoint = {
 };
 
 /** At most this many checkpoints per project, and this many bytes of thumbnails. */
-export const MAX_CHECKPOINTS = 200;
-export const MAX_THUMB_BYTES = 4_000_000;
+const MAX_CHECKPOINTS = 200;
+const MAX_THUMB_BYTES = 4_000_000;
 
 /** A prompt as a one-line title of at most `n` characters, cut at a word. */
 export function titleOf(prompt: string, n = 60): string {

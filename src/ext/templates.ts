@@ -16,7 +16,7 @@ import type { ExtensionStore } from "./store";
 import { onWarmStarter } from "./warmStarter";
 
 /** The kinds a template's files can start: Next.js and the other Node frameworks (src/frameworks.ts). */
-export const TEMPLATE_KINDS: readonly string[] = ["next", ...Object.keys(FRAMEWORKS)];
+const TEMPLATE_KINDS: readonly string[] = ["next", ...Object.keys(FRAMEWORKS)];
 
 /** template.json, in the template's folder. */
 export const TemplateMetaSchema = z.object({
@@ -28,7 +28,7 @@ export const TemplateMetaSchema = z.object({
   /** A preview image inside the template's folder. */
   image: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w@./+-]{1,200}$/).optional(),
 });
-export type TemplateMeta = z.infer<typeof TemplateMetaSchema>;
+type TemplateMeta = z.infer<typeof TemplateMetaSchema>;
 
 export type TemplateInfo = {
   /** The package's spec without its pin (npm:noveo-saas-starter): installTemplate's first argument. */
@@ -62,7 +62,7 @@ const titleOf = (folder: string) => {
 };
 
 /** One package's templates, from its verified files. A folder with no files (installed before parts were kept) is left out. */
-export function templatesOf(a: ActivePackage): Array<TemplateInfo & { folder: string; files: Record<string, Uint8Array> }> {
+function templatesOf(a: ActivePackage): Array<TemplateInfo & { folder: string; files: Record<string, Uint8Array> }> {
   const out: Array<TemplateInfo & { folder: string; files: Record<string, Uint8Array> }> = [];
   const seen = new Set<string>();
   for (const folder of a.parts.templates) {

@@ -10,7 +10,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/ui/utils";
 
 /** The guided first prompt. It's put in the composer, so the visitor sees and can edit it. */
-export const DESIGN_PROMPT =
+const DESIGN_PROMPT =
   "Build this page to match the picture. Read ~/.factory/skills/design/SKILL.md first. Use Next.js with Tailwind, make it responsive, split it into real components, and fill it with sensible placeholder content.";
 
 const IMAGES = "image/png,image/jpeg,image/gif,image/webp";

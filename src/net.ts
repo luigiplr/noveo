@@ -106,6 +106,3 @@ export const relayFirstFetch: typeof fetch = async (input, init) => {
 
 /** Whether the optional desktop companion is running. */
 export const relayAvailable = (): Promise<boolean> => import("./relay").then((m) => m.relayHealthy());
-
-/** @deprecated No relay: callers should not connect anywhere with this. */
-export const wispUrl = () => "";

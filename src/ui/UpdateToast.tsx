@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 const QUIET = "factory.ui.updateToast";
 
 /** The visitor chose "Don't show again". */
-export const updatesQuiet = () => { try { return localStorage.getItem(QUIET) === "off"; } catch { return false; } };
+const updatesQuiet = () => { try { return localStorage.getItem(QUIET) === "off"; } catch { return false; } };
 
 export function showUpdateToast() {
   if (updatesQuiet()) return;

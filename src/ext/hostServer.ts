@@ -9,7 +9,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { hostAllowed, type Grant } from "./manifest";
 
-export const HOST_SERVER = "noveo-host";
+const HOST_SERVER = "noveo-host";
 
 export type HostDeps = {
   listFiles(): Promise<string[]>;

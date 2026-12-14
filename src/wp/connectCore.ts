@@ -122,7 +122,7 @@ export function pushBody(folder: string, write: FileEntry[], remove: string[]): 
   return JSON.stringify({ folder, write: write.map((f) => ({ path: f.path, data: toBase64(f.data) })), remove });
 }
 
-export const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** 32 random bytes as hex: the pairing secret. */
 export const randomHex = () => toHex(crypto.getRandomValues(new Uint8Array(32)));

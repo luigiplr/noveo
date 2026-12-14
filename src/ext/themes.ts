@@ -15,7 +15,7 @@ import type { ExtensionStore } from "./store";
 import { WARM_PACKAGES } from "./warmStarter";
 
 /** The starter's font packages and the family each one registers (guest/starter/DESIGN.md). */
-export const THEME_FONTS: Readonly<Record<string, { family: string; fallback: string }>> = {
+const THEME_FONTS: Readonly<Record<string, { family: string; fallback: string }>> = {
   "@fontsource-variable/geist": { family: "Geist Variable", fallback: "ui-sans-serif, system-ui, sans-serif" },
   "@fontsource-variable/geist-mono": { family: "Geist Mono Variable", fallback: "ui-monospace, monospace" },
   "@fontsource-variable/inter-tight": { family: "Inter Tight Variable", fallback: "ui-sans-serif, system-ui, sans-serif" },
@@ -132,7 +132,7 @@ export function applyToLayout(src: string, t: Theme): string {
 }
 
 /** Adds the font packages the project's package.json lacks, at the starter's versions. Null when nothing changes. */
-export function applyToPackageJson(text: string, t: Theme): string | null {
+function applyToPackageJson(text: string, t: Theme): string | null {
   let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
   try { pkg = JSON.parse(text); } catch { return null; }
   const missing = fontsOf(t).filter((p) => !pkg.dependencies?.[p] && !pkg.devDependencies?.[p] && WARM_PACKAGES[p]);

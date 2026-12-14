@@ -15,7 +15,7 @@ import { kv } from "@/ui/kv";
 import { codeInHash } from "@/collab/code";
 import { registerSlashCommand } from "./chat/commands";
 
-export const INTRO_SEEN = "v0id.introSeen";
+const INTRO_SEEN = "v0id.introSeen";
 const KV_SEEN = "intro.seen";
 
 /** checking: a first visit is confirming with kv; open; leaving: fading into the app. */
@@ -54,7 +54,7 @@ if (phase === "checking") {
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Opens the welcome (the "?" button, /about, window.v0idWelcome.open()). */
-export function openWelcome() {
+function openWelcome() {
   if (phase === "open") return;
   if (phase === "closed") firstVisit = false;
   void load();

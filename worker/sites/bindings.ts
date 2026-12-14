@@ -17,7 +17,7 @@ export type KV = {
   delete(key: string): Promise<void>;
 };
 
-export type R2Object = { body: ReadableStream; size: number; httpEtag: string; writeHttpMetadata?(h: Headers): void };
+type R2Object = { body: ReadableStream; size: number; httpEtag: string; writeHttpMetadata?(h: Headers): void };
 export type R2 = {
   head(key: string): Promise<{ size: number } | null>;
   get(key: string): Promise<(R2Object & { json<T>(): Promise<T> }) | null>;

@@ -35,7 +35,7 @@ export function mergeDeployEnv(secrets: Record<string, string> | undefined, data
   };
 }
 
-export const isPublic = (name: string) => name.startsWith("NEXT_PUBLIC_");
+const isPublic = (name: string) => name.startsWith("NEXT_PUBLIC_");
 
 /** The names, sorted, for the UI and the log. */
 export const envNames = (env: Record<string, string>) => Object.keys(env).sort();

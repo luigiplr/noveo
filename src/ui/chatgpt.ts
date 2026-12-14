@@ -86,7 +86,7 @@ export async function signInViaRelay(signal?: AbortSignal, open?: (url: string) 
 }
 
 /** Models the plan serves. Codex's list needs a client version; when it can't be read, these are offered. */
-export const CODEX_MODELS = ["gpt-6.1-sol", "gpt-5.6-luna"];
+const CODEX_MODELS = ["gpt-6.1-sol", "gpt-5.6-luna"];
 
 export async function codexModels(): Promise<string[]> {
   const c = await loadCredentials();

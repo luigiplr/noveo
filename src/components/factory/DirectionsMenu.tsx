@@ -50,7 +50,7 @@ export async function tryAnotherWay(sha: string, unsaved: number) {
   if (r) toast(`Started ${r.direction.label}`, { description: "Your other directions are still here." });
 }
 
-export async function keepDirection(d: Direction, unsaved: number) {
+async function keepDirection(d: Direction, unsaved: number) {
   const r = await changeFiles(unsaved, "Couldn't keep it", () => dir.keep(d.name));
   if (r) toast(`Kept ${d.label}`, { description: "It's the main line now." });
 }

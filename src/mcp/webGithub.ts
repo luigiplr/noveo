@@ -18,7 +18,7 @@ const BIG_REPO_KB = 350 * 1024;
 const TREE_FILES = 2500, TREE_BYTES = 60 * 2 ** 20, FILE_MAX = 2 * 2 ** 20;
 /** What the agent has no use for in a copy fetched file by file. */
 const SKIP = /(^|\/)(node_modules|\.git|vendor|dist|build|\.next|coverage)\/|\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|mp4|mov|webm|mp3|wav|ogg|flac|zip|gz|tgz|bz2|xz|7z|rar|jar|woff2?|ttf|otf|eot|pdf|psd|ai|sketch|fig|wasm|so|dylib|dll|exe|bin|dat)$/i;
-export const REPOS_DIR = "/home/user/repos";
+const REPOS_DIR = "/home/user/repos";
 
 export type GithubTarget =
   | { kind: "repo"; owner: string; repo: string; ref?: string; dir?: string }

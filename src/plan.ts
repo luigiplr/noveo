@@ -9,7 +9,7 @@
 export type ChatMode = "build" | "plan" | "ask";
 
 /** Put before the person's ask in a plan turn (the system prompt stays as it is). */
-export const PLAN_NOTE = `Plan mode: inspect the project as you need (read and list files, look at the preview, search the docs), but change nothing. Then reply with only a short plan in this form:
+const PLAN_NOTE = `Plan mode: inspect the project as you need (read and list files, look at the preview, search the docs), but change nothing. Then reply with only a short plan in this form:
 
 # A short title
 One sentence on the approach.
@@ -22,7 +22,7 @@ One sentence on the approach.
 (leave this section out if there is nothing to decide)`;
 
 /** Put before the person's ask in an Ask turn. */
-export const ASK_NOTE = "Ask mode: answer the question. Look at the project as you need (read and list files, look at the preview, search the docs), but change nothing. If the answer is a change, say what you would change and where; don't make it.";
+const ASK_NOTE = "Ask mode: answer the question. Look at the project as you need (read and list files, look at the preview, search the docs), but change nothing. If the answer is a change, say what you would change and where; don't make it.";
 
 /** What goes before an ask in this mode, if anything. */
 export const modeNote = (mode: ChatMode) => (mode === "plan" ? PLAN_NOTE : mode === "ask" ? ASK_NOTE : "");
@@ -119,7 +119,7 @@ export function planCommand(text: string): string | null {
 }
 
 /** Tools a plan turn may use: they only look. `run` is allowed for read-only commands. */
-export const PLAN_TOOLS = new Set([
+const PLAN_TOOLS = new Set([
   "list_files", "read_file", "get_window_state", "check_preview", "navigate", "scroll", "move_cursor",
   "web_fetch", "get_web_content", "web_search", "search_docs", "get_selection", "list_secrets",
   "diff_since", "db_schema", "ask_user", "run",

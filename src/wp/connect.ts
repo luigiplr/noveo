@@ -16,7 +16,7 @@ import { popupFlow } from "@/ui/oauth/core";
 import type { FileEntry } from "./protocol";
 import { apiUrl, classifyProbe, normalizeAddress, pairUrl, pushBody, randomHex, sha256Hex, siteFromApiUrl, SiteError, type RestStyle } from "./connectCore";
 
-export { SiteError, normalizeAddress, isSafePath, isSiteFolder, withinFolder, pushBody, type SiteErrorCode, type RestStyle } from "./connectCore";
+export { SiteError, normalizeAddress, type RestStyle } from "./connectCore";
 
 const KEY = "wp.sites";
 
@@ -31,21 +31,6 @@ export type LinkedSite = {
   rest: RestStyle;
   linkedAt: number;
 };
-
-/** A linked site without its token, for lists. */
-export type SiteSummary = Omit<LinkedSite, "token">;
-
-export type SiteInfo = {
-  wp: string;
-  php: string;
-  site: string;
-  /** The active theme's folder (stylesheet). */
-  theme: string;
-  plugins: { file: string; name: string; version: string; active: boolean }[];
-  sizes: { uploads: number; db: number };
-};
-
-export type Backup = { name: string; size: number; created: string };
 
 const hostOf = (site: string) => new URL(site).host;
 const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
@@ -137,21 +122,6 @@ async function claim(site: string, rest: RestStyle, code: string, secret: string
   return { site, rest, token: body.token, wp: String(body.wp ?? ""), php: String(body.php ?? ""), linkedAt: Date.now() };
 }
 
-/** The sites linked in this browser, newest first, without their tokens. */
-export async function linkedSites(): Promise<SiteSummary[]> {
-  return Object.entries(await load())
-    .map(([site, s]) => ({ site, wp: s.wp, php: s.php, rest: s.rest, linkedAt: s.linkedAt }))
-    .sort((a, b) => b.linkedAt - a.linkedAt);
-}
-
-/** Forgets a site in this browser. Its Tools > Noveo page still lists the link until it's revoked there. */
-export async function unlinkSite(site: string): Promise<void> {
-  const all = await load();
-  if (!(site in all)) return;
-  delete all[site];
-  await kv.set(KEY, all);
-}
-
 /** A request to a linked site's Noveo Connect API; failures become SiteErrors. */
 async function call(site: string, route: string, init: { method?: string; body?: string; params?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response> {
   const entry = (await load())[site];
@@ -177,10 +147,6 @@ async function call(site: string, route: string, init: { method?: string; body?:
   if (r.status === 401) throw new SiteError("unlinked", "This site no longer knows this browser. Link it again.");
   const backup = typeof body?.data?.backup === "string" ? body.data.backup : undefined;
   throw new SiteError("failed", typeof body?.message === "string" ? body.message : `${hostOf(site)} answered ${r.status}.`, { backup });
-}
-
-export async function siteInfo(site: string, signal?: AbortSignal): Promise<SiteInfo> {
-  return (await call(site, "/info", { signal })).json();
 }
 
 /** wp-content as files (paths relative to it), without caches, backups and, unless asked, uploads. */
@@ -210,16 +176,4 @@ export async function pushFolder(site: string, folder: string, write: FileEntry[
   const r = await call(site, "/push", { method: "POST", body: pushBody(folder, write, remove), signal });
   const body = (await r.json()) as { backup?: string | null };
   return { backup: body.backup ?? null };
-}
-
-/** Puts a folder back as a backup had it. The folder as it was just before is backed up too. */
-export async function rollback(site: string, backup: string, signal?: AbortSignal): Promise<{ restored: string; backup: string | null }> {
-  const r = await call(site, "/rollback", { method: "POST", body: JSON.stringify({ backup }), signal });
-  const body = (await r.json()) as { restored: string; backup?: string | null };
-  return { restored: body.restored, backup: body.backup ?? null };
-}
-
-/** The site's Noveo backups, newest first. */
-export async function listBackups(site: string, signal?: AbortSignal): Promise<Backup[]> {
-  return (await call(site, "/backups", { signal })).json();
 }

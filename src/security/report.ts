@@ -16,7 +16,7 @@ export function dedupe(f: Finding[]): Finding[] {
 
 export const where = (f: Finding) => (f.file ? `${f.file}${f.line ? `:${f.line}` : ""}` : "");
 
-export function counts(r: Report): Record<Level, number> {
+function counts(r: Report): Record<Level, number> {
   const c = { must: 0, should: 0, note: 0 };
   for (const f of r.findings) c[f.level]++;
   return c;

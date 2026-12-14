@@ -41,7 +41,7 @@ async function saveServers(next: UserServer[]) {
 }
 
 /** A tool-name prefix from the server's name: letters, digits and _ only. */
-export const prefixOf = (s: Pick<UserServer, "name" | "id">) => (s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || s.id) + "__";
+const prefixOf = (s: Pick<UserServer, "name" | "id">) => (s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || s.id) + "__";
 
 export function checkUrl(url: string): string | null {
   try {
@@ -164,7 +164,7 @@ function fetchFor(s: UserServer): typeof fetch {
   };
 }
 
-export async function connect(s: UserServer) {
+async function connect(s: UserServer) {
   const { Client, StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
   const client = new Client({ name: "noveo", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(s.url), { fetch: fetchFor(s) }));

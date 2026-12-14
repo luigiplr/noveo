@@ -8,7 +8,7 @@ const ALIASES: Record<string, string> = {
   sh: "bash", shell: "bash", zsh: "bash", console: "bash", shellscript: "bash", jsonc: "json", json5: "json",
   htm: "html", xml: "html", svg: "html",
 };
-export const LANGS = new Set(["javascript", "typescript", "jsx", "tsx", "css", "json", "bash", "html"]);
+const LANGS = new Set(["javascript", "typescript", "jsx", "tsx", "css", "json", "bash", "html"]);
 export const langOf = (lang: string | undefined) => {
   const l = (lang ?? "").toLowerCase();
   const name = ALIASES[l] ?? l;

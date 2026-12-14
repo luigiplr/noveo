@@ -3,7 +3,7 @@ import { ACCOUNTS_LIVE } from "@/account/session";
 import { repairBaseUrl } from "./baseUrl";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
 import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
-export { relayIsUp, setRelayUp } from "./modelNetwork";
+export { setRelayUp } from "./modelNetwork";
 
 // Where model calls go: an OpenAI-compatible base URL, an optional key, custom headers
 // and a model id. Saved in this browser's localStorage. The Vercel AI Gateway preset
@@ -17,7 +17,7 @@ export type PresetId =
   | "noveo"
   /** Signed in with OAuth (src/ui/oauth). */
   | OAuthId;
-export type Header = { key: string; value: string };
+type Header = { key: string; value: string };
 export type ModelSettings = {
   preset: PresetId;
   baseUrl: string;

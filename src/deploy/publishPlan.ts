@@ -6,7 +6,7 @@ import type { DeployRecord, ProjectDeployPrefs, ProviderId } from "./types";
  * The built-in hosts that serve the app at a link. The .zip download is a deploy target, not a
  * host. The app passes the registry's hosts (./targets hostIds), extensions' included.
  */
-export const HOSTS: readonly ProviderId[] = ["noveo", "vercel", "cloudflare", "railway"];
+const HOSTS: readonly ProviderId[] = ["noveo", "vercel", "cloudflare", "railway"];
 
 export type PublishPlan =
   /** Nothing published yet, or its host needs setting up again: open the host picker. */

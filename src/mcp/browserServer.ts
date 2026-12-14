@@ -173,7 +173,7 @@ const text = (t: string): CallToolResult => ({ content: [{ type: "text", text: t
 // The low-level Server on purpose: the tools are plain JSON Schema shared with the agent's own
 // tool list, which McpServer would want as zod. The SDK keeps Server for cases like this.
 // oxlint-disable-next-line typescript/no-deprecated
-export function createBrowserServer(host: BrowserHost): Server {
+function createBrowserServer(host: BrowserHost): Server {
   // oxlint-disable-next-line typescript/no-deprecated
   const server = new Server(
     { name: SERVER_NAME, title: "Noveo preview browser", version: "1.0.0" },

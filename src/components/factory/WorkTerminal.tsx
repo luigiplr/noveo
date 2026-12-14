@@ -36,7 +36,7 @@ function commandOf(t: Tool): string {
   }
 }
 
-export function termLines(chat: ChatItem[]): TermLine[] {
+function termLines(chat: ChatItem[]): TermLine[] {
   let from = 0;
   for (let k = chat.length - 1; k >= 0; k--) if (chat[k].kind === "user") { from = k + 1; break; }
   const tools = chat.slice(from).filter((c): c is Tool => c.kind === "tool").slice(-CALLS);

@@ -14,7 +14,7 @@ import type { OAuthProvider } from "./types";
 /** fx's OAuth client (oauth_session.zig default_client_id), the one `fx login` uses. */
 const FX_CLIENT_ID = "cl_zzh5hiOZbwJ9bfqEcYqPIJv3TaPaEYL0";
 const SCOPE = "openid offline_access";
-export const GATEWAY = "https://ai-gateway.vercel.sh/v1";
+const GATEWAY = "https://ai-gateway.vercel.sh/v1";
 
 // https://vercel.com/.well-known/openid-configuration
 const client = publicClient(

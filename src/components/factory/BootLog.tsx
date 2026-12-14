@@ -9,7 +9,7 @@ type LogApi = { bootLog?: () => string[]; onBootLog?: (l: (line: string) => void
 const api = linux as unknown as LogApi;
 
 /** unkernel's boot stages, its log and the kernel console, as linux.ts records them. */
-export function useBootLog(): string[] {
+function useBootLog(): string[] {
   const [lines, setLines] = useState<string[]>(() => api.bootLog?.() ?? []);
   useEffect(() => {
     if (!api.onBootLog) return;
@@ -35,7 +35,7 @@ export function useBootLog(): string[] {
   return lines;
 }
 
-export const bootLogAvailable = () => typeof api.bootLog === "function";
+const bootLogAvailable = () => typeof api.bootLog === "function";
 
 /** The boot log, monospace, following its end unless the reader scrolled up. */
 export function BootLogView({ className, compact }: { className?: string; compact?: boolean }) {

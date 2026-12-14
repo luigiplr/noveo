@@ -10,11 +10,11 @@
 // rest of the site (WordPress core, the database, uploads, anything installed from the admin).
 // Paths are relative to wp-content and use "/".
 
-export const WP_HOST_ORIGIN_PROD = "https://wp.noveo.dev";
+const WP_HOST_ORIGIN_PROD = "https://wp.noveo.dev";
 /** The host's dev server (apps/wp-host: `pnpm --filter @noveo/wp-host dev`). */
-export const WP_HOST_ORIGIN_DEV = "http://localhost:5280";
+const WP_HOST_ORIGIN_DEV = "http://localhost:5280";
 /** The same dev server through portless (`pnpm dev`, mise.toml). */
-export const WP_HOST_ORIGIN_PORTLESS = "https://wp.noveo.localhost";
+const WP_HOST_ORIGIN_PORTLESS = "https://wp.noveo.localhost";
 
 /** Origins allowed to drive a host: Noveo's own, and local dev. */
 export const NOVEO_ORIGINS = [

@@ -1,7 +1,7 @@
 // Deploy credentials and per-project deploy choices, in this browser's IndexedDB only.
 // A database of its own ("v0id-deploy"), so "Forget" is one delete and nothing here is
 // ever written to the guest's disk, to localStorage, or to a log.
-import type { DeployRecord, ProviderId, ProjectDeployPrefs } from "./types";
+import type { DeployRecord, ProjectDeployPrefs } from "./types";
 
 const DB = "v0id-deploy";
 const SECRETS = "credentials";
@@ -100,5 +100,3 @@ export const projectPrefs = {
   },
   del: (projectId: string) => Promise.all([run(PREFS, "readwrite", (s) => s.delete(projectId)), projectSecrets.set(projectId, {})]).then(() => {}),
 };
-
-export type { ProviderId };

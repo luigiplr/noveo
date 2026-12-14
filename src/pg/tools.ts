@@ -27,7 +27,7 @@ function table(rows: Record<string, unknown>[], cols: string[]): string {
 const plural = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
 
 /** One or more statements; read-only unless `write` (Postgres refuses writes in a READ ONLY transaction). */
-export async function query(db: ToolDb, sql: string, write: boolean): Promise<string> {
+async function query(db: ToolDb, sql: string, write: boolean): Promise<string> {
   const results = await db.transaction(async (tx) => {
     if (!write) await tx.exec("SET TRANSACTION READ ONLY");
     return tx.exec(sql);
@@ -37,7 +37,7 @@ export async function query(db: ToolDb, sql: string, write: boolean): Promise<st
     .join("\n\n");
 }
 
-export async function schema(db: ToolDb): Promise<string> {
+async function schema(db: ToolDb): Promise<string> {
   const cols = (await db.query<{ table_name: string; column_name: string; data_type: string; is_nullable: string; column_default: string | null }>(`
     select c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default
     from information_schema.columns c
@@ -63,7 +63,7 @@ export async function schema(db: ToolDb): Promise<string> {
 }
 
 /** Applies the migrations not yet applied, in name order, each in its own transaction. */
-export async function migrate(db: ToolDb, files: Migration[]): Promise<string> {
+async function migrate(db: ToolDb, files: Migration[]): Promise<string> {
   await db.exec("create table if not exists __migrations (name text primary key, applied_at timestamptz not null default now())");
   const done = new Set((await db.query<{ name: string }>("select name from __migrations")).rows.map((r) => r.name));
   const applied: string[] = [];

@@ -12,7 +12,7 @@ import type { ActivePackage } from "./active";
 import { filesUnder, slugOf } from "./partFiles";
 
 /** The base of a package's skill URIs: skill://package/<package slug>/<skill>/SKILL.md. */
-export const packageSkillPrefix = (name: string) => `package/${slugOf(name) || "package"}`;
+const packageSkillPrefix = (name: string) => `package/${slugOf(name) || "package"}`;
 
 /** A package's skill files, laid out as the SDK's catalog reads them: <skill folder name>/<path>. */
 export function skillFilesOf(a: ActivePackage): Record<string, Uint8Array> {

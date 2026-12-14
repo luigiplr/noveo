@@ -21,12 +21,6 @@ export const HEALTH: Record<Health, { label: string; dot: string }> = {
   down: { label: "Stopped", dot: "bg-destructive" },
 };
 
-/** The dev server's state as a dot (for the tab). */
-export function HealthDot({ className }: { className?: string }) {
-  const h = useFactory((s) => s.previewHealth) ?? "starting";
-  return <span className={cn("size-1.5 shrink-0 rounded-full", HEALTH[h].dot, className)} aria-hidden />;
-}
-
 const SGR = { reset: "\x1b[0m", dim: "\x1b[2m", bold: "\x1b[1m", red: "\x1b[31m", green: "\x1b[32m", yellow: "\x1b[33m", cyan: "\x1b[36m", magenta: "\x1b[35m" };
 /** One line of Next's output, coloured as Next does on a terminal (lines that carry colour already pass). */
 function colour(line: string): string {

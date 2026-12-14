@@ -15,7 +15,7 @@
 // a typed code alone could not join, and typing the code is the point of having one.
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 
-export const PBKDF2_ROUNDS = 600_000;
+const PBKDF2_ROUNDS = 600_000;
 const WORDS = new Set(wordlist);
 const enc = new TextEncoder();
 

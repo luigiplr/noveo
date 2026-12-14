@@ -24,7 +24,7 @@ export type ModelTrouble =
   /** The hop itself (Noveo Relay or Noveo Network) refused or isn't there: its own reason. */
   | { kind: "hop"; detail: string };
 /** How a model request went out: straight from the page, or through Noveo Relay or Noveo Network. */
-export type Via = "direct" | "relay" | "extension";
+type Via = "direct" | "relay" | "extension";
 const viaOf = (res: Response): Via => {
   const v = res.headers.get("x-noveo-via");
   return v === "relay" || v === "extension" ? v : "direct";
@@ -77,7 +77,7 @@ function retryAfter(res: Response): number | null {
 
 
 /** Thrown when the turn gives up on a provider that keeps failing. */
-export class ModelUnavailableError extends Error {
+class ModelUnavailableError extends Error {
   readonly status: number | null;
   constructor(status: number | null) {
     super(status ? `The model kept answering HTTP ${status}; tried ${MAX_FAILURES} times.` : `The model could not be reached; tried ${MAX_FAILURES} times.`);

@@ -22,9 +22,9 @@ const RULES = [
 ].map((rule) => ({ id: rule.meta.id, rule }));
 
 /** Docs and samples: a value that only looks like a key. */
-export const PLACEHOLDER = /x{6,}|X{6,}|\*{4,}|your[-_ ]?(?:api[-_ ]?)?(?:key|secret|token)|example|placeholder|dummy|changeme|replace[-_ ]?me|<[a-z_ -]+>|\.\.\./i;
+const PLACEHOLDER = /x{6,}|X{6,}|\*{4,}|your[-_ ]?(?:api[-_ ]?)?(?:key|secret|token)|example|placeholder|dummy|changeme|replace[-_ ]?me|<[a-z_ -]+>|\.\.\./i;
 /** A connection string to a database on this machine or in docker compose: local dev, not a secret. */
-export const LOCAL_DB = /@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|db|postgres|mysql|redis|mongo)(?::\d+)?(?:[/?]|$)/i;
+const LOCAL_DB = /@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|db|postgres|mysql|redis|mongo)(?::\d+)?(?:[/?]|$)/i;
 
 const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
 
@@ -41,7 +41,7 @@ function jwtRole(payload: string): string | undefined {
 }
 
 /** The Supabase cases secretlint leaves out. */
-export function supabaseSecrets(f: SourceText): SecretHit[] {
+function supabaseSecrets(f: SourceText): SecretHit[] {
   const out: SecretHit[] = [];
   for (const m of f.text.matchAll(JWT)) if (jwtRole(m[1]) === "service_role") out.push({ path: f.path, line: lineAt(f.text, m.index), kind: "Supabase service role key" });
   for (const m of f.text.matchAll(SB_SECRET)) if (!PLACEHOLDER.test(m[0])) out.push({ path: f.path, line: lineAt(f.text, m.index), kind: "Supabase secret key" });
@@ -49,7 +49,7 @@ export function supabaseSecrets(f: SourceText): SecretHit[] {
 }
 
 /** "found Stripe Live Secret Key: ****" → "Stripe Live Secret Key". */
-export function kindOf(message: string): string {
+function kindOf(message: string): string {
   return message.replace(/^found\s+/i, "").replace(/\s*\([^)]*\)/g, "").replace(/:[\s\S]*$/, "").trim() || "Secret";
 }
 

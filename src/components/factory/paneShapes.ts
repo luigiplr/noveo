@@ -87,7 +87,7 @@ const calculator = svg([
 ]);
 
 /** What the idle pane shows, each with the words under it. */
-export const UIS = [
+const UIS = [
   { name: "A dashboard", svg: dashboard },
   { name: "A sign-up form", svg: form },
   { name: "A chat", svg: chat },
@@ -145,7 +145,7 @@ const feed = svg([
 ], MH);
 
 /** What the idle pane shows for a phone app, on the device's screen. */
-export const MOBILE_UIS = [
+const MOBILE_UIS = [
   { name: "A habit tracker", svg: habits },
   { name: "A workout log", svg: workout },
   { name: "Flashcards", svg: flashcards },

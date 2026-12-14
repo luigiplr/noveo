@@ -1,8 +1,8 @@
 import type { CSSProperties, SVGProps } from "react";
 
 /** Noveo's mark, the Arch, on a 64 grid: a lowercase n drawn as one stroke, and a dot. */
-export const ARCH_PATH = "M14 52V30a14 14 0 0 1 28 0v22";
-export const ARCH_DOT = { cx: 52, cy: 16, r: 5 } as const;
+const ARCH_PATH = "M14 52V30a14 14 0 0 1 28 0v22";
+const ARCH_DOT = { cx: 52, cy: 16, r: 5 } as const;
 
 type Props = {
   className?: string;

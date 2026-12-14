@@ -4,7 +4,7 @@
 // download or a push has it too. Everything here goes through `Git`, a runner of git's
 // command line, so scripts/git-history.test.mjs drives the same code with the host's git.
 
-export type GitRun = (args: string[], input?: string) => Promise<{ code: number; stdout: Uint8Array; stderr: string }>;
+type GitRun = (args: string[], input?: string) => Promise<{ code: number; stdout: Uint8Array; stderr: string }>;
 export type GitHost = {
   git: GitRun;
   /** App-relative text files (null when missing). */
@@ -92,7 +92,7 @@ export async function log(h: GitHost, n = 50): Promise<Commit[]> {
 }
 
 /** A commit-ish from the agent, checked: a sha, HEAD~2, a branch. Throws with a short reason. */
-export async function resolve(h: GitHost, ref: string): Promise<string> {
+async function resolve(h: GitHost, ref: string): Promise<string> {
   const r = await h.git(["rev-parse", "-q", "--verify", "--end-of-options", `${ref}^{commit}`]);
   if (r.code !== 0) throw new Error(`${ref} is not a commit here (log lists them).`);
   return dec.decode(r.stdout).trim();
@@ -231,7 +231,7 @@ export async function sidesOf(h: GitHost, ref: string | null, path: string): Pro
 export type Direction = { name: string; label: string; current: boolean; main: boolean; tip: Commit };
 
 /** What the main line is called in the UI. */
-export const MAIN_LABEL = "Main";
+const MAIN_LABEL = "Main";
 
 /** The branch HEAD is on, or null when it is on none. */
 async function currentBranch(h: GitHost): Promise<string | null> {

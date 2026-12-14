@@ -5,7 +5,7 @@
 import satisfies from "semver/functions/satisfies.js";
 import validRange from "semver/ranges/valid.js";
 
-export const WARM_STARTER: { dependencies: Record<string, string>; devDependencies: Record<string, string> } = {
+const WARM_STARTER: { dependencies: Record<string, string>; devDependencies: Record<string, string> } = {
   dependencies: {
     next: "16.4.6",
     react: "19.2.9",

@@ -14,7 +14,7 @@ import { parseDocument } from "yaml";
 import { builtinSkillFiles } from "@/skillFiles";
 import { listSkills, NOVEO_SKILLS, onSkillsChange, skillsReady, userSkillFiles, type Skill } from "@/skillsCatalog";
 
-export const SKILLS_SERVER = "noveo-skills";
+const SKILLS_SERVER = "noveo-skills";
 
 /** Lowercase letters, digits and single hyphens: the skills extension's rule for a name. */
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -82,7 +82,7 @@ function sourceFor(served: () => Promise<Map<string, Served>>): SkillSource {
   };
 }
 
-export function createSkillsServer(): McpServer {
+function createSkillsServer(): McpServer {
   const server = new McpServer({ name: SKILLS_SERVER, title: "Noveo's guides", version: "1.0.0" });
   new SkillsExtension({ source: sourceFor(catalog()), baseUri: NOVEO_SKILLS, onWarning: (w) => console.warn("[skills]", w.path, w.message) }).attach(server);
   return server;

@@ -41,7 +41,7 @@ export async function cutTurn(project: string): Promise<"open" | "spent" | "none
 type Asked = { text: string; images?: { data: string; mimeType: string }[]; files?: { name: string; text: string }[] };
 
 /** The prompt a message went as (send in factory.ts builds it the same way). */
-export function promptOfItem(m: Asked): TurnPrompt {
+function promptOfItem(m: Asked): TurnPrompt {
   const text = [m.text, ...(m.files ?? []).map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
   const images = m.images ?? [];
   return images.length

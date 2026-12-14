@@ -9,12 +9,6 @@ import { installationSettingsUrl } from "@/githubApp";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** The signed-in GitHub account, live: undefined while it loads, null when none. */
-export function useGithubAccount(): Account | null | undefined {
-  const gh = useGithub();
-  return gh === undefined ? undefined : gh?.account ?? null;
-}
-
 /** The account and how it is connected (the app, and whether it has repositories), live. */
 export function useGithub(): { account: Account; mode: GithubMode } | null | undefined {
   const [v, setV] = useState<{ account: Account; mode: GithubMode } | null | undefined>(undefined);

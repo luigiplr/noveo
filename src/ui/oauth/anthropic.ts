@@ -3,9 +3,6 @@
 // API key at once, against Anthropic's own model list.
 import { netFetch } from "@/net";
 
-/** Where to make a key (console.anthropic.com/settings/keys redirects here). */
-export const ANTHROPIC_KEY_URL = "https://platform.claude.com/settings/keys";
-
 export type KeyCheck = { ok: true; models: string[] } | { ok: false; reason: string };
 
 /** Whether `key` is an Anthropic API key that works, with the models it can use. */

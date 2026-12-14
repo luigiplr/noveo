@@ -7,7 +7,7 @@ import { nextLog } from "@/linux";
 import { getState, send, useFactory } from "@/ui/factory";
 import { fixMessage } from "@/ui/fixPrompt";
 
-export async function fixIt(error: string) {
+async function fixIt(error: string) {
   const s = getState();
   if (s.busy) return;
   const log = s.turboReady ? await nextLog().catch(() => null) : null;

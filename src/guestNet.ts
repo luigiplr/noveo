@@ -10,7 +10,7 @@ import { answerGuest, type CommandIo } from "./guestFetch";
 import { relayedFetch, blockedLine } from "./net";
 import { relayIsUp } from "./ui/modelNetwork";
 
-export const PROXY_PORT = 41800;
+const PROXY_PORT = 41800;
 const COMMAND = "noveo-net-fetch";
 
 type Guest = {

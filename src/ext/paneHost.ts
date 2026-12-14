@@ -9,7 +9,7 @@ import { AppBridge, PostMessageTransport, type McpUiHostContext, type McpUiStyle
 import { sandboxUrl, startExtension, type RunningExtension } from "./host";
 
 /** Noveo's tokens under the names ext-apps defines, read from the page's computed style. */
-export function hostStyles(): McpUiStyles {
+function hostStyles(): McpUiStyles {
   // McpUiStyles lists every key; a host may send any subset (the spec says so), hence the cast.
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();

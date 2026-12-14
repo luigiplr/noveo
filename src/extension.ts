@@ -50,7 +50,7 @@ export async function extensionUpdate(): Promise<string | null> {
 }
 
 /** The extension answered, with a refusal or the reason its own request failed (a TypeError, as fetch's are). */
-export class ExtensionError extends TypeError {
+class ExtensionError extends TypeError {
   constructor(message: string) { super(message); this.name = "ExtensionError"; }
 }
 

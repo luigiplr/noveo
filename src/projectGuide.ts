@@ -35,7 +35,7 @@ This block is written and re-added by \`next dev\` — verify at \`node_modules/
 `;
 
 /** The guide earlier bakes wrote: it opened with the harness's environment, not the project. */
-export const isHarnessGuide = (text: string | null) => !!text && text.startsWith("# This environment\n");
+const isHarnessGuide = (text: string | null) => !!text && text.startsWith("# This environment\n");
 
 /**
  * Replaces the older guide in the open project and in the starter copy it is compared with

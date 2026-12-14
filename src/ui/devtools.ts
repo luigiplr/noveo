@@ -11,8 +11,8 @@ type DevtoolsSdk = {
   ResourceTreeModel: { ResourceTreeModel: unknown; Events: { WillReloadPage: unknown } };
 };
 
-export const FRONTEND = "/devtools/front_end/chii_app.html";
-export const TARGET = "/devtools/chobitsu.js";
+const FRONTEND = "/devtools/front_end/chii_app.html";
+const TARGET = "/devtools/chobitsu.js";
 export const frontendUrl = () => `${FRONTEND}#?embedded=${encodeURIComponent(location.origin)}`;
 
 let available: Promise<boolean> | null = null;

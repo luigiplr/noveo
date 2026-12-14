@@ -17,7 +17,7 @@ const listKey = (project: string) => `fx.${project}.sessions`;
 const currentKey = (project: string) => `fx.${project}.current`;
 
 /** The session the conversation lives in: the terminal's latest, or the one the Chat starts. */
-export async function currentSessionId(project: string): Promise<string> {
+async function currentSessionId(project: string): Promise<string> {
   return (await kv.get<string>(currentKey(project))) ?? SHARED_ID;
 }
 
@@ -73,7 +73,7 @@ export async function writeConversation(project: string, history: FxHistory, mod
  * A new chat: the conversation is the Chat's own session again, empty. A session fx made
  * stays in fx's list, where /resume can still open it.
  */
-export async function resetConversation(project: string) {
+async function resetConversation(project: string) {
   await kv.del(sessionKey(project, SHARED_ID));
   await kv.set(listKey(project), ((await kv.get<string[]>(listKey(project))) ?? []).filter((x) => x !== SHARED_ID));
   await kv.del(currentKey(project));
@@ -110,7 +110,7 @@ const parse = (json: string | undefined): Record<string, unknown> => {
 };
 
 /** What the Chat's status line says while fx runs a tool. */
-export function fxActivity(name: string, json: string | undefined): string {
+function fxActivity(name: string, json: string | undefined): string {
   const a = parse(json);
   const arg = argOf(a);
   if (/^(bash|exec|shell)/.test(name)) return `$ ${arg.slice(0, 40)}`;

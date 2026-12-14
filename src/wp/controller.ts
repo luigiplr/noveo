@@ -9,7 +9,7 @@ import { wpCommand } from "./guestCommand";
 import type { WpSettings } from "./protocol";
 import { activationOf } from "./starter";
 
-export function wordpressOf(s: State): { id: string; wp: WpSettings } | null {
+function wordpressOf(s: State): { id: string; wp: WpSettings } | null {
   const p = s.projects.find((x) => x.id === s.projectId);
   return p?.kind === "wordpress" && p.wp ? { id: p.id, wp: p.wp } : null;
 }

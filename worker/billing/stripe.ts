@@ -17,7 +17,7 @@ export type BillingEnv = {
 export const TOPUPS = [10, 25, 50] as const;
 
 let client: Stripe | undefined;
-export function stripeOf(env: BillingEnv): Stripe | null {
+function stripeOf(env: BillingEnv): Stripe | null {
   if (!env.STRIPE_SECRET_KEY) return null;
   return (client ??= new Stripe(env.STRIPE_SECRET_KEY, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 1 }));
 }

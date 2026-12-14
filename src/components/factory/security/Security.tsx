@@ -19,7 +19,7 @@ export const toFix = (findings: Finding[]) => {
   return real.length ? real : findings;
 };
 
-export async function fixWithAgent(findings: Finding[]): Promise<boolean> {
+async function fixWithAgent(findings: Finding[]): Promise<boolean> {
   if (!findings.length || getState().busy) return false;
   const m = fixMessage(findings);
   const why = await send(m.text, [], m.files);

@@ -21,7 +21,7 @@ const listeners = new Set<() => void>();
 const set = (next: AccountState) => { state = next; listeners.forEach((l) => l()); };
 
 /** Asks the server who is signed in (one request; the session cookie is httpOnly). */
-export async function refreshSession(): Promise<AccountUser | null> {
+async function refreshSession(): Promise<AccountUser | null> {
   try {
     const r = await fetch("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" });
     const body = r.ok ? ((await r.json()) as { user?: AccountUser } | null) : null;

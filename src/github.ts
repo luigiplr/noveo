@@ -34,8 +34,6 @@ export async function loadGithub(): Promise<Saved | null> {
   if (cached === undefined) cached = (await kv.get<Saved>(KEY).catch(() => undefined)) ?? null;
   return cached;
 }
-/** The connected account, once loadGithub() has run. */
-export const githubAccount = () => cached?.account ?? null;
 
 /** How GitHub is connected: the visitor's app (and whether it has repositories yet), a token, or not at all. */
 export type GithubMode = { kind: "app"; app: GithubApp; installationId: number | null } | { kind: "token" } | null;

@@ -52,7 +52,7 @@ async function badge() {
 }
 
 /** Asks noveo.dev for the latest version, unless it asked within the last few hours. */
-export async function check(): Promise<void> {
+async function check(): Promise<void> {
   if (!(await handInstalled())) return;
   const { checkedAt = 0 } = await stored();
   if (Date.now() - checkedAt >= EVERY) {

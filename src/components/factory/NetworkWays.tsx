@@ -27,23 +27,23 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Badge } from "@/components/ui/badge";
 
-export const DOWNLOADS = {
+const DOWNLOADS = {
   mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
   windows: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe",
   linux: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-linux.AppImage",
 };
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
-export const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
+const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
 const SITE = "https://noveo.dev";
 
 /** The one-line installer (apps/extension/install.sh), from this site; for Firefox it says so. */
-export function installCommand(firefox: boolean) {
+function installCommand(firefox: boolean) {
   const site = location.origin;
   const env = site === SITE ? "" : `NOVEO_SITE=${site} `;
   return `curl -fsSL ${site}/extension/install.sh | ${env}sh${firefox ? " -s -- firefox" : ""}`;
 }
 /** A prompt for the person's own coding agent (Claude Code, Codex...) to set the extension up with them. */
-export function aiPrompt(firefox: boolean) {
+function aiPrompt(firefox: boolean) {
   return [
     "Help me install the Noveo Network browser extension by hand (it isn't in the stores yet).",
     `1. Read this script, then run it: ${installCommand(firefox)}`,
@@ -366,7 +366,7 @@ function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: 
 }
 
 /** Installing the extension by hand, one way at a time: the one-line installer, a prompt for a coding agent, or the download and its steps. */
-export function ManualInstall({ firefox, className }: { firefox: boolean; className?: string }) {
+function ManualInstall({ firefox, className }: { firefox: boolean; className?: string }) {
   // This browser's build; the other one is a link, for someone setting up a different browser.
   const [mine, other] = firefox ? [["Firefox", EXTENSION.firefox], ["Chrome, Edge, Brave, Arc", EXTENSION.chrome]] : [["Chrome, Edge, Brave, Arc", EXTENSION.chrome], ["Firefox", EXTENSION.firefox]];
   const tab = "h-6 px-2.5 text-xs";
@@ -437,7 +437,7 @@ function DownloadButton({ os, onDownload }: { os: Os; onDownload?: () => void })
 }
 
 /** A command to copy, in a mono box with a copy button. */
-export function CopyLine({ label, text }: { label?: string; text: string }) {
+function CopyLine({ label, text }: { label?: string; text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="min-w-0">
@@ -453,7 +453,7 @@ export function CopyLine({ label, text }: { label?: string; text: string }) {
 }
 
 /** A button that copies `text`, and says `done` for a moment. */
-export function CopyButton({ text, done, children }: { text: string; done: string; children: React.ReactNode }) {
+function CopyButton({ text, done, children }: { text: string; done: string; children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button size="sm" variant="outline" className="h-8" onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2400); })}>

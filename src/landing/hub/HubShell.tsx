@@ -12,8 +12,6 @@ import { CSS } from "../landingCss";
 import { HUB_CSS } from "./hubCss";
 import { kindLabel, kindOne, KindTile } from "./cards";
 
-export { kindLabel } from "./cards";
-
 const GITHUB = "https://github.com/luigiplr/noveo";
 export const GUIDE = `${GITHUB}/blob/main/docs/packages.md`;
 /** The homepage's sections (Landing.tsx SECTIONS), reached from here, with Packages among them. */

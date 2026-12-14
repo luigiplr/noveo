@@ -4,8 +4,8 @@
 import { useSyncExternalStore } from "react";
 import { hostOrigin, type FileEntry, type FromHost, type PhpResult, type RestoreResult, type ToHost, type WpSettings } from "./protocol";
 
-export type HostPhase = "off" | "loading" | "booting" | "ready" | "error";
-export type PhpError = { message: string; path: string; at: number };
+type HostPhase = "off" | "loading" | "booting" | "ready" | "error";
+type PhpError = { message: string; path: string; at: number };
 export type HostState = {
   project: string | null;
   phase: HostPhase;
@@ -177,7 +177,10 @@ export async function restoreBackup(name: string, data: Uint8Array, skipUploads:
   set({ rev: state.rev + 1 });
   return r;
 }
-/** Drops a deleted project's site from the host's storage (opens a frame for it if needed). */
+/**
+ * Drops a deleted project's site from the host's storage (opens a frame for it if needed).
+ * @public Nothing calls it yet: deleting a project should, so its site doesn't stay in the host's OPFS.
+ */
 export async function forgetSite(project: string) {
   if (!frame) return; // never opened in this tab: nothing to reach; its storage stays until opened
   await call({ type: "forget", project }).catch(() => {});

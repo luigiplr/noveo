@@ -12,8 +12,6 @@ const key = (id: string) => `project.instructions.${id}`;
 const GUIDE = "AGENTS.md";
 
 let current = { id: "", text: "" };
-const listeners = new Set<() => void>();
-export function onInstructionsChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
 
 /** The open project's instructions, as last loaded or saved (the chat agent's prompt reads this). */
 export const currentInstructions = () => current.text;
@@ -28,7 +26,6 @@ export async function saveInstructions(id: string, text: string): Promise<void> 
   const next = text.trim();
   await kv.set(key(id), next);
   if (current.id === id || !current.id) current = { id, text: next };
-  listeners.forEach((f) => f());
   await writeGuide(next).catch((e) => console.warn("[instructions] could not write AGENTS.md", e));
 }
 
@@ -51,6 +48,5 @@ export async function syncInstructions(id: string): Promise<void> {
   if (inFile) {
     await kv.set(key(id), inFile);
     current = { id, text: inFile };
-    listeners.forEach((f) => f());
   }
 }

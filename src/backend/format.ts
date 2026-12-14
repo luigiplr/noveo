@@ -28,7 +28,7 @@ export const ENV_NAMES: Record<BackendProvider, string[]> = {
   neon: ["DATABASE_URL"],
 };
 
-export const supabaseUrl = (ref: string) => `https://${ref}.supabase.co`;
+const supabaseUrl = (ref: string) => `https://${ref}.supabase.co`;
 
 export function dashboardUrl(link: Pick<BackendLink, "provider" | "id">): string {
   return link.provider === "supabase"

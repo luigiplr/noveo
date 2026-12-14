@@ -9,7 +9,7 @@ import { APP_DIR, guestExec, holdSnapshots, openProjectId } from "./linux";
 import { kv } from "./ui/kv";
 import { envLine, parseEnv, redactWith, secretsKey } from "./secretsFormat";
 
-export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const key = secretsKey;
 const project = () => openProjectId() ?? "default";
 /** In guest memory (tmpfs): gone when Linux stops, written again when the project opens. */
@@ -50,7 +50,7 @@ export async function dropSecrets(p: string) {
  * Writes the open project's secrets to guest memory and links .env.local to them (next dev
  * reloads env files when they change). With no secrets there is nothing to link.
  */
-export async function writeEnv(p = project(), all?: Record<string, string>): Promise<void> {
+async function writeEnv(p = project(), all?: Record<string, string>): Promise<void> {
   all ??= await load(p);
   // A .env.local that is a plain file (written by hand, or imported with the project): its
   // variables move into the project's secrets, so the link can take its place without losing them.

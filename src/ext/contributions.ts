@@ -8,7 +8,7 @@ import { selectParts } from "./parts";
 import type { InstalledPackage } from "./store";
 
 /** A package's display name. */
-export const pkgLabel = (e: Pick<InstalledPackage, "name" | "manifest">) => e.manifest.noveo.displayName ?? e.name.replace(/^@[^/]+\//, "");
+const pkgLabel = (e: Pick<InstalledPackage, "name" | "manifest">) => e.manifest.noveo.displayName ?? e.name.replace(/^@[^/]+\//, "");
 
 /** On, runnable here, and with at least one of its extensions left on. */
 const runs = (e: InstalledPackage) => e.enabled && isCompatible(e.manifest) && selectParts(e.parts, e.filter).extensions.length > 0;
@@ -102,6 +102,3 @@ export function extensionPanes(list: InstalledPackage[] | null): ExtensionPane[]
   return (list ?? []).filter(runs).flatMap((e) =>
     e.manifest.contributes.panes.map((p) => ({ key: `ext:${e.id}#${p.id}` as const, title: p.title, resource: p.resource, pkg: e.id, pkgLabel: pkgLabel(e) })));
 }
-
-/** Which package added a registry entry, for the "Extension" marker. */
-export const fromExtension = (origin: { kind: string; pkg?: string } | undefined) => (origin?.kind === "extension" ? origin.pkg ?? "" : null);

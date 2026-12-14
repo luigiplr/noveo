@@ -9,13 +9,13 @@
 // Other sources (AI Gateway, ChatGPT, signed-in providers, self-hosted servers) have none here.
 import { loadSettings, type ModelSettings } from "@/ui/settings";
 
-export type Hit = { title: string; url: string; snippet: string };
+type Hit = { title: string; url: string; snippet: string };
 export type ProviderResult = { label: string; hits: Hit[] };
 
 const TIMEOUT_MS = 45_000;
 
 /** What the provider's search is called, or null when the current model source has none here. */
-export function providerSearchLabel(s: ModelSettings = loadSettings()): string | null {
+function providerSearchLabel(s: ModelSettings = loadSettings()): string | null {
   if (s.preset === "aperture") return "Claude web search (Aperture)";
   if (!s.apiKey.trim()) return null;
   return ({ anthropic: "Claude web search", openai: "OpenAI web search", xai: "xAI web search", openrouter: "OpenRouter web search", google: "Google Search grounding" } as Record<string, string>)[s.preset] ?? null;

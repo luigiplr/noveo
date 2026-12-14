@@ -29,7 +29,7 @@ export const onWayPreference = (l: () => void) => { wayListeners.add(l); return 
 /** The menu bar app carries requests: it is up, and the person hasn't chosen the extension. */
 export const relayPreferred = (): boolean => relayIsUp() && way !== "extension";
 
-export type ModelNetwork = "direct" | "relay";
+type ModelNetwork = "direct" | "relay";
 /** "tunnel": an older saved choice, from when a hosted tunnel was used only while it was up. It means Automatic now (the browser first, the relay as a fallback), so a visitor without the extension or Relay keeps working. */
 export type SavedModelNetwork = ModelNetwork | "tunnel";
 export type NetworkSettings = { preset: string; baseUrl: string; network?: SavedModelNetwork };
@@ -44,7 +44,7 @@ export function viaRelay(s: NetworkSettings): boolean {
   return relayRequired(s) || s.network === "relay" || relayPreferred();
 }
 
-export function isCrossOrigin(s: NetworkSettings): boolean {
+function isCrossOrigin(s: NetworkSettings): boolean {
   if (s.preset === "chatgpt") return false;
   try { return new URL(s.baseUrl).origin !== location.origin; } catch { return false; }
 }

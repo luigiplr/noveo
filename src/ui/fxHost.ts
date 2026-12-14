@@ -17,7 +17,7 @@ import { followSession, forgetSession, resumeId } from "./fxConversation";
 const HOME = "/home/user";
 
 
-export const workspace: FxWorkspace = {
+const workspace: FxWorkspace = {
   info: { version: 1, root: APP_DIR, cwd: APP_DIR, home: HOME, gitAvailable: false, ephemeral: true },
   // The guest is its own sandbox: a Linux in this tab with no network and only the app on its disk.
   permission: "allow-sandboxed",
@@ -167,7 +167,7 @@ export async function clearFx(project: string) {
 }
 
 /** Whether the fx terminal runs on AI Gateway itself, or on another source through the bridge (gatewayBridge.ts). */
-export const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway" && s.preset !== "chatgpt";
+const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway" && s.preset !== "chatgpt";
 
 /** The commands the factory takes from the terminal instead of fx. */
 export type TerminalCommand = "/login" | "/logout" | "/new" | "/clear";

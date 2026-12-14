@@ -15,10 +15,10 @@ import featured from "./featured.json" with { type: "json" };
 import { isCompatible, NOVEO_API_VERSION, parseManifest, type ManifestResult } from "./manifest";
 import { IntegrityError, verifyIntegrity } from "./integrity";
 
-export const REGISTRY = "https://registry.npmjs.org";
-export const CDN = "https://cdn.jsdelivr.net/npm";
-export const CDN_GH = "https://cdn.jsdelivr.net/gh";
-export const GITHUB_API = "https://api.github.com";
+const REGISTRY = "https://registry.npmjs.org";
+const CDN = "https://cdn.jsdelivr.net/npm";
+const CDN_GH = "https://cdn.jsdelivr.net/gh";
+const GITHUB_API = "https://api.github.com";
 
 /** The reviewed subset: pinned sources someone at Noveo has read (./featured.json). */
 export const REVIEWED: readonly string[] = (featured as { reviewed: string[] }).reviewed;
@@ -29,7 +29,7 @@ export type CatalogOptions = { fetch?: Fetch; signal?: AbortSignal };
 /** An npm package name (scoped or not), checked before it goes into a URL. */
 const NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-export const isPackageName = (name: string) => name.length <= 214 && NAME.test(name);
+const isPackageName = (name: string) => name.length <= 214 && NAME.test(name);
 
 async function getJson<T>(url: string, opts: CatalogOptions, init?: RequestInit): Promise<T> {
   const res = await (opts.fetch ?? fetch)(url, { ...init, signal: opts.signal });
@@ -112,8 +112,8 @@ export function cdnUrl(name: string, version: string, path: string): string {
 }
 
 /** The most a tarball may weigh, packed and unpacked. */
-export const MAX_TARBALL = 10 * 2 ** 20;
-export const MAX_UNPACKED = 40 * 2 ** 20;
+const MAX_TARBALL = 10 * 2 ** 20;
+const MAX_UNPACKED = 40 * 2 ** 20;
 
 /**
  * The package's files from its tarball, checked against npm's integrity first. Paths are
@@ -134,7 +134,7 @@ export async function fetchPackage(info: Pick<VersionInfo, "name" | "version" | 
 }
 
 /** A verified .tgz's regular files, without npm's leading "package/" folder. */
-export async function unpackPackage(tgz: Uint8Array): Promise<Map<string, Uint8Array>> {
+async function unpackPackage(tgz: Uint8Array): Promise<Map<string, Uint8Array>> {
   const [{ gunzipSync }, { unpackTar }] = await Promise.all([import("fflate"), import("modern-tar")]);
   const tar = gunzipSync(tgz);
   if (tar.length > MAX_UNPACKED) throw new Error(`It unpacks to more than ${MAX_UNPACKED / 2 ** 20} MB.`);

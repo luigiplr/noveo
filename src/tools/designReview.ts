@@ -6,7 +6,7 @@ import type { TurnPrompt } from "@/agent";
 import { readFile } from "@/linux";
 import { readSkillFile } from "@/skills";
 
-export const REVIEWER = `You are a senior product designer reviewing a web app from screenshots. You get the app's design guide and its DESIGN.md, then screenshots of one page at 400 px (a phone) and 1440 px (a desktop), each in light and dark mode.
+const REVIEWER = `You are a senior product designer reviewing a web app from screenshots. You get the app's design guide and its DESIGN.md, then screenshots of one page at 400 px (a phone) and 1440 px (a desktop), each in light and dark mode.
 Report what a careful designer would fix, most important first, as a short numbered list. Each item: what is wrong, where (which width or mode, which part of the page), and the fix in concrete CSS/Tailwind terms. Look for: broken or cramped layout at 400 px, overflow, unreadable contrast (especially in dark mode), inconsistent spacing and type scale, weak hierarchy, misaligned edges, missing states, placeholder or AI-sounding copy, and anything that breaks the guide. Skip praise. If it is good, say so in one line and list only real problems. At most 10 items.`;
 
 export type Capture = () => Promise<{ label: string; data: string; mimeType: string; note?: string }[]>;
