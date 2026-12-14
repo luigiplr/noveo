@@ -32,10 +32,24 @@ pub const ALLOWED_ORIGINS: &[&str] = &[
     "https://noveo.dev",
     "https://v0id.build",
     "https://xn--vid-0na.dev",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://noveo.localhost",
 ];
+
+/// Whether a page's origin may use the Relay: Noveo's (above), or any page served from this
+/// machine (localhost and its subdomains, 127.0.0.1, [::1], on any port), so every local dev
+/// server works. A local page still has to be paired: each request is signed with a paired key.
+pub fn origin_allowed(origin: &str) -> bool {
+    if ALLOWED_ORIGINS.contains(&origin) { return true; }
+    let Ok(url) = Url::parse(origin) else { return false };
+    if !matches!(url.scheme(), "http" | "https") || url.path() != "/" || url.query().is_some() || !url.username().is_empty() { return false; }
+    // An origin is scheme, host and port only: anything more isn't one.
+    if origin.trim_end_matches('/') != url.as_str().trim_end_matches('/') { return false; }
+    match url.host() {
+        Some(url::Host::Domain(d)) => d == "localhost" || d.ends_with(".localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
 
 pub struct RelayState {
     pub pairing: Arc<crate::pairing::Pairing>,
@@ -83,7 +97,7 @@ impl RelayState {
         // The Wisp server (wisp.rs) binds once and follows `running`. If its port is taken, the
         // HTTP relay still runs and /health doesn't offer Wisp.
         self.wisp.call_once(|| {
-            if crate::wisp::spawn(self.pairing.clone(), ALLOWED_ORIGINS, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
+            if crate::wisp::spawn(self.pairing.clone(), origin_allowed, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
         });
         self.start_tls();
         let running = self.running.clone();
@@ -113,7 +127,7 @@ impl RelayState {
 
 fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
     let origin = header(&request, "origin");
-    let allowed_origin = origin.as_deref().filter(|o| ALLOWED_ORIGINS.contains(o));
+    let allowed_origin = origin.as_deref().filter(|o| origin_allowed(o));
     // The plain port, or the TLS one in front of it (local_tls.rs), which passes requests on as they are.
     let host_ok = header(&request, "host").is_some_and(|h| [PORT, crate::local_tls::RELAY_TLS_PORT].iter().any(|p| h == format!("127.0.0.1:{p}") || h == format!("localhost:{p}")));
     let path = request.url().split('?').next().unwrap_or("/").to_string();
@@ -326,7 +340,7 @@ fn wait_for_callback(port: u16, callback_path: &str, wait: Duration, id: u64) ->
 
 /** The origin a pairing answer may go to: one of Noveo's, never a request without one. */
 fn may_pair(origin: Option<&str>) -> Option<&str> {
-    origin.filter(|o| ALLOWED_ORIGINS.contains(o))
+    origin.filter(|o| origin_allowed(o))
 }
 
 fn respond_json(request: Request, status: u16, text: &str, origin: Option<&str>) {
@@ -375,12 +389,12 @@ mod tests {
     }
 
     #[test]
-    fn allows_noveo_and_the_old_domains_only() {
-        for origin in ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost:5173", "https://noveo.localhost"] {
-            assert!(ALLOWED_ORIGINS.contains(&origin), "refused {origin}");
+    fn allows_noveo_the_old_domains_and_local_pages_only() {
+        for origin in ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost:5173", "http://localhost:5199", "https://noveo.localhost", "https://lab.noveo.localhost", "http://127.0.0.1:3000", "http://[::1]:8080", "http://localhost"] {
+            assert!(origin_allowed(origin), "refused {origin}");
         }
-        for origin in ["https://noveo.dev.example.com", "http://noveo.dev", "https://evil.dev"] {
-            assert!(!ALLOWED_ORIGINS.contains(&origin), "allowed {origin}");
+        for origin in ["https://noveo.dev.example.com", "http://noveo.dev", "https://evil.dev", "http://localhost.evil.dev", "http://127.0.0.2.nip.io", "http://10.0.0.2", "file:///", "null", "chrome-extension://abc", "http://localhost:5173/path", "http://user@localhost:5173"] {
+            assert!(!origin_allowed(origin), "allowed {origin}");
         }
     }
 

@@ -7,7 +7,7 @@
 // LGPL-3.0 (awkward in this MIT app, linked statically) and has had no release since 2024.
 // The protocol is four packet types; flow control is one credit window per stream.
 //
-// The same rules as the HTTP relay: loopback only, Noveo's origins only, a fresh signature by a
+// The same rules as the HTTP relay: loopback only, Noveo's origins and local pages only, a fresh signature by a
 // paired page required (src/pairing.rs; in the query, since a browser WebSocket can't send headers), and nothing logged about
 // the streams. Like the HTTP relay it reaches private addresses (the visitor's own network
 // and this machine), by the user's choice: Linux in the tab may talk to local services.
@@ -49,7 +49,7 @@ const CLOSE_THROTTLED: u8 = 0x49;
 type Streams = Arc<Mutex<HashMap<u32, (mpsc::Sender<Vec<u8>>, AbortHandle)>>>;
 
 /// Binds the server once; it answers only while `running` (the tray's Start and Stop).
-pub fn spawn(pairing: Arc<crate::pairing::Pairing>, allowed_origins: &'static [&'static str], running: Arc<AtomicBool>) -> Result<(), String> {
+pub fn spawn(pairing: Arc<crate::pairing::Pairing>, allowed_origins: fn(&str) -> bool, running: Arc<AtomicBool>) -> Result<(), String> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", WISP_PORT)).map_err(|e| e.to_string())?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
@@ -72,11 +72,11 @@ pub fn spawn(pairing: Arc<crate::pairing::Pairing>, allowed_origins: &'static [&
 
 /// Whether a WebSocket handshake may open: this machine's address as Host, a Noveo origin, and
 /// `auth` in the query: a signature of "GET" and the path, used once and only within a minute.
-fn allowed(request: &Request, pairing: &crate::pairing::Pairing, allowed_origins: &[&str]) -> bool {
+fn allowed(request: &Request, pairing: &crate::pairing::Pairing, allowed_origins: fn(&str) -> bool) -> bool {
     let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
     // The plain port, or the TLS one in front of it (local_tls.rs).
     let host_ok = header("host").is_some_and(|h| [WISP_PORT, crate::local_tls::WISP_TLS_PORT].iter().any(|p| h == format!("127.0.0.1:{p}") || h == format!("localhost:{p}")));
-    let origin_ok = header("origin").is_some_and(|o| allowed_origins.contains(&o));
+    let origin_ok = header("origin").is_some_and(|o| allowed_origins(o));
     host_ok && origin_ok && query_auth(request.uri().query().unwrap_or("")).is_some_and(|a| pairing.verify("GET", request.uri().path(), a, b""))
 }
 
@@ -102,7 +102,7 @@ fn parse_connect(payload: &[u8]) -> Result<(String, u16), u8> {
     Ok((host.to_string(), port))
 }
 
-async fn serve(socket: TcpStream, pairing: Arc<crate::pairing::Pairing>, allowed_origins: &'static [&'static str], running: Arc<AtomicBool>) {
+async fn serve(socket: TcpStream, pairing: Arc<crate::pairing::Pairing>, allowed_origins: fn(&str) -> bool, running: Arc<AtomicBool>) {
     let _ = socket.set_nodelay(true);
     let check = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
         if allowed(request, &pairing, allowed_origins) { return Ok(response); }
@@ -258,7 +258,7 @@ mod tests {
     fn handshakes_need_host_origin_and_a_fresh_signature() {
         use crate::pairing::testing::{pairing, signed_now};
         let p = pairing();
-        let origins: &[&str] = &["https://noveo.dev"];
+        let origins: fn(&str) -> bool = |o| o == "https://noveo.dev";
         let req = |host: &str, origin: Option<&str>, query: &str| {
             let mut b = Request::builder().uri(format!("/?{query}")).header("host", host);
             if let Some(o) = origin { b = b.header("origin", o); }
