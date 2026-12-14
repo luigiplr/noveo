@@ -38,9 +38,23 @@ export async function loadCheckpoints(id: string) {
 }
 
 export const recordCheckpoint = (id: string, c: Checkpoint) => update(id, (l) => addCheckpoint(l, c));
-export const setThumb = (id: string, sha: string, thumb: string) =>
-  update(id, (l) => { const c = l.find((x) => x.sha === sha); return c ? addCheckpoint(l, { ...c, thumb }) : l; });
-export const dropCheckpoints = (id: string) => kv.del(keyOf(id)).catch(() => {});
+export const setThumb = (id: string, sha: string, thumb: string) => {
+  void kv.set(coverKey(id), thumb).catch(() => {});
+  return update(id, (l) => { const c = l.find((x) => x.sha === sha); return c ? addCheckpoint(l, { ...c, thumb }) : l; });
+};
+export const dropCheckpoints = (id: string) => Promise.all([kv.del(keyOf(id)), kv.del(coverKey(id))]).catch(() => {});
+
+// A project's cover: its latest thumbnail on its own (the All projects grid), so showing a dozen
+// projects reads a dozen small pictures, not every checkpoint list. "" is "none yet".
+const coverKey = (project: string) => `cover.${project}`;
+/** The project's latest preview thumbnail, or null; taken from its checkpoints the first time. */
+export async function coverOf(id: string): Promise<string | null> {
+  const saved = await kv.get<string>(coverKey(id)).catch(() => undefined);
+  if (saved !== undefined) return saved || null;
+  const found = ((await kv.get<Checkpoint[]>(keyOf(id)).catch(() => undefined)) ?? []).find((c) => c.thumb)?.thumb ?? "";
+  void kv.set(coverKey(id), found).catch(() => {});
+  return found || null;
+}
 
 export const useCheckpoints = () => useSyncExternalStore(subscribe, () => list);
 /** The open project's title for a commit, when it is a checkpoint. */

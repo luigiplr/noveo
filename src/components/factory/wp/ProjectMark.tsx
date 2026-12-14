@@ -14,8 +14,9 @@ const MARKS: Record<ProjectKind, SimpleIcon> = {
 };
 
 /** A project kind's mark (simple-icons), in the text color. */
-export function ProjectMark({ kind, className }: { kind?: ProjectKind; className?: string }) {
-  const icon = MARKS[kind ?? "next"] ?? siNextdotjs;
+/** Any kind id is welcome; one without a mark here (an extension's) gets Next.js's. */
+export function ProjectMark({ kind, className }: { kind?: ProjectKind | string; className?: string }) {
+  const icon = MARKS[(kind ?? "next") as ProjectKind] ?? siNextdotjs;
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("size-3.5 shrink-0 fill-current", className)}>
       <path d={icon.path} />

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, LogIn, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { deleteProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
+import { Check, ChevronsUpDown, LayoutGrid, LogIn, NotebookPen, Plus } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { openProject, refreshProjects, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
+import { ProjectExportMenu, ProjectSourcesDialogs } from "./ProjectSources";
+import { AllProjects, openAllProjects } from "./AllProjects";
 import { NO_AUTOFILL } from "@/components/ui/input";
 import { ProjectInstructionsDialog } from "./ProjectInstructions";
 import { useCollab } from "@/collab/session";
@@ -13,13 +14,14 @@ import { ProjectMark } from "./wp/ProjectMark";
 import { openWpDialog } from "@/wp/dialogs";
 import { Spinner } from "@/components/ui/spinner";
 
-function ago(ms: number) {
-  if (!ms) return "not edited yet";
+/** When it was last edited, as briefly as a menu row allows: "now", "5 min", "7 h", "3 d". */
+function short(ms: number) {
+  if (!ms) return "";
   const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return "edited just now";
-  if (s < 3600) return `edited ${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `edited ${Math.floor(s / 3600)} h ago`;
-  return `edited ${Math.floor(s / 86400)} d ago`;
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
 }
 
 /** The open project, and the others on the guest's disk: open, new, rename, delete. */
@@ -28,22 +30,22 @@ export function ProjectSwitcher() {
   const projectId = useFactory((s) => s.projectId);
   const busy = useFactory((s) => s.busy);
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null); // a project id, or "new"
-  const [confirm, setConfirm] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [instructions, setInstructions] = useState(false);
   const current = projects.find((p) => p.id === projectId);
+  // The five most recently edited, the open one among them always.
+  const recent = [...projects].sort((a, b) => (b.id === projectId ? 1 : 0) - (a.id === projectId ? 1 : 0) || b.updatedAt - a.updatedAt).slice(0, 5);
   const guest = useCollab((s) => s.role === "guest" && s.phase === "live");
   const sharedOwner = useCollab((s) => s.owner?.name ?? "");
   const sharedName = useCollab((s) => s.project ?? "");
 
   useEffect(() => {
-    if (!open) { setEditing(null); setConfirm(null); return; }
+    if (!open) return;
     // Which projects other tabs have open changes without a word to this one: look again on open.
     void refreshProjects();
   }, [open]);
 
-  if (!projects.length) return <><ProjectSourcesDialogs /><WordPressDialogs /></>;
+  if (!projects.length) return <><ProjectSourcesDialogs /><WordPressDialogs /><AllProjects /></>;
   // In someone's session: their project, which only they can rename or delete.
   if (guest) return <SharedProject owner={sharedOwner} name={sharedName} />;
 
@@ -56,6 +58,7 @@ export function ProjectSwitcher() {
     <>
     <ProjectSourcesDialogs />
     <WordPressDialogs />
+    <AllProjects />
     <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
@@ -66,77 +69,38 @@ export function ProjectSwitcher() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 p-1">
-        <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Projects</div>
-        <div className="max-h-72 overflow-y-auto">
-          {projects.map((p) =>
-            editing === p.id ? (
-              <NameInput
-                key={p.id}
-                initial={p.name}
-                onDone={(name) => { setEditing(null); if (name && name !== p.name) void run("rename", () => renameProject(p.id, name)); }}
-              />
-            ) : (
-              <DropdownMenuItem
-                key={p.id}
-                onSelect={(e) => {
-                  if (confirm === p.id) { e.preventDefault(); return; }
-                  if (p.id !== projectId && !busy && !p.elsewhere) void run("open", () => openProject(p.id));
-                }}
-                disabled={(busy && p.id !== projectId) || p.elsewhere}
-                className="group items-start gap-2 py-1.5"
-              >
-                <Check className={cn("mt-0.5 size-3.5 shrink-0", p.id === projectId ? "opacity-100" : "opacity-0")} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 truncate text-ui">{p.kind && p.kind !== "next" && <ProjectMark kind={p.kind} className="size-3 text-muted-foreground" />}<span className="truncate">{p.name}</span></div>
-                  <div className="text-2xs text-muted-foreground">{p.elsewhere ? "Open in another tab" : p.wp?.site ? `Linked to ${new URL(p.wp.site).hostname}` : ago(p.updatedAt)}</div>
-                </div>
-                {confirm === p.id ? (
-                  <span className="flex shrink-0 items-center gap-1 self-center">
-                    <button
-                      className="rounded px-1.5 py-0.5 text-2xs text-destructive hover:bg-destructive/10"
-                      onClick={(e) => { e.stopPropagation(); setConfirm(null); void run("delete", () => deleteProject(p.id)); }}
-                    >
-                      Delete
-                    </button>
-                    <button className="rounded px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
-                      Keep
-                    </button>
-                  </span>
-                ) : (
-                  <span className="flex shrink-0 items-center gap-0.5 self-center opacity-0 group-hover:opacity-100 group-focus:opacity-100">
-                    <button
-                      aria-label={`Rename ${p.name}`}
-                      className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(p.id); }}
-                    >
-                      <Pencil className="size-3" />
-                    </button>
-                    {p.id !== projectId && !p.elsewhere && (
-                      <button
-                        aria-label={`Delete ${p.name}`}
-                        className="rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirm(p.id); }}
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    )}
-                  </span>
-                )}
-              </DropdownMenuItem>
-            ),
-          )}
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setInstructions(true)} className="gap-2 text-ui">
-          <NotebookPen className="size-3.5" /> Project instructions
+        {busy && <p className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">The agent is working. You can switch when it's done.</p>}
+        <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Recent</div>
+        {recent.map((p) => (
+          <DropdownMenuItem
+            key={p.id}
+            onSelect={() => { if (p.id !== projectId && !busy && !p.elsewhere) void run("open", () => openProject(p.id)); }}
+            disabled={(busy && p.id !== projectId) || p.elsewhere}
+            className="gap-2 text-ui"
+          >
+            <ProjectMark kind={p.kind} className={cn("size-3.5", p.id === projectId ? "text-foreground" : "text-muted-foreground")} />
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            {p.id === projectId ? <Check className="size-3.5 shrink-0" /> : <span className="shrink-0 text-2xs text-muted-foreground">{p.elsewhere ? "other tab" : short(p.updatedAt)}</span>}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem onSelect={() => openAllProjects()} className="gap-2 text-ui">
+          <LayoutGrid className="size-3.5 text-muted-foreground" />
+          <span className="flex-1">All projects</span>
+          <DropdownMenuShortcut>⌘O</DropdownMenuShortcut>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem disabled={busy} onSelect={() => openWpDialog({ kind: "new" })} className="gap-2 text-ui">
-          <Plus className="size-3.5" /> New project…
+          <Plus className="size-3.5 text-muted-foreground" /> New project…
         </DropdownMenuItem>
         <DropdownMenuItem disabled={busy} onSelect={() => openJoin()} className="gap-2 text-ui">
-          <LogIn className="size-3.5" /> Join a session
+          <LogIn className="size-3.5 text-muted-foreground" /> Join a session
         </DropdownMenuItem>
-        <ProjectSourcesItems run={run} close={() => setOpen(false)} />
+        <DropdownMenuSeparator />
+        <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">This project</div>
+        <DropdownMenuItem onSelect={() => setInstructions(true)} className="gap-2 text-ui">
+          <NotebookPen className="size-3.5 text-muted-foreground" /> Instructions
+        </DropdownMenuItem>
+        <ProjectExportMenu run={run} />
       </DropdownMenuContent>
     </DropdownMenu>
     </>
