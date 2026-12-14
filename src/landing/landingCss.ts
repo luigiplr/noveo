@@ -107,7 +107,7 @@ export const CSS = `
 .d-built { position: relative; z-index: 1; margin: auto 0 0; padding: 40px var(--gut) 32px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .d-built > span { font-size: 13px; color: var(--l-muted); }
 .d-built ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 36px; font-size: 14.5px; }
-.d-built a { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #cfd6dc; transition: color .15s; }
+.d-built a { display: flex; align-items: center; gap: 10px; min-height: 44px; white-space: nowrap; flex: none; color: #cfd6dc; transition: color .15s; }
 .d-built a:hover { color: #fff; }
 .d-built svg { height: 19px; width: auto; flex: none; }
 .d-built .fx { height: 17px; }
