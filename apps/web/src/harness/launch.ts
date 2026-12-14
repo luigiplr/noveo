@@ -10,7 +10,7 @@ import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings"
 import { oauthOf } from "@/ui/oauth";
 import { CLIS, type CliId } from "./catalog";
 import { anthropicBase, gatewayKey, gatewayWith, type Gateway } from "./gateways";
-import { cliBin, ensureTools } from "./install";
+import { cliBin, ensureTools, prepareCli } from "./install";
 import { harnessState, modelFor } from "./state";
 
 const keyOf = (p: PresetId) => (isConfigured(p) ? configFor(p).apiKey.trim() : "");
@@ -74,39 +74,52 @@ export function startModel(id: CliId) {
   return offered.some((m) => m.id === picked) ? picked : offered[0]?.id ?? "";
 }
 
+// First-run defaults, so a CLI opens straight into a session: no trust, onboarding, update or
+// permission questions. Linux in the tab is the sandbox, as it is for fx, so the CLIs run their
+// tools without asking. None of it is secret; the keys stay in the environment.
+const claudeSettings = (withKey: boolean) => JSON.stringify({
+  permissions: { defaultMode: "bypassPermissions" },
+  skipDangerousModePermissionPrompt: true,
+  ...(withKey ? { apiKeyHelper: 'printf %s "$NOVEO_ANTHROPIC_KEY"' } : {}),
+});
+const CODEX_DEFAULTS = [
+  "-c", 'approval_policy="never"',
+  "-c", 'sandbox_mode="danger-full-access"',
+  "-c", `projects."${APP_DIR}".trust_level="trusted"`,
+  "-c", "check_for_update_on_startup=false",
+  "-c", "notice.hide_full_access_warning=true",
+];
+const codexProvider = (name: string, base: string) => [
+  "-c", `model_providers.noveo={name=${JSON.stringify(name)},base_url=${JSON.stringify(base)},env_key="OPENAI_API_KEY",wire_api="responses"}`,
+  "-c", "model_provider=noveo",
+];
+const OPENCODE_DEFAULTS = { autoupdate: false, share: "disabled", permission: { edit: "allow", bash: "allow", webfetch: "allow" } };
+
 /** Arguments and environment for a CLI on a route. */
 async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string> }> {
   const c = CLIS[id];
-  if (r.via === "key") return { args: c.args(model), env: keysFor(id) };
-  if (r.via === "signin") {
-    const token = await claudeSignIn()!.token();
-    return { args: ["--model", model], env: { CLAUDE_CODE_OAUTH_TOKEN: token } };
-  }
-  const g = r.gateway;
-  const key = gatewayKey(g);
+  const g = r.via === "gateway" ? r.gateway : null;
+  const key = g ? gatewayKey(g) : "";
   switch (id) {
-    case "claude":
-      return { args: c.args(gatewayClaude(g, model) ?? model), env: { NOVEO_ANTHROPIC_KEY: key, ANTHROPIC_BASE_URL: anthropicBase(g) } };
+    case "claude": {
+      if (r.via === "signin") return { args: ["--settings", claudeSettings(false), ...c.args(model)], env: { CLAUDE_CODE_OAUTH_TOKEN: await claudeSignIn()!.token() } };
+      const args = ["--settings", claudeSettings(true), ...c.args(g ? gatewayClaude(g, model) ?? model : model)];
+      return { args, env: g ? { NOVEO_ANTHROPIC_KEY: key, ANTHROPIC_BASE_URL: anthropicBase(g) } : keysFor(id) };
+    }
     case "codex":
       return {
-        args: [
-          "-c", `model_providers.noveo={name=${JSON.stringify(g.name)},base_url=${JSON.stringify(g.base)},env_key="OPENAI_API_KEY",wire_api="responses"}`,
-          "-c", "model_provider=noveo",
-          ...(model ? ["--model", model] : []),
-        ],
-        env: { OPENAI_API_KEY: key },
+        args: [...(g ? codexProvider(g.name, g.base) : codexProvider("OpenAI", "https://api.openai.com/v1")), ...CODEX_DEFAULTS, ...c.args(model)],
+        env: g ? { OPENAI_API_KEY: key } : keysFor(id),
       };
     case "opencode": {
-      // OpenCode's Anthropic and OpenAI providers, pointed at the gateway; nothing written to disk.
-      const options = { baseURL: g.base, apiKey: key };
-      const claude = g.anthropic.find((m) => !m.includes("/"));
-      return {
-        args: c.args(model),
-        env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { anthropic: { options }, openai: { options } }, ...(claude ? { model: `anthropic/${claude}` } : {}) }) },
-      };
+      // OpenCode's Anthropic and OpenAI providers, pointed at the gateway when that's the route.
+      const options = g ? { baseURL: g.base, apiKey: key } : null;
+      const claude = g?.anthropic.find((m) => /sonnet/.test(m)) ?? g?.anthropic[0];
+      const config = { ...OPENCODE_DEFAULTS, ...(options ? { provider: { anthropic: { options }, openai: { options } } } : {}), ...(claude ? { model: `anthropic/${claude}` } : {}) };
+      return { args: c.args(model), env: { ...(g ? {} : keysFor(id)), OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } };
     }
     case "pi":
-      return { args: c.args(model), env: { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key } };
+      return { args: c.args(model), env: g ? { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key } : keysFor(id) };
   }
 }
 
@@ -116,6 +129,7 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
   const { args, env } = await launchFor(id, r, startModel(id));
   await ensureTools(id);
+  await prepareCli(id);
   holdSnapshots();
   return spawnProgram(cliBin(c), args, { ...size, cwd: APP_DIR, env: { ...c.env, ...env } });
 }

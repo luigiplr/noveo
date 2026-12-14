@@ -13,11 +13,11 @@ export /**
  * The pane's tabs, a segmented control. `compact`: only the open tab shows its label, the others
  * their icon, and in a narrow pane (an `@container` under 640 px) the open one too.
  */
-function HeaderTabs<T extends string>({ value, onChange, options, popped, disabled, compact }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean; disabled?: (v: T) => boolean; compact?: boolean }) {
+function HeaderTabs<T extends string>({ value, onChange, options, popped, disabled, compact }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null, React.ReactNode?]>; popped?: (v: T) => boolean; disabled?: (v: T) => boolean; compact?: boolean }) {
   return (
     // A segmented control: the tabs sit in a quiet track, the open one raised in it.
     <div role="tablist" className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5 dark:bg-muted/40">
-      {options.map(([v, label, Icon]) => {
+      {options.map(([v, label, Icon, mark]) => {
         const on = value === v;
         return (
           <button type="button"
@@ -34,7 +34,9 @@ function HeaderTabs<T extends string>({ value, onChange, options, popped, disabl
               on ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {Icon ? (
+            {mark ? (
+              <>{mark}{label}</>
+            ) : Icon ? (
               <>
                 <Icon className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
                 {!compact ? label : on && <span className="@max-[640px]:hidden">{label}</span>}

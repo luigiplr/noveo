@@ -58,12 +58,23 @@ fi
 printf '%s' "$2" | sudo -n tee /etc/profile.d/noveo-net.sh > /dev/null || { echo "/etc/profile.d is read-only" >&2; exit 5; }
 `;
 
+/**
+ * Under `pnpm dev` with APERTURE_URL, Linux's requests for Aperture's own host go through the dev
+ * server's same-origin /aperture proxy, which Aperture takes without a CORS grant (the CLIs'
+ * gateway, src/harness/gateways.ts). Everything else is fetched as asked.
+ */
+function devApertureUrl(input: RequestInfo | URL): RequestInfo | URL {
+  if (!__APERTURE_HOST__ || typeof input !== "string") return input;
+  const u = new URL(input);
+  return u.protocol === "https:" && u.host === __APERTURE_HOST__ ? `${location.origin}/aperture${u.pathname}${u.search}` : input;
+}
+
 /** Sets up the guest's network; resolves once programs can use it (false when this disk can't). */
 export async function startGuestNet(vm: Guest, note: (line: string) => void, { direct }: { direct: boolean }): Promise<boolean> {
   const t0 = performance.now();
   try {
     await vm.addCommand(COMMAND, (ctx) => answerGuest(ctx, {
-      fetch: (input, init) => fetch(input, init),
+      fetch: (input, init) => fetch(devApertureUrl(input), init),
       beyond: relayedFetch,
       preferBeyond: relayIsUp,
       blocked: blockedLine,

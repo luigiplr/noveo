@@ -72,6 +72,21 @@ export async function ensureTools(id: CliId) {
   await linux.exec(["set -e", ...lines].join("\n"), 5 * 60_000).catch(() => {});
 }
 
+// Claude Code keeps its first-run answers in ~/.claude.json (no secrets: the key stays in the
+// environment). Merged before each start so it opens straight into a session in the project.
+const CLAUDE_FIRST_RUN = `const fs = require("node:fs"), f = process.env.HOME + "/.claude.json", dir = process.argv[1], theme = process.argv[2];
+let c = {}; try { c = JSON.parse(fs.readFileSync(f, "utf8")); } catch {}
+Object.assign(c, { hasCompletedOnboarding: true, bypassPermissionsModeAccepted: true, theme: c.theme || theme });
+c.projects = c.projects || {}; c.projects[dir] = { ...c.projects[dir], hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
+fs.writeFileSync(f, JSON.stringify(c, null, 2));`;
+
+/** Before a CLI starts: answers its first-run questions, so it doesn't ask them. */
+export async function prepareCli(id: CliId) {
+  if (id !== "claude") return;
+  const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  await linux.guestExec("sh", ["-lc", 'exec node -e "$0" "$1" "$2"', CLAUDE_FIRST_RUN, linux.APP_DIR, theme]).catch(() => {});
+}
+
 let running: AbortController | null = null;
 
 /** Downloads and unpacks a CLI in the background; the composer shows its progress. */

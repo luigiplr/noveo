@@ -42,6 +42,7 @@ import { Particles } from "./chat/Particles";
 import { useTurnStatus } from "@/ui/turnStatus";
 import { MODE, ModePicker } from "./chat/ModePicker";
 import { HarnessDownload } from "./harness/HarnessDownload";
+import { HarnessPicker } from "./harness/HarnessMenu";
 import { AddMenu } from "./chat/AddMenu";
 import { useChatMode } from "@/ui/planMode";
 import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
@@ -273,7 +274,12 @@ function Composer() {
             />
             <div className="flex items-center gap-1 px-2 pb-2">
               <AddMenu />
-              <ModelPicker onOpenSettings={openSettings} />
+              {/* Harness and model: one control, two menus. */}
+              <div role="group" aria-label="Agent" className="group/agent flex min-w-0 items-center gap-px rounded-lg p-0.5 transition-colors hover:bg-muted/60 has-data-[state=open]:bg-muted/60">
+                <HarnessPicker onOpenSettings={openSettings} />
+                <span aria-hidden className="h-3.5 w-px shrink-0 bg-border opacity-0 transition-opacity group-hover/agent:opacity-100 group-has-data-[state=open]/agent:opacity-100" />
+                <ModelPicker onOpenSettings={openSettings} />
+              </div>
               <ModePicker />
               <span className="ml-auto" />
               <TypingNote />

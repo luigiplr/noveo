@@ -4,7 +4,7 @@
 // or OpenAI account when the gateway has their models. Which it has is read from its model list:
 // Claude models for Claude Code, GPT models (on /v1/responses) for Codex.
 import { modelFetch } from "@/ui/modelNetwork";
-import { configFor, headerRecord, isConfigured, presetOf } from "@/ui/settings";
+import { configFor, headerRecord, isConfigured, loadSettings, presetOf } from "@/ui/settings";
 import { harnessState, setHarnessState } from "./state";
 
 export type Gateway = {
@@ -31,12 +31,19 @@ export const anthropicBase = (g: Gateway) => g.base.replace(/\/v1\/?$/, "");
 export const gatewayKey = (g: Gateway) => g.key || "aperture";
 
 async function detect(preset: (typeof GATEWAYS)[number]): Promise<Gateway | null> {
-  if (!isConfigured(preset)) return null;
-  const s = configFor(preset);
-  const base = s.baseUrl.replace(/\/+$/, "");
-  // A gateway on this page's own origin (the dev server's proxy) isn't reachable from Linux:
-  // the guest keeps localhost to itself.
-  try { if (new URL(base).origin === location.origin || !base.startsWith("https:")) return null; } catch { return null; }
+  // The source in use counts even if it was never saved as a provider (dev's default Aperture).
+  const active = loadSettings();
+  const inUse = !active.unset && active.preset === preset;
+  if (!inUse && !isConfigured(preset)) return null;
+  const s = inUse ? active : configFor(preset);
+  let base = s.baseUrl.replace(/\/+$/, "");
+  // Linux keeps localhost to itself, so a gateway on this page's own origin is out of its reach,
+  // except the dev server's Aperture proxy: the CLIs get Aperture's real host, and the page
+  // answers Linux's requests for it through that proxy (devApertureUrl in src/guestNet.ts).
+  const proxied = preset === "aperture" && !!__APERTURE_HOST__ && /^https?:\/\/[^/]+\/aperture\/v1$/.test(base);
+  // Whichever dev origin it was saved from, the list is read through this page's own proxy.
+  if (proxied) base = `${location.origin}/aperture/v1`;
+  try { if (!proxied && (new URL(base).origin === location.origin || !base.startsWith("https:"))) return null; } catch { return null; }
   const key = s.apiKey.trim();
   if (preset === "gateway" && !key) return null;
   const net = await modelFetch(s);
@@ -48,7 +55,7 @@ async function detect(preset: (typeof GATEWAYS)[number]): Promise<Gateway | null
   return {
     preset,
     name: presetOf(preset).label,
-    base,
+    base: proxied ? `https://${__APERTURE_HOST__}/v1` : base,
     key,
     anthropic: models.filter((m) => /claude/i.test(m.id) && serves(m, "/v1/messages")).map((m) => m.id),
     openai: [

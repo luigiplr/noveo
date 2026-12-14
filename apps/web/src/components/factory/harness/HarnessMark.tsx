@@ -30,8 +30,8 @@ export function HarnessMark({ id, size = "md", on = false, className }: { id: Ha
       )}
     >
       {logo
-        ? <svg viewBox="0 0 24 24" className={cn("fill-current", size === "sm" ? "size-2.5" : "size-3.5")} style={brand ? { color: brand } : undefined}><path d={logo.path} /></svg>
-        : <FxLogo className={size === "sm" ? "h-2" : "h-3"} />}
+        ? <svg viewBox="0 0 24 24" className={cn("fill-current", size === "sm" ? "size-3" : "size-3.5")} style={brand ? { color: brand } : undefined}><path d={logo.path} /></svg>
+        : <FxLogo className={size === "sm" ? "h-2.5" : "h-3"} />}
     </span>
   );
 }

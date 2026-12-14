@@ -18,10 +18,12 @@ export type HarnessState = Saved & {
   ready: CliId | null;
   /** Connected gateways and the Claude and GPT models each has (src/harness/gateways.ts). */
   gateways: Gateway[];
+  /** Bumped to start the CLI again (the pane header's Restart). */
+  run: number;
 };
 
 const KEY = "harness.choice";
-let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, ready: null, gateways: [] };
+let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, ready: null, gateways: [], run: 0 };
 const listeners = new Set<() => void>();
 
 export function setHarnessState(patch: Partial<HarnessState>) {
@@ -56,6 +58,8 @@ export function chooseModel(id: CliId, model: string) {
   setHarnessState({ model: { ...state.model, [id]: model } });
   void save();
 }
+export const restartCli = () => setHarnessState({ run: state.run + 1 });
+
 /** Asks the app to show the harness's pane (App.tsx listens), after a switch from the composer. */
 const SHOW = "noveo:show-harness";
 export const showHarness = () => window.dispatchEvent(new Event(SHOW));

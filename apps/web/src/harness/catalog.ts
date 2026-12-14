@@ -75,7 +75,8 @@ export const CLIS: Record<CliId, Cli> = {
     installed: 373_170_864,
     files: ["package/claude", "package/LICENSE.md"],
     bin: "package/claude",
-    args: (model) => ["--settings", JSON.stringify({ apiKeyHelper: 'printf %s "$NOVEO_ANTHROPIC_KEY"' }), "--model", model],
+    // Settings, the key helper and the first-run answers are added at launch (src/harness/launch.ts).
+    args: (model) => ["--model", model],
     env: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1" },
     models: [
       { id: "claude-opus-5-5", label: "Opus 5.5", note: "Most capable" },
@@ -98,13 +99,9 @@ export const CLIS: Record<CliId, Cli> = {
     // Not the voice host and its libraries (most of the tarball): a tab has no audio for it.
     files: ["package/vendor/aarch64-unknown-linux-musl/bin/codex", "package/vendor/aarch64-unknown-linux-musl/bin/codex-code-mode-host", "package/vendor/aarch64-unknown-linux-musl/codex-path/rg"],
     bin: "package/vendor/aarch64-unknown-linux-musl/bin/codex",
-    // The key is read from the environment by a provider set on the command line, so Codex
-    // never writes it to ~/.codex/auth.json (`codex login` would).
-    args: (model) => [
-      "-c", 'model_providers.noveo={name="OpenAI",base_url="https://api.openai.com/v1",env_key="OPENAI_API_KEY",wire_api="responses"}',
-      "-c", "model_provider=noveo",
-      ...(model ? ["--model", model] : []),
-    ],
+    // The provider (its key read from the environment, so Codex never writes auth.json) and
+    // the first-run answers are added at launch (src/harness/launch.ts).
+    args: (model) => (model ? ["--model", model] : []),
     models: OWN_DEFAULT,
     line: "OpenAI’s CLI.",
   },
@@ -159,11 +156,6 @@ export const HARNESSES: HarnessId[] = ["fx", "claude", "codex", "opencode", "pi"
 export const harnessName = (id: HarnessId) => (id === "fx" ? "fx" : CLIS[id].name);
 export const isCli = (id: HarnessId): id is CliId => id !== "fx";
 const PROVIDER_NAME = { anthropic: "Anthropic", openai: "OpenAI" } as const;
-/** "Anthropic or a gateway", "Any provider" */
-export const providerNote = (id: HarnessId) => {
-  const p = id === "fx" ? null : CLIS[id].provider;
-  return p ? `${PROVIDER_NAME[p]} or a gateway` : "Any provider";
-};
 /** The sentence that says what a CLI runs on. */
 export const runsOn = (id: CliId) => {
   const p = CLIS[id].provider;
