@@ -13,6 +13,7 @@ export { setupOf, type Setup };
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
 import { onOwnersAi, useCollab } from "@/collab/session";
+import { openSettingsPage } from "../packages/openSettings";
 
 export const useSetup = () => {
   const setup = setupOf(useFactory((s) => s.settings));
@@ -26,8 +27,10 @@ export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; wa
   // The shared sign-in start: it lets go if the pop-up is closed unfinished (src/ui/useSignIn.ts).
   const signIn = useSignIn((p) => updateSettings(fromPreset(p.id)));
   const busy = signIn.busy;
-  // One-click sign-ins: the ones that open a window (a device code needs Settings to show it).
-  const tiles = setup.preset === null ? signInProviders().filter((p) => p.flow === "popup").slice(0, 3) : [];
+  // Vercel, ChatGPT and Anthropic. A pop-up sign-in starts here; ChatGPT's and Anthropic's
+  // (unofficial, paste back a code) open Settings on their warning and steps.
+  const all = signInProviders();
+  const tiles = setup.preset === null ? ["oauth-vercel", "oauth-openai", "oauth-anthropic"].flatMap((id) => all.filter((p) => p.id === id)) : [];
   return (
     <div className="mb-2 rounded-2xl border bg-surface px-4 py-3.5" role="region" aria-label="Set up a model">
       <div className="flex items-start gap-3">
@@ -49,7 +52,7 @@ export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; wa
               type="button"
               aria-busy={busy === p.id}
               // Straight from the click: popup sign-ins need it (src/ui/useSignIn.ts).
-              onClick={() => signIn.start(p)}
+              onClick={() => (p.flow === "popup" ? signIn.start(p) : openSettingsPage(`signin:${p.id}`))}
               className="flex h-8 items-center gap-2 rounded-lg border bg-background px-3 text-xs transition-colors hover:border-foreground/25 disabled:opacity-60"
             >
               <svg viewBox="0 0 24 24" className="size-3.5 fill-current" aria-hidden><path d={p.logo.path} /></svg>

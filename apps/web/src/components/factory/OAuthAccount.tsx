@@ -176,7 +176,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd 
       {warning && provider.warning && <OAuthWarningDialog warning={provider.warning} onCancel={() => setWarning(false)} onAccept={accepted} />}
       {guide && (
         <PasteSignInDialog
-          label={provider.label} warning={provider.warning} needsNetwork={relayRequired({ preset: provider.id })} opened={!!paste} url={paste?.url} placeholder={paste?.placeholder}
+          label={provider.label} pastes={provider.pastes} warning={provider.warning} needsNetwork={relayRequired({ preset: provider.id })} opened={!!paste} url={paste?.url} placeholder={paste?.placeholder}
           value={pasteInput} onValue={setPasteInput} onOpen={begin} onFinish={finishPaste} onCancel={cancel}
           finishing={finishing} failure={failure}
         />

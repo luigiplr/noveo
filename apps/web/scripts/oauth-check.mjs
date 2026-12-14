@@ -90,18 +90,21 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
   await page.reload();
 }
 
-// --- ChatGPT: OpenAI's dynamic public client, PKCE, and the Responses API ------------------
+// --- ChatGPT: the account's dynamic public client, the agent's Codex sign-in -----------------
 {
   const installation = "00000000-0000-0000-0000-000000000001";
   const u = new URL(await page.evaluate(async (id) => (await import("/src/ui/oauth/openai.ts")).authorizeUrl("openai-state", "v".repeat(43), "n".repeat(43), id), installation));
   check("openai: authorize URL", u.origin + u.pathname === "https://auth.openai.com/api/accounts/authorize" && u.searchParams.get("client_id") === "dynamic_agent_client" && u.searchParams.get("redirect_uri") === `${URL_}oauth/callback` && u.searchParams.get("resource") === "https://api.openai.com/v1" && u.searchParams.get("code_challenge_method") === "S256" && u.searchParams.get("ext_agent_host_id") === `urn:uuid:${installation}`, u.search);
-  const { r } = await popupWithBadCode(
-    "openai",
-    async () => (await import("/src/ui/oauth/openai.ts")).openai.start(),
-    (a) => a.searchParams.get("state"),
-    "&client_id=opaque-issued-client-id",
-  );
-  check("openai: callback relayed, bad code refused", !r.ok && (process.env.RELAY_TOKEN ? /invalid|grant|client|code/i.test(r.e) : /Install Noveo Relay/i.test(r.e)), r.e ?? JSON.stringify(r.v));
+  // The agent's sign-in is Codex's (paste back the localhost:1455 address): another sign-in's address is refused.
+  const codex = await page.evaluate(async () => {
+    let url = "";
+    const e = await (await import("/src/ui/oauth/openai.ts")).openai.start({ onPaste: async (req) => { url = req.url; return "http://localhost:1455/auth/callback?code=not-a-real-code&state=another-sign-in"; } })
+      .then(() => "", (err) => String(err?.message ?? err));
+    return { url, e };
+  });
+  const cu = new URL(codex.url);
+  check("openai: Codex sign-in page", cu.hostname === "auth.openai.com" && cu.searchParams.get("redirect_uri") === "http://localhost:1455/auth/callback" && cu.searchParams.get("code_challenge_method") === "S256", codex.url);
+  check("openai: another sign-in's address refused", /state|different|match/i.test(codex.e), codex.e);
   const responses = await page.evaluate(async () => {
     const { openAIResponsesFetch } = await import("/src/ui/oauth/openaiResponses.ts");
     return openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", headers: { authorization: "Bearer invalid-oauth-probe", "content-type": "application/json", "chatgpt-account-id": "not-sent" }, body: "{}" })

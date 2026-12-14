@@ -6,7 +6,6 @@ import { ANTHROPIC_BROWSER, headerRecord, saveSettings, type ModelSettings } fro
 import { relayOnly, viaTunnel } from "../modelNetwork";
 import { loadCredentials, saveCredentials } from "../chatgpt";
 import { oauthOf } from "../oauth";
-import { openAICredentials } from "../oauth/openai";
 import { chatAgent } from "./conversation";
 import { set } from "./store";
 
@@ -18,7 +17,8 @@ export function updateSettings(next: ModelSettings) {
 
 export function routeOf(s: ModelSettings): ModelRoute | null {
   const headers = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}) };
-  if (s.preset === "chatgpt") {
+  // ChatGPT (Codex's sign-in, src/ui/oauth/openai.ts): libfx's Codex provider.
+  if (s.preset === "chatgpt" || s.preset === "oauth-openai") {
     return {
       kind: "codex",
       async credentials() {
@@ -29,8 +29,6 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
       onCredentials: saveCredentials,
     };
   }
-  // OpenAI's account token uses Responses, not the Chat Completions route below.
-  if (s.preset === "oauth-openai") return { kind: "openai-responses", credentials: openAICredentials };
   // Sign in with Vercel: AI Gateway, as fx login uses it, with the login's token for a key (AI Gateway allows CORS: no tunnel).
   if (s.preset === "oauth-vercel") {
     const v = oauthOf("oauth-vercel")!;

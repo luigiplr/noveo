@@ -1,13 +1,20 @@
-// Sign in with ChatGPT through OpenAI's public dynamic-client flow. OpenAI issues a
-// client id in the callback; its token and model calls use the extension or paired Relay app.
-// This is OpenAI's third-party app flow, not the Codex CLI's client or token endpoint.
+// Sign in with ChatGPT, two ways.
+// The agent's sign-in (`openai` below) is experimental, after Pi's openai-codex provider: Codex
+// CLI's public client, whose sign-in ends on localhost:1455 (a page that doesn't load), and the
+// visitor pastes that address back, as with Anthropic's. Settings shows its warning before
+// every sign-in. Model calls go to Codex (src/ui/chatgpt.ts) through the extension or Relay.
+// The Noveo account's sign-in (src/account/signIn.ts) uses OpenAI's dynamic-client helpers
+// below. OpenAI accepts only a loopback redirect_uri for that client now (checked 2026-12-14),
+// so it can't come back to noveo.dev.
 // simple-icons dropped OpenAI's mark after 10.4.0; providerMarks.ts keeps a vendored copy.
 import { MARKS } from "@/components/factory/providerMarks";
-import type { FxProviderCredentials } from "libfx/browser";
-import { relayedFetch } from "@/net";
+import { finishSignIn, refreshCredentials, startSignIn } from "libfx/chatgpt";
+import { relayedFetch, relayFirstFetch } from "@/net";
+import { relayCallback, relayCallbacks } from "@/relay";
 import { kv } from "../kv";
-import { challengeOf, jsonOrThrow, messageOf, modelIds, popupSignIn, randomSecret, redirectUri, tokenStore, type Tokens } from "./core";
-import type { OAuthProvider } from "./types";
+import { account, codexModels, loadCredentials, onAccountChange, saveCredentials, signOut as codexSignOut } from "../chatgpt";
+import { challengeOf, jsonOrThrow, messageOf, redirectUri, tokenStore, type Tokens } from "./core";
+import type { OAuthProvider, OAuthStatus } from "./types";
 
 const API = "https://api.openai.com/v1";
 const AUTHORIZE = "https://auth.openai.com/api/accounts/authorize";
@@ -118,53 +125,78 @@ export async function adoptTokens(body: unknown, clientId: string) {
   await store.save(tokensOf(body, clientId));
 }
 
+const codexNet = { fetch: relayFirstFetch };
+
+function codexStatus(c: Awaited<ReturnType<typeof loadCredentials>>): OAuthStatus {
+  if (!c) return { signedIn: false };
+  const who = account(c);
+  return { signedIn: true, account: who?.email ?? "ChatGPT", detail: who?.plan ? `ChatGPT ${who.plan}` : "Unofficial sign-in" };
+}
+let status: OAuthStatus = { signedIn: false };
+onAccountChange(() => void loadCredentials().then((c) => { status = codexStatus(c); }));
+
+/** A current Codex access token, refreshed first when it has under a minute left. */
+async function codexToken() {
+  let c = await loadCredentials();
+  if (!c) throw new Error("Sign in with ChatGPT in Settings first.");
+  if (c.expiresAt && c.expiresAt - Date.now() < 60_000) {
+    c = await refreshCredentials(c, codexNet);
+    await saveCredentials(c);
+  }
+  return c.accessToken;
+}
+
 export const openai: OAuthProvider = {
   id: "oauth-openai",
   label: "ChatGPT",
   logo: { path: MARKS.openai, title: "OpenAI" },
-  flow: "popup",
-  note: "Uses your ChatGPT plan.",
+  flow: "paste",
+  pastes: "address",
+  note: "ChatGPT Plus or Pro. Unofficial.",
+  warning: {
+    title: "This ChatGPT sign-in is unofficial",
+    points: [
+      "It signs in through Codex CLI's OAuth client and calls Codex the way Codex does. OpenAI didn't give Noveo one.",
+      "OpenAI can revoke the token, limit your account or suspend your ChatGPT access, even if signing in works.",
+      "You take responsibility and liability for using it, including if you lose access.",
+    ],
+    acknowledge: "I understand, and I take responsibility and liability for it.",
+    confirm: "Continue to OpenAI",
+  },
   available: () => true,
-  status: store.status,
-  load: async () => (await store.load(), store.status()),
-  onChange: store.onChange,
-  async start({ signal } = {}) {
+  status: () => status,
+  load: async () => (status = codexStatus(await loadCredentials())),
+  onChange: (listener) => onAccountChange(() => void loadCredentials().then((c) => { status = codexStatus(c); listener(); })),
+  async start({ signal, onPaste } = {}) {
     try {
-      let verifier = "", nonce = "";
-      const back = await popupSignIn(async (state) => {
-        [verifier, nonce] = await Promise.all([randomSecret(), randomSecret()]);
-        return authorizeUrl(state, verifier, nonce, await installationId());
-      }, { signal });
-      if (back.get("error")) throw new Error(back.get("error") === "access_denied" ? "Sign-in cancelled." : back.get("error_description") ?? back.get("error")!);
-      const code = back.get("code"), clientId = back.get("client_id");
-      if (!code || !clientId) throw new Error("OpenAI sent no authorization code or client id.");
-      await store.save(await exchange(code, verifier, clientId, signal));
-      return store.status();
+      if (!onPaste) throw new Error("This sign-in needs the address prompt.");
+      const signIn = await startSignIn();
+      // A paired Relay answers on localhost:1455 and hands the address back by itself; pasting
+      // stays open alongside, for when there's no Relay or it misses the page.
+      const relayWait = new AbortController();
+      signal?.addEventListener("abort", () => relayWait.abort(), { once: true });
+      const fromRelay = (await relayCallbacks()).includes(1455)
+        ? relayCallback(relayWait.signal).then((url) => url ?? new Promise<string>(() => {}), () => new Promise<string>(() => {}))
+        : new Promise<string>(() => {});
+      const address = await Promise.race([
+        fromRelay,
+        onPaste({
+          url: signIn.url,
+          message: "Sign in at OpenAI. It then opens a page that doesn't load: copy that page's address and paste it here.",
+          placeholder: "http://localhost:1455/auth/callback?code=…",
+        }),
+      ]).finally(() => relayWait.abort());
+      await saveCredentials(await finishSignIn(signIn, address, { ...codexNet, signal }));
+      return (status = codexStatus(await loadCredentials()));
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
       throw new Error(messageOf(e), { cause: e });
     }
   },
-  signOut: () => store.clear(),
-  baseUrl: API,
-  defaultModel: "gpt-6.3-astra",
-  token: () => store.token("ChatGPT"),
+  signOut: codexSignOut,
+  baseUrl: "https://chatgpt.com/backend-api/codex",
+  defaultModel: "gpt-6.1-sol",
+  token: codexToken,
   headers: () => ({}),
-  async models(net = relayedFetch) {
-    const token = await store.token("ChatGPT");
-    const body = await jsonOrThrow(await net(`${API}/models`, { headers: { authorization: `Bearer ${token}` } }));
-    return modelIds(body).filter((id) => id.startsWith("gpt-") || /^o\d/.test(id));
-  },
+  models: () => codexModels(),
 };
-
-/** Credentials for libfx's Responses engine. It asks before every request, so tokenStore refreshes here. */
-export async function openAICredentials(): Promise<FxProviderCredentials> {
-  const accessToken = await store.token("ChatGPT");
-  const t = await store.load();
-  return {
-    accessToken,
-    // libfx's Codex refresh is for a different OpenAI client. tokenStore owns this refresh instead.
-    accountId: "openai",
-    ...(t?.expiresAt ? { expiresAt: t.expiresAt } : {}),
-  };
-}

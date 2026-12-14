@@ -35,6 +35,8 @@ export interface OAuthProvider {
   readonly logo: OAuthLogo;
   /** "popup": start() opens a window. "device": a code to enter elsewhere. "paste": open a page, then paste its code. */
   readonly flow: "popup" | "device" | "paste";
+  /** A "paste" flow's page shows a code (the default), or lands on an address that doesn't load, to copy from the address bar. */
+  readonly pastes?: "code" | "address";
   /** Experimental flows require an explicit acknowledgement before start(). */
   readonly warning?: OAuthWarning;
   /** False when this build lacks what it needs (a client id): hide the entry. */

@@ -166,7 +166,7 @@ export async function clearFx(project: string) {
 }
 
 /** Whether the fx terminal runs on AI Gateway itself, or on another source through the bridge (gatewayBridge.ts). */
-const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway" && s.preset !== "chatgpt";
+const terminalViaBridge = (s: ModelSettings) => s.preset !== "gateway" && s.preset !== "chatgpt" && s.preset !== "oauth-openai";
 
 /** The commands the factory takes from the terminal instead of fx. */
 export type TerminalCommand = "/login" | "/logout" | "/new" | "/clear";
@@ -237,7 +237,7 @@ export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd
   // the bridge answers in place of the gateway (the placeholder never leaves the tab).
   // ChatGPT: fx's own Codex provider, signed in with fx's /login; its requests (auth.openai.com,
   // chatgpt.com) go through the tunnel, since OpenAI refuses requests from web pages.
-  const codex = s.preset === "chatgpt";
+  const codex = s.preset === "chatgpt" || s.preset === "oauth-openai";
   if (codex) env.FX_PROVIDER = "codex";
   if (bridged) {
     env.AI_GATEWAY_API_KEY = "factory-bridge";
