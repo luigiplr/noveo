@@ -1,7 +1,6 @@
-// The platform pages' pictures (PlatformPage.tsx), in the landing's own style and the same
-// way: one three.js renderer whose frame is copied into each scene's 2D canvas, so the page
-// holds one WebGL context. Off-screen scenes don't draw, a hidden tab draws nothing, and reduced
-// motion gets one still frame. Loaded after the page has painted.
+// The platform pages' pictures (PlatformPage.tsx), in the landing's own style and drawn the same
+// way, by sceneRunner.js (in a Worker where the browser can draw WebGL there, sceneMount.ts). This
+// is their kit: how each scene is built and how it moves.
 //   bRidge  the hero's ridges at dusk (ridge.js, as on the homepage)
 //   bStars  faint stars over the hero's sky (stars.js)
 //   pLogo   the stack's logo in points, gathered from the sky; every few seconds it unfolds into
@@ -26,11 +25,10 @@ function mulberry(seed) {
 }
 
 /** `n` points inside a 24-unit SVG path, centred, in units of its size, y down. */
-function sampleMark(path, n, rand) {
+function sampleMark(path, n, rand, ctx2d) {
   const G = 180;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = G;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const ctx = ctx2d();
+  ctx.canvas.width = ctx.canvas.height = G;
   ctx.scale(G / 24, G / 24);
   ctx.fill(new Path2D(path));
   const data = ctx.getImageData(0, 0, G, G).data;
@@ -145,10 +143,10 @@ const LOGO_VERT = `
     vGlow = max(band, g * 0.45);
   }`;
 
-function makeLogo(w, h, dpr, opts) {
+function makeLogo(w, h, dpr, opts, ctx2d) {
   const rand = mulberry(0x9e37);
   const N = Math.round(Math.min(7000, Math.max(3000, (w * h) / 50)));
-  const logo = sampleMark(opts.mark, N, rand), shape = sampleShape(opts.shape, N, rand);
+  const logo = sampleMark(opts.mark, N, rand, ctx2d), shape = sampleShape(opts.shape, N, rand);
   const info = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) info.set([rand(), rand(), rand() < 0.34 ? 1 : 0, 0], i * 4);
   const geo = new THREE.BufferGeometry();
@@ -211,7 +209,7 @@ const RUN_FRAG = FRAG
 
 const PW = 3.2, PD = 2.2, LAYER_Y = [1.65, 0.55, -0.55, -1.65];
 
-function makeRun(w, h, dpr, opts) {
+function makeRun(w, h, dpr, opts, ctx2d) {
   const rand = mulberry(0x51ed);
   const pos = [], info = [];
   const add = (x, y, z, layer, kind, brand) => { pos.push(x, y, z); info.push(rand(), layer, kind, brand); };
@@ -231,7 +229,7 @@ function makeRun(w, h, dpr, opts) {
   // The framework and its runtime, each with its logo laid on the plate, in its own colour.
   for (const [layer, mark, brand] of [[1, opts.mark, 1], [2, opts.runtimeMark, 2]]) {
     plate(layer, 340);
-    const m = sampleMark(mark, 900, rand);
+    const m = sampleMark(mark, 900, rand, ctx2d);
     for (let i = 0; i < 900; i++) add(m[i * 2] * 1.5, LAYER_Y[layer], m[i * 2 + 1] * 1.5, layer, 1, brand);
   }
   // Bottom: Linux in WebAssembly, a grid of cells.
@@ -256,114 +254,37 @@ function makeRun(w, h, dpr, opts) {
 }
 
 /**
- * Mounts every scene under `root`. `opts`: the stack's mark (a 24-unit path) and colour (hex,
- * no #), its runtime's, and the shape its logo unfolds into ("site" or "app").
+ * The platform page's scenes, for createRunner (sceneRunner.js). `opts`: the stack's mark (a
+ * 24-unit path) and colour (hex, no #), its runtime's, and the shape its logo unfolds into
+ * ("site" or "app").
  */
-export function mountPlatformScenes(root, opts) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let renderer;
-  try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" }); }
-  catch { return { dispose() {} }; } // no WebGL: the page reads the same without its pictures
-  renderer.setClearColor(0x000000, 0);
-  renderer.setScissorTest(true);
-  root.dataset.points = "on";
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  renderer.setPixelRatio(dpr);
-
-  const views = [...root.querySelectorAll("canvas[data-scene]")].map((canvas) => ({
-    canvas, name: canvas.dataset.scene, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), pointer: [0, 0], lean: [0, 0], seen: 0,
-  }));
-  function fit(v) {
-    const r = v.canvas.getBoundingClientRect();
-    const w = Math.round(r.width), h = Math.round(r.height);
-    if (!w || !h || (v.built && v.built.w === w && v.built.h === h)) return;
-    if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); }
-    v.canvas.width = Math.round(w * dpr); v.canvas.height = Math.round(h * dpr);
-    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "pRun" ? makeRun(w, h, dpr, opts) : makeLogo(w, h, dpr, opts);
-  }
-
-  let bufW = 0, bufH = 0;
-  function render(v, now) {
-    const b = v.built; if (!b) return;
-    const t = reduced ? 40 : (now - v.t0) / 1000;
-    const u = b.u;
-    u.uTime.value = t;
-    const w = b.w, h = b.h;
-    v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
-    if (b.spec.ridge) u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
-    else if (b.spec.stars) u.uLean.value.set(-v.lean[0], -v.lean[1]);
-    else if (b.spec.logo) {
-      u.uGather.value = reduced ? 9 : t;
-      u.uMorph.value = reduced ? 0 : morphAt(t);
-      u.uLean.value.set(v.lean[0], v.lean[1]);
-      u.uSize.value.set(w, h);
-    } else if (b.spec.run) {
-      // It opens the first time it's seen, then breathes, turning slowly and leaning with the pointer.
-      u.uOpen.value = 1; // the stack is open from the first frame, not unfolding out of nothing
-      const yaw = -0.6 + (reduced ? 0 : Math.sin(t * 0.18) * 0.3) + v.lean[0] * 0.3;
-      const pitch = 0.42 + v.lean[1] * 0.12, dist = w < 560 ? 12.5 : 10.5;
-      b.camera.aspect = w / h;
-      b.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
-      b.camera.lookAt(0, 0, 0);
-      b.camera.updateProjectionMatrix();
-    }
-    const k = b.spec.scale ?? 1, rw = Math.max(1, Math.round(w * k)), rh = Math.max(1, Math.round(h * k));
-    if (b.spec.ridge) u.uRes.value.set(rw * dpr, rh * dpr);
-    if (rw > bufW || rh > bufH) { bufW = Math.max(bufW, rw); bufH = Math.max(bufH, rh); renderer.setSize(bufW, bufH, false); }
-    renderer.setViewport(0, 0, rw, rh); renderer.setScissor(0, 0, rw, rh);
-    renderer.clear();
-    renderer.render(b.scene, b.camera);
-    const src = renderer.domElement;
-    v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height);
-    v.ctx.drawImage(src, 0, src.height - rh * dpr, rw * dpr, rh * dpr, 0, 0, v.canvas.width, v.canvas.height);
-  }
-
-  let raf = 0;
-  function loop(now) {
-    raf = 0;
-    for (const v of views) if (v.visible && !v.broken) {
-      // The 3D stack opens from the moment it first comes into view, not from page load.
-      if (v.name === "pRun" && !v.seen) { v.seen = 1; v.t0 = now; }
-      try { fit(v); render(v, now); }
-      catch (e) { v.broken = true; console.warn(`[platform] the ${v.name} picture stopped`, e); }
-    }
-    if (!reduced && document.visibilityState === "visible" && views.some((v) => v.visible)) raf = requestAnimationFrame(loop);
-  }
-  const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) { const v = views.find((x) => x.canvas === e.target); if (v) v.visible = e.isIntersecting; }
-    kick();
-  }, { rootMargin: "120px" });
-  const offs = [];
-  views.forEach((v) => {
-    io.observe(v.canvas);
-    const host = v.canvas.closest("[data-lean]") ?? v.canvas.parentElement;
-    const move = (e) => { const r = host.getBoundingClientRect(); v.pointer = [((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2]; };
-    const leave = () => { v.pointer = [0, 0]; };
-    host.addEventListener("pointermove", move); host.addEventListener("pointerleave", leave);
-    offs.push(() => { host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); });
-  });
-  const ro = new ResizeObserver(() => { views.forEach((v) => { if (v.visible) fit(v); }); kick(); });
-  ro.observe(root);
-  document.addEventListener("visibilitychange", kick);
-  const gl = renderer.domElement;
-  const onLost = (e) => { e.preventDefault(); if (raf) cancelAnimationFrame(raf); raf = 0; };
-  const onRestored = () => { bufW = bufH = 0; views.forEach((v) => { v.built = null; v.broken = false; }); kick(); };
-  gl.addEventListener("webglcontextlost", onLost);
-  gl.addEventListener("webglcontextrestored", onRestored);
-  kick();
-
+export function platformKit({ dpr, reduced, ctx2d }, opts) {
   return {
-    dispose() {
-      if (raf) cancelAnimationFrame(raf);
-      io.disconnect(); ro.disconnect();
-      offs.forEach((f) => f());
-      document.removeEventListener("visibilitychange", kick);
-      gl.removeEventListener("webglcontextlost", onLost);
-      gl.removeEventListener("webglcontextrestored", onRestored);
-      views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } });
-      renderer.dispose(); renderer.forceContextLoss();
-      delete root.dataset.points;
+    build(v, w, h) {
+      return v.name === "bRidge" ? makeRidge(w, h) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "pRun" ? makeRun(w, h, dpr, opts, ctx2d) : makeLogo(w, h, dpr, opts, ctx2d);
+    },
+    // The 3D stack opens from the moment it first comes into view, not from page load.
+    before(v, now) { if (v.name === "pRun" && !v.seen) { v.seen = 1; v.t0 = now; } },
+    update(v, b, t) {
+      const u = b.u, w = b.w, h = b.h;
+      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
+      if (b.spec.ridge) u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
+      else if (b.spec.stars) u.uLean.value.set(-v.lean[0], -v.lean[1]);
+      else if (b.spec.logo) {
+        u.uGather.value = reduced ? 9 : t;
+        u.uMorph.value = reduced ? 0 : morphAt(t);
+        u.uLean.value.set(v.lean[0], v.lean[1]);
+        u.uSize.value.set(w, h);
+      } else if (b.spec.run) {
+        // Open from the first frame, then breathing, turning slowly and leaning with the pointer.
+        u.uOpen.value = 1;
+        const yaw = -0.6 + (reduced ? 0 : Math.sin(t * 0.18) * 0.3) + v.lean[0] * 0.3;
+        const pitch = 0.42 + v.lean[1] * 0.12, dist = w < 560 ? 12.5 : 10.5;
+        b.camera.aspect = w / h;
+        b.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
+        b.camera.lookAt(0, 0, 0);
+        b.camera.updateProjectionMatrix();
+      }
     },
   };
 }

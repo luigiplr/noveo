@@ -81,7 +81,7 @@ export function PlatformPage({ slug }: { slug: string }) {
   const start = `/app?stack=${encodeURIComponent(p.kind)}`;
   useEffect(() => {
     let gone = false, scenes: { dispose(): void } | null = null;
-    const go = () => void import("./platformScenes.js").then(({ mountPlatformScenes }) => {
+    const go = () => void import("./sceneMount").then(({ mountPlatformScenes }) => {
       if (!gone && root.current) scenes = mountPlatformScenes(root.current, { mark: p.icon.path, hex: p.icon.hex, runtimeMark: p.runtime.icon.path, runtimeHex: p.runtime.icon.hex, shape: p.shape });
     });
     const idle = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
@@ -90,7 +90,8 @@ export function PlatformPage({ slug }: { slug: string }) {
   }, [p]);
 
   return (
-    <div ref={root} className="landing dusk" data-tone="dark">
+    // Keyed by the page, so another platform's scenes get fresh canvases (one handed to a worker can't be again).
+    <div key={slug} ref={root} className="landing dusk" data-tone="dark">
       <style dangerouslySetInnerHTML={{ __html: CSS + PLATFORM_CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 

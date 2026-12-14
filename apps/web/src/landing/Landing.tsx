@@ -150,9 +150,9 @@ export function Landing() {
     return () => io.disconnect();
   }, []);
   useEffect(() => {
-    // The scenes load after the page has painted; three.js comes with them.
+    // The scenes load after the page has painted, drawn in a Worker where the browser can (sceneMount.ts).
     let gone = false, scenes: { dispose(): void } | null = null;
-    const start = () => void import("./scenes.js").then(({ mountScenes }) => {
+    const start = () => void import("./sceneMount").then(({ mountScenes }) => {
       if (!gone && root.current) scenes = mountScenes(root.current, LOGOS);
     });
     const idle = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;

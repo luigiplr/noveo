@@ -1,8 +1,8 @@
-// The landing page's pictures (Landing.tsx), every one drawn in points by one three.js renderer:
-// a scene renders, and its frame is copied into that scene's own 2D canvas, so the page holds one
-// WebGL context. A scene's colours come from the tone of the block it sits in ([data-tone]);
-// retone() redraws them after the theme switch. Off-screen scenes don't draw, a hidden tab draws
-// nothing, and reduced motion gets one still frame. Loaded after the page has painted.
+// The landing page's pictures (Landing.tsx), every one drawn in points by one three.js renderer
+// (sceneRunner.js, in a Worker where the browser can draw WebGL there, sceneMount.ts). This is
+// their kit: how each scene is built and how it moves. A scene's colours come from the tone of the
+// block it sits in ([data-tone]); what it needs from the page (the nav's active link, the closing
+// heading's words, the tile under the pointer) arrives as data on its view.
 //   bBoot    a boot log typed in points, then every point lifts off and rebuilds as an app
 //   bBuild   an editor typing app/page.jsx while the page it describes appears beside it
 //   bStack   the browser tab taken apart in 3D: your app, fx, the runtime, Linux, your files; the
@@ -25,21 +25,11 @@ import { NAV_VERT, navPoints } from "./navpill.js";
 import { BAND_VERT, bandPoints } from "./band.js";
 
 /**
- * Mounts every scene under `root`. `logos`: the six providers' paths (24-unit icons) as
- * `providers`, and `fx` (fx's own viewBox), `next`, `node` and `wasm`; `stacks`, the runtime
- * layer's turns: a label, the framework's mark and its runtime's (24-unit paths).
+ * The landing's scenes, for createRunner (sceneRunner.js). `logos`: the six providers' paths
+ * (24-unit icons) as `providers`, and `fx` (fx's own viewBox), `next`, `node` and `wasm`;
+ * `stacks`, the runtime layer's turns: a label, the framework's mark and its runtime's (24-unit paths).
  */
-export function mountScenes(root, logos) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let renderer;
-  try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" }); }
-  catch (e) { return { retone() {}, dispose() {} }; } // no WebGL: the page reads the same without its pictures
-  renderer.setClearColor(0x000000, 0);
-  root.dataset.points = "on";
-  renderer.setScissorTest(true);
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  renderer.setPixelRatio(dpr);
-
+export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
   const FRAG = `
     uniform vec3 uInk, uAccent, uDanger;
     uniform float uLight;
@@ -227,7 +217,7 @@ export function mountScenes(root, logos) {
     for (let i = 0; i < n; i++) { const u = rand(); out.push({ x: x0 + (x1 - x0) * u, y: y0 + (y1 - y0) * u + (rand() - 0.5) * 0.6, kind, ord: u }); }
   }
   function textPoints(text, x, y, h, keep, weight = 500, family = '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace', px = 48, tracking = 0) {
-    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const c = ctx2d();
     const font = `${weight} ${px}px ${family}`;
     const setup = () => { c.font = font; c.letterSpacing = `${(tracking * px).toFixed(2)}px`; };
     setup();
@@ -243,7 +233,7 @@ export function mountScenes(root, logos) {
   }
   /** Points over an SVG path's ink (24-unit icons), centred at (cx, cy), `size` px across. */
   function pathPoints(d, cx, cy, size, keep, box = 24, ox = 0, oy = 0) {
-    const px = 96, c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const px = 96, c = ctx2d();
     c.canvas.width = px; c.canvas.height = px;
     const k0 = px / box; c.setTransform(k0, 0, 0, k0, -ox * k0, -oy * k0); c.fill(new Path2D(d));
     const data = c.getImageData(0, 0, px, px).data, k = size / px, out = [];
@@ -450,24 +440,19 @@ export function mountScenes(root, logos) {
       field(w, h, Math.round(w * h / 3200), pts);
       return { pts, px: 1.05, cycle: { n: N, every: 2.2 } };
     },
-    bClose(w, h) {
+    bClose(w, h, v) {
       // "Build in private." in points, laid exactly over the page's own heading (its words are
-      // [data-close-word] spans: their boxes and font size set where each goes); "private." glows.
+      // [data-close-word] spans, measured by the page into v.words: where each sits on the canvas,
+      // its font size, face, weight and tracking); "private." glows.
       // The padlock gathers beside it when there is room.
       const pts = [];
-      const c = root.querySelector('canvas[data-scene="bClose"]')?.getBoundingClientRect();
       let right = 0, midY = h * 0.42, size = 0;
-      root.querySelectorAll("[data-close-word]").forEach((el) => {
-        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-        if (!c || !r.width) return;
-        const fs = parseFloat(cs.fontSize), x = r.left - c.left, y = r.top - c.top + r.height / 2;
-        const lit = el.dataset.closeWord === "lit";
+      for (const wd of v.words ?? []) {
         // In the heading's own face, weight and tracking, so the points sit on its letters.
-        const track = cs.letterSpacing === "normal" ? 0 : parseFloat(cs.letterSpacing) / fs;
-        textPoints(el.textContent.trim(), x, y, fs, 0.55, cs.fontWeight, cs.fontFamily, 160, track)
-          .forEach((p) => pts.push({ x: p.x, y: p.y, kind: lit ? 1 : 0, delay: rand() * 0.8, from: [p.x + (rand() - 0.5) * w * 0.5, p.y + (rand() - 0.5) * h * 0.8] }));
-        right = Math.max(right, r.right - c.left); midY = y; size = fs;
-      });
+        textPoints(wd.text, wd.x, wd.y, wd.fs, 0.55, wd.weight, wd.family, 160, wd.track)
+          .forEach((p) => pts.push({ x: p.x, y: p.y, kind: wd.lit ? 1 : 0, delay: rand() * 0.8, from: [p.x + (rand() - 0.5) * w * 0.5, p.y + (rand() - 0.5) * h * 0.8] }));
+        right = Math.max(right, wd.right); midY = wd.y; size = wd.fs;
+      }
       // The padlock, right of the heading, if it fits.
       const S = Math.max(size * 1.15, 90), cx = right + S * 0.95, cy = midY - S * 0.05;
       if (logos.padlock !== false && cx + S * 0.6 < w) {
@@ -586,9 +571,9 @@ export function mountScenes(root, logos) {
       uniforms: { uInk: { value: color(tone.ink) }, uAccent: { value: color(tone.accent) }, uDanger: { value: color(tone.danger) }, uLight: { value: tone.light }, uDpr: { value: dpr }, uTime: { value: 0 }, ...extra },
     });
   }
-  function make2D(name, w, h, tone) {
+  function make2D(name, w, h, tone, v) {
     seed = name.length * 7919 + 13;
-    const spec = SCENES[name](w, h), n = spec.pts.length;
+    const spec = SCENES[name](w, h, v), n = spec.pts.length;
     const pos = new Float32Array(n * 3), from = new Float32Array(n * 2), info = new Float32Array(n * 4);
     spec.pts.forEach((p, i) => { pos.set([p.x, p.y, p.z ?? 0], i * 3); from.set(p.from ?? [p.x, p.y], i * 2); info.set([p.delay ?? rand(), rand(), p.kind, p.ord ?? 0], i * 4); });
     const geo = new THREE.BufferGeometry();
@@ -681,68 +666,32 @@ export function mountScenes(root, logos) {
     return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { three: true, prov }, w, h };
   }
 
-  const views = [...root.querySelectorAll("canvas[data-scene]")].map((canvas) => {
-    const name = canvas.dataset.scene;
-    // A list that lights with the scene's cycle (the deploy targets under their scene).
-    const cycleEls = [...root.querySelectorAll(`[data-cycle="${name}"] > *`)];
-    cycleEls[0]?.classList.add("on");
-    // The band's tiles: the pointer on one holds its stack in the window.
-    if (name === "bBand") cycleEls.forEach((el, i) => {
-      el.addEventListener("pointerenter", () => { view.hold = i; kick(); });
-      el.addEventListener("pointerleave", () => { if (view.hold === i) view.hold = null; });
-    });
-    const view = { canvas, name, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), labels: root.querySelector(`[data-labels="${name}"]`), pointer: [0, 0], lean: [0, 0], cycleEls };
-    return view;
-  });
-  const toneOf = (el) => TONES[el.closest("[data-tone]")?.dataset.tone ?? "dark"];
-  function fit(v, force) {
-    const r = v.canvas.getBoundingClientRect();
-    const w = Math.round(r.width), h = Math.round(r.height);
-    const tone = toneOf(v.canvas);
-    if (!w || !h || (!force && v.built && v.built.w === w && v.built.h === h && v.built.tone === tone)) return;
-    if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); }
-    v.canvas.width = Math.round(w * dpr); v.canvas.height = Math.round(h * dpr);
-    const keep = v.built ? v.t0 : performance.now();
-    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bDeploy" ? makeDeploy(w, h, tone) : v.name === "bMark" ? makeMark(w, h, tone) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "bNav" ? makeNav(w, h, tone) : v.name === "bBand" ? makeBand(w, h, tone) : v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
-    v.built.tone = tone;
-    v.t0 = keep;
-    if (v.labels && v.built.spec.three && !v.labelEls) {
-      v.labelEls = [...LAYERS.map((L) => L.name), "Your AI provider"].map((t, i) => { const s = document.createElement("span"); s.className = "lab" + (i === 1 || i === 5 ? " lit" : ""); s.textContent = t; v.labels.appendChild(s); return s; });
-    }
+
+  function build(v, w, h) {
+    const tone = TONES[v.tone] ?? TONES.dark, n = v.name;
+    return n === "bRidge" ? makeRidge(w, h) : n === "bDeploy" ? makeDeploy(w, h, tone) : n === "bMark" ? makeMark(w, h, tone) : n === "bStars" ? makeStars(w, h, dpr) : n === "bNav" ? makeNav(w, h, tone) : n === "bBand" ? makeBand(w, h, tone) : n === "aStack" || n === "bStack" ? make3D(w, h, tone) : make2D(n, w, h, tone, v);
   }
-  const retone = () => { views.forEach((v) => { if (v.visible) fit(v, true); }); kick(); };
-  const stageEls = [...root.querySelectorAll("[data-stage] span")];
-  let bufW = 0, bufH = 0;
   const v3 = new THREE.Vector3();
-  function render(v, now) {
-    const b = v.built; if (!b) return;
-    const t = reduced ? 40 : (now - v.t0) / 1000;
-    const u = b.u;
-    u.uTime.value = t;
-    const w = b.w, h = b.h;
+  function update(v, b, t) {
+    const u = b.u, w = b.w, h = b.h;
     if (b.spec.ridge) {
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.04; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.04;
       u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
     } else if (b.spec.nav) {
-      // Glide the pill to the link for the section in view; fade it when there is none.
-      const link = v.canvas.parentElement.querySelector('a[aria-current="true"]');
-      const to = b.rect ?? [0, 0, 0, 0];
-      if (link) {
-        const c = v.canvas.getBoundingClientRect(), r = link.getBoundingClientRect();
-        const want = [r.left - c.left, r.top - c.top, r.width, r.height];
-        b.rect = b.rect ? b.rect.map((x, i) => x + (want[i] - x) * (reduced ? 1 : 0.16)) : want;
-      }
-      b.on = (b.on ?? 0) + ((link ? 1 : 0) - (b.on ?? 0)) * (reduced ? 1 : 0.12);
-      u.uRect.value.set(...(b.rect ?? to)); u.uOn.value = b.on;
+      // Glide the pill to the link for the section in view (v.navRect, measured by the page);
+      // fade it when there is none.
+      const want = v.navRect;
+      if (want) b.rect = b.rect ? b.rect.map((x, i) => x + (want[i] - x) * (reduced ? 1 : 0.16)) : want.slice();
+      b.on = (b.on ?? 0) + ((want ? 1 : 0) - (b.on ?? 0)) * (reduced ? 1 : 0.12);
+      u.uRect.value.set(...(b.rect ?? [0, 0, 0, 0])); u.uOn.value = b.on;
     } else if (b.spec.stars) {
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.03; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.03;
       u.uLean.value.set(-v.lean[0], -v.lean[1]);
     } else if (b.spec.deploy) {
       // Reduced motion: one still frame with the app built and the first host lit.
       const tt = reduced ? 1.9 : t, act = Math.floor(tt / DEPLOY_PERIOD) % 5, c = tt % DEPLOY_PERIOD;
-      if (act !== v.act) { v.act = act; v.cycleEls?.forEach((el, i) => el.classList.toggle("on", i === act)); }
-      const stage = DEPLOY_STAGES.reduce((s, at, i) => (c >= at ? i : s), 0);
-      if (stage !== v.stage) { v.stage = stage; stageEls.forEach((el, i) => el.classList.toggle("on", i === stage)); }
+      emit(`cycle:${v.name}`, act);
+      emit("stage", DEPLOY_STAGES.reduce((s, at, i) => (c >= at ? i : s), 0));
       u.uTime.value = tt; u.uActive.value = act;
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
       const dist = 11.5 * Math.max(1, 1.6 / (w / h));
@@ -751,11 +700,11 @@ export function mountScenes(root, logos) {
       b.camera.lookAt(0.4, 0, 0);
       b.camera.updateProjectionMatrix();
     } else if (b.spec.band) {
-      // One stack after another, or the one whose tile the pointer is on; each swap a dissolve.
+      // One stack after another, or the one whose tile the pointer is on (v.hold); each swap a dissolve.
       u.uIn.value = reduced ? 1 : Math.min(1, t / 1.6);
       const n = STACKS.length, want = v.hold ?? null;
       if (v.cur === undefined) { v.cur = v.prev = 0; v.swapAt = -10; v.next = STACK_FROM; }
-      const go = (k) => { v.prev = v.cur; v.cur = k; v.swapAt = t; v.next = t + STACK_EVERY; v.cycleEls?.forEach((el, i) => el.classList.toggle("on", i === k)); };
+      const go = (k) => { v.prev = v.cur; v.cur = k; v.swapAt = t; v.next = t + STACK_EVERY; emit(`cycle:${v.name}`, k); };
       if (want !== null && want !== v.cur) go(want);
       else if (want === null && !reduced && t >= v.next) go((v.cur + 1) % n);
       u.uSlot.value = v.cur; u.uPrev.value = v.prev; u.uSwap.value = reduced ? 1 : Math.min(1, (t - v.swapAt) / STACK_SWAP);
@@ -775,13 +724,16 @@ export function mountScenes(root, logos) {
       const turn = reduced || t < STACK_FROM ? 0 : Math.floor((t - STACK_FROM) / STACK_EVERY) + 1;
       const swap = turn === 0 ? 1 : Math.min(1, ((t - STACK_FROM) % STACK_EVERY) / STACK_SWAP);
       u.uSlot.value = turn % STACKS.length; u.uPrevSlot.value = (turn + STACKS.length - 1) % STACKS.length; u.uSwap.value = swap;
-      if (v.labelEls) {
-        const at = (x, y, z, el, dx, fade = 1) => { v3.set(x, y, z).project(b.camera); el.style.left = `${((v3.x + 1) / 2) * w + dx}px`; el.style.top = `${((1 - v3.y) / 2) * h}px`; el.style.transform = "translate(0, -50%)"; el.style.opacity = String(u.uOpen.value * fade); };
-        // The runtime's label dips out with the plate going and comes back with the next one's name.
-        const label = v.labelEls[RUNTIME], name = STACKS[swap < 0.5 ? u.uPrevSlot.value : u.uSlot.value].name;
-        if (label.textContent !== name) label.textContent = name;
-        LAYERS.forEach((L, i) => at(PW / 2 + 0.6, L.y * u.uOpen.value, PD / 2, v.labelEls[i], 6, i === RUNTIME ? Math.abs(swap * 2 - 1) : 1));
-        const p = b.spec.prov; at(p[0] + 0.22, p[1], p[2], v.labelEls[5], 4);
+      if (v.labels) {
+        // Each layer's label beside its plate, and the provider's: [left, top, opacity] in CSS px,
+        // for the page to place. The runtime's label dips out with the plate going and comes back
+        // with the next one's name.
+        const at = (x, y, z, dx, fade = 1) => { v3.set(x, y, z).project(b.camera); return [((v3.x + 1) / 2) * w + dx, ((1 - v3.y) / 2) * h, u.uOpen.value * fade]; };
+        const p = b.spec.prov;
+        emit(`labels:${v.name}`, {
+          texts: [...LAYERS.map((L, i) => (i === RUNTIME ? STACKS[swap < 0.5 ? u.uPrevSlot.value : u.uSlot.value].name : L.name)), "Your AI provider"],
+          at: [...LAYERS.map((L, i) => at(PW / 2 + 0.6, L.y * u.uOpen.value, PD / 2, 6, i === RUNTIME ? Math.abs(swap * 2 - 1) : 1)), at(p[0] + 0.22, p[1], p[2], 4)],
+        });
       }
     } else {
       const s = b.spec;
@@ -797,7 +749,7 @@ export function mountScenes(root, logos) {
       }
       if (s.cycle) {
         const act = Math.floor(t / s.cycle.every) % s.cycle.n;
-        if (act !== u.uActive.value) v.cycleEls?.forEach((el, i) => el.classList.toggle("on", i === act));
+        emit(`cycle:${v.name}`, act);
         u.uActive.value = act;
       }
       if (s.boot) {
@@ -805,68 +757,9 @@ export function mountScenes(root, logos) {
         u.uHead.value = Math.min(1.01, c / 3.6);
         u.uMorph.value = Math.min(1, Math.max(0, (c - 3.8) / 2.2));
         u.uFade.value = c > 10 ? 1 - (c - 10) : 1;
-        const stage = c < 3.8 ? 0 : c < 6 ? 1 : 2;
-        stageEls.forEach((el, i) => el.classList.toggle("on", i === stage));
+        emit("stage", c < 3.8 ? 0 : c < 6 ? 1 : 2);
       }
     }
-    // A scene may draw smaller than its canvas (spec.scale) and be scaled up as it's copied.
-    const k = b.spec.scale ?? 1, rw = Math.max(1, Math.round(w * k)), rh = Math.max(1, Math.round(h * k));
-    if (b.spec.ridge) u.uRes.value.set(rw * dpr, rh * dpr);
-    if (rw > bufW || rh > bufH) { bufW = Math.max(bufW, rw); bufH = Math.max(bufH, rh); renderer.setSize(bufW, bufH, false); }
-    renderer.setViewport(0, 0, rw, rh); renderer.setScissor(0, 0, rw, rh);
-    renderer.clear();
-    renderer.render(b.scene, b.camera);
-    const src = renderer.domElement;
-    v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height);
-    v.ctx.drawImage(src, 0, src.height - rh * dpr, rw * dpr, rh * dpr, 0, 0, v.canvas.width, v.canvas.height);
   }
-
-  let raf = 0;
-  function loop(now) {
-    raf = 0;
-    // One scene failing (a build that throws, a shader a GPU won't take) stops only that scene;
-    // it used to end the loop, and every scene with it.
-    for (const v of views) if (v.visible && !v.broken) {
-      try { fit(v); render(v, now); }
-      catch (e) { v.broken = true; console.warn(`[landing] the ${v.name} picture stopped`, e); }
-    }
-    if (!reduced && document.visibilityState === "visible" && views.some((v) => v.visible)) raf = requestAnimationFrame(loop);
-  }
-  function kick() { if (!raf) raf = requestAnimationFrame(loop); }
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) { const v = views.find((x) => x.canvas === e.target); if (v) v.visible = e.isIntersecting; }
-    kick();
-  }, { rootMargin: "120px" });
-  views.forEach((v) => {
-    io.observe(v.canvas);
-    const host = v.canvas.closest(".mock, .bs, .close") ?? v.canvas.parentElement;
-    host.addEventListener("pointermove", (e) => { const r = host.getBoundingClientRect(); v.pointer = [((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2]; });
-    host.addEventListener("pointerleave", () => { v.pointer = [0, 0]; });
-  });
-  const ro = new ResizeObserver(() => { views.forEach((v) => { if (v.visible) fit(v); }); kick(); });
-  ro.observe(root);
-  document.addEventListener("visibilitychange", kick);
-  // A context the browser takes back (the GPU reset, too many pages open) comes back empty:
-  // rebuild every scene on it then.
-  const canvasGL = renderer.domElement;
-  const onLost = (e) => { e.preventDefault(); if (raf) cancelAnimationFrame(raf); raf = 0; };
-  const onRestored = () => { bufW = bufH = 0; views.forEach((v) => { v.built = null; v.broken = false; }); kick(); };
-  canvasGL.addEventListener("webglcontextlost", onLost);
-  canvasGL.addEventListener("webglcontextrestored", onRestored);
-  let gone = false;
-  (document.fonts ? Promise.all([document.fonts.load('500 48px "Geist Mono Variable"'), document.fonts.load('300 48px "Spectral"')]) : Promise.resolve()).catch(() => {}).finally(() => { if (gone) return; views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } v.built = null; }); kick(); });
-  return {
-    retone,
-    dispose() {
-      gone = true;
-      if (raf) cancelAnimationFrame(raf);
-      io.disconnect(); ro.disconnect();
-      document.removeEventListener("visibilitychange", kick);
-      canvasGL.removeEventListener("webglcontextlost", onLost);
-      canvasGL.removeEventListener("webglcontextrestored", onRestored);
-      views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } });
-      renderer.dispose(); renderer.forceContextLoss();
-      delete root.dataset.points;
-    },
-  };
+  return { build, update };
 }
