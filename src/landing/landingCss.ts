@@ -105,8 +105,17 @@ export const CSS = `
 
 /* Sections */
 .d-band, .d-s { max-width: var(--wrap); margin: 0 auto; padding: 96px var(--gut); box-sizing: content-box; }
-.d-band { padding-block: 72px; display: flex; flex-wrap: wrap; gap: 24px 64px; justify-content: space-between; font-size: 19px; line-height: 1.45; }
-.d-band p { max-width: 420px; }
+.d-band { padding-block: 72px; display: flex; flex-wrap: wrap; align-items: center; gap: 40px 64px; justify-content: space-between; font-size: 19px; line-height: 1.45; }
+.d-band > p { max-width: 440px; margin: 0; font-size: 22px; line-height: 1.4; color: var(--l-muted); text-wrap: balance; }
+.d-band > p b { display: block; font-weight: 400; color: var(--l-ink); }
+/* Every stack a project can be, as a grid of quiet chips. */
+.d-stacks { flex: 1 1 420px; max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
+.d-stacks > span { font-size: 13px; color: var(--l-muted); }
+.d-stacks ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.d-stacks li { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border: 1px solid #2a2f34; border-radius: 10px; font-size: 14px; color: #cfd6dc; white-space: nowrap; overflow: hidden; transition: border-color .2s, color .2s; }
+.d-stacks li:hover { border-color: #46505a; color: #fff; }
+.d-stacks svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 720px) { .d-stacks ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .d-band .muted, .d-copy > p, .d-facts span, .d-list span { color: var(--l-muted); }
 .d-s { border-top: 1px solid #1d2125; }
 .d-head { display: flex; flex-wrap: wrap; gap: 40px; justify-content: space-between; align-items: flex-end; margin-bottom: 56px; }

@@ -12,6 +12,15 @@ import nodejs from "simple-icons/icons/nodedotjs.svg?raw";
 import tailwind from "simple-icons/icons/tailwindcss.svg?raw";
 import wasm from "simple-icons/icons/webassembly.svg?raw";
 import three from "simple-icons/icons/threedotjs.svg?raw";
+import wordpress from "simple-icons/icons/wordpress.svg?raw";
+import postgres from "simple-icons/icons/postgresql.svg?raw";
+import typescript from "simple-icons/icons/typescript.svg?raw";
+import vite from "simple-icons/icons/vite.svg?raw";
+import astro from "simple-icons/icons/astro.svg?raw";
+import svelte from "simple-icons/icons/svelte.svg?raw";
+import nuxt from "simple-icons/icons/nuxt.svg?raw";
+import reactrouter from "simple-icons/icons/reactrouter.svg?raw";
+import html5 from "simple-icons/icons/html5.svg?raw";
 import vercel from "simple-icons/icons/vercel.svg?raw";
 import cloudflare from "simple-icons/icons/cloudflare.svg?raw";
 import railway from "simple-icons/icons/railway.svg?raw";
@@ -55,15 +64,30 @@ const CHIP = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" /></svg>
 );
 
+/** Yjs has no published icon: two overlapping documents, for the shared editing it does. */
+const SHARED = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="12" height="14" rx="2" /><rect x="9" y="7" width="12" height="14" rx="2" /></svg>
+);
+
 /** What it's built on, under the hero. */
 const BUILT_ON: Array<[string, string, React.ReactNode]> = [
   ["fx", "https://fx.sh", <FxLogo key="fx" className="fx" />],
   ["unkernel", "https://github.com/pithings/unkernel", CHIP],
   ["Next.js", "https://nextjs.org", <Glyph key="n" d={pathOf(nextjs)} />],
   ["Node.js", "https://nodejs.org", <Glyph key="o" d={pathOf(nodejs)} />],
+  ["WordPress Playground", "https://wordpress.github.io/wordpress-playground/", <Glyph key="wp" d={pathOf(wordpress)} />],
+  ["PGlite", "https://pglite.dev", <Glyph key="pg" d={pathOf(postgres)} />],
+  ["TypeScript 7", "https://github.com/oxc-project/tsrs", <Glyph key="ts" d={pathOf(typescript)} />],
+  ["Yjs", "https://yjs.dev", SHARED],
   ["Tailwind CSS", "https://tailwindcss.com", <Glyph key="t" d={pathOf(tailwind)} />],
   ["WebAssembly", "https://webassembly.org", <Glyph key="w" d={pathOf(wasm)} />],
   ["three.js", "https://threejs.org", <Glyph key="3" d={pathOf(three)} />],
+];
+
+/** The stacks a project can be, as in New project (src/kinds.ts). */
+const STACKS: Array<[string, string]> = [
+  ["Next.js", pathOf(nextjs)], ["WordPress", pathOf(wordpress)], ["Vite + React", pathOf(vite)], ["Astro", pathOf(astro)],
+  ["SvelteKit", pathOf(svelte)], ["Nuxt", pathOf(nuxt)], ["React Router", pathOf(reactrouter)], ["HTML", pathOf(html5)],
 ];
 
 /** Providers with a mark we can show, in one quiet row; the rest are named in the line under it. */
@@ -149,7 +173,7 @@ export function Landing() {
         <canvas className="l-scene d-sky d-stars" data-scene="bStars" aria-hidden="true" />
         <div className="d-hero-copy">
           <h1>A private AI app builder that runs in your browser</h1>
-          <p>Describe an app and an agent builds it, a real Next.js project running in this tab. Your code stays in your browser.</p>
+          <p>Describe an app and an agent builds it, a real Next.js app or WordPress site running in this tab. Your code stays in your browser.</p>
           <a className="d-btn big fun" href="/app">Start building<Arrow /></a>
           <p className="d-note">Free and open source. No sign-up.</p>
         </div>
@@ -159,8 +183,14 @@ export function Landing() {
       </header>
 
       <main id="main">
-        <section className="d-band">
-          <p>No cloud machine does the work. Linux, Node and Next.js run in the page you have open.</p>
+        <section className="d-band" aria-labelledby="band-title">
+          <p id="band-title"><b>No cloud machine does the work.</b> Linux, Node, PHP and your app run in the page you have open.</p>
+          <div className="d-stacks">
+            <span>Build with</span>
+            <ul aria-label="Stacks">
+              {STACKS.map(([n, d]) => <li key={n}><Glyph d={d} />{n}</li>)}
+            </ul>
+          </div>
         </section>
 
         <section id="how" className="d-s" aria-labelledby="how-title">
@@ -173,7 +203,7 @@ export function Landing() {
             <li><b>Undo anything</b><span>Every turn is a commit.</span></li>
             <li><b>Point and change</b><span>Select part of the page, say what to change.</span></li>
             <li><b>Fixes its own errors</b><span>It checks types, lint and the console.</span></li>
-            <li><b>WordPress is next</b><span>Next.js today, WordPress soon.</span></li>
+            <li><b>WordPress too</b><span>Plugins, themes and whole sites, in the tab.</span></li>
           </ul>
         </section>
 
@@ -184,7 +214,8 @@ export function Landing() {
             <ul className="d-list">
               <li><b>Your app</b><span>The page you asked for, running</span></li>
               <li><b>The AI agent</b><span>Writes, runs and checks the code</span></li>
-              <li><b>Node, Next.js</b><span>Run your app, live on every change</span></li>
+              <li><b>Node and PHP</b><span>Run your app, live on every change</span></li>
+              <li><b>A database</b><span>Postgres, when your app needs one</span></li>
               <li><b>Linux</b><span>A real OS, in the page</span></li>
               <li><b>Your files</b><span>Kept in your browser</span></li>
             </ul>

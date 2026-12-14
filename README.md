@@ -6,7 +6,7 @@
 
 <p align="center">
   Describe an app and watch it run.<br>
-  An AI agent builds a real Next.js app on Linux, inside your browser tab.
+  An AI agent builds a real Next.js app or WordPress site, inside your browser tab.
 </p>
 
 <p align="center">
@@ -19,11 +19,14 @@
 
 ---
 
-Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
+Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Next.js app (Turbopack, Tailwind, pnpm) and runs it with `next dev`. Or pick WordPress, Vite + React, Astro, SvelteKit, Nuxt, React Router or plain HTML. The live preview sits beside the chat. There's nothing to sign up for and no server doing the work. Everything runs in the tab.
 
 ## Why it's different
 
 - **Linux in the tab.** A Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)) runs Node and `next dev --turbopack`. The agent is [fx](https://fx.sh) (Vercel Labs), also running as WebAssembly, through `libfx/browser`.
+- **WordPress in the tab.** [WordPress Playground](https://wordpress.github.io/wordpress-playground/) runs PHP and WordPress as WebAssembly on their own origin (wp.noveo.dev): build a plugin or a theme, start a site, restore a backup, or pull a copy of your live site and push changes back.
+- **It checks its own work.** TypeScript 7 ([tsrs](https://github.com/oxc-project/tsrs)) type-checks the project as WebAssembly in the page, and oxlint lints it. When an app needs a database it gets Postgres ([PGlite](https://pglite.dev)) on Linux in the tab.
+- **Build together.** Share a session and others join live, with the project and its chat kept in step by [Yjs](https://yjs.dev) over an end-to-end encrypted peer link.
 - **Your data stays in your browser.** Code, chats and keys stay in your browser. Model calls go straight from your tab to the provider you pick. The site itself is static files on Cloudflare.
 - **Bring your own model.** Noveo sells no AI credits. Sign in with ChatGPT, Anthropic (experimental), OpenRouter, Hugging Face, Pollinations or EUrouter. Or paste a key for OpenAI, Anthropic, Gemini, Kimi, xAI, Groq, Mistral, DeepSeek, OpenRouter, AI Gateway or any OpenAI-compatible server.
 - **Fast starts.** A warmed memory snapshot gets Next.js up in seconds.

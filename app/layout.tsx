@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import "../src/style.css";
 
-const DESCRIPTION = "Build Next.js apps with AI, privately, in your browser. No sign-up. Use your own model.";
+const DESCRIPTION = "Build Next.js apps and WordPress sites with AI, privately, in your browser. No sign-up. Use your own model.";
 
 // The share card is app/opengraph-image.png (+ .alt.txt), made by `pnpm og`; vinext adds its
 // og:image tags, and the twitter:* tags inherit from openGraph.
