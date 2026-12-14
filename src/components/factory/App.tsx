@@ -22,7 +22,7 @@ import { Notifications } from "./Notifications";
 import { AboutButton, Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
-import { StartingStatus } from "./BootStage";
+import { StartingStatus, useBootStepLabel } from "./BootStage";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
@@ -449,6 +449,7 @@ function PreviewToolbar() {
   const startedAt = useFactory((s) => (s.turboReady ? null : s.turboStartedAt));
   // Starting: Linux booting (timed from the page's load), then the app's server.
   const starting = !linuxReady || (!turboReady && startedAt !== null && viewing === null);
+  const step = useBootStepLabel();
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 pl-2">
@@ -459,7 +460,7 @@ function PreviewToolbar() {
         onReload={reload}
         reloadLabel="Rebuild the preview"
         disabled={!linuxReady}
-        status={starting && <StartingStatus since={linuxReady ? startedAt : performance.timeOrigin} />}
+        status={starting && <StartingStatus since={linuxReady ? startedAt : performance.timeOrigin} detail={step} />}
       />
       <div className="flex shrink-0 items-center gap-1">
         <FollowButton />

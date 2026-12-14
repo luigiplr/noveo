@@ -13,14 +13,13 @@ import { PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
 import { Spinner } from "@/components/ui/spinner";
 import { AddressField } from "../PreviewBar";
 import { PaneScene } from "../PaneScene";
-import { BOOT_NOTE, BootStage, StartingStatus } from "../BootStage";
+import { BootStage, SCENE_LINE, StartingStatus } from "../BootStage";
 import { markOf, ProjectMark } from "./ProjectMark";
 
 /** The open WordPress project's site: the WordPress host's frame, and what shows while it starts. */
 export function WordPressPane() {
   const phase = useHost((s) => s.phase);
   const caption = useHost((s) => s.caption);
-  const fraction = useHost((s) => s.fraction);
   const error = useHost((s) => s.error);
   const box = useCallback((el: HTMLDivElement | null) => attachHost(el), []);
   const busy = phase === "loading" || phase === "booting";
@@ -35,9 +34,8 @@ export function WordPressPane() {
       {starting && (
         <div role="status" aria-live="polite" className="absolute inset-0 z-30">
           <BootStage word="Starting">
-            <p data-void-text="tight" className={cn(BOOT_NOTE, "tabular-nums")}>
-              {caption || "Loading WordPress"}{fraction > 0 && fraction < 1 ? ` · ${Math.round(fraction * 100)}%` : ""}
-            </p>
+            {/* The caption in points; how far along shows in the address field, so the points don't churn. */}
+            <p data-scene-word className={SCENE_LINE}>{caption || "Loading WordPress"}</p>
           </BootStage>
         </div>
       )}
@@ -128,6 +126,7 @@ export function WordPressToolbar() {
   const ready = phase === "ready";
   // When the site started starting, for the address field's "Starting · Ns" (as the preview's).
   const [since, setSince] = useState<number | null>(null);
+  const fraction = useHost((s) => s.fraction);
   const starting = !ready && phase !== "error";
   const [wasStarting, setWasStarting] = useState(false);
   if (starting !== wasStarting) { setWasStarting(starting); setSince(starting ? () => Date.now() : null); }
@@ -197,7 +196,7 @@ export function WordPressToolbar() {
           <TooltipContent>Edit this page</TooltipContent>
         </Tooltip>
       )}
-      <AddressField id="wp-path" value={path} onGo={go} onReload={() => void reloadSite().catch(() => {})} prefix={view} status={since !== null && <StartingStatus since={since} />} />
+      <AddressField id="wp-path" value={path} onGo={go} onReload={() => void reloadSite().catch(() => {})} prefix={view} status={since !== null && <StartingStatus since={since} detail={fraction > 0 && fraction < 1 ? `${Math.round(fraction * 100)}%` : undefined} />} />
       <DropdownMenu modal={false}>
         <Tooltip>
           <TooltipTrigger asChild>

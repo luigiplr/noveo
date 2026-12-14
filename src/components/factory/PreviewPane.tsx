@@ -8,7 +8,7 @@ import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
 import { IdleFrame, type IdleDevice } from "./IdleFrame";
-import { BOOT_NOTE, BootStage } from "./BootStage";
+import { BOOT_NOTE, BootStage, SCENE_LINE } from "./BootStage";
 import { CodeGutter } from "./CodeGutter";
 import { WorkTerminal } from "./WorkTerminal";
 import type { Outline, PaneMode } from "./paneField";
@@ -389,8 +389,6 @@ function Center({ children, className }: { children: React.ReactNode; className?
  */
 /** The line under the scene's word: what it is doing now. Each new line fades up into place. */
 const NOTE = BOOT_NOTE;
-/** A boot line the scene draws in points: the text here is invisible and only places them. */
-const SCENE_LINE = "text-heading leading-7 font-medium tracking-tight text-transparent select-none";
 
 /**
  * Linux or the dev server starting (word "Starting"/"Restarting"), or the page loading ("Loading"):
@@ -411,18 +409,19 @@ function Booting({ word = "Starting", note, stack }: { word?: string; note?: str
   return (
     <BootStage word={word}>
       {waiting && (
-        <p data-void-text="tight" className={NOTE}>
-          {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
+        <p data-scene-word role="status" className={SCENE_LINE}>
+          {waiting === "disk-lock" ? "Linux is open in another tab" : "Waiting for the preview"}
         </p>
       )}
       {!waiting && note && <p key={note} data-scene-word role="status" className={SCENE_LINE}>{note}</p>}
       {!waiting && !note && stuck && (
-        <p data-void-text="tight" className={cn(NOTE, "flex items-center gap-1.5")}>
-          <StepIcon step={stuck} />
-          {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
-          <span aria-hidden>·</span>
-          <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
-        </p>
+        <>
+          <p data-scene-word role="status" className={SCENE_LINE}>{stuck.label} {stuck.state === "error" ? "failed" : "waiting"}</p>
+          <p data-void-text="tight" className={cn(NOTE, "mt-1 flex items-center gap-1.5")}>
+            <StepIcon step={stuck} />
+            <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
+          </p>
+        </>
       )}
       {/* Simple lines are the scene's own words, in points (PaneScene reads them here): the DOM copy only sets their place and size. */}
       {!waiting && !note && !stuck && stack && <p data-scene-word className={SCENE_LINE}>Booting {stack}</p>}

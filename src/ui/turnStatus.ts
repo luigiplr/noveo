@@ -14,7 +14,7 @@ const QUIET_MS = 20_000;
 /** Never sooner than this after the last line, nor before the turn is this old. */
 const MIN_GAP_MS = 8_000;
 
-const INSTRUCTIONS = `You write the status line of a coding agent's chat. From its steps so far, say what it is doing right now, in 3 to 8 words, present progressive, like "Wiring the timer to the sets list". Plain words for a non-programmer, no file paths unless they matter, no quotes, no trailing period. Answer with the line only.`;
+const INSTRUCTIONS = `You write the status line of a coding agent's chat. From what it was asked and its steps so far, say what it is doing right now, in 3 to 8 words, present progressive, like "Wiring the timer to the sets list". With only the ask to go on, say how it is starting, like "Sketching the tip calculator". Plain, warm words for a non-programmer, no file paths unless they matter, nothing alarming, no quotes, no trailing punctuation. Answer with the line only.`;
 
 let line: string | null = null;
 const listeners = new Set<() => void>();
@@ -74,8 +74,7 @@ function digest(items: ChatItem[]): string {
  */
 export function watchTurn(route: ModelRoute, settings: ModelSettings, items: () => ChatItem[]): () => void {
   const model = smallModel(settings);
-  const started = Date.now();
-  let lastAt = started;
+  let lastAt = 0;
   let seen = 0;
   let asking: AbortController | null = null;
   let stopped = false;
@@ -87,22 +86,27 @@ export function watchTurn(route: ModelRoute, settings: ModelSettings, items: () 
     const now = Date.now();
     const n = steps();
     const fresh = n - seen;
-    if (fresh <= 0 || now - lastAt < MIN_GAP_MS || now - started < MIN_GAP_MS) return;
-    if (fresh < STEPS && now - lastAt < QUIET_MS) return;
+    // The first line comes at once, from the ask alone, so the turn never sits on a bare "Thinking".
+    const first = lastAt === 0;
+    if (!first) {
+      if (fresh <= 0 || now - lastAt < MIN_GAP_MS) return;
+      if (fresh < STEPS && now - lastAt < QUIET_MS) return;
+    }
     asking = new AbortController();
     seen = n;
     lastAt = now;
     try {
       const { askSmall } = await import("@/agent");
       const text = await askSmall(route, model, INSTRUCTIONS, digest(items()), asking.signal);
-      const first = text.split("\n").find((l) => l.trim())?.trim().replace(/^["'“]|["'”.]$/g, "") ?? "";
-      if (!stopped && first && first.length <= 90) publish(first);
+      const said = text.split("\n").find((l) => l.trim())?.trim().replace(/^["'“]|["'”.…]+$/g, "") ?? "";
+      if (!stopped && said && said.length <= 90) publish(said);
     } catch {
       // A refused or failed ask leaves the line as it was.
     } finally {
       asking = null;
     }
   };
+  void tick();
   const timer = setInterval(() => void tick(), 2_000);
   return () => {
     stopped = true;
