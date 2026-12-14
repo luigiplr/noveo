@@ -14,6 +14,12 @@ const MARKS: Record<ProjectKind, SimpleIcon> = {
 };
 
 /** A project kind's mark (simple-icons), in the text color. */
+/** A kind's logo as data: its SVG path (24×24) and brand colour, for pictures drawn from it. */
+export function markOf(kind?: ProjectKind | string): { path: string; hex: string } {
+  const icon = MARKS[(kind ?? "next") as ProjectKind] ?? siNextdotjs;
+  return { path: icon.path, hex: `#${icon.hex}` };
+}
+
 /** Any kind id is welcome; one without a mark here (an extension's) gets Next.js's. */
 export function ProjectMark({ kind, className }: { kind?: ProjectKind | string; className?: string }) {
   const icon = MARKS[(kind ?? "next") as ProjectKind] ?? siNextdotjs;
