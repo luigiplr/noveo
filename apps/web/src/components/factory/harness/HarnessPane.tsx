@@ -13,6 +13,7 @@ import { chooseHarness, downloadSize, harnessFor, restartCli, useHarnessState } 
 import { ensureHarness, installCli } from "@/harness/install";
 import { connectName, routeFor, startCli, startModel } from "@/harness/launch";
 import { XTerm } from "../XTerm";
+import { HarnessWaiting } from "./HarnessWaiting";
 
 export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpenSettings: () => void }) {
   useEffect(ensureHarness, []);
@@ -36,18 +37,22 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
         <div className="flex gap-2"><Button size="sm" onClick={onOpenSettings}>Open Settings</Button>{back}</div>
       </Notice>
     );
-  if (s.installed[id] === undefined) return null; // Linux hasn't been asked yet
-  if (!s.installed[id])
+  // Linux hasn't been asked yet, or can't download it yet. Both states render HarnessWaiting, so its picture carries on.
+  if (s.installed[id] === undefined || (!s.installed[id] && !linuxReady))
+    return <HarnessWaiting phase="boot" title="Starting Linux" body={`${c.name} opens once it’s running.`}>{back}</HarnessWaiting>;
+  if (!s.installed[id]) {
+    const dl = s.download?.id === id ? s.download : null;
     return (
-      <Notice title={`${c.name} isn’t downloaded yet`} body={`${mb(downloadSize(id))}, once per browser. Every project uses the same copy.`}>
+      <HarnessWaiting phase={dl ? "load" : "idle"} progress={dl ? dl.bytes / dl.total : 0} title={dl ? `Downloading ${c.name}` : `${c.name} isn’t downloaded yet`} body={`${mb(downloadSize(id))}, once per browser. Every project uses the same copy.`}>
         <div className="flex gap-2">
-          <Button size="sm" disabled={!!s.download || !linuxReady} onClick={() => void installCli(id)}>
-            {s.download?.id === id ? `Downloading… ${Math.round((s.download.bytes / s.download.total) * 100)}%` : "Download"}
+          <Button size="sm" disabled={!!s.download} onClick={() => void installCli(id)}>
+            {dl ? `Downloading… ${Math.round((dl.bytes / dl.total) * 100)}%` : "Download"}
           </Button>
           {back}
         </div>
-      </Notice>
+      </HarnessWaiting>
     );
+  }
   if (!seen) return null;
   return <Session key={`${projectId}:${id}:${startModel(id)}:${route.label}:${s.run}`} id={id} active={active} />;
 }
