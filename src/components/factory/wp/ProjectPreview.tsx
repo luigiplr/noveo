@@ -15,7 +15,7 @@ export function useIsWordPress() {
  */
 export function ProjectPreview() {
   const wp = useIsWordPress();
-  useEffect(() => { startWordPress(); void import("@/pg").then((m) => m.startPostgres()); }, []);
+  useEffect(() => startWordPress(), []);
   return (
     <>
       <div className="absolute inset-0" hidden={wp}><PreviewPane /></div>

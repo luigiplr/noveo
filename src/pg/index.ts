@@ -1,3 +1,9 @@
+// NOT STARTED (2026-12-13): the app's database already exists as PGlite inside Linux on the same
+// port (src/db/guestDb.ts, with the agent's db_* tools and Drizzle). Starting this beside it made
+// the two fight over 127.0.0.1:5432. Kept to replace guestDb's in-guest server with this
+// in-page one (faster: PGlite runs at full speed in the page, not on the emulated CPU), keeping
+// guestDb's tools, scaffolding and data; until then nothing calls startPostgres().
+//
 // Postgres in the tab: PGlite (Postgres compiled to WebAssembly) runs in the page, one database per
 // project, kept in this browser's IndexedDB. Apps on Linux reach it as ordinary Postgres at
 // 127.0.0.1:5432 (DATABASE_URL): a small forwarder there (BRIDGE) runs the host command

@@ -1,12 +1,78 @@
+---
+name: Noveo
+description: An app builder that runs in the browser tab. A dense, quiet tool people work in for hours.
+colors:
+  background: "oklch(0.993 0 0)"
+  foreground: "oklch(0.2 0.005 260)"
+  surface: "oklch(0.978 0.002 260)"
+  card: "oklch(1 0 0)"
+  popover: "oklch(1 0 0)"
+  primary: "oklch(0.22 0.006 260)"
+  primary-foreground: "oklch(0.985 0 0)"
+  secondary: "oklch(0.965 0.002 260)"
+  muted: "oklch(0.965 0.002 260)"
+  muted-foreground: "oklch(0.5 0.01 260)"
+  accent: "oklch(0.955 0.003 260)"
+  border: "oklch(0.915 0.003 260)"
+  input: "oklch(0.9 0.004 260)"
+  ring: "oklch(0.62 0.15 252)"
+  agent: "oklch(0.56 0.19 256)"
+  agent-soft: "oklch(0.95 0.03 256)"
+  ok: "oklch(0.6 0.14 155)"
+  ok-text: "oklch(0.48 0.12 155)"
+  warn: "oklch(0.72 0.15 75)"
+  warn-text: "oklch(0.52 0.13 65)"
+  destructive: "oklch(0.58 0.2 27)"
+  term: "oklch(0.99 0 0)"
+typography:
+  caption:
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 400
+  ui:
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+  body:
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+  title:
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 500
+    letterSpacing: "-0.025em"
+  heading:
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 500
+    letterSpacing: "-0.025em"
+  code:
+    fontFamily: "Geist Mono Variable, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "0.75rem"
+    fontWeight: 400
+rounded:
+  sm: "5px"
+  md: "7px"
+  lg: "8px"
+  xl: "12px"
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    rounded: "{rounded.md}"
+    height: "32px"
+---
+
 # Noveo design system
 
 The app is a dense tool that people work in for hours. It should feel quiet, exact and the same everywhere: neutral greys, one blue for the agent, a small type scale, and one way to build each recurring piece. When a screen needs something new, reach for what is here first. If nothing fits, add it here and use it, rather than styling a one-off in place.
 
 `scripts/design-system.test.mjs` (part of `pnpm test`) checks the rules below that can be checked. The landing page (`src/landing`) is a marketing surface with its own CSS and is not covered.
 
-## Color
+## Colors
 
-All color comes from tokens in `src/style.css`, defined for light and dark. Use them by name (`bg-surface`, `text-muted-foreground`, `border-agent/55`). Don't use Tailwind's palette (`bg-amber-500`) or arbitrary values (`text-[oklch(…)]`). If a color is missing, add a token.
+All color comes from tokens in `src/style.css`, defined for light and dark (the frontmatter carries the light values; `.dark` redefines each one). Use them by name (`bg-surface`, `text-muted-foreground`, `border-agent/55`). Don't use Tailwind's palette (`bg-amber-500`) or arbitrary values (`text-[oklch(…)]`). If a color is missing, add a token.
 
 | Token | Use |
 |---|---|
@@ -24,7 +90,7 @@ All color comes from tokens in `src/style.css`, defined for light and dark. Use 
 | `term` | Terminal and code backgrounds |
 | `tmux-*` | The Linux pane's status line only |
 
-## Type
+## Typography
 
 Geist for UI, Geist Mono for code, paths, keys and numbers people copy. Body is 14px.
 
@@ -39,7 +105,7 @@ Geist for UI, Geist Mono for code, paths, keys and numbers people copy. Body is 
 
 Sizes of 20px and up are display moments (welcome, error pages) and may use an arbitrary size. Weights are 400 and 500, with 600 only in chat headings and display. Titles get `tracking-tight`. Use `tabular-nums` for anything that counts up.
 
-## Size and space
+## Layout
 
 - **Controls:** `h-8` in forms and dialogs, `h-7` in pane toolbars, `h-6` inside a toolbar group. Inputs default to `h-9`; pass `h-8` in dense rows.
 - **Icons:** `size-3.5` in buttons, rows and tiles, `size-4` when standing alone, `size-3` inline in small text. Lucide only.
