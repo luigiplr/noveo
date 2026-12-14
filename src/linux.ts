@@ -491,7 +491,8 @@ export async function bootLinux(status: Status) {
   // The project this tab opens: its files onto this disk (src/projects.ts).
   status("booting", "project");
   await openAtBoot(status);
-  if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
+  // Next.js projects only: another kind's project (src/frameworks.ts) has no use for it.
+  await keepConfig();
   // The panel's pages take their WebSocket from here (the bridge injects the shim that
   // asks for it): Next's dev client needs one to the guest, for HMR and to hydrate.
   Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview", METRO_ROOT) });
