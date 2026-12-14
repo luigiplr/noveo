@@ -14,7 +14,10 @@ import { frameScale } from "./ui/previewDevice";
 let pane: HTMLElement;
 let frame: HTMLIFrameElement;
 let cursor: HTMLDivElement;
-let badgeText: HTMLSpanElement;
+let badgeVerb: HTMLSpanElement;
+let badgeTarget: HTMLElement;
+/** The last thing said, so the cursor can show it again when it reappears. */
+let said = "";
 let pos = { x: 0, y: 0 };
 let shown = false;
 let hideTimer: number | undefined;
@@ -27,13 +30,13 @@ const loadTrail = () => (trailLoad ??= import("./pilotTrail").then((m) => { trai
 /** The badge's side: "left" when the right edge is near, "up" when the bottom is (see place). */
 let flipX = false, flipY = false;
 
-// A soft dart with its tip at (3, 3), lit from the tip (cua-driver's pointer). The stops take
+// A dart with its tip at (3, 3), lit faintly from the tip (cua-driver's pointer). The stops take
 // their colour by style: a stop-color attribute doesn't resolve var(), and the dart drew empty.
-const CURSOR_SVG = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+const CURSOR_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
   <defs><linearGradient id="pilot-fill" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" style="stop-color: color-mix(in oklch, var(--pilot) 70%, white)"/><stop offset="1" style="stop-color: var(--pilot)"/>
+    <stop offset="0" style="stop-color: color-mix(in oklch, var(--pilot) 82%, white)"/><stop offset="1" style="stop-color: var(--pilot)"/>
   </linearGradient></defs>
-  <path d="M3 3 L22.5 10.6 Q14.6 14.6 10.6 22.5 Z" fill="url(#pilot-fill)" stroke="#fff" stroke-width="1.75" stroke-linejoin="round"/>
+  <path d="M3 3 L20.5 9.8 Q13.6 13.4 9.8 20.5 Z" fill="url(#pilot-fill)" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
 </svg>`;
 
 export function mountPilot(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
@@ -42,8 +45,9 @@ export function mountPilot(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   cursor = document.createElement("div");
   cursor.className = "pilot";
   cursor.hidden = true;
-  cursor.innerHTML = `${CURSOR_SVG}<div class="pilot-badge"><span></span></div>`;
-  badgeText = cursor.querySelector(".pilot-badge span")!;
+  cursor.innerHTML = `${CURSOR_SVG}<div class="pilot-badge"><span></span><b></b></div>`;
+  badgeVerb = cursor.querySelector(".pilot-badge span")!;
+  badgeTarget = cursor.querySelector(".pilot-badge b")!;
   pane.append(cursor);
   pos = { x: pane.clientWidth * 0.5, y: pane.clientHeight * 0.4 };
   place(pos.x, pos.y);
@@ -61,12 +65,13 @@ function place(x: number, y: number) {
  * back keeps it from flickering on the line.
  */
 function fitBadge(x: number, y: number) {
-  const badge = badgeText.parentElement!;
+  const badge = badgeVerb.parentElement!;
   const bw = badge.offsetWidth, bh = badge.offsetHeight;
   if (!bw) return;
   const W = pane.clientWidth, H = pane.clientHeight, gap = 12;
-  const right = x + 15 + bw + gap > W, roomRight = x + 15 + bw + gap + 40 < W;
-  const below = y + 25 + bh + gap > H, roomBelow = y + 25 + bh + gap + 30 < H;
+  // The badge's offset from the tip, as in style.css (.pilot-badge left and top).
+  const right = x + 14 + bw + gap > W, roomRight = x + 14 + bw + gap + 40 < W;
+  const below = y + 20 + bh + gap > H, roomBelow = y + 20 + bh + gap + 30 < H;
   const fx = flipX ? !roomRight : right, fy = flipY ? !roomBelow : below;
   if (fx !== flipX) { flipX = fx; cursor.classList.toggle("flip-x", fx); }
   if (fy !== flipY) { flipY = fy; cursor.classList.toggle("flip-y", fy); }
@@ -81,10 +86,17 @@ export function allowPilot(on: boolean) {
   if (shown) { cursor.hidden = false; fitBadge(pos.x, pos.y); }
 }
 
-/** Shows what the agent is doing beneath its cursor. */
+/**
+ * Shows what the agent is doing beneath its cursor: the first word is the verb, set lighter
+ * than what it acts on ("Click" Tawny owl).
+ */
 export function say(text: string) {
   if (!cursor) return;
-  badgeText.textContent = text;
+  said = text;
+  const cut = text.indexOf(" ");
+  const verb = cut < 0 ? text : text.slice(0, cut);
+  badgeVerb.textContent = verb.charAt(0).toUpperCase() + verb.slice(1);
+  badgeTarget.textContent = cut < 0 ? "" : text.slice(cut + 1);
   shown = true;
   clearTimeout(hideTimer);
   if (!allowed) return;
@@ -108,7 +120,7 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t 
 /** One arc to (x, y) in pane coordinates with a small follow-through, like cua-driver's signature_arc. */
 export function moveTo(x: number, y: number): Promise<void> {
   if (!cursor) return Promise.resolve();
-  if (!shown) say(badgeText.textContent || "");
+  if (!shown) say(said);
   void loadTrail();
   const from = { ...pos };
   const dx = x - from.x, dy = y - from.y;
