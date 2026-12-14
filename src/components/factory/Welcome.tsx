@@ -24,6 +24,9 @@ export type WelcomePhase = "checking" | "open" | "leaving" | "closed";
 const html = document.documentElement;
 const forced = new URLSearchParams(location.search).get("intro") === "1";
 let phase: WelcomePhase = html.dataset.intro === "on" ? (forced ? "open" : "checking") : "closed";
+/** The welcome opened on its own for a new visitor (not the "?" later): it also picks the first project. */
+let firstVisit = phase !== "closed";
+export const isFirstVisit = () => firstVisit;
 const listeners = new Set<() => void>();
 /** An invite link opens InviteWelcome instead of the tour, which waits until the invite is done. */
 let invited = codeInHash(location.hash) !== null;
@@ -40,6 +43,7 @@ if (phase === "checking") {
     .then((seen) => {
       if (phase !== "checking") return;
       if (!seen) return set("open");
+      firstVisit = false;
       try { localStorage.setItem(INTRO_SEEN, "1"); } catch {}
       if (!invited) delete html.dataset.intro; // the invite keeps the app covered until it's done
       set("closed");
@@ -52,6 +56,7 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Opens the welcome (the "?" button, /about, window.v0idWelcome.open()). */
 export function openWelcome() {
   if (phase === "open") return;
+  if (phase === "closed") firstVisit = false;
   void load();
   set("open");
 }

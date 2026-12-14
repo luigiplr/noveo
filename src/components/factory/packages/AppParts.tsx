@@ -12,6 +12,7 @@ import { openPackages, useHub, useInstalled } from "@/ext/ui";
 import { setPaneTitle } from "@/ui/popout";
 import { openWpDialog } from "@/wp/dialogs";
 import { PopoutSlot } from "../PopoutPane";
+import { isFirstVisit, useWelcomePhase } from "../Welcome";
 import { ExtensionPane } from "./ExtensionPane";
 import { PackagesDialog } from "./PackagesDialog";
 import { UpdateDialog } from "./UpdateDialog";
@@ -38,14 +39,17 @@ export function PackagesButton() {
 /** The package dialogs, and the install or template link the page was opened with. */
 export function PackageDialogs() {
   const link = usePendingLink();
+  // A first visit's welcome asks what you're building and answers a stack link itself (WelcomeBuild.tsx).
+  const welcome = useWelcomePhase();
+  const welcomeTakesStack = link?.kind === "stack" && isFirstVisit() && welcome !== "closed";
   useEffect(() => syncContributions(), []);
   useEffect(() => {
-    if (!link) return;
+    if (!link || welcomeTakesStack) return;
     if (link.kind === "install") openPackages({ kind: "package", spec: link.spec, install: true });
     else if (link.kind === "stack") openWpDialog({ kind: "new", stack: link.id });
     else openWpDialog({ kind: "new", template: link.slug });
     clearPendingLink();
-  }, [link]);
+  }, [link, welcomeTakesStack]);
   return (
     <>
       <PackagesDialog />

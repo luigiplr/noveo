@@ -1,8 +1,9 @@
-// The first-visit welcome, full screen on an opaque ground: five steps over one three.js
-// picture (welcomeScene.ts, loaded with three only now). The fourth is the Terms of Use and
-// Privacy Policy, agreed to before anything is connected; the last is where you connect a
-// model. Without WebGL each step falls back to a small CSS picture. Loaded lazily by
-// Welcome.tsx; the app (and Linux) keeps starting behind it.
+// The first-visit welcome, full screen on an opaque ground: its steps over one three.js
+// picture (welcomeScene.ts, loaded with three only now). After three about Noveo come the Terms
+// of Use and Privacy Policy, agreed to before anything is connected; on a first visit, what
+// you're building (a web app, a mobile app or a WordPress site: the first project's kind,
+// src/ui/firstProject.ts); last, where you connect a model. Without WebGL each step falls back
+// to a small CSS picture. Loaded lazily by Welcome.tsx; the app (and Linux) keeps starting behind it.
 import type { SettingsPage } from "./SettingsDialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound } from "lucide-react";
@@ -19,7 +20,9 @@ import { useSignIn } from "@/ui/useSignIn";
 import { useTheme } from "@/ui/theme";
 import { configFor, PRESETS, problems, providerLabel, saveProviderConfig, type PresetId } from "@/ui/settings";
 import { cn } from "@/ui/utils";
-import { closeWelcome, coverApp, type WelcomePhase } from "./Welcome";
+import { closeWelcome, coverApp, isFirstVisit, type WelcomePhase } from "./Welcome";
+import { BuildChoice, BuildArt, useBuildChoice } from "./WelcomeBuild";
+import { startFirstProject } from "@/ui/firstProject";
 import type { WelcomeScene } from "./welcomeScene";
 import { ProviderIcon } from "./ProviderIcon";
 import { Mark } from "./Mark";
@@ -28,42 +31,58 @@ import { Spinner } from "@/components/ui/spinner";
 import { WELCOME_CSS as CSS } from "./welcomeCss";
 import { StatusDot } from "@/components/ui/status-dot";
 
-type Step = { title: string; body: string; note?: string; art: () => ReactNode };
+type Step = { id: string; title: string; body: string; note?: string; art: () => ReactNode };
 
 /** The providers Settings offers here (its registry decides; ChatGPT sign-in can be off). */
 const offered = () => PRESETS.filter((p) => p.available?.() ?? true).map((p) => p.id as string);
 
-const STEPS: Step[] = [
+const ALL_STEPS: Step[] = [
   {
+    id: "describe",
     title: "Describe an app and watch it run.",
     body: "The agent builds it while the preview beside the chat updates.",
     art: () => <ChatToPreview />,
   },
   {
+    id: "tab",
     title: "It all runs in this tab.",
     body: "Noveo starts a Linux machine inside your browser, and the AI builds your app on it. None of it runs on our servers, and your code and chats stay here.",
     note: "No sign-up. The first start takes a moment.",
     art: () => <InTab />,
   },
   {
+    id: "model",
     title: "Use the AI you already pay for.",
     body: "Noveo doesn't sell AI credits. Use your own account or key, and you pay your provider directly.",
     note: "Your key stays in this browser.",
     art: () => <OwnModel />,
   },
   {
+    id: "terms",
     title: "Before you start.",
     body: "Your AI account runs under your provider's terms. What you build and deploy is your responsibility, and Noveo comes with no warranty.",
     art: () => <TermsArt />,
   },
   {
+    id: "build",
+    title: "What are you building?",
+    body: "Your first project starts with it. You can start any other kind later.",
+    art: () => null,
+  },
+  {
+    id: "connect",
     title: "Connect your AI.",
     body: "Sign in with an account you already have.",
     art: () => <OwnModel />,
   },
 ];
-const TERMS = STEPS.length - 2;
+// "What are you building?" only on a first visit: it picks the first project.
+const STEPS = isFirstVisit() ? ALL_STEPS : ALL_STEPS.filter((s) => s.id !== "build");
+const TERMS = STEPS.findIndex((s) => s.id === "terms");
+const BUILD = STEPS.findIndex((s) => s.id === "build"); // -1 when it isn't shown
 const CONNECT = STEPS.length - 1;
+/** The scene's own steps: 0–2 the three about Noveo, 3 the terms, 4 connect (the build step shows the stack instead). */
+const sceneStep = (i: number) => (i === CONNECT ? 4 : i === BUILD ? TERMS : i);
 
 /** onOpenSettings("providers") opens Settings on the Model page with the provider list open. */
 export default function WelcomeDialog({ phase, onOpenSettings }: { phase: WelcomePhase; onOpenSettings: (page?: SettingsPage) => void }) {
@@ -78,6 +97,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   const scene = useRef<WelcomeScene | null>(null);
   const [gl, setGl] = useState<"loading" | "on" | "off">("loading");
   const [agreed, setAgreed] = useState(termsAccepted);
+  const build = useBuildChoice();
 
   // One renderer for all three steps; three.js loads now, never for a returning visitor.
   useEffect(() => {
@@ -92,7 +112,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
       .catch((e) => { console.warn("[factory] the welcome has no WebGL", e); if (!gone) setGl("off"); });
     return () => { gone = true; scene.current?.dispose(); scene.current = null; };
   }, []);
-  useEffect(() => { scene.current?.setStep(i); }, [i, gl]);
+  useEffect(() => { scene.current?.setStep(sceneStep(i)); }, [i, gl]);
   useEffect(() => {
     if (!scene.current) return;
     const css = getComputedStyle(document.documentElement);
@@ -121,15 +141,20 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
     moved.current = true;
   }, [i]);
 
-  const finish = () => closeWelcome();
+  /** Every way into the app starts the first project as chosen (joining a session doesn't: it opens theirs). */
+  const enter = (then?: () => void) => {
+    if (BUILD >= 0 && agreed) void startFirstProject(build.kind).catch((e) => console.warn("[welcome] first project", e));
+    closeWelcome(then);
+  };
+  const finish = () => enter();
   /** Keys and self-hosted servers live in Settings: leave the welcome (it counts as seen) and open it there. */
-  const useKey = () => closeWelcome(() => onOpenSettings("providers"));
+  const useKey = () => enter(() => onOpenSettings("providers"));
   const onConnected = () => scene.current?.connect();
   useEffect(() => { if (i === CONNECT) scene.current?.setConnected(!needsModel); }, [i, needsModel, gl]);
   useEffect(() => { scene.current?.setAccepted(agreed); }, [agreed, gl]);
   const agree = (on: boolean) => { acceptTerms(on); setAgreed(on); };
   /** Leaving (Escape, the close request) goes to the terms first when they aren't agreed to. */
-  const leave = () => (agreed ? closeWelcome() : go(TERMS));
+  const leave = () => (agreed ? enter() : go(TERMS));
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -157,15 +182,16 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               <Wordmark className="text-ui font-medium tracking-tight" />
             </div>
             {i < TERMS && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(agreed ? CONNECT : TERMS)}>
+              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(agreed ? (BUILD >= 0 ? BUILD : CONNECT) : TERMS)}>
                 Skip
               </Button>
             )}
           </header>
 
           <main className="relative mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-6 pt-2 pb-10">
-            <div ref={stage} aria-hidden className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i >= TERMS ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
-              {gl === "off" && <div key={i} className="wl-step absolute inset-0">{step.art()}</div>}
+            <div ref={stage} aria-hidden data-blank={i === BUILD || undefined} className={cn("wl-art relative w-full overflow-hidden rounded-xl border bg-surface", i >= TERMS ? "mb-7 aspect-[2/1]" : "mb-9 aspect-[16/10]")}>
+              {gl === "off" && i !== BUILD && <div key={i} className="wl-step absolute inset-0">{step.art()}</div>}
+              {i === BUILD && <BuildArt kind={build.kind} />}
             </div>
             <div
               key={i}
@@ -182,7 +208,8 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               </DialogPrimitive.Description>
               {step.note && <p className="mt-2.5 text-xs text-muted-foreground/80">{step.note}</p>}
               {i === TERMS && <Agree agreed={agreed} onChange={agree} />}
-              {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} onSettingsSignIn={(id) => closeWelcome(() => onOpenSettings(`signin:${id}`))} />}
+              {i === BUILD && <BuildChoice choice={build} />}
+              {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} onSettingsSignIn={(id) => enter(() => onOpenSettings(`signin:${id}`))} />}
             </div>
 
             <div className={cn("flex items-center gap-3", i >= TERMS ? "mt-7" : "mt-10")}>
@@ -212,7 +239,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                   type="button"
                   variant="ghost"
                   size="xs"
-                  onClick={() => closeWelcome()}
+                  onClick={() => enter()}
                   className="ml-1 text-ui font-normal text-muted-foreground hover:text-foreground"
                 >
                   Skip for now

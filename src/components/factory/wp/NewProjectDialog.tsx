@@ -27,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
 import { TemplateStart, useTemplates, type TemplatePick } from "../packages/TemplateStart";
 import { extensionStart } from "@/ext/contributions";
+import { CHOICE_CARD } from "../choiceCard";
 
 // The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
 type Start = ProjectStart & { icon: LucideIcon };
@@ -40,11 +41,7 @@ const TEMPLATE: Start = { id: "template", label: "Template", hint: "Ready-made a
 const withTemplate = (kind: ProjectKind, list: Start[], offer: boolean) => (kind === "next" && offer ? [list[0], TEMPLATE, ...list.slice(1)] : list);
 
 /** A whole-card radio, shared by the stack and start pickers so they read as one control. */
-const CARD = cn(
-  "rounded-lg border bg-background text-left outline-none transition-[border-color,box-shadow,background-color] duration-150",
-  "hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60",
-  "data-[state=checked]:border-foreground data-[state=checked]:bg-accent/60 data-[state=checked]:shadow-[0_0_0_1px_var(--color-foreground)]",
-);
+const CARD = CHOICE_CARD;
 
 /** New project: its name, its kind, and where it starts from. */
 export function NewProjectDialog() {
