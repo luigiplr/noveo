@@ -5,8 +5,7 @@
 // terminal runs on the same model source as Chat. The model catalog still comes from
 // AI Gateway (public, CORS-allowed); fx's usage and credit calls get neutral answers.
 import { ANTHROPIC_BROWSER, headerRecord, type ModelSettings } from "./settings";
-import { viaRelay, viaTunnel } from "./modelNetwork";
-import { netFetch, relayedFetch } from "@/net";
+import { sourceFetch } from "@/net";
 import { anthropicMessagesFetch } from "./oauth/anthropicMessages";
 import { oauthOf } from "./oauth";
 import { listModels } from "./modelList";
@@ -235,7 +234,7 @@ export function bridgeFetch(s: ModelSettings): typeof fetch {
     ...(signIn ? { authorization: `Bearer ${await signIn.token()}` } : s.apiKey.trim() ? { authorization: `Bearer ${s.apiKey.trim()}` } : {}),
   });
   // The model calls go the way Settings says: relay-only, direct-first, or same-origin direct.
-  const transport: typeof fetch = viaRelay(s) ? relayedFetch : viaTunnel(s) ? netFetch : (i, n) => fetch(i, n);
+  const transport = sourceFetch(s);
   const send = s.preset === "anthropic" || s.preset === "oauth-anthropic"
     ? anthropicMessagesFetch(transport, { subscription: s.preset === "oauth-anthropic" })
     : transport;

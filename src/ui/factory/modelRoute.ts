@@ -3,7 +3,7 @@
 import type { ModelRoute } from "@/agent";
 import { repairBaseUrl } from "../baseUrl";
 import { ANTHROPIC_BROWSER, headerRecord, saveSettings, type ModelSettings } from "../settings";
-import { viaRelay, viaTunnel } from "../modelNetwork";
+import { relayOnly, viaTunnel } from "../modelNetwork";
 import { loadCredentials, saveCredentials } from "../chatgpt";
 import { oauthOf } from "../oauth";
 import { openAICredentials } from "../oauth/openai";
@@ -34,14 +34,15 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
   // Sign in with Vercel: AI Gateway, as fx login uses it, with the login's token for a key (AI Gateway allows CORS: no tunnel).
   if (s.preset === "oauth-vercel") {
     const v = oauthOf("oauth-vercel")!;
-    return { kind: "gateway", token: () => v.token(), headers, forceRelay: viaRelay(s) };
+    return { kind: "gateway", token: () => v.token(), headers, forceRelay: relayOnly(s) };
   }
   // Every signed-in or keyed source uses the same saved transport choice (modelNetwork.ts).
   const signIn = oauthOf(s.preset);
   if (signIn) {
-    return { kind: "openai", name: signIn.id, baseUrl: signIn.baseUrl, token: () => signIn.token(), headers: { ...signIn.headers(), ...headers }, tunnel: true, forceRelay: viaRelay(s) };
+    return { kind: "openai", name: signIn.id, baseUrl: signIn.baseUrl, token: () => signIn.token(), headers: { ...signIn.headers(), ...headers }, tunnel: true, forceRelay: relayOnly(s) };
   }
-  const tunnel = viaTunnel(s), forceRelay = viaRelay(s);
+  // The connected Relay is read per request (agent.ts), so a cached agent needn't start over when it comes or goes.
+  const tunnel = viaTunnel(s), forceRelay = relayOnly(s);
   if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel, forceRelay } : null;
   // libfx reserves the provider names gateway, google, codex and grok.
   const name = s.preset === "google" ? "gemini" : s.preset;

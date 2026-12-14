@@ -103,8 +103,6 @@ export type State = {
   fxRev: number;
   /** A turn is running in the fx terminal: the Chat shows its steps as they come and waits to send. */
   fxTurn: boolean;
-  /** Whether the no-CORS tunnel's relay answers (null: not checked yet). */
-  relay: boolean | null;
 };
 
 const STEPS: BootStep[] = [
@@ -154,7 +152,6 @@ let state: State = {
   fxRev: 0,
   fxTurn: false,
   chatReady: false,
-  relay: null,
 };
 
 const listeners = new Set<() => void>();

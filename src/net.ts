@@ -3,7 +3,7 @@
 // (src/extension.ts, apps/extension) makes it when it is installed; otherwise the optional Rust
 // companion (src/relay.ts, desktop/) retries it over a paired loopback socket. Either way it
 // goes from the visitor's own browser or machine. Nothing goes through Noveo's infrastructure.
-import { relayIsUp, relayPreferred, wayPreference } from "./ui/modelNetwork";
+import { relayIsUp, relayPreferred, viaRelay, viaTunnel, wayPreference, type NetworkSettings } from "./ui/modelNetwork";
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {
@@ -54,6 +54,14 @@ export const beyondBrowser: typeof fetch = async (input, init) => {
     throw new BlockedByBrowser(url, relayError);
   }
 };
+
+/**
+ * A model source's transport, choosing its way on every request: relay-only, browser first, or
+ * same-origin direct. A Relay that comes or goes after load changes the next request, so a
+ * long-lived caller (fx, the gateway bridge) never has to start over.
+ */
+export const sourceFetch = (s: NetworkSettings): typeof fetch => (input, init) =>
+  viaRelay(s) ? relayedFetch(input, init) : viaTunnel(s) ? netFetch(input, init) : fetch(input, init);
 
 /**
  * A blocked request in one line, with what to do about it: the same words in the guest's

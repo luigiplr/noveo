@@ -5,15 +5,11 @@
 // the extension (wayPreference).
 
 let relayUp: boolean | null = null;
-const relayListeners = new Set<(up: boolean | null) => void>();
-/** Set by every paired Relay answer (src/relay.ts). Null is unknown; only true makes Relay the default. */
-export function setRelayUp(next: boolean | null): void {
-  if (next === relayUp) return;
-  relayUp = next;
-  for (const l of relayListeners) l(next);
-}
-/** Called when the Relay comes up or goes away. */
-export const onRelayUp = (l: (up: boolean | null) => void) => { relayListeners.add(l); return () => relayListeners.delete(l); };
+/**
+ * Set by every paired Relay answer (src/relay.ts). Null is unknown; only true makes Relay the
+ * default. Model requests read it each time (sourceFetch in src/net.ts), so nothing restarts on it.
+ */
+export function setRelayUp(next: boolean | null): void { relayUp = next; }
 /** A connected Relay, rather than an unchecked or unavailable one. */
 export function relayIsUp(): boolean { return relayUp === true; }
 
@@ -46,9 +42,14 @@ export function relayRequired(s: Pick<NetworkSettings, "preset">): boolean {
   return s.preset === "chatgpt" || s.preset === "oauth-openai" || s.preset === "oauth-anthropic";
 }
 
-/** Whether every model request uses the extension or paired Relay app. */
+/** Settings alone send every model request through the extension or paired Relay app. */
+export function relayOnly(s: NetworkSettings): boolean {
+  return relayRequired(s) || s.network === "relay";
+}
+
+/** Whether this model request uses the extension or paired Relay app: by settings, or a connected Relay. Read it per request. */
 export function viaRelay(s: NetworkSettings): boolean {
-  return relayRequired(s) || s.network === "relay" || relayPreferred();
+  return relayOnly(s) || relayPreferred();
 }
 
 function isCrossOrigin(s: NetworkSettings): boolean {
@@ -64,5 +65,5 @@ export function viaTunnel(s: NetworkSettings): boolean {
 /** The transport shared by model discovery, Chat and the fx terminal. */
 export async function modelFetch(s: NetworkSettings): Promise<typeof fetch> {
   const net = await import("@/net");
-  return viaRelay(s) ? net.relayedFetch : viaTunnel(s) ? net.netFetch : (i, n) => fetch(i, n);
+  return net.sourceFetch(s);
 }

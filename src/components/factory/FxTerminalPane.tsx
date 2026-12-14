@@ -51,7 +51,6 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
     activeRef.current = active;
   });
   const projectRev = useFactory((s) => s.projectRev);
-  const relay = useFactory((s) => s.relay);
   const fxRev = useFactory((s) => s.fxRev);
   // Whether fx is in the middle of a turn (its last save holds an unfinished one).
   const turning = useRef(false);
@@ -121,7 +120,7 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
   }, []);
 
   // A new model source or another project: fx starts over at once.
-  const identity = JSON.stringify([settings.preset, settings.baseUrl, settings.apiKey.trim(), settings.headers, settings.model.trim(), relay, projectId, projectRev]);
+  const identity = JSON.stringify([settings.preset, settings.baseUrl, settings.apiKey.trim(), settings.headers, settings.model.trim(), projectId, projectRev]);
   const lastIdentity = useRef(identity);
   useEffect(() => {
     if (lastIdentity.current === identity) return;

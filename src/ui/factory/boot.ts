@@ -7,7 +7,6 @@ import { packagesKept, rememberPackages } from "@/early";
 import { bootLinux, fetchApp } from "@/linux";
 import * as linux from "@/linux";
 import { setRelayUp } from "../settings";
-import { onRelayUp } from "../modelNetwork";
 import { relayAvailable } from "@/net";
 import { syncUserSkills } from "@/skillsCatalog";
 import { refreshPrices } from "../prices";
@@ -17,7 +16,6 @@ import { installGuides } from "../fxEnvironment";
 import { syncInstructions } from "@/projectInstructions";
 import { urlProject } from "@/projectUrl";
 import { chatLoadedFor, loadChat } from "./chatLoad";
-import { chatAgent } from "./conversation";
 import { adoptNext, instantAnswer, refreshTouched, show, showEarly, takeHeldRoute } from "./preview";
 import { refreshProjects } from "./projectList";
 import { getState, markLinuxUp, prefs, set, step } from "./store";
@@ -55,13 +53,8 @@ export async function start() {
   // model picker look again once they're read; until then a reload showed "Sign in".
   void Promise.all([loadCredentials().catch(() => null), loadSignIns()])
     .then(() => set((s) => ({ settings: { ...s.settings } })));
-  // The store follows the Relay as it comes and goes, not only as it was at load.
-  onRelayUp((up) => {
-    chatAgent.pair = undefined; // the next turn picks the route again
-    set({ relay: up });
-  });
-  // Settings may have set the flag already, which fires nothing: the store takes the answer too.
-  void relayAvailable().then((up) => { setRelayUp(up); set({ relay: up }); });
+  // Model requests read this per request (sourceFetch), so the Chat and fx carry on as it changes.
+  void relayAvailable().then((up) => setRelayUp(up));
   const t00 = performance.now();
   try {
     step("sw", { state: "active" });
