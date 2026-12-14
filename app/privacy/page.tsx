@@ -6,17 +6,17 @@ export default function Privacy() {
   return (
     <LegalShell title="Privacy Policy" other={{ href: "/terms", label: "Terms of Use" }}>
       <p className="mb-8 text-[15px] leading-relaxed text-pretty text-muted-foreground">
-        Noveo has no accounts and no servers of ours that see your work. This page says what stays in your browser, what leaves it, and where it goes.
+        Noveo works without an account, and then nothing of yours reaches us. If you sign up for Pro, we keep what an account, hosting, AI credits and billing need, and nothing more. This page says what stays in your browser, what leaves it, and what we keep.
       </p>
 
       <Section n={1} title="What stays in your browser">
-        <p>Your projects, chats, settings, API keys, sign-in tokens, deploy tokens, database URLs and app secrets are stored in this browser’s own storage (IndexedDB, OPFS and localStorage) on your device. We never receive them. Anyone with access to this browser profile can, so treat it like any device that holds your passwords.</p>
+        <p>Your projects, chats, settings, API keys, sign-in tokens, deploy tokens, database URLs and app secrets are stored in this browser’s own storage (IndexedDB, OPFS and localStorage) on your device. We never receive them, with or without an account. Anyone with access to this browser profile can, so treat it like any device that holds your passwords.</p>
       </Section>
 
       <Section n={2} title="What leaves it, and where it goes">
-        <p>Everything below goes from your browser, or from your own computer through the optional Relay app or Network extension, straight to the service named. None of it passes through us.</p>
+        <p>Everything below goes from your browser, or from your own computer through the optional Relay app or Network extension, straight to the service named. None of it passes through us, except the Pro services in sections 3 to 6.</p>
         <ul>
-          <li><strong>Your AI provider</strong> receives your prompts, the files and context the agent sends, and its tool calls. Web searches the agent runs go through that provider too.</li>
+          <li><strong>Your AI provider</strong> receives your prompts, the files and context the agent sends, and its tool calls, when you connect your own account or key. Web searches the agent runs go through that provider too.</li>
           <li><strong>Sites the agent reaches</strong> for you (a page it fetches, the npm registry for packages) see an ordinary request from you. So do the places packages are published, when you browse or install one.</li>
           <li><strong>Packages you install</strong> get only the access you allow when you install them, and handle what they receive under their authors’ terms.</li>
           <li><strong>Services you connect</strong> (Vercel, Cloudflare, Railway, GitHub, your database) receive what you send them, such as your app’s code on deploy.</li>
@@ -24,21 +24,50 @@ export default function Privacy() {
         <p>Each of those services handles your data under its own privacy policy.</p>
       </Section>
 
-      <Section n={3} title="What we see">
-        <p>noveo.dev and its package catalog are static files served by Cloudflare. Like any website, serving them means the host processes standard request data (your IP address, browser, the files requested and when) for delivery and security, under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
-        <p>We don’t use analytics, tracking pixels, advertising or cookies of our own, and we don’t sell or share data, because we don’t collect any.</p>
+      <Section n={3} title="A Noveo account (optional)">
+        <p>You only need an account for Pro: hosting on noveo.site and AI credits. When you have one, we keep:</p>
+        <ul>
+          <li>your email address, and the name and picture your sign-in provider shares (GitHub, Google or OpenAI), if you sign in with one;</li>
+          <li>for a sign-in provider, its account id and the tokens it gives us, used only to sign you in;</li>
+          <li>for a passkey, its public key (your device keeps the private key);</li>
+          <li>your sign-in sessions, each with the IP address and browser it started from, to keep your account secure;</li>
+          <li>short-lived sign-in codes, and per-address counters that limit how often codes can be asked for.</li>
+        </ul>
+        <p>Signing in sets one cookie on noveo.dev that keeps you signed in. Sign-in codes are emailed through Cloudflare Email Sending. Account data is stored in Cloudflare D1, a database run by Cloudflare.</p>
       </Section>
 
-      <Section n={4} title="The Relay and the extension">
+      <Section n={4} title="Hosting on noveo.site">
+        <p>When you publish a site, we store its files (and, for a site with server code, that code) with Cloudflare, and keep its name, which project it came from and when it changed. A published site is public: anyone can visit it. Visitors’ requests are handled by Cloudflare, and we don’t add analytics or tracking to your site.</p>
+      </Section>
+
+      <Section n={5} title="AI credits">
+        <p>When you use Noveo’s credits instead of your own key, your requests go through Cloudflare AI Gateway to the model’s provider (such as Anthropic), billed to us. The gateway is set to keep no logs and no copies of prompts or answers, and to send requests under zero data retention where the provider offers it. We record each request’s model, size and cost, to charge your credits, but not its content.</p>
+      </Section>
+
+      <Section n={6} title="Payments">
+        <p>Payments are handled by Stripe. Your card details go to Stripe, never to us. We keep your Stripe customer id, your plan and its status, and your credit balance and its history. Stripe keeps its own records of payments under <a href="https://stripe.com/privacy">Stripe’s privacy policy</a>.</p>
+      </Section>
+
+      <Section n={7} title="What we see as a website">
+        <p>noveo.dev and its package catalog are served by Cloudflare. Like any website, serving them means the host processes standard request data (your IP address, browser, the files requested and when) for delivery and security, under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
+        <p>We don’t use analytics, tracking pixels or advertising, and we don’t set cookies other than the sign-in cookie above. We don’t sell or rent your data, and we share it only with the services that run Noveo for us (Cloudflare, Stripe, and the model providers behind AI credits), to run it.</p>
+      </Section>
+
+      <Section n={8} title="The Relay and the extension">
         <p>Noveo Relay and the Noveo Network extension are optional. When a site won’t answer a request from a browser tab, they make it from your own computer and network instead. The Relay answers only Noveo’s pages and the pairing token kept in your browser; the extension works only on Noveo’s pages. Neither logs your credentials or sends anything to us.</p>
       </Section>
 
-      <Section n={5} title="Your choices">
-        <p>You can sign out of a provider or forget a token in Settings at any time. To remove everything, clear this site’s data in your browser’s settings. That deletes your projects too, so download or push anything you want to keep first.</p>
+      <Section n={9} title="Keeping and deleting">
+        <p>We keep account data while you have an account. Deleting your account in Settings › Noveo removes it at once, with your sessions, linked sign-ins, passkeys, published sites and credit balance. Cancel Pro first in Settings › Plan and credits; Stripe keeps payment records as tax and accounting law requires. Without an account, clearing this site’s data in your browser removes everything, including your projects, so download or push anything you want to keep first.</p>
       </Section>
 
-      <Section n={6} title="Changes and contact">
-        <p>If this changes, the date at the top changes with it, and Noveo asks you to agree again when the change matters. Questions: open an issue at <a href="https://github.com/luigiplr/noveo/issues">github.com/luigiplr/noveo/issues</a>.</p>
+      <Section n={10} title="Your rights, and where data is">
+        <p>You can ask for a copy of what we keep about you, ask us to correct it, or ask us to delete it, by writing to the address below. Cloudflare and Stripe run their services in many countries, including the United States, so your data may be processed outside Canada, under their safeguards.</p>
+      </Section>
+
+      <Section n={11} title="Changes and contact">
+        <p>If this changes, the date at the top changes with it, and Noveo asks you to agree again when the change matters.</p>
+        <p>Noveo is run by Luigi Poole, as a sole proprietor, PO Box 2114, Stn Main, Sidney BC V8L 3S6, Canada. Privacy questions and requests: <a href="mailto:hello@noveo.dev">hello@noveo.dev</a>.</p>
       </Section>
     </LegalShell>
   );
