@@ -150,6 +150,9 @@ const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
 async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps: FetchDeps, signal: AbortSignal): Promise<Response> {
   const url = targetUrl(req.url, deps.secure);
   const headers = sendable(req.method, req.headers);
+  // Anthropic's API answers a browser only when asked to (as fx asks, src/ui/settings.ts
+  // ANTHROPIC_BROWSER). A CLI in Linux doesn't know it runs behind one, so the page asks for it.
+  if (new URL(url).hostname === "api.anthropic.com" && !headers.some(([k]) => k === "anthropic-dangerous-direct-browser-access")) headers.push(["anthropic-dangerous-direct-browser-access", "true"]);
   const init = (h: [string, string][]): RequestInit => ({
     method: req.method, headers: h, body: body as BodyInit | null, signal,
     credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow",

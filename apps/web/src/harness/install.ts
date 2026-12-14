@@ -9,6 +9,7 @@ import * as linux from "@/linux";
 import { linuxReady } from "@/ui/factory";
 import { CLIS, type Cli, type CliId } from "./catalog";
 import { harnessState, loadHarness, setHarnessState } from "./state";
+import { detectGateways } from "./gateways";
 
 let started = false;
 /** Loads the saved choices and, once Linux is up, asks it what is installed. Once per page. */
@@ -17,6 +18,7 @@ export function ensureHarness() {
   started = true;
   void loadHarness();
   void checkInstalled().catch(() => {});
+  void detectGateways();
 }
 
 const ROOT = "/home/user/.local/share/noveo/harness";

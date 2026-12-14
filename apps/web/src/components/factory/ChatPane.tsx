@@ -41,7 +41,6 @@ import { Thought } from "./chat/Thought";
 import { Particles } from "./chat/Particles";
 import { useTurnStatus } from "@/ui/turnStatus";
 import { MODE, ModePicker } from "./chat/ModePicker";
-import { HarnessPicker } from "./harness/HarnessPicker";
 import { HarnessDownload } from "./harness/HarnessDownload";
 import { AddMenu } from "./chat/AddMenu";
 import { useChatMode } from "@/ui/planMode";
@@ -274,7 +273,6 @@ function Composer() {
             />
             <div className="flex items-center gap-1 px-2 pb-2">
               <AddMenu />
-              <HarnessPicker onOpenSettings={openSettings} />
               <ModelPicker onOpenSettings={openSettings} />
               <ModePicker />
               <span className="ml-auto" />

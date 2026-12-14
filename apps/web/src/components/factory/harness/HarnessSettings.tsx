@@ -13,7 +13,7 @@ import { useFactory } from "@/ui/factory";
 import { CLIS, HARNESSES, harnessName, isCli, mb, type HarnessId } from "@/harness/catalog";
 import { chooseHarness, harnessFor, useHarnessState } from "@/harness/state";
 import { ensureHarness, installCli, removeCli } from "@/harness/install";
-import { connectName, keysLabel, providerReady } from "@/harness/launch";
+import { connectName, routeFor } from "@/harness/launch";
 import { HarnessMark } from "./HarnessMark";
 
 
@@ -27,7 +27,7 @@ export function HarnessSettings() {
   const status = (id: HarnessId) => {
     if (!isCli(id)) return { tone: "ok" as const, text: "Built in" };
     if (s.download?.id === id) return { tone: "agent" as const, text: `Downloading, ${Math.round((s.download.bytes / s.download.total) * 100)}%` };
-    if (!providerReady(id)) return { tone: "warn" as const, text: `Needs ${connectName(id)}` };
+    if (!routeFor(id)) return { tone: "warn" as const, text: `Needs ${connectName(id)} or a gateway` };
     return s.installed[id] ? { tone: "ok" as const, text: "Ready" } : { tone: "muted" as const, text: `${mb(CLIS[id].download)} download` };
   };
 
@@ -44,12 +44,12 @@ export function HarnessSettings() {
         {HARNESSES.map((id) => {
           const st = status(id);
           return (
-            <label key={id} className={cn("flex min-h-16 cursor-pointer items-center gap-3.5 rounded-lg border px-4 py-3 transition-colors", current === id ? "border-foreground/70 bg-card shadow-xs" : "hover:bg-accent/40")}>
+            <label key={id} className={cn("group flex min-h-16 cursor-pointer items-center gap-3.5 rounded-lg border px-4 py-3 transition-colors", current === id ? "border-foreground/70 bg-card shadow-xs" : "hover:bg-accent/40")}>
               <RadioGroupItem value={id} aria-label={harnessName(id)} />
-              <HarnessMark id={id} />
+              <HarnessMark id={id} on={current === id} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 text-title font-medium">{harnessName(id)}{id === "fx" && <Badge variant="secondary">Default</Badge>}</span>
-                <span className="block text-ui text-muted-foreground">{id === "fx" ? "Noveo’s agent. Shares its chat with the fx terminal and starts fastest." : `${CLIS[id].line} ${CLIS[id].provider ? `Works only with ${connectName(id)} models.` : "Works with any provider you’ve connected."}`}</span>
+                <span className="block text-ui text-muted-foreground">{id === "fx" ? "Noveo’s agent. Shares its chat with the fx terminal and starts fastest." : `${CLIS[id].line} ${CLIS[id].provider ? `Runs on ${connectName(id)} models, from your key or a gateway.` : "Works with any provider you’ve connected, or a gateway."}`}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><StatusDot tone={st.tone} />{st.text}</span>
             </label>
@@ -66,11 +66,11 @@ export function HarnessSettings() {
 
 function Details({ id, installed, busy }: { id: Exclude<HarnessId, "fx">; installed: boolean; busy: boolean }) {
   const c = CLIS[id];
-  const connected = providerReady(id);
+  const route = routeFor(id);
   return (
     <section aria-label={`${c.name} details`} className="grid grid-cols-[8rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-lg border bg-card px-4 py-3.5 text-ui max-sm:grid-cols-[minmax(0,1fr)_auto]">
-      <span className="text-muted-foreground max-sm:hidden">Key</span>
-      <span className="flex items-center gap-2"><StatusDot tone={connected ? "ok" : "warn"} />{connected ? keysLabel(id).replace(/^your/, "Your") : `No key for ${connectName(id)} yet`}</span>
+      <span className="text-muted-foreground max-sm:hidden">Runs on</span>
+      <span className="flex items-center gap-2"><StatusDot tone={route ? "ok" : "warn"} />{route ? route.label.replace(/^your/, "Your") : `No ${connectName(id)} key or gateway yet`}</span>
       <span className="text-xs text-muted-foreground">Set in Models</span>
       <span className="text-muted-foreground max-sm:hidden">Version</span>
       <span className="font-mono text-xs">{c.id} {c.version}</span>

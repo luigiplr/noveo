@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useFactory } from "@/ui/factory";
-import { CLIS, isCli, mb, type CliId } from "@/harness/catalog";
-import { harnessFor, modelFor, useHarnessState } from "@/harness/state";
+import { CLIS, isCli, mb, runsOn, type CliId } from "@/harness/catalog";
+import { harnessFor, useHarnessState } from "@/harness/state";
 import { ensureHarness, installCli } from "@/harness/install";
-import { connectName, keysLabel, providerReady, startCli } from "@/harness/launch";
+import { connectName, routeFor, startCli, startModel } from "@/harness/launch";
 import { XTerm } from "../XTerm";
 
 export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpenSettings: () => void }) {
@@ -29,10 +29,11 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
   if (!isCli(id)) return null;
   const c = CLIS[id];
 
-  if (!providerReady(id))
+  const route = routeFor(id);
+  if (!route)
     return (
-      <Notice title={`Connect ${connectName(id)} to use ${c.name}`} body={`${c.provider ? `${c.name} works only with ${connectName(id)} models.` : `${c.name} works with any provider you have an API key for.`} The key goes in when ${c.name} starts and stays off the Linux disk.`}>
-        <Button size="sm" onClick={onOpenSettings}>Connect {connectName(id)}</Button>
+      <Notice title={`Connect ${connectName(id)} or a gateway to use ${c.name}`} body={`${runsOn(id)} Keys go in when ${c.name} starts and stay off the Linux disk.`}>
+        <Button size="sm" onClick={onOpenSettings}>Open Settings</Button>
       </Notice>
     );
   if (s.installed[id] === undefined) return null; // Linux hasn't been asked yet
@@ -45,10 +46,10 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
       </Notice>
     );
   if (!seen) return null;
-  return <Session key={`${projectId}:${id}:${modelFor(s, id)}:${run}`} id={id} model={modelFor(s, id)} active={active} onRestart={() => setRun((n) => n + 1)} />;
+  return <Session key={`${projectId}:${id}:${startModel(id)}:${route.label}:${run}`} id={id} label={route.label} active={active} onRestart={() => setRun((n) => n + 1)} />;
 }
 
-function Session({ id, model, active, onRestart }: { id: CliId; model: string; active: boolean; onRestart: () => void }) {
+function Session({ id, label, active, onRestart }: { id: CliId; label: string; active: boolean; onRestart: () => void }) {
   const c = CLIS[id];
   const [exit, setExit] = useState<string | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -59,7 +60,7 @@ function Session({ id, model, active, onRestart }: { id: CliId; model: string; a
     termRef.current = term;
     let gone = false;
     let close = () => {};
-    void startCli(id, model, { cols: term.cols, rows: term.rows }).then((p) => {
+    void startCli(id, { cols: term.cols, rows: term.rows }).then((p) => {
       if (gone) return p.close();
       close = p.close;
       resize.current = () => p.resize(term.cols, term.rows);
@@ -79,7 +80,7 @@ function Session({ id, model, active, onRestart }: { id: CliId; model: string; a
       if (!gone) setExit(String((e as Error)?.message ?? e));
     });
     return () => { gone = true; resize.current = null; close(); };
-  }, [id, model, c.name]);
+  }, [id, c.name]);
 
   useEffect(() => {
     activeRef.current = active;
@@ -90,7 +91,7 @@ function Session({ id, model, active, onRestart }: { id: CliId; model: string; a
     <div className="relative flex h-full min-h-0 flex-col bg-term">
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3 text-xs text-muted-foreground">
         <StatusDot tone={exit ? "muted" : "ok"} />
-        <span className="min-w-0 flex-1 truncate">{c.name}, {keysLabel(id)}</span>
+        <span className="min-w-0 flex-1 truncate">{c.name} on {label}</span>
         <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={onRestart}><RotateCw /> Restart</Button>
       </div>
       <div className="relative min-h-0 flex-1">

@@ -22,6 +22,9 @@ import { ProviderIcon } from "../ProviderIcon";
 import { OwnersModel } from "../collab/ChatBits";
 import { APERTURE_CLAUDE } from "@/ui/apertureModels";
 import { setupOf } from "./Setup";
+import { CliPanel, HarnessTabs, cliLabel, useHarness } from "../harness/HarnessMenu";
+import { HarnessMark } from "../harness/HarnessMark";
+import { isCli, type HarnessId } from "@/harness/catalog";
 
 const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
 
@@ -86,6 +89,9 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   const [view, setView] = useState<string | null>(null);
   const [lab, setLab] = useState<Lab | null>(null);
   const [step, setStep] = useState<"sources" | "models">("models");
+  // The harness half (fx by default, or a CLI in the project's Linux), shown in the same menu.
+  const harness = useHarness();
+  const [hview, setHview] = useState<HarnessId>("fx");
   const recent = useRecentModels();
   // Read while the menu is open: sign-ins and saved keys change in Settings, which is closed by then.
   const configs = useMemo(() => (open ? readySources(settings) : []), [open, settings]);
@@ -97,7 +103,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   const close = () => { onOpenChange(false); focusComposer(); };
   const openChange = (o: boolean) => {
     onOpenChange(o);
-    if (o) { setQ(""); setView(settings.unset ? null : settings.preset); setLab(null); setStep(narrow ? "sources" : "models"); }
+    if (o) { setQ(""); setView(settings.unset ? null : settings.preset); setLab(null); setStep(narrow ? "sources" : "models"); setHview(harness.current); }
   };
   // A model from another source switches to that source, as Settings would.
   const choose = (s: ModelSettings, m: string) => {
@@ -106,6 +112,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
     updateSettings(next);
     if (next.preset !== cur.preset) saveProviderConfig(next);
     pushRecentModel(next.preset, m);
+    if (harness.current !== "fx") harness.select("fx"); // an fx model picked: fx runs the agent again
     close();
   };
   const show = (preset: string) => { setView(preset); setLab(null); setStep("models"); };
@@ -197,7 +204,9 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger asChild>
         <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
-          {setup ? (
+          {isCli(harness.current) ? (
+            <><HarnessMark id={harness.current} size="sm" on className="bg-transparent" /><span className="truncate">{cliLabel(harness.current, harness.model ?? "")}</span></>
+          ) : setup ? (
             <><StatusDot tone="warn" />Choose a model</>
           ) : (
             <><ProviderIcon id={settings.preset} className="size-3.5" /><span className="truncate">{modelLabel(settings.model)}</span></>
@@ -205,7 +214,10 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-[min(36rem,calc(100vw-1.5rem))] p-0" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
-        {sources.length === 0 ? (
+        <HarnessTabs view={hview} current={harness.current} onView={setHview} />
+        {isCli(hview) ? (
+          <CliPanel id={hview} current={harness.current} onPick={() => { harness.select(hview); close(); }} onOpenSettings={() => { onOpenChange(false); onOpenSettings(); }} />
+        ) : sources.length === 0 ? (
           // Nothing set up yet: a picture of a source joining, and the one way on.
           <Empty className="gap-4 px-6 pt-2 pb-6">
             <ModelsPicture className="h-36 w-full" />

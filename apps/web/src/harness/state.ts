@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { kv } from "@/ui/kv";
 import { CLIS, type CliId, type HarnessId } from "./catalog";
+import type { Gateway } from "./gateways";
 
 type Saved = { all: HarnessId; byProject: Record<string, HarnessId>; model: Partial<Record<CliId, string>> };
 export type HarnessState = Saved & {
@@ -15,10 +16,12 @@ export type HarnessState = Saved & {
   error: { id: CliId; text: string } | null;
   /** A download that just finished, offered in the composer until switched to or dismissed. */
   ready: CliId | null;
+  /** Connected gateways and the Claude and GPT models each has (src/harness/gateways.ts). */
+  gateways: Gateway[];
 };
 
 const KEY = "harness.choice";
-let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, ready: null };
+let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, ready: null, gateways: [] };
 const listeners = new Set<() => void>();
 
 export function setHarnessState(patch: Partial<HarnessState>) {
