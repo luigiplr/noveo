@@ -40,7 +40,6 @@ import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
 import type { TileGlow } from "./tileGlow";
 import { AgentSettings } from "./AgentSettings";
-import { errorText } from "@/ui/staleBuild";
 import { useSignIn } from "@/ui/useSignIn";
 import { LinuxSettings } from "./LinuxSettings";
 import { BackendSettings } from "./BackendSettings";
@@ -240,7 +239,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                 />}
 
                 {via === "key" && (chosen
-                  ? <ChosenProvider id={provider!} active={active} onChange={() => setProvider(null)} />
+                  ? <ChosenProvider id={provider} active={active} onChange={() => setProvider(null)} />
                   : <ProviderGrid active={active} onChange={pick} />)}
 
                 {chosen && (<>
@@ -674,6 +673,7 @@ function ModelField({ value, onChange, error, models, loading, loadError, onRetr
           <button
             id="model"
             type="button"
+            // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- PopoverTrigger sets aria-controls
             role="combobox"
             aria-expanded={open}
             aria-invalid={!!error}

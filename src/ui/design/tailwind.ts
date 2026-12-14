@@ -91,7 +91,7 @@ export function themeNames(css: string, ns: string): string[] {
 function themeBlocks(css: string): string[] {
   const out: string[] = [];
   for (const m of css.matchAll(/@theme\b[^{;]*\{/g)) {
-    let depth = 1, i = m.index! + m[0].length;
+    let depth = 1, i = m.index + m[0].length;
     const from = i;
     for (; i < css.length && depth; i++) { if (css[i] === "{") depth++; else if (css[i] === "}") depth--; }
     out.push(css.slice(from, i - 1));

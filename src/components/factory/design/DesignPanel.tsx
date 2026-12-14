@@ -56,6 +56,8 @@ function Panel({ d }: { d: DesignView }) {
   const note = d.status === "finding" ? null : d.classLock ? `${WHY[d.classLock]}. The agent can keep your changes.` : d.shared ? `Edits the ${d.shared} component` : d.repeated ? "Changes every item in this list" : null;
 
   return (
+    // Keys typed anywhere in the panel are handled here: undo, and nudging the selection.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       role="region"
       aria-label="Design"

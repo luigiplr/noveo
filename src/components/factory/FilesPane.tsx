@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, File, FileCode2, FileJson, FilePlus2, Folder, FolderOpen, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -39,7 +39,7 @@ function tree(paths: string[]): Node[] {
   return sort(root.children!);
 }
 
-const iconFor = (name: string) => (/\.(jsx?|tsx?|mjs|css)$/.test(name) ? FileCode2 : /\.json$/.test(name) ? FileJson : File);
+const iconFor = (name: string) => (/\.(jsx?|tsx?|mjs|css)$/.test(name) ? FileCode2 : name.endsWith(".json") ? FileJson : File);
 const base = (p: string) => p.split("/").pop() ?? p;
 
 /** The app's files in VS Code's editor: the live disk (editable), or a saved version (read-only). */
@@ -72,6 +72,8 @@ export function FilesPane({ active: shown }: { active: boolean }) {
   const reader = useRef<(p: string) => Promise<string | null>>(async () => null);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
 
   const markDirty = (path: string, on: boolean) =>
     setDirty((d) => {
@@ -98,8 +100,6 @@ export function FilesPane({ active: shown }: { active: boolean }) {
       }
     }
   }, []);
-  const tabsRef = useRef(tabs);
-  tabsRef.current = tabs;
 
   // On first view, after every agent write, on a version switch, and every 2 s while visible.
   useEffect(() => {
@@ -253,15 +253,20 @@ export function FilesPane({ active: shown }: { active: boolean }) {
             {tabs.map((t) => (
               <div
                 key={t}
-                onClick={() => setCurrent(t)}
-                onAuxClick={(e) => e.button === 1 && closeTab(t)}
                 title={t}
                 className={cn(
-                  "group flex shrink-0 cursor-default items-center gap-1.5 border-r pr-1.5 pl-3 text-xs",
+                  "group flex shrink-0 cursor-default items-center gap-1.5 border-r pr-1.5 text-xs",
                   t === current ? "bg-term text-foreground shadow-[inset_0_-1px_0_var(--term-bg)]" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <span className="font-mono text-2xs">{base(t)}</span>
+                <button
+                  onClick={() => setCurrent(t)}
+                  onAuxClick={(e) => e.button === 1 && closeTab(t)}
+                  aria-current={t === current ? "page" : undefined}
+                  className="flex cursor-default items-center self-stretch pl-3 font-mono text-2xs"
+                >
+                  {base(t)}
+                </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); closeTab(t); }}
                   className="grid size-4 place-items-center rounded hover:bg-accent"
@@ -383,19 +388,23 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
       </>
     );
   }
-  const Icon = iconFor(node.name);
   return (
     <div
-      style={{ paddingLeft: 8 + depth * 12 + 18 }}
-      onClick={() => onSelect(node.path)}
       onMouseLeave={() => setConfirm(false)}
       className={cn(
-        "group flex w-full cursor-default items-center gap-1.5 py-[3px] pr-1.5 text-xs hover:bg-accent",
+        "group flex w-full cursor-default items-center gap-1.5 pr-1.5 text-xs hover:bg-accent",
         selected === node.path ? "bg-accent text-foreground" : "text-muted-foreground",
       )}
     >
-      <Icon className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{node.name}</span>
+      <button
+        style={{ paddingLeft: 8 + depth * 12 + 18 }}
+        onClick={() => onSelect(node.path)}
+        aria-current={selected === node.path ? "true" : undefined}
+        className="flex min-w-0 flex-1 cursor-default items-center gap-1.5 py-[3px] text-left"
+      >
+        {createElement(iconFor(node.name), { className: "size-3.5 shrink-0" })}
+        <span className="min-w-0 flex-1 truncate">{node.name}</span>
+      </button>
       {dirty.has(node.path) && <StatusDot tone="dirty" />}
       <FileDots path={node.path} />
       {onDelete && (

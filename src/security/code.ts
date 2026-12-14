@@ -99,7 +99,7 @@ export function htmlFindings(files: SourceText[]): Finding[] {
 // An untagged template that starts with SQL and interpolates: sql`…${x}` (a tag) is safe.
 const SQL_TEMPLATE = /(?<![\w$)\].])`\s*(?:SELECT|INSERT|UPDATE|DELETE|WITH)\b[^`]*?\$\{/gi;
 /** A statement, not English that starts with "Delete" or "Update". */
-const SQL_SHAPE = /\bSELECT\b[\s\S]*?\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+[\w."$\{\}]+\s+SET\b|\bDELETE\s+FROM\b/i;
+const SQL_SHAPE = /\bSELECT\b[\s\S]*?\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+[\w."${}]+\s+SET\b|\bDELETE\s+FROM\b/i;
 const SQL_CONCAT = /(["'])\s*(?:SELECT|INSERT|UPDATE|DELETE)\b(?:(?!\1)[^\\\n]|\\.)*\1\s*\+\s*[\w(]/gi;
 const RAW_CALL = /\b(?:\$queryRawUnsafe|\$executeRawUnsafe|sql\.raw|\.unsafe)\s*\(\s*(?!["'`][^"'`$]*["'`]\s*[,)])/g;
 

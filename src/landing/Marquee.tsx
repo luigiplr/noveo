@@ -21,7 +21,7 @@ export function Marquee({ items, label }: { items: Array<{ key: string; node: Re
     ro.observe(b);
     ro.observe(r);
     check();
-    document.fonts?.ready.then(check);
+    void document.fonts?.ready.then(check);
     return () => ro.disconnect();
   }, [run]);
   return (

@@ -166,7 +166,7 @@ export function ConnectedRow({ provider, cred }: { provider: CredentialProvider;
       ) : null}
       {confirm ? (
         <span className="flex shrink-0 items-center gap-1">
-          <Button size="xs" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { if (provider === "vercel") void revokeVercel(cred as Credentials["vercel"]); void credentials.forget(provider); }}>Forget token</Button>
+          <Button size="xs" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { if (provider === "vercel") void revokeVercel(cred); void credentials.forget(provider); }}>Forget token</Button>
           <Button size="xs" variant="ghost" onClick={() => setConfirm(false)}>Keep</Button>
         </span>
       ) : (

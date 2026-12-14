@@ -11,7 +11,7 @@ const KEY = "factory.prices.v1";
 const DAY = 24 * 60 * 60 * 1000;
 const PROVIDERS = Object.keys(bundled);
 
-let catalogue: Catalogue = bundled as Catalogue;
+let catalogue: Catalogue = bundled;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { at: number; data: Catalogue } | null;
   if (saved?.data) catalogue = saved.data;

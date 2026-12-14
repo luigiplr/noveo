@@ -31,7 +31,7 @@ const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l
 export function useTheme() {
   const m = useSyncExternalStore(subscribe, () => mode);
   const r = useSyncExternalStore(subscribe, resolved);
-  return { mode: m, resolved: r as "light" | "dark" };
+  return { mode: m, resolved: r };
 }
 
 /** xterm's colours for the current theme, read from the CSS tokens. */

@@ -61,6 +61,7 @@ export async function ensureServiceWorker(log: (line: string) => void = () => {}
 /** What is wrong with the frame now: null when nothing is, "loading" while it can't tell yet. */
 function trouble(frame: HTMLIFrameElement): "refused" | "unbridged" | "loading" | null {
   try {
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- it adds a property
     const w = frame.contentWindow as (Window & { __v0idBridged?: number }) | null;
     const doc = frame.contentDocument;
     if (!w || !doc || doc.readyState !== "complete") return "loading";

@@ -70,7 +70,8 @@ export async function extensionFetch(input: RequestInfo | URL, init?: RequestIni
     const onAbort = () => {
       post({ source: PAGE, type: "abort", id });
       const err = new DOMException("The request was aborted.", "AbortError");
-      stream ? stream.error(err) : reject(err);
+      if (stream) stream.error(err);
+      else reject(err);
       finish();
     };
     if (req.signal.aborted) { reject(new DOMException("The request was aborted.", "AbortError")); return; }
@@ -85,7 +86,7 @@ export async function extensionFetch(input: RequestInfo | URL, init?: RequestIni
         resolve(new Response(nullBody ? null : out, { status: m.status, statusText: m.statusText, headers }));
       } else if (m.type === "chunk") stream?.enqueue(fromBase64(m.base64));
       else if (m.type === "end") { try { stream?.close(); } catch {} finish(); }
-      else if (m.type === "error") { const e = new ExtensionError(`The extension could not reach ${new URL(req.url).host}: ${m.message}`); stream ? stream.error(e) : reject(e); finish(); }
+      else if (m.type === "error") { const e = new ExtensionError(`The extension could not reach ${new URL(req.url).host}: ${m.message}`); if (stream) stream.error(e); else reject(e); finish(); }
     });
     post({ source: PAGE, type: "fetch", id, request: { url: req.url, method: req.method, headers, ...(body?.length ? { bodyBase64: toBase64(body) } : {}) } });
   });

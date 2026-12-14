@@ -46,7 +46,7 @@ export function parsePrompt(text: string, fileName: string): { name: string; des
       throw new Error(`${fileName}'s frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`);
     }
   }
-  const str = (k: string) => (typeof data[k] === "string" ? (data[k] as string).trim() : "");
+  const str = (k: string) => (typeof data[k] === "string" ? (data[k]).trim() : "");
   const name = str("name") || fileName.replace(/\.md$/, "");
   const body = (m ? m[2] : text).trim();
   if (!body) throw new Error(`${fileName} has no prompt in it.`);

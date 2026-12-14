@@ -50,7 +50,7 @@ function CopyLink({ url }: { url: string }) {
 
 /** Re-renders every half minute, for "Published 2 min ago". */
 function useNow() {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { connectApp, disconnect, findAppInstall, githubMode, installApp, loadGithub, onGithubChange, useToken, type GithubAccount as Account, type GithubMode } from "@/github";
+import { connectApp, disconnect, findAppInstall, githubMode, installApp, loadGithub, onGithubChange, signInWithToken, type GithubAccount as Account, type GithubMode } from "@/github";
 import { installationSettingsUrl } from "@/githubApp";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -128,7 +128,7 @@ function TokenForm({ compact, onBack }: { compact?: boolean; onBack: () => void 
   async function connect() {
     setBusy(true);
     setError(null);
-    try { await useToken(pat); setPat(""); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await signInWithToken(pat); setPat(""); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
   return (

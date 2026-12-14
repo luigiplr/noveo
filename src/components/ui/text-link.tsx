@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react"
 import { cn } from "@/ui/utils"
 
 function TextLink({ className, ...props }: React.ComponentProps<"a">) {
+  // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the content comes in props.children
   return <a data-slot="text-link" className={cn("text-foreground underline decoration-foreground/35 underline-offset-2 hover:decoration-foreground", className)} {...props} />
 }
 

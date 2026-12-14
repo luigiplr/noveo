@@ -13,7 +13,6 @@ import { BACKEND_EVENT, connectNeon, connectSupabase, currentLink, disconnect, s
 import { dashboardUrl, generatePassword, PROVIDER_LABEL, TOKEN_URL, type BackendLink, type BackendProvider } from "@/backend/format";
 import { SUPABASE_REGIONS } from "@/backend/supabase";
 import { linuxReady, useFactory } from "@/ui/factory";
-import { cn } from "@/ui/utils";
 import { ProviderIcon } from "./ProviderIcon";
 import { Spinner } from "@/components/ui/spinner";
 import { Segmented } from "@/components/ui/segmented";
@@ -104,7 +103,7 @@ function Connect() {
   useEffect(() => {
     if (!token) return;
     let live = true;
-    (async () => {
+    void (async () => {
       try {
         const list: Org[] = provider === "supabase"
           ? (await (await import("@/backend/supabase")).supabaseOrgs(token)).map((o) => ({ id: o.slug, name: o.name }))
@@ -122,7 +121,7 @@ function Connect() {
     if (!token || !orgs) return;
     let live = true;
     setProjects(null);
-    (async () => {
+    void (async () => {
       try {
         const list: Project[] = provider === "supabase"
           ? (await (await import("@/backend/supabase")).supabaseProjects(token)).filter((p) => !org || !p.organization_slug || p.organization_slug === org).map((p) => ({ id: p.ref, name: p.name }))

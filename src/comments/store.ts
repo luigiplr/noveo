@@ -6,7 +6,7 @@
 // shows the doc's and saves none (a guest keeps nothing of a session unless they keep a copy, and
 // the copy starts without comments).
 import { useSyncExternalStore } from "react";
-import * as Y from "yjs";
+import type * as Y from "yjs";
 import { kv } from "@/ui/kv";
 import { getState as factoryState, onFactory } from "@/ui/factory";
 import { getCollab, onCollab, sharedDoc } from "@/collab/session";

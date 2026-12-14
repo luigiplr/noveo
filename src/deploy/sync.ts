@@ -7,11 +7,10 @@
 //
 // The top bar feeds it the factory's state (DeployButton); everything heavy (the deployers,
 // the guest) loads only when a sync runs.
-import { accountState } from "@/account/session";
 import { useSyncExternalStore } from "react";
 import { deployRun, fixtureMode, type RunState } from "./state";
 import { loadDeployEnv } from "./env";
-import { credentials, deployKey, onCredentialsChange, projectPrefs, type CredentialProvider } from "./store";
+import { deployKey, onCredentialsChange, projectPrefs } from "./store";
 import { targetConnected } from "./targets";
 import type { ProjectDeployPrefs, ProviderId } from "./types";
 

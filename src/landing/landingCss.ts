@@ -357,9 +357,14 @@ export const CSS = `
 .d-close h2 { font-size: clamp(48px, 7vw, 104px); line-height: 1; letter-spacing: -0.03em; color: #fff; }
 .d-close > p { font-size: 17px; line-height: 1.55; color: color-mix(in oklch, #fff 78%, transparent); max-width: 440px; text-wrap: balance; }
 .d-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; align-items: center; padding: 20px var(--gut) calc(24px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: var(--l-muted); }
-.d-foot a { padding: 12px 0; }
-.d-foot nav { display: flex; gap: 24px; }
+.d-foot a { color: inherit; text-decoration: none; transition: color .2s; }
 .d-foot a:hover { color: var(--l-ink); }
+.d-foot nav { display: flex; gap: 24px; }
+.d-foot nav a { padding: 12px 0; }
+.d-made { display: flex; align-items: center; gap: 14px; }
+.d-made p { margin: 0; line-height: 1.5; }
+.d-made-who { color: var(--l-ink); }
+.d-flag { display: block; flex: none; }
 
 @media (max-width: 900px) {
   .d-nav { grid-template-columns: 1fr auto; }

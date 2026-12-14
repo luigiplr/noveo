@@ -55,8 +55,6 @@ export const TAB_FRAME_CSS = `
 .tf-note { display: none; }
 /* The hero subhead's second sentence, on its own line. */
 .d-sub2 { display: block; }
-/* The footer's maple leaf, the colour of the words around it. */
-.d-leaf { width: 1em; height: 1em; vertical-align: -0.15em; fill: currentColor; }
 @keyframes tf-draw { from { --tf-a: 0deg; } to { --tf-a: 360deg; } }
 @keyframes tf-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 1200px) { .tf-cap { display: none; } .tf-note { display: block; } }

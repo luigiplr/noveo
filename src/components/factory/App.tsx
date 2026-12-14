@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { openRoute, prefs, reload, restartPreview, setLane, start, useFactory, type Lane } from "@/ui/factory";
+import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";

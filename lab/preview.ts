@@ -1,6 +1,6 @@
 // Lab: the preview path alone (Linux, bridge, Service Worker, guest WebSocket), no UI.
 import { listenForPreview } from "../src/bridge";
-import { bootLinux, bootLog, exec, fetchApp, readFile, startNext, writeFile } from "../src/linux";
+import { bootLinux, bootLog, fetchApp, readFile, startNext, writeFile } from "../src/linux";
 const out = document.getElementById("log")!;
 const f = document.getElementById("f") as HTMLIFrameElement;
 const t0 = performance.now();

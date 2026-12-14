@@ -103,7 +103,7 @@ function observe(w: Watch) {
   if (!realm || realm === w.realm) return;
   w.ro?.disconnect();
   w.realm = realm;
-  w.ro = new (realm as Window & typeof globalThis).ResizeObserver(() => w.cb());
+  w.ro = new (realm).ResizeObserver(() => w.cb());
   w.ro.observe(w.el);
 }
 function moved(host: HTMLElement) {
@@ -192,11 +192,11 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   win.addEventListener("message", relay);
 
   const keepGeom = () => {
-    if (kind !== "window" || win!.closed) return;
-    writeJson(GEOM_KEY(id), { x: win!.screenX, y: win!.screenY, w: win!.outerWidth, h: win!.outerHeight });
+    if (kind !== "window" || win.closed) return;
+    writeJson(GEOM_KEY(id), { x: win.screenX, y: win.screenY, w: win.outerWidth, h: win.outerHeight });
   };
   const timer = window.setInterval(() => {
-    if (win!.closed) bringBack(id);
+    if (win.closed) bringBack(id);
     else keepGeom();
   }, 1000);
   const onGone = () => { keepGeom(); bringBack(id); };
@@ -220,7 +220,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
     stop: () => {
       clearInterval(timer);
       stopHead();
-      try { win!.removeEventListener("pagehide", onGone); win!.removeEventListener("keydown", onKey, true); win!.removeEventListener("message", relay); } catch {}
+      try { win.removeEventListener("pagehide", onGone); win.removeEventListener("keydown", onKey, true); win.removeEventListener("message", relay); } catch {}
     },
   });
   beforeMove(id);

@@ -113,14 +113,14 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
       <div className={cn("grid gap-3", offerExt && (!compact || wide) && "sm:grid-cols-2")}>
         {offerExt && <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} backup={!!ext && using === "relay"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />}
         <RelayCard
-          up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
+          ranked={offerExt} up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
           onUp={(up) => { setRelay(up); setRelayUp(up); if (up) onReady?.("relay"); }}
         />
       </div>
       <p className="text-2xs text-muted-foreground">
         {offerExt
           ? "The menu bar app is the most powerful: it reaches databases and other servers too. With both, Noveo uses the app when it's open. Nothing goes through our servers."
-          : "The menu bar app connects Noveo to the internet from your computer: websites, APIs, databases and other servers. Nothing goes through our servers."}
+          : "It connects from your own computer. Nothing goes through our servers."}
       </p>
     </div>
   );
@@ -168,8 +168,8 @@ function Card({ icon, title, tag, badge, on = false, onHover, children }: { icon
   return (
     <section
       onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}
-      onFocus={() => onHover(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onHover(false); }}
-      className={cn("flex min-w-0 flex-col gap-2.5 rounded-xl border p-3.5 transition-colors", on ? "border-ok/30 bg-ok/[0.03]" : "hover:border-foreground/20")}
+      onFocus={() => onHover(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) onHover(false); }}
+      className={cn("@container flex min-w-0 flex-col gap-2.5 rounded-xl border p-3.5 transition-colors", on ? "border-ok/30 bg-ok/[0.03]" : "hover:border-foreground/20")}
     >
       <div className="flex items-center gap-2">
         <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", on ? "bg-ok/15 text-ok" : "bg-muted text-foreground")}>{icon}</span>
@@ -247,7 +247,8 @@ function ExtensionCard({ compact, found, inUse, backup, onCheck, onHover }: { co
   );
 }
 
-function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: boolean; onUp: (up: boolean) => void; onHover: (on: boolean) => void }) {
+/** `ranked`: shown beside the extension, so it says which is the stronger of the two. */
+function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: boolean | null; inUse: boolean; onUp: (up: boolean) => void; onHover: (on: boolean) => void }) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -307,7 +308,7 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
   const badge = up === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : up ? <Badge variant="agent">Connected</Badge> : <Badge variant="muted">Not connected</Badge>;
   const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground";
   return (
-    <Card icon={<Monitor className="size-3.5" />} title="Menu bar app" tag={<Badge variant="outline" className="shrink-0 max-[420px]:hidden">Most powerful</Badge>} badge={badge} on={!!up} onHover={onHover}>
+    <Card icon={<Monitor className="size-3.5" />} title="Menu bar app" tag={ranked ? <Badge variant="outline" className="shrink-0 max-[420px]:hidden">Most powerful</Badge> : undefined} badge={badge} on={!!up} onHover={onHover}>
       {!up && <p className="text-xs leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
       {up ? (
         <Connected line="Connected to this computer" detail={RELAY_URL} gives={["All session network", "Linux sockets after restart"]}>
@@ -321,7 +322,8 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
         </Connected>
       ) : (
         <>
-          <ol className="space-y-3">
+          {/* The two steps side by side when the card has the room (it is alone, or in a wide dialog). */}
+          <ol className="grid gap-x-6 gap-y-3 @xl:grid-cols-2">
             <li className="flex gap-2.5">
               <span className={step}>1</span>
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -354,7 +356,7 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
             </Field>
           ) : null}
           {failure && <p className="text-xs text-destructive">{failure}</p>}
-          <div className="mt-auto space-y-1 pt-1">
+          <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-1">
             <p className="text-2xs leading-relaxed text-muted-foreground">Your browser asks once to let Noveo reach the app on this device.</p>
             {!byHand && <Button type="button" variant="link" size="inline" onClick={() => setByHand(true)} className="text-2xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Pair with a token instead</Button>}
           </div>

@@ -73,7 +73,7 @@ export async function withDb<T>(fn: (db: ToolDb) => Promise<T>): Promise<T> {
   const who = -(++calls);
   let out!: T;
   try {
-    await turns.run(who, pg, async () => { out = await fn(pg as unknown as ToolDb); });
+    await turns.run(who, pg, async () => { out = await fn(pg); });
   } finally {
     // A tool never leaves a transaction open, but if it threw inside one, the turn still passes on.
     if (turns.holds(who)) {

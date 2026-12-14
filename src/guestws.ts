@@ -98,7 +98,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
             const end = dec.decode(buf).indexOf("\r\n\r\n");
             if (end >= 0) {
               const head = dec.decode(buf.slice(0, end));
-              if (!/^HTTP\/1\.1 101/.test(head)) throw new Error(`upgrade refused: ${head.split("\r\n")[0]}`);
+              if (!head.startsWith("HTTP/1.1 101")) throw new Error(`upgrade refused: ${head.split("\r\n")[0]}`);
               buf = buf.slice(enc.encode(dec.decode(buf).slice(0, end + 4)).length);
               break;
             }

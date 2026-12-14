@@ -184,7 +184,7 @@ test("OSV: one finding per package, its worst advisory and the version that fixe
   assert.equal(depFindings([pkg], [[v1]], new Map())[0].level, "should");
 
   const calls = [];
-  const net = async (url, init) => {
+  const net = async (url) => {
     calls.push(url);
     if (url.endsWith("/querybatch")) return Response.json({ results: [{ vulns: [{ id: "GHSA-a" }] }] });
     return Response.json(v1);

@@ -40,7 +40,7 @@ export function ValueSelect({ label, value, options, hint, onChange, disabled }:
   disabled?: boolean;
 }) {
   const known = value === null || options.some(([v]) => v === value);
-  const all = known ? options : [...options, [value!, value!] as [string, string]];
+  const all = known ? options : [...options, [value, value] as [string, string]];
   const shown = value === null ? null : all.find(([v]) => v === value)?.[1];
   return (
     <Select value={value ?? NONE} onValueChange={(v) => onChange(v === NONE ? null : v)} disabled={disabled}>

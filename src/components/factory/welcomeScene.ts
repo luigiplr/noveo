@@ -140,8 +140,8 @@ function markMesh(radius: number): Mesh {
     // The dot as a ring of r 2.5 stroked 5 wide: a filled disc of r 5 that pointsToStroke can mesh.
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 52V30a14 14 0 0 1 28 0v22" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/><circle cx="52" cy="16" r="2.5" fill="none" stroke="#000" stroke-width="5"/></svg>`,
   );
-  const parts = svg.paths.flatMap((p) => p.subPaths.map((sp) => SVGLoader.pointsToStroke(sp.getPoints(), p.userData!.style as StrokeStyle)).filter(Boolean) as BufferGeometry[]);
-  const geo = mergeGeometries(parts)!;
+  const parts = svg.paths.flatMap((p) => p.subPaths.map((sp) => SVGLoader.pointsToStroke(sp.getPoints(), p.userData.style as StrokeStyle)).filter(Boolean));
+  const geo = mergeGeometries(parts);
   geo.translate(-32, -32, 0).scale(radius / 17, -radius / 17, 1);
   for (const g of parts) g.dispose();
   return new Mesh(geo);
@@ -728,7 +728,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     new PlaneGeometry(3.6, 3.6),
     new ShaderMaterial({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, uniforms: { uAccent: { value: accent }, uOpacity: { value: 0.2 } }, transparent: true, depthWrite: false }),
   );
-  const haloMat = halo.material as ShaderMaterial;
+  const haloMat = halo.material;
   let haloBase = 0.2;
   shaders.push(haloMat);
   halo.position.z = -0.4;
@@ -927,7 +927,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       if (!m || seen.has(m)) return;
       seen.add(m);
       if (m instanceof ShaderMaterial) out.push({ uni: m.uniforms.uOpacity as { value: number }, base: (m.uniforms.uOpacity as { value: number }).value });
-      else out.push({ mat: m as Material & { opacity: number }, base: (m as Material & { opacity: number }).opacity });
+      else out.push({ mat: m, base: (m as Material & { opacity: number }).opacity });
     });
     return out;
   });
@@ -1047,7 +1047,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       const blink = head < 1 || Math.sin(t * 6) > -0.2 ? 1 : 0.15;
       for (let k = 0; k < KN; k++) caretPos.set([cx + caretBase[k * 2], cy + caretBase[k * 2 + 1], 0.003], k * 3);
       caretGeo.attributes.position.needsUpdate = true;
-      (caretDots.material as ShaderMaterial).uniforms.uOpacity.value *= blink;
+      (caretDots.material).uniforms.uOpacity.value *= blink;
       if (!opts.reduced) {
         for (let i = 0; i < BN; i++) {
           for (let a = 0; a < 3; a++) {
@@ -1094,7 +1094,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
         const x = (tmp.x * 0.5 + 0.5) * w, y = (-tmp.y * 0.5 + 0.5) * h;
         const scale = (projected / (projected - depth)) * (1 + lift[i] * 0.06);
         const el = tiles[i];
-        const left = slots[i]![0] < 0;
+        const left = slots[i][0] < 0;
         el.style.transformOrigin = left ? "100% 50%" : "0 50%";
         el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${left ? "-100%" : "0"}, -50%) scale(${scale.toFixed(3)})`;
         el.style.zIndex = String(Math.round(depth * 100) + 100);

@@ -37,7 +37,7 @@ async function until(page, fn, arg, { ms = 300_000, what = "condition" } = {}) {
     const v = await page.evaluate(fn, arg).catch((e) => (String(e).includes("Execution context was destroyed") ? undefined : Promise.reject(e)));
     if (v) return v;
     const s = await page.evaluate(() => { const st = window.factory?.state; return st ? `${st.phase} health=${st.previewHealth} note=${st.previewNote ?? ""}` : "loading"; }).catch(() => "loading");
-    if (s !== last) log(`  ${s}`), (last = s);
+    if (s !== last) { log(`  ${s}`); last = s; }
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
     await page.waitForTimeout(500);
   }

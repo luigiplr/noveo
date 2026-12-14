@@ -36,7 +36,7 @@ for (;;) {
   }
   const phase = await page.evaluate(() => window.factory?.phase ?? "loading");
   const text = await page.textContent("#status-text");
-  if (text !== last) console.log(`${since()} ${text}`), (last = text);
+  if (text !== last) { console.log(`${since()} ${text}`); last = text; }
   if (phase === "ready") break;
   if (phase === "error") process.exit(1);
   if (Date.now() - t0 > Number(process.env.SMOKE_MAX_MS ?? 15 * 60_000)) {

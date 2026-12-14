@@ -142,7 +142,7 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
   // The typecheck in the page first: WebAssembly there beats any compiler on the emulated CPU.
   const inPage = host.typecheck ? await host.typecheck().catch(() => null) : null;
   const pageDone = !!inPage && !configRefused(inPage.output);
-  if (pageDone) { ran.push("tsc"); problems.push(...parseTsc(inPage!.output)); }
+  if (pageDone) { ran.push("tsc"); problems.push(...parseTsc(inPage.output)); }
 
   // One at a time: the guest's CPU is emulated. The native tools first (a one-time install).
   const native = (await host.exec(`(${ENSURE_TOOLS})`, 300_000)).code === 0;

@@ -128,20 +128,20 @@ export async function shikiReady(name: string): Promise<void> {
 export function languageOf(path: string) {
   const name = path.split("/").pop() ?? path;
   if (/\.(jsx?|mjs|cjs)$/.test(name)) return "javascript"; // VS Code's grammar: JSX included
-  if (/\.tsx$/.test(name)) return "tsx";
+  if (name.endsWith(".tsx")) return "tsx";
   if (/\.(ts|mts|cts)$/.test(name)) return "typescript";
   if (/^(tsconfig|jsconfig)\.json$|\.jsonc$/.test(name)) return "jsonc";
-  if (/\.json$/.test(name)) return "json";
-  if (/\.scss$/.test(name)) return "scss";
-  if (/\.css$/.test(name)) return "css";
+  if (name.endsWith(".json")) return "json";
+  if (name.endsWith(".scss")) return "scss";
+  if (name.endsWith(".css")) return "css";
   if (/\.html?$/.test(name)) return "html";
-  if (/\.mdx$/.test(name)) return "mdx";
-  if (/\.md$/.test(name)) return "markdown";
+  if (name.endsWith(".mdx")) return "mdx";
+  if (name.endsWith(".md")) return "markdown";
   if (/\.ya?ml$/.test(name)) return "yaml";
-  if (/\.toml$/.test(name)) return "toml";
+  if (name.endsWith(".toml")) return "toml";
   if (/^\.env(\..*)?$/.test(name)) return "dotenv";
   if (/\.(sh|bash|zsh)$/.test(name)) return "shellscript";
-  if (/^Dockerfile/.test(name)) return "dockerfile";
+  if (name.startsWith("Dockerfile")) return "dockerfile";
   if (/\.(sql)$/.test(name)) return "sql";
   if (/\.(xml|svg)$/.test(name)) return "xml";
   if (/\.(graphql|gql)$/.test(name)) return "graphql";

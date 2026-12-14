@@ -3,6 +3,7 @@
 // page can't keep, so the card takes a pasted token the way GitHub's does. api.supabase.com
 // doesn't allow noveo.dev's origin, so netFetch carries it through the Network extension or a
 // paired Relay; without either, the blocked-site dialog opens on its own (src/relay.ts).
+import { withDefaults } from "@/headers";
 import { netFetch } from "@/net";
 import { pickAnonKey } from "./format";
 
@@ -20,7 +21,7 @@ export const SUPABASE_REGIONS = [
 async function call<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await netFetch(`${API}${path}`, {
     ...init,
-    headers: { authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
+    headers: withDefaults({ authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) }, init.headers),
   });
   const text = await res.text();
   if (!res.ok) {

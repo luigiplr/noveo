@@ -80,7 +80,7 @@ export async function deployKey(fingerprint: string | undefined, env: Record<str
   if (!keys.length) return fingerprint;
   const bytes = new TextEncoder().encode(keys.map((k) => `${k}=${env[k]}`).join("\n"));
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return `${fingerprint}+${[...sum.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return `${fingerprint}+${Array.from(sum.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 const emptyPrefs = (): ProjectDeployPrefs => ({ target: null, names: {}, last: {}, ids: {} });

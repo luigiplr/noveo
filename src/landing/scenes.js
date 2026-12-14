@@ -515,11 +515,9 @@ export function mountScenes(root, logos) {
     const rectFill = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) put(x0 + rand() * w, z0 + rand() * d, kind, layerY); };
     const rectEdge = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(x0, z0, w, d, Math.min(0.05, d / 2), rand()); put(x, z, kind, layerY); } };
     // Text laid flat in a layer: x across, the line's height toward the viewer (z).
-    const SANS = '"Geist Variable", ui-sans-serif, system-ui, sans-serif';
     const flat = (text, x0, z0, hgt, keep, kind, layerY, weight = 500, family) => {
       textPoints(text, x0, z0, hgt, keep, weight, family).forEach((p) => put(p.x, p.y, kind, layerY));
     };
-    const MONO_KEEP = 0.16, SANS_KEEP = 0.14;
     // A logo laid flat in a layer, centred at (cx, cz), `size` across.
     const flatLogo = (d, cx, cz, size, keep, kind, layerY, box, ox) => { pathPoints(d, 0, 0, size, keep, box, ox).forEach((p) => put(cx + p.x, cz + p.y, kind, layerY)); };
     const tag = (text, x, z, layerY) => flat(text, x, z, 0.075, 0.3, 1, layerY);

@@ -18,8 +18,7 @@ const stub = () => {
   window.__hide = (h) => { hidden = h; document.dispatchEvent(new Event("visibilitychange")); };
   Object.defineProperty(document, "visibilityState", { get: () => (hidden ? "hidden" : "visible") });
   Object.defineProperty(document, "hidden", { get: () => hidden });
-  const hf = document.hasFocus.bind(document);
-  document.hasFocus = () => (hidden ? false : true);
+  document.hasFocus = () => !hidden;
 };
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });

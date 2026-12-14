@@ -708,7 +708,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     relayout();
   };
   // The pane can move into its own window (src/ui/popout.ts): frames, listeners and the size come from the window it is in.
-  const view = () => (container.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+  const view = () => (container.ownerDocument.defaultView ?? window);
   let bound: (Window & typeof globalThis) | null = null;
   const bind = () => {
     const v = view();

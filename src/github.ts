@@ -68,7 +68,7 @@ export const statusOf = (e: unknown) => {
 };
 
 /** Connects with a pasted token (fine-grained or classic), checked against /user first. */
-export async function useToken(t: string): Promise<GithubAccount> {
+export async function signInWithToken(t: string): Promise<GithubAccount> {
   t = t.trim();
   if (!/^(github_pat_|ghp_|gho_|ghu_)[A-Za-z0-9_]+$/.test(t)) throw new Error("That doesn't look like a GitHub token (github_pat_…, ghp_…).");
   let r;
@@ -78,7 +78,7 @@ export async function useToken(t: string): Promise<GithubAccount> {
     throw statusOf(e) === 401 ? new Error("GitHub did not accept that token.") : e;
   }
   const u = r.data;
-  cached = { token: t, account: { login: u.login, name: u.name ?? null, avatarUrl: u.avatar_url, id: u.id }, scopes: r.headers["x-oauth-scopes"] as string | undefined };
+  cached = { token: t, account: { login: u.login, name: u.name ?? null, avatarUrl: u.avatar_url, id: u.id }, scopes: r.headers["x-oauth-scopes"] };
   await kv.set(KEY, cached);
   changed();
   return cached.account;
@@ -153,7 +153,7 @@ export async function listRepos(): Promise<Repo[]> {
     if (!cached.installationId) return [];
     const all = await ok.paginate(ok.rest.apps.listReposAccessibleToInstallation, { per_page: 100 }, (res, done) => {
       if (++pages >= 3) done();
-      return res.data as unknown as ApiRepo[];
+      return res.data;
     });
     return all.map(toRepo).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
@@ -207,7 +207,7 @@ export async function repoTree(owner: string, name: string, branch?: string) {
   const ref = branch ?? (await getRepo(owner, name)).defaultBranch;
   const commit = (await ok.rest.repos.getCommit({ owner, repo: name, ref })).data.sha;
   const tree = (await ok.rest.git.getTree({ owner, repo: name, tree_sha: commit, recursive: "true" })).data;
-  const files: RepoFile[] = tree.tree.filter((e) => e.type === "blob" && e.path && e.sha).map((e) => ({ path: e.path!, size: e.size ?? 0, sha: e.sha! }));
+  const files: RepoFile[] = tree.tree.filter((e) => e.type === "blob" && e.path && e.sha).map((e) => ({ path: e.path, size: e.size ?? 0, sha: e.sha }));
   return { branch: ref, sha: commit, files, truncated: tree.truncated };
 }
 

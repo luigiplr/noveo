@@ -43,7 +43,7 @@ function Dialog({
   const Root = parentIsSheet ? DrawerPrimitive.NestedRoot : DrawerPrimitive.Root
   return (
     <SheetContext.Provider value>
-      <Root {...(props as React.ComponentProps<typeof DrawerPrimitive.Root>)}>{children}</Root>
+      <Root {...(props)}>{children}</Root>
     </SheetContext.Provider>
   )
 }

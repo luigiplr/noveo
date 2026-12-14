@@ -119,6 +119,7 @@ function Details({ p }: { p: Prepared }) {
         <Facts rows={[
           ["Version", p.version],
           ["Licence", m.license ?? "None stated"],
+          // oxlint-disable-next-line react/jsx-key -- a [label, value] row, not a list
           ["Checked", <span className="font-mono">{shortIntegrity(p.integrity)}</span>],
         ]} />
         <OutLinks links={sourceLinks(formatSource(p.source), m)} />

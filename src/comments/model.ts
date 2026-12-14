@@ -139,7 +139,7 @@ export function sane(v: unknown): Thread[] {
   const str = (x: unknown, n = MAX_TEXT) => (typeof x === "string" ? x.slice(0, n) : "");
   const author = (a: any): Author => ({ id: str(a?.id, 80), name: str(a?.name, 40), color: typeof a?.color === "string" ? a.color.slice(0, 20) : null });
   const out: Thread[] = [];
-  for (const t of v as any[]) {
+  for (const t of v) {
     if (!t || typeof t.id !== "string" || !t.anchor || typeof t.text !== "string") continue;
     const a = t.anchor;
     out.push({

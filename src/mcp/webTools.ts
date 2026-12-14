@@ -137,7 +137,7 @@ export function refuseUrl(raw: string): string | null {
     if (v6 === "::" || v6 === "::1" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6)) return why;
     const mapped = v6.match(/^::ffff:(\d+)\.(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number);
     if (mapped && privateV4(mapped)) return why;
-    if (/^::ffff:/.test(v6)) return why; // the hex form of a mapped v4: not worth parsing
+    if (v6.startsWith("::ffff:")) return why; // the hex form of a mapped v4: not worth parsing
   }
   return null;
 }
@@ -330,7 +330,7 @@ async function toMarkdown(doc: Document): Promise<string> {
   td.addRule("fencedLang", {
     filter: (n) => n.nodeName === "PRE" && !!n.querySelector("code"),
     replacement: (_c, n) => {
-      const code = (n as HTMLElement).querySelector("code")!;
+      const code = (n).querySelector("code")!;
       const lang = (code.className.match(/(?:language|lang)-([\w+-]+)/) ?? [])[1] ?? "";
       return `\n\n\`\`\`${lang}\n${code.textContent?.replace(/\n$/, "") ?? ""}\n\`\`\`\n\n`;
     },

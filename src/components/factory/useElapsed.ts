@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 /** "0:12" since `since` (ms epoch), ticking each second; "" without it. */
 export function useElapsed(since: number | null): string {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (since === null) return;
     setNow(Date.now());
@@ -15,7 +15,7 @@ export function useElapsed(since: number | null): string {
 }
 
 export function useSeconds(since: number | null): number {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (since === null) return;
     const t = setInterval(() => setNow(Date.now()), 500);

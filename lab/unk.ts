@@ -39,7 +39,7 @@ try {
   }
   for (let i = 0; i < 3; i++) { const t = performance.now(); const r = await vm.fetch("http://localhost:3000/"); await r.text(); results[`warm${i}`] = performance.now() - t; say(`warm page in ${Math.round(performance.now() - t)} ms`); }
   await sh(`cd ~/app && sed -i 's/Describe an app on the left./EDITED in the tab/' app/page.jsx`);
-  { const t = performance.now(); const r = await vm.fetch("http://localhost:3000/"); const h = await r.text(); results.afterEdit = performance.now() - t; say(`after edit ${r.status} in ${Math.round(results.afterEdit as number)} ms: ${h.match(/<h1[^>]*>([^<]*)/)?.[1]}`); }
+  { const t = performance.now(); const r = await vm.fetch("http://localhost:3000/"); const h = await r.text(); results.afterEdit = performance.now() - t; say(`after edit ${r.status} in ${Math.round(results.afterEdit)} ms: ${h.match(/<h1[^>]*>([^<]*)/)?.[1]}`); }
   results.done = "ok";
 } catch (e) {
   results.done = "error: " + (e as Error).message;

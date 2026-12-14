@@ -5,7 +5,7 @@
 // fills and glows. Then it rests and goes again. One THREE.Points draw call, the whole loop in the
 // shader; a renderer of its own, made when the picture shows and let go when it goes.
 import { sceneLoop } from "./sceneLoop";
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, mulberry } from "./voidField";
 
 const WIN_L = 0, WIN_R = 1, INPUT = 2, CODE_R = 3, CODE_L = 4, OUT = 5, BACK = 6, FIELD = 7;
@@ -149,7 +149,7 @@ export function createSignInScene(container: HTMLElement, opts: { still: boolean
     // A still picture shows the moment the code is in the input.
     uTime: { value: opts.still ? LOOP * 0.8 : 0 }, uDpr: { value: dpr }, uSize: { value: [1, 1] as [number, number] },
     // On light, the tokens' exact colours (the shader writes them to the canvas as they are).
-    uColor: { value: cssColor(opts.fg, !opts.dark) as Color }, uAccent: { value: cssColor(opts.accent, !opts.dark) as Color },
+    uColor: { value: cssColor(opts.fg, !opts.dark) }, uAccent: { value: cssColor(opts.accent, !opts.dark) },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: opts.dark ? AdditiveBlending : NormalBlending });
   const points = new Points(geometry, material);

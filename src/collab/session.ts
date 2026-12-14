@@ -687,7 +687,7 @@ function roomNow(): Room {
   const ai = s?.meta.get("ai") as OwnerAi | null | undefined;
   return { owner, sharing: !!ai?.sharing, present: new Set(state.peers.map((p) => p.id)) };
 }
-const turnsNow = (): TurnState => (s?.turnMap.get("state") as TurnState | undefined) ?? EMPTY;
+const turnsNow = (): TurnState => (s?.turnMap.get("state")) ?? EMPTY;
 function updateTurns(fn: (t: TurnState) => TurnState | null): TurnState | null {
   if (!s) return null;
   let out: TurnState | null = null;

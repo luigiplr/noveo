@@ -21,7 +21,7 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Split, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, ShieldCheck, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
+  GitCompare, History, Split, Keyboard, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, ShieldCheck, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -67,8 +67,6 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { runtime, queue } = useFactoryRuntime((why, p) => {
     if (setupOf(getState().settings)) setPending(p);
     else setHint(why);
-    // The prompt didn't start: give it back to the composer.
-    if (p.text) queueMicrotask(() => runtime.thread.composer.setText(p.text));
   });
   const setup = useSetup();
   useEffect(() => {

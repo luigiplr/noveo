@@ -9,7 +9,6 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": [],
-    "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src", "app"]

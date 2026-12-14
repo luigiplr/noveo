@@ -30,6 +30,7 @@ function PageHeader({
 
 /** A group heading inside a page (smaller than PageHeader), e.g. "Notifications". */
 function SectionTitle({ className, ...props }: React.ComponentProps<"h3">) {
+  // oxlint-disable-next-line jsx-a11y/heading-has-content -- the content comes in props.children
   return <h3 data-slot="section-title" className={cn("text-ui font-medium", className)} {...props} />
 }
 

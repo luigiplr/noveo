@@ -20,5 +20,5 @@ export function imageDir(place: ImagePlace, folder?: string): string {
 }
 
 /** How to use a saved file: {path} is its path in the app, {url} the same without public/. */
-export const useLine = (place: ImagePlace, path: string) =>
+export const placeLine = (place: ImagePlace, path: string) =>
   place.use.replaceAll("{path}", path).replaceAll("{url}", path.replace(/^public\//, ""));

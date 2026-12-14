@@ -117,7 +117,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   useEffect(() => {
     // The first focus is the dialog's own; no ring until the visitor uses the keyboard.
     // Keep focus on the step dots when they were used; otherwise on the main button.
-    if (!document.activeElement?.closest("[role=tablist]")) primary.current?.focus({ preventScroll: true, focusVisible: moved.current } as FocusOptions);
+    if (!document.activeElement?.closest("[role=tablist]")) primary.current?.focus({ preventScroll: true, focusVisible: moved.current });
     moved.current = true;
   }, [i]);
 
@@ -144,7 +144,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
         <style>{CSS}</style>
         <DialogPrimitive.Content
           aria-describedby="welcome-body"
-          onOpenAutoFocus={(e) => { e.preventDefault(); primary.current?.focus({ focusVisible: false } as FocusOptions); }}
+          onOpenAutoFocus={(e) => { e.preventDefault(); primary.current?.focus({ focusVisible: false }); }}
           onKeyDown={onKeyDown}
           data-leaving={leaving || undefined}
           className="wl-root fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-background text-foreground outline-none"
@@ -427,6 +427,8 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
   };
   return (
     <div className="mt-6 space-y-3">
+      {/* The carousel takes its arrow keys and the wheel as a whole. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div ref={viewport} className="wl-tiles-grid -mx-3 -mt-2 -mb-5 overflow-hidden px-3 pt-2 pb-5" onKeyDown={onGridKey} onWheel={onWheel} role="group" aria-roledescription="carousel" aria-label="Sign-in providers">
         <div className="-ml-2 flex touch-pan-y">
           {pages.map((items, k) => (

@@ -61,7 +61,7 @@ function call<T = unknown>(body: CallBody, transfer: Transferable[] = []): Promi
   const id = ++seq;
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
-    worker.postMessage({ ...body, id } as WorkerCall, transfer);
+    worker.postMessage({ ...body, id }, transfer);
   });
 }
 

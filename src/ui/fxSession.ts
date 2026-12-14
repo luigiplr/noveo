@@ -21,7 +21,7 @@ export function sessionRecord(base: Record<string, any>, id: string, history: un
     updated_at_ms: now,
     conversation_language: base.conversation_language ?? "und-Latn",
     // model leads, as in fx's own record, and is always the Chat's.
-    preferences: { ...{ model, effort: "auto", fast_mode: false, provider: "gateway", ...base.preferences }, model },
+    preferences: Object.assign({ model, effort: "auto", fast_mode: false, provider: "gateway" }, base.preferences, { model }),
     history,
     total_input_tokens: base.total_input_tokens ?? 0,
     total_output_tokens: base.total_output_tokens ?? 0,

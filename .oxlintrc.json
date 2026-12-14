@@ -1,0 +1,132 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import"],
+  "env": { "browser": true, "es2024": true },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/jsx-key": ["error", { "checkFragmentShorthand": true }],
+    "react/no-array-index-key": "off",
+    "react/self-closing-comp": "warn",
+    "react/jsx-no-useless-fragment": "warn",
+    "react/no-danger-with-children": "error",
+
+    // The React Compiler is on (vite.config.ts). These are its own checks: a component that
+    // breaks one is left unoptimized, silently. Warn, so new code keeps to them.
+    "react/refs": "warn",
+    "react/set-state-in-effect": "warn",
+    "react/immutability": "error",
+    "react/purity": "error",
+    "react/static-components": "error",
+    "react/incompatible-library": "warn",
+    // Duplicates of rules-of-hooks and exhaustive-deps above.
+    "react/hooks": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    // The automatic JSX runtime (tsconfig "jsx": "react-jsx") needs no React in scope.
+    "react/react-in-jsx-scope": "off",
+
+    "typescript/no-explicit-any": "warn",
+
+    // Type-aware (`--type-aware`, oxlint-tsgolint). A promise nobody awaits or voids can reject unseen.
+    "typescript/no-floating-promises": "warn",
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    "typescript/await-thenable": "error",
+    "typescript/no-misused-spread": "error",
+    "typescript/require-array-sort-compare": ["error", { "ignoreStringArrays": true }],
+    "typescript/no-unnecessary-type-assertion": "warn",
+    "typescript/no-unnecessary-type-conversion": "warn",
+    "typescript/no-meaningless-void-operator": "warn",
+    "typescript/no-redundant-type-constituents": "warn",
+    "typescript/restrict-template-expressions": "warn",
+    // Tool input from a model is `unknown`, and String() of it is the point.
+    "typescript/no-base-to-string": "off",
+    // Fires on interface methods called as plain functions, which this code doesn't bind to `this`.
+    "typescript/unbound-method": "off",
+    // Casting parsed JSON and API bodies is the norm here; each cast sits where the shape is known.
+    "typescript/no-unsafe-type-assertion": "off",
+    // TypeScript checks what a function returns; mixing `return;` and `return x` is fine here.
+    "typescript/consistent-return": "off",
+    "typescript/consistent-type-imports": ["warn", { "fixStyle": "inline-type-imports" }],
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrors": "none", "ignoreRestSiblings": true }],
+    "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "warn",
+    "eslint/no-console": ["warn", { "allow": ["warn", "error", "info", "debug"] }],
+    // Terminal output: ANSI escapes are control characters on purpose.
+    "eslint/no-control-regex": "off",
+
+    // TypeScript resolves imports and their names; this plugin can't see Vite's `?worker` and `?url`.
+    "import/default": "off",
+    "import/named": "off",
+    "import/namespace": "off",
+    "import/no-unassigned-import": "off",
+    "import/no-duplicates": "error",
+    "import/no-self-import": "error",
+    "import/no-cycle": "off",
+
+    // Dialogs move focus to their first field on purpose (Radix also manages focus).
+    "jsx-a11y/no-autofocus": "off",
+    // shadcn's own pattern (role="status", "group", "region"): the native tags style and announce differently.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // A label that wraps one of these is associated with it.
+    "jsx-a11y/label-has-associated-control": ["error", { "controlComponents": ["Input", "Textarea", "Checkbox", "Switch", "SecretInput", "RadioGroupItem", "SelectTrigger"], "assert": "either", "depth": 3 }],
+
+    // Style, not bugs, at the volume they fire here.
+    "eslint/no-shadow": "off",
+    "eslint/no-underscore-dangle": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // Fires on BroadcastChannel and worker postMessage, which take no origin. Window messages
+    // are origin-checked in src/wp/protocol.ts and src/extension.ts.
+    "unicorn/require-post-message-target-origin": "off",
+    // Preallocating with new Array(n) is the fast path; TypeScript already says what n is.
+    "unicorn/no-new-array": "off",
+    // Its fixes drop copies that matter: a typed array's map stays typed, and a live NamedNodeMap
+    // or Map changes under a loop that edits it.
+    "unicorn/no-useless-spread": "off",
+    // Both fire on canvas and plugin calls here: ctx.fill(path), Embla's Fade().
+    "unicorn/no-array-fill-with-reference-type": "off",
+    "react/capitalized-calls": "off"
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**", "desktop/scripts/**", "apps/*/scripts/**", "*.config.ts", "*.config.mjs"],
+      "env": { "node": true },
+      // ui-devtools.mjs rebuilds functions it serialized into the page under test.
+      "rules": { "eslint/no-console": "off", "eslint/no-eval": "off" }
+    },
+    {
+      "files": ["worker/**", "src/ext/worker/**"],
+      "env": { "worker": true, "serviceworker": true }
+    },
+    {
+      "files": ["**/*.test.*", "lab/**"],
+      "rules": { "eslint/no-console": "off", "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off", "typescript/restrict-template-expressions": "off", "typescript/no-floating-promises": "off" }
+    }
+  ],
+  "ignorePatterns": [
+    "**/dist/**",
+    "dist-disk/**",
+    "**/public/**",
+    "**/node_modules/**",
+    ".next/**",
+    ".vinext/**",
+    ".wrangler/**",
+    ".deploy/**",
+    ".output/**",
+    ".wxt/**",
+    "**/target/**",
+    "guest/**",
+    "packages/noveo-saas-starter/**",
+    "sites/**",
+    "apps/extension/safari/**/Resources/**",
+    "**/*.d.ts"
+  ]
+}

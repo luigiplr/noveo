@@ -77,7 +77,7 @@ function call<T = unknown>(body: Body, transfer: Transferable[] = []): Promise<T
   const id = ++seq;
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
-    frame!.contentWindow!.postMessage({ ...body, id } as ToHost, hostOrigin(), transfer);
+    frame!.contentWindow!.postMessage({ ...body, id }, hostOrigin(), transfer);
   });
 }
 

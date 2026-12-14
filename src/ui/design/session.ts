@@ -70,7 +70,7 @@ let names = { text: [] as string[], radius: [] as string[], shadow: [] as string
 let colors: { project: ColorToken[]; palette: ReturnType<typeof paletteRows> } = { project: [], palette: { hues: [], plain: [] } };
 const done: Entry[] = [];
 const undone: Entry[] = [];
-let pending: Op[] = [];
+const pending: Op[] = [];
 let flushTimer: number | undefined;
 let flushing: Promise<void> | null = null;
 /** Changes waiting for the agent's turn to end before they are written. */

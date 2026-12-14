@@ -90,7 +90,7 @@ const fontsOf = (t: Theme) => [...new Set(Object.values(t.fonts).filter((f): f i
 export function themeCss(t: Theme): string {
   const lines = [
     ...Object.entries(t.colors).map(([k, v]) => `  --color-${k}: ${v};`),
-    ...Object.entries(t.fonts).filter(([, p]) => p).map(([role, p]) => `  --font-${role}: ${fontStack(p!)};`),
+    ...Object.entries(t.fonts).filter(([, p]) => p).map(([role, p]) => `  --font-${role}: ${fontStack(p)};`),
     ...Object.entries(t.radius ?? {}).map(([k, v]) => `  --radius-${k}: ${v};`),
   ];
   const dark = Object.entries(t.dark ?? {});
@@ -144,7 +144,7 @@ export function applyToPackageJson(text: string, t: Theme): string | null {
 /** The theme as a DESIGN.md section: in place of an earlier one, or before the Colour section (or at the end). */
 export function applyToDesign(md: string, t: Theme): string {
   const tokens = Object.entries(t.colors).map(([k, v]) => `\`${k}\` ${v}${t.dark?.[k] ? ` (dark ${t.dark[k]})` : ""}`);
-  const fonts = Object.entries(t.fonts).filter(([, p]) => p).map(([role, p]) => `${role}: ${THEME_FONTS[p!].family} (\`font-${role}\`)`);
+  const fonts = Object.entries(t.fonts).filter(([, p]) => p).map(([role, p]) => `${role}: ${THEME_FONTS[p].family} (\`font-${role}\`)`);
   const block = [
     MD_START,
     `## Theme: ${t.name}`,

@@ -36,7 +36,7 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
         const html = new TextDecoder().decode(body);
         const at = html.search(/<head[^>]*>/i);
         const withShim = at < 0 ? WS_SHIM + html : html.replace(/<head[^>]*>/i, (m) => m + WS_SHIM);
-        body = new TextEncoder().encode(withShim).buffer as ArrayBuffer;
+        body = new TextEncoder().encode(withShim).buffer;
       }
       port.postMessage({ status: res.status, headers: out, body } satisfies Answer, [body]);
     } catch (err) {

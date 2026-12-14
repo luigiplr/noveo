@@ -11,7 +11,7 @@
 // turning globe, and each way has its device at its far point: a puzzle piece for the extension
 // over the wall, a screen for the Relay under it.
 import { sceneLoop } from "./sceneLoop";
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, markPoint, mulberry } from "./voidField";
 import { NET_LAYOUT } from "./netLayout";
 
@@ -161,7 +161,7 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
   const uniforms = {
     uTime: { value: 3 }, uDpr: { value: dpr }, uSize: { value: [1, 1] as [number, number] },
     uR: { value: r }, uOver: { value: goal.over }, uUnder: { value: goal.under }, uConnected: { value: goal.connected },
-    uColor: { value: cssColor(opts.fg) as Color }, uAccent: { value: cssColor(opts.accent) as Color }, uDanger: { value: cssColor(opts.danger) as Color },
+    uColor: { value: cssColor(opts.fg) }, uAccent: { value: cssColor(opts.accent) }, uDanger: { value: cssColor(opts.danger) },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: opts.dark ? AdditiveBlending : NormalBlending });
   const points = new Points(geometry, material);

@@ -14,10 +14,10 @@ export type { CodePage, CodeRow, CodeVerb } from "./codeRows";
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
 const verbOf = (name: string): CodeVerb | null =>
-  /^write/.test(name) ? "new" : /^(edit|patch|str_replace)/.test(name) ? "edit" : /^read/.test(name) ? "open" : null;
+  name.startsWith("write") ? "new" : /^(edit|patch|str_replace)/.test(name) ? "edit" : name.startsWith("read") ? "open" : null;
 
 const str = (i: Record<string, unknown>, ...keys: string[]) => {
-  for (const k of keys) if (typeof i[k] === "string") return i[k] as string;
+  for (const k of keys) if (typeof i[k] === "string") return i[k];
   return undefined;
 };
 

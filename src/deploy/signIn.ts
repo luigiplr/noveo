@@ -130,9 +130,9 @@ export async function freshCredential<P extends CredentialProvider>(p: P, cred: 
   const provider = p as Renewable;
   const { refreshToken, expiresAt } = cred as Renewal;
   if (!refreshToken && expiresAt && expiresAt < Date.now()) throw new DeployError(`The ${provider === "cloudflare" ? "Cloudflare" : "Railway"} sign-in expired.`, "Forget it and sign in again.");
-  if (!due(cred as Renewal)) return cred;
+  if (!due(cred)) return cred;
   return navigator.locks.request(`v0id-deploy-renew-${provider}`, async () => {
-    const now = (await credentials.get(provider)) ?? (cred as Credentials[Renewable]);
+    const now = (await credentials.get(provider)) ?? (cred);
     if (!due(now)) return now as Credentials[P];
     const label = provider === "cloudflare" ? "Cloudflare" : "Railway";
     let next: Tokens;
@@ -147,7 +147,7 @@ export async function freshCredential<P extends CredentialProvider>(p: P, cred: 
       throw new DeployError(`Couldn't renew the ${label} sign-in.`, messageOf(e));
     }
     const saved = { ...now, token: next.accessToken, ...renewal(next) };
-    await credentials.set(provider, saved as never);
+    await credentials.set(provider, saved);
     return saved as Credentials[P];
   });
 }

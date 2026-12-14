@@ -525,7 +525,7 @@ export const repairDisk = () => linux.repairDisk();
 export const saveProjects = () => linux.saveProjects();
 export const resetLinux = () => linux.resetLinux();
 /** For "disk-in-use": asks the other tab to let go of Linux's disk, then reloads this one with it (rejects if it doesn't within 20 s). */
-export const useDiskHere = () => linux.useDiskHere();
+export const takeDiskHere = () => linux.takeDiskHere();
 // This page gave its disk to another tab ("Use it here" there): it has no Linux now.
 linux.onDiskReleased(() => set({ phase: "error", bootProblem: "disk-moved", error: "Linux moved to another tab of this browser. Reload to use it here again (the other tab then stops)." }));
 
@@ -626,7 +626,7 @@ let showTimer: number | undefined;
 let touchTimer: number | undefined;
 const changed = () => {
   set((s) => ({ filesRev: s.filesRev + 1 }));
-  void refreshTouched();
+   refreshTouched();
   linux.nudgePreview();
   clearTimeout(touchTimer);
   // The project's files are saved outside the disk (src/projects.ts) right after a write settles,
@@ -878,7 +878,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const resume = pendingResume;
   pendingResume = null;
   // A question is open: what they type is the answer (to the first question; the card takes several).
-  if (!resume && asking && state.question && text.trim()) { answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
+  if (!resume && asking && state.question && text.trim()) { void answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
   text = text.trim();
   // "/plan <ask>" and "/ask <ask>" switch to that mode and ask.
   const command = resume ? null : modeCommand(text);
@@ -1163,7 +1163,7 @@ export async function resetProject() {
   await newChat();
   await snapshot("Reset to the starter (/clear)");
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
-  void refreshTouched();
+   refreshTouched();
   await show("/", true);
 }
 
@@ -1224,7 +1224,7 @@ export function terminalStep(project: string, bytes: Uint8Array) {
   if (project !== (state.projectId ?? "default") || state.busy) return;
   let json: Record<string, any> | null = null;
   try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch { return; }
-  const history: FxHistory = Array.isArray(json?.history) ? json!.history : [];
+  const history: FxHistory = Array.isArray(json?.history) ? json.history : [];
   const last = history.at(-1);
   if (!last || last.execution?.turn_summary?.completed_at_ms) return;
   const mine = readCheckpoint(savedCheckpoint)?.history ?? [];
@@ -1400,7 +1400,7 @@ export async function start() {
       // Brought back by the watchdog: load the preview on it again.
       if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
     });
-    void refreshTouched();
+     refreshTouched();
     // next dev now, so the preview runs on it as soon as it can (a restored snapshot has it running already).
     void adoptNext(true);
 
@@ -1495,7 +1495,7 @@ async function loadChat() {
   if (state.projectId !== project) return; // another project opened meanwhile: its read wins
   loadedFor = project;
   set({ chat: list, chatReady: true });
-  if (stopped && cut !== "spent") resumeAfterReload(p, asked as Extract<ChatItem, { kind: "user" }>);
+  if (stopped && cut !== "spent") resumeAfterReload(p, asked);
 }
 
 /**
@@ -1631,7 +1631,7 @@ Object.assign(window, {
       call: async (name: string, args: Record<string, unknown> = {}) => (await browserMcp()).client.callTool({ name, arguments: args }),
     },
     rebuild: (at?: string) => show(at),
-    restartPreview, repairDisk, saveProjects, resetLinux, useDiskHere,
+    restartPreview, repairDisk, saveProjects, resetLinux, takeDiskHere,
     /** The agent's question card, for scripts: resolves with the answers. */
     ask: (questions: import("@/agent").AskQuestion[]) => askUser(questions),
     get phase() { return state.phase === "booting" ? "loading" : state.phase; },

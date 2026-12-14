@@ -49,7 +49,7 @@ test("each part checks out", () => {
   assert.equal(t.kind, "next");
   assert.ok(onWarmStarter(JSON.parse(read("templates/saas-starter/package.json"))), "the template should be instant");
   assert.ok(files.includes("templates/saas-starter/app/layout.jsx") && files.includes("templates/saas-starter/app/page.jsx"));
-  assert.ok(!files.some((f) => /^templates\/saas-starter\/next\.config\./.test(f)), "Noveo supplies next.config itself");
+  assert.ok(!files.some((f) => f.startsWith("templates/saas-starter/next.config.")), "Noveo supplies next.config itself");
   const theme = ThemeSchema.safeParse(JSON.parse(read("themes/ember.json")));
   assert.equal(theme.success, true, JSON.stringify(theme.error?.issues));
   const prompt = parsePrompt(read("prompts/pricing-page.md"), "pricing-page.md");

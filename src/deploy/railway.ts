@@ -19,7 +19,7 @@ export const RAILWAY_TOKEN_URL = "https://railway.com/account/tokens";
 async function gql<T>(net: typeof fetch, token: string, query: string, variables: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const client = new GraphQLClient(GQL, { fetch: net, headers: { authorization: `Bearer ${token}` } });
   try {
-    return await client.request<T>({ document: query, variables, signal: signal as any });
+    return await client.request<T>({ document: query, variables, signal: signal });
   } catch (e) {
     if (signal?.aborted) throw new DeployError("Cancelled.");
     if (e instanceof ClientError) {

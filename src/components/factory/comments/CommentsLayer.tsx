@@ -12,7 +12,7 @@ import { frameScale } from "@/ui/previewDevice";
 import { isPicking, onPickChange } from "@/ui/selection";
 import { wantSourceMaps } from "@/instant";
 import { cn } from "@/ui/utils";
-import { findElement, normText, offsetIn, placePin, routeOf, selectorOf, type Doc, type El, type FrameBox } from "@/comments/anchor";
+import { findElement, normText, offsetIn, placePin, routeOf, selectorOf, type FrameBox } from "@/comments/anchor";
 import { numbers, type Anchor, type Thread } from "@/comments/model";
 import {
   cancelDraft, getComments, openThread, patchAnchor, refineDraft, setMode, startComments, startDraft, toggleMode, useComments,
@@ -94,7 +94,7 @@ export function CommentsLayer({ hidden }: { hidden?: boolean }) {
         // A click that closed the open thread or composer (the popover shuts as the page takes focus) only closes it.
         if (performance.now() - closedAt.current < 400) return;
         const route = pageRoute(f) ?? "/";
-        const anchor: Anchor = { route, selector: selectorOf(el as unknown as El), tag: el.tagName.toLowerCase(), text: normText(el.textContent), ...offsetIn(el.getBoundingClientRect(), x, y) };
+        const anchor: Anchor = { route, selector: selectorOf(el), tag: el.tagName.toLowerCase(), text: normText(el.textContent), ...offsetIn(el.getBoundingClientRect(), x, y) };
         startDraft(anchor);
         setHover(null);
         // Its source is read while the note is typed; a note posted first gets it after.
@@ -132,7 +132,7 @@ export function CommentsLayer({ hidden }: { hidden?: boolean }) {
       if (t.anchor.route !== route) continue;
       let el = els.current.get(t.id) ?? null;
       if (!el || !el.isConnected || el.ownerDocument !== doc) {
-        el = findElement(doc as unknown as Doc, t.anchor) as unknown as Element | null;
+        el = findElement(doc, t.anchor) as unknown as Element | null;
         if (el) els.current.set(t.id, el); else els.current.delete(t.id);
       }
       if (!el) { detached.add(t.id); continue; }
@@ -148,7 +148,7 @@ export function CommentsLayer({ hidden }: { hidden?: boolean }) {
   // The draft's own spot.
   let draftPoint: { x: number; y: number } | null = null;
   if (draft && box && doc && draft.anchor.route === route) {
-    const el = findElement(doc as unknown as Doc, draft.anchor) as unknown as Element | null;
+    const el = findElement(doc, draft.anchor) as unknown as Element | null;
     if (el) { const p = placePin(box, el.getBoundingClientRect(), draft.anchor.ox, draft.anchor.oy); if (p.inView) draftPoint = p; }
   }
   const onPage = !!active && active.anchor.route === route;

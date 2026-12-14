@@ -177,11 +177,8 @@ export function createExtensionStore(kv: KV, now: () => number = Date.now) {
       const e = list.find((x) => x.id === id);
       if (!e) return;
       await save(list.filter((x) => x.id !== id));
-      await Promise.all([
-        kv.del(bundlesKey(e.source)),
-        e.pending ? kv.del(bundlesKey(e.pending.source)) : null,
-        kv.del(storageKey(id)),
-      ].map((p) => p?.catch(() => {})));
+      const keys = [bundlesKey(e.source), ...(e.pending ? [bundlesKey(e.pending.source)] : []), storageKey(id)];
+      await Promise.all(keys.map((k) => kv.del(k).catch(() => {})));
     },
 
     /** The installed version's extension bundles that are on, by path. */

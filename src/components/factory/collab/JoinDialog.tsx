@@ -99,7 +99,7 @@ function Steps() {
       <span className="text-2xs font-medium tracking-wider text-muted-foreground uppercase">Joining {code}</span>
       <Step done={connected} active={!connected}>
         {connected ? "Connected" : "Looking for the session"}
-        {connected && <span className="text-xs text-muted-foreground">{join!.link === "relay" ? "through a relay · encrypted" : "directly · encrypted"}</span>}
+        {connected && <span className="text-xs text-muted-foreground">{join.link === "relay" ? "through a relay · encrypted" : "directly · encrypted"}</span>}
       </Step>
       <Step done={!!join?.found} active={connected && !join?.found}>{join?.found ? `Found ${owner}'s session` : "Waiting for the project"}</Step>
       <Step done={!!copied && copied[0] === copied[1]} active={!!join?.found}>

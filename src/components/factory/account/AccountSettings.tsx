@@ -15,9 +15,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** A first ChatGPT sign-in with no model set up yet also becomes the agent's model. */
-export function chatgptForAgent(useForAgent: () => Promise<void>) {
+export function chatgptForAgent(makeAgentModel: () => Promise<void>) {
   if (!getState().settings.unset) return;
-  void useForAgent().then(() => toast("ChatGPT is your model now", { description: "It stays in this browser." }), () => {});
+  void makeAgentModel().then(() => toast("ChatGPT is your model now", { description: "It stays in this browser." }), () => {});
 }
 
 const SOCIAL = [

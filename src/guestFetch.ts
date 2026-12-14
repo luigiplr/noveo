@@ -46,7 +46,7 @@ export function parseHead(line: string): GuestRequest {
   return { method: r.method, url: u.href, headers: r.headers };
 }
 
-const loopback = (host: string) => host === "localhost" || host.endsWith(".localhost") || /^127\./.test(host) || host === "[::1]";
+const loopback = (host: string) => host === "localhost" || host.endsWith(".localhost") || host.startsWith("127.") || host === "[::1]";
 
 /**
  * Where the page fetches: an https page cannot fetch plain http (mixed content) except on

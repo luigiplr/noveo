@@ -5,13 +5,12 @@
 // Whether anything changed is the guest's fingerprint of the shipped files against the one the
 // live deploy was made from (as Keep in sync does, ./sync). It's taken once per burst of edits,
 // when the agent's turn is over and Linux is up; until then an edit counts as a change.
-import { accountState } from "@/account/session";
 import { useSyncExternalStore } from "react";
 import { changedSince, publishPlan, type PublishPlan } from "./publishPlan";
 import { hostIds, targetConnected } from "./targets";
 import { deployRun, fixtureMode, type RunState } from "./state";
 import { loadDeployEnv } from "./env";
-import { credentials, deployKey, onCredentialsChange, projectPrefs, type CredentialProvider } from "./store";
+import { deployKey, onCredentialsChange, projectPrefs } from "./store";
 import type { ProjectDeployPrefs, ProviderId } from "./types";
 
 export type PublishSnapshot = { projectId: string | null; filesRev: number; busy: boolean; linuxReady: boolean; run: RunState["status"] };

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronRight, CircleAlert, RotateCw, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
-import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, useDiskHere, useFactory, type BootStep } from "@/ui/factory";
+import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPreview, saveProjects, takeDiskHere, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
@@ -34,6 +34,8 @@ const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduce
 const FORCED = import.meta.env.DEV ? new URLSearchParams(location.search).get("preview") : null;
 /** Development only: `?busy=1` acts as if a turn were running, to script a turn's writes. */
 const DEV_BUSY = import.meta.env.DEV && new URLSearchParams(location.search).has("busy");
+// [overlay, scene] pairs below are tuples, not lists: they take no key.
+/* oxlint-disable react/jsx-key */
 function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneMode | null] {
   if (k === "booting") return [<Booting />, "boot"];
   if (k === "working") return [<Working activity="writing app/page.jsx" started={Date.now() - 23_000} />, "working"];
@@ -44,6 +46,7 @@ function forcedState(k: string, viewing: number | null): [React.ReactNode, PaneM
   if (k === "stopped") return [<PreviewStopped error={"PtyError: kwtty: ECONNREFUSED: connect to 127.0.0.1:3000: Connection refused"} onRestart={reload} />, "failed"];
   return [null, null];
 }
+/* oxlint-enable react/jsx-key */
 
 /** The pane's CSS size, measured before paint and kept as it changes (in whichever window it is in). */
 function usePaneSize(ref: React.RefObject<HTMLDivElement | null>): [number, number] | null {
@@ -230,6 +233,7 @@ export function PreviewPane() {
   useEffect(() => { if (base !== null && reveal?.until !== null && reveal) setReveal(null); }, [base, reveal]);
   // The stack's logo forms once Linux is up; the line under it names the stack.
   const stack = phase === "ready" ? (isFrameworkKind(kind) ? FRAMEWORKS[kind].label : "Next.js") : undefined;
+  /* oxlint-disable react/jsx-key -- [overlay, scene] tuples */
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
   else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
   else if (handingOver) [overlay, scene] = [null, before.current];
@@ -246,6 +250,7 @@ export function PreviewPane() {
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
   else if (blank && !started) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
   else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} />, "idle"];
+  /* oxlint-enable react/jsx-key */
   showing.current = !scene && visible && phase === "ready";
   // The agent's cursor only over the app: over the build's own scene it would point at nothing.
   useEffect(() => { allowPilot(!scene && visible && phase === "ready"); }, [scene, visible, phase]);
@@ -422,7 +427,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
           : bootCause(error);
   const useHere = () => {
     setBusy("repair"); setNote(null);
-    void useDiskHere().catch((e: unknown) => { setBusy(null); setNote(e instanceof Error ? e.message : "The other tab didn't let go. Close it, then try again."); });
+    void takeDiskHere().catch((e: unknown) => { setBusy(null); setNote(e instanceof Error ? e.message : "The other tab didn't let go. Close it, then try again."); });
   };
   const repair = () => { setBusy("repair"); void repairDisk().catch(() => { setBusy(null); setNote("The disk couldn't be repaired. Save your projects, then reset Linux."); }); };
   const save = () => {

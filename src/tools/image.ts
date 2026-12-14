@@ -7,7 +7,7 @@ import type { ModelRoute } from "@/agent";
 import { APP_DIR, guestExec } from "@/linux";
 import { netFetch } from "@/net";
 import { extensionOf, imageEndpoint, slugOf } from "./imageApi";
-import { folderInput, imageDir, NEXT_IMAGES, useLine, type ImagePlace } from "./imagePlace";
+import { folderInput, imageDir, NEXT_IMAGES, placeLine, type ImagePlace } from "./imagePlace";
 
 export function imageTool(route: ModelRoute, changed: (path: string) => void, place: ImagePlace = NEXT_IMAGES): HostTool {
   const ep = imageEndpoint(route);
@@ -49,7 +49,7 @@ export function imageTool(route: ModelRoute, changed: (path: string) => void, pl
       const w = await guestExec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", `${APP_DIR}/${path}`], { input: bytes });
       if (w.exitCode !== 0) throw new Error(`Couldn't save ${path}.`);
       changed(path);
-      return `Saved ${path} (${Math.round(bytes.length / 1024)} KB). ${useLine(place, path)}`;
+      return `Saved ${path} (${Math.round(bytes.length / 1024)} KB). ${placeLine(place, path)}`;
     },
   };
 }

@@ -69,6 +69,7 @@ const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({ language, code }) => {
 };
 
 const components = memoizeMarkdownComponents({
+  // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the content comes in props.children
   a: ({ className, ...props }) => <a className={className} target="_blank" rel="noreferrer" {...props} />,
   table: ({ className, ...props }) => (
     <div className="chat-table">

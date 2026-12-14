@@ -28,7 +28,7 @@ function fillEmptyArgs(): TransformStream<Uint8Array, Uint8Array> {
     calls.delete(choice);
     if (!empty.length) return "";
     const tool_calls = empty.map((index) => ({ index, function: { arguments: "{}" } }));
-    return `data: ${JSON.stringify({ ...(like ?? {}), object: "chat.completion.chunk", choices: [{ index: choice, delta: { tool_calls }, finish_reason: null }], usage: undefined })}\n\n`;
+    return `data: ${JSON.stringify({ ...like, object: "chat.completion.chunk", choices: [{ index: choice, delta: { tool_calls }, finish_reason: null }], usage: undefined })}\n\n`;
   };
 
   const line = (text: string): string => {

@@ -10,7 +10,10 @@ type Envelope<T> = { success: boolean; result: T; errors?: { message?: string }[
 
 async function call<T>(env: SitesEnv, path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
   const { token, ...rest } = init;
-  const r = await fetch(`${API}${path}`, { ...rest, headers: { authorization: `Bearer ${token ?? env.SITES_API_TOKEN}`, ...(rest.headers ?? {}) } });
+  // The caller's headers go on top; HeadersInit may be a Headers or pairs, which don't spread.
+  const headers = new Headers({ authorization: `Bearer ${token ?? env.SITES_API_TOKEN}` });
+  new Headers(rest.headers).forEach((value, name) => headers.set(name, value));
+  const r = await fetch(`${API}${path}`, { ...rest, headers });
   const body = (await r.json().catch(() => null)) as Envelope<T> | null;
   if (!r.ok || !body?.success) throw new Error(`Cloudflare answered ${r.status}: ${body?.errors?.map((e) => e.message).join("; ") || "no detail"}`);
   return body.result;

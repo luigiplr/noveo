@@ -118,7 +118,7 @@ function prose(md) {
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; out.push(line.trim().startsWith("```") ? line.replace(/^(\s*```\S*).*$/, "$1") : line); continue; }
     if (fence) { if (!/\[!code/.test(line)) out.push(line); continue; }
     if (/^(import|export) /.test(line)) continue;
-    let l = line.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<\/?[A-Z][\w.]*(\s[^>]*)?\/?>/g, "").replace(/<\/?(div|span|p|br|img|figure|figcaption)(\s[^>]*)?\/?>/g, "");
+    const l = line.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<\/?[A-Z][\w.]*(\s[^>]*)?\/?>/g, "").replace(/<\/?(div|span|p|br|img|figure|figcaption)(\s[^>]*)?\/?>/g, "");
     out.push(l);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();

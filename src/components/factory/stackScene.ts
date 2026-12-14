@@ -136,7 +136,7 @@ export function createStackScene(container: HTMLElement, opts: { still: boolean;
   return {
     show(mark) {
       // From wherever the last logo's points were headed to the new logo's.
-      fromAttr.array.set(toAttr.array as Float32Array);
+      fromAttr.array.set(toAttr.array);
       toAttr.array.set(sample(mark.path, rand));
       fromAttr.needsUpdate = toAttr.needsUpdate = true;
       uniforms.uBrand.value = brandOn(mark.hex, fg, opts.dark);

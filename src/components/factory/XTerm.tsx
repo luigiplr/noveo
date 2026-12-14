@@ -78,6 +78,7 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
   useEffect(() => {
     if (mode.current === resolved) return;
     mode.current = resolved;
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- it adds a property
     const t = termRef.current as (Terminal & { __scheme2031?: boolean }) | null;
     if (t?.__scheme2031) t.input(`\x1b[?997;${resolved === "dark" ? 1 : 2}n`, false);
   }, [resolved]);

@@ -4,6 +4,7 @@
 //           manifest of paths
 //   vinext  real Next.js with server code: its own Worker in our Workers for Platforms namespace,
 //           assets first (Cloudflare's upload buckets), then the modules
+import { withDefaults } from "@/headers";
 import { base64, digest } from "./archive";
 import { buildEnv, cloudflareBindings } from "./envVars";
 import { DeployError, type DeployContext, type DeployOutcome, type SourceFile } from "./types";
@@ -23,7 +24,7 @@ export const mimeOf = (p: string) => MIME[extOf(p)] ?? "application/octet-stream
 
 async function api<T>(ctx: DeployContext, path: string, init: RequestInit = {}): Promise<T> {
   // Our own origin: the page's fetch, with the session cookie.
-  const r = await fetch(path, { ...init, credentials: "same-origin", signal: ctx.signal, headers: { "content-type": "application/json", ...(init.headers ?? {}) } }).catch((e) => {
+  const r = await fetch(path, { ...init, credentials: "same-origin", signal: ctx.signal, headers: withDefaults({ "content-type": "application/json" }, init.headers) }).catch((e) => {
     if (ctx.signal.aborted) throw new DeployError("Cancelled.");
     throw new DeployError("Couldn't reach Noveo.", (e as Error).message);
   });

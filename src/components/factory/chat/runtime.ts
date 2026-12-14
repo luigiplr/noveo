@@ -199,7 +199,13 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
   const attachments = useMemo(() => new CompositeAttachmentAdapter([new ImageAttachments(), new TextAttachments()]), []);
   const refused = useRef(onRefused);
   refused.current = onRefused;
-  const [queue] = useState(() => createChatQueue((why, p) => refused.current(why, p)));
+  // A prompt that didn't start goes back to the composer, after assistant-ui has cleared it.
+  const composer = useRef<{ setText: (text: string) => void } | null>(null);
+  const refuse = (why: string, p: RefusedPrompt) => {
+    refused.current(why, p);
+    if (p.text) queueMicrotask(() => composer.current?.setText(p.text));
+  };
+  const [queue] = useState(() => createChatQueue((why, p) => refuse(why, p)));
   useEffect(() => queue.watch(), [queue]);
 
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
@@ -211,17 +217,17 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
     onNew: async (m) => {
       const p = promptOf(m);
       // In a shared session every ask goes through the room's queue (src/collab/turns.ts).
-      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) refused.current(why, p); return; }
+      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) refuse(why, p); return; }
       const why = await started(send(p.text, p.images, p.files));
-      if (why) refused.current(why, p);
+      if (why) refuse(why, p);
     },
     // Only the last prompt can be edited: the conversation goes back to before it.
     onEdit: async (m) => {
       const p = promptOf(m);
       // A shared transcript isn't rewound: the edited ask is asked again, after the others.
-      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) refused.current(why, p); return; }
+      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) refuse(why, p); return; }
       const why = await started(redoLast(p.text, p.images.length ? p.images : undefined, p.files.length ? p.files : undefined));
-      if (why) refused.current(why, p);
+      if (why) refuse(why, p);
     },
     onReload: async () => {
       if (live()) return;
@@ -234,5 +240,8 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
     },
     adapters: { attachments },
   });
+  useEffect(() => {
+    composer.current = runtime.thread.composer;
+  }, [runtime]);
   return { runtime, queue };
 }

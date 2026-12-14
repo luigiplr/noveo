@@ -128,7 +128,7 @@ export function createChatField(container: HTMLElement, mode: ChatFieldMode, opt
     uniforms.uOpacity.value += (goal - uniforms.uOpacity.value) * (1 - Math.exp(-dt * fadeRate));
     draw();
     // About 30 fps is plenty for this much motion.
-    if (visible && document.visibilityState === "visible") raf = window.setTimeout(() => requestAnimationFrame(frame), 33) as unknown as number;
+    if (visible && document.visibilityState === "visible") raf = window.setTimeout(() => requestAnimationFrame(frame), 33);
   };
   const run = () => { if (!raf && alive && !opts.still) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const onVis = () => run();

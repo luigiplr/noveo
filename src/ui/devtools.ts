@@ -74,6 +74,7 @@ export function connectDevtools(frontend: HTMLIFrameElement, preview: () => HTML
   const resync = (t: Chobitsu, w: PreviewWindow) => {
     const send = (method: string) => t.sendRawMessage(JSON.stringify({ id: `tmp${++tmp}`, method }));
     const tell = (method: string, params?: unknown) => toFrontend(JSON.stringify({ method, params }));
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- it adds a property
     const fw = frontend.contentWindow as (Window & { runtime?: { loadLegacyModule(p: string): Promise<any> } }) | null;
     void Promise.resolve(fw?.runtime?.loadLegacyModule("core/sdk/sdk.js")).then((sdk) => {
       if (sdk) for (const m of sdk.TargetManager.TargetManager.instance().models(sdk.ResourceTreeModel.ResourceTreeModel)) m.dispatchEventToListeners(sdk.ResourceTreeModel.Events.WillReloadPage, m);

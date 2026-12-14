@@ -44,7 +44,6 @@ export default function InviteWelcome() {
   const phase = useCollab((s) => s.phase);
   const error = useCollab((s) => s.error);
   const me = useCollab((s) => s.me);
-  const joinState = useCollab((s) => s.join);
   const owner = useCollab((s) => s.owner?.name ?? s.peers.find((p) => p.owner)?.name ?? null);
   const project = useCollab((s) => s.project);
   const others = useCollab((s) => s.peers.filter((p) => !p.self));

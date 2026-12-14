@@ -1,13 +1,12 @@
 // The Chat with no working model yet (no source chosen, a key or sign-in missing): a calm
 // card above the composer instead of an error, and send-time failures as a small banner
 // with one way to fix them.
-import { useState } from "react";
 import { AlertTriangle, KeyRound, RotateCcw, Unplug, WifiOff, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { redoLast, updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders } from "@/ui/oauth";
 import { useSignIn } from "@/ui/useSignIn";
-import { fromPreset, type PresetId } from "@/ui/settings";
+import { fromPreset } from "@/ui/settings";
 import { setupOf, type Setup } from "./setupCheck";
 
 export { setupOf, type Setup };
@@ -25,7 +24,7 @@ export const useSetup = () => {
 /** Above the composer while no model is ready. */
 export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; waiting?: string; onOpenSettings: () => void }) {
   // The shared sign-in start: it lets go if the pop-up is closed unfinished (src/ui/useSignIn.ts).
-  const signIn = useSignIn((p) => updateSettings(fromPreset(p.id as PresetId)));
+  const signIn = useSignIn((p) => updateSettings(fromPreset(p.id)));
   const busy = signIn.busy;
   // One-click sign-ins: the ones that open a window (a device code needs Settings to show it).
   const tiles = setup.preset === null ? signInProviders().filter((p) => p.flow === "popup").slice(0, 3) : [];

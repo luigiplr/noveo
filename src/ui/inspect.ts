@@ -335,7 +335,7 @@ async function readPick(el: Element, pane: HTMLElement) {
   try { route = win.location.pathname.replace(/^\/(preview|instant)/, "") || "/"; } catch {}
   const html = el.outerHTML.replace(/\s+/g, " ");
   const p: Picked = {
-    ...(src ?? {}),
+    ...src,
     component: componentOf(fiber),
     owners: ownersOf(fiber),
     tag: tagOf(el),
@@ -436,10 +436,10 @@ function showSelected(el: Element, pane: HTMLElement, rebinding = false) {
   update();
   win?.addEventListener("scroll", soon, true);
   win?.addEventListener("resize", soon);
-  const RO = (win as (Window & typeof globalThis) | null)?.ResizeObserver;
+  const RO = (win)?.ResizeObserver;
   const ro = RO ? new RO(soon) : null;
   ro?.observe(el);
-  const mo = win ? new (win as Window & typeof globalThis).MutationObserver(soon) : null;
+  const mo = win ? new (win).MutationObserver(soon) : null;
   if (doc.body) mo?.observe(doc.body, { subtree: true, childList: true, attributes: true, characterData: true });
   let had = !!currentPick();
   const offPick = onPickChange(() => { const now = !!currentPick(); if (had && !now) off(); had = now; });

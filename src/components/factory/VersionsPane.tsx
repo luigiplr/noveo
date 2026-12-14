@@ -5,7 +5,7 @@
 // is the banner's, as everywhere. Git's own words (commit, sha, HEAD) stay out of the copy.
 // Above the list, the direction picker (DirectionsMenu): the versions listed are the current
 // direction's, a version can start another one, and Compare puts two directions side by side.
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, Save, Split, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -298,7 +298,8 @@ function CompareView({ a, b, unsaved, onChange, onClose }: {
   const [sides, setSides] = useState<(Sides & { key: string }) | null>(null);
 
   // A direction removed meanwhile ends the comparison.
-  useEffect(() => { if (list.length && !key) onClose(); }, [list, key]);
+  const close = useEffectEvent(() => onClose());
+  useEffect(() => { if (list.length && !key) close(); }, [list, key]);
 
   useEffect(() => {
     if (!key) return;

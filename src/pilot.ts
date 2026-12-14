@@ -595,7 +595,7 @@ export async function typeText(input: TypeInput): Promise<string> {
     if (pace) await sleep(pace);
   }
   el.dispatchEvent(new (win().Event)("change", { bubbles: true }));
-  return after(`Typed ${[...text].length} characters into ${describeEl(el)}.`);
+  return after(`Typed ${Array.from(text).length} characters into ${describeEl(el)}.`);
 }
 
 export type SetValueInput = Target & { value: string };

@@ -8,7 +8,7 @@ import type { createKernel } from "unkernel/web";
 import { METRO_ROOT, guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
 import { DAMAGE_PROBE, HANDOFF_GRACE_MS, diskDamage, handoffWaitMs, mayAutoRepair, type RepairMark } from "./diskHealth";
-import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
+import { dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
 import * as projects from "./projects";
 import { urlProject } from "./projectUrl";
 import { diskManifest } from "./diskManifest";
@@ -78,7 +78,7 @@ function bootNote(line: string) {
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
 // For scripts driving the page (timings): the same log, whatever module instance they reach.
-if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, useDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT, machineOf(cfg)) : Promise.reject(new Error("not booted"))) });
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, takeDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT, machineOf(cfg)) : Promise.reject(new Error("not booted"))) });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -327,7 +327,7 @@ let diskGone = false;
  * "Use it here": asks the tab that holds the disk to let go of it, waits (at most 20 s) until
  * it has, and reloads this page, which then boots with it.
  */
-export async function useDiskHere(): Promise<void> {
+export async function takeDiskHere(): Promise<void> {
   const name = lockName || (disk ? storeName(disk) : "");
   if (!name || !navigator.locks) { location.reload(); return; }
   diskChannel?.postMessage({ type: "release-request", name });
@@ -355,7 +355,7 @@ async function acquireSlot(m: DiskManifest, status: Status) {
       return new Promise<void>((r) => { releaseLock = r; }); // held until the page goes away, or "Use it here" elsewhere
     }).catch(() => resolve(false)); // aborted
   });
-  const use = (n: number) => {
+  const claim = (n: number) => {
     setSlot(n);
     lockName = nameOf(n);
     try { sessionStorage.setItem("v0id.slot", String(n)); } catch {}
@@ -364,11 +364,11 @@ async function acquireSlot(m: DiskManifest, status: Status) {
   let mine: number | null = null;
   try { const s = sessionStorage.getItem("v0id.slot"); if (s !== null) mine = Number(s); } catch {}
   if (mine !== null && mine >= 0 && mine < SLOTS) {
-    if (await take(mine, { ifAvailable: true })) return use(mine);
+    if (await take(mine, { ifAvailable: true })) return claim(mine);
     status("waiting", "disk-lock");
-    if (await take(mine, { signal: AbortSignal.timeout(4000) })) return use(mine);
+    if (await take(mine, { signal: AbortSignal.timeout(4000) })) return claim(mine);
   }
-  for (let n = 0; n < SLOTS; n++) if (n !== mine && (await take(n, { ifAvailable: true }))) return use(n);
+  for (let n = 0; n < SLOTS; n++) if (n !== mine && (await take(n, { ifAvailable: true }))) return claim(n);
   bootNote("every disk slot is in use by other tabs");
   throw new DiskInUseError();
 }
@@ -735,7 +735,7 @@ async function nextListening(timeoutMs = 15_000): Promise<"ok" | "refused" | "sl
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const sock = await Promise.race([
-      vm.connect(NEXT_PORT, { timeout: timeoutMs } as never),
+      vm.connect(NEXT_PORT, { timeout: timeoutMs }),
       new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("timeout")), timeoutMs + 1000); }),
     ]);
     void Promise.resolve((sock as { close(): unknown }).close()).catch(() => {});

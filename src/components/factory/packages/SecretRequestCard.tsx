@@ -24,7 +24,7 @@ export function SecretRequestCard() {
     setBusy(true);
     setError(null);
     try {
-      await saveSecretRequest(req!.id, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])));
+      await saveSecretRequest(req.id, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])));
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);

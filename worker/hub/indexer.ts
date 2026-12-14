@@ -146,12 +146,12 @@ async function npmEntry(deps: IndexerDeps, p: NpmCandidate, cached: NpmCache | u
     entry = entryFor({ kind: "npm", name: p.name, version: p.version }, info.manifest.manifest, files, { downloads: 0, published: p.date ?? now.toISOString() });
   }
   if (!entry) return { version: p.version, entry: null, downloadsAt: cached?.downloadsAt ?? now.toISOString() };
-  const stale = !fresh || now.getTime() - Date.parse(cached!.downloadsAt) > DAY;
+  const stale = !fresh || now.getTime() - Date.parse(cached.downloadsAt) > DAY;
   if (stale) {
     const d = await json<{ downloads?: number }>(deps, `https://api.npmjs.org/downloads/point/last-month/${p.name}`).catch(() => null);
     entry = { ...entry, downloads: d?.downloads ?? entry.downloads };
   }
-  return { version: p.version, entry, downloadsAt: stale ? now.toISOString() : cached!.downloadsAt };
+  return { version: p.version, entry, downloadsAt: stale ? now.toISOString() : cached.downloadsAt };
 }
 
 // --- GitHub --------------------------------------------------------------------------------

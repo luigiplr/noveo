@@ -106,6 +106,23 @@ export default defineConfig(({ command }) => ({
         });
       },
     },
+    {
+      // A project's address, /app/<id> (src/projectUrl.ts), is the app's page: the Worker serves
+      // /app for it in production (worker/index.ts), and this does the same in dev, so a reload
+      // there (or its RSC request) doesn't 404.
+      name: "factory-project-url-dev",
+      apply: "serve",
+      // Before vinext's own middleware, which would answer the path with its 404 first.
+      enforce: "pre",
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          const m = req.method === "GET" || req.method === "HEAD" ? /^\/app\/[A-Za-z0-9_-]{1,64}\/?(\?.*)?$/.exec(req.url ?? "") : null;
+          // Both: vinext reads the original URL as well as the one Connect routes by.
+          if (m) req.url = (req as typeof req & { originalUrl?: string }).originalUrl = "/app" + (m[1] ?? "");
+          next();
+        });
+      },
+    },
     tailwindcss(),
     {
       // The extension's zips and installer under /extension/, as the deploy stages them
@@ -158,8 +175,7 @@ export default defineConfig(({ command }) => ({
     // The smoke tests' browser profile and the Linux disk images are not the factory's source.
     // Build output and the deploy clones (scripts/deploy.mjs) are not source: watching them reloads every open tab on each deploy.
     watch: { ignored: ["**/.smoke-profile/**", "**/.ui-profile/**", "**/.ui-shots/**", "**/.deploy/**", "**/dist/**", "**/dist-disk/**"] },
-    proxy: {
-      ...(aperture
+    proxy: aperture
       ? {
           "/aperture": {
             target: aperture,
@@ -169,8 +185,7 @@ export default defineConfig(({ command }) => ({
             agent: socks === "off" ? undefined : new SocksProxyAgent(socks),
           },
         }
-      : {}),
-    },
+      : {},
   },
   preview: { headers: isolation, port: 4173, strictPort: true },
   // The Aperture host only under `pnpm dev` (Settings fills it in); a build never carries a tailnet name.

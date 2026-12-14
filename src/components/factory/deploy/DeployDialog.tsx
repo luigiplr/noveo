@@ -430,7 +430,7 @@ function RunPanel() {
   const provider = useDeployRun((s) => s.provider);
   const error = useDeployRun((s) => s.error);
   const [showLog, setShowLog] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (status !== "running") return;
     const t = setInterval(() => setNow(Date.now()), 500);

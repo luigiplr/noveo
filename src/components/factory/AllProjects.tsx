@@ -15,7 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { kindOf, DEFAULT_KIND } from "@/kinds";
 import { ago } from "@/ui/checkpointList";
 import { coverOf } from "@/ui/checkpoints";
-import { deleteProject, getState, openProject, renameProject, useFactory } from "@/ui/factory";
+import { deleteProject, type getState, openProject, renameProject, useFactory } from "@/ui/factory";
 
 type ProjectMeta = ReturnType<typeof getState>["projects"][number];
 import { cn } from "@/ui/utils";

@@ -78,6 +78,7 @@ export function VoidScene({ active }: { active: boolean }) {
   const { resolved } = useTheme();
   const [anchor, setAnchor] = useState<[number, number, number] | null>(null);
   const [mask, setMask] = useState("none");
+  const [tick, setTick] = useState(0);
 
   // Done booting: the mark completes, then the scene fades into the preview and goes.
   useEffect(() => {
@@ -137,7 +138,6 @@ export function VoidScene({ active }: { active: boolean }) {
       scene.current = null;
     };
   }, [mounted, still]);
-  const [tick, setTick] = useState(0);
 
   useEffect(() => { scene.current?.setProgress(active ? progress : 1); }, [progress, active, tick]);
   useEffect(() => { if (anchor) scene.current?.setAnchor(...anchor); }, [anchor, tick]);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Archive, Check, Circle, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
@@ -60,7 +60,8 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const busy = step !== null && step !== "done";
-  useEffect(() => onBusy?.(busy), [busy]);
+  const reportBusy = useEffectEvent((b: boolean) => onBusy?.(b));
+  useEffect(() => reportBusy(busy), [busy]);
 
   const pick = (f: File | undefined | null) => {
     if (!f) return;

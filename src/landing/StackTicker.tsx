@@ -109,7 +109,7 @@ export function StackTicker() {
     };
 
     let id = 0;
-    document.fonts.ready.then(() => {
+    void document.fonts.ready.then(() => {
       if (dead) return;
       build();
       id = window.setInterval(turn, EVERY_MS);

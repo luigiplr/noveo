@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LogOut } from "lucide-react";
 import type { ChatgptDeviceSignIn, ChatgptSignIn } from "libfx/chatgpt";
 import { Button } from "@/components/ui/button";
@@ -24,8 +24,9 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
   const [copied, setCopied] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
+  const changed = useEffectEvent(() => onChange?.());
   useEffect(() => {
-    const read = () => void loadCredentials().then((c) => { setWho(account(c)); onChange?.(); });
+    const read = () => void loadCredentials().then((c) => { setWho(account(c)); changed(); });
     read();
     const off = onAccountChange(read);
     return () => { off(); abort.current?.abort(); };

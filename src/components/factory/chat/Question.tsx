@@ -24,7 +24,7 @@ export function QuestionCard() {
   const ready = answers.every(Boolean);
   const one = q.questions.length === 1;
   const pick = (i: number, label: string) => {
-    if (one) { answerQuestion([label]); return; }
+    if (one) { void answerQuestion([label]); return; }
     setPicked((p) => { const n = [...p]; n[i] = label; return n; });
     setTyped((t) => { const n = [...t]; n[i] = ""; return n; });
   };
@@ -71,8 +71,8 @@ export function QuestionCard() {
                 onKeyDown={(e) => {
                   if (e.key !== "Enter") return;
                   e.preventDefault();
-                  if (one && e.currentTarget.value.trim()) answerQuestion([e.currentTarget.value.trim()]);
-                  else if (ready) answerQuestion(answers);
+                  if (one && e.currentTarget.value.trim()) void answerQuestion([e.currentTarget.value.trim()]);
+                  else if (ready) void answerQuestion(answers);
                 }}
                 placeholder={item.secret ? "Paste it here" : item.options?.length ? "Or in your own words…" : "Your answer…"}
                 className="mt-2 h-8 w-full rounded-lg border bg-background px-2.5 text-ui outline-none placeholder:text-muted-foreground/70 focus:border-ring"

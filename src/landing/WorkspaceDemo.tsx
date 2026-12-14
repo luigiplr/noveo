@@ -33,6 +33,8 @@ const CODE: Tok[][] = [
 ];
 const CHARS = CODE.map((l) => l.reduce((n, [, s]) => n + s.length, 0));
 const TOTAL = CHARS.reduce((a, b) => a + b, 0);
+/** Where each line starts in the typed-out text. */
+const STARTS = CHARS.map((_, i) => CHARS.slice(0, i).reduce((a, b) => a + b, 0));
 /** What the agent does, in order: [verb, target, extra, starts at]. */
 const STEPS: Array<[string, string, string, number]> = [
   ["edit", "app/page.tsx", "+13", 2.4], ["edit", "components/week.tsx", "+64", 6.0],
@@ -46,16 +48,12 @@ const CLASSES: Array<[string, string, string, number, number]> = [
 ];
 
 function Line({ toks, upTo }: { toks: Tok[]; upTo: number }) {
-  let left = upTo;
-  return (
-    <>
-      {toks.map(([c, s], i) => {
-        if (left <= 0) return null;
-        const part = s.slice(0, left); left -= s.length;
-        return <span key={i} className={`c-${c}`}>{part}</span>;
-      })}
-    </>
-  );
+  const parts: React.ReactNode[] = [];
+  for (let i = 0, left = upTo; i < toks.length && left > 0; left -= toks[i][1].length, i++) {
+    const [c, s] = toks[i];
+    parts.push(<span key={i} className={`c-${c}`}>{s.slice(0, left)}</span>);
+  }
+  return <>{parts}</>;
 }
 
 /** The project's files, as the Editor's tree shows them. */
@@ -139,7 +137,6 @@ export function WorkspaceDemo() {
   const shown = (k: number) => t >= T.preview + k * 0.3;
   const steps = STEPS.filter((s) => t >= s[3]);
   const done = (i: number) => t >= (STEPS[i + 1]?.[3] ?? T.preview);
-  let before = 0;
 
   const tab = pick ?? (t >= T.preview || t < STEPS[0][3] ? "preview" : "files");
   return (
@@ -210,7 +207,7 @@ export function WorkspaceDemo() {
                 </div>
                 <div className="wd-code mono bg-term">
                   {CODE.map((l, i) => {
-                    const upTo = Math.max(0, chars - before); before += CHARS[i];
+                    const upTo = Math.max(0, chars - STARTS[i]);
                     return <div key={i} className="ln"><em>{i + 1}</em><span><Line toks={l} upTo={upTo} />{upTo > 0 && upTo < CHARS[i] && <i className="caret" />}</span></div>;
                   })}
                 </div>

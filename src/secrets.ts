@@ -57,14 +57,14 @@ export async function writeEnv(p = project(), all?: Record<string, string>): Pro
   const own = await guestExec("sh", ["-c", 'test -f "$1" && ! -L "$1" && cat "$1"', "sh", `${APP_DIR}/.env.local`]);
   if (own.exitCode === 0) {
     const adopted = parseEnv(new TextDecoder().decode(own.stdout));
-    const added = Object.keys(adopted).filter((k) => !(k in all!));
+    const added = Object.keys(adopted).filter((k) => !(k in all));
     if (added.length) { for (const k of added) all[k] = adopted[k]; await kv.set(key(p), all); }
   }
   remember(all);
   const names = Object.keys(all);
   if (!names.length) return;
   holdSnapshots(); // a snapshot would save them with the guest's memory
-  const text = `# Written by Noveo from this browser at run time. Not part of the project.\n${names.sort().map((n) => envLine(n, all![n])).join("\n")}\n`;
+  const text = `# Written by Noveo from this browser at run time. Not part of the project.\n${names.sort().map((n) => envLine(n, all[n])).join("\n")}\n`;
   const file = RUNTIME(p);
   const r = await guestExec("sh", ["-c", 'umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1" && ln -sfn "$1" "$2/.env.local"', "sh", file, APP_DIR], { input: text });
   if (r.exitCode !== 0) throw new Error("Couldn't put the secrets in place.");

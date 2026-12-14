@@ -2,6 +2,7 @@
 // allow a browser origin, so netFetch carries it through the Network extension or a paired
 // Relay. The SQL itself goes to Neon's HTTP endpoint, which does allow browsers, through
 // @neondatabase/serverless.
+import { withDefaults } from "@/headers";
 import { netFetch } from "@/net";
 
 const API = "https://console.neon.tech/api/v2";
@@ -12,7 +13,7 @@ export type NeonProject = { id: string; name: string };
 async function call<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await netFetch(`${API}${path}`, {
     ...init,
-    headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
+    headers: withDefaults({ authorization: `Bearer ${token}`, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}) }, init.headers),
   });
   const text = await res.text();
   if (!res.ok) {

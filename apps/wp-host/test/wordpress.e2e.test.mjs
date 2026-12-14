@@ -10,7 +10,7 @@
 //   node --test --test-concurrency=1 apps/wp-host/test/wordpress.e2e.test.mjs   (about a minute)
 //
 // It needs public/wp (`pnpm --filter @noveo/wp-host assets`); without it, it skips.
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";

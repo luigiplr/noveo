@@ -82,7 +82,7 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
         const lines = tail.split(/\r?\n/);
         tail = lines.pop() ?? "";
         // tail's own notes (the file is new, truncated, replaced) aren't Next's output.
-        const shown = lines.filter((l) => !/^tail: /.test(l));
+        const shown = lines.filter((l) => !l.startsWith("tail: "));
         if (shown.some((l) => l.trim())) setGot(true);
         if (shown.length) t.write(shown.map(colour).join("\r\n") + "\r\n");
       }

@@ -5,7 +5,7 @@ import { APP_DIR, guestExec } from "@/linux";
 import { beyondBrowser, blockedLine, BlockedByBrowser, netFetch } from "@/net";
 import { slugOf } from "./imageApi";
 import { fetchRemoteImage } from "./imageAsset";
-import { folderInput, imageDir, NEXT_IMAGES, useLine, type ImagePlace } from "./imagePlace";
+import { folderInput, imageDir, NEXT_IMAGES, placeLine, type ImagePlace } from "./imagePlace";
 
 export function downloadImageTool(changed: (path: string) => void, place: ImagePlace = NEXT_IMAGES): HostTool {
   return {
@@ -36,7 +36,7 @@ export function downloadImageTool(changed: (path: string) => void, place: ImageP
       const written = await guestExec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", `${APP_DIR}/${path}`], { input: image.bytes });
       if (written.exitCode !== 0) throw new Error(`Couldn't save ${path}.`);
       changed(path);
-      return `Saved ${path} (${Math.round(image.bytes.length / 1024)} KB). Use this local file, not the remote URL: ${useLine(place, path)}`;
+      return `Saved ${path} (${Math.round(image.bytes.length / 1024)} KB). Use this local file, not the remote URL: ${placeLine(place, path)}`;
     },
   };
 }

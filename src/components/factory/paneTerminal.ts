@@ -33,7 +33,8 @@ const MONO = `"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monosp
 /** Points: the frame, then a slot per line (its prompt, its text, its caret). */
 const NF = 640, SLOTS = 7, PER = 1600, NP = 48, NC = 36, NX = PER - NP - NC;
 const N = NF + SLOTS * PER;
-const HIDE = 0, FRAME = 1, GLYPH = 2, CARET = 3;
+// Point kinds; 0 is a hidden point.
+const FRAME = 1, GLYPH = 2, CARET = 3;
 /** Type size, line height (in type sizes), padding inside the frame, CSS px. */
 const PX = 13, LH = 1.6, PAD = 14;
 /** Points per character: dense enough that a 13 px glyph reads as a letter, not a scatter. */

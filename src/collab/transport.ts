@@ -5,8 +5,8 @@
 // y-trystero exists but is a 2024 0.0.x with no releases since, so this is the small bridge
 // y-webrtc has, over one Trystero action: a sync handshake with each peer as it arrives
 // (y-protocols/sync), then every update to everyone.
-import * as Y from "yjs";
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
+import type * as Y from "yjs";
+import { type Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as sync from "y-protocols/sync";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";

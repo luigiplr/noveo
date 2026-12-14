@@ -4,7 +4,7 @@
 // taken apart, the providers round the mark, the deploy targets and the wall with the ways round
 // it. Every picture is drawn by one three.js renderer, loaded after the page has painted, with
 // still SVG or plain markup standing in without WebGL. The app itself is at /app.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@fontsource/spectral/300.css";
 import "@fontsource/spectral/400.css";
 import nextjs from "simple-icons/icons/nextdotjs.svg?raw";
@@ -42,6 +42,7 @@ import { STACK_TICKER_CSS, StackTicker } from "./StackTicker";
 import { MARQUEE_CSS, Marquee } from "./Marquee";
 import { WorkspaceDemo } from "./WorkspaceDemo";
 import { PLATFORMS } from "./platforms";
+import { Footer } from "./Footer";
 
 const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
 // Pollinations and EUrouter have no published icon; these are the sign-in tiles' own marks (src/ui/oauth).
@@ -305,10 +306,7 @@ export function Landing() {
         </section>
       </main>
 
-      <footer className="d-foot">
-        <span>Made by <a href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0 · Proudly built in Canada <svg className="d-leaf" viewBox="0 0 24 24" role="img" aria-label="maple leaf"><path d="M12 2 10.4 5.6 8.7 4.8l.4 4.6-2.6-2.2-.6 1.8-2.6-.4.9 2.7-1.6.8 4.3 3.5-.7 1.9 4-.7v4.6h1.6v-4.6l4 .7-.7-1.9 4.3-3.5-1.6-.8.9-2.7-2.6.4-.6-1.8-2.6 2.2.4-4.6-1.7.8Z" /></svg></span>
-        <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
-      </footer>
+      <Footer />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { PLATFORM_CSS } from "./platformCss";
 import { PLATFORMS, platformBySlug } from "./platforms";
+import { Footer } from "./Footer";
 
 /** The same icons New project shows beside each start (src/components/factory/wp/NewProjectDialog.tsx). */
 const START_ICONS: Record<string, LucideIcon> = {
@@ -209,10 +210,7 @@ export function PlatformPage({ slug }: { slug: string }) {
         </section>
       </main>
 
-      <footer className="d-foot">
-        <span>Made by <a href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0</span>
-        <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
-      </footer>
+      <Footer />
     </div>
   );
 }

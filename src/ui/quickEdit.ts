@@ -161,7 +161,7 @@ export function findByDom(files: { path: string; text: string }[], probe: DomPro
         if (squash(info.text.value) !== squash(probe.text ?? "")) continue;
         score += 3;
       }
-      for (const [k, v] of Object.entries({ ...(probe.attrs ?? {}), ...(probe.id ? { id: probe.id } : {}) })) {
+      for (const [k, v] of Object.entries({ ...probe.attrs, ...(probe.id ? { id: probe.id } : {}) })) {
         const own = info.attrs[k];
         if (typeof own !== "string") continue;
         if (own !== v) { score = -1; break; }

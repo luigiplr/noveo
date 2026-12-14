@@ -114,9 +114,9 @@ export function fxActivity(name: string, json: string | undefined): string {
   const a = parse(json);
   const arg = argOf(a);
   if (/^(bash|exec|shell)/.test(name)) return `$ ${arg.slice(0, 40)}`;
-  if (/^read/.test(name)) return `reading ${arg}`;
+  if (name.startsWith("read")) return `reading ${arg}`;
   if (/^(edit|patch|apply_patch)/.test(name)) return `editing ${arg}`;
-  if (/^write/.test(name)) return `writing ${arg}`;
+  if (name.startsWith("write")) return `writing ${arg}`;
   if (/^(glob|grep|search|list)/.test(name)) return "looking through the files";
   return name.replace(/_/g, " ");
 }

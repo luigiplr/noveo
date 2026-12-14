@@ -5,7 +5,6 @@ import { Check, Cpu, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
   autoCpus, cpusOf, DEFAULT_LINUX, machineDiffers, maxCpus, MEMORY_CHOICES, setLinuxConfig, useBootedConfig, useLinuxConfig, useRunning,
@@ -61,7 +60,7 @@ export function LinuxSettings() {
           </p>
           <p className="text-xs text-muted-foreground">
             {pending ? "Your project is saved first, then the page reloads."
-              : short ? `The browser couldn't spare ${gb(booted!.memoryMiB)}.`
+              : short ? `The browser couldn't spare ${gb(booted.memoryMiB)}.`
               : running ? "Changes here apply the next time Linux starts."
               : "You can change these now. They apply when you restart."}
           </p>
@@ -97,7 +96,7 @@ export function LinuxSettings() {
           <div className="max-w-md flex-1 space-y-1.5 pt-1.5">
             <Slider
               aria-label="Memory" min={0} max={MEMORY_CHOICES.length - 1} step={1}
-              value={[Math.max(0, MEMORY_CHOICES.indexOf(cfg.memoryMiB as (typeof MEMORY_CHOICES)[number]))]}
+              value={[Math.max(0, MEMORY_CHOICES.indexOf(cfg.memoryMiB))]}
               onValueChange={([i]) => setLinuxConfig({ memoryMiB: MEMORY_CHOICES[i] })}
             />
             <div className="flex justify-between text-2xs text-muted-foreground tabular-nums" aria-hidden>
