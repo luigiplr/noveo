@@ -21,13 +21,13 @@ import { Notifications } from "./Notifications";
 import { AboutButton, Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
+import { StartingStatus } from "./BootStage";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
 import { CommentsButton } from "./comments/CommentsToolbar";
 import { DeviceToggle } from "./DeviceToggle";
 import { bringBack, isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
-import { useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
 import { ClearProjectDialog } from "./ClearProjectDialog";
 import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
@@ -418,22 +418,6 @@ function ThemeToggle() {
       </TooltipTrigger>
       <TooltipContent>Theme: {mode}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/** Turbopack's state as one dot: amber and breathing while it starts, a green ping when it's ready. */
-function LaneDot({ warming, ready }: { warming: boolean; ready: boolean }) {
-  const [justReady, setJustReady] = useState(false);
-  const was = useRef(ready);
-  useEffect(() => {
-    if (ready && !was.current) { setJustReady(true); const t = setTimeout(() => setJustReady(false), 1600); was.current = ready; return () => clearTimeout(t); }
-    was.current = ready;
-  }, [ready]);
-  return (
-    <span className="relative grid size-1.5 place-items-center" aria-hidden>
-      {justReady && <span className="absolute size-1.5 animate-ping rounded-full bg-ok" />}
-      <span className={cn("size-1.5 rounded-full transition-colors duration-500", warming ? "animate-pulse bg-warn" : ready ? "bg-ok" : "bg-muted-foreground/40")} />
-    </span>
   );
 }
 
