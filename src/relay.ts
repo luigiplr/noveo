@@ -236,12 +236,21 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
     announce(req.url);
     throw new RelayUnavailable("Noveo Relay isn't running. Start it, or check its pairing token in Settings.");
   }
-  if (res.status === 401 || res.status === 403) {
+  // The Relay's own 401/403 (no target address on it) is the pairing; the provider's is its own.
+  if ((res.status === 401 || res.status === 403) && !res.headers.has("x-v0id-final-url")) {
     announce(req.url);
     throw new RelayUnavailable("Noveo Relay rejected the pairing. Connect it again in Settings.");
   }
+  // Only the target's answers carry its final address: anything else is the Relay's own refusal
+  // (a body over its limit, a request it can't read), which must not pass for the provider's.
+  if (!res.ok && !res.headers.has("x-v0id-final-url")) {
+    const why = (await res.text().catch(() => "")).trim().slice(0, 160);
+    announce(req.url);
+    throw new RelayUnavailable(`Noveo Relay refused the request (HTTP ${res.status}${why ? `: ${why}` : ""}).`);
+  }
   // The companion streams upstream bytes through. Never carry its connection headers or cookies back.
   const outHeaders = new Headers(res.headers);
+  outHeaders.set("x-noveo-via", "relay");
   for (const key of ["connection", "content-length", "content-encoding", "transfer-encoding", "set-cookie"]) outHeaders.delete(key);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: outHeaders });
 }

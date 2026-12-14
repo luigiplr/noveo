@@ -73,7 +73,9 @@ export async function extensionFetch(input: RequestInfo | URL, init?: RequestIni
       if (m.type === "head") {
         const out = new ReadableStream<Uint8Array>({ start: (c) => { stream = c; }, cancel: () => { post({ source: PAGE, type: "abort", id }); finish(); } });
         const nullBody = m.status === 204 || m.status === 304 || req.method === "HEAD";
-        resolve(new Response(nullBody ? null : out, { status: m.status, statusText: m.statusText, headers: m.headers }));
+        const headers = new Headers(m.headers);
+        headers.set("x-noveo-via", "extension");
+        resolve(new Response(nullBody ? null : out, { status: m.status, statusText: m.statusText, headers }));
       } else if (m.type === "chunk") stream?.enqueue(fromBase64(m.base64));
       else if (m.type === "end") { try { stream?.close(); } catch {} finish(); }
       else if (m.type === "error") { const e = new ExtensionError(`The extension could not reach ${new URL(req.url).host}: ${m.message}`); stream ? stream.error(e) : reject(e); finish(); }

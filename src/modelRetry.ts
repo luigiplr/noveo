@@ -16,7 +16,19 @@ import { detailOf } from "./providerError";
 /** What the turn is waiting on, for the status line, or null once a request goes out again. */
 export type RetryWait = { reason: "busy" | "rate-limit" | "network"; seconds: number; attempt: number };
 /** Why the model stopped a turn, when it is one the user must act on or wait out. */
-export type ModelTrouble = { kind: "auth"; status: number } | { kind: "unavailable"; status: number | null; detail?: string };
+export type ModelTrouble =
+  | { kind: "auth"; status: number }
+  | { kind: "unavailable"; status: number | null; detail?: string }
+  /** Refused outright (a 4xx that isn't auth): the status, the provider's words, and which hop carried it. */
+  | { kind: "refused"; status: number; via: Via; detail?: string }
+  /** The hop itself (Noveo Relay or Noveo Network) refused or isn't there: its own reason. */
+  | { kind: "hop"; detail: string };
+/** How a model request went out: straight from the page, or through Noveo Relay or Noveo Network. */
+export type Via = "direct" | "relay" | "extension";
+const viaOf = (res: Response): Via => {
+  const v = res.headers.get("x-noveo-via");
+  return v === "relay" || v === "extension" ? v : "direct";
+};
 
 const listeners = new Set<(w: RetryWait | null) => void>();
 /** Calls `listener` when a model request waits to be tried again (and with null when it goes). */
@@ -78,14 +90,18 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
   return async (input, init) => {
     const req = new Request(input, init);
     const signal = init?.signal ?? req.signal;
+    // The caller's own headers go with every try: a Request drops some (User-Agent, which a
+    // sign-in sets), and the Relay and the extension read them from here.
+    const keep: RequestInit | undefined = init?.headers ? { headers: init.headers } : undefined;
     for (let attempt = 0; ; attempt++) {
       const last = attempt >= DELAYS.length;
       let wait: RetryWait;
       let ms = DELAYS[attempt] ?? 0;
       let status: number | null = null;
       try {
-        const res = await net(req.clone());
+        const res = await net(req.clone(), keep);
         if (res.status === 401 || res.status === 403) trouble = { kind: "auth", status: res.status };
+        else if (!res.ok && !RETRY_STATUS.has(res.status)) trouble = { kind: "refused", status: res.status, via: viaOf(res), detail: await detailOf(res.clone()) };
         if (!RETRY_STATUS.has(res.status)) { failures = 0; return res; }
         status = res.status;
         failures++;
@@ -101,7 +117,7 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
         if (signal?.aborted || (e as Error)?.name === "AbortError") throw e;
         // The Relay (and the extension, when there is none) refused or isn't there: say so now,
         // since waiting won't change it.
-        if ((e as Error)?.name === "RelayUnavailable") throw e;
+        if ((e as Error)?.name === "RelayUnavailable") { trouble = { kind: "hop", detail: (e as Error).message }; throw e; }
         // Refused rather than lost: the browser blocked it (CORS), or the extension answered with a
         // reason its request failed. No wait helps; the turn shows the reason. (A probe of the host
         // can't tell this apart here: the page's cross-origin isolation blocks it whatever happens.)
