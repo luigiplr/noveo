@@ -1,5 +1,6 @@
 import { codexModels, signedIn as chatgptSignedIn } from "./chatgpt";
 import { ACCOUNTS_LIVE } from "@/account/session";
+import { repairBaseUrl } from "./baseUrl";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
 import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
 export { relayIsUp, setRelayUp } from "./modelNetwork";
@@ -171,6 +172,7 @@ export function loadSettings(): ModelSettings {
       if (s && typeof s.baseUrl === "string" && Array.isArray(s.headers)) {
         // A saved Aperture preset follows the page's origin (the port can change).
         if (s.preset === "aperture") s.baseUrl = apertureBase(s.baseUrl);
+        s.baseUrl = repairBaseUrl(s.baseUrl);
         // A source that can't run here (ChatGPT from a browser) gives way to the default.
         if (presetOf(s.preset).id === s.preset && (presetOf(s.preset).available?.() ?? true)) return s;
       }
@@ -179,24 +181,16 @@ export function loadSettings(): ModelSettings {
   return defaults();
 }
 
-/** Aperture's OpenAI API is under /v1: an address pasted bare (https://aperture.x.ts.net) gets it added. */
-export function apertureApi(url: string): string {
-  try {
-    const u = new URL(url);
-    if (u.hostname && (u.pathname === "" || u.pathname === "/")) return `${u.origin}/v1`;
-  } catch {}
-  return url;
-}
-
 /** The dev proxy follows the page's origin (the port can change); a direct Aperture URL stays as saved. */
 function apertureBase(saved: string) {
   let proxied = true;
   try { const u = new URL(saved); proxied = u.hostname === location.hostname && u.pathname.replace(/\/+$/, "") === "/aperture/v1"; } catch {}
-  return proxied ? presetOf("aperture").baseUrl() : apertureApi(saved);
+  return proxied ? presetOf("aperture").baseUrl() : saved;
 }
 
 export function saveSettings(s: ModelSettings) {
-  if (s.preset === "aperture") s = { ...s, baseUrl: apertureApi(s.baseUrl) };
+  // Saved as it works: a pasted address repaired (src/ui/baseUrl.ts), whatever the source.
+  s = { ...s, baseUrl: repairBaseUrl(s.baseUrl) };
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {}
@@ -253,7 +247,8 @@ export function problems(s: ModelSettings): Problem[] {
   }
   let url: URL | null = null;
   try {
-    url = new URL(s.baseUrl);
+    // Judged as it will be used: a scheme or /v1 left off is repaired, not an error.
+    url = new URL(repairBaseUrl(s.baseUrl));
   } catch {
     out.push({ level: "error", field: "baseUrl", text: s.baseUrl.trim() && s.baseUrl !== "https://" ? "Enter a full URL." : "Enter a URL." });
   }
