@@ -1,0 +1,5 @@
+{
+  "$comment": "Extensions and templates Noveo features, each at an exact version someone has read. The marketplace lists these first; npm search fills in the rest. Add an entry only after reviewing that version's code and permissions.",
+  "extensions": [],
+  "templates": []
+}
