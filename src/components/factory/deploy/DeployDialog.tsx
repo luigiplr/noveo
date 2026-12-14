@@ -141,7 +141,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               const on = target === p;
               const off = needsBridge(p) && reach.ok === false;
               return (
-                <button
+                <button type="button"
                   key={p}
                   role="radio"
                   aria-checked={on}
@@ -500,7 +500,7 @@ function RunPanel() {
 
       <div>
         <div className="flex h-6 items-center">
-          <button onClick={() => setShowLog((s) => !s)} aria-expanded={showLog} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={() => setShowLog((s) => !s)} aria-expanded={showLog} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronDown className={cn("size-3.5 transition-transform", !showLog && "-rotate-90")} />
             Log
             <span className="tabular-nums opacity-60">{lines.length}</span>
@@ -518,7 +518,7 @@ function CopyLog({ lines }: { lines: LogLine[] }) {
   const [done, setDone] = useState(false);
   const text = () => lines.map((l) => `${(l.t / 1000).toFixed(1).padStart(6)}  ${l.text}`).join("\n");
   return (
-    <button
+    <button type="button"
       onClick={() => void navigator.clipboard?.writeText(text()).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}
       className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
     >

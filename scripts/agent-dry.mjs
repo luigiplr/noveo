@@ -10,7 +10,7 @@ for (const p of ctx.pages()) if (p !== page) await p.close();
 page.on("response", (r) => /gateway|vercel/.test(r.url()) && console.log("net:", r.status(), r.request().method(), r.url()));
 page.on("requestfailed", (r) => console.log("failed:", r.url(), r.failure()?.errorText));
 page.on("console", (m) => (m.type() === "error" || m.text().includes("dropped headers")) && !/npmjs|404/.test(m.text()) && console.log("console:", m.text().slice(0, 300)));
-page.on("request", (r) => { if (r.url().includes("/chat/completions")) { const b = r.postData() || ""; const n = (b.match(/image_url/g) || []).length; const roles = [...b.matchAll(/"role":"(\w+)"/g)].map((m) => m[1]).slice(-4).join(","); if (process.env.SHOW_REQ) console.log(`req: ${b.length} bytes, image_url x${n}, last roles ${roles}`); } });
+page.on("request", (r) => { if (r.url().includes("/chat/completions")) { const b = r.postData() ?? ""; const n = (b.match(/image_url/g) ?? []).length; const roles = [...b.matchAll(/"role":"(\w+)"/g)].map((m) => m[1]).slice(-4).join(","); if (process.env.SHOW_REQ) console.log(`req: ${b.length} bytes, image_url x${n}, last roles ${roles}`); } });
 page.on("crash", () => console.log("PAGE CRASHED"));
 ctx.on("close", () => console.log("context closed"));
 page.on("pageerror", (e) => console.log("pageerror:", e.message));

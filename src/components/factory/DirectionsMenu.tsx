@@ -13,7 +13,7 @@ import { ago } from "@/ui/checkpointList";
 import { versionTitle } from "@/ui/historyRows";
 import * as dir from "@/ui/directions";
 import { cn } from "@/ui/utils";
-import { NameInput } from "./ProjectSwitcher";
+import { NameInput } from "./NameInput";
 import { Spinner } from "@/components/ui/spinner";
 
 const UNSAVED = "Save your edits in Files first";
@@ -88,7 +88,7 @@ export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onComp
       modal={false}
     >
       <DropdownMenuTrigger asChild>
-        <button className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-xs text-foreground hover:bg-accent data-[state=open]:bg-accent">
+        <button type="button" className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-xs text-foreground hover:bg-accent data-[state=open]:bg-accent">
           {working ? <Spinner className="text-muted-foreground" /> : <Split className="size-3.5 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 flex-1 truncate text-left">{current.label}</span>
           {list.length > 1 && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{list.length}</span>}
@@ -125,19 +125,19 @@ export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onComp
                 </div>
                 {confirm === d.name ? (
                   <span className="flex shrink-0 items-center gap-1 self-center">
-                    <button
+                    <button type="button"
                       className="rounded px-1.5 py-0.5 text-2xs text-destructive hover:bg-destructive/10"
                       onClick={(e) => { e.stopPropagation(); setConfirm(null); void quiet("Couldn't remove it", () => dir.remove(d.name)); }}
                     >
                       Remove
                     </button>
-                    <button className="rounded px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
+                    <button type="button" className="rounded px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
                       Cancel
                     </button>
                   </span>
                 ) : !d.main && (
                   <span className="flex shrink-0 items-center gap-0.5 self-center opacity-0 group-hover:opacity-100 group-focus:opacity-100">
-                    <button
+                    <button type="button"
                       aria-label={`Rename ${d.label}`}
                       className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
                       onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(d.name); }}
@@ -145,7 +145,7 @@ export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onComp
                       <Pencil className="size-3" />
                     </button>
                     {!d.current && (
-                      <button
+                      <button type="button"
                         aria-label={`Remove ${d.label}`}
                         className="rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"
                         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirm(d.name); }}

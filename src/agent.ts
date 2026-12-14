@@ -14,7 +14,7 @@ import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
 import { refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
-import { relayedFetch, relayFirstFetch, tunnelFetch } from "./net";
+import { netFetch, relayedFetch, relayFirstFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
 import { readSkillTool } from "./tools/readSkill";
 import { retryingFetch } from "./modelRetry";
@@ -45,6 +45,8 @@ const save = writeFile;
 
 export type AgentUi = {
   text(delta: string): void;
+  /** The model's reasoning as it streams, for models that share it. */
+  reasoning?(delta: string): void;
   toolStart(id: string, name: string, input: unknown): void;
   toolEnd(id: string, name: string, isError: boolean, content?: string): void;
   changed(path: string): void;
@@ -204,7 +206,7 @@ function providerOptions(route: ModelRoute, model?: string) {
   // Read the Relay default per request: a cached agent starts using it as soon as it connects.
   const routedFetch: typeof fetch = (input, init) => route.forceRelay || relayPreferred()
     ? relayedFetch(input, init)
-    : route.tunnel ? tunnelFetch(input, init) : fetch(input, init);
+    : route.tunnel ? netFetch(input, init) : fetch(input, init);
   const net: typeof fetch = retryingFetch(routedFetch);
   if (route.kind === "gateway") {
     const token = route.token;
@@ -572,6 +574,12 @@ export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentU
     if (ev.type === "text_delta") {
       if (lead === null) ui.text(ev.delta);
       else { lead += ev.delta; if (/\n\s*\S/.test(lead) || lead.length > 240) flush(); }
+      continue;
+    }
+    if (ev.type === "reasoning_delta") {
+      // Held reply text goes first, so the transcript keeps the order the model wrote in.
+      if (lead) flush();
+      ui.reasoning?.(ev.delta);
       continue;
     }
     if (ev.type === "tool_start" || ev.type === "tool_end") flush();

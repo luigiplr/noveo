@@ -12,6 +12,7 @@ import {
   ComposerPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
+  groupPartByType,
   useAui,
   useAuiState,
   type DataMessagePartProps,
@@ -35,10 +36,12 @@ import { QuestionCard } from "./chat/Question";
 import { SecretRequestCard } from "./packages/SecretRequestCard";
 import { cn } from "@/ui/utils";
 import { MarkdownText, useCopy } from "./chat/Markdown";
-import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
+import { attachRefusals, useFactoryRuntime, type MetaData, type PlanData, type ToolArtifact } from "./chat/runtime";
+import type { RefusedPrompt } from "./chat/prompt";
 import { BtwAsides, useBtw } from "./chat/Btw";
 import { EditQueued, QueuedMessages } from "./chat/Queued";
 import { PlanCard } from "./chat/PlanCard";
+import { Thought } from "./chat/Thought";
 import { MODE, ModePicker } from "./chat/ModePicker";
 import { useChatMode } from "@/ui/planMode";
 import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
@@ -138,7 +141,7 @@ function Thread() {
           <Empty />
         </AuiIf>
         <div className="mx-auto flex w-full max-w-[44rem] flex-col gap-7 px-5 pt-6 pb-4 empty:hidden">
-          <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage, EditComposer }} />
+          <ThreadPrimitive.Messages>{renderMessage}</ThreadPrimitive.Messages>
         </div>
         <ThreadPrimitive.ViewportFooter className="sticky bottom-0 mt-auto bg-gradient-to-t from-background from-70% to-transparent pt-3">
           <div className="mx-auto w-full max-w-[44rem] px-3 pb-3">
@@ -256,14 +259,14 @@ function Composer() {
                 // No model yet: the setup card above says what to do, and the question stays.
                 if (setup) return;
                 btw.ask(text.replace(/^\/btw\s+/, ""));
-                aui.composer().setText("");
+                aui.composer.setText("");
               }}
               onPaste={(e) => {
                 const text = e.clipboardData.getData("text/plain");
                 const lines = text.split("\n").length;
                 if (e.clipboardData.files.length || (lines < LONG_PASTE.lines && text.length < LONG_PASTE.chars)) return;
                 e.preventDefault();
-                void aui.composer().addAttachment(new File([text], `Pasted text · ${lines} lines`, { type: "text/plain" }));
+                void aui.composer.addAttachment(new File([text], `Pasted text · ${lines} lines`, { type: "text/plain" }));
               }}
             />
             <div className="flex items-center gap-1 px-2 pb-2">
@@ -399,6 +402,18 @@ const UserText: FC<{ text: string }> = ({ text }) => (
   <div className="rounded-2xl bg-secondary px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>
 );
 
+/** One message by role; an edited one becomes the edit composer. Its own component so each
+ * message subscribes to its role and edit state only, not to every streamed change. */
+function ChatMessage() {
+  const role = useAuiState((s) => s.message.role);
+  const editing = useAuiState((s) => s.message.composer.isEditing);
+  if (editing) return <EditComposer />;
+  if (role === "user") return <UserMessage />;
+  if (role === "assistant") return <AssistantMessage />;
+  return null;
+}
+const renderMessage = () => <ChatMessage />;
+
 function UserMessage() {
   const last = useAuiState((s) => s.thread.messages.findLastIndex((m) => m.role === "user") === s.message.index);
   return (
@@ -445,19 +460,27 @@ function AssistantMessage() {
     if (s.message.status?.type !== "running") return null;
     const last = s.message.parts.at(-1);
     if (last?.type === "text" && last.status?.type === "running") return "text";
+    if (last?.type === "reasoning" && last.status?.type === "running") return "reasoning";
     return last?.type === "tool-call" && last.result === undefined ? "tool" : "thinking";
   });
   return (
     <MessagePrimitive.Root className="group/assistant flex flex-col gap-1" data-role="assistant" data-streaming={phase === "text" || undefined}>
       <div className="flex flex-col gap-3">
-        <MessagePrimitive.Parts
-          components={{
-            Text: MarkdownText,
-            tools: { Fallback: ToolRow },
-            ToolGroup,
-            data: { by_name: { meta: Meta, plan: PlanCard } },
+        <MessagePrimitive.GroupedParts groupBy={groupSteps} indicator="never">
+          {({ part, children }) => {
+            switch (part.type) {
+              case "group-steps": return <StepGroup indices={part.indices}>{children}</StepGroup>;
+              case "text": return <MarkdownText />;
+              case "reasoning": return <Thought />;
+              case "tool-call": return <ToolRow {...part} />;
+              case "data":
+                if (part.name === "meta") return <Meta {...part} data={part.data as MetaData} />;
+                if (part.name === "plan") return <PlanCard {...part} data={part.data as PlanData} />;
+                return null;
+              default: return null;
+            }
           }}
-        />
+        </MessagePrimitive.GroupedParts>
         {(phase === "tool" || phase === "thinking") && <Step tool={phase === "tool"} />}
       </div>
       <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="-ml-1.5 flex gap-0.5 text-muted-foreground">
@@ -600,17 +623,30 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
 /** A tool's own name, without an MCP server's prefix. */
 const bare = (name: string) => name.replace(/^.*(__|\.)/, "");
 
-/** A run of four or more tool calls folds to one line once the turn is done. */
-function ToolGroup({ startIndex, endIndex, children }: PropsWithChildren<{ startIndex: number; endIndex: number }>) {
+/** Thinking and tool calls side by side are one run of steps. */
+const groupSteps = groupPartByType({ reasoning: ["group-steps"], "tool-call": ["group-steps"] });
+
+/**
+ * A run of steps (thinking and tool calls). Four or more tool calls fold to one line; while
+ * the model thinks inside a folded run, that thought still shows under the line.
+ */
+function StepGroup({ indices, children }: PropsWithChildren<{ indices: readonly number[] }>) {
   const summary = useAuiState((s) => {
     const counts = new Map<string, number>();
-    let errors = 0;
-    for (const p of s.message.parts.slice(startIndex, endIndex + 1)) {
-      if (p.type !== "tool-call") continue;
+    let n = 0, errors = 0;
+    for (const i of indices) {
+      const p = s.message.parts[i];
+      if (p?.type !== "tool-call") continue;
+      n++;
       counts.set(bare(p.toolName), (counts.get(bare(p.toolName)) ?? 0) + 1);
       if (p.isError) errors++;
     }
-    return JSON.stringify([endIndex - startIndex + 1, [...counts], errors]);
+    return JSON.stringify([n, [...counts], errors]);
+  });
+  const lastIndex = indices.at(-1) ?? -1;
+  const thinking = useAuiState((s) => {
+    const p = s.message.parts[lastIndex];
+    return p?.type === "reasoning" && p.status?.type === "running";
   });
   const [n, counts, errors] = JSON.parse(summary) as [number, [string, number][], number];
   const [open, setOpen] = useState<boolean | null>(null);
@@ -631,6 +667,7 @@ function ToolGroup({ startIndex, endIndex, children }: PropsWithChildren<{ start
         <ChevronRight className={cn("size-3.5 shrink-0 opacity-60 transition-transform", shown && "rotate-90")} />
       </button>
       {shown && <div className="mt-0.5 ml-[0.85rem] flex flex-col border-l pl-1.5">{children}</div>}
+      {!shown && thinking && <MessagePrimitive.PartByIndex index={lastIndex} components={{ Reasoning: Thought }} />}
     </div>
   );
 }

@@ -200,13 +200,3 @@ export async function serveSites(request: Request, env: Env): Promise<Response |
     return json(502, { error: "Publishing failed. Try again." });
   }
 }
-
-/** When an account is deleted: its sites come down (Better Auth's beforeDelete, worker/auth). */
-export async function deleteSitesOf(env: Env, userId: string) {
-  if (!env.DB || !env.SITES_KV) return;
-  const { results } = await db(env).prepare(`select "name", "kind" from "site" where "userId" = ?`).bind(userId).all<SiteRow>();
-  for (const r of results) {
-    await env.SITES_KV.delete(siteKey(r.name));
-    if (r.kind === "worker") await deleteScript(env, scriptName(r.name));
-  }
-}

@@ -513,7 +513,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
         {open === "log" && <BootLogView compact className="mt-4 h-56 overflow-hidden rounded-md border text-left" />}
         {error && (
           <div className="mt-4 text-left">
-            <button onClick={() => setOpen((o) => (o === "details" ? null : "details"))} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={() => setOpen((o) => (o === "details" ? null : "details"))} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
               <ChevronRight className={cn("size-3 transition-transform", open === "details" && "rotate-90")} /> Details
             </button>
             {open === "details" && <pre className="mt-2 max-h-48 overflow-auto rounded-md border bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{error}</pre>}
@@ -616,7 +616,7 @@ function PreviewStopped({ error, note, onRestart }: { error?: string; note?: str
         </div>
         {error && (
           <div className="mt-5 text-left">
-            <button onClick={() => setOpen((o) => !o)} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={() => setOpen((o) => !o)} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
               <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} /> Details
             </button>
             {open && <pre className="mt-2 max-h-48 overflow-auto rounded-md border bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{error}</pre>}

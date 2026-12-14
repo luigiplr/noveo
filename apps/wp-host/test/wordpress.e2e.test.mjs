@@ -23,6 +23,7 @@ import { starterFiles, activationOf } from "../../../src/wp/starter.ts";
 import { apiUrl, pairUrl, pushBody } from "../../../src/wp/connectCore.ts";
 import { DEFAULT_PHP, PHP_VERSIONS } from "../../../src/wp/protocol.ts";
 import { readBackup } from "../src/backup/read.ts";
+import { phpRun } from "../src/phpRun.ts";
 import { IMPORT_SQL_PHP } from "../src/backup/import-sql.php.ts";
 import { NOVEO_MU_PLUGIN } from "../src/mu-plugin.ts";
 import { ADMINER_PATH, LOADER, LOADER_PATH } from "../src/adminer.ts";
@@ -72,12 +73,12 @@ async function boot(php, siteUrl) {
     write(files) {
       for (const [rel, data] of Object.entries(files)) {
         const full = `${CONTENT}/${rel}`;
-        php0.mkdirTree(full.slice(0, full.lastIndexOf("/")));
+        php0.mkdir(full.slice(0, full.lastIndexOf("/")));
         php0.writeFile(full, typeof data === "string" ? strToU8(data) : data);
       }
     },
     async eval(code) {
-      const r = await php0.run({ code: `<?php require '/wordpress/wp-load.php';\n${code}` });
+      const r = await phpRun(php0, { code: `<?php require '/wordpress/wp-load.php';\n${code}` });
       return r.text;
     },
   };
@@ -137,7 +138,7 @@ test("Database opens Adminer on the site's SQLite file and no other", { skip: sk
   try {
     // As the worker does: the loader at boot, Adminer when the page is first asked for.
     site.php.writeFile(LOADER_PATH, LOADER);
-    site.php.mkdirTree(ADMINER_PATH.slice(0, ADMINER_PATH.lastIndexOf("/")));
+    site.php.mkdir(ADMINER_PATH.slice(0, ADMINER_PATH.lastIndexOf("/")));
     site.php.writeFile(ADMINER_PATH, readFileSync(join(PUB, "adminer.php")));
     const first = await site.get("/wp-admin/noveo-database.php");
     assert.equal(first.httpStatusCode, 302);
@@ -284,7 +285,7 @@ test("Noveo Connect links a live site, exports it, takes a push and rolls it bac
     const backup = await readBackup("live.example.zip", zipSync(tree, { level: 0 }), { skipUploads: true });
     copy.php.writeFile("/tmp/noveo-import.sql", backup.sql);
     copy.php.writeFile("/tmp/noveo-import.json", JSON.stringify({ sqlPath: "/tmp/noveo-import.sql", fromPrefix: backup.prefix ?? "wp_", toPrefix: "wp_", newUrl: copy.url, oldUrl: backup.siteUrl ?? "" }));
-    const out = JSON.parse((await copy.php.run({ code: IMPORT_SQL_PHP })).text.trim().split("\n").pop());
+    const out = JSON.parse((await phpRun(copy.php, { code: IMPORT_SQL_PHP })).text.trim().split("\n").pop());
     assert.equal(out.failed, 0, JSON.stringify(out.errors));
     copy.write(Object.fromEntries(backup.code));
     const post = await page(copy, "/?p=" + (await copy.eval(`echo get_page_by_title('Hello from live', OBJECT, 'post')?->ID;`)).trim());

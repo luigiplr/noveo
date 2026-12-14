@@ -80,8 +80,8 @@ if (process.env.CHAT) {
   // Screenshots must reach the model as images: on an OpenAI-compatible route (Aperture), as image_url parts.
   page.on("request", (r) => {
     if (!r.url().includes("/chat/completions")) return;
-    const b = r.postData() || "";
-    console.log(`  model request: ${b.length} bytes, image_url x${(b.match(/image_url/g) || []).length}, shot markers x${(b.match(/\[shot-\d+\]/g) || []).length}`);
+    const b = r.postData() ?? "";
+    console.log(`  model request: ${b.length} bytes, image_url x${(b.match(/image_url/g) ?? []).length}, shot markers x${(b.match(/\[shot-\d+\]/g) ?? []).length}`);
   });
   t0 = Date.now();
   const why = await page.evaluate((p) => window.factory.send(p), process.env.PROMPT ?? "Use the v0id-browser tools to add a todo called \"Ship MCP\" on the page in the panel and tell me the list afterwards. Don't change any files.");

@@ -7,7 +7,6 @@ import {
   CompositeAttachmentAdapter,
   SimpleImageAttachmentAdapter,
   useExternalStoreRuntime,
-  type AppendMessage,
   type AttachmentAdapter,
   type PendingAttachment,
   type CompleteAttachment,
@@ -16,7 +15,8 @@ import {
 import type { Cost } from "@/ui/prices";
 import type { PlanCardState } from "@/plan";
 import { createChatQueue } from "./queue";
-import { redoLast, send, stop, useFactory, type ChatItem, type PromptFile, type PromptImage } from "@/ui/factory";
+import { promptOf, type RefusedPrompt } from "./prompt";
+import { redoLast, send, stop, useFactory, type ChatItem, type PromptImage } from "@/ui/factory";
 import { ask as askRoom, live } from "@/collab/session";
 
 /** What a tool-call part carries for the row that shows it. */
@@ -31,6 +31,7 @@ type ToolArgs = NonNullable<Extract<Part, { type: "tool-call" }>["args"]>;
 
 function partOf(item: Exclude<ChatItem, { kind: "user" }>): Part {
   if (item.kind === "agent") return item.plan ? { type: "data-plan", data: { id: item.id, text: item.text, ...(item.card ? { card: item.card } : {}) } satisfies PlanData } : { type: "text", text: item.text };
+  if (item.kind === "thought") return { type: "reasoning", text: item.text, timing: { startedAt: item.startedAt, ...(item.endedAt ? { completedAt: item.endedAt } : {}) } };
   if (item.kind === "meta") return { type: "data-meta", data: { text: item.text, tone: item.tone, ...(item.cost ? { cost: item.cost } : {}), ...(item.checkpoint ? { checkpoint: item.checkpoint } : {}) } satisfies MetaData };
   const artifact: ToolArtifact = { arg: item.arg, state: item.state, ...(item.image ? { image: item.image } : {}), ...(item.steps ? { steps: item.steps } : {}) };
   return {
@@ -163,29 +164,12 @@ class TextAttachments implements AttachmentAdapter {
   async remove() {}
 }
 
-/** A message's text, images and files, as the factory takes them. */
-export function promptOf(m: AppendMessage): { text: string; images: PromptImage[]; files: PromptFile[] } {
-  const text = m.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n");
-  const files = (m.attachments ?? []).flatMap((a) =>
-    a.type === "image" ? [] : [{ name: a.name, text: (a.content ?? []).flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n") }],
-  );
-  const parts = [...m.content, ...(m.attachments ?? []).flatMap((a) => a.content ?? [])];
-  const images = parts.flatMap((p) => {
-    if (p.type !== "image" || !p.image.startsWith("data:")) return [];
-    const comma = p.image.indexOf(",");
-    const mimeType = p.image.slice(5, p.image.indexOf(";"));
-    return [{ url: p.image, data: p.image.slice(comma + 1), mimeType, ...(p.filename ? { name: p.filename } : {}) }];
-  });
-  return { text, images, files };
-}
-
 /** A turn that can't start says why within a moment; one that starts keeps running. */
 async function started(run: Promise<string | null>): Promise<string | null> {
   const quick = await Promise.race([run, new Promise<"running">((r) => setTimeout(() => r("running"), 50))]);
   return typeof quick === "string" && quick !== "running" ? quick : null;
 }
 
-export type RefusedPrompt = { text: string; images?: PromptImage[]; files?: PromptFile[] };
 
 export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt) => void) {
   // A streamed reply updates the transcript once per delta: React renders the thread at low

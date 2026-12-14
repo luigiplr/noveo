@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Monitor, PlugZap, Puzzle, RefreshCw, RotateCw, Sparkles } from "lucide-react";
 // simple-icons has no Windows logo (Microsoft asked for it to be removed), so all three come from Phosphor, in one style.
-import { AppleLogo, LinuxLogo, WindowsLogo } from "@phosphor-icons/react";
+import { AppleLogoIcon, LinuxLogoIcon, WindowsLogoIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -58,7 +58,7 @@ export function aiPrompt(firefox: boolean) {
 type Way = "extension" | "relay";
 type Os = keyof typeof DOWNLOADS;
 const OS_LABEL: Record<Os, string> = { mac: "macOS", windows: "Windows", linux: "Linux" };
-const OS_LOGO: Record<Os, typeof AppleLogo> = { mac: AppleLogo, windows: WindowsLogo, linux: LinuxLogo };
+const OS_LOGO: Record<Os, typeof AppleLogoIcon> = { mac: AppleLogoIcon, windows: WindowsLogoIcon, linux: LinuxLogoIcon };
 
 /**
  * The picture and both cards. `compact`: a shorter picture, the short install, and one column unless `wide` (a dialog with room for two).

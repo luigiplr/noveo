@@ -187,6 +187,7 @@
 
 /* --- Chat: the agent's replies (src/components/factory/ChatPane.tsx) ------------------------ */
 .chat-md { font-size: 14px; line-height: 1.7; color: var(--foreground); overflow-wrap: anywhere; }
+.chat-thought .chat-md { font-size: var(--text-ui); line-height: 1.6; color: var(--muted-foreground); }
 .chat-md > :first-child { margin-top: 0; }
 .chat-md > :last-child { margin-bottom: 0; }
 .chat-md p, .chat-md ul, .chat-md ol, .chat-md blockquote, .chat-md .chat-table { margin: 0.7em 0; }

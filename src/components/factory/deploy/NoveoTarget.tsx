@@ -18,7 +18,7 @@ export function NoveoTarget({ on, disabled, host, last, linked, onChoose }: {
   onChoose: () => void;
 }) {
   return (
-    <button
+    <button type="button"
       role="radio"
       aria-checked={on}
       disabled={disabled}

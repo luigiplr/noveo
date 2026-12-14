@@ -2,7 +2,7 @@
 // the env is fixed for an isolate's life, so it is built once and reused.
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { AUTH_PATH, authOptions, type AuthEnv } from "./options";
-import { deleteSitesOf } from "../sites/api";
+import { deleteSitesOf } from "../sites/cleanup";
 import type { SitesEnv } from "../sites/bindings";
 
 export type AccountsEnv = AuthEnv & SitesEnv & {

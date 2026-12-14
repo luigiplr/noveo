@@ -142,7 +142,7 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
               </p>
             )}
             {filtered.map((r) => (
-              <button
+              <button type="button"
                 key={r.fullName}
                 disabled={busy}
                 onClick={() => setPicked({ owner: r.owner, name: r.name, label: r.fullName })}

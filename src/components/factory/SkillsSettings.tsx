@@ -167,7 +167,7 @@ function Row({ skill: s, onRead }: { skill: Skill; onRead: () => void }) {
     <li className={cn("flex items-center gap-3 px-3 py-2 transition-opacity", !s.enabled && "opacity-55")} data-skill={s.id}>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
-          <button onClick={onRead} className="min-w-0 shrink-0 truncate text-left text-ui font-medium hover:underline hover:decoration-border hover:underline-offset-2">
+          <button type="button" onClick={onRead} className="min-w-0 shrink-0 truncate text-left text-ui font-medium hover:underline hover:decoration-border hover:underline-offset-2">
             {s.name}
           </button>
           <p className="hidden min-w-0 items-center gap-x-1.5 truncate text-2xs text-muted-foreground sm:flex">
@@ -245,7 +245,7 @@ function FromGithub({ onBack, onDraft }: { onBack: () => void; onDraft: (d: Draf
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function go(e: React.FormEvent) {
+  async function go(e: React.SubmitEvent) {
     e.preventDefault();
     if (!url.trim()) return;
     setBusy(true);
@@ -357,7 +357,7 @@ function NewSkill({ onBack, onDone }: { onBack: () => void; onDone: () => void }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  async function save(e: React.FormEvent) {
+  async function save(e: React.SubmitEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);

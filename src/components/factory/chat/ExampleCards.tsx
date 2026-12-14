@@ -175,7 +175,7 @@ export function ExampleCards({ kind }: { kind?: string }) {
             key={ex.label}
             type="button"
             onClick={() => {
-              aui.composer().setText(ex.prompt);
+              aui.composer.setText(ex.prompt);
               document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
             }}
             className="group flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-1.5 text-left transition-colors hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"

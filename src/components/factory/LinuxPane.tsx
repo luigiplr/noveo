@@ -480,7 +480,7 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
           // tmux's flags: * the current window, - the one before it, Z a zoomed pane.
           const flag = (on ? "*" : i === cur - 1 ? "-" : "") + (zoomed(t.id) ? "Z" : "");
           return (
-            <button
+            <button type="button"
               key={t.id}
               role="tab"
               aria-selected={on}
@@ -537,7 +537,7 @@ function KeysSheet({ act, onDone }: { act: (a: Action) => void; onDone: () => vo
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <button aria-label="Keys" className={cn("grid size-7 place-items-center rounded opacity-75 hover:opacity-100 [&_svg]:size-3.5", TMUX.hover, TMUX.focus)}>
+            <button type="button" aria-label="Keys" className={cn("grid size-7 place-items-center rounded opacity-75 hover:opacity-100 [&_svg]:size-3.5", TMUX.hover, TMUX.focus)}>
               <CircleHelp />
             </button>
           </PopoverTrigger>
@@ -586,7 +586,7 @@ function BarButton({ label, keys, onClick, children }: { label: string; keys: st
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button aria-label={label} onClick={onClick} className={cn("grid size-7 place-items-center rounded opacity-75 hover:opacity-100 [&_svg]:size-3.5", TMUX.hover, TMUX.focus)}>
+        <button type="button" aria-label={label} onClick={onClick} className={cn("grid size-7 place-items-center rounded opacity-75 hover:opacity-100 [&_svg]:size-3.5", TMUX.hover, TMUX.focus)}>
           {children}
         </button>
       </TooltipTrigger>

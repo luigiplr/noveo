@@ -11,7 +11,7 @@ import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
 import { bridgeFetch } from "./gatewayBridge";
 import { viaRelay, viaTunnel } from "./modelNetwork";
-import { relayedFetch, relayFirstFetch, tunnelFetch } from "@/net";
+import { netFetch, relayedFetch, relayFirstFetch } from "@/net";
 import { followSession, forgetSession, resumeId } from "./fxConversation";
 
 const HOME = "/home/user";
@@ -255,7 +255,7 @@ export async function startFx(term: Terminal, s: ModelSettings, onCommand?: (cmd
     env,
     ...(shared ? { args: ["--resume", shared] } : {}),
     workspace,
-    fetch: codex ? openaiFetch : noVercelSignIn(bridged ? bridgeFetch(s) : terminalFetch(viaRelay(s) ? relayedFetch : viaTunnel(s) ? tunnelFetch : (i, n) => fetch(i, n)), () => onCommand?.("/login")),
+    fetch: codex ? openaiFetch : noVercelSignIn(bridged ? bridgeFetch(s) : terminalFetch(viaRelay(s) ? relayedFetch : viaTunnel(s) ? netFetch : (i, n) => fetch(i, n)), () => onCommand?.("/login")),
     configStore,
     promptHistoryStore,
     sessionStore,

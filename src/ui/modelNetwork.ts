@@ -57,5 +57,5 @@ export function viaTunnel(s: NetworkSettings): boolean {
 /** The transport shared by model discovery, Chat and the fx terminal. */
 export async function modelFetch(s: NetworkSettings): Promise<typeof fetch> {
   const net = await import("@/net");
-  return viaRelay(s) ? net.relayedFetch : viaTunnel(s) ? net.tunnelFetch : (i, n) => fetch(i, n);
+  return viaRelay(s) ? net.relayedFetch : viaTunnel(s) ? net.netFetch : (i, n) => fetch(i, n);
 }

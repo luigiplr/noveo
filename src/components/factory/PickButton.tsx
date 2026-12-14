@@ -41,7 +41,7 @@ export function PickChip() {
     const draft = takeDraft();
     if (draft === null) return;
     // What the person already typed stays; the panel's changes go after it.
-    const composer = aui.composer();
+    const composer = aui.composer;
     const typed = composer.getState().text.trim();
     const text = draft ? (typed ? `${typed}\n${draft}` : draft) : typed;
     if (text !== typed) composer.setText(text);

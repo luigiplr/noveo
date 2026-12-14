@@ -11,6 +11,7 @@ import { bootWordPressAndRequestHandler } from "@wp-playground/wordpress";
 import { zipSync, type Zippable } from "fflate";
 import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "../../../src/wp/protocol";
 import { readBackup } from "./backup/read";
+import { phpRun } from "./phpRun";
 import { IMPORT_SQL_PHP } from "./backup/import-sql.php";
 import { NOVEO_CRON, NOVEO_MU_PLUGIN } from "./mu-plugin";
 import { ADMINER_PATH, LOADER, LOADER_PATH } from "./adminer";
@@ -146,7 +147,7 @@ $theme = ${JSON.stringify(a.theme ?? "")};
 if ($plugin !== '' && file_exists(WP_PLUGIN_DIR . '/' . $plugin) && !is_plugin_active($plugin)) activate_plugin($plugin);
 if ($theme !== '' && wp_get_theme($theme)->exists() && get_stylesheet() !== $theme) switch_theme($theme);
 `;
-  await php!.run({ code });
+  await phpRun(php!, { code });
 }
 
 function safePath(p: string): string {
@@ -160,7 +161,7 @@ function writeUnder(base: string, files: FileEntry[]) {
   for (const f of files) {
     const rel = safePath(f.path);
     const full = `${base}/${rel}`;
-    php!.mkdirTree(dirname(full));
+    php!.mkdir(dirname(full));
     php!.writeFile(full, f.data);
   }
 }
@@ -176,7 +177,7 @@ function sync(write: FileEntry[], remove: string[]) {
 }
 
 async function runPhp(code: string): Promise<PhpResult> {
-  const r = await php!.run({ code: code.trimStart().startsWith("<?php") ? code : `<?php\nrequire '${DOC}/wp-load.php';\n${code}` });
+  const r = await phpRun(php!, { code: code.trimStart().startsWith("<?php") ? code : `<?php\nrequire '${DOC}/wp-load.php';\n${code}` });
   return { text: r.text, errors: r.errors, exitCode: r.exitCode };
 }
 
@@ -220,14 +221,14 @@ async function restore(project: string, name: string, data: Uint8Array, skipUplo
   let wpVersion = backup.wpVersion;
   if (backup.sqlite) {
     progress("Moving the database", 0.3);
-    php!.mkdirTree(`${CONTENT}/database`);
+    php!.mkdir(`${CONTENT}/database`);
     php!.writeFile(`${CONTENT}/database/.ht.sqlite`, backup.sqlite);
   }
   if (backup.sql) {
     progress("Moving the database to SQLite", 0.3);
     php!.writeFile("/tmp/noveo-import.sql", backup.sql);
     php!.writeFile("/tmp/noveo-import.json", JSON.stringify({ sqlPath: "/tmp/noveo-import.sql", fromPrefix: backup.prefix ?? "wp_", toPrefix: "wp_", newUrl: siteUrl, oldUrl: backup.siteUrl ?? backup.homeUrl ?? "" }));
-    const r = await php!.run({ code: IMPORT_SQL_PHP });
+    const r = await phpRun(php!, { code: IMPORT_SQL_PHP });
     const last = r.text.trim().split("\n").pop() ?? "";
     let out: { tables?: number; failed?: number; errors?: string[]; wpVersion?: string } = {};
     try { out = JSON.parse(last); } catch { throw new Error(`The database didn't import: ${(r.errors || r.text).slice(-400)}`); }
@@ -283,7 +284,7 @@ function adminer(): Promise<void> {
   return (adminerLoad ??= (async () => {
     const r = await fetch("/wp/adminer.php");
     if (!r.ok) throw new Error(`The database viewer didn't download (${r.status})`);
-    php!.mkdirTree(ADMINER_PATH.slice(0, ADMINER_PATH.lastIndexOf("/")));
+    php!.mkdir(ADMINER_PATH.slice(0, ADMINER_PATH.lastIndexOf("/")));
     php!.writeFile(ADMINER_PATH, new Uint8Array(await r.arrayBuffer()));
   })().finally(() => { adminerLoad = null; }));
 }
@@ -296,7 +297,7 @@ function cronSoon() {
   cronTimer = setTimeout(() => {
     if (!php || Date.now() - cronLast < 60_000) return;
     cronLast = Date.now();
-    php.run({ code: NOVEO_CRON }).catch((e) => console.warn("[wp] cron", e));
+    phpRun(php, { code: NOVEO_CRON }).catch((e) => console.warn("[wp] cron", e));
   }, 3000);
 }
 

@@ -79,7 +79,7 @@ export const relayedFetch: typeof fetch = async (input, init) => {
   const ext = await import("./extension");
   const pref = wayPreference();
   if (pref === "extension" && await ext.extensionPresent()) return ext.extensionFetch(input, init);
-  if ((pref === "relay" || relayIsUp()) && await relay.relayPaired()) return relay.relayFetch(input, init).catch((e) => (pref === "relay" ? Promise.reject(e) : viaExtension(e, input, init)));
+  if ((pref === "relay" || relayIsUp()) && await relay.relayPaired()) return relay.relayFetch(input, init).catch((e: unknown) => { if (pref === "relay") throw e; return viaExtension(e, input, init); });
   if (pref !== "relay" && await ext.extensionPresent()) return ext.extensionFetch(input, init);
   return relay.relayFetch(input, init);
 };
@@ -103,8 +103,6 @@ export const relayFirstFetch: typeof fetch = async (input, init) => {
   return wayPreference() !== "extension" && (await relay.relayPaired()) ? relay.relayFetch(input, init).catch((e) => viaExtension(e, input, init)) : netFetch(input, init);
 };
 
-/** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */
-export const tunnelFetch = netFetch;
 
 /** Whether the optional desktop companion is running. */
 export const relayAvailable = (): Promise<boolean> => import("./relay").then((m) => m.relayHealthy());

@@ -16,7 +16,7 @@ function open(): Promise<IDBDatabase> {
       req.result.createObjectStore(PREFS);
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
   }));
 }
 
@@ -25,7 +25,7 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
   return new Promise((resolve, reject) => {
     const r = fn(d.transaction(store, mode).objectStore(store));
     r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.onerror = () => reject(r.error ?? new Error("IndexedDB request failed"));
   });
 }
 

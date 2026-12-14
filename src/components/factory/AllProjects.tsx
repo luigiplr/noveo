@@ -21,7 +21,7 @@ type ProjectMeta = ReturnType<typeof getState>["projects"][number];
 import { cn } from "@/ui/utils";
 import { askToMove } from "@/ui/projectMove";
 import { openWpDialog } from "@/wp/dialogs";
-import { NameInput } from "./ProjectSwitcher";
+import { NameInput } from "./NameInput";
 import { ProjectMark } from "./wp/ProjectMark";
 import { registerSlashCommand } from "./chat/commands";
 

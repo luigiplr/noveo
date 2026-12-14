@@ -15,6 +15,8 @@
     // <>{children}</> turns a ReactNode into an element on purpose.
     "react/jsx-no-useless-fragment": ["warn", { "allowExpressions": true }],
     "react/no-danger-with-children": "error",
+    // A <button> without a type submits the form it's in.
+    "react/button-has-type": "error",
 
     // The React Compiler is on (vite.config.ts). These are its own checks: a component that
     // breaks one is left unoptimized, silently. Warn, so new code keeps to them.
@@ -44,6 +46,14 @@
     "typescript/no-meaningless-void-operator": "warn",
     "typescript/no-redundant-type-constituents": "warn",
     "typescript/restrict-template-expressions": "warn",
+    // A new member of a union has to be handled everywhere it's switched on.
+    "typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
+    // A rejection without an Error has no stack.
+    "typescript/prefer-promise-reject-errors": ["error", { "allowThrowingAny": true, "allowThrowingUnknown": true }],
+    // Off: here `x || y` mostly means a blank value falls back too (names, headers, model input).
+    "typescript/prefer-nullish-coalescing": "off",
+    // Warn, not error: a dependency update can deprecate something without breaking it.
+    "typescript/no-deprecated": "warn",
     // Tool input from a model is `unknown`, and String() of it is the point.
     "typescript/no-base-to-string": "off",
     // Fires on interface methods called as plain functions, which this code doesn't bind to `this`.
@@ -70,7 +80,8 @@
     "import/no-unassigned-import": "off",
     "import/no-duplicates": "error",
     "import/no-self-import": "error",
-    "import/no-cycle": "off",
+    // A cycle makes what a module sees at load depend on who imported first.
+    "import/no-cycle": ["error", { "ignoreTypes": true }],
 
     // Dialogs move focus to their first field on purpose (Radix also manages focus).
     "jsx-a11y/no-autofocus": "off",
@@ -111,7 +122,7 @@
     },
     {
       "files": ["**/*.test.*", "lab/**"],
-      "rules": { "eslint/no-console": "off", "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off", "typescript/restrict-template-expressions": "off", "typescript/no-floating-promises": "off", "eslint/no-useless-concat": "off" }
+      "rules": { "eslint/no-console": "off", "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off", "typescript/restrict-template-expressions": "off", "typescript/no-floating-promises": "off", "eslint/no-useless-concat": "off", "typescript/no-deprecated": "off" }
     }
   ],
   "ignorePatterns": [

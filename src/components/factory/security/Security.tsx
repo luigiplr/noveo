@@ -70,7 +70,7 @@ export function SecurityPanel({ report }: { report: Report }) {
       <FindingList findings={must} className="max-h-[min(40vh,18rem)]" />
       {rest.length > 0 && (
         <div>
-          <button onClick={() => setMore((m) => !m)} aria-expanded={more} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronDown className={cn("size-3.5 transition-transform", !more && "-rotate-90")} />
             {rest.length} more to look at
           </button>
@@ -99,7 +99,7 @@ export function SecurityLine({ projectId, onSent }: { projectId: string; onSent?
   }
   return (
     <div className="space-y-2">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
         <ShieldCheck className="size-3.5" />
         {line} from the security check
         <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />

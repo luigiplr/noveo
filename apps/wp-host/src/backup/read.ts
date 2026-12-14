@@ -258,6 +258,10 @@ function planEntries(sizes: Map<string, number>, root: string | null, opts: Read
       case "version":
         if (!plan.versionPath || path.length < plan.versionPath.length) plan.versionPath = path;
         continue;
+      // Kept as they are.
+      case "code":
+      case "sqlite":
+        break;
     }
     plan.places.set(path, p);
     plan.wanted.add(path);

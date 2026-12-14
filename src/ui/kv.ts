@@ -8,7 +8,7 @@ function open(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
   }));
 }
 
@@ -17,13 +17,13 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   return new Promise((resolve, reject) => {
     const tx = d.transaction(STORE, mode);
     const r = fn(tx.objectStore(STORE));
-    r.onerror = () => reject(r.error);
+    r.onerror = () => reject(r.error ?? new Error("IndexedDB request failed"));
     // A write is done when its transaction commits: a full disk (QuotaExceededError) shows up
     // only there, as an abort.
     if (mode === "readonly") r.onsuccess = () => resolve(r.result);
     else {
       tx.oncomplete = () => resolve(r.result);
-      tx.onabort = () => reject(tx.error ?? r.error);
+      tx.onabort = () => reject(tx.error ?? r.error ?? new Error("IndexedDB transaction aborted"));
     }
   });
 }

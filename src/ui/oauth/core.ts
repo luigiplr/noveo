@@ -70,7 +70,7 @@ function waitForCallback(w: Window, state: string, go: (w: Window, state: string
       if (!p || p.state !== state) return;
       done(() => resolve(new URLSearchParams(p)));
     };
-    go(w, state).catch((e) => done(() => { try { w.close(); } catch {} reject(e); }));
+    go(w, state).catch((e: unknown) => done(() => { try { w.close(); } catch {} reject(e instanceof Error ? e : new Error(String(e))); }));
   });
 }
 

@@ -21,7 +21,7 @@ export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") 
   return (
     <DropdownMenu onOpenChange={(open) => { if (open) void getCredits().then(setCredits); }}>
       <DropdownMenuTrigger asChild>
-        <button aria-label="Account" className="ml-1 grid size-8 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+        <button type="button" aria-label="Account" className="ml-1 grid size-8 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
           <AccountAvatar name={user.name} email={user.email} className="size-6.5" />
         </button>
       </DropdownMenuTrigger>

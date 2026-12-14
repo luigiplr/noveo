@@ -98,11 +98,11 @@ export async function mountPane(pkgId: string, resource: string, el: HTMLElement
     serverResources: {},
     logging: {},
   }, { hostContext: ctx() });
-  bridge.onsandboxready = () => {
+  bridge.addEventListener("sandboxready", () => {
     // The view may reach the hosts the package was granted, and no others.
     const connectDomains = e.grant.permissions.includes("net") ? e.grant.net.map((h) => `https://${h}`) : [];
     void bridge.sendSandboxResourceReady({ html, csp: { connectDomains } });
-  };
+  });
   bridge.onopenlink = async ({ url: link }) => {
     // Only web links, in a new tab that can't reach back.
     if (/^https?:\/\//.test(link)) window.open(link, "_blank", "noopener,noreferrer");

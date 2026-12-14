@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 160,
+  "singleQuote": false,
+  "semi": true,
+  "trailingComma": "all",
+  "objectWrap": "collapse",
+  "ignorePatterns": [
+    "guest/**",
+    "sites/**",
+    "packages/noveo-saas-starter/**",
+    "apps/extension/safari/**",
+    "src/mcp/docs-index.json",
+    "src/ui/prices.json",
+    "**/*.min.js",
+    "pnpm-lock.yaml"
+  ]
+}

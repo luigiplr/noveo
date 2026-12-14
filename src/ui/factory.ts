@@ -17,7 +17,7 @@ import { repairBaseUrl } from "./baseUrl";
 import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, problems, saveSettings, setRelayUp, type ModelSettings } from "./settings";
 import { viaRelay, viaTunnel } from "./modelNetwork";
 import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble } from "@/modelRetry";
-import { relayAvailable, tunnelFetch } from "@/net";
+import { netFetch, relayAvailable } from "@/net";
 import { kv } from "./kv";
 import { guidesPrompt, syncUserSkills } from "@/skillsCatalog";
 import { agentConfigKey } from "@/agentConfig";
@@ -61,6 +61,8 @@ export type ChatItem =
       by?: { name: string; color: string }; ai?: string;
     }
   | { kind: "agent"; id: number; text: string; /** A plan turn's reply that holds a plan: shown as the plan card. */ plan?: boolean; /** The card's edits and whether it was built. */ card?: PlanCardState }
+  /** The model's reasoning before a reply or a step, timed from its first word to its last. */
+  | { kind: "thought"; id: number; text: string; startedAt: number; endedAt?: number }
   | {
       kind: "tool"; id: number; callId: string; name: string; arg: string; state: "run" | "done" | "error"; detail?: string;
       /** The tool's input as the model sent it. */
@@ -915,11 +917,27 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (state.viewing !== null) { set({ viewing: null }); void show(); }
 
   let reply: number | null = null;
+  let thought: number | null = null;
+  const endThought = () => {
+    if (thought !== null) patchItem(thought, { endedAt: Date.now() });
+    thought = null;
+  };
   /** Whether the agent wrote a file this turn (the fix-it pass checks only then). */
   let wrote = false;
   const tools = new Map<string, number>();
   const ui: AgentUi = rec.wrap({
+    reasoning(delta) {
+      reply = null;
+      if (thought === null) {
+        thought = nextId();
+        push({ kind: "thought", id: thought, text: delta, startedAt: Date.now() });
+      } else {
+        const id = thought;
+        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "thought" ? { ...c, text: c.text + delta } : c)) }));
+      }
+    },
     text(delta) {
+      endThought();
       if (reply === null) {
         reply = nextId();
         push({ kind: "agent", id: reply, text: delta });
@@ -932,6 +950,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     },
     toolStart(callId, name, input) {
       reply = null;
+      endThought();
       const i = (input ?? {}) as Record<string, unknown>;
       const d = doing(name, i);
       if (d) {
@@ -1017,6 +1036,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
   const done = (r: Awaited<ReturnType<typeof runTurn>>, since: number) => {
+    endThought();
     const secs = ((performance.now() - since) / 1000).toFixed(1);
     const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
@@ -1050,6 +1070,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const trouble = takeModelTrouble();
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
+    endThought();
     setTurnMode("build");
     set({ turnNote: null });
     try {
@@ -1311,7 +1332,7 @@ export async function redoLast(text?: string, images?: PromptImage[], files?: Pr
 export const clearNotice = () => set({ notice: null });
 
 // --- the agent's questions (ask_user) ---------------------------------------------------
-let asking: { id: number; resolve: (answers: string[]) => void; reject: (e: unknown) => void } | null = null;
+let asking: { id: number; resolve: (answers: string[]) => void; reject: (e: Error) => void } | null = null;
 /** Shows the agent's questions in the chat and resolves with the person's answers. */
 function askUser(questions: import("@/agent").AskQuestion[], signal?: AbortSignal): Promise<string[]> {
   asking?.reject(new DOMException("Replaced by newer questions", "AbortError"));
@@ -1653,7 +1674,7 @@ Object.assign(window, {
     /** For scripts/ui-shots.mjs: puts the views in a state to look at. */
     _set: (patch: Partial<State>) => set(patch),
     pilot: { say, moveTo, rest },
-    net: { tunnelFetch, relayAvailable },
+    net: { netFetch, relayAvailable },
     projects: { open: openProject, create: newProject, rename: renameProject, remove: deleteProject, refresh: refreshProjects },
   },
 });

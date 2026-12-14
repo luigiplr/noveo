@@ -129,7 +129,7 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
               <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={!!busy} onClick={() => void run(`key:${k.id}`, () => removePasskey(k.id))}>Remove</Button>
             </div>
           ))}
-          <button className="flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-ui hover:bg-accent/50 disabled:opacity-50" disabled={!!busy} onClick={() => void run("addkey", () => addPasskey())}>
+          <button type="button" className="flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-ui hover:bg-accent/50 disabled:opacity-50" disabled={!!busy} onClick={() => void run("addkey", () => addPasskey())}>
             {busy === "addkey" ? <Spinner /> : <Plus className="size-3.5 text-muted-foreground" />} Add a passkey
           </button>
         </div>

@@ -73,7 +73,7 @@ export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
     openPicker: (p) => setTimeout(() => setPicker(p), 0),
     showHelp: () => setHelp(true),
     showCost: () => setCost(true),
-    setText: (t) => aui.composer().setText(t),
+    setText: (t) => aui.composer.setText(t),
   };
   const icons = Object.fromEntries(commands.map((c) => [c.id, c.icon ?? SquareSlash])) as Record<string, LucideIcon>;
   return (

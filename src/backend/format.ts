@@ -63,7 +63,7 @@ export function generatePassword(random: (n: number) => Uint8Array = (n) => cryp
 type ApiKey = { name?: string; type?: string | null; api_key?: string | null };
 /** The key a browser may hold: the legacy anon key, else the newer publishable one. */
 export function pickAnonKey(keys: ApiKey[]): string | undefined {
-  return (keys.find((k) => k.name === "anon" && k.api_key)?.api_key ?? keys.find((k) => k.type === "publishable" && k.api_key)?.api_key) || undefined;
+  return (keys.find((k) => k.name === "anon" && k.api_key)?.api_key ?? keys.find((k) => k.type === "publishable" && k.api_key)?.api_key) ?? undefined;
 }
 
 /** db/migrations/20261213190000_add_todos.sql, the migrate tool's naming. */

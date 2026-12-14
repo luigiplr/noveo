@@ -153,7 +153,7 @@ async function uploadBySha(ctx: DeployContext, v: VercelCore, teamId: string | u
   for (const [i, f] of files.entries()) {
     ctx.progress("Uploading", i / files.length);
     const sha = await digest("SHA-1", f.bytes);
-    await value(deploymentsUploadFile(v, { teamId, xVercelDigest: sha, contentLength: f.bytes.length, requestBody: f.bytes }, { fetchOptions: { signal: ctx.signal } }), ctx.signal);
+    await value(deploymentsUploadFile(v, { teamId, xVercelDigest: sha, contentLength: f.bytes.length, requestBody: f.bytes }, { signal: ctx.signal }), ctx.signal);
     refs.push({ file: f.path, sha, size: f.bytes.length });
   }
   ctx.progress("Uploading", 1);

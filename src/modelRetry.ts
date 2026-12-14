@@ -57,8 +57,9 @@ let failures = 0;
 
 function sleep(ms: number, signal?: AbortSignal | null) {
   return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-    const stop = () => { clearTimeout(t); reject(signal!.reason ?? new DOMException("Aborted", "AbortError")); };
+    const why = (): Error => (signal?.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
+    if (signal?.aborted) return reject(why());
+    const stop = () => { clearTimeout(t); reject(why()); };
     const t = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
     signal?.addEventListener("abort", stop, { once: true });
   });

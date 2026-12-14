@@ -20,7 +20,7 @@ function HeaderTabs<T extends string>({ value, onChange, options, popped, compac
       {options.map(([v, label, Icon]) => {
         const on = value === v;
         return (
-          <button
+          <button type="button"
             key={v}
             role="tab"
             aria-selected={on}

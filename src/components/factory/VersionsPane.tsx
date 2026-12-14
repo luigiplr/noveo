@@ -247,7 +247,7 @@ function VersionRow({ on, onClick, title, sub, thumb, dot, children }: {
 }) {
   return (
     <div className={cn(on && "bg-accent/50")}>
-      <button onClick={onClick} aria-current={on || undefined} className={cn("flex w-full items-center gap-1.5 py-1.5 pr-2 pl-2 text-left hover:bg-accent", on ? "text-foreground" : "text-muted-foreground")}>
+      <button type="button" onClick={onClick} aria-current={on || undefined} className={cn("flex w-full items-center gap-1.5 py-1.5 pr-2 pl-2 text-left hover:bg-accent", on ? "text-foreground" : "text-muted-foreground")}>
         <ChevronRight className={cn("size-3 shrink-0 transition-transform", on && "rotate-90")} />
         {!dot && <Thumb src={thumb} className="w-9 rounded [&_svg]:size-3" />}
         <span className="min-w-0 flex-1">
@@ -271,7 +271,7 @@ function FileList({ changes, file, onPick }: { changes: Change[]; file: string |
   return (
     <div className="pb-1">
       {changes.map((c) => (
-        <button
+        <button type="button"
           key={c.path}
           title={c.path}
           onClick={() => onPick(c.path)}
@@ -355,7 +355,7 @@ function CompareView({ a, b, unsaved, onChange, onClose }: {
             <span className="truncate">Switch to {other.label}</span>
           </Button>
         )}
-        <button onClick={onClose} aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+        <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
           <X className="size-3.5" />
         </button>
       </div>

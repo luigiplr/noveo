@@ -323,7 +323,7 @@ function MobileTabs({ value, onChange, appUp }: { value: MobileTab; onChange: (v
         const on = value === v;
         const waiting = v !== "chat" && !appUp;
         return (
-          <button
+          <button type="button"
             key={v}
             role="tab"
             aria-selected={on}

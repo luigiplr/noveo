@@ -82,7 +82,7 @@ function Row({ e, newer }: { e: InstalledPackage; newer: string | null }) {
     <li className={cn("transition-opacity", !e.enabled && "opacity-70")}>
       <div className="flex items-center gap-3 px-3 py-2.5">
         <PackageMark name={e.name} className="size-8" />
-        <button className="min-w-0 flex-1 text-left outline-none" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <button type="button" className="min-w-0 flex-1 text-left outline-none" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-ui font-medium">{name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{e.version}{e.pending ? ` → ${e.pending.version}` : newer ? ` → ${newer}` : ""}</span>

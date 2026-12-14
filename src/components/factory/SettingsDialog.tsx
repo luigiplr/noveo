@@ -302,7 +302,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 
                 {!signsIn && (
                   <div>
-                    <button
+                    <button type="button"
                       onClick={() => setAdvanced((a) => !a)}
                       className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                       aria-expanded={advanced}

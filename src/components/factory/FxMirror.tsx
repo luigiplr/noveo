@@ -65,6 +65,8 @@ function Line({ item }: { item: ChatItem }) {
           {item.arg && <span className="min-w-0 truncate">{item.arg}</span>}
         </div>
       );
+    case "thought":
+      return null;
     case "meta":
       return <div className={cn("my-1", item.tone === "error" ? "text-destructive" : "text-muted-foreground/80")}>{item.text}</div>;
   }

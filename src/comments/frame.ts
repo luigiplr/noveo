@@ -97,7 +97,7 @@ export function bindShortcut(iframe: HTMLIFrameElement, pane: HTMLElement, toggl
 export function watchLayout(iframe: HTMLIFrameElement, pane: HTMLElement, changed: () => void): () => void {
   let raf = 0, timer: ReturnType<typeof setTimeout> | undefined;
   const now = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; changed(); }); };
-  const soon = () => { if (!timer) timer = setTimeout(() => { timer = undefined; now(); }, 100); };
+  const soon = () => { timer ??= setTimeout(() => { timer = undefined; now(); }, 100); };
   let win: Window | null = null;
   let mo: MutationObserver | null = null;
   let ro: ResizeObserver | null = null;

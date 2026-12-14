@@ -556,6 +556,8 @@ function insert(el: Element, text: string) {
     return true;
   }
   if (editable(el)) {
+    // Deprecated, and still the only way to type into a contenteditable that fires input events and keeps undo.
+    // oxlint-disable-next-line typescript/no-deprecated
     el.ownerDocument.execCommand("insertText", false, text);
     return true;
   }
@@ -701,7 +703,10 @@ function defaultAction(el: Element, k: string, m: Mods) {
     return;
   }
   if (editable(el)) {
+    // The same as insertText above: no other way keeps the editor's input events and undo.
+    // oxlint-disable-next-line typescript/no-deprecated
     if (k === "Backspace") return void el.ownerDocument.execCommand("delete");
+    // oxlint-disable-next-line typescript/no-deprecated
     if (k === "Delete") return void el.ownerDocument.execCommand("forwardDelete");
     if (k.length === 1 && !command) return void insert(el, k);
     return;

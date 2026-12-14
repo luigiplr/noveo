@@ -4,7 +4,7 @@
 // Stop hands the queued messages back to the composer.
 import { createMessageQueue, type AppendMessage, type MessageQueueController, type QueueItemState } from "@assistant-ui/react";
 import { getState, onFactory, send, type PromptImage } from "@/ui/factory";
-import { promptOf, type RefusedPrompt } from "./runtime";
+import { promptOf, type RefusedPrompt } from "./prompt";
 
 type Prompt = ReturnType<typeof promptOf>;
 
@@ -29,7 +29,7 @@ export function createChatQueue(onRefused: (why: string, prompt: RefusedPrompt) 
   const originals = new Map<string, AppendMessage>();
   const promptFor = (item: QueueItemState): Prompt => {
     const m = originals.get(item.id);
-    return m ? promptOf(m) : { text: item.prompt, images: [], files: [] };
+    return m ? promptOf(m) : { text: item.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n"), images: [], files: [] };
   };
   const controller = createMessageQueue({
     run(message) {

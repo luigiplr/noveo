@@ -264,7 +264,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
                   t === current ? "bg-term text-foreground shadow-[inset_0_-1px_0_var(--term-bg)]" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <button
+                <button type="button"
                   onClick={() => setCurrent(t)}
                   onAuxClick={(e) => e.button === 1 && closeTab(t)}
                   aria-current={t === current ? "page" : undefined}
@@ -272,7 +272,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
                 >
                   {base(t)}
                 </button>
-                <button
+                <button type="button"
                   onClick={(e) => { e.stopPropagation(); closeTab(t); }}
                   className="grid size-4 place-items-center rounded hover:bg-accent"
                   aria-label={`Close ${t}`}
@@ -327,7 +327,7 @@ function SideSwitch({ value, onChange }: { value: Side; onChange: (s: Side) => v
   return (
     <div className="flex items-center gap-0.5" role="tablist">
       {(["files", "versions"] as const).map((s) => (
-        <button
+        <button type="button"
           key={s}
           role="tab"
           aria-selected={value === s}
@@ -378,7 +378,7 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
     const Icon = isOpen ? FolderOpen : Folder;
     return (
       <>
-        <button
+        <button type="button"
           style={{ paddingLeft: 8 + depth * 12 }}
           onClick={() => { const n = new Set(open); if (isOpen) n.delete(node.path); else n.add(node.path); setOpen(n); }}
           className="flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -401,7 +401,7 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
         selected === node.path ? "bg-accent text-foreground" : "text-muted-foreground",
       )}
     >
-      <button
+      <button type="button"
         style={{ paddingLeft: 8 + depth * 12 + 18 }}
         onClick={() => onSelect(node.path)}
         aria-current={selected === node.path ? "true" : undefined}
@@ -413,7 +413,7 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
       {dirty.has(node.path) && <StatusDot tone="dirty" />}
       <FileDots path={node.path} />
       {onDelete && (
-        <button
+        <button type="button"
           onClick={(e) => { e.stopPropagation(); if (confirm) onDelete(node.path); else setConfirm(true); }}
           className={cn("shrink-0 rounded px-1 text-2xs hover:bg-background", confirm ? "text-destructive" : "hidden text-muted-foreground group-hover:block")}
           aria-label={confirm ? `Confirm deleting ${node.path}` : `Delete ${node.path}`}

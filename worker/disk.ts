@@ -63,7 +63,7 @@ export async function serveDisk(request: Request, assets: Assets): Promise<Respo
   const name = decodeURIComponent(url.pathname.slice("/unk/".length));
   if (name.includes("/")) return null;
   let version = /^(?:data|next)-(.+?)\.(?:img|snap\.gz)$/.exec(name)?.[1];
-  if (!version) version = (await (await asset(assets, url.origin, "/unk/disk.json")).json<{ version: string }>()).version;
+  version ??= (await (await asset(assets, url.origin, "/unk/disk.json")).json<{ version: string }>()).version;
   const index = await indexFor(assets, url.origin, version);
   const base = `/unk/${index.version}/`;
 

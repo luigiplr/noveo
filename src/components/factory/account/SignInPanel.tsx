@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { siGithub, siGoogle } from "simple-icons";
 import { ArrowLeft, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,13 +45,13 @@ export function SignInPanel({ title = "Sign in to Noveo", line, onChatGPT, class
     }
   }
 
-  const send = (e?: FormEvent) => {
+  const send = (e?: SubmitEvent) => {
     e?.preventDefault();
     const to = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { setError("That doesn't look like an email address."); return; }
     void run("email", async () => { await sendEmailCode(to); setSentTo(to); setCode(""); });
   };
-  const verify = (e?: FormEvent) => {
+  const verify = (e?: SubmitEvent) => {
     e?.preventDefault();
     if (!sentTo || code.length !== 6) return;
     void run("code", () => verifyEmailCode(sentTo, code));

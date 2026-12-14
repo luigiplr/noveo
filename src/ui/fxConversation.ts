@@ -56,7 +56,7 @@ export async function writeConversation(project: string, history: FxHistory, mod
   if (!history.length) return resetConversation(project);
   const id = await currentSessionId(project);
   const prev = await kv.get<Rec>(sessionKey(project, id));
-  const base = (prev && decode(prev.bytes)) || {};
+  const base = (prev && decode(prev.bytes)) ?? {};
   const now = Date.now();
   // In fx's own key order, or fx won't resume it (src/ui/fxSession.ts).
   const record = sessionRecord(base, id, history, model, now);

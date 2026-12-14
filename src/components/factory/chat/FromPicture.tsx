@@ -26,7 +26,7 @@ export function FromPictureButton() {
   const pick = async (files: FileList | null) => {
     const file = [...(files ?? [])].find((f) => IMAGES.split(",").includes(f.type));
     if (!file) return;
-    const composer = aui.composer();
+    const composer = aui.composer;
     await composer.addAttachment(file).catch(() => {});
     if (!composer.getState().text.trim()) composer.setText(DESIGN_PROMPT);
     document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
@@ -82,7 +82,7 @@ export function MatchDesignChip() {
     <button
       type="button"
       onClick={() => {
-        aui.composer().setText(DESIGN_PROMPT);
+        aui.composer.setText(DESIGN_PROMPT);
         document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
       }}
       className="flex h-7 items-center gap-1.5 self-end rounded-lg border px-2.5 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
