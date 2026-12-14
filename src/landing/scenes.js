@@ -164,7 +164,8 @@ export function mountScenes(root, logos) {
         else shown = 0.0;
       }
       if (kind < 1.5 || kind > 3.5) {
-        float g = clamp((uTime - 0.2 - delay * 1.0) / 1.2, 0.0, 1.0); g = g * g * (3.0 - 2.0 * g);
+        // The stack is simply there when it comes into view: no gathering in from nothing.
+        float g = 1.0;
         vec3 placed = position + vec3(0.0, open * uOpen, 0.0) + slide;
         p = mix(aFrom, placed, g) + vec3(sin(uTime * 1.1 + ph * 30.0), cos(uTime * 0.9 + ph * 20.0), sin(uTime + ph * 10.0)) * 0.006;
         a = mix(0.05, kind > 0.5 && kind < 1.5 ? 0.95 : (kind > 3.5 ? 0.32 : 0.7), g);
@@ -762,7 +763,7 @@ export function mountScenes(root, logos) {
       u.uSlot.value = v.cur; u.uPrev.value = v.prev; u.uSwap.value = reduced ? 1 : Math.min(1, (t - v.swapAt) / STACK_SWAP);
     } else if (b.spec.three) {
       const narrow = w < 560, inHero = v.name === "aStack";
-      u.uOpen.value = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.9) / 1.6)) ** 0.7;
+      u.uOpen.value = 1; // open from the first frame, labels and all
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
       const yaw = (narrow ? -0.25 : -0.62) + (reduced ? 0 : Math.sin(t * 0.16) * 0.22) + v.lean[0] * 0.25;
       const pitch = (narrow ? 0.22 : 0.36) + v.lean[1] * 0.12;
