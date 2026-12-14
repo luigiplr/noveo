@@ -70,7 +70,7 @@ export async function cloudflareAccounts(net: typeof fetch, token: string): Prom
 export const cloudflareUser = (net: typeof fetch, token: string): Promise<string | undefined> =>
   client(net, token).user.get().then((u) => (u as { email?: string }).email, () => undefined);
 
-const ext = (p: string) => (p.match(/\.([^./]+)$/)?.[1] ?? "").toLowerCase();
+export const ext = (p: string) => (p.match(/\.([^./]+)$/)?.[1] ?? "").toLowerCase();
 
 /** Static assets up: returns the completion token the script upload attaches. */
 async function uploadAssets(ctx: DeployContext, cf: Cloudflare, accountId: string, files: SourceFile[]): Promise<string> {
@@ -111,7 +111,7 @@ async function uploadAssets(ctx: DeployContext, cf: Cloudflare, accountId: strin
 }
 
 /** The Worker's modules from a vinext build (dist/server), by @cloudflare/vite-plugin's rules. */
-function workerModules(out: BuildOutput, log: DeployContext["log"]): { main: string; parts: File[] } {
+export function workerModules(out: BuildOutput, log: DeployContext["log"]): { main: string; parts: File[] } {
   const w = out.wrangler ?? {};
   const main: string = w.main ?? "index.js";
   const parts: File[] = [];

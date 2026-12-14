@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Terminal } from "@xterm/xterm";
-import { CircleHelp, Columns2, Loader2, Plus, Rows2, X } from "lucide-react";
+import { CircleHelp, Columns2, Plus, Rows2, X } from "lucide-react";
 import { XTerm } from "./XTerm";
 import { attachShell, type Attached } from "@/ui/linuxShell";
 import { registerTerminal } from "@/ui/terminals";
@@ -18,6 +18,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/ui/utils";
 import { NO_AUTOFILL } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { Kbd } from "@/components/ui/kbd";
 
 // The Linux tab as a terminal multiplexer, laid out and driven like tmux: windows (shells, the
 // dev server, the boot log) in a status line at the bottom, each window split into panes, and
@@ -315,7 +317,7 @@ export function LinuxPane({ active }: { active: boolean }) {
         )}
         {!linuxReady && shellsHere && (
           <div className="absolute inset-0 z-20 grid place-items-center bg-term text-xs text-muted-foreground">
-            <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Starting Linux…</span>
+            <span className="flex items-center gap-2"><Spinner /> Starting Linux…</span>
           </div>
         )}
       </div>
@@ -367,11 +369,11 @@ export function LinuxPane({ active }: { active: boolean }) {
 // tmux's green, softened for the app: one hue for the bar, the current window and the active
 // pane's border, in light and dark.
 const TMUX = {
-  bar: "bg-[oklch(0.94_0.03_155)] text-[oklch(0.33_0.06_155)] dark:bg-[oklch(0.25_0.03_155)] dark:text-[oklch(0.86_0.045_155)]",
-  on: "bg-[oklch(0.5_0.1_155)] text-white dark:bg-[oklch(0.74_0.1_155)] dark:text-[oklch(0.2_0.03_155)]",
-  hover: "hover:bg-[oklch(0.5_0.1_155/0.1)] active:bg-[oklch(0.5_0.1_155/0.18)] dark:hover:bg-[oklch(0.74_0.1_155/0.12)] dark:active:bg-[oklch(0.74_0.1_155/0.2)]",
-  focus: "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[oklch(0.5_0.1_155)] dark:focus-visible:ring-[oklch(0.74_0.1_155)]",
-  border: "border-[oklch(0.55_0.1_155)] dark:border-[oklch(0.7_0.1_155)]",
+  bar: "bg-tmux-bar text-tmux-bar-text",
+  on: "bg-tmux text-tmux-on",
+  hover: "hover:bg-tmux/10 active:bg-tmux/18 dark:hover:bg-tmux/12 dark:active:bg-tmux/20",
+  focus: "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tmux",
+  border: "border-tmux-border",
 };
 
 /** tmux's status line: `[noveo] 0:shell* 1:dev …` on the left; the dev server, the time and the tools on the right. */
@@ -425,7 +427,7 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
   const renaming = prompt?.kind === "rename" ? layout.tabs.find((t) => t.id === prompt.tabId) : undefined;
   if (prompt?.kind === "confirm" || renaming) {
     return (
-      <div className="flex h-7 shrink-0 items-center gap-2 bg-amber-200 px-3 font-mono text-[12px] text-amber-950 dark:bg-amber-300 dark:text-black">
+      <div className="flex h-7 shrink-0 items-center gap-2 bg-warn px-3 font-mono text-xs text-black">
         {renaming ? (
           <>
             <span className="shrink-0 opacity-70">(rename-window)</span>
@@ -456,11 +458,11 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
   // What fits: the port and date go first, then the time, then the split buttons (the keys sheet has them).
   const roomy = width >= 640, mid = width >= 440, tight = width < 340;
   return (
-    <div ref={bar} className={cn("relative flex h-7 shrink-0 items-center gap-1 px-1 font-mono text-[12px] select-none", TMUX.bar)}>
+    <div ref={bar} className={cn("relative flex h-7 shrink-0 items-center gap-1 px-1 font-mono text-xs select-none", TMUX.bar)}>
       {hint && (
         <div className="absolute right-1.5 bottom-full z-30 mb-1.5 flex items-center gap-2 rounded-md border bg-popover py-1 pr-1 pl-2.5 font-sans text-xs text-popover-foreground shadow-sm animate-in fade-in slide-in-from-bottom-1">
           <span><Kbd>⌃b</Kbd> then <Kbd>c</Kbd> <Kbd>%</Kbd> <Kbd>"</Kbd> … for windows and splits. <span className="text-muted-foreground">? lists them all.</span></span>
-          <button aria-label="Dismiss" onClick={() => setHint(false)} className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3" /></button>
+          <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setHint(false)} className="text-muted-foreground hover:text-foreground"><X /></Button>
         </div>
       )}
       <span className="shrink-0 px-1.5 opacity-75">[noveo]</span>
@@ -504,10 +506,6 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
   );
 }
 
-function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border bg-muted px-1 font-mono text-[11px] text-foreground">{children}</kbd>;
-}
-
 const PREFIX_KEYS: Array<[string, string]> = [
   ["c", "New window"],
   ["%", "Split right"],
@@ -541,10 +539,10 @@ function KeysSheet({ act, onDone }: { act: (a: Action) => void; onDone: () => vo
       </Tooltip>
       <PopoverContent side="top" align="end" className="w-72 p-0" onCloseAutoFocus={(e) => { e.preventDefault(); onDone(); }}>
         <div className="flex items-center justify-between border-b px-3 py-2">
-          <span className="text-[13px] font-medium">Keys</span>
+          <span className="text-ui font-medium">Keys</span>
           <span className="text-xs text-muted-foreground">Press <Kbd>⌃b</Kbd>, then</span>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-[12.5px]">
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-xs">
           {PREFIX_KEYS.map(([k, what]) => (
             <Fragment key={k}>
               <dt className="flex gap-1">{k.split(/\s{2}|(?<=[←↑→↓]) /).map((x) => <Kbd key={x}>{x}</Kbd>)}</dt>
@@ -704,7 +702,7 @@ function PaneMenu({ view, zoomed, onFocus, term, act, children }: {
 
 function Item({ keys, children, ...props }: { keys: string; children: ReactNode } & ComponentProps<typeof ContextMenuItem>) {
   return (
-    <ContextMenuItem className="py-1 text-[13px]" {...props}>
+    <ContextMenuItem className="py-1 text-ui" {...props}>
       {children}
       {keys && <ContextMenuShortcut>{keys}</ContextMenuShortcut>}
     </ContextMenuItem>

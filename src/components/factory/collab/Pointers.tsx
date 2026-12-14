@@ -62,7 +62,7 @@ export function RemotePointers() {
           <svg width="22" height="22" viewBox="0 0 26 26" aria-hidden className="-mt-[3px] -ml-[3px]">
             <path d="M3 3 L22.5 10.6 Q14.6 14.6 10.6 22.5 Z" fill={p.color} stroke="#fff" strokeWidth="1.75" strokeLinejoin="round" />
           </svg>
-          <span className="mt-4 rounded-full px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-black/80" style={{ background: p.color }}>{p.name}</span>
+          <span className="mt-4 rounded-full px-2 py-0.5 text-2xs font-semibold whitespace-nowrap text-black/80" style={{ background: p.color }}>{p.name}</span>
         </div>
       ))}
     </>

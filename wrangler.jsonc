@@ -18,9 +18,16 @@
   },
   // noveo.dev is the site; the other custom domains (vøid.dev, v0id.build) 301 to it,
   // by a zone Redirect Rule (infra/redirects.tf), or by the Worker where there is none.
-  "vars": { "PRIMARY_HOST": "noveo.dev" },
+  "vars": { "PRIMARY_HOST": "noveo.dev", "SITES_DOMAIN": "noveo.site", "SITES_NAMESPACE": "noveo-sites", "CF_ACCOUNT_ID": "265acb62852095888449294d69cab519", "AI_GATEWAY_ID": "noveo" },
   // POST /turn (worker/turn.ts): a few TURN credential asks a minute per address. Its secrets,
   // TURN_KEY_ID and TURN_KEY_API_TOKEN, come from the key in infra/turn.tf (wrangler secret put).
+  // Noveo accounts (worker/auth): Better Auth's tables, from migrations/ (scripts/auth-schema.mjs).
+  // The database is infra/accounts.tf (its `accounts_database_id` output).
+  "d1_databases": [{ "binding": "DB", "database_name": "noveo-accounts", "database_id": "94f41c22-fc97-4904-88b9-3e330e7fe803", "migrations_dir": "migrations" }],
+  // Noveo hosting (worker/sites/api.ts): site pointers in KV, static files in R2, both read by
+  // the dispatch Worker on *.noveo.site (sites/). Ids from infra/hosting.tf.
+  "kv_namespaces": [{ "binding": "SITES_KV", "id": "df6ef56e964043418ed953e650f5f58a" }],
+  "r2_buckets": [{ "binding": "SITES_BUCKET", "bucket_name": "noveo-sites" }],
   "ratelimits": [{ "name": "TURN_LIMIT", "namespace_id": "4801", "simple": { "limit": 6, "period": 60 } }],
   "observability": { "enabled": true }
 }

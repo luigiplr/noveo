@@ -53,7 +53,7 @@ export type AgentUi = {
   subagent?(callId: string, step: { id: string; name: string; arg: string; state: "run" | "done" | "error" }): void;
   /** Asks the person in the chat (ask_user) and waits for their answers, one per question. */
   ask?(questions: AskQuestion[], signal?: AbortSignal): Promise<string[]>;
-  /** The project's problems as text (src/diagnostics.ts): tsc, ESLint, next dev, the preview's console. */
+  /** The project's problems as text (src/diagnostics.ts): TypeScript 7, oxlint, the dev server, the preview's console. */
   diagnose?(): Promise<string>;
   /** Screenshots of the preview at 400 and 1440 px, light and dark (design_review, src/ui/views.ts). */
   captureViews?: Capture;
@@ -403,7 +403,7 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
     },
     ...(ui.diagnose ? [{
       name: "diagnostics",
-      description: "Lists the project's problems in one go: TypeScript (tsc --noEmit) and ESLint when the project has them, next dev's compile errors, and the preview's runtime console errors and hydration warnings, each with file:line where known. Reloads the preview to read its console. Slower than check_preview (tsc and ESLint run on the emulated CPU): use it before you finish a larger change.",
+      description: "Lists the project's problems in one go: a TypeScript typecheck (TypeScript 7, native) when there's a tsconfig.json, oxlint on every project, the dev server's compile errors, and the preview's runtime console errors and hydration warnings, each with file:line where known. Reloads the preview to read its console. Both checkers are native and take seconds (the first run installs them once): run it after each meaningful change.",
       idempotent: true,
       inputSchema: { type: "object", properties: {} },
       execute: () => ui.diagnose!(),

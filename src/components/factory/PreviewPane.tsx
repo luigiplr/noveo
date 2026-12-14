@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronRight, CircleAlert, Loader2, RotateCw, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { deviceFit, deviceStyle, setDeviceScale, useDeviceView } from "@/ui/prev
 import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
 import { SessionBadge } from "./collab/People";
+import { Spinner } from "@/components/ui/spinner";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -314,7 +315,7 @@ function Center({ children, className }: { children: React.ReactNode; className?
  * moving points say it is working; a step shows, as one line, only once it has failed or is stuck.
  */
 /** The line under the scene's word: what it is doing now. Each new line fades up into place. */
-const NOTE = "text-[14px] leading-6 tracking-[-0.006em] text-muted-foreground text-balance animate-in fade-in slide-in-from-bottom-1 duration-300";
+const NOTE = "text-sm leading-6 tracking-[-0.006em] text-muted-foreground text-balance animate-in fade-in slide-in-from-bottom-1 duration-300";
 
 function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
@@ -343,7 +344,7 @@ function Booting({ word = "Starting", note }: { word?: string; note?: string | n
               <StepIcon step={stuck} />
               {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
               <span aria-hidden>·</span>
-              <button onClick={() => setLog((o) => !o)} className="underline-offset-4 hover:text-foreground hover:underline">{log ? "Hide log" : "Boot log"}</button>
+              <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
             </p>
           )}
           {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
@@ -357,7 +358,7 @@ function StepIcon({ step }: { step: BootStep }) {
   return (
     <span className="grid size-3.5 shrink-0 place-items-center">
       {step.state === "done" && <Check className="size-3.5 text-ok" />}
-      {step.state === "active" && <Loader2 className="size-3.5 animate-spin" />}
+      {step.state === "active" && <Spinner />}
       {step.state === "pending" && <span className="size-1.5 rounded-full bg-border" />}
       {step.state === "error" && <CircleAlert className="size-3.5 text-destructive" />}
     </span>
@@ -404,12 +405,12 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
     }, () => setNote("Nothing on the disk could be read.")).finally(() => setBusy(null));
   };
   const reset = () => { setBusy("reset"); void resetLinux().catch(() => setBusy(null)); };
-  const spin = (k: typeof busy) => (busy === k ? <Loader2 className="size-3.5 animate-spin" /> : null);
+  const spin = (k: typeof busy) => (busy === k ? <Spinner /> : null);
   return (
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
-        <p className="text-[15px] font-medium tracking-tight">Linux couldn't start</p>
-        <p className="mt-1 text-[13px] text-balance text-muted-foreground">{why}</p>
+        <p className="text-title font-medium tracking-tight">Linux couldn't start</p>
+        <p className="mt-1 text-ui text-balance text-muted-foreground">{why}</p>
         {problem === "disk-in-use" ? (
           <div className="mt-4 flex justify-center gap-2">
             <Button size="sm" onClick={useHere} disabled={busy !== null}>{spin("repair")} {busy === "repair" ? "Moving it here…" : "Use it here"}</Button>
@@ -418,7 +419,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
         ) : problem === "disk-broken" ? (
           confirmReset ? (
             <div className="mt-4 rounded-lg border px-4 py-3">
-              <p className="text-[13px]">Reset Linux? Projects you haven't saved are lost. Chats and versions stay.</p>
+              <p className="text-ui">Reset Linux? Projects you haven't saved are lost. Chats and versions stay.</p>
               <div className="mt-3 flex justify-center gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)} disabled={busy !== null}>Cancel</Button>
                 <Button size="sm" variant="destructive" onClick={reset} disabled={busy !== null}>{spin("reset")} Reset Linux</Button>
@@ -466,14 +467,14 @@ function BuildFailed({ errors, busy }: { errors: string; busy: boolean }) {
       <div data-void-text className="w-full max-w-2xl">
         <div className="flex items-center gap-2">
           <CircleAlert className="size-4 text-destructive" />
-          <p className="text-[15px] font-medium tracking-tight">Build error</p>
+          <p className="text-title font-medium tracking-tight">Build error</p>
           <span className="ml-auto text-xs text-muted-foreground">{lane === "turbo" ? "Turbopack" : "Instant"}</span>
         </div>
-        <p className="mt-1 text-[13px] text-muted-foreground">
+        <p className="mt-1 text-ui text-muted-foreground">
           {fixing ? `${fixing}…` : busy ? "The agent sees it too." : "The agent can fix it."}
         </p>
         <div className="mt-4 overflow-hidden rounded-lg border">
-          <div className="border-b bg-destructive/5 px-4 py-2.5 font-mono text-[12.5px] text-destructive">{first}</div>
+          <div className="border-b bg-destructive/5 px-4 py-2.5 font-mono text-xs text-destructive">{first}</div>
           {rest.length > 0 && (
             <pre className="max-h-[50vh] overflow-auto bg-surface px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{rest.join("\n")}</pre>
           )}
@@ -518,8 +519,8 @@ function PreviewStopped({ error, note, onRestart }: { error?: string; note?: str
   return (
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
-        <p className="text-[15px] font-medium tracking-tight">Preview stopped</p>
-        <p className="mt-1 text-[13px] text-muted-foreground" role="status">{note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering."}</p>
+        <p className="text-title font-medium tracking-tight">Preview stopped</p>
+        <p className="mt-1 text-ui text-muted-foreground" role="status">{note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering."}</p>
         <div className="mt-4 flex justify-center gap-2">
           <FixItButton error={[note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering.", error].filter(Boolean).join("\n\n")} />
           <Button size="sm" variant="outline" onClick={onRestart}><RotateCw className="size-3.5" /> Restart preview</Button>
@@ -638,7 +639,7 @@ function Idle({ viewing }: { viewing: number | null }) {
         <span className="sr-only">{route === "/" ? "Nothing here yet" : `Nothing at ${route} yet`}</span>
       </div>
       {/* "tight": a close hole, so it never fades the scene's own caption just above it. */}
-      <p data-void-text="tight" className="text-[13px] text-muted-foreground">
+      <p data-void-text="tight" className="text-ui text-muted-foreground">
         {viewing !== null ? `Version ${viewing} is empty.` : route === "/" ? "Describe yours in the chat, and it builds right here." : `Nothing at ${route} yet. Describe it in the chat, and it builds right here.`}
       </p>
     </div>

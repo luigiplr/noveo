@@ -4,7 +4,7 @@ use reqwest::header::{HeaderName, HeaderValue};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -222,7 +222,7 @@ fn fetch_public(payload: FetchRequest) -> Result<(UpstreamResponse, Url), String
         .map_err(|e| e.to_string())?;
 
     for _ in 0..=MAX_REDIRECTS {
-        validate_public_url(&url)?;
+        validate_target(&url)?;
         let mut request = client.request(method.clone(), url.clone());
         for (name, value) in &headers {
             let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| "invalid request header".to_string())?;
@@ -230,7 +230,7 @@ fn fetch_public(payload: FetchRequest) -> Result<(UpstreamResponse, Url), String
             request = request.header(name, value);
         }
         if !body.is_empty() { request = request.body(body.clone()); }
-        let response = request.send().map_err(|_| "target is unreachable".to_string())?;
+        let response = request.send().map_err(|e| if e.is_timeout() { "target timed out" } else { "target is unreachable" }.to_string())?;
         if !response.status().is_redirection() {
             let final_url = response.url().clone();
             return Ok((response, final_url));
@@ -258,25 +258,13 @@ fn remove_sensitive_headers(headers: &mut HashMap<String, String>) {
     headers.retain(|name, _| !matches!(name.to_ascii_lowercase().as_str(), "authorization" | "x-api-key" | "cookie" | "proxy-authorization"));
 }
 
-fn validate_public_url(url: &Url) -> Result<(), String> {
-    if !matches!(url.scheme(), "http" | "https") { return Err("only public http(s) targets".into()); }
+/// Like the Wisp server, /fetch reaches any host by the user's choice: the internet, their LAN
+/// and tailnet, and this machine. It takes only http(s) URLs, without credentials in them.
+fn validate_target(url: &Url) -> Result<(), String> {
+    if !matches!(url.scheme(), "http" | "https") { return Err("only http(s) targets".into()); }
     if !url.username().is_empty() || url.password().is_some() { return Err("target credentials are refused".into()); }
-    let host = url.host_str().ok_or("target has no host")?.trim_end_matches('.').to_ascii_lowercase();
-    if !host.contains('.') || host.ends_with(".local") || host.ends_with(".internal") || host.ends_with(".lan") || host.ends_with(".home.arpa") || host.ends_with(".ts.net") || host.ends_with(".onion") {
-        return Err("private targets are refused".into());
-    }
-    if let Ok(ip) = host.parse::<IpAddr>() { return public_ip(ip).then_some(()).ok_or("private targets are refused".into()); }
-    let port = url.port_or_known_default().ok_or("invalid target port")?;
-    let addresses: Vec<SocketAddr> = (host.as_str(), port).to_socket_addrs().map_err(|_| "target DNS failed".to_string())?.collect();
-    if addresses.is_empty() || addresses.iter().any(|a| !public_ip(a.ip())) { return Err("private targets are refused".into()); }
+    url.host_str().ok_or("target has no host")?;
     Ok(())
-}
-
-fn public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_broadcast() || ip.is_documentation() || ip.is_unspecified() || (ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1])) || ip.octets()[0] >= 224),
-        IpAddr::V6(ip) => !(ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_multicast() || ip.is_unspecified()),
-    }
 }
 
 fn stream(response: UpstreamResponse, final_url: Url, request: Request, origin: Option<&str>) {
@@ -377,10 +365,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn refuses_local_and_private_targets() {
-        for url in ["http://localhost:5173", "http://127.0.0.1:80", "http://10.0.0.2", "http://169.254.169.254", "http://[::1]", "https://foo.ts.net", "file:///etc/passwd"] {
-            let parsed = Url::parse(url).unwrap();
-            assert!(validate_public_url(&parsed).is_err(), "accepted {url}");
+    fn reaches_any_http_host() {
+        for url in ["https://example.com", "http://localhost:5173", "http://127.0.0.1:47832", "http://10.0.0.2", "http://[::1]:8080", "https://aperture.foo.ts.net", "http://100.100.1.2", "https://aperture", "http://example.onion"] {
+            assert!(validate_target(&Url::parse(url).unwrap()).is_ok(), "refused {url}");
+        }
+        for url in ["file:///etc/passwd", "ftp://example.com", "data:text/plain,hi"] {
+            assert!(validate_target(&Url::parse(url).unwrap()).is_err(), "accepted {url}");
         }
     }
 
@@ -433,7 +423,7 @@ mod tests {
     #[test]
     fn refuses_url_credentials() {
         let url = Url::parse("https://user:pass@example.com").unwrap();
-        assert!(validate_public_url(&url).is_err());
+        assert!(validate_target(&url).is_err());
     }
 
     #[test]

@@ -9,7 +9,7 @@ export function SetByOwner({ on, children }: { on: boolean; children: ReactNode 
   if (!on || !locked) return <>{children}</>;
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border bg-muted/40 px-3.5 py-3 text-[13px]">
+      <div className="rounded-lg border bg-muted/40 px-3.5 py-3 text-ui">
         <span className="font-medium">Set by {owner}</span>
         {model && <span className="text-muted-foreground"> · {model}</span>}
       </div>

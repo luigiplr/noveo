@@ -16,7 +16,8 @@ const CSP = [
   "font-src 'self' data:",
   "connect-src * data: blob:",
   "worker-src 'self' blob:",
-  "frame-src 'self' blob:",
+  // wp.noveo.dev: the WordPress host (apps/wp-host), for WordPress projects.
+  "frame-src 'self' blob: https://wp.noveo.dev",
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",

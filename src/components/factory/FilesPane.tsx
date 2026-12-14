@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, File, FileCode2, FileJson, FilePlus2, Folder, FolderOpen, Loader2, Trash2, X } from "lucide-react";
+import { ChevronRight, File, FileCode2, FileJson, FilePlus2, Folder, FolderOpen, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { exec, writeFile } from "@/linux";
@@ -11,6 +11,8 @@ import { useFolderDrop } from "./FolderDrop";
 import { NO_AUTOFILL } from "@/components/ui/input";
 import { VersionsPane } from "./VersionsPane";
 import { setEditorSide, useEditorSide, useHistoryRows } from "@/ui/checkpoints";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 
 // Monaco is a few MB: it loads when the Files tab first opens, not with the page.
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -211,7 +213,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
   if (!linuxReady || files === null)
     return (
       <div className="grid h-full place-items-center text-xs text-muted-foreground">
-        <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> {linuxReady ? "Loading files" : "Waiting for Linux"}</span>
+        <span className="flex items-center gap-2"><Spinner /> {linuxReady ? "Loading files" : "Waiting for Linux"}</span>
       </div>
     );
 
@@ -225,13 +227,13 @@ export function FilesPane({ active: shown }: { active: boolean }) {
       <div className="flex w-56 shrink-0 flex-col border-r">
         <div className="flex h-8 items-center gap-1 pr-1.5 pl-2">
           {switcher}
-          {readOnly && <span className="ml-auto truncate pr-1 text-[11px] text-muted-foreground">{viewingTitle}</span>}
+          {readOnly && <span className="ml-auto truncate pr-1 text-2xs text-muted-foreground">{viewingTitle}</span>}
           {!readOnly && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <button onClick={() => setCreating(true)} className="ml-auto rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="New file">
+                <Button variant="ghost" size="icon-xs" onClick={() => setCreating(true)} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="New file">
                   <FilePlus2 className="size-3.5" />
-                </button>
+                </Button>
               </TooltipTrigger>
               <TooltipContent>New file</TooltipContent>
             </Tooltip>
@@ -255,11 +257,11 @@ export function FilesPane({ active: shown }: { active: boolean }) {
                 onAuxClick={(e) => e.button === 1 && closeTab(t)}
                 title={t}
                 className={cn(
-                  "group flex shrink-0 cursor-default items-center gap-1.5 border-r pr-1.5 pl-3 text-[12px]",
+                  "group flex shrink-0 cursor-default items-center gap-1.5 border-r pr-1.5 pl-3 text-xs",
                   t === current ? "bg-term text-foreground shadow-[inset_0_-1px_0_var(--term-bg)]" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <span className="font-mono text-[11.5px]">{base(t)}</span>
+                <span className="font-mono text-2xs">{base(t)}</span>
                 <button
                   onClick={(e) => { e.stopPropagation(); closeTab(t); }}
                   className="grid size-4 place-items-center rounded hover:bg-accent"
@@ -272,7 +274,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
                 </button>
               </div>
             ))}
-            <div className="ml-auto flex shrink-0 items-center gap-2 px-3 font-mono text-[11px] text-muted-foreground">
+            <div className="ml-auto flex shrink-0 items-center gap-2 px-3 font-mono text-2xs text-muted-foreground">
               {current && dirty.has(current) && !readOnly && <span>⌘S to save</span>}
               {current && <span className="max-w-64 truncate">{current}</span>}
             </div>
@@ -320,7 +322,7 @@ function SideSwitch({ value, onChange }: { value: Side; onChange: (s: Side) => v
           role="tab"
           aria-selected={value === s}
           onClick={() => onChange(s)}
-          className={cn("h-6 rounded px-2 text-[12px]", value === s ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
+          className={cn("h-6 rounded px-2 text-xs", value === s ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           {s === "files" ? "Files" : "Versions"}
         </button>
@@ -332,7 +334,7 @@ function SideSwitch({ value, onChange }: { value: Side; onChange: (s: Side) => v
 function EditorLoading() {
   return (
     <div className="grid h-full place-items-center text-xs text-muted-foreground">
-      <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Loading editor</span>
+      <span className="flex items-center gap-2"><Spinner /> Loading editor</span>
     </div>
   );
 }
@@ -350,7 +352,7 @@ function NewFileRow({ onDone, onCancel }: { onDone: (p: string) => void; onCance
           if (e.key === "Escape") onCancel();
         }}
         onBlur={(e) => (e.currentTarget.value ? onDone(e.currentTarget.value) : onCancel())}
-        className="h-6 w-full rounded border bg-background px-1.5 font-mono text-[11.5px] outline-none focus:border-ring"
+        className="h-6 w-full rounded border bg-background px-1.5 font-mono text-2xs outline-none focus:border-ring"
       />
     </div>
   );
@@ -369,7 +371,7 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
         <button
           style={{ paddingLeft: 8 + depth * 12 }}
           onClick={() => { const n = new Set(open); if (isOpen) n.delete(node.path); else n.add(node.path); setOpen(n); }}
-          className="flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="flex w-full items-center gap-1.5 py-[3px] pr-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <ChevronRight className={cn("size-3 shrink-0 transition-transform", isOpen && "rotate-90")} />
           <Icon className="size-3.5 shrink-0" />
@@ -388,18 +390,18 @@ function TreeNode({ node, depth, open, setOpen, selected, dirty, onSelect, onDel
       onClick={() => onSelect(node.path)}
       onMouseLeave={() => setConfirm(false)}
       className={cn(
-        "group flex w-full cursor-default items-center gap-1.5 py-[3px] pr-1.5 text-[12.5px] hover:bg-accent",
+        "group flex w-full cursor-default items-center gap-1.5 py-[3px] pr-1.5 text-xs hover:bg-accent",
         selected === node.path ? "bg-accent text-foreground" : "text-muted-foreground",
       )}
     >
       <Icon className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{node.name}</span>
-      {dirty.has(node.path) && <span className="size-1.5 shrink-0 rounded-full bg-foreground/60" />}
+      {dirty.has(node.path) && <StatusDot tone="dirty" />}
       <FileDots path={node.path} />
       {onDelete && (
         <button
           onClick={(e) => { e.stopPropagation(); if (confirm) onDelete(node.path); else setConfirm(true); }}
-          className={cn("shrink-0 rounded px-1 text-[11px] hover:bg-background", confirm ? "text-destructive" : "hidden text-muted-foreground group-hover:block")}
+          className={cn("shrink-0 rounded px-1 text-2xs hover:bg-background", confirm ? "text-destructive" : "hidden text-muted-foreground group-hover:block")}
           aria-label={confirm ? `Confirm deleting ${node.path}` : `Delete ${node.path}`}
         >
           {confirm ? "Delete?" : <Trash2 className="size-3" />}

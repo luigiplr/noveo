@@ -1,7 +1,7 @@
 // The card under the Publish button: the live link with Copy, Open and a QR code, when it was
 // published, and Update. A running publish shows its steps; a failed one its reason.
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, Settings2, Square } from "lucide-react";
+import { Check, Copy, ExternalLink, Settings2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cancelDeploy } from "@/deploy";
 import { useDeployEnvNames } from "@/deploy/env";
@@ -11,6 +11,7 @@ import { useDeployRun } from "@/deploy/state";
 import type { DeployRecord, ProviderId } from "@/deploy/types";
 import { cn } from "@/ui/utils";
 import { Logo } from "./Logo";
+import { Spinner } from "@/components/ui/spinner";
 
 /** The link as a QR code, drawn by `qrcode` (loaded with the card). Black on white, so it scans in dark mode too. */
 function Qr({ url }: { url: string }) {
@@ -82,13 +83,13 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <Logo provider={provider} className="size-3.5 text-muted-foreground" />
-        <span className="text-[12px] text-muted-foreground">Live at</span>
+        <span className="text-xs text-muted-foreground">Live at</span>
         <span className="flex-1" />
         <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Publish settings" title="Publish settings" onClick={onSettings}>
           <Settings2 className="size-3.5" />
         </Button>
       </div>
-      <a href={url} target="_blank" rel="noreferrer" className="-mt-1.5 block truncate font-mono text-[13.5px] font-medium underline-offset-2 hover:underline">
+      <a href={url} target="_blank" rel="noreferrer" className="-mt-1.5 block truncate font-mono text-ui font-medium underline-offset-2 hover:underline">
         {url.replace(/^https:\/\//, "")}
       </a>
 
@@ -99,14 +100,14 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
           <Button asChild size="sm" variant="outline" className="justify-start">
             <a href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open</a>
           </Button>
-          <span className="mt-auto truncate text-[11.5px] text-muted-foreground">Published {ago(last.at, now)}</span>
+          <span className="mt-auto truncate text-2xs text-muted-foreground">Published {ago(last.at, now)}</span>
         </div>
       </div>
 
       {ownRun ? (
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-[12.5px]">
-            <Loader2 className="size-3.5 shrink-0 animate-spin text-agent" />
+          <div className="flex items-center gap-2 text-xs">
+            <Spinner className="text-agent" />
             <span className="min-w-0 flex-1 truncate">{phase || "Publishing"}</span>
             <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={cancelDeploy}>
               <Square className="size-2.5 fill-current" /> Stop
@@ -121,7 +122,7 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
         </div>
       ) : failed && error ? (
         <div className="space-y-2">
-          <p className="truncate text-[12.5px] text-destructive" title={error.message}>{error.message}</p>
+          <p className="truncate text-xs text-destructive" title={error.message}>{error.message}</p>
           <div className="flex gap-1.5">
             <Button size="sm" className="flex-1" onClick={onUpdate} disabled={!linuxReady}>Try again</Button>
             <Button size="sm" variant="ghost" onClick={onSettings}>Details</Button>
@@ -129,10 +130,10 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
         </div>
       ) : (
         <Button size="sm" className="w-full" variant={changed ? "default" : "outline"} onClick={onUpdate} disabled={!changed || !linuxReady || running}>
-          {!linuxReady && changed ? <><Loader2 className="size-3.5 animate-spin" /> Starting Linux…</> : running ? "Another publish is running" : changed ? "Update" : "Up to date"}
+          {!linuxReady && changed ? <><Spinner /> Starting Linux…</> : running ? "Another publish is running" : changed ? "Update" : "Up to date"}
         </Button>
       )}
-      {envLine && <p className="-mt-1 truncate text-[11.5px] text-muted-foreground" title={envLine}>{envLine}</p>}
+      {envLine && <p className="-mt-1 truncate text-2xs text-muted-foreground" title={envLine}>{envLine}</p>}
     </div>
   );
 }

@@ -1,9 +1,12 @@
 // The diagnostics tool and the harness's fix-it pass: the project's problems as one list.
-// Each checker is optional: tsc and ESLint run in the guest only when the project has them
-// installed and configured; next dev's log and the preview's console come from the factory.
+// Each checker is optional. The typecheck and lint are native binaries, so they run in seconds
+// on the emulated CPU: TypeScript 7 (the Go port) whenever the project has a tsconfig.json, and
+// oxlint (Rust) on every project. Both are installed once into Linux (TOOLS), shared by every
+// project; if that can't happen, the project's own tsc and ESLint run as before. next dev's log
+// and the preview's console come from the factory.
 // The parsers are pure (scripts/diagnostics.test.mjs tests them without a VM).
 
-export type ProblemSource = "tsc" | "eslint" | "next" | "build" | "runtime" | "hydration";
+export type ProblemSource = "tsc" | "eslint" | "oxlint" | "next" | "build" | "runtime" | "hydration";
 export type Problem = { source: ProblemSource; message: string; file?: string; line?: number; col?: number; severity: "error" | "warning" };
 
 /** What the checks need from the page and the guest. */
@@ -53,6 +56,20 @@ export function parseEslint(json: string, root = "/home/user/app/"): Problem[] {
   );
 }
 
+// oxlint --format unix: "src/b.js:2:1: message [Warning/eslint(no-debugger)]", one line each, so a
+// long report cut short by the guest's output cap still parses.
+const OXLINT_LINE = /^(.+?):(\d+):(\d+): (.*) \[(Error|Warning)\/([^\]]+)\]$/;
+
+/** `oxlint --format unix` output. */
+export function parseOxlint(output: string): Problem[] {
+  const out: Problem[] = [];
+  for (const raw of output.split("\n")) {
+    const m = OXLINT_LINE.exec(raw.trimEnd());
+    if (m) out.push({ source: "oxlint", file: m[1].replace(/^\.\//, ""), line: +m[2], col: +m[3], severity: m[5] === "Error" ? "error" : "warning", message: `${m[4]} (${m[6]})` });
+  }
+  return out;
+}
+
 const ERROR_HEAD = /error|⨯|failed|cannot|unexpected|not defined|module not found/i;
 const FILE_AT = /(?:^|\s|\.\/)((?:app|src|components|lib|pages|public|styles)\/[\w./@()[\]-]+\.(?:[cm]?[jt]sx?|css)):(\d+)(?::(\d+))?/;
 
@@ -96,22 +113,47 @@ export function parseRuntime(errors: string[]): Problem[] {
 const HAS_TSC = "test -x node_modules/.bin/tsc && test -f tsconfig.json";
 const HAS_ESLINT = "test -x node_modules/.bin/eslint && ls eslint.config.* .eslintrc* >/dev/null 2>&1";
 
+/**
+ * The native checkers, in one folder outside every project, installed by bun on first use
+ * (through the guest's registry proxy). Exact versions, at least two weeks old (AGENTS.md).
+ */
+export const TOOLS = "$HOME/.local/share/noveo-check";
+const TOOL_VERSIONS = "typescript@7.0.2 oxlint@1.95.0";
+const ENSURE_TOOLS = `T=${TOOLS}; [ -x "$T/node_modules/.bin/oxlint" ] && [ -x "$T/node_modules/.bin/tsc" ] && [ "$(cat "$T/.versions" 2>/dev/null)" = "${TOOL_VERSIONS}" ] && exit 0
+mkdir -p "$T" && cd "$T" && echo '{"private":true}' > package.json && bun add ${TOOL_VERSIONS} >/tmp/noveo-check.log 2>&1 && echo "${TOOL_VERSIONS}" > .versions`;
+/** oxlint's plugins for what the project uses, from package.json. */
+const OXLINT = `P=""; grep -q '"react"' package.json 2>/dev/null && P="$P --react-plugin --jsx-a11y-plugin"; grep -q '"next"' package.json 2>/dev/null && P="$P --nextjs-plugin"; grep -q '"vue"' package.json 2>/dev/null && P="$P --vue-plugin"
+${TOOLS}/node_modules/.bin/oxlint --format unix --import-plugin $P . 2>/dev/null`;
+
 export type DiagnosticsResult = { problems: Problem[]; ran: ProblemSource[]; skipped: string[] };
 
 export async function runDiagnostics(host: DiagnosticsHost): Promise<DiagnosticsResult> {
   const problems: Problem[] = [];
   const ran: ProblemSource[] = [];
   const skipped: string[] = [];
-  // One at a time: the guest's CPU is emulated, and two Node processes beside next dev slow all three.
-  const tsc = await host.exec(`${HAS_TSC} || exit 99; node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
-  if (tsc.code === 99) skipped.push("tsc (no TypeScript in this project)");
-  else if (tsc.code === null) skipped.push("tsc (took over 2 minutes)");
-  else { ran.push("tsc"); problems.push(...parseTsc(tsc.output)); }
+  // One at a time: the guest's CPU is emulated. The native tools first (a one-time install).
+  const native = (await host.exec(`(${ENSURE_TOOLS})`, 300_000)).code === 0;
 
-  const lint = await host.exec(`${HAS_ESLINT} || exit 99; node_modules/.bin/eslint -f json . 2>/dev/null`, 120_000);
-  if (lint.code === 99) skipped.push("eslint (not set up in this project)");
-  else if (lint.code === null) skipped.push("eslint (took over 2 minutes)");
-  else { ran.push("eslint"); problems.push(...parseEslint(lint.output)); }
+  if (native) {
+    const tsc = await host.exec(`test -f tsconfig.json || exit 99; ${TOOLS}/node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
+    // A config TypeScript 7 refuses (TS5xxx: options it dropped) falls back to the project's own tsc.
+    const refused = tsc.code !== 99 && tsc.code !== null && /error TS5\d{3}/.test(tsc.output) && !parseTsc(tsc.output).length;
+    if (tsc.code === 99) skipped.push("tsc (no tsconfig.json in this project)");
+    else if (tsc.code === null) skipped.push("tsc (took over 2 minutes)");
+    else if (!refused) { ran.push("tsc"); problems.push(...parseTsc(tsc.output)); }
+    if (refused) await projectTsc(host, ran, skipped, problems);
+
+    const lint = await host.exec(OXLINT, 120_000);
+    if (lint.code === null) skipped.push("oxlint (took over 2 minutes)");
+    else { ran.push("oxlint"); problems.push(...parseOxlint(lint.output)); }
+  } else {
+    skipped.push("the fast checkers (they couldn't be installed; see /tmp/noveo-check.log)");
+    await projectTsc(host, ran, skipped, problems);
+    const lint = await host.exec(`${HAS_ESLINT} || exit 99; node_modules/.bin/eslint -f json . 2>/dev/null`, 120_000);
+    if (lint.code === 99) skipped.push("eslint (not set up in this project)");
+    else if (lint.code === null) skipped.push("eslint (took over 2 minutes)");
+    else { ran.push("eslint"); problems.push(...parseEslint(lint.output)); }
+  }
 
   // The preview first: loading it makes next dev compile the route, so its log is current after.
   const runtime = parseRuntime(await host.runtimeErrors());
@@ -122,6 +164,14 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
   ran.push("runtime");
   problems.push(...runtime);
   return { problems, ran, skipped };
+}
+
+/** The project's own tsc (JavaScript, slow on the emulated CPU): the fallback. */
+async function projectTsc(host: DiagnosticsHost, ran: ProblemSource[], skipped: string[], problems: Problem[]) {
+  const tsc = await host.exec(`${HAS_TSC} || exit 99; node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
+  if (tsc.code === 99) skipped.push("tsc (no TypeScript in this project)");
+  else if (tsc.code === null) skipped.push("tsc (took over 2 minutes)");
+  else { ran.push("tsc"); problems.push(...parseTsc(tsc.output)); }
 }
 
 /** Errors first; warnings count but don't trigger the fix-it pass. */

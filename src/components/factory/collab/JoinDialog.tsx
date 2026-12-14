@@ -1,13 +1,14 @@
 // Joining someone's session (from the project menu, the welcome, or a #join= link), and leaving
 // one: keep a copy as your own project, or close it.
 import { useEffect, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, NO_AUTOFILL } from "@/components/ui/input";
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { join, leave, parseCodeInput, savedName, setName, takeJoinLink, useCollab } from "@/collab/session";
+import { Spinner } from "@/components/ui/spinner";
 
 const JOIN = "noveo:join", LEAVE = "noveo:leave";
 /** Opens the Join dialog, with a code filled in if given. */
@@ -59,7 +60,7 @@ export function JoinDialog() {
               {needName && (
                 <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
                   Your name
-                  <Input {...NO_AUTOFILL} value={name} maxLength={40} onChange={(e) => setNameDraft(e.target.value)} placeholder="What others see" className="h-9 text-[13px] text-foreground" />
+                  <Input {...NO_AUTOFILL} value={name} maxLength={40} onChange={(e) => setNameDraft(e.target.value)} placeholder="What others see" className="h-9 text-ui text-foreground" />
                 </label>
               )}
               <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
@@ -72,7 +73,7 @@ export function JoinDialog() {
                   onKeyDown={(e) => { if (e.key === "Enter" && valid && linuxReady) go(); }}
                   placeholder="kite-482-lamp-river"
                   spellCheck={false}
-                  className="h-12 font-mono text-[18px] tracking-wide text-foreground"
+                  className="h-12 font-mono text-heading tracking-wide text-foreground"
                 />
               </label>
               {error && <p className="text-xs text-destructive">{error}</p>}
@@ -82,7 +83,7 @@ export function JoinDialog() {
         {!busy && (
           <DialogFooter>
             <Button className="h-9 w-full" onClick={go} disabled={!valid || !linuxReady || (needName && !name.trim())}>
-              {linuxReady ? "Join" : <><Loader2 className="size-3.5 animate-spin" /> Linux is starting</>}
+              {linuxReady ? "Join" : <><Spinner /> Linux is starting</>}
             </Button>
           </DialogFooter>
         )}
@@ -101,7 +102,7 @@ function Steps() {
   const copied = join?.copied;
   return (
     <div className="flex flex-col gap-3.5">
-      <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">Joining {code}</span>
+      <span className="text-2xs font-medium tracking-wider text-muted-foreground uppercase">Joining {code}</span>
       <Step done={connected} active={!connected}>
         {connected ? "Connected" : "Looking for the session"}
         {connected && <span className="text-xs text-muted-foreground">{join!.link === "relay" ? "through a relay · encrypted" : "directly · encrypted"}</span>}
@@ -112,7 +113,7 @@ function Steps() {
         {copied && <span className="font-mono text-xs text-muted-foreground">{copied[0]} of {copied[1]} files</span>}
       </Step>
       {relayed && join?.link !== "direct" && (
-        <div className="mt-1 flex flex-col gap-1 rounded-lg border border-warn/30 bg-warn/8 px-3.5 py-3 text-[13px]">
+        <div className="mt-1 flex flex-col gap-1 rounded-lg border border-warn/30 bg-warn/8 px-3.5 py-3 text-ui">
           <span className="font-medium">This network blocks a direct link</span>
           <span className="leading-relaxed text-muted-foreground">Connecting through a relay instead. Still encrypted; it may feel a little slower.</span>
         </div>
@@ -123,8 +124,8 @@ function Steps() {
 
 function Step({ done, active, children }: { done: boolean; active: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn("flex items-center gap-2.5 text-[13px]", !done && !active && "text-muted-foreground")}>
-      {done ? <Check className="size-4 shrink-0 text-ok" /> : active ? <Loader2 className="size-4 shrink-0 animate-spin text-agent" /> : <span className="mx-[3px] size-2.5 shrink-0 rounded-full border-2" />}
+    <div className={cn("flex items-center gap-2.5 text-ui", !done && !active && "text-muted-foreground")}>
+      {done ? <Check className="size-4 shrink-0 text-ok" /> : active ? <Spinner className="size-4 text-agent" /> : <span className="mx-[3px] size-2.5 shrink-0 rounded-full border-2" />}
       <span className="flex min-w-0 flex-1 items-center justify-between gap-2">{children}</span>
     </div>
   );
@@ -157,10 +158,10 @@ export function LeaveDialog() {
         </DialogHeader>
         <DialogFooter className="gap-2">
           <Button variant="outline" className="h-9" disabled={!!working} onClick={() => void go(false)}>
-            {working === "close" && <Loader2 className="size-3.5 animate-spin" />}{ended ? "Close it" : "Leave"}
+            {working === "close" && <Spinner />}{ended ? "Close it" : "Leave"}
           </Button>
           <Button className="h-9" disabled={!!working} onClick={() => void go(true)}>
-            {working === "keep" && <Loader2 className="size-3.5 animate-spin" />}Keep a copy
+            {working === "keep" && <Spinner />}Keep a copy
           </Button>
         </DialogFooter>
       </DialogContent>

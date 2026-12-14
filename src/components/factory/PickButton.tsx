@@ -42,8 +42,8 @@ export function PickChip() {
         ? <img src={current.image.url} alt="" className="size-11 shrink-0 rounded-md border bg-background object-contain" />
         : <SquareDashedMousePointer className="mx-1.5 size-4 shrink-0 text-muted-foreground" />}
       <span className="min-w-0">
-        <span className="block truncate text-[12.5px] font-medium">{chip.title}</span>
-        <span className={current.file ? "block truncate font-mono text-[11px] text-muted-foreground" : "block truncate text-[11px] text-muted-foreground"}>{chip.detail}</span>
+        <span className="block truncate text-xs font-medium">{chip.title}</span>
+        <span className={current.file ? "block truncate font-mono text-2xs text-muted-foreground" : "block truncate text-2xs text-muted-foreground"}>{chip.detail}</span>
       </span>
       <button
         type="button"
@@ -60,7 +60,7 @@ export function PickChip() {
 /** The pick in a sent message: what was selected, in one line. */
 export function SentPickChip({ label }: { label: string }) {
   return (
-    <div className="flex h-8 max-w-[18rem] min-w-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-[12px] text-muted-foreground">
+    <div className="flex h-8 max-w-[18rem] min-w-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-xs text-muted-foreground">
       <SquareDashedMousePointer className="size-3.5 shrink-0" />
       <span className="truncate">{label}</span>
     </div>

@@ -37,9 +37,9 @@ export function QuestionCard() {
         <div className="min-w-0 flex-1 space-y-3.5">
           {q.questions.map((item, i) => (
             <div key={i}>
-              <p className="text-[13.5px] leading-relaxed font-medium">{item.question}</p>
+              <p className="text-ui leading-relaxed font-medium">{item.question}</p>
               {item.secret && (
-                <p className="mt-1 flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <KeyRound className="size-3.5 shrink-0" />
                   <span>Saved in this browser as <span className="font-mono">{item.secret}</span>. The agent never sees it.</span>
                 </p>
@@ -54,7 +54,7 @@ export function QuestionCard() {
                       title={o.description}
                       onClick={() => pick(i, o.label)}
                       className={cn(
-                        "rounded-full border px-3 py-1 text-[12.5px] transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
+                        "rounded-full border px-3 py-1 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
                         picked[i] === o.label && !typed[i]?.trim() ? "border-agent bg-agent text-white" : "bg-background text-foreground/85 hover:border-foreground/25",
                       )}
                     >
@@ -75,7 +75,7 @@ export function QuestionCard() {
                   else if (ready) answerQuestion(answers);
                 }}
                 placeholder={item.secret ? "Paste it here" : item.options?.length ? "Or in your own words…" : "Your answer…"}
-                className="mt-2 h-8 w-full rounded-lg border bg-background px-2.5 text-[13px] outline-none placeholder:text-muted-foreground/70 focus:border-ring"
+                className="mt-2 h-8 w-full rounded-lg border bg-background px-2.5 text-ui outline-none placeholder:text-muted-foreground/70 focus:border-ring"
               />
             </div>
           ))}

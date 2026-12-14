@@ -21,11 +21,15 @@ import {
 import {
   Bot,
   ArrowDown, ArrowDownUp, ArrowUp, Paperclip, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Keyboard, Loader2, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
+  GitCompare, History, Keyboard, MousePointer2, MousePointerClick, Pencil, RotateCcw, Accessibility, Database, KeyRound, ScanEye, Square, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getState, send, useFactory } from "@/ui/factory";
+import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
+
+/** What the open project is built as, for the empty chat's one line. */
+const builtAs = (kind?: string) => kind === "wordpress" ? "It's built as WordPress code" : isFrameworkKind(kind) ? `It's built with ${FRAMEWORKS[kind].label}` : "It's built as a Next.js app";
 import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
 import { QuestionCard } from "./chat/Question";
 import { cn } from "@/ui/utils";
@@ -43,6 +47,8 @@ import { ChatSkeleton } from "./LoadingSkeleton";
 import { ChatScene } from "./chat/ChatScene";
 import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
 import { restoreCheckpoint } from "./HistoryPanel";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Spinner } from "@/components/ui/spinner";
 
 const EXAMPLES: Array<[string, string]> = [
   ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
@@ -163,6 +169,7 @@ function Empty() {
   const aui = useAui();
   // No model yet: the setup card below is the one thing to do, so nothing here competes with it.
   const setup = useSetup();
+  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
   const box = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<[number, number, number] | null>(null);
   useEffect(() => {
@@ -176,9 +183,9 @@ function Empty() {
         {mark && <ChatScene mode="empty" delay={400} mark={mark} className="inset-0" />}
       </div>
       {!setup && <>
-      <h2 className="text-[17px] font-medium tracking-tight">Describe a small app</h2>
-      <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
-        It's built as a Next.js app and shows up on the right.
+      <h2 className="text-heading font-medium tracking-tight">Describe a small app</h2>
+      <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">
+        {builtAs(kind)} and shows up on the right.
       </p>
       <div className="mt-4 flex flex-wrap gap-1.5">
         {EXAMPLES.map(([label, prompt]) => (
@@ -189,7 +196,7 @@ function Empty() {
               aui.composer().setText(prompt);
               document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
             }}
-            className="rounded-full border bg-background px-3 py-1 text-[12.5px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+            className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
           >
             {label}
           </button>
@@ -244,7 +251,7 @@ function Composer() {
               <MatchDesignChip />
             </div>
             <ComposerPrimitive.Input
-              className="chat-input block max-h-52 min-h-[2.75rem] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-6 outline-none placeholder:text-muted-foreground/70"
+              className="chat-input block max-h-52 min-h-[2.75rem] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-6 outline-none placeholder:text-muted-foreground/70"
               rows={1}
               autoFocus
               submitMode="enter"
@@ -330,8 +337,8 @@ function FileChip({ name, lines, removable }: { name: string; lines?: number; re
     <>
       <FileText className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0">
-        <span className="block truncate text-[12.5px] font-medium">{pasted ? "Pasted text" : name}</span>
-        <span className="block text-[11px] text-muted-foreground">{pasted ? name.replace(/^Pasted text · /, "") : lines ? `${lines} lines` : "File"}</span>
+        <span className="block truncate text-xs font-medium">{pasted ? "Pasted text" : name}</span>
+        <span className="block text-2xs text-muted-foreground">{pasted ? name.replace(/^Pasted text · /, "") : lines ? `${lines} lines` : "File"}</span>
       </span>
     </>
   );
@@ -400,7 +407,7 @@ const UserImage: FC<ImageMessagePartProps> = ({ image, filename }) => filename =
 );
 
 const UserText: FC<{ text: string }> = ({ text }) => (
-  <div className="rounded-2xl bg-secondary px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>
+  <div className="rounded-2xl bg-secondary px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>
 );
 
 function UserMessage() {
@@ -429,7 +436,7 @@ function EditComposer() {
   return (
     <MessagePrimitive.Root className="flex flex-col items-end pl-10">
       <ComposerPrimitive.Root className="w-full rounded-2xl border bg-background shadow-xs focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15">
-        <ComposerPrimitive.Input autoFocus submitMode="enter" className="block max-h-72 min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-[14px] leading-6 outline-none" aria-label="Edit message" />
+        <ComposerPrimitive.Input autoFocus submitMode="enter" className="block max-h-72 min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-6 outline-none" aria-label="Edit message" />
         <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
           <ComposerPrimitive.Cancel asChild>
             <Button type="button" variant="ghost" size="sm" className="h-7 rounded-lg px-2.5 text-xs">Cancel</Button>
@@ -488,8 +495,8 @@ function Step({ tool }: { tool: boolean }) {
   const thinking = !note && (!tool || !activity || activity === "thinking");
   const label = note ?? (thinking ? "Thinking" : activity[0].toUpperCase() + activity.slice(1));
   return (
-    <div className="flex h-6 min-w-0 items-center gap-2 text-[13.5px]" role="status" aria-live="polite">
-      {!thinking && <Loader2 className="size-3.5 shrink-0 animate-spin text-agent motion-reduce:animate-none" aria-hidden />}
+    <div className="flex h-6 min-w-0 items-center gap-2 text-ui" role="status" aria-live="polite">
+      {!thinking && <Spinner className="text-agent motion-reduce:animate-none" />}
       <span className="text-shimmer min-w-0 truncate">{label}</span>
       {secs >= 5 && <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{Math.floor(secs)} s</span>}
     </div>
@@ -497,9 +504,11 @@ function Step({ tool }: { tool: boolean }) {
 }
 
 const IconButton: FC<React.ComponentProps<"button">> = ({ className, ...p }) => (
-  <button
+  <Button
     type="button"
-    className={cn("grid size-7 place-items-center rounded-md transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none [&_svg]:size-3.5", className)}
+    variant="ghost"
+    size="icon-sm"
+    className={cn("size-7 hover:text-foreground", className)}
     {...p}
   />
 );
@@ -536,10 +545,10 @@ const Meta: FC<DataMessagePartProps<MetaData>> = ({ data }) =>
     <div className="flex flex-wrap items-center gap-x-2">
       {data.cost ? (
         <Tip label={data.cost.detail}>
-          <div className="w-fit cursor-default text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+          <div className="w-fit cursor-default text-2xs text-muted-foreground/80 tabular-nums">{data.text}</div>
         </Tip>
       ) : (
-        <div className="text-[11.5px] text-muted-foreground/80 tabular-nums">{data.text}</div>
+        <div className="text-2xs text-muted-foreground/80 tabular-nums">{data.text}</div>
       )}
       {data.checkpoint && <RestoreHere sha={data.checkpoint} />}
     </div>
@@ -552,7 +561,7 @@ function RestoreHere({ sha }: { sha: string }) {
   const busy = useFactory((s) => s.busy);
   if (latest || !known) return null;
   return (
-    <button type="button" disabled={busy} onClick={() => void restoreCheckpoint(sha)} className="flex items-center gap-1 rounded text-[11.5px] text-muted-foreground/80 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50">
+    <button type="button" disabled={busy} onClick={() => void restoreCheckpoint(sha)} className="flex items-center gap-1 rounded text-2xs text-muted-foreground/80 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50">
       <RotateCcw className="size-3" />
       Restore to here
     </button>
@@ -622,7 +631,7 @@ function ToolGroup({ startIndex, endIndex, children }: PropsWithChildren<{ start
         type="button"
         onClick={() => setOpen(!shown)}
         aria-expanded={shown}
-        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       >
         <Wrench className="size-3.5 shrink-0 opacity-70" />
         <span className="shrink-0 font-medium text-foreground/80">{n} steps</span>
@@ -648,15 +657,15 @@ function SubAgentRow({ args, result, a }: { args: unknown; result: unknown; a: T
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       >
         {a.state === "run" ? (
-          <span className="relative flex size-3.5 shrink-0 items-center justify-center"><span className="absolute size-2 animate-ping rounded-full bg-agent/50" /><span className="size-1.5 rounded-full bg-agent" /></span>
+          <span className="relative flex size-3.5 shrink-0 items-center justify-center"><span className="absolute size-2 animate-ping rounded-full bg-agent/50" /><StatusDot tone="agent" /></span>
         ) : (
           <Bot className="size-3.5 shrink-0 opacity-70" />
         )}
         <span className="shrink-0 font-medium text-foreground/85">{desc}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">
+        <span className="min-w-0 flex-1 truncate font-mono text-2xs">
           {a.state === "run" ? (now ? `${bare(now.name)} ${now.arg}` : "starting…") : `${steps.length} step${steps.length === 1 ? "" : "s"}`}
         </span>
         {a.state === "done" && <Check className="size-3.5 shrink-0 text-ok" aria-label="done" />}
@@ -666,7 +675,7 @@ function SubAgentRow({ args, result, a }: { args: unknown; result: unknown; a: T
       {open && (
         <div className="mt-1 mb-2 ml-[0.85rem] space-y-2 border-l pl-3">
           {steps.map((s) => (
-            <div key={s.id} className="flex items-center gap-2 font-mono text-[11.5px] text-muted-foreground">
+            <div key={s.id} className="flex items-center gap-2 font-mono text-2xs text-muted-foreground">
               <span className="shrink-0 text-foreground/80">{bare(s.name)}</span>
               <span className="min-w-0 flex-1 truncate">{s.arg}</span>
               {s.state === "error" && <X className="size-3 shrink-0 text-destructive" />}
@@ -694,7 +703,7 @@ function ToolRow({ toolName, args, result, artifact }: ToolCallMessagePartProps)
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left font-mono text-[11.5px] text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left font-mono text-2xs text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       >
         <Icon className="size-3.5 shrink-0 opacity-70" />
         <span className="shrink-0 text-foreground/85">{bare(toolName)}</span>
@@ -734,13 +743,13 @@ function Block({ label, text, tone }: { label: string; text: string; tone?: "err
   const { copied, copy } = useCopy();
   return (
     <div className="overflow-hidden rounded-lg border bg-surface">
-      <div className="flex items-center border-b px-3 py-1 text-[11px] text-muted-foreground">
+      <div className="flex items-center border-b px-3 py-1 text-2xs text-muted-foreground">
         <span>{label}</span>
-        <button type="button" onClick={() => copy(text)} className="ml-auto flex items-center gap-1 rounded px-1 hover:text-foreground" aria-label={`Copy ${label.toLowerCase()}`}>
+        <Button type="button" variant="ghost" size="icon-xs" onClick={() => copy(text)} className="-my-0.5 ml-auto size-5 hover:text-foreground" aria-label={`Copy ${label.toLowerCase()}`}>
           {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-        </button>
+        </Button>
       </div>
-      <pre className={cn("max-h-64 overflow-auto px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap", tone === "error" ? "text-destructive" : "text-muted-foreground")}>{text}</pre>
+      <pre className={cn("max-h-64 overflow-auto px-3 py-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap", tone === "error" ? "text-destructive" : "text-muted-foreground")}>{text}</pre>
     </div>
   );
 }

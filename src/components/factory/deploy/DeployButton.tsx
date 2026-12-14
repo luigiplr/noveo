@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Loader2, RefreshCw, Rocket } from "lucide-react";
+import { RefreshCw, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,6 +9,8 @@ import { deployRun, fixtureMode, useDeployRun } from "@/deploy/state";
 import { feedSync, useSyncStatus, type SyncStatus } from "@/deploy/sync";
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 
 /** Feeds Keep in sync the state it waits on (src/deploy/sync.ts). Mounted once, with the button. */
 function useDeploySync() {
@@ -110,13 +112,13 @@ export function DeployButton() {
                 onFocus={prefetch}
                 onClick={click}
                 aria-expanded={card}
-                className={cn("h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground", (status === "running" || card) && "text-foreground")}
+                className={cn("h-7 gap-1.5 px-2 text-ui text-muted-foreground hover:text-foreground", (status === "running" || card) && "text-foreground")}
               >
-                {status === "running" ? <Loader2 className="size-3.5 animate-spin text-agent" /> : sync.state !== "off" ? <RefreshCw className="size-3.5" /> : <Rocket className="size-3.5" />}
+                {status === "running" ? <Spinner className="text-agent" /> : sync.state !== "off" ? <RefreshCw className="size-3.5" /> : <Rocket className="size-3.5" />}
                 Publish
                 {changed || sync.state === "pending" || sync.state === "checking" ? <span aria-label="Changes since last publish" className="size-1.5 rounded-full bg-agent" /> :
-                  status === "error" || sync.state === "failed" ? <span className="size-1.5 rounded-full bg-destructive" /> :
-                  plan.kind === "update" ? <span className="size-1.5 rounded-full bg-ok" /> : null}
+                  status === "error" || sync.state === "failed" ? <StatusDot tone="error" /> :
+                  plan.kind === "update" ? <StatusDot tone="ok" /> : null}
               </Button>
             </TooltipTrigger>
           </PopoverAnchor>

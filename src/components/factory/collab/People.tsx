@@ -1,7 +1,7 @@
 // Shared sessions in the top bar: the Live pill, who is here, and the Share button with its
 // popover (the code, the link, the people, the shared AI, stop or leave).
 import { useEffect, useState } from "react";
-import { Check, Copy, Loader2, Lock, UserPlus } from "lucide-react";
+import { Check, Copy, Lock, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, NO_AUTOFILL } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -14,6 +14,8 @@ import {
   inviteLink, savedName, setName, shareAi, sharesAi, shortCode, startSharing, stopSharing, useCollab, type Peer,
 } from "@/collab/session";
 import { openLeave } from "./JoinDialog";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 
 /** Someone's round initial in their colour. */
 export function Avatar({ name, color, size = 26, ring, className }: { name: string; color: string; size?: number; ring?: boolean; className?: string }) {
@@ -38,7 +40,7 @@ export function LiveBar() {
   return (
     <div className="flex items-center gap-2.5">
       <span className="flex h-6 items-center gap-1.5 rounded-full bg-ok/12 px-2.5 text-xs font-medium text-ok">
-        <span className="size-1.5 rounded-full bg-ok" aria-hidden />
+        <StatusDot tone="ok" />
         Live · {shortCode(code)}
       </span>
       <div className="flex items-center">
@@ -52,7 +54,7 @@ export function LiveBar() {
             <TooltipContent>{label(p, me)}</TooltipContent>
           </Tooltip>
         ))}
-        {peers.length > 5 && <span className="-ml-1.5 grid size-[26px] place-items-center rounded-full bg-muted text-[11px] font-medium shadow-[0_0_0_2px_var(--background)]">+{peers.length - 5}</span>}
+        {peers.length > 5 && <span className="-ml-1.5 grid size-[26px] place-items-center rounded-full bg-muted text-2xs font-medium shadow-[0_0_0_2px_var(--background)]">+{peers.length - 5}</span>}
       </div>
     </div>
   );
@@ -74,7 +76,7 @@ export function ShareButton() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant={phase === "live" ? "outline" : "default"} className="h-7 gap-1.5 rounded-md px-2.5 text-[13px]" disabled={!linuxReady && phase === "idle"}>
+        <Button size="sm" variant={phase === "live" ? "outline" : "default"} className="h-7 gap-1.5 rounded-md px-2.5 text-ui" disabled={!linuxReady && phase === "idle"}>
           <UserPlus className="size-3.5" />
           {role === "guest" ? "Invite" : "Share"}
         </Button>
@@ -99,18 +101,18 @@ function StartPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-[15px] font-semibold tracking-tight">Work on this together</h2>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">Anyone with the code joins this project live. Each person's own tab runs the app.</p>
+        <h2 className="text-title font-semibold tracking-tight">Work on this together</h2>
+        <p className="text-ui leading-relaxed text-muted-foreground">Anyone with the code joins this project live. Each person's own tab runs the app.</p>
       </div>
       {needName && (
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
           Your name
-          <Input {...NO_AUTOFILL} autoFocus value={name} maxLength={40} onChange={(e) => setNameDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="What others see" className="h-9 text-[13px] text-foreground" />
+          <Input {...NO_AUTOFILL} autoFocus value={name} maxLength={40} onChange={(e) => setNameDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="What others see" className="h-9 text-ui text-foreground" />
         </label>
       )}
       {error && <p className="text-xs text-destructive">{error}</p>}
       <Button onClick={go} disabled={phase === "starting" || (needName && !name.trim())} className="h-9">
-        {phase === "starting" ? <><Loader2 className="size-3.5 animate-spin" /> Starting</> : "Start sharing"}
+        {phase === "starting" ? <><Spinner /> Starting</> : "Start sharing"}
       </Button>
     </div>
   );
@@ -132,25 +134,25 @@ function SharePanel({ onDone }: { onDone: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-[15px] font-semibold tracking-tight">{role === "owner" ? "Work on this together" : `${ownerName}'s project`}</h2>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">Anyone with the code joins this project live. Each person's own tab runs the app.</p>
+        <h2 className="text-title font-semibold tracking-tight">{role === "owner" ? "Work on this together" : `${ownerName}'s project`}</h2>
+        <p className="text-ui leading-relaxed text-muted-foreground">Anyone with the code joins this project live. Each person's own tab runs the app.</p>
       </div>
       <div className="flex flex-col items-center gap-1.5 rounded-xl border bg-muted/40 px-4 py-4">
-        <span className="text-[11.5px] text-muted-foreground">Session code</span>
+        <span className="text-2xs text-muted-foreground">Session code</span>
         <span className="text-center font-mono text-[22px] font-medium tracking-wide break-all select-all">{code}</span>
         <span className="text-xs text-muted-foreground">They type it at {location.host}/app, under Join</span>
       </div>
       <div className="flex gap-2">
-        <Input readOnly value={link.replace(/^https?:\/\//, "")} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 flex-1 font-mono text-[12px]" />
+        <Input readOnly value={link.replace(/^https?:\/\//, "")} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 flex-1 font-mono text-xs" />
         <Button onClick={copy} className="h-9 gap-1.5 px-3">
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy link"}
         </Button>
       </div>
       <div className="flex flex-col gap-2.5">
-        <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">Here now</span>
+        <span className="text-2xs font-medium tracking-wider text-muted-foreground uppercase">Here now</span>
         {peers.map((p) => (
-          <div key={p.id} className="flex items-center gap-2.5 text-[13px]">
+          <div key={p.id} className="flex items-center gap-2.5 text-ui">
             <Avatar name={p.name} color={p.color} size={26} className="shadow-none" />
             <span className="min-w-0 flex-1 truncate">{p.self ? "You" : p.name}</span>
             <span className={cn("text-xs", p.link === "direct" ? "text-ok" : "text-muted-foreground")}>
@@ -162,7 +164,7 @@ function SharePanel({ onDone }: { onDone: () => void }) {
       {role === "owner" && hasAi && (
         <div className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
           <div className="min-w-0 flex-1">
-            <label htmlFor="share-ai" className="text-[13px] font-medium">Share my AI with everyone</label>
+            <label htmlFor="share-ai" className="text-ui font-medium">Share my AI with everyone</label>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Turns from others use your AI and count toward your usage.</p>
           </div>
           <Switch id="share-ai" checked={sharing} onCheckedChange={(on) => { setSharing(on); shareAi(on); }} className="mt-0.5" />
@@ -174,9 +176,9 @@ function SharePanel({ onDone }: { onDone: () => void }) {
       </div>
       <div className="flex items-center justify-between border-t pt-3">
         {role === "owner" ? (
-          <button type="button" onClick={() => { onDone(); void stopSharing(); }} className="rounded text-[13px] font-medium text-destructive outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">Stop sharing</button>
+          <Button type="button" variant="link" size="inline" onClick={() => { onDone(); void stopSharing(); }} className="text-ui text-destructive">Stop sharing</Button>
         ) : (
-          <button type="button" onClick={() => { onDone(); openLeave(); }} className="rounded text-[13px] font-medium text-destructive outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">Leave</button>
+          <Button type="button" variant="link" size="inline" onClick={() => { onDone(); openLeave(); }} className="text-ui text-destructive">Leave</Button>
         )}
         <Button variant="outline" size="sm" className="h-8" onClick={onDone}>Done</Button>
       </div>
@@ -191,7 +193,7 @@ export function SessionBadge() {
   const relayed = useCollab((s) => s.peers.some((p) => p.link === "relay"));
   if (phase !== "live") return null;
   return (
-    <div className="pointer-events-none absolute bottom-3.5 left-4 z-20 flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-1 text-[11.5px] text-muted-foreground shadow-sm backdrop-blur">
+    <div className="pointer-events-none absolute bottom-3.5 left-4 z-20 flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-1 text-2xs text-muted-foreground shadow-sm backdrop-blur">
       <Lock className="size-3" />
       {relayed ? "Encrypted, partly through a relay" : "Direct and encrypted"} · {n} {n === 1 ? "person" : "people"}
     </div>
@@ -207,7 +209,7 @@ export function FileDots({ path }: { path: string }) {
   if (!people.length && !agent) return null;
   return (
     <span className="flex shrink-0 items-center gap-1">
-      {agent && <span className="text-[10.5px] text-agent">agent</span>}
+      {agent && <span className="text-2xs text-agent">agent</span>}
       {people.map(([id, color, name]) => <span key={id} title={name} className="size-2 rounded-full" style={{ background: color }} />)}
     </span>
   );

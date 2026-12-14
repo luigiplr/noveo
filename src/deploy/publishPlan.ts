@@ -3,7 +3,7 @@
 import type { DeployRecord, ProjectDeployPrefs, ProviderId } from "./types";
 
 /** Hosts that serve the app at a link. The .zip download is a deploy target, not a host. */
-export const HOSTS: ProviderId[] = ["vercel", "cloudflare", "railway"];
+export const HOSTS: ProviderId[] = ["noveo", "vercel", "cloudflare", "railway"];
 
 export type PublishPlan =
   /** Nothing published yet, or its host needs setting up again: open the host picker. */

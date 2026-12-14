@@ -4,7 +4,7 @@
 // changed, or with Since then what differs between it and now; a file shows its diff. Restoring
 // is the banner's, as everywhere. Git's own words (commit, sha, HEAD) stay out of the copy.
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, Loader2, Save } from "lucide-react";
+import { ChevronRight, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/gitHistory";
@@ -14,6 +14,10 @@ import { setCompare, useCompare, useHistoryRows } from "@/ui/checkpoints";
 import { mapChanges, type HistoryRow } from "@/ui/historyRows";
 import { cn } from "@/ui/utils";
 import { Thumb, whenOf } from "./HistoryPanel";
+import { Empty as EmptyBox, EmptyDescription } from "@/components/ui/empty";
+import { Segmented } from "@/components/ui/segmented";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 
 const DiffView = lazy(() => import("./DiffView"));
 
@@ -145,21 +149,22 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
         {(row || pending.length > 0) && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium">{row ? row.title : "Unsaved changes"}</div>
-              <div className="truncate text-[11.5px] text-muted-foreground">{row ? whenOf(row) : "Since the last version"}</div>
+              <div className="truncate text-ui font-medium">{row ? row.title : "Unsaved changes"}</div>
+              <div className="truncate text-2xs text-muted-foreground">{row ? whenOf(row) : "Since the last version"}</div>
             </div>
             {row && !row.latest && (
-              <div className="flex shrink-0 items-center gap-0.5 rounded-md bg-muted p-0.5" role="tablist">
-                {([[false, "What changed"], [true, "Since then"]] as const).map(([v, label]) => (
-                  <button key={label} role="tab" aria-selected={since === v} onClick={() => setCompare(v)} className={cn("h-6 rounded px-2 text-[12px]", since === v ? "bg-background font-medium text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground")}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                size="sm"
+                aria-label="Compare"
+                className="shrink-0"
+                value={since ? "since" : "changed"}
+                onValueChange={(v) => setCompare(v === "since")}
+                options={[{ value: "changed", label: "What changed" }, { value: "since", label: "Since then" }]}
+              />
             )}
             {!row && (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={saving || busy} onClick={() => void save()}>
-                {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save version
+                {saving ? <Spinner /> : <Save className="size-3.5" />} Save version
               </Button>
             )}
           </div>
@@ -168,33 +173,33 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
           {!row && !pending.length ? (
             <Empty>No versions yet.</Empty>
           ) : changes === null ? (
-            <Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>
+            <Empty><Spinner /> Loading</Empty>
           ) : !changes.length ? (
             <Empty>{since ? "Nothing has changed since." : "No file changes in this version."}</Empty>
           ) : change?.binary ? (
             <Empty>{base(change.path)} can't be shown as text.</Empty>
           ) : sides && sides.key === sideKey && file ? (
             <div className="flex h-full flex-col">
-              <div className="flex h-8 shrink-0 items-center gap-2 border-b px-4 text-[12px]">
-                <span className="min-w-0 truncate font-mono text-[11.5px]">
+              <div className="flex h-8 shrink-0 items-center gap-2 border-b px-4 text-xs">
+                <span className="min-w-0 truncate font-mono text-2xs">
                   {dir(file) && <span className="text-muted-foreground">{dir(file)}/</span>}
                   <span className="text-foreground">{base(file)}</span>
                 </span>
-                {change?.status === "added" && <span className="shrink-0 rounded bg-ok/15 px-1.5 text-[10.5px] text-ok">New</span>}
-                {change?.status === "removed" && <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-[10.5px] text-destructive">Removed</span>}
-                <span className="ml-auto flex shrink-0 gap-1.5 font-mono text-[11px] tabular-nums">
+                {change?.status === "added" && <span className="shrink-0 rounded bg-ok/15 px-1.5 text-2xs text-ok">New</span>}
+                {change?.status === "removed" && <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-2xs text-destructive">Removed</span>}
+                <span className="ml-auto flex shrink-0 gap-1.5 font-mono text-2xs tabular-nums">
                   {!!change?.added && <span className="text-ok">+{change.added}</span>}
                   {!!change?.removed && <span className="text-destructive">−{change.removed}</span>}
                 </span>
               </div>
               <div className="relative min-h-0 flex-1">
-                <Suspense fallback={<Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>}>
+                <Suspense fallback={<Empty><Spinner /> Loading</Empty>}>
                   <DiffView id={pickKey} path={file} before={sides.before ?? ""} after={sides.after ?? ""} oneSide={change?.status !== "changed"} />
                 </Suspense>
               </div>
             </div>
           ) : (
-            <Empty><Loader2 className="size-3.5 animate-spin" /> Loading</Empty>
+            <Empty><Spinner /> Loading</Empty>
           )}
         </div>
       </div>
@@ -211,11 +216,11 @@ function VersionRow({ on, onClick, title, sub, thumb, dot, children }: {
         <ChevronRight className={cn("size-3 shrink-0 transition-transform", on && "rotate-90")} />
         {!dot && <Thumb src={thumb} className="w-9 rounded [&_svg]:size-3" />}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[12.5px]">
-            {dot && <span className="size-1.5 shrink-0 rounded-full bg-warn" />}
+          <span className="flex items-center gap-1.5 text-xs">
+            {dot && <StatusDot tone="warn" />}
             <span className={cn("truncate", on && "font-medium")}>{title}</span>
           </span>
-          <span className="block truncate text-[11.5px] text-muted-foreground">{sub}</span>
+          <span className="block truncate text-2xs text-muted-foreground">{sub}</span>
         </span>
       </button>
       {children}
@@ -224,7 +229,7 @@ function VersionRow({ on, onClick, title, sub, thumb, dot, children }: {
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <div className="grid h-full place-items-center text-xs text-muted-foreground"><span className="flex items-center gap-2">{children}</span></div>;
+  return <EmptyBox className="h-full"><EmptyDescription className="flex items-center gap-2">{children}</EmptyDescription></EmptyBox>;
 }
 
 function FileList({ changes, file, onPick }: { changes: Change[]; file: string | null; onPick: (p: string) => void }) {
@@ -235,11 +240,11 @@ function FileList({ changes, file, onPick }: { changes: Change[]; file: string |
           key={c.path}
           title={c.path}
           onClick={() => onPick(c.path)}
-          className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 pl-[26px] text-left text-[12px] hover:bg-accent", file === c.path ? "bg-accent text-foreground" : "text-muted-foreground")}
+          className={cn("flex w-full items-center gap-1.5 py-[3px] pr-2 pl-[26px] text-left text-xs hover:bg-accent", file === c.path ? "bg-accent text-foreground" : "text-muted-foreground")}
         >
           <span className={cn("min-w-0 truncate", c.status === "removed" && "line-through decoration-muted-foreground/60")}>{base(c.path)}</span>
-          {dir(c.path) && <span className="min-w-0 shrink truncate text-[11px] text-muted-foreground/60">{dir(c.path)}</span>}
-          <span className="ml-auto flex shrink-0 gap-1 font-mono text-[10.5px] tabular-nums">
+          {dir(c.path) && <span className="min-w-0 shrink truncate text-2xs text-muted-foreground/60">{dir(c.path)}</span>}
+          <span className="ml-auto flex shrink-0 gap-1 font-mono text-2xs tabular-nums">
             {c.added > 0 && <span className="text-ok">+{c.added}</span>}
             {c.removed > 0 && <span className="text-destructive">−{c.removed}</span>}
           </span>

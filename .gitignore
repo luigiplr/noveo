@@ -34,3 +34,9 @@ apps/extension/.wxt/
 apps/extension/safari/build/
 apps/extension/safari/**/xcuserdata/
 .env*
+.dev.vars*
+apps/wp-host/public/wp/
+apps/wp-host/dist/
+public/wp/noveo-connect.zip
+.claude/settings.local.json
+.claude/worktrees/

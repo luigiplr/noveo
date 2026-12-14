@@ -22,7 +22,7 @@ export const resetDeploy = () => { if (deployRun().status !== "running") set({ s
 export const deployNet = (): typeof fetch => (fixtureMode() ? fixtureNet : netFetch);
 
 /** Name rules per provider: Vercel ≤100, Worker names ≤63, Railway is free-form. */
-export const nameFor = (provider: ProviderId, projectName: string) => slug(projectName, provider === "cloudflare" ? 54 : 58);
+export const nameFor = (provider: ProviderId, projectName: string) => slug(projectName, provider === "cloudflare" ? 54 : provider === "noveo" ? 40 : 58);
 
 /** `hash`: the deployKey Keep in sync already took (./sync); otherwise it is taken here. */
 export async function runDeploy(provider: ProviderId, opts: { projectId: string; projectName: string; name: string; auto?: boolean; hash?: string }): Promise<DeployOutcome | null> {
@@ -60,6 +60,8 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
     let out: DeployOutcome;
     if (provider === "zip") {
       out = await exportZip(ctx);
+    } else if (provider === "noveo") {
+      out = await (await import("./noveo")).deployNoveo(ctx);
     } else {
       const saved = await credentials.get(provider);
       if (!saved) throw new DeployError(`Connect your ${PROVIDERS[provider].label} account first.`);
@@ -117,6 +119,8 @@ export type ProviderInfo = {
 };
 
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
+  // Pro: hosted by us on noveo.site (./noveo). The account is Noveo's own (src/account), not a token.
+  noveo: { id: "noveo", label: "Noveo", blurb: "Hosted by us, with Pro", needsAccount: true },
   vercel: { id: "vercel", label: "Vercel", blurb: "Full Next.js", needsAccount: true },
   cloudflare: { id: "cloudflare", label: "Cloudflare", blurb: "Workers", needsAccount: true, blocked: "Cloudflare's API doesn't accept calls from a browser tab." },
   railway: { id: "railway", label: "Railway", blurb: "Node server", needsAccount: true, blocked: "Railway's API only accepts calls from railway.com." },

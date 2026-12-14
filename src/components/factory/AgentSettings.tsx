@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, Lock, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { WebSearchSettings } from "./WebSearchSettings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,6 +14,8 @@ import { cn } from "@/ui/utils";
 import { ConnectionsSettings } from "./ConnectionsSettings";
 import { SkillsSettings } from "./SkillsSettings";
 import { ProjectInstructionsField } from "./ProjectInstructions";
+import { PageHeader } from "@/components/ui/page-header";
+import { Badge } from "@/components/ui/badge";
 
 function useConfig() {
   const [ready, setReady] = useState(false);
@@ -24,10 +26,7 @@ function useConfig() {
 export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <h2 className="text-[15px] font-medium tracking-tight">Agent</h2>
-        <p className="text-xs text-muted-foreground">How it works for you. Changes apply from your next message.</p>
-      </div>
+      <PageHeader title="Agent" description="How it works for you. Changes apply from your next message." />
       <Tabs value={tab} onValueChange={onTab}>
         <TabsList variant="line" className="h-9 w-full justify-start gap-4 border-b px-0">
           <TabsTrigger value="instructions" className="flex-none px-0">Instructions</TabsTrigger>
@@ -71,26 +70,26 @@ function Instructions() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <Label htmlFor="agent-extra" className="text-[13px]">Your instructions</Label>
+      <Field>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel htmlFor="agent-extra">Your instructions</FieldLabel>
           <Saved on={extraSaved} />
         </div>
         <Textarea
           id="agent-extra" value={extra} onChange={(e) => setExtra(e.target.value)} rows={5}
           placeholder={"Use TypeScript.\nKeep pages minimal, with lots of white space.\nAsk before adding a new page."}
-          className="resize-y text-[13px] leading-relaxed"
+          className="resize-y text-ui leading-relaxed"
         />
-        <p className="text-xs text-muted-foreground">Added to every chat.</p>
-      </div>
+        <FieldDescription>Added to every chat.</FieldDescription>
+      </Field>
 
       <ProjectInstructionsField rows={4} note="For this project only." />
 
-      <div className="space-y-1.5">
+      <Field>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Label htmlFor="agent-base" className="text-[13px]">Built-in prompt</Label>
-            <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", edited ? "bg-agent/10 text-agent" : "bg-muted text-muted-foreground")}>{edited ? "Edited" : "Default"}</span>
+            <FieldLabel htmlFor="agent-base">Built-in prompt</FieldLabel>
+            <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", edited ? "bg-agent/10 text-agent" : "bg-muted text-muted-foreground")}>{edited ? "Edited" : "Default"}</span>
           </div>
           <div className="flex items-center gap-2">
             <Saved on={baseSaved} />
@@ -105,14 +104,14 @@ function Instructions() {
         {open ? (
           <Textarea
             id="agent-base" value={base} onChange={(e) => setBase(e.target.value)} rows={16} disabled={!builtIn} spellCheck={false} autoFocus
-            className="resize-y font-mono text-[11.5px] leading-relaxed"
+            className="resize-y font-mono text-2xs leading-relaxed"
           />
         ) : (
           <button
             type="button" onClick={() => setOpen(true)} disabled={!builtIn}
             className="group relative block w-full overflow-hidden rounded-md border bg-surface/40 px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
-            <span className="line-clamp-4 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-muted-foreground">{base}</span>
+            <span className="line-clamp-4 font-mono text-2xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{base}</span>
             <span className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background to-transparent" />
           </button>
         )}
@@ -122,13 +121,13 @@ function Instructions() {
             <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} /> {open ? "Collapse" : "Show and edit"}
           </Button>
         </div>
-      </div>
+      </Field>
     </div>
   );
 }
 
 function Saved({ on }: { on: boolean }) {
-  return <span className={cn("flex items-center gap-1 text-[11px] text-muted-foreground transition-opacity", on ? "opacity-100" : "opacity-0")} aria-live="polite"><Check className="size-3" /> Saved</span>;
+  return <span className={cn("flex items-center gap-1 text-2xs text-muted-foreground transition-opacity", on ? "opacity-100" : "opacity-0")} aria-live="polite"><Check className="size-3" /> Saved</span>;
 }
 
 function Tools() {
@@ -152,23 +151,23 @@ function Tools() {
             <div className="flex items-center gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="text-[13px] font-medium">{g.label}</p>
-                  {g.mcp && <span className="rounded border px-1.5 py-px font-mono text-[10.5px] text-muted-foreground">MCP · {g.mcp}</span>}
+                  <p className="text-ui font-medium">{g.label}</p>
+                  {g.mcp && <Badge variant="outline" className="font-mono text-muted-foreground">MCP · {g.mcp}</Badge>}
                 </div>
                 <p className="text-xs text-muted-foreground">{g.note}</p>
               </div>
               {free.length ? (
                 <Switch checked={groupOn} onCheckedChange={(on) => set(free.map((t) => t.name), on)} aria-label={`${g.label} on`} />
               ) : (
-                <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="size-3" /> Always on</span>
+                <span className="flex items-center gap-1 text-2xs text-muted-foreground"><Lock className="size-3" /> Always on</span>
               )}
             </div>
             {g.tools.length > 1 && (
               <ul className="grid grid-cols-1 gap-x-4 border-t px-3 py-1.5 sm:grid-cols-2">
                 {g.tools.map((t) => (
                   <li key={t.name} className="flex min-w-0 items-center gap-2 py-1">
-                    <span className="min-w-0 flex-1 truncate text-[12.5px]" title={t.name}>{t.label}</span>
-                    <code className="hidden truncate font-mono text-[10.5px] text-muted-foreground md:inline">{t.name}</code>
+                    <span className="min-w-0 flex-1 truncate text-xs" title={t.name}>{t.label}</span>
+                    <code className="hidden truncate font-mono text-2xs text-muted-foreground md:inline">{t.name}</code>
                     {t.locked ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Always on" /> : (
                       <Switch className="scale-75" checked={toolOn(cfg, t.name)} onCheckedChange={(on) => set([t.name], on)} aria-label={`${t.label} on`} />
                     )}

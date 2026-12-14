@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useState } from "react";
+import { KeyRound, LogOut, Mail, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useAccount } from "@/account/session";
+import {
+  addPasskey, deleteAccount, listLinked, listPasskeys, removePasskey, signInChatGPT, signInSocial, signOut, unlink,
+  type LinkedAccount, type PasskeyRow,
+} from "@/account/signIn";
+import { getState } from "@/ui/factory";
+import { AccountAvatar } from "./AccountAvatar";
+import { BrandMark, MARK_PATHS, SignInPanel } from "./SignInPanel";
+import { Sites } from "./Sites";
+import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** A first ChatGPT sign-in with no model set up yet also becomes the agent's model. */
+export function chatgptForAgent(useForAgent: () => Promise<void>) {
+  if (!getState().settings.unset) return;
+  void useForAgent().then(() => toast("ChatGPT is your model now", { description: "It stays in this browser." }), () => {});
+}
+
+const SOCIAL = [
+  { id: "openai", label: "ChatGPT", mark: MARK_PATHS.openai },
+  { id: "github", label: "GitHub", mark: MARK_PATHS.github },
+  { id: "google", label: "Google", mark: MARK_PATHS.google },
+] as const;
+
+/** Settings › Noveo: the account Pro's hosting and credits use. Free never needs it. */
+export function AccountSettings() {
+  const status = useAccount((s) => s.status);
+  const user = useAccount((s) => s.user);
+
+  if (status === "loading") return <Skeleton className="h-40 rounded-lg" />;
+  if (!user) {
+    return (
+      <div className="max-w-md space-y-5">
+        <h2 className="text-title font-medium tracking-tight">Noveo account</h2>
+        <p className="text-ui leading-relaxed text-muted-foreground">
+          You don't need one. Every feature works without it, on your own keys and hosts. An account is for what Pro adds: hosting on noveo.app and model credits.
+        </p>
+        <SignInPanel title="Sign in" line="Your code, chats and keys stay in this browser." onChatGPT={chatgptForAgent} className="rounded-lg border p-4" />
+      </div>
+    );
+  }
+  return <SignedIn user={user} />;
+}
+
+function SignedIn({ user }: { user: { email: string; name: string } }) {
+  const [linked, setLinked] = useState<LinkedAccount[] | null>(null);
+  const [keys, setKeys] = useState<PasskeyRow[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const load = useCallback(async () => {
+    const [a, k] = await Promise.all([listLinked().catch(() => []), listPasskeys().catch(() => [])]);
+    setLinked(a);
+    setKeys(k);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function run(step: string, fn: () => Promise<unknown>) {
+    setBusy(step);
+    setError(null);
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Better Auth keeps one sign-in at least: the last way in can't be removed.
+  const ways = (linked?.length ?? 0) + (keys?.length ?? 0);
+
+  return (
+    <div className="max-w-xl space-y-6">
+      <div className="flex items-center gap-3 pr-8">
+        <h2 className="flex-1 text-title font-medium tracking-tight">Noveo account</h2>
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => void run("out", () => signOut())}>
+          <LogOut className="size-3.5" /> Sign out
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <AccountAvatar name={user.name} email={user.email} className="size-10 text-title" />
+        <div className="min-w-0">
+          {user.name && <p className="truncate text-ui font-medium">{user.name}</p>}
+          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+        </div>
+      </div>
+
+      <section className="space-y-2">
+        <h3 className="text-ui font-medium">Ways to sign in</h3>
+        <div className="divide-y rounded-lg border">
+          {SOCIAL.map((s) => {
+            const row = linked?.find((a) => a.providerId === s.id);
+            return (
+              <div key={s.id} className="flex h-11 items-center gap-2.5 px-3.5 text-ui">
+                <BrandMark path={s.mark} className="size-3.5" />
+                <span className="w-24 shrink-0">{s.label}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{linked === null ? "" : row ? "Connected" : "Not connected"}</span>
+                {linked !== null && (row ? (
+                  <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={!!busy || ways <= 1} onClick={() => void run(`unlink:${s.id}`, () => unlink(row.accountId))}>Remove</Button>
+                ) : (
+                  <Button variant="outline" size="xs" disabled={!!busy} onClick={() => void run(`link:${s.id}`, () => (s.id === "openai" ? signInChatGPT() : signInSocial(s.id, { link: true })))}>
+                    {busy === `link:${s.id}` && <Spinner className="size-3" />} Connect
+                  </Button>
+                ))}
+              </div>
+            );
+          })}
+          <div className="flex h-11 items-center gap-2.5 px-3.5 text-ui">
+            <Mail className="size-3.5" />
+            <span className="w-24 shrink-0">Email code</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{user.email}</span>
+            <span className="pr-2 text-xs text-muted-foreground">Always on</span>
+          </div>
+          {keys?.map((k) => (
+            <div key={k.id} className="flex h-11 items-center gap-2.5 px-3.5 text-ui">
+              <KeyRound className="size-3.5" />
+              <span className="w-24 shrink-0">Passkey</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{[k.name, k.createdAt && `added ${new Date(k.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`].filter(Boolean).join(" · ")}</span>
+              <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={!!busy} onClick={() => void run(`key:${k.id}`, () => removePasskey(k.id))}>Remove</Button>
+            </div>
+          ))}
+          <button className="flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-ui hover:bg-accent/50 disabled:opacity-50" disabled={!!busy} onClick={() => void run("addkey", () => addPasskey())}>
+            {busy === "addkey" ? <Spinner /> : <Plus className="size-3.5 text-muted-foreground" />} Add a passkey
+          </button>
+        </div>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+      </section>
+
+      <Sites />
+
+      <section className="flex flex-wrap items-center gap-4 border-t pt-5">
+        <div className="min-w-0 flex-1">
+          <p className="text-ui font-medium">Delete account</p>
+          <p className="text-xs text-muted-foreground">Takes your Noveo sites down. Projects in this browser stay.</p>
+        </div>
+        {confirmDelete ? (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>Keep it</Button>
+            <Button variant="destructive" size="sm" disabled={!!busy} onClick={() => void run("delete", () => deleteAccount())}>
+              {busy === "delete" && <Spinner />} Delete for good
+            </Button>
+          </div>
+        ) : (
+          <Button variant="outline" size="sm" className="border-destructive/30 text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>Delete…</Button>
+        )}
+      </section>
+    </div>
+  );
+}

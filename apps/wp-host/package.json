@@ -1,0 +1,25 @@
+{
+  "name": "@noveo/wp-host",
+  "license": "GPL-2.0-or-later",
+  "version": "0.1.0",
+  "description": "Noveo's WordPress host: PHP and WordPress in the browser (WordPress Playground's packages), embedded by Noveo from wp.noveo.dev.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "assets": "node scripts/fetch-assets.mjs",
+    "build": "node scripts/fetch-assets.mjs && vite build",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@php-wasm/universal": "3.1.66",
+    "@php-wasm/web": "3.1.66",
+    "@wp-playground/wordpress": "3.1.66",
+    "fflate": "0.8.2",
+    "modern-tar": "0.8.7"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  }
+}

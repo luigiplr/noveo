@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
-import { FxLogo } from "./FxLogo";
+import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
-import { CodeXml, Eye, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
+import { CodeXml, Eye, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -12,9 +12,10 @@ import { prefs, reload, setLane, start, useFactory, type Lane } from "@/ui/facto
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
-import { PreviewPane } from "./PreviewPane";
+import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { DeployButton } from "./deploy/DeployButton";
+import { AccountMenu } from "./account/AccountMenu";
 import { SettingsDialog, type SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
 import { AboutButton, Welcome } from "./Welcome";
@@ -32,6 +33,7 @@ import { OPEN_SETTINGS_EVENT } from "@/backend/command";
 import { LiveBar, ShareButton } from "./collab/People";
 import { FollowButton } from "./collab/Pointers";
 import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
+import { StatusDot } from "@/components/ui/status-dot";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -195,13 +197,13 @@ export function App() {
         <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
           <MobileTopBar onOpenSettings={openSettings} />
           <MobileTabs value={mtab} onChange={setMtab} appUp={appUp} />
-          {mtab === "preview" && <div className="flex h-11 shrink-0 items-center border-b px-2"><PreviewToolbar /></div>}
+          {mtab === "preview" && <div className="flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
           {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
             <div className="absolute inset-0" hidden={mtab !== "chat"}>
               <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={openSettings} />}</Suspense>
             </div>
-            <div className="absolute inset-0" hidden={mtab !== "preview"}><PreviewPane /></div>
+            <div className="absolute inset-0" hidden={mtab !== "preview"}><ProjectPreview /></div>
             <div className="absolute inset-0" hidden={mtab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={mtab === "linux"} />}</Suspense></div>
             <div className="absolute inset-0" hidden={mtab !== "files"}><FilesPane active={mtab === "files"} /></div>
             {/* Over every tab; a picked version shows in the preview, so the panel steps aside. */}
@@ -216,7 +218,7 @@ export function App() {
   return (
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
-        <TopBar onOpenSettings={openSettings} />
+        <TopBar onOpenSettings={openSettings} onOpenAccount={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
         <div className="flex min-h-0 flex-1">
         <ResizablePanelGroup
           orientation="horizontal"
@@ -257,14 +259,14 @@ export function App() {
                   options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]]}
                   popped={pops.has}
                 />
-                {tab === "preview" ? <PreviewToolbar /> : <span className="flex-1" />}
+                {tab === "preview" ? <ProjectToolbar next={<PreviewToolbar />} /> : <span className="flex-1" />}
                 <PopoutButton id={pops.has(tab) ? null : tab} onPop={popTab} />
                 <MaxButton on={max === "right"} onClick={() => toggleMax("right")} />
               </div>
             </PaneHeader>
             <ViewingBanner />
             <div className="relative min-h-0 flex-1">
-              <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<PreviewToolbar />}><PreviewPane /></PopoutSlot>
+              <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<ProjectToolbar next={<PreviewToolbar />} />}><ProjectPreview /></PopoutSlot>
               <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
               <PopoutSlot id="files" className="absolute inset-0" hidden={tab !== "files"}><FilesPane active={tab === "files" || pops.has("files")} /></PopoutSlot>
             </div>
@@ -286,7 +288,7 @@ function MobileTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         <a href="/" aria-label="Noveo home" className="grid size-9 shrink-0 place-items-center rounded-md outline-none transition-opacity hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring/50">
           <Mark className="size-[22px] text-foreground" color />
         </a>
-        <div className="min-w-0 [&_button]:text-[15px] [&_button]:font-semibold"><ProjectSwitcher /></div>
+        <div className="min-w-0 [&_button]:text-title [&_button]:font-semibold"><ProjectSwitcher /></div>
       </div>
       <div className="[&_button]:h-8 [&_button]:rounded-full [&_button]:border [&_button]:px-3 [&_button]:text-foreground"><DeployButton /></div>
       <HistoryButton className="size-11 [&_svg]:size-[18px]" />
@@ -314,13 +316,13 @@ function MobileTabs({ value, onChange, appUp }: { value: MobileTab; onChange: (v
             disabled={waiting}
             onClick={() => onChange(v)}
             className={cn(
-              "relative flex h-11 items-center justify-center gap-1.5 text-[13.5px] outline-none transition-colors focus-visible:bg-accent disabled:opacity-40",
+              "relative flex h-11 items-center justify-center gap-1.5 text-ui outline-none transition-colors focus-visible:bg-accent disabled:opacity-40",
               on ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
             )}
           >
             <Icon className="size-[15px]" strokeWidth={1.8} />
             {label}
-            {v === "chat" && busy && !on && <span className="size-1.5 rounded-full bg-agent ring-3 ring-agent/15" aria-label="Working" />}
+            {v === "chat" && busy && !on && <StatusDot tone="agent" label="Working" className="ring-3 ring-agent/15" />}
             {on && <span aria-hidden className="absolute inset-x-3.5 -bottom-px h-0.5 rounded-full bg-foreground" />}
           </button>
         );
@@ -331,9 +333,6 @@ function MobileTabs({ value, onChange, appUp }: { value: MobileTab; onChange: (v
 
 /** Both panes' headers: one height, one look. */
 /** A pane's header row. It fades in once on first paint, with the pane's content (motion-safe only). */
-function PaneHeader({ children }: { children: React.ReactNode }) {
-  return <div className="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b pr-2 pl-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">{children}</div>;
-}
 
 function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {
   const Icon = on ? Minimize2 : Maximize2;
@@ -349,53 +348,15 @@ function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {
   );
 }
 
-/** Text tabs with a hairline under the active one, sitting on the header's bottom border. */
-function HeaderTabs<T extends string>({ value, onChange, options, popped }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean }) {
-  return (
-    // A segmented control: the tabs sit in a quiet track, the open one raised in it.
-    <div role="tablist" className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5 dark:bg-muted/40">
-      {options.map(([v, label, Icon]) => {
-        const on = value === v;
-        return (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(v)}
-            className={cn(
-              "flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium outline-none transition-[color,background-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
-              on ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {Icon ? (
-              <>
-                <Icon className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
-                {label}
-              </>
-            ) : v === "terminal" ? (
-              <>
-                <SquareTerminal className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
-                <FxLogo className="h-3" title={label} />
-              </>
-            ) : (
-              label
-            )}
-            {popped?.(v) && <PictureInPicture2 className="size-3 opacity-60" aria-label="in its own window" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
-function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
+function TopBar({ onOpenSettings, onOpenAccount }: { onOpenSettings: () => void; onOpenAccount: (page: "account" | "billing") => void }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3.5">
       <a href="/" aria-label="Noveo home" className="-mx-1 flex items-center gap-2 rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring/50">
         <Mark className="size-5 text-foreground" color />
-        <Wordmark className="text-[13.5px] font-medium tracking-tight" />
+        <Wordmark className="text-ui font-medium tracking-tight" />
       </a>
-      <span className="text-[13px] text-border select-none">/</span>
+      <span className="text-ui text-border select-none">/</span>
       <ProjectSwitcher />
       <DeployButton />
       <Status />
@@ -411,6 +372,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
           </TooltipTrigger>
           <TooltipContent>Model source</TooltipContent>
         </Tooltip>
+        <AccountMenu onOpen={onOpenAccount} />
       </div>
     </header>
   );
@@ -422,7 +384,7 @@ function Status() {
   if (phase !== "error") return null;
   return (
     <div className="ml-1 flex min-w-0 items-center gap-2 border-l pl-3 text-xs">
-      <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
+      <StatusDot tone="error" />
       <span className="shrink-0 font-medium">Couldn't start</span>
     </div>
   );
@@ -468,7 +430,8 @@ function usePageTitle() {
 
 /** True once Linux is up and the preview has loaded once; it stays true after that. */
 function useAppUp() {
-  const now = useFactory((s) => s.linuxReady && s.frame.loaded);
+  // A WordPress project's preview is the WordPress host's (src/wp/), up once Linux is.
+  const now = useFactory((s) => s.linuxReady && (s.frame.loaded || s.projects.find((p) => p.id === s.projectId)?.kind === "wordpress"));
   const seen = useRef(false);
   if (now) seen.current = true;
   return seen.current;
@@ -488,7 +451,7 @@ function PreviewToolbar() {
         {linuxReady && !turboReady && startedAt !== null && viewing === null && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="mr-1 flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-[12px] font-medium text-muted-foreground">
+              <span className="mr-1 flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground">
                 <LaneDot warming ready={false} />
                 <span className="text-shimmer">Starting</span>
                 <span className="text-muted-foreground/70 tabular-nums">{Math.floor(warmSecs)}s</span>

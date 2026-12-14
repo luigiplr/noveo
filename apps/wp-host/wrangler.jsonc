@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // wp.noveo.dev: Noveo's WordPress host, static files only (no Worker code runs). Its custom
+  // domain is in infra/wp-host.tf. Deployed by scripts/deploy.mjs after Noveo itself.
+  "name": "noveo-wp",
+  "account_id": "265acb62852095888449294d69cab519",
+  "compatibility_date": "2026-11-25",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "workers_dev": false
+}

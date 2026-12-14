@@ -2,17 +2,21 @@
 // address and, if it needs one, a token or a sign-in; a switch turns it on for the agent.
 // Everything is saved in this browser only.
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, CircleAlert, Eye, EyeOff, Loader2, LogIn, Plus, Trash2 } from "lucide-react";
+import { Check, LogIn, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/ui/utils";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { SecretInput } from "@/components/ui/secret-input";
+import { Segmented } from "@/components/ui/segmented";
+import { Empty, EmptyDescription } from "@/components/ui/empty";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   addServer, checkUrl, loadServers, onServersChange, removeServer, signedIn, signIn, signOut, testServer, updateServer,
   type UserServer,
 } from "@/mcp/userServers";
+import { Spinner } from "@/components/ui/spinner";
 
 type Auth = UserServer["auth"];
 const AUTHS: { id: Auth; label: string }[] = [
@@ -38,24 +42,22 @@ export function ConnectionsSettings({ embedded = false }: { embedded?: boolean }
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          {!embedded && <h2 className="text-[15px] font-medium tracking-tight">Connections</h2>}
-          <p className="text-xs text-muted-foreground">Services the agent can use, like your issue tracker or docs. Saved in this browser.</p>
-        </div>
-        {!adding && (
-          <Button size="sm" variant="outline" className="shrink-0" onClick={() => setAdding(true)}>
+      <PageHeader
+        title={embedded ? undefined : "Connections"}
+        description="Services the agent can use, like your issue tracker or docs. Saved in this browser."
+        actions={!adding && (
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <Plus className="size-3.5" /> Add
           </Button>
         )}
-      </div>
+      />
       {adding && <AddForm onDone={() => setAdding(false)} />}
       {servers.length ? (
         <ul className="divide-y rounded-lg border">
           {servers.map((s) => <Row key={s.id} s={s} />)}
         </ul>
       ) : (
-        !adding && <p className="rounded-lg border border-dashed px-4 py-6 text-center text-[13px] text-muted-foreground">No connections yet.</p>
+        !adding && <Empty className="border"><EmptyDescription>No connections yet.</EmptyDescription></Empty>
       )}
     </div>
   );
@@ -66,7 +68,6 @@ function AddForm({ onDone }: { onDone: () => void }) {
   const [url, setUrl] = useState("");
   const [auth, setAuth] = useState<Auth>("none");
   const [token, setToken] = useState("");
-  const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const urlError = url.trim() ? checkUrl(url) : null;
@@ -96,46 +97,30 @@ function AddForm({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-3.5 rounded-lg border bg-surface p-4">
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="mcp-name" className="text-[13px]">Name</Label>
+        <Field>
+          <FieldLabel htmlFor="mcp-name">Name</FieldLabel>
           <Input id="mcp-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Linear" autoComplete="off" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="mcp-url" className="text-[13px]">Address</Label>
-          <Input id="mcp-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" autoComplete="off" spellCheck={false} aria-invalid={!!urlError} className="font-mono text-[13px]" />
-        </div>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="mcp-url">Address</FieldLabel>
+          <Input id="mcp-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" autoComplete="off" spellCheck={false} aria-invalid={!!urlError} className="font-mono text-ui" />
+        </Field>
       </div>
-      <div className="space-y-1.5">
-        <Label className="text-[13px]">Access</Label>
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
-          {AUTHS.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setAuth(a.id)}
-              className={cn("h-8 rounded-md px-2 text-[13px] transition-colors", auth === a.id ? "bg-background text-foreground shadow-xs dark:bg-input/40" : "text-muted-foreground hover:text-foreground")}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Field>
+        <FieldLabel>Access</FieldLabel>
+        <Segmented aria-label="Access" value={auth} onValueChange={setAuth} options={AUTHS.map((a) => ({ value: a.id, label: a.label }))} />
+      </Field>
       {auth === "bearer" && (
-        <div className="space-y-1.5">
-          <Label htmlFor="mcp-token" className="text-[13px]">Token</Label>
-          <div className="relative">
-            <Input id="mcp-token" type={show ? "text" : "password"} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} className="pr-9 font-mono text-[13px]" />
-            <button type="button" onClick={() => setShow((v) => !v)} className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label={show ? "Hide token" : "Show token"}>
-              {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            </button>
-          </div>
-        </div>
+        <Field>
+          <FieldLabel htmlFor="mcp-token">Token</FieldLabel>
+          <SecretInput id="mcp-token" noun="token" value={token} onChange={(e) => setToken(e.target.value)} />
+        </Field>
       )}
-      {(error || urlError) && <p className="flex items-center gap-1.5 text-xs text-destructive"><CircleAlert className="size-3 shrink-0" />{error ?? urlError}</p>}
+      {(error || urlError) && <FieldError>{error ?? urlError}</FieldError>}
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onDone} disabled={busy}>Cancel</Button>
         <Button size="sm" onClick={() => void add()} disabled={busy || !url.trim() || !!urlError || (auth === "bearer" && !token.trim())}>
-          {busy && <Loader2 className="size-3.5 animate-spin" />}
+          {busy && <Spinner />}
           {auth === "oauth" ? "Add and sign in" : "Add"}
         </Button>
       </div>
@@ -164,8 +149,8 @@ function Row({ s }: { s: UserServer }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium">{s.name}</p>
-        <p className="truncate font-mono text-[11.5px] text-muted-foreground">{host}</p>
+        <p className="truncate text-ui font-medium">{s.name}</p>
+        <p className="truncate font-mono text-2xs text-muted-foreground">{host}</p>
         {state.kind === "ok" && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3 text-ok" />{state.tools} tool{state.tools === 1 ? "" : "s"}</p>}
         {state.kind === "error" && <p className="mt-0.5 line-clamp-2 text-xs text-destructive">{state.text}</p>}
       </div>
@@ -177,7 +162,7 @@ function Row({ s }: { s: UserServer }) {
           <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => void signOut(s.id).then(() => setAuthed(false))}>Sign out</Button>
         )}
         <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => void test()} disabled={state.kind === "busy"}>
-          {state.kind === "busy" ? <Loader2 className="size-3.5 animate-spin" /> : "Check"}
+          {state.kind === "busy" ? <Spinner /> : "Check"}
         </Button>
         <Switch checked={s.enabled} onCheckedChange={(on) => void updateServer(s.id, { enabled: on })} aria-label={`Use ${s.name}`} />
         <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => void removeServer(s.id)} aria-label={`Remove ${s.name}`}>

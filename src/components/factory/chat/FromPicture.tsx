@@ -29,11 +29,11 @@ export function FromPictureButton() {
       <button
         type="button"
         onClick={() => input.current?.click()}
-        className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed px-3.5 py-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+        className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed px-3.5 py-2.5 text-left text-ui text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       >
         <ImageUp className="size-4 shrink-0" />
         <span className="min-w-0 flex-1">Start from a screenshot or design</span>
-        <span className="hidden shrink-0 text-[12px] text-muted-foreground/70 sm:inline">or paste one</span>
+        <span className="hidden shrink-0 text-xs text-muted-foreground/70 sm:inline">or paste one</span>
       </button>
       <input
         ref={input}
@@ -58,7 +58,7 @@ export function MatchDesignChip() {
         aui.composer().setText(DESIGN_PROMPT);
         document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
       }}
-      className="flex h-7 items-center gap-1.5 self-end rounded-lg border px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+      className="flex h-7 items-center gap-1.5 self-end rounded-lg border px-2.5 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
     >
       <Wand2 className="size-3.5" /> Build this design
     </button>

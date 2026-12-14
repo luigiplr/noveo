@@ -7,6 +7,9 @@
 //   /unk/<data|distro|snapshot>  stitched from the disk's pieces (worker/disk.ts), for a page
 //                                the Service Worker does not control yet
 //   /turn                        short-lived TURN credentials for a shared session (worker/turn.ts)
+//   /api/auth/*                  Noveo accounts, for Pro's hosting and credits (worker/auth)
+//   /api/sites/*                 publishing to name.noveo.site (worker/sites)
+//   /api/ai/v1/*, /api/credits   models paid with Noveo credits, and the balance (worker/credits)
 //   anything else                vinext (a 404, or the page if it was not prerendered)
 // Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
@@ -14,8 +17,12 @@ import { serveDisk } from "./disk";
 import { errorHtml, wantsHtml } from "./errorPage";
 import { SECURITY_HEADERS } from "./headers";
 import { serveTurn, type TurnEnv } from "./turn";
+import { serveAuth, type AccountsEnv } from "./auth";
+import { serveSites } from "./sites/api";
+import { serveAi, type CreditsEnv } from "./credits/proxy";
+import { serveCredits } from "./credits/api";
 
-type Env = TurnEnv & {
+type Env = TurnEnv & AccountsEnv & CreditsEnv & {
   ASSETS: { fetch(request: Request | string): Promise<Response> };
   /** The one public host (wrangler.jsonc vars): every other custom domain redirects to it. */
   PRIMARY_HOST?: string;
@@ -46,6 +53,13 @@ export default {
     const url = new URL(request.url);
     const moved = toPrimary(url, env.PRIMARY_HOST);
     if (moved) return moved;
+    try {
+      const auth = (await serveAuth(request, env)) ?? (await serveSites(request, env)) ?? (await serveAi(request, env, ctx)) ?? (await serveCredits(request, env));
+      if (auth) return secured(auth);
+    } catch (e) {
+      console.error("[worker] auth", e);
+      return secured(new Response(JSON.stringify({ error: "Sign-in failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+    }
     try {
       const turn = await serveTurn(request, env);
       if (turn) return secured(turn);

@@ -5,6 +5,7 @@
 // Whether anything changed is the guest's fingerprint of the shipped files against the one the
 // live deploy was made from (as Keep in sync does, ./sync). It's taken once per burst of edits,
 // when the agent's turn is over and Linux is up; until then an edit counts as a change.
+import { accountState } from "@/account/session";
 import { useSyncExternalStore } from "react";
 import { changedSince, HOSTS, publishPlan, type PublishPlan } from "./publishPlan";
 import { deployRun, fixtureMode, type RunState } from "./state";
@@ -40,7 +41,8 @@ export const planNow = (): PublishPlan => publishPlan(state.prefs, (p) => !!stat
 async function load(projectId: string) {
   const [prefs, ...creds] = await Promise.all([
     projectPrefs.get(projectId).catch(() => null),
-    ...HOSTS.map((p) => credentials.get(p as CredentialProvider).catch(() => undefined)),
+    // Noveo hosting's "credential" is the Noveo account (src/account), not a saved token.
+    ...HOSTS.map((p) => (p === "noveo" ? Promise.resolve(accountState().user) : credentials.get(p as CredentialProvider).catch(() => undefined))),
   ]);
   if (snap?.projectId !== projectId) return;
   const connected = Object.fromEntries(HOSTS.map((p, i) => [p, !!creds[i]]));

@@ -36,9 +36,9 @@ export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; wa
           {setup.preset ? <ProviderIcon id={setup.preset} /> : <KeyRound className="size-4" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-medium">{setup.title}</p>
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">{setup.body}</p>
-          {waiting && <p className="mt-1 text-[12px] text-muted-foreground">Waiting with it: {waiting}.</p>}
+          <p className="text-ui font-medium">{setup.title}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{setup.body}</p>
+          {waiting && <p className="mt-1 text-xs text-muted-foreground">Waiting with it: {waiting}.</p>}
         </div>
         <Button size="sm" className="h-8 shrink-0 rounded-lg px-3" onClick={onOpenSettings}>Set up</Button>
       </div>
@@ -51,7 +51,7 @@ export function SetupCard({ setup, waiting, onOpenSettings }: { setup: Setup; wa
               aria-busy={busy === p.id}
               // Straight from the click: popup sign-ins need it (src/ui/useSignIn.ts).
               onClick={() => signIn.start(p)}
-              className="flex h-8 items-center gap-2 rounded-lg border bg-background px-3 text-[12.5px] transition-colors hover:border-foreground/25 disabled:opacity-60"
+              className="flex h-8 items-center gap-2 rounded-lg border bg-background px-3 text-xs transition-colors hover:border-foreground/25 disabled:opacity-60"
             >
               <svg viewBox="0 0 24 24" className="size-3.5 fill-current" aria-hidden><path d={p.logo.path} /></svg>
               {busy === p.id ? "Signing in…" : `Sign in with ${p.label}`}
@@ -82,7 +82,7 @@ export function ErrorBanner({ text, onOpenSettings, onDismiss, retry = true, cla
   const { icon: Icon, fix } = fixOf(text);
   const canFix = fix.run === "settings" || retry;
   return (
-    <div className={cn("flex items-center gap-2.5 rounded-xl border border-destructive/25 bg-destructive/5 py-1.5 pr-1.5 pl-3 text-[12.5px]", className)} role="alert">
+    <div className={cn("flex items-center gap-2.5 rounded-xl border border-destructive/25 bg-destructive/5 py-1.5 pr-1.5 pl-3 text-xs", className)} role="alert">
       <Icon className="size-3.5 shrink-0 text-destructive" />
       <span className="min-w-0 flex-1 leading-snug text-foreground/90">{text}</span>
       {canFix && (
@@ -96,9 +96,9 @@ export function ErrorBanner({ text, onOpenSettings, onDismiss, retry = true, cla
         </Button>
       )}
       {onDismiss && (
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">
+        <Button type="button" variant="ghost" size="icon" onClick={onDismiss} aria-label="Dismiss" className="size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground">
           <X className="size-3.5" />
-        </button>
+        </Button>
       )}
     </div>
   );

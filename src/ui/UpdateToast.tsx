@@ -20,8 +20,8 @@ function UpdateToast({ onClose }: { onClose: () => void }) {
         <RefreshCw className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13.5px] font-medium">A new version is out</p>
-        <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">Reload when you're ready. Your work is saved.</p>
+        <p className="text-ui font-medium">A new version is out</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Reload when you're ready. Your work is saved.</p>
         <div className="mt-3 flex items-center gap-1.5">
           <Button size="sm" className="h-7 rounded-lg px-3 text-xs" onClick={() => location.reload()}>Reload</Button>
           <Button

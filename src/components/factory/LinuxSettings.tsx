@@ -1,7 +1,7 @@
 // Settings → Linux: the machine bootLinux() starts (src/linuxConfig.ts). Changes apply the
 // next time Linux starts; the restart button saves the open project and reloads the page.
 import { useState } from "react";
-import { Check, Cpu, Loader2, RotateCw } from "lucide-react";
+import { Check, Cpu, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
@@ -12,6 +12,11 @@ import {
   type LinuxConfig, type Swap,
 } from "@/linuxConfig";
 import { cn } from "@/ui/utils";
+import { PageHeader } from "@/components/ui/page-header";
+import { Spinner } from "@/components/ui/spinner";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Segmented } from "@/components/ui/segmented";
+import { StatusDot } from "@/components/ui/status-dot";
 
 const SWAPS: Array<[Swap, string]> = [["off", "Off"], ["zram", "Compressed"], ["zswap", "On disk"]];
 const SWAP_HINT: Record<Swap, string> = {
@@ -42,10 +47,7 @@ export function LinuxSettings() {
 
   return (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <h2 className="text-[15px] font-medium tracking-tight">Linux</h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">The machine that runs your app in this tab.</p>
-      </div>
+      <PageHeader title="Linux" description="The machine that runs your app in this tab." />
 
       {/* While a change waits, the card stays in view (the panel scrolls under it), so the restart is never hidden. */}
       <div className={cn("z-10 bg-background", pending && "sticky -top-5 -mx-1 px-1 pt-1 pb-1")}>
@@ -54,7 +56,7 @@ export function LinuxSettings() {
           {pending ? <RotateCw className="size-3.5" /> : running ? <Check className="size-3.5" /> : <Cpu className="size-3.5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium">
+          <p className="text-ui font-medium">
             {pending ? "Restart to apply" : running ? `Running · ${plural(running.cpus, "CPU")} · ${gb(running.memoryMiB)}` : "Linux is starting"}
           </p>
           <p className="text-xs text-muted-foreground">
@@ -66,7 +68,7 @@ export function LinuxSettings() {
         </div>
         {(pending || running) && (
           <Button variant={pending ? "default" : "outline"} size="sm" className="shrink-0" disabled={restarting || !booted} onClick={() => void restart()}>
-            {restarting ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
+            {restarting ? <Spinner /> : <RotateCw className="size-3.5" />}
             {restarting ? "Restarting" : "Restart"}
           </Button>
         )}
@@ -82,7 +84,7 @@ export function LinuxSettings() {
             id="linux-cpus" aria-label="CPUs" min={1} max={maxCpus()} step={1} value={[cpusOf(cfg)]}
             onValueChange={([n]) => setLinuxConfig({ cpus: n })} className="max-w-md flex-1"
           />
-          <span className="w-14 shrink-0 text-right text-[13px] font-medium tabular-nums">{plural(cpusOf(cfg), "CPU")}</span>
+          <span className="w-14 shrink-0 text-right text-ui font-medium tabular-nums">{plural(cpusOf(cfg), "CPU")}</span>
           <Button
             variant={cfg.cpus === "auto" ? "secondary" : "ghost"} size="sm" className="h-7 shrink-0 px-2.5 text-xs"
             aria-pressed={cfg.cpus === "auto"} onClick={() => setLinuxConfig({ cpus: "auto" })}
@@ -98,17 +100,17 @@ export function LinuxSettings() {
               value={[Math.max(0, MEMORY_CHOICES.indexOf(cfg.memoryMiB as (typeof MEMORY_CHOICES)[number]))]}
               onValueChange={([i]) => setLinuxConfig({ memoryMiB: MEMORY_CHOICES[i] })}
             />
-            <div className="flex justify-between text-[10.5px] text-muted-foreground tabular-nums" aria-hidden>
+            <div className="flex justify-between text-2xs text-muted-foreground tabular-nums" aria-hidden>
               {MEMORY_CHOICES.map((m) => <span key={m}>{gb(m)}</span>)}
             </div>
           </div>
-          <span className="w-14 shrink-0 pt-0.5 text-right text-[13px] font-medium tabular-nums">{gb(cfg.memoryMiB)}</span>
+          <span className="w-14 shrink-0 pt-0.5 text-right text-ui font-medium tabular-nums">{gb(cfg.memoryMiB)}</span>
           <span className="w-[46px] shrink-0" aria-hidden />
         </div>
       </Row>
 
       <Row label="Swap" changed={changed("swap")} hint={SWAP_HINT[cfg.swap]}>
-        <Segmented label="Swap" value={cfg.swap} options={SWAPS} onChange={(v) => setLinuxConfig({ swap: v as Swap })} />
+        <Segmented aria-label="Swap" value={cfg.swap} options={SWAPS.map(([value, label]) => ({ value, label }))} onValueChange={(swap) => setLinuxConfig({ swap })} />
       </Row>
 
       <div className="space-y-4 border-t pt-4">
@@ -141,38 +143,16 @@ export function LinuxSettings() {
 /** A dot beside a label whose value differs from the running machine's. */
 function ChangedDot({ on }: { on: boolean }) {
   if (!on) return null;
-  return <span className="size-1.5 rounded-full bg-warn" title="Changed. Restart to apply." aria-label="Changed" />;
+  return <StatusDot tone="warn" label="Changed" title="Changed. Restart to apply." />;
 }
 
 function Row({ label, htmlFor, hint, changed, children }: { label: string; htmlFor?: string; hint: string; changed: boolean; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={htmlFor} className="flex items-center gap-1.5 text-[13px]">{label}<ChangedDot on={changed} /></Label>
+    <Field>
+      <FieldLabel htmlFor={htmlFor}>{label}<ChangedDot on={changed} /></FieldLabel>
       {children}
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
-function Segmented({ label, value, options, onChange }: { label: string; value: string; options: Array<[string, string]>; onChange: (v: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-lg bg-muted p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          onClick={() => onChange(v)}
-          className={cn(
-            "h-8 rounded-md text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-            value === v ? "bg-background text-foreground shadow-xs dark:bg-input/40" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
+      <FieldDescription>{hint}</FieldDescription>
+    </Field>
   );
 }
 
@@ -180,8 +160,8 @@ function Toggle({ id, label, hint, checked, changed, warn, onChange }: { id: str
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="grid gap-1.5">
-        <Label htmlFor={id} className="flex items-center gap-1.5 text-[13px]">{label}<ChangedDot on={changed} /></Label>
-        <p className={cn("text-xs", warn ? "text-[oklch(0.52_0.13_65)] dark:text-warn" : "text-muted-foreground")}>{hint}</p>
+        <Label htmlFor={id} className="flex items-center gap-1.5 text-ui">{label}<ChangedDot on={changed} /></Label>
+        <p className={cn("text-xs", warn ? "text-warn-text" : "text-muted-foreground")}>{hint}</p>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>

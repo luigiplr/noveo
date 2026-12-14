@@ -12,6 +12,8 @@ export const LOGO_PATHS: Record<ProviderId, string> = {
   vercel: pathOf(vercelSvg),
   cloudflare: pathOf(cloudflareSvg),
   railway: pathOf(railwaySvg),
+  // Noveo's Arch (src/components/factory/Mark.tsx) as a filled shape: the n, and its dot.
+  noveo: "M4 21V11.5a6.5 6.5 0 0 1 13 0V21h-2.75v-9.5a3.75 3.75 0 0 0-7.5 0V21zM20 2.75a2.25 2.25 0 1 1 0 4.5a2.25 2.25 0 0 1 0-4.5z",
   // A box with a lid and a down arrow cut out (evenodd).
   zip: "M3 3h18v5H3zM4 9h16v12H4zM10.75 11.5h2.5v4.25h2.25L12 19.25l-3.5-3.5h2.25z",
 };

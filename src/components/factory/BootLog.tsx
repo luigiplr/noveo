@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy } from "lucide-react";
 import * as linux from "@/linux";
 import { cn } from "@/ui/utils";
+import { Button } from "@/components/ui/button";
 
 type LogApi = { bootLog?: () => string[]; onBootLog?: (l: (line: string) => void) => () => void };
 const api = linux as unknown as LogApi;
@@ -56,18 +57,20 @@ export function BootLogView({ className, compact }: { className?: string; compac
   return (
     <div className={cn("flex min-h-0 flex-col bg-term", className)}>
       <div className="flex shrink-0 items-center border-b px-3 py-1">
-        <span className="font-mono text-[11px] text-muted-foreground">{lines.length} lines</span>
-        <button
+        <span className="font-mono text-2xs text-muted-foreground">{lines.length} lines</span>
+        <Button
+        variant="ghost"
+        size="xs"
         onClick={() => {
           void navigator.clipboard?.writeText(lines.join("\n")).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1200);
           });
         }}
-        className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="ml-auto h-5 text-2xs font-normal text-muted-foreground hover:text-foreground"
       >
         {copied ? <Check className="size-3" /> : <Copy className="size-3" />} {copied ? "Copied" : "Copy"}
-        </button>
+        </Button>
       </div>
       <div
         ref={box}
@@ -75,7 +78,7 @@ export function BootLogView({ className, compact }: { className?: string; compac
           const el = e.currentTarget;
           stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
         }}
-        className={cn("min-h-0 flex-1 overflow-auto font-mono leading-[1.55] text-muted-foreground", compact ? "px-3 text-[11px]" : "px-4 text-[11.5px]")}
+        className={cn("min-h-0 flex-1 overflow-auto font-mono leading-[1.55] text-muted-foreground", compact ? "px-3 text-2xs" : "px-4 text-2xs")}
       >
         {lines.length === 0 ? (
           <p style={{ paddingBlock: pad }}>{bootLogAvailable() ? "Nothing logged yet." : "No boot log."}</p>

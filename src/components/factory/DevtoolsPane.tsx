@@ -24,7 +24,7 @@ function DevtoolsPane() {
     return (
       <div className="grid size-full place-items-center p-6 text-center">
         <div>
-          <p className="text-[13px] font-medium">DevTools aren't installed</p>
+          <p className="text-ui font-medium">DevTools aren't installed</p>
           <p className="mt-1 font-mono text-xs text-muted-foreground">pnpm add -D chii@1.15.5 chobitsu@1.8.6</p>
         </div>
       </div>

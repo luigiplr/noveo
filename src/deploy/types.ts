@@ -1,4 +1,4 @@
-export type ProviderId = "vercel" | "cloudflare" | "railway" | "zip";
+export type ProviderId = "noveo" | "vercel" | "cloudflare" | "railway" | "zip";
 
 export type LogLevel = "info" | "step" | "warn" | "error" | "build" | "ok";
 export type LogLine = { t: number; level: LogLevel; text: string };

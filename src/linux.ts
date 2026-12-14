@@ -12,6 +12,7 @@ import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loa
 import * as projects from "./projects";
 import { diskManifest } from "./diskManifest";
 import { cpusOf, linuxConfig, setBootedConfig, setRunning, type LinuxConfig } from "./linuxConfig";
+import { FRAMEWORKS, isFrameworkKind } from "./frameworks";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -575,12 +576,19 @@ export async function listFiles(): Promise<string[]> {
 
 // next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there).
 // Node's compile cache is on the disk, warm.
-const NEXT_START = `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${NEXT_PORT} >> /tmp/next.log 2>&1 &)`;
+// Another framework's project (src/frameworks.ts) starts its own dev server the same way, on the
+// same port and base path, logging to the same file.
+const devStart = () => {
+  const cmd = isFrameworkKind(openKind) ? FRAMEWORKS[openKind].dev : `node_modules/.bin/next dev --turbopack -p ${NEXT_PORT}`;
+  return `cd ${APP_DIR} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 ASTRO_TELEMETRY_DISABLED=1 NUXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup ${cmd} >> /tmp/next.log 2>&1 &)`;
+};
+/** Every kind's dev server process, for pkill. */
+const DEV_PROCESSES = ["next-serve[r]", "bin/nex[t] dev", "[p]ool_entry", ...new Set(Object.values(FRAMEWORKS).map((f) => f.process))].join("|");
 // Stops next dev and whatever else is in its way: a process still on its port (a stray
 // `node server.js`, a second next dev the agent started) or one holding its .next/dev/lock
 // ("Another next dev server is already running"). A shell whose own command line holds the
 // start command would match the pattern, so this runs as its own call.
-const NEXT_STOP = `pkill -9 -f 'next-serve[r]|bin/nex[t] dev|[p]ool_entry'; fuser -k -9 ${NEXT_PORT}/tcp ${APP_DIR}/.next/dev/lock >/dev/null 2>&1; true`;
+const NEXT_STOP = `pkill -9 -f '${DEV_PROCESSES}'; fuser -k -9 ${NEXT_PORT}/tcp ${APP_DIR}/.next/dev/lock >/dev/null 2>&1; true`;
 
 let nextUp: Promise<number> | undefined;
 /**
@@ -616,7 +624,7 @@ async function startNextOnce(onLog?: (line: string) => void): Promise<number> {
 
 async function firstStart(onLog?: (line: string) => void) {
   // Already listening (the agent ran restart-next): take it on rather than start a second one.
-  if (!restored && (await nextListening(3000)) !== "ok") await vm.exec("sh", ["-lc", NEXT_START]);
+  if (!restored && (await nextListening(3000)) !== "ok") await vm.exec("sh", ["-lc", devStart()]);
   bootNote(restored ? "next dev is running (restored)" : "starting next dev --turbopack");
   const t0 = performance.now();
   let seen = 0, lastCheck = performance.now(), wasAlive = true, restarts = 0;
@@ -643,7 +651,7 @@ async function firstStart(onLog?: (line: string) => void) {
         const trap = (await vm.exec("sh", ["-lc", "dmesg | grep -i trap | tail -1"])).stdout.trim();
         bootNote(`next dev exited before its first page${trap ? ` (${trap})` : ""}; starting it again`);
         await vm.exec("sh", ["-lc", NEXT_STOP]);
-        await vm.exec("sh", ["-lc", NEXT_START]);
+        await vm.exec("sh", ["-lc", devStart()]);
       }
       wasAlive = now || !wasAlive;
     }
@@ -757,7 +765,7 @@ async function nextResponsive(timeoutMs = 20_000): Promise<boolean> {
 /** Whether next dev's process is there. A guest too busy to say within 20 s counts as yes. */
 async function nextProcessAlive(): Promise<boolean> {
   const r = await Promise.race([
-    vm.exec("sh", ["-lc", "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]).then((x) => x.exitCode, () => 0),
+    vm.exec("sh", ["-lc", isFrameworkKind(openKind) ? `pgrep -f '${FRAMEWORKS[openKind].process}' >/dev/null` : "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]).then((x) => x.exitCode, () => 0),
     new Promise<number>((res) => setTimeout(() => res(0), 20_000)),
   ]);
   return r === 0;
@@ -785,7 +793,8 @@ function installPackages(why: string): Promise<boolean> {
   return (installing ??= (async () => {
     bootNote(`installing packages (${why})`);
     const t0 = performance.now();
-    const r = await exec(`(${INSTALL_COMMAND}) > /tmp/install.log 2>&1; c=$?; tail -15 /tmp/install.log; exit $c`, 300_000);
+    // A framework's first install (all of its packages) can take minutes on the emulated CPU.
+    const r = await exec(`(${INSTALL_COMMAND}) > /tmp/install.log 2>&1; c=$?; tail -15 /tmp/install.log; exit $c`, 900_000);
     const ok = r.code === 0 && !/ERR_PNPM|ERR!|^error:/m.test(r.output);
     bootNote(`installing packages ${ok ? "finished" : "failed"} in ${((performance.now() - t0) / 1000).toFixed(1)} s${ok ? "" : `: ${r.output.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`}`);
     return ok;
@@ -811,7 +820,7 @@ function watchNext() {
   const tick = async () => {
     if (diskGone) return;
     try {
-      if (!restarting && !installing && document.visibilityState !== "hidden") {
+      if (!restarting && !installing && !nextPaused && document.visibilityState !== "hidden") {
         if (health === "down") {
           if (performance.now() >= retryAt) await restartPreview({ auto: true }).catch(() => {});
           refused = failedPings = 0;
@@ -900,7 +909,7 @@ export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Pr
       if (attempt === 2) await vm.exec("sh", ["-lc", `rm -rf ${APP_DIR}/.next/cache ${APP_DIR}/.next/dev/cache`]);
       if (attempt === 3) await vm.exec("sh", ["-lc", `rm -rf ${APP_DIR}/.next`]);
       if (missing.length || attempt === 3) await installPackages(missing.length ? `missing ${missing.join(", ")}` : "next dev keeps failing");
-      await vm.exec("sh", ["-lc", NEXT_START]);
+      await vm.exec("sh", ["-lc", devStart()]);
       const until = performance.now() + 180_000;
       while (performance.now() < until) {
         if (await nextAnswers(5000)) {
@@ -984,6 +993,9 @@ export async function guestExec(cmd: string, args: string[], opts: { input?: Uin
   return r as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number | null };
 }
 
+/** Adds a host command: a program in the guest named `name` that this page answers (unkernel's addCommand). */
+export const addHostCommand = (name: string, handler: (ctx: any) => unknown) => (vm as unknown as { addCommand(n: string, h: (ctx: any) => unknown): Promise<void> }).addCommand(name, handler);
+
 /** True once bootLinux() has finished. */
 export const linuxBooted = () => vm !== undefined;
 
@@ -1010,7 +1022,45 @@ cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .ne
 // and which save of it (its `rev`), so a disk that is behind the saved files is never saved over
 // them (the project was opened and changed in another tab since).
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; wp?: projects.ProjectMeta["wp"] };
+
+// A WordPress project (src/wp/) is a site's code, previewed by the WordPress host rather than
+// next dev: while one is open next dev is stopped and its watchdog rests, and the factory's
+// next.config is not written into it.
+let openKind: projects.ProjectKind = "next";
+let nextPaused = false;
+/** Whether next dev is stopped for a WordPress project. */
+export const nextIsPaused = () => nextPaused;
+/** The open project's kind ("next" for the disk's own starter and anything imported). */
+export const devKind = () => openKind;
+async function applyKind() {
+  const meta = openId ? (await projects.readList()).find((p) => p.id === openId) : undefined;
+  openKind = meta?.kind ?? "next";
+  const pause = openKind === "wordpress";
+  const wasPaused = nextPaused;
+  nextPaused = pause;
+  if (pause) {
+    if (!wasPaused) await vm.exec("sh", ["-lc", NEXT_STOP]).catch(() => {});
+    return;
+  }
+  const swapped = await swapModules(openKind).catch((e) => { bootNote(`could not switch node_modules: ${(e as Error).message}`); return false; });
+  // A dev server that ran this visit restarts for the project now open (installing what it lacks).
+  if ((swapped || wasPaused) && nextUp) void restartPreview({ auto: true, note: swapped ? "Starting this project's dev server" : undefined }).catch(() => {});
+}
+
+/**
+ * Each kind keeps its own node_modules (~/.factory/nm/<kind>), moved into the app when a
+ * project of that kind opens: a rename on the same disk, instant. A kind's first project
+ * starts with none; the dev server's restart installs what package.json lists.
+ */
+async function swapModules(kind: projects.ProjectKind): Promise<boolean> {
+  const have = (await sh(`cat ~/.factory/nm-kind 2>/dev/null; true`)) || "next";
+  if (have === kind) return false;
+  await vm.exec("sh", ["-lc", NEXT_STOP]).catch(() => {});
+  await sh(`mkdir -p ~/.factory/nm && cd ${APP_DIR} && rm -rf ~/.factory/nm/${have} && { [ -e node_modules ] && mv node_modules ~/.factory/nm/${have} || true; } && { [ -d ~/.factory/nm/${kind} ] && mv ~/.factory/nm/${kind} node_modules || mkdir node_modules; } && echo ${kind} > ~/.factory/nm-kind`);
+  bootNote(`node_modules: ${have} → ${kind}`);
+  return true;
+}
 
 /** A project open in another tab of this browser: it can't be opened here too. */
 export class ProjectOpenElsewhereError extends Error {
@@ -1018,6 +1068,8 @@ export class ProjectOpenElsewhereError extends Error {
 }
 
 const OWN_FILES = `find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next`;
+/** What the frameworks build for themselves: never saved with a project. */
+const FRAMEWORK_CACHES = [...new Set(Object.values(FRAMEWORKS).flatMap((f) => f.caches))].filter((c) => c !== "build").map((c) => `--exclude=./${c}`).join(" ");
 async function sh(script: string, input?: Uint8Array) {
   const r = await vm.exec("sh", ["-c", script], input ? { input } : undefined);
   if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `failed: ${script.slice(0, 60)}`);
@@ -1026,7 +1078,7 @@ async function sh(script: string, input?: Uint8Array) {
 /** The app's own files as a tar. */
 async function packApp(): Promise<Uint8Array> {
   await vm.exec("sync");
-  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next --exclude='./.env*.local' .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
+  const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && tar cf - --exclude=./node_modules --exclude=./.next ${FRAMEWORK_CACHES} --exclude='./.env*.local' .`], { encoding: "buffer", maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]) as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number };
   if (r.exitCode !== 0) throw new Error(`could not read the project's files: ${decoder.decode(r.stderr).trim()}`);
   return r.stdout;
 }
@@ -1034,6 +1086,7 @@ async function packApp(): Promise<Uint8Array> {
 async function unpackApp(id: string, rev: number, tar: Uint8Array | null) {
   await sh(`cd ${APP_DIR} && ${OWN_FILES} -exec rm -rf {} + && ${tar ? "tar xf -" : "cp -a ~/.factory/starter/. ."}`, tar ?? undefined);
   await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current && echo ${rev} > ~/.factory/rev && touch ~/.factory/saved`);
+  openKind = (await projects.readList()).find((p) => p.id === id)?.kind ?? "next";
   await keepConfig();
   syncSoon();
 }
@@ -1160,10 +1213,12 @@ async function openAtBoot(status: Status) {
     await projects.hold(id);
   }
   await bringIn(id);
+  await applyKind();
   keepSaving();
 }
 
 async function keepConfig() {
+  if (openKind !== "next") return;
   if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
 }
 /** Puts the factory's next.config.mjs back if the project's differs (the preview needs its basePath). */
@@ -1186,17 +1241,22 @@ async function openHere(id: string) {
   if (!want) throw new Error(`no project ${id}`);
   await unpackApp(id, want.rev, await projects.loadFiles(id));
   openId = id;
+  await applyKind();
 }
 
-/** A new project from the starter app, opened. */
-export async function createProject(name: string): Promise<Project> {
+/**
+ * A new project, opened: from the starter app, or (`tar`) from the files given, of `kind`
+ * (a WordPress project's settings in `wp`).
+ */
+export async function createProject(name: string, opts: { kind?: projects.ProjectKind; wp?: projects.ProjectMeta["wp"]; tar?: Uint8Array } = {}): Promise<Project> {
   const now = Date.now();
   const id = projects.newId();
-  const p = { id, name: name.trim() || "Untitled", createdAt: now, updatedAt: now, rev: 0 };
+  const p: projects.ProjectMeta = { id, name: name.trim() || "Untitled", createdAt: now, updatedAt: now, rev: opts.tar ? now : 0, ...(opts.kind ? { kind: opts.kind } : {}), ...(opts.wp ? { wp: opts.wp } : {}) };
+  if (opts.tar) await projects.saveFiles(id, opts.tar);
   await projects.updateList((list) => { list.push(p); });
   await openHere(id);
   await saveOpen();
-  return { id, name: p.name, createdAt: now, updatedAt: now, current: true, elsewhere: false };
+  return { id, name: p.name, createdAt: now, updatedAt: now, current: true, elsewhere: false, kind: p.kind, wp: p.wp };
 }
 
 /** Opens a project here (the open one is saved first). Open in another tab: ProjectOpenElsewhereError. */

@@ -17,7 +17,7 @@ export function DeviceToggle() {
   const scaled = scaleLabel(useDeviceScale());
   return (
     <div className="mr-1 flex items-center gap-0.5">
-      {device !== "desktop" && scaled && <span className="px-1 text-[11px] text-muted-foreground tabular-nums">{scaled}</span>}
+      {device !== "desktop" && scaled && <span className="px-1 text-2xs text-muted-foreground tabular-nums">{scaled}</span>}
       {device !== "desktop" && (
         <Tooltip>
           <TooltipTrigger asChild>

@@ -4,20 +4,21 @@
 // its own; lines are coloured here the way Next colours them in a terminal.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { ArrowDown, Eraser, Loader2, RotateCw } from "lucide-react";
+import { ArrowDown, Eraser, RotateCw } from "lucide-react";
 import * as linux from "@/linux";
 import { linuxReady, restartPreview, useFactory } from "@/ui/factory";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/ui/utils";
 import { XTerm } from "./XTerm";
+import { Spinner } from "@/components/ui/spinner";
 
 type Health = linux.PreviewHealth;
 export const HEALTH: Record<Health, { label: string; dot: string }> = {
-  starting: { label: "Starting", dot: "bg-amber-500 animate-pulse" },
-  up: { label: "Running", dot: "bg-emerald-500" },
-  restarting: { label: "Restarting", dot: "bg-amber-500 animate-pulse" },
-  down: { label: "Stopped", dot: "bg-red-500" },
+  starting: { label: "Starting", dot: "bg-warn animate-pulse motion-reduce:animate-none" },
+  up: { label: "Running", dot: "bg-ok" },
+  restarting: { label: "Restarting", dot: "bg-warn animate-pulse motion-reduce:animate-none" },
+  down: { label: "Stopped", dot: "bg-destructive" },
 };
 
 /** The dev server's state as a dot (for the tab). */
@@ -113,7 +114,7 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)} hidden={hidden}>
       {/* A pane title, as tmux draws one on the border (pane-border-status top). */}
-      <div className="@container flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-b pr-0.5 pl-2.5 font-mono text-[11.5px] text-muted-foreground">
+      <div className="@container flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-b pr-0.5 pl-2.5 font-mono text-2xs text-muted-foreground">
         <span className={cn("size-1.5 shrink-0 rounded-full", h.dot)} aria-hidden />
         <span className="whitespace-nowrap text-foreground">{h.label.toLowerCase()}</span>
         <span className="hidden whitespace-nowrap @[15rem]:inline">next :{linux.NEXT_PORT}</span>
@@ -127,14 +128,14 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
         <XTerm onReady={onReady} onResize={(t) => follow.current?.resize(t.cols, t.rows)} />
         {!got && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center text-xs text-muted-foreground">
-            <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" /> Waiting for next dev…</span>
+            <span className="flex items-center gap-2"><Spinner /> Waiting for next dev…</span>
           </div>
         )}
         {behind && (
           <Button
             size="sm"
             variant="secondary"
-            className="absolute bottom-3 left-1/2 h-6 -translate-x-1/2 gap-1 rounded-full px-2.5 text-[11.5px] shadow-sm [&_svg]:size-3"
+            className="absolute bottom-3 left-1/2 h-6 -translate-x-1/2 gap-1 rounded-full px-2.5 text-2xs shadow-sm [&_svg]:size-3"
             onClick={() => term.current?.scrollToBottom()}
           >
             <ArrowDown /> Jump to latest
@@ -149,7 +150,7 @@ function TitleButton({ label, disabled, onClick, children }: { label: string; di
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick} className="size-7 shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-3.5">
+        <Button variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick} className="size-7 shrink-0 text-muted-foreground hover:text-foreground">
           {children}
         </Button>
       </TooltipTrigger>

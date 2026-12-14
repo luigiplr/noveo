@@ -7,7 +7,7 @@ import { Avatar, GithubMark, useGithubAccount } from "./GithubAccount";
 import { GithubDialog } from "./GithubDialog";
 import { ImportFolderDialog, pickFolder } from "./ImportFolderDialog";
 
-const item = "gap-2 text-[13px]";
+const item = "gap-2 text-ui";
 
 /** The project menu's sources: GitHub and a local folder in, GitHub, a .zip and a folder out. */
 export function ProjectSourcesItems({ run, close }: { run: (label: string, fn: () => Promise<void>) => Promise<void>; close: () => void }) {
