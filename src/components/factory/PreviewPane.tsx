@@ -7,6 +7,7 @@ import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPrev
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
+import { IdleFrame, type IdleDevice } from "./IdleFrame";
 import { BOOT_NOTE, BootStage } from "./BootStage";
 import { CodeGutter } from "./CodeGutter";
 import { WorkTerminal } from "./WorkTerminal";
@@ -24,6 +25,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { CommentsLayer } from "./comments/CommentsLayer";
 import { DesignSlot } from "./design/DesignSlot";
 import { markOf } from "./wp/ProjectMark";
+import { DEVICE_RADIUS, DeviceChrome } from "./DeviceChrome";
+import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -89,10 +92,12 @@ export function PreviewPane() {
   // Tablet or Phone: the iframe at that CSS width, centred in a light frame and scaled down when
   // the pane is narrower, so the page still lays out at the device's width. The cursor and the
   // overlays place themselves from the iframe's drawn rect and scale (pilot.ts toPane), so they follow it.
-  const view = useDeviceView();
+  const view = useDeviceView(kind);
   const paneSize = usePaneSize(pane);
   const fit = paneSize ? deviceFit(view, paneSize[0], paneSize[1]) : null;
   const device = fit ? deviceStyle(fit) : null;
+  // The idle scene draws the examples on this device's screen.
+  const idleDevice: IdleDevice | null = fit && view.device !== "desktop" ? { device: view.device, rotated: view.rotated, fit } : null;
   useEffect(() => { setDeviceScale(fit ? fit.scale : null); }, [fit?.scale]);
   useEffect(() => () => setDeviceScale(null), []);
 
@@ -192,12 +197,14 @@ export function PreviewPane() {
   // The first load: Linux booting is "Starting" with its steps; once it is up, the dev server
   // starting is still "Starting", and the page compiling on a server that answers is "Loading".
   const firstWord = phase === "ready" && health === "up" ? "Loading" : "Starting";
+  // Nothing built yet shows once the platform is up (Linux ready, next dev answering), never over its loading.
+  const started = phase === "ready" && health === "up";
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
   const broken = down !== null || ((stopped || blankHeld) && !busy);
   // next dev on its way (starting, restarting, or up with the refused page not yet reloaded): loading, not stopped.
   const comingBack = broken && (health === "starting" || restarting || recovering);
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
-  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : "idle") : null;
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : started ? "idle" : "boot") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
   const before = useRef<PaneMode | null>(null);
@@ -221,21 +228,24 @@ export function PreviewPane() {
   }, [reveal]);
   // Something else to show (an error, a build, an empty page): that wins, from the outline.
   useEffect(() => { if (base !== null && reveal?.until !== null && reveal) setReveal(null); }, [base, reveal]);
+  // The stack's logo forms once Linux is up; the line under it names the stack.
+  const stack = phase === "ready" ? (isFrameworkKind(kind) ? FRAMEWORKS[kind].label : "Next.js") : undefined;
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
   else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
   else if (handingOver) [overlay, scene] = [null, before.current];
-  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} />, "boot"];
+  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
-  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} />, "boot"];
-  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" />, "boot"];
+  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} stack={stack} />, "boot"];
+  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" stack={stack} />, "boot"];
   // The server answered and the page is still empty: say that, not that the server is down.
   else if (blankHeld && down === null && !busy) [overlay, scene] = [<PageBlank route={route} onReload={reload} />, "failed"];
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
-  else if (blank) [overlay, scene] = [<Idle viewing={viewing} />, "idle"];
+  else if (blank && !started) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
+  else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} />, "idle"];
   showing.current = !scene && visible && phase === "ready";
   // The agent's cursor only over the app: over the build's own scene it would point at nothing.
   useEffect(() => { allowPilot(!scene && visible && phase === "ready"); }, [scene, visible, phase]);
@@ -243,14 +253,15 @@ export function PreviewPane() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={pane} id="preview-pane" className={cn("relative min-h-0 flex-1 overflow-hidden", device ? "bg-surface" : "bg-background")}>
+        {fit && view.device !== "desktop" && <DeviceChrome device={view.device} rotated={view.rotated} fit={fit} shown={!scene} />}
         <iframe
           id="preview"
           ref={frame}
           title="App preview"
-          style={device ?? undefined}
+          style={device && view.device !== "desktop" ? { ...device, borderRadius: DEVICE_RADIUS[view.device] - (fit?.bezel ?? 0) } : undefined}
           className={cn(
             "absolute bg-background transition-opacity ease-out",
-            device ? "origin-center rounded-[18px] border shadow-sm" : "inset-0 size-full border-0",
+            device ? "origin-center border-0" : "inset-0 size-full border-0",
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
@@ -344,7 +355,7 @@ const NOTE = BOOT_NOTE;
  * Linux or the dev server starting (word "Starting"/"Restarting"), or the page loading ("Loading"):
  * the mark and the word, and under them what it is waiting on and for how long.
  */
-function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
+function Booting({ word = "Starting", note, stack }: { word?: string; note?: string | null; stack?: string }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
@@ -368,6 +379,7 @@ function Booting({ word = "Starting", note }: { word?: string; note?: string | n
           <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
         </p>
       )}
+      {!waiting && !note && !stuck && stack && <p data-void-text="tight" className={NOTE}>Booting {stack}</p>}
       {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
     </BootStage>
   );
@@ -667,22 +679,9 @@ function usePreviewDown(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
   return down;
 }
 
-/**
- * Nothing built yet: the scene morphs through kinds of app, each named under it in points (the
- * DOM keeps a line for screen readers), and one line of DOM says what to do.
- */
-function Idle({ viewing }: { viewing: number | null }) {
+/** Nothing built yet: a frame where the app will show, the scene morphing through examples in it (IdleFrame). */
+function Idle({ viewing, device }: { viewing: number | null; device?: IdleDevice | null }) {
   const route = useFactory((s) => s.route);
-  return (
-    <div className="flex size-full flex-col items-center justify-center gap-4 px-6 py-10 [container-type:size]">
-      <div data-scene-box className="shrink-0" style={{ width: "min(560px, 100cqw - 64px, (100cqh - 190px) / 0.62)", aspectRatio: "1 / 0.62" }} />
-      <div data-scene-caption className="mt-2 h-10 w-[min(28rem,100%)]">
-        <span className="sr-only">{route === "/" ? "Nothing here yet" : `Nothing at ${route} yet`}</span>
-      </div>
-      {/* "tight": a close hole, so it never fades the scene's own caption just above it. */}
-      <p data-void-text="tight" className="text-ui text-muted-foreground">
-        {viewing !== null ? `Version ${viewing} is empty.` : route === "/" ? "Describe yours in the chat, and it builds right here." : `Nothing at ${route} yet. Describe it in the chat, and it builds right here.`}
-      </p>
-    </div>
-  );
+  const title = viewing !== null ? `Version ${viewing} is empty` : route === "/" ? "Nothing built yet" : `Nothing at ${route} yet`;
+  return <IdleFrame title={title} note="Describe your app in the chat and it builds here." device={device} />;
 }

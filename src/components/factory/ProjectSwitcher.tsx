@@ -68,7 +68,7 @@ export function ProjectSwitcher() {
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <button className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-ui text-foreground hover:bg-accent data-[state=open]:bg-accent">
-          {working ? <Spinner className="text-muted-foreground" /> : current?.kind && current.kind !== "next" ? <ProjectMark kind={current.kind} className="text-foreground/80" /> : null}
+          {working ? <Spinner className="text-muted-foreground" /> : current ? <ProjectMark kind={current.kind} className="text-foreground/80" /> : null}
           <span className="truncate">{current?.name ?? "Project"}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>

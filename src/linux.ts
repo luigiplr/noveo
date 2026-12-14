@@ -944,11 +944,36 @@ export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Pr
 
 /** True when the open project's files differ from the baked starter's (node_modules, .next and git's files aside). */
 export async function projectTouched(): Promise<boolean> {
+  if (isFrameworkKind(openKind)) return frameworkTouched(openKind);
   // BusyBox diff has no -x: compare the two trees' checksum lists instead.
   const r = await vm.exec("sh", ["-lc", `test -d ~/.factory/starter || exit 0
 h() { cd "$1" && find . \\( -path ./node_modules -o -path ./.next -o -path ./.git \\) -prune -o -type f ! -name next-env.d.ts ! -path ./.gitignore -print | sort | xargs -r md5sum; }
 [ "$(h ~/.factory/starter)" = "$(h ${APP_DIR})" ] && exit 1 || exit 0`]);
   return r.exitCode === 0;
+}
+
+/** Files a dev server or package manager writes into a project on its own: never a change. */
+const GENERATED = /^(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|[\w-]+-env\.d\.ts)$/;
+
+/**
+ * A framework project (src/frameworks.ts) against its kind's starter, made with the project's
+ * name: the same files with the same text, besides caches and lockfiles. A renamed project
+ * counts as touched, which only means the preview shows its page instead of the examples.
+ */
+async function frameworkTouched(kind: keyof typeof FRAMEWORKS): Promise<boolean> {
+  const meta = openId ? (await projects.readList()).find((p) => p.id === openId) : undefined;
+  if (!meta) return true;
+  const want = FRAMEWORKS[kind].files(meta.name.trim() || "My app");
+  const prune = ["node_modules", ".git", ...FRAMEWORKS[kind].caches].map((c) => `-path ./${c}`).join(" -o ");
+  const list = await vm.exec("sh", ["-lc", `cd ${APP_DIR} && find . \\( ${prune} \\) -prune -o -type f -print | sed 's|^\\./||'`]);
+  if (list.exitCode !== 0) return true;
+  const have = list.stdout.split("\n").filter((f) => f && !GENERATED.test(f)).sort();
+  const paths = Object.keys(want).sort();
+  if (have.length !== paths.length || have.some((f, i) => f !== paths[i])) return true;
+  // Each file's text, after a marker line, in one exec (starters are a few KB).
+  const mark = (f: string) => `\n<<${f}>>\n`;
+  const r = await vm.exec("sh", ["-lc", `cd ${APP_DIR} && for f in ${paths.map((f) => `'${f}'`).join(" ")}; do printf '\\n<<%s>>\\n' "$f"; cat "$f"; done`]);
+  return r.exitCode !== 0 || r.stdout !== paths.map((f) => mark(f) + want[f]).join("");
 }
 
 /** next dev's log so far. */

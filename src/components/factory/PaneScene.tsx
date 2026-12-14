@@ -15,6 +15,7 @@ import { ASPECT, UIS, code } from "./paneShapes";
 import { useCodePage, type CodePage } from "./paneCode";
 import { useBootProgress } from "./VoidScene";
 import { TermText, useTermLines, type TermLine } from "./WorkTerminal";
+import { showIdleExample } from "./idleExample";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -121,6 +122,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         const field = createPaneField(canvas.current, {
           count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: null,
           onRevoke: () => { if (scene.current === field) { scene.current = null; field.dispose(); setGl("pending"); } },
+          onIdle: showIdleExample,
         });
         scene.current = field;
         // The theme before the first frame (the effect below keeps it in step after).

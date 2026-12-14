@@ -655,6 +655,8 @@ function errorBlocks(lines: string[]): string[] {
 
 /** What check_preview tells the agent. */
 export async function check(path?: string): Promise<string> {
+  // A WordPress site runs on its own origin, in its own pane (src/wp/check.ts).
+  if (linux.devKind() === "wordpress") return (await import("@/wp/check")).checkSite(path);
   if (state.viewing !== null) set({ viewing: null });
   const route = path ? (path.startsWith("/") ? path : "/" + path) : currentRoute();
   if (state.lane === "turbo") {
@@ -680,7 +682,7 @@ export async function check(path?: string): Promise<string> {
     } catch {}
     // An error page, or a page that renders nothing while next dev logs errors: show them.
     set({ buildError: errors.length && (status >= 500 || isBlank()) ? errors.slice(-3).join("\n\n") : null });
-    const parts = [`next dev --turbopack answered ${status} for ${route} in ${ms} ms.`];
+    const parts = [`${linux.devKind() === "next" ? "next dev --turbopack" : "The dev server"} answered ${status} for ${route} in ${ms} ms.`];
     if (errors.length) parts.push(`SERVER/BUILD ERRORS\n${errors.slice(-12).join("\n")}`);
     if (overlay) parts.push(`DEV OVERLAY\n${overlay.slice(0, 2000)}`);
     parts.push(runtimeErrors.length ? `RUNTIME ERRORS\n${[...new Set(runtimeErrors)].slice(0, 8).join("\n")}` : "No runtime errors in the browser.");
@@ -787,6 +789,7 @@ function browserArg(name: string, i: Record<string, unknown>): string {
 
 /** Opens a route in the panel and returns its text: v0id-browser's navigate. */
 async function navigate(path: string): Promise<string> {
+  if (linux.devKind() === "wordpress") return (await import("@/wp/check")).openPage(path);
   if (state.viewing !== null) set({ viewing: null });
   await show(path || "/", true);
   await sleep(600);
@@ -978,7 +981,10 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (agentPair && agentFull !== state.turboReady) agentPair = undefined;
   agentFull = state.turboReady;
   // Settings → Agent changed the guides that are on, the prompt, the tools or the MCP servers, or a backend was connected: a new agent gets them (and the conversation).
-  const guides = `${await guidesPrompt()}\0${await agentConfigKey()}\0${await loadInstructions(state.projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
+  // The project's kind picks the prompt and the guides (src/targets.ts): another kind, another agent.
+  // Before Linux has opened the project, its kind is in the saved list.
+  const kind = state.linuxReady ? linux.devKind() : ((await import("@/projects").then((m) => m.readList()).catch(() => [])).find((p) => p.id === state.projectId)?.kind ?? "next");
+  const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(state.projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
   const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
@@ -986,7 +992,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const { makeAgent, runTurn } = await agentModule();
   // A turn carrying on after a reload starts from the conversation with its steps so far in it.
   if (resume) dropAgent();
-  agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, resume ? resume.checkpoint : savedCheckpoint);
+  agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, resume ? resume.checkpoint : savedCheckpoint, kind);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
   const pair = agentPair;
   controller = new AbortController();

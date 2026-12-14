@@ -7,6 +7,7 @@
 import { parse as parseYaml } from "yaml";
 import { guestExec, linuxBooted } from "./linux";
 import { kv } from "./ui/kv";
+import { targetOf } from "./targets";
 
 export const SKILLS_DIR = "/home/user/.factory/skills";
 
@@ -97,6 +98,14 @@ const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; 
   "web-design-guidelines": { hint: "Vercel's checklist for reviewing UI, accessibility and UX", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines", license: "MIT" },
   "react-best-practices": { hint: "Vercel's React and Next.js performance rules", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices", license: "MIT" },
   "design-taste": { hint: "rules for landing pages, company sites and marketing copy", label: "tasteskill by Leonxlnx", license: "MIT" },
+  // One guide per kind of project (src/targets.ts): its docs, conventions and traps here.
+  vite: { hint: "Vite 8 here: base path, React or plain HTML, where its docs are", label: "Noveo", license: "Apache-2.0" },
+  astro: { hint: "Astro 7 here: pages, islands, the base path, where its docs are", label: "Noveo", license: "Apache-2.0" },
+  sveltekit: { hint: "SvelteKit and Svelte 5 runes here: routes, load, actions, docs", label: "Noveo", license: "Apache-2.0" },
+  nuxt: { hint: "Nuxt 4 here: app/ layout, data fetching, server routes, docs", label: "Noveo", license: "Apache-2.0" },
+  "react-router": { hint: "React Router 8 framework mode: routes, loaders, actions, docs", label: "Noveo", license: "Apache-2.0" },
+  expo: { hint: "Expo SDK 58 here: screens, React Native UI, the web preview, EAS", label: "Noveo", license: "Apache-2.0" },
+  wordpress: { hint: "WordPress here: plugins, block themes, wp eval, standards, docs", label: "Noveo", license: "Apache-2.0" },
 };
 
 const builtIns: Array<Omit<Skill, "enabled"> & { text: string }> = Object.entries(BUNDLED)
@@ -222,10 +231,14 @@ export async function userSkillFile(rel: string): Promise<string | null> {
   return users.find((u) => u.name === name)?.files[rest.join("/")] ?? null;
 }
 
-/** The agent's index of the guides that are on: one short line each. Empty when none are. */
-export async function guidesPrompt(): Promise<string> {
+/**
+ * The agent's index of the guides that are on: one short line each. Empty when none are. With a
+ * project kind, the built-in guides are the ones that fit it (src/targets.ts); added ones always show.
+ */
+export async function guidesPrompt(kind?: string): Promise<string> {
   await withPackages;
-  const on = listSkills().filter((s) => s.enabled);
+  const fits = kind === undefined ? null : new Set(targetOf(kind).guides);
+  const on = listSkills().filter((s) => s.enabled && (!fits || !s.builtIn || fits.has(s.id)));
   if (!on.length) return "";
   return [
     "Guides (read_skill the uri when one fits the task; Settings turns them on and off):",

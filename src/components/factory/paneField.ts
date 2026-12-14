@@ -392,8 +392,9 @@ function logoPoints(path: string, n: number, rand: () => number): Float32Array {
   return out;
 }
 
-/** onRevoke: another pane's scene took the renderer (paneGl.ts); this one draws no more and should be made again when it shows. */
-export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null; onRevoke?: () => void }): PaneField {
+/** onRevoke: another pane's scene took the renderer (paneGl.ts); this one draws no more and should be made again when it shows.
+ *  onIdle: an idle app starts to form (its index in UIS, and seconds until the next), so the DOM can name it. */
+export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null; onRevoke?: () => void; onIdle?: (ui: number, seconds: number) => void }): PaneField {
   let alive = true, revoked = false;
   const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); opts.onRevoke?.(); }, "pane");
   const renderer = lease.renderer;
@@ -531,8 +532,10 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       }));
     } else if (l.kind === "idle") {
       const b = pic(), ui = UIS[l.ui % UIS.length];
-      const cb = boxes.caption ?? { x: b.x, y: b.y + b.h + 16, w: b.w, h: 30 };
-      fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
+      // Named in points under it when the DOM leaves a caption box; otherwise the DOM names it (onIdle) and the words' points join the field.
+      const cb = boxes.caption;
+      if (cb) fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
+      else for (let i = 0; i < NT; i++) put(i, 0, 0, 0, SCATTER);
       fillPic(strokePoints(ui.svg, NS, rand, jitter).map(([sx, sy, accent]) => [...toBox(b, sx, sy), 0, UI, accent]));
     } else {
       // An editor: a window with the file's tab, a gutter of line numbers, and the code, coloured
@@ -628,6 +631,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let layoutA: Layout | null = null, layoutB: Layout | null = null, pending: Layout | null = null;
   let held = 0; // seconds the next layout has been fully in place
   const upload = () => { aA.needsUpdate = true; aB.needsUpdate = true; };
+  const tellIdle = () => { if (layoutB?.kind === "idle") opts.onIdle?.(layoutB.ui % UIS.length, opts.still ? 0 : MORPH + HOLD_UI); };
   /** Morph to `l` (after the morph in hand, if there is one; the latest wish wins). */
   function want(l: Layout) {
     if (same(l, pending) || (!pending && same(l, layoutB))) return;
@@ -637,7 +641,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       layoutA = layoutB = l; pending = null;
       linesA = linesB = build(l, B); totalB = builtTotal; A.set(B);
       uniforms.uMix.value = 1; uniforms.uHeadA.value = uniforms.uHeadB.value = opts.still ? 1 : 0; syncGutter();
-      upload(); held = 0; wake();
+      upload(); held = 0; wake(); tellIdle();
       return;
     }
     if (uniforms.uMix.value >= 1) advance();
@@ -655,6 +659,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uniforms.uMix.value = 0;
     held = 0;
     upload();
+    tellIdle();
   }
   /** The DOM moved or the pane resized: both layouts again, where they now are. */
   function relayout() {
