@@ -2,22 +2,21 @@
 // carry one (the hub index lists each package's template folders). Its button opens the app
 // with New project and this template picked (/app?template=<slug>); nothing installs without
 // the person's say-so.
-import { notFound } from "next/navigation";
 import { parseSource, pagePath } from "@/ext/source";
 import { hubEntries, templateBySlug } from "@/landing/hub/data";
-import { HubShell, Permissions } from "@/landing/hub/HubShell";
-
-export const revalidate = 1800;
+import { HubShell, NotListed, Permissions } from "@/landing/hub/HubShell";
 
 type Params = Promise<{ slug: string }>;
 
 export async function generateStaticParams() {
-  return (await hubEntries()).filter((e) => e.reviewed).flatMap((e) => e.templates.map((t) => ({ slug: t.slug })));
+  const params = (await hubEntries()).flatMap((e) => e.templates.map((t) => ({ slug: t.slug })));
+  // A static export needs at least one path; with no templates yet this one renders the 404 page.
+  return params.length ? params : [{ slug: "_" }];
 }
 
 export async function generateMetadata({ params }: { params: Params }) {
   const found = await templateBySlug((await params).slug);
-  if (!found) return { title: "Template not found · Noveo" };
+  if (!found) return { title: "Template not listed · Noveo", robots: { index: false, follow: true } };
   const { entry, template } = found;
   const title = `${template.name} template · Noveo`;
   const description = (template.description || entry.description || `A project template from ${entry.displayName ?? entry.name}.`).slice(0, 200);
@@ -26,7 +25,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 
 export default async function TemplatePage({ params }: { params: Params }) {
   const found = await templateBySlug((await params).slug);
-  if (!found) notFound();
+  if (!found) return <NotListed what="template" />;
   const { entry, template } = found;
   const src = parseSource(entry.id)!;
   return (

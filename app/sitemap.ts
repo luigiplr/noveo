@@ -5,8 +5,6 @@ import { hubEntries } from "@/landing/hub/data";
 
 const SITE = "https://noveo.dev";
 
-export const revalidate = 1800;
-
 export default async function sitemap() {
   const entries = await hubEntries();
   return [
