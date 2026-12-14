@@ -13,10 +13,5 @@ output "accounts_database_id" {
   value       = cloudflare_d1_database.accounts.id
 }
 
-# Anonymous accounts (worker/auth/options.ts) nobody uses any more are deleted by the noveo
-# Worker's scheduled handler (worker/auth/cleanup.ts), hourly.
-resource "cloudflare_workers_cron_trigger" "accounts_cleanup" {
-  account_id  = var.account_id
-  script_name = "noveo"
-  schedules   = [{ cron = "17 * * * *" }]
-}
+# Anonymous accounts nobody uses any more are deleted hourly by the noveo Worker's scheduled
+# handler (worker/auth/cleanup.ts); its cron is in wrangler.jsonc, deployed with the Worker.

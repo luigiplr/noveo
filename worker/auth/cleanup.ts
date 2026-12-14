@@ -1,6 +1,6 @@
 // Anonymous accounts nobody uses any more (./options.ts): once every session of one has expired
 // (a week after the browser last came back), it is deleted with its sessions. Runs on the Worker's
-// cron (infra/accounts.tf), a batch at a time, through Better Auth's adapter so dates and the
+// cron (wrangler.jsonc triggers), a batch at a time, through Better Auth's adapter so dates and the
 // isAnonymous flag are read the way it wrote them.
 import { authFor, type AccountsEnv } from "./index";
 

@@ -51,7 +51,7 @@ function secured(res: Response): Response {
 }
 
 export default {
-  /** The hourly cron (infra/accounts.tf): anonymous accounts nobody uses any more go. */
+  /** The hourly cron (wrangler.jsonc triggers): anonymous accounts nobody uses any more go. */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(dropIdleAnonymous(env).then((n) => { if (n) console.info(`[worker] dropped ${n} idle anonymous accounts`); }, (e) => console.error("[worker] anonymous cleanup", e)));
   },
