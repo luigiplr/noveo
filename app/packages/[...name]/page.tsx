@@ -1,29 +1,27 @@
 // noveo.dev/packages/npm/<name> (scoped names too) and /packages/git/github.com/<owner>/<repo>[/<subdir>]:
 // one package. What it adds, what its extensions may do in plain words, its pin, licence and
 // links, the install link, and where to report it. Text from the package (its description) is
-// rendered as text, never as HTML. Featured and recent packages are prerendered; the rest
-// render on request and are cached for the revalidate below.
-import { notFound } from "next/navigation";
-import { recentlyPublished } from "@/ext/hubIndex";
+// rendered as text, never as HTML. The site is a static export: every package in the index is
+// prerendered at build, so a newly listed one gets its page with the next deploy.
 import { PART_KINDS } from "@/ext/manifest";
 import { installLink, pagePath, parseSource } from "@/ext/source";
 import { entryById, hubEntries, idFromSegments, reportUrl, segmentsOf } from "@/landing/hub/data";
-import { HubShell, kindLabel, Permissions } from "@/landing/hub/HubShell";
-
-export const revalidate = 1800;
+import { HubShell, kindLabel, NotListed, Permissions } from "@/landing/hub/HubShell";
 
 type Params = Promise<{ name: string[] }>;
 
 export async function generateStaticParams() {
   const all = await hubEntries();
-  const pick = [...all.filter((e) => e.reviewed), ...recentlyPublished(all, 50)];
-  return [...new Map(pick.map((e) => [e.id, { name: segmentsOf(e.id) }])).values()];
+  const params = [...new Map(all.map((e) => [e.id, { name: segmentsOf(e.id) }])).values()];
+  // A static export needs at least one path. With an empty index this unlisted one renders the
+  // 404 page (the page below calls notFound() for an id the index lacks).
+  return params.length ? params : [{ name: ["npm", "_"] }];
 }
 
 export async function generateMetadata({ params }: { params: Params }) {
   const id = idFromSegments((await params).name);
   const e = id ? await entryById(id) : null;
-  if (!e) return { title: "Package not found · Noveo" };
+  if (!e) return { title: "Package not listed · Noveo", robots: { index: false, follow: true } };
   const title = `${e.displayName ?? e.name} · Noveo package`;
   const description = (e.description || `A Noveo package by ${e.author ?? "its author"}.`).slice(0, 200);
   const path = pagePath(parseSource(e.id)!);
@@ -33,7 +31,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 export default async function PackagePage({ params }: { params: Params }) {
   const id = idFromSegments((await params).name);
   const e = id ? await entryById(id) : null;
-  if (!e) notFound();
+  if (!e) return <NotListed what="package" />;
   const src = parseSource(e.id)!;
   const link = installLink(src);
   // Structured data for search engines; JSON.stringify output can't close the script tag once < is escaped.

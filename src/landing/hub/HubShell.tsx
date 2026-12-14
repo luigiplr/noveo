@@ -27,6 +27,18 @@ export function HubShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** A package or template page the index doesn't list (yet): a static export needs a page here. */
+export function NotListed({ what }: { what: "package" | "template" }) {
+  return (
+    <HubShell>
+      <section>
+        <h1>This {what} isn't listed</h1>
+        <p className="lede">It may be new and not indexed yet, or it was taken down. <a href="/packages">See all packages</a>.</p>
+      </section>
+    </HubShell>
+  );
+}
+
 const KIND_LABEL: Record<string, string> = { extensions: "Extensions", skills: "Skills", templates: "Templates", prompts: "Prompts", themes: "Themes" };
 export const kindLabel = (k: string) => KIND_LABEL[k] ?? k;
 
