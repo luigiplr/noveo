@@ -1,7 +1,7 @@
 {
   "name": "@noveo/extension",
   "license": "Apache-2.0",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "v\u00f8id Network: the browser extension that lets v\u00f8id reach sites that block requests from a tab.",
   "private": true,
   "type": "module",

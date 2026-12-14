@@ -42,6 +42,11 @@ export async function extensionUpdate(): Promise<string | null> {
   }
 }
 
+/** The extension answered, with a refusal or the reason its own request failed (a TypeError, as fetch's are). */
+export class ExtensionError extends TypeError {
+  constructor(message: string) { super(message); this.name = "ExtensionError"; }
+}
+
 /** A fetch made by the extension, streamed back. Rejects as a fetch would (TypeError, AbortError). */
 export async function extensionFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init);
@@ -71,7 +76,7 @@ export async function extensionFetch(input: RequestInfo | URL, init?: RequestIni
         resolve(new Response(nullBody ? null : out, { status: m.status, statusText: m.statusText, headers: m.headers }));
       } else if (m.type === "chunk") stream?.enqueue(fromBase64(m.base64));
       else if (m.type === "end") { try { stream?.close(); } catch {} finish(); }
-      else if (m.type === "error") { const e = new TypeError(`The extension could not reach ${new URL(req.url).host}: ${m.message}`); stream ? stream.error(e) : reject(e); finish(); }
+      else if (m.type === "error") { const e = new ExtensionError(`The extension could not reach ${new URL(req.url).host}: ${m.message}`); stream ? stream.error(e) : reject(e); finish(); }
     });
     post({ source: PAGE, type: "fetch", id, request: { url: req.url, method: req.method, headers, ...(body?.length ? { bodyBase64: toBase64(body) } : {}) } });
   });

@@ -10,6 +10,7 @@
 // browser requests (CORS). A no-cors request tells them apart: it gets through to a host that
 // is up, whatever its CORS. Only a host that can't be reached at all is waited for.
 
+import { refused } from "./refused";
 import { detailOf } from "./providerError";
 
 /** What the turn is waiting on, for the status line, or null once a request goes out again. */
@@ -61,20 +62,13 @@ function retryAfter(res: Response): number | null {
   return Number.isNaN(at) ? null : Math.max(0, (at - Date.now()) / 1000);
 }
 
-/** Whether the host answers at all (a no-cors request reaches it whatever its CORS). */
-async function reachable(url: string): Promise<boolean> {
-  try {
-    await fetch(new URL(url).origin + "/", { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(8000) });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Thrown when the turn gives up on a provider that keeps failing. */
 export class ModelUnavailableError extends Error {
-  constructor(readonly status: number | null) {
+  readonly status: number | null;
+  constructor(status: number | null) {
     super(status ? `The model kept answering HTTP ${status}; tried ${MAX_FAILURES} times.` : `The model could not be reached; tried ${MAX_FAILURES} times.`);
+    this.status = status;
     this.name = "ModelUnavailableError";
   }
 }
@@ -108,8 +102,10 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
         // The Relay (and the extension, when there is none) refused or isn't there: say so now,
         // since waiting won't change it.
         if ((e as Error)?.name === "RelayUnavailable") throw e;
-        // Up but refusing the browser (CORS): no wait helps.
-        if (navigator.onLine && (await reachable(req.url))) throw e;
+        // Refused rather than lost: the browser blocked it (CORS), or the extension answered with a
+        // reason its request failed. No wait helps; the turn shows the reason. (A probe of the host
+        // can't tell this apart here: the page's cross-origin isolation blocks it whatever happens.)
+        if (refused(e)) throw e;
         failures++;
         if (last || failures >= MAX_FAILURES) { trouble = { kind: "unavailable", status: null, detail: lastDetail }; throw e; }
         wait = { reason: "network", seconds: Math.round(ms / 1000), attempt: attempt + 1 };

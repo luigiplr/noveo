@@ -31,6 +31,37 @@ const fromVoid = (url?: string) => {
   return PAGE_ORIGINS.some((o) => origin === o || origin.startsWith(`${o}:`));
 };
 
+/** The extension's own fetch: no CORS check for hosts it may reach; the answer streams back. */
+async function direct(r: FetchRequest, send: (e: FetchEvent) => void, signal: AbortSignal) {
+  try {
+    const headers = new Headers();
+    for (const [k, v] of r.headers ?? []) if (!DROPPED_REQUEST_HEADERS.has(k.toLowerCase())) headers.append(k, v);
+    const res = await fetch(r.url, {
+      method: r.method,
+      headers,
+      body: r.bodyBase64 ? fromBase64(r.bodyBase64) : undefined,
+      credentials: "omit", // never the person's cookies for that site
+      signal,
+    });
+    // A redirect onto the local network: dropped before anything of it reaches the page.
+    if (res.url && privateHost(new URL(res.url).hostname)) { await res.body?.cancel(); send({ type: "error", message: "It redirected to the local network." }); return; }
+    const out: [string, string][] = [];
+    res.headers.forEach((v, k) => { if (!DROPPED_RESPONSE_HEADERS.includes(k)) out.push([k, v]); });
+    send({ type: "head", status: res.status, statusText: res.statusText, headers: out });
+    if (res.body) {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        send({ type: "chunk", base64: toBase64(value) });
+      }
+    }
+    send({ type: "end" });
+  } catch (e) {
+    if (!signal.aborted) send({ type: "error", message: String((e as Error)?.message ?? e) });
+  }
+}
+
 export default defineBackground(() => {
   // A hand-installed copy checks for updates and reloads into a newer build between requests (lib/updates.ts).
   updates.start();
@@ -48,34 +79,20 @@ export default defineBackground(() => {
       if (!(await settings.get()).enabled) { send({ type: "error", message: "Noveo Network is turned off in its toolbar button." }); return; }
       void settings.count();
       if (privateHost(new URL(r.url).hostname)) { send({ type: "error", message: "Addresses on this computer or the local network are not reached." }); return; }
-      try {
-        if (await nativeAvailable()) { void nativeFetch(r, send, abort.signal); return; }
-        const headers = new Headers();
-        for (const [k, v] of r.headers ?? []) if (!DROPPED_REQUEST_HEADERS.has(k.toLowerCase())) headers.append(k, v);
-        const res = await fetch(r.url, {
-          method: r.method,
-          headers,
-          body: r.bodyBase64 ? fromBase64(r.bodyBase64) : undefined,
-          credentials: "omit", // never the person's cookies for that site
-          signal: abort.signal,
-        });
-        // A redirect onto the local network: dropped before anything of it reaches the page.
-        if (res.url && privateHost(new URL(res.url).hostname)) { await res.body?.cancel(); send({ type: "error", message: "It redirected to the local network." }); return; }
-        const out: [string, string][] = [];
-        res.headers.forEach((v, k) => { if (!DROPPED_RESPONSE_HEADERS.includes(k)) out.push([k, v]); });
-        send({ type: "head", status: res.status, statusText: res.statusText, headers: out });
-        if (res.body) {
-          const reader = res.body.getReader();
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            send({ type: "chunk", base64: toBase64(value) });
-          }
-        }
-        send({ type: "end" });
-      } catch (e) {
-        if (!abort.signal.aborted) send({ type: "error", message: String((e as Error)?.message ?? e) });
+      // The Relay app over native messaging when it's installed; if it fails before any answer (an
+      // older Relay, one that stopped), the extension makes the request itself, so a broken
+      // Relay never takes the extension down with it.
+      if (await nativeAvailable().catch(() => false)) {
+        let answered = false;
+        const viaRelay = (e: FetchEvent) => {
+          if (e.type === "error" && !answered) { void direct(r, send, abort.signal); return; }
+          answered = true;
+          send(e);
+        };
+        nativeFetch(r, viaRelay, abort.signal);
+        return;
       }
+      await direct(r, send, abort.signal);
     });
   });
 });
