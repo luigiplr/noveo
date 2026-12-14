@@ -6,6 +6,7 @@
 // journal first, so a turn that keeps ending in a reload (one that crashes the tab) stops after
 // two and keeps its retry button.
 import type { TurnPrompt } from "@/agent";
+import type { ChatMode } from "@/plan";
 import { kv } from "./kv";
 import { recordTurns, resumeFrom, type Resume, type TurnJournal } from "./resumeTurn";
 
@@ -16,13 +17,13 @@ const MAX_TRIES = 2;
 const BLOCKED_MS = 60_000;
 
 /** Records a turn of `project` as it runs (recordTurns, kept in IndexedDB). */
-export function turnRecorder(project: string, saveItems: () => Promise<unknown> | void, from?: TurnJournal, onFirstStep?: () => void, plan = false) {
+export function turnRecorder(project: string, saveItems: () => Promise<unknown> | void, from?: TurnJournal, onFirstStep?: () => void, mode: ChatMode = "build") {
   return recordTurns({
     save: (j) => kv.set(journalKey(project), j),
     savePrompt: (p) => kv.set(promptKey(project), p),
     clear: () => Promise.all([kv.del(journalKey(project)), kv.del(promptKey(project))]),
     saveItems,
-  }, from, onFirstStep, plan);
+  }, from, onFirstStep, mode);
 }
 
 /** Drops a project's journal (a deleted project, a new chat). */

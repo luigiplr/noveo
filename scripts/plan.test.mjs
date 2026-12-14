@@ -1,8 +1,8 @@
 // Plan mode's pure parts (src/plan.ts) and the project instructions' AGENTS.md section (src/projectGuide.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt, isReadOnlyCommand, keptSteps, parsePlan, planCard, planCommand, planRefusal } from "../src/plan.ts";
-import { isPlanTurn, recordTurns, resumeFrom } from "../src/ui/resumeTurn.ts";
+import { buildPrompt, isReadOnlyCommand, keptSteps, modeCommand, modeNote, parsePlan, planCard, planCommand, planGuard, planRefusal } from "../src/plan.ts";
+import { isPlanTurn, recordTurns, resumeFrom, turnModeOf } from "../src/ui/resumeTurn.ts";
 import { INSTRUCTIONS_CAP, instructionsIn, instructionsPrompt, PROJECT_AGENTS_MD, withInstructions } from "../src/projectGuide.ts";
 
 test("a checklist reply parses into a title, steps and questions", () => {
@@ -93,7 +93,7 @@ const ui = { text() {}, toolStart() {}, toolEnd() {}, changed() {}, check: async
 
 test("a plan turn's journal says so, and the turn carried on after a reload is still one", async () => {
   const st = store();
-  const rec = recordTurns(st, undefined, undefined, true);
+  const rec = recordTurns(st, undefined, undefined, "plan");
   const w = rec.wrap(ui);
   rec.turn("Plan mode: ...\n\nA habit tracker");
   w.toolStart("c1", "list_files", {});
@@ -121,4 +121,42 @@ test("a normal turn's journal is not a plan turn", async () => {
   assert.equal("plan" in rec.journal, false);
   await rec.end();
   assert.equal(isPlanTurn(null), false);
+});
+
+test("a line under the title is the plan's summary", () => {
+  const plan = parsePlan("# Habit tracker\nStore habits locally and show streaks.\n\n- [ ] Add a list\n- [ ] Add streaks");
+  assert.equal(plan.summary, "Store habits locally and show streaks.");
+  assert.equal("summary" in parsePlan("# T\n- [ ] One"), false);
+});
+
+test("answers to the plan's questions go with the build", () => {
+  assert.equal(
+    buildPrompt(["Hero"], ["Dark mode too?", "Which font?"], ["Yes", " "]),
+    "Build this plan:\n- Hero\n\nAnswers to your questions:\n- Dark mode too? Yes",
+  );
+});
+
+test("/ask and /plan switch modes; Build adds no note", () => {
+  assert.deepEqual(modeCommand("/ask how does routing work?"), { mode: "ask", ask: "how does routing work?" });
+  assert.deepEqual(modeCommand("/plan"), { mode: "plan", ask: "" });
+  assert.equal(modeCommand("/asking"), null);
+  assert.equal(planCommand("/ask x"), null);
+  assert.equal(modeNote("build"), "");
+  assert.match(modeNote("ask"), /^Ask mode/);
+});
+
+test("an Ask turn is read-only too, and says so in its own words", async () => {
+  assert.match(planRefusal("write_file", {}, "ask"), /^Ask mode is read-only.*Answer instead\.$/);
+  let mode = "ask";
+  const tool = planGuard({ name: "write_file", execute: () => "wrote" }, () => mode);
+  assert.throws(() => tool.execute({}, {}), /Ask mode/);
+  mode = "build";
+  assert.equal(tool.execute({}, {}), "wrote");
+});
+
+test("an Ask turn's journal keeps its mode", async () => {
+  const rec = recordTurns(store(), undefined, undefined, "ask");
+  assert.equal(turnModeOf(rec.journal), "ask");
+  assert.equal(isPlanTurn(rec.journal), false);
+  await rec.end();
 });

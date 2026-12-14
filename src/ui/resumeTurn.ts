@@ -16,16 +16,19 @@
 //
 // No imports beyond types: the test runs this file in Node.
 import type { AgentUi, TurnPrompt } from "@/agent";
+import type { ChatMode } from "@/plan";
 
 /** One tool call of a turn, with the text the model wrote before it. */
 export type JournalStep = { text: string; id: string; name: string; args: string; ok?: boolean; output?: string };
 /** One fx turn: the user's prompt (the first one's is kept apart, see TurnStore.savePrompt), or a follow-up's. */
 export type JournalTurn = { prompt?: string; steps: JournalStep[]; text: string; done: boolean; startedAt: number };
-/** `plan`: a plan turn (src/plan.ts), so it carries on read-only after a reload too. */
-export type TurnJournal = { v: 1; attempts: number; turns: JournalTurn[]; plan?: boolean };
+/** `plan` / `ask`: a Plan or Ask turn (src/plan.ts), so it carries on read-only after a reload too. */
+export type TurnJournal = { v: 1; attempts: number; turns: JournalTurn[]; plan?: boolean; ask?: boolean };
 
+/** The mode a turn carried on from this journal runs in. */
+export const turnModeOf = (j: TurnJournal | null | undefined): ChatMode => (j?.plan ? "plan" : j?.ask ? "ask" : "build");
 /** Whether a turn carried on from this journal is a plan turn. */
-export const isPlanTurn = (j: TurnJournal | null | undefined) => j?.plan === true;
+export const isPlanTurn = (j: TurnJournal | null | undefined) => turnModeOf(j) === "plan";
 
 /** Where a turn's journal goes (IndexedDB, beside the project's transcript). */
 export type TurnStore = {
@@ -72,12 +75,12 @@ function close(t: JournalTurn) {
  * Writes a turn's steps down as they happen. `from` is the journal of the turn being continued,
  * so a second reload keeps the first one's steps too. Call `turn(prompt)` as each fx turn starts
  * (the fix-it pass runs more than one), pass the AgentUi through `wrap`, and `end()` once the
- * conversation is saved. `plan` marks a new turn as a plan turn; a continued one keeps `from`'s.
+ * conversation is saved. `mode` marks a new turn as a Plan or Ask turn; a continued one keeps `from`'s.
  */
-export function recordTurns(store: TurnStore, from?: TurnJournal, onFirstStep?: () => void, plan = false) {
+export function recordTurns(store: TurnStore, from?: TurnJournal, onFirstStep?: () => void, mode: ChatMode = "build") {
   const journal: TurnJournal = from
     ? { ...from, turns: from.turns.map((t) => ({ ...t, steps: t.steps.map((s) => ({ ...s })) })) }
-    : { v: 1, attempts: 0, turns: [], ...(plan ? { plan: true } : {}) };
+    : { v: 1, attempts: 0, turns: [], ...(mode === "build" ? {} : { [mode]: true }) };
   if (journal.turns.length) close(journal.turns.at(-1)!);
   let ended = false;
   // A new turn first drops whatever an earlier one left (it ended before it could clear it).

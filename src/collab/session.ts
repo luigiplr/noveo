@@ -23,7 +23,7 @@ import {
   type ChatItem, type PromptFile, type PromptImage,
 } from "@/ui/factory";
 import { modelLabel, providerLabel } from "@/ui/settings";
-import { planMode, setPlanMode } from "@/ui/planMode";
+import { chatMode, setChatMode } from "@/ui/planMode";
 import { setupOf } from "@/components/factory/chat/setupCheck";
 import { codeInHash, deriveKeys, linkOf, newCode, parseCode, shortCode, type RoomKeys } from "./code";
 import { MAX_SHARED_CHARS, looksBinary, shared } from "./paths";
@@ -745,7 +745,7 @@ export function ask(text: string, images: PromptImage[] = [], files: PromptFile[
     text: text.trim(),
     ...(images.length ? { images } : {}),
     ...(files.length ? { files } : {}),
-    ...(planMode() ? { plan: true } : {}),
+    ...(chatMode() === "build" ? {} : { [chatMode()]: true }),
     ai: onOwner ? "shared" : "own",
     at: Date.now(),
   };
@@ -778,16 +778,16 @@ async function run(a: Ask) {
     by: { name: a.by.name, color: a.by.color },
     ...(a.ai === "shared" && a.by.id !== state.me?.id ? { ai: ownerName } : {}),
   };
-  // Someone else's ask runs as they asked it: in plan mode or not.
-  const planBefore = planMode();
-  if (a.by.id !== state.me?.id) setPlanMode(!!a.plan);
+  // Someone else's ask runs in the mode they asked it in.
+  const modeBefore = chatMode();
+  if (a.by.id !== state.me?.id) setChatMode(a.plan ? "plan" : a.ask ? "ask" : "build");
   try {
     const why = await send(a.text, a.images ?? [], a.files ?? [], from);
     if (why) pushNote(`${a.by.id === state.me?.id ? "Your" : `${a.by.name}'s`} ask didn't run: ${why}`);
   } catch (e) {
     console.warn("[collab] turn", e);
   } finally {
-    setPlanMode(planBefore);
+    setChatMode(modeBefore);
     pushChat();
     updateTurns((t) => finish(t, a.id));
     ranHere = null;

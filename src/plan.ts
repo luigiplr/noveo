@@ -1,20 +1,33 @@
-// Plan mode: a turn that looks at the project and answers with a plan instead of changing it.
+// Plan and Ask modes: turns that look at the project and answer, a plan or in words, instead
+// of changing it.
 // The pieces that need no browser live here, so scripts/plan.test.mjs can test them in Node:
 // the turn's note to the agent, the parser for the checklist it answers with, the prompt that
 // builds a plan, and the guard that keeps a plan turn read-only. The toggle's state is in
 // src/ui/planMode.ts; the card is src/components/factory/chat/PlanCard.tsx.
 
+/** The composer's modes: Build changes the project, Plan and Ask only look. */
+export type ChatMode = "build" | "plan" | "ask";
+
 /** Put before the person's ask in a plan turn (the system prompt stays as it is). */
 export const PLAN_NOTE = `Plan mode: inspect the project as you need (read and list files, look at the preview, search the docs), but change nothing. Then reply with only a short plan in this form:
 
 # A title
+One sentence on the approach.
+
 - [ ] One step, on one line
 (3 to 8 steps)
 
 ## Questions
 - Anything you need the person to decide (leave this out if nothing)`;
 
-export type Plan = { title: string; steps: string[]; questions: string[] };
+/** Put before the person's ask in an Ask turn. */
+export const ASK_NOTE = "Ask mode: answer the question. Look at the project as you need (read and list files, look at the preview, search the docs), but change nothing. If the answer is a change, say what you would change and where; don't make it.";
+
+/** What goes before an ask in this mode, if anything. */
+export const modeNote = (mode: ChatMode) => (mode === "plan" ? PLAN_NOTE : mode === "ask" ? ASK_NOTE : "");
+
+/** `summary`: the line on the approach under the title, when there is one. */
+export type Plan = { title: string; summary?: string; steps: string[]; questions: string[] };
 
 const HEADING = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/;
 const BOLD_LINE = /^\s*\*\*(.+?)\*\*:?\s*$/;
@@ -27,6 +40,7 @@ const clean = (s: string) => s.replace(/^\*\*(.+)\*\*$/, "$1").replace(/:$/, "")
 /** The plan in an agent's reply: its title, checklist steps and questions. Null when it has no checklist. */
 export function parsePlan(text: string): Plan | null {
   let title = "";
+  let summary = "";
   const steps: string[] = [];
   const questions: string[] = [];
   let inQuestions = false;
@@ -45,14 +59,14 @@ export function parsePlan(text: string): Plan | null {
     if (inQuestions) {
       const item = ITEM.exec(line);
       questions.push(clean(item ? item[1] : line));
-    }
+    } else if (title && !steps.length && !summary && !ITEM.test(line)) summary = line.trim();
   }
   if (!steps.length) return null;
-  return { title: title || "Plan", steps, questions };
+  return { title: title || "Plan", ...(summary ? { summary } : {}), steps, questions };
 }
 
-/** The plan card as the person left it: each step's text and check, and whether it was built. */
-export type PlanCardState = { steps: { text: string; on: boolean }[]; built?: boolean };
+/** The plan card as the person left it: each step's text and check, answers to its questions, and whether it was built. */
+export type PlanCardState = { steps: { text: string; on: boolean }[]; answers?: string[]; built?: boolean };
 
 /** The card's state: what was saved with its reply, else every step of the plan, checked. */
 export const planCard = (plan: Plan | null, saved?: PlanCardState): PlanCardState =>
@@ -61,13 +75,22 @@ export const planCard = (plan: Plan | null, saved?: PlanCardState): PlanCardStat
 /** The steps a build sends: the checked ones that still say something. */
 export const keptSteps = (card: PlanCardState) => card.steps.filter((s) => s.on && s.text.trim()).map((s) => s.text);
 
-/** The normal turn that builds the steps the person kept. */
-export const buildPrompt = (steps: string[]) => `Build this plan:\n${steps.map((s) => `- ${s.trim()}`).join("\n")}`;
+/** The normal turn that builds the steps the person kept, with their answers to the plan's questions. */
+export function buildPrompt(steps: string[], questions: string[] = [], answers: string[] = []) {
+  const answered = questions.flatMap((q, i) => (answers[i]?.trim() ? [`- ${q} ${answers[i].trim()}`] : []));
+  return `Build this plan:\n${steps.map((s) => `- ${s.trim()}`).join("\n")}${answered.length ? `\n\nAnswers to your questions:\n${answered.join("\n")}` : ""}`;
+}
+
+/** "/plan <ask>" or "/ask <ask>": the mode and the ask, or null when the text isn't either command. */
+export function modeCommand(text: string): { mode: "plan" | "ask"; ask: string } | null {
+  const m = /^\/(plan|ask)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  return m ? { mode: m[1] as "plan" | "ask", ask: (m[2] ?? "").trim() } : null;
+}
 
 /** "/plan <ask>": the ask, or null when the text isn't that command. */
 export function planCommand(text: string): string | null {
-  const m = /^\/plan(?:\s+([\s\S]*))?$/.exec(text.trim());
-  return m ? (m[1] ?? "").trim() : null;
+  const c = modeCommand(text);
+  return c?.mode === "plan" ? c.ask : null;
 }
 
 /** Tools a plan turn may use: they only look. `run` is allowed for read-only commands. */
@@ -99,21 +122,23 @@ export function isReadOnlyCommand(command: string): boolean {
   });
 }
 
-/** Why a tool call is refused in a plan turn, or null when it may run. */
-export function planRefusal(name: string, input: unknown): string | null {
-  if (!PLAN_TOOLS.has(name)) return `Plan mode is read-only: ${name} isn't available. Reply with the plan instead.`;
+/** Why a tool call is refused in a Plan (or Ask) turn, or null when it may run. */
+export function planRefusal(name: string, input: unknown, mode: "plan" | "ask" = "plan"): string | null {
+  const [label, instead] = mode === "ask" ? ["Ask mode", "Answer instead"] : ["Plan mode", "Reply with the plan instead"];
+  if (!PLAN_TOOLS.has(name)) return `${label} is read-only: ${name} isn't available. ${instead}.`;
   if (name === "run" && !isReadOnlyCommand(String((input as { command?: unknown } | null)?.command ?? ""))) {
-    return "Plan mode is read-only: only commands that read (ls, cat, grep, find, git log...) run. Reply with the plan instead.";
+    return `${label} is read-only: only commands that read (ls, cat, grep, find, git log...) run. ${instead}.`;
   }
   return null;
 }
 
-/** A tool that refuses to run while `planning()` says a plan turn is on. */
-export function planGuard<T extends { name: string; execute: (input: any, ctx: any) => unknown }>(tool: T, planning: () => boolean): T {
+/** A tool that refuses to change anything while `mode()` says a Plan or Ask turn is on. */
+export function planGuard<T extends { name: string; execute: (input: any, ctx: any) => unknown }>(tool: T, mode: () => ChatMode): T {
   return {
     ...tool,
     execute(input: unknown, ctx: unknown) {
-      const why = planning() ? planRefusal(tool.name, input) : null;
+      const m = mode();
+      const why = m === "build" ? null : planRefusal(tool.name, input, m);
       if (why) throw new Error(why);
       return tool.execute(input, ctx);
     },

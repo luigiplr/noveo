@@ -27,13 +27,13 @@ import { loadCredentials, saveCredentials } from "./chatgpt";
 import { loadSignIns, oauthOf } from "./oauth";
 import { openAICredentials } from "./oauth/openai";
 import { installGuides } from "./fxEnvironment";
-import { planMode, setPlanMode, setPlanTurn } from "./planMode";
-import { PLAN_NOTE, parsePlan, planCommand, type PlanCardState } from "@/plan";
+import { chatMode, setChatMode, setTurnMode } from "./planMode";
+import { modeCommand, modeNote, parsePlan, type PlanCardState } from "@/plan";
 import { loadInstructions, syncInstructions } from "@/projectInstructions";
 import type { DiagnosticsResult } from "@/diagnostics";
 import { describePick, pickFileName, takePick } from "./selection";
 import { cutTurn, dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "./reloadResume";
-import { isPlanTurn, type Resume } from "./resumeTurn";
+import { turnModeOf, type Resume } from "./resumeTurn";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -865,9 +865,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // A question is open: what they type is the answer (to the first question; the card takes several).
   if (!resume && asking && state.question && text.trim()) { answerQuestion(state.question.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
   text = text.trim();
-  // "/plan <ask>" turns plan mode on and asks.
-  const planAsk = resume ? null : planCommand(text);
-  if (planAsk !== null) { setPlanMode(true); text = planAsk; }
+  // "/plan <ask>" and "/ask <ask>" switch to that mode and ask.
+  const command = resume ? null : modeCommand(text);
+  if (command) { setChatMode(command.mode); text = command.ask; }
   if (!resume && ((!text && !images.length && !files.length) || state.busy)) return null;
   const why = cannotSend();
   if (why) return why;
@@ -885,11 +885,12 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // Kept at once: a reload mid-turn still shows what was asked.
     void kv.set(chatKey("items"), state.chat).catch(() => {});
   }
-  // Plan mode: the turn looks and answers with a plan (src/plan.ts); its tools can't change anything.
-  // Kept with the turn's journal, so one carried on after a reload stays read-only.
-  const planning = resume ? isPlanTurn(resume.journal) : planMode();
+  // Plan and Ask: the turn looks and answers, with a plan or in words (src/plan.ts); its tools
+  // can't change anything. Kept with the turn's journal, so one carried on after a reload stays read-only.
+  const mode = resume ? turnModeOf(resume.journal) : chatMode();
+  const planning = mode === "plan";
   // The turn's steps as they happen, so a reload can carry it on (src/ui/reloadResume.ts).
-  const rec = turnRecorder(state.projectId ?? "default", () => kv.set(chatKey("items"), state.chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined, planning);
+  const rec = turnRecorder(state.projectId ?? "default", () => kv.set(chatKey("items"), state.chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined, mode);
   set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
   // The agent cursor appears only for actions on the page (pilot.ts); thinking and file
   // work show in the activity line instead.
@@ -906,7 +907,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
         push({ kind: "agent", id: reply, text: delta });
       } else {
         const id = reply;
-        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "agent" ? { ...c, text: c.text + delta } : c)) }));
+        // A plan shows as its card while it streams, once its first step is in.
+        const card = (c: { plan?: boolean }, text: string) => planning && !c.plan && /\[[ xX]\]/.test(text) && !!parsePlan(text);
+        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "agent" ? { ...c, text: c.text + delta, ...(card(c, c.text + delta) ? { plan: true } : {}) } : c)) }));
       }
     },
     toolStart(callId, name, input) {
@@ -979,7 +982,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   newTurn();
   const t0 = performance.now();
   // Attached files go along as text, each in its own fenced block.
-  const withFiles = [resume ? "" : restoredNote, planning && !resume ? PLAN_NOTE : "", text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  const withFiles = [resume ? "" : restoredNote, resume ? "" : modeNote(mode), text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
   if (!resume) restoredNote = "";
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
@@ -995,9 +998,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   };
   const since = state.chat.length;
   try {
-    setPlanTurn(planning);
+    setTurnMode(mode);
     let r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
-    setPlanTurn(false);
+    setTurnMode("build");
     done(r, t0);
     if (planning) markPlan(since);
     // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
@@ -1018,7 +1021,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const trouble = takeModelTrouble();
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
-    setPlanTurn(false);
+    setTurnMode("build");
     set({ turnNote: null });
     try {
       // Kept in fx's session, the project's conversation (toTerminal below).

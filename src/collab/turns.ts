@@ -20,8 +20,9 @@ export type Ask = {
   text: string;
   images?: AskImage[];
   files?: AskFile[];
-  /** Asked in plan mode: the turn plans and changes nothing. */
+  /** Asked in Plan or Ask mode: the turn plans or answers, and changes nothing. */
   plan?: boolean;
+  ask?: boolean;
   ai: "own" | "shared";
   at: number;
 };

@@ -3,7 +3,7 @@
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
 import {
-  Check, CircleHelp, ListChecks, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, Users, X, type LucideIcon,
+  Check, CircleHelp, ListChecks, MessagesSquare, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, Users, X, type LucideIcon,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -17,7 +17,7 @@ import { formatUsd } from "@/ui/prices";
 import { setupOf } from "./Setup";
 import { cn } from "@/ui/utils";
 import { APERTURE_CLAUDE } from "../SettingsDialog";
-import { planMode, setPlanMode } from "@/ui/planMode";
+import { chatMode, setChatMode } from "@/ui/planMode";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { onOwnersAi, useCollab, chooseOwnerAi } from "@/collab/session";
@@ -29,7 +29,8 @@ const BUILTIN: SlashCommand[] = [
   { id: "new", description: "New project", icon: MessageSquarePlus, run: () => void newProjectCommand() },
   { id: "clear", description: "Reset this project to the starter", icon: Eraser, run: () => requestClear() },
   { id: "btw", description: "Ask a side question", icon: MessageCircleQuestion, run: (c) => void setTimeout(() => { c.setText("/btw "); document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(); }, 0) },
-  { id: "plan", description: "Plan before building", icon: ListChecks, run: () => { setPlanMode(!planMode()); focusComposer(); } },
+  { id: "plan", description: "Plan before building", icon: ListChecks, run: () => { setChatMode(chatMode() === "plan" ? "build" : "plan"); focusComposer(); } },
+  { id: "ask", description: "Ask without changing anything", icon: MessagesSquare, run: () => { setChatMode(chatMode() === "ask" ? "build" : "ask"); focusComposer(); } },
   { id: "model", description: "Switch model", icon: Sparkles, run: (c) => c.openPicker("model") },
   { id: "login", description: "Sign in or add a key", icon: KeyRound, run: (c) => c.openSettings() },
   { id: "project", description: "Switch project", icon: FolderGit2, run: (c) => c.openPicker("project") },

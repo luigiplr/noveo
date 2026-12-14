@@ -1,19 +1,27 @@
-// The composer's Plan toggle (and /plan): on until it is turned off. While a plan turn runs,
-// planTurn() is true and the agent's tools refuse to change anything (src/plan.ts planGuard).
+// The composer's mode (the picker next to the model, /plan and /ask, ⌘. to cycle):
+// Build changes the project; Plan and Ask only look. Plan answers with a plan card,
+// Ask answers in words. The mode stays until it is changed. While a Plan or Ask turn runs,
+// turnMode() says so and the agent's tools refuse to change anything (src/plan.ts planGuard).
 import { useSyncExternalStore } from "react";
+import type { ChatMode } from "@/plan";
 
-let on = false;
-let turn = false;
+export type { ChatMode };
+export const MODES: readonly ChatMode[] = ["build", "plan", "ask"];
+
+let on: ChatMode = "build";
+let turn: ChatMode = "build";
 const listeners = new Set<() => void>();
 
-export const planMode = () => on;
-export function setPlanMode(next: boolean) {
+export const chatMode = () => on;
+export function setChatMode(next: ChatMode) {
   if (next === on) return;
   on = next;
   for (const l of listeners) l();
 }
-export const usePlanMode = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), planMode);
+/** The next mode, for the shortcut. */
+export const cycleChatMode = () => setChatMode(MODES[(MODES.indexOf(on) + 1) % MODES.length]);
+export const useChatMode = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), chatMode);
 
-/** Whether the turn running now is a plan turn. */
-export const planTurn = () => turn;
-export const setPlanTurn = (next: boolean) => { turn = next; };
+/** The mode of the turn running now ("build" between turns). */
+export const turnMode = () => turn;
+export const setTurnMode = (next: ChatMode) => { turn = next; };

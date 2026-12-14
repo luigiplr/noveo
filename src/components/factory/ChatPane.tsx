@@ -37,8 +37,9 @@ import { MarkdownText, useCopy } from "./chat/Markdown";
 import { attachRefusals, useFactoryRuntime, type RefusedPrompt, type MetaData, type ToolArtifact } from "./chat/runtime";
 import { BtwAsides, useBtw } from "./chat/Btw";
 import { EditQueued, QueuedMessages } from "./chat/Queued";
-import { PlanCard, PlanToggle } from "./chat/PlanCard";
-import { usePlanMode } from "@/ui/planMode";
+import { PlanCard } from "./chat/PlanCard";
+import { MODE, ModePicker } from "./chat/ModePicker";
+import { useChatMode } from "@/ui/planMode";
 import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
 import { useCollab } from "@/collab/session";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
@@ -228,7 +229,7 @@ function Composer() {
   const btw = useBtw();
   const setup = useSetup();
   const running = useAuiState((s) => s.thread.isRunning);
-  const planning = usePlanMode();
+  const mode = useChatMode();
   const waitTurn = useCollab(roomPlaceholder);
   return (
     <SlashProvider>
@@ -244,7 +245,7 @@ function Composer() {
         <SlashMenu onOpenSettings={openSettings} />
         <ProjectPicker />
         <ComposerPrimitive.AttachmentDropzone asChild>
-          <div data-plan={planning || undefined} className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] data-[plan]:border-primary/40 focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
+          <div data-mode={mode} className="rounded-2xl border bg-background shadow-xs transition-[border-color,box-shadow] data-[mode=plan]:border-primary/40 focus-within:border-ring/60 focus-within:ring-[3px] focus-within:ring-ring/15 data-[dragging=true]:border-dashed data-[dragging=true]:border-ring">
             <div className="flex flex-wrap gap-2 px-3 pt-3 empty:hidden">
               <PickChip />
               <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
@@ -256,7 +257,7 @@ function Composer() {
               autoFocus
               submitMode="enter"
               addAttachmentOnPaste
-              placeholder={waitTurn ?? (running ? "Queue a message" : planning ? "What should it plan?" : "What should it build?")}
+              placeholder={waitTurn ?? (running ? "Queue a message" : MODE[mode].placeholder)}
               aria-label="Message"
               onInput={noteTyping}
               onKeyDown={(e) => {
@@ -287,7 +288,7 @@ function Composer() {
                 </ComposerPrimitive.AddAttachment>
               </Tip>
               <ModelPicker onOpenSettings={openSettings} />
-              <PlanToggle />
+              <ModePicker />
               <span className="ml-auto" />
               <TypingNote />
               {/* Mid-turn, sending queues the message for after the turn. */}
