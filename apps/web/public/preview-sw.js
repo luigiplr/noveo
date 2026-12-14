@@ -7,12 +7,15 @@
 // 2. The Linux images (/unk/*, disk-sw.js): stitched from the static, versioned pieces the
 //    site serves, and kept in Cache Storage so a second visit boots without the network.
 //    The kernel (unkernel.wasm, ~13 MB) and fx's Wasm are kept there too, by URL.
+// 3. The app's shell (shell-sw.js): its hashed files and its page, kept so it opens offline,
+//    and files shared to the installed app, kept for its page.
 
-importScripts("/disk-sw.js");
+importScripts("/disk-sw.js", "/shell-sw.js");
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil((async () => {
   await self.clients.claim();
+  await self.shellCleanup().catch(() => {});
   // The images used to be cached here by URL and range; disk-sw.js keeps them by piece now.
   const old = await caches.open(IMAGES);
   for (const req of await old.keys()) if (new URL(req.url).pathname.startsWith("/unk/")) await old.delete(req);
@@ -42,6 +45,9 @@ self.addEventListener("fetch", (event) => {
   else if (event.clientId && event.request.mode !== "navigate" && METRO_ROOT.test(url.pathname)) event.respondWith(rootOfPreview(event, url));
   else if (url.pathname.startsWith("/unk/") && (event.request.method === "GET" || event.request.method === "HEAD")) event.respondWith(self.diskFetch(event.request, url));
   else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event.request, url));
+  else if (self.shellShare(event.request, url)) event.respondWith(self.shellShareFetch(event));
+  else if (self.shellFile(event.request, url)) event.respondWith(self.shellFileFetch(event));
+  else if (self.shellPage(event.request, url)) event.respondWith(self.shellPageFetch(event));
 });
 
 /** A root path the preview asked for goes to its dev server; anyone else's goes to the network. */
@@ -49,7 +55,8 @@ async function rootOfPreview(event, url) {
   const client = await self.clients.get(event.clientId);
   const from = client && new URL(client.url);
   const preview = from && from.origin === self.location.origin && (from.pathname === PREFIX || from.pathname.startsWith(PREFIX + "/"));
-  return preview ? viaPage(event.request, url, "preview-request") : fetch(event.request);
+  if (preview) return viaPage(event.request, url, "preview-request");
+  return self.shellFile(event.request, url) ? self.shellFileFetch(event) : fetch(event.request);
 }
 
 function isImage(url) {
@@ -121,7 +128,7 @@ function text(status, body) {
   return new Response(body, { status, headers: { "content-type": "text/plain", "Cross-Origin-Embedder-Policy": "require-corp" } });
 }
 
-// 3. Notifications (src/ui/notify.ts). A click focuses the factory tab (or opens one), opens
+// 4. Notifications (src/ui/notify.ts). A click focuses the factory tab (or opens one), opens
 //    the notification's URL if it has one (a deploy), and tells the page which was clicked so
 //    it runs the action.
 self.addEventListener("notificationclick", (event) => {

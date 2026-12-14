@@ -19,6 +19,7 @@ import { chatLoadedFor, loadChat } from "./chatLoad";
 import { adoptNext, instantAnswer, refreshTouched, show, showEarly, takeHeldRoute } from "./preview";
 import { refreshProjects } from "./projectList";
 import { getState, markLinuxUp, prefs, set, step } from "./store";
+import { listenForLaunches } from "./launch";
 import { agentModule } from "./turn";
 import { liveSource, openHistory } from "./versions";
 
@@ -39,6 +40,8 @@ export const takeDiskHere = () => linux.takeDiskHere();
 linux.onDiskReleased(() => set({ phase: "error", bootProblem: "disk-moved", error: "Linux moved to another tab of this browser. Reload to use it here again (the other tab then stops)." }));
 
 export async function start() {
+  // The installed app's launches: a .zip opened or shared with it, a project link (./launch.ts).
+  listenForLaunches();
   // The Chat reads its transcript at once, for the project open last time: it needs only
   // IndexedDB, not Linux (which tells which project is open, and corrects this if it changed).
   // The project in the address (/app/<id>, src/projectUrl.ts) comes first.

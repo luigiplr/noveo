@@ -50,6 +50,10 @@ function publicForBuild(): Plugin {
       // The Service Worker's disk answers (importScripts'd by preview-sw.js).
       this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
       this.emitFile({ type: "asset", fileName: "fzstd-sw.js", source: readFileSync(FZSTD_UMD) });
+      // The app's shell, kept for offline (importScripts'd by preview-sw.js).
+      this.emitFile({ type: "asset", fileName: "shell-sw.js", source: readFileSync(new URL("./public/shell-sw.js", import.meta.url)) });
+      // The web app manifest and its icons (app/layout.tsx); notifications use the mark and badge too (src/ui/notify.ts).
+      for (const f of ["manifest.webmanifest", "noveo-mark.png", "noveo-mark.svg", "noveo-badge.png"]) this.emitFile({ type: "asset", fileName: f, source: readFileSync(new URL(`./public/${f}`, import.meta.url)) });
       // Where sign-in popups come back (src/ui/oauth/core.ts).
       this.emitFile({ type: "asset", fileName: "oauth/callback.html", source: readFileSync(new URL("./public/oauth/callback.html", import.meta.url)) });
       // The Noveo Connect plugin (scripts/build-wp-plugin.mjs, run before this build), which

@@ -9,29 +9,10 @@ import { APP_DIR, INSTALL_COMMAND, createProject, ensureNextConfig, guestExec } 
 import { projectChanged } from "@/ui/factory";
 import { fetchFiles, repoTree, setLink } from "@/github";
 import { dialogOpen, notifyAfter } from "@/ui/notify";
+import { keep, MAX_BYTES, SKIP_DIRS, SKIP_FILES, type Picked, type PickedFile } from "@/importRules";
 
-export type PickedFile = { path: string; size: number; file: () => Promise<File> };
-export type Picked = { name: string; files: PickedFile[]; skipped: Map<string, number>; hasGit: boolean };
-
-/** Folders never copied: dependencies and build output the guest makes itself. */
-const SKIP_DIRS = new Set(["node_modules", ".next", ".turbo", ".vercel", ".pnpm-store", ".yarn/cache"]);
-const SKIP_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
-/** The most an import may hold: the guest keeps it on its disk, which lives in IndexedDB. */
-export const MAX_BYTES = 400 * 2 ** 20;
-
-function keep(path: string, picked: Picked): boolean {
-  const parts = path.split("/");
-  for (let i = 0; i < parts.length - 1; i++) {
-    const dir = parts[i]!;
-    if (SKIP_DIRS.has(dir) || SKIP_DIRS.has(parts.slice(i, i + 2).join("/"))) {
-      const key = parts.slice(0, i + 1).join("/");
-      picked.skipped.set(key, (picked.skipped.get(key) ?? 0) + 1);
-      return false;
-    }
-    if (dir === ".git") picked.hasGit = true;
-  }
-  return !SKIP_FILES.has(parts.at(-1)!);
-}
+export type { Picked, PickedFile };
+export { MAX_BYTES };
 
 /** The folder the user picks with showDirectoryPicker (Chrome, Edge). */
 export async function fromDirectoryHandle(dir: FileSystemDirectoryHandle): Promise<Picked> {

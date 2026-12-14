@@ -52,6 +52,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="icon" href={ICON} />
+        {/* Installable as an app (public/manifest.webmanifest); it opens /app. */}
+        <link rel="manifest" href="/manifest.webmanifest" />
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
         <script dangerouslySetInnerHTML={{ __html: INTRO }} />
         <script dangerouslySetInnerHTML={{ __html: DISK_WARM }} />

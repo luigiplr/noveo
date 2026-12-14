@@ -32,7 +32,7 @@ function serviceWorker(files, cache = new Map()) {
   runInNewContext(readFileSync(new URL("node_modules/fzstd/umd/index.js", root), "utf8"), { self: fzstd });
   let decodes = 0;
   const counted = { decompress: (...a) => { decodes++; return fzstd.fzstd.decompress(...a); } };
-  const self = { location: { origin: "https://v0id.test" }, fzstd: counted };
+  const self = { location: { origin: "https://v0id.test" }, fzstd: counted, addEventListener: () => {} };
   const ctx = {
     self, URL, Response, Blob, ReadableStream, DecompressionStream, TextDecoder, Uint8Array, Promise, Map, Set, Math, Number, Date, JSON, Array, Error,
     importScripts: () => {},

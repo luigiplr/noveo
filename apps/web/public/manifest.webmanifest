@@ -1,0 +1,58 @@
+{
+  "id": "/app",
+  "name": "Noveo",
+  "short_name": "Noveo",
+  "description": "Build Next.js apps and WordPress sites with AI, privately, in your browser.",
+  "start_url": "/app",
+  "scope": "/app",
+  "display": "standalone",
+  "background_color": "#0c0d0f",
+  "theme_color": "#0c0d0f",
+  "icons": [
+    {
+      "src": "/noveo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/noveo-mark.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "file_handlers": [
+    {
+      "action": "/app",
+      "accept": {
+        "application/zip": [
+          ".zip"
+        ],
+        "application/x-zip-compressed": [
+          ".zip"
+        ]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "/app/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/zip",
+            "application/x-zip-compressed",
+            ".zip"
+          ]
+        }
+      ]
+    }
+  }
+}

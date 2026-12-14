@@ -120,13 +120,18 @@ async function unpack(bytes, { encoding, size }) {
   throw new Error(`unknown encoding ${encoding}`);
 }
 
+/** Puts a piece's bytes as shipped in Cache Storage, unpacked; resolves with the unpacked bytes. */
+async function storePiece(cache, abs, shipped, packing) {
+  const bytes = packing ? await unpack(shipped, packing) : shipped;
+  await cache.put(abs, new Response(bytes, { headers: { "content-type": "application/octet-stream", [UNPACKED]: "1" } })).catch(() => {});
+  return bytes;
+}
+
 /** The piece from the network, unpacked and put in Cache Storage that way. */
 async function fetchPiece(cache, abs, url, packing, init, onShipped) {
   const shipped = await fetchRetrying(abs, init);
   onShipped?.(shipped.length);
-  const bytes = packing ? await unpack(shipped, packing) : shipped;
-  await cache.put(abs, new Response(bytes, { headers: { "content-type": "application/octet-stream", [UNPACKED]: "1" } })).catch(() => {});
-  return bytes;
+  return storePiece(cache, abs, shipped, packing);
 }
 
 /** The piece from Cache Storage, or null. One cached packed (an older Service Worker) is unpacked and kept unpacked from now on. */
@@ -135,9 +140,7 @@ async function cachedPiece(cache, abs, packing) {
   if (!res) return null;
   const stored = new Uint8Array(await res.arrayBuffer());
   if (!packing || res.headers.get(UNPACKED)) return stored;
-  const bytes = await unpack(stored, packing);
-  await cache.put(abs, new Response(bytes, { headers: { "content-type": "application/octet-stream", [UNPACKED]: "1" } })).catch(() => {});
-  return bytes;
+  return storePiece(cache, abs, stored, packing);
 }
 
 /** Every piece the page asked for, in first-use order (scripts/trace-boot.mjs reads it). */
@@ -308,6 +311,8 @@ async function runWarm() {
   const promise = (async () => {
     const index = await diskIndex(manifest.version);
     if (!index) return; // dev, or a layout without pieces: nothing to warm
+    // A tab closed mid-warm handed the rest to Background Fetch, which is still at it: leave it be.
+    if (await backgroundWarming(index.version)) { self.diskWarmState = { version: index.version, state: "background" }; return; }
     const base = `/unk/${index.version}/`;
     let boot = null;
     try { const r = await fetch(base + "boot.json"); if (r.ok) boot = await r.json(); } catch {}
@@ -317,8 +322,18 @@ async function runWarm() {
     const st = { version: index.version, done: 0, total: list.length, bytes: 0, totalBytes: boot?.bytes ?? 0, state: "warming" };
     self.diskWarmState = st;
     let next = 0, lastTell = 0;
+    let handedOff = false;
     const worker = async () => {
       while (next < list.length) {
+        // The last tab closed: Background Fetch carries on with the rest, where the browser has it.
+        if (!handedOff && !(await anyWindow())) {
+          handedOff = true;
+          const from = next;
+          next = list.length; // the other workers stop taking pieces meanwhile
+          if (await warmInBackground(index.version, list.slice(from))) { st.state = "background"; return; }
+          next = from; // refused: this worker goes on alone
+        }
+        if (next >= list.length) return;
         const url = list[next++];
         try { st.bytes += await warmPiece(url, packingOf(index, url)); } catch {}
         st.done++;
@@ -326,6 +341,7 @@ async function runWarm() {
       }
     };
     await Promise.all(Array.from({ length: WARM_PARALLEL }, worker));
+    if (st.state === "background") return;
     st.state = "done";
     void tellPages(st);
   })();
@@ -337,3 +353,67 @@ async function runWarm() {
 self.diskWarm = () => runWarm().catch(() => {});
 /** The pieces the page has needed so far, and the warm state (scripts/trace-boot.mjs). */
 self.diskTrace = () => ({ needed: needed.slice(), warm: self.diskWarmState });
+
+// Background Fetch (Chromium): when the last tab closes mid-warm, the pieces left go to
+// registration.backgroundFetch, which the browser downloads with the tab gone (it shows them
+// in its downloads UI). They arrive together in backgroundfetchsuccess (or fail, for those that
+// did come) and are stored exactly as a warmed piece is (storePiece: unpacked, under their own
+// URL). Without the API, or if the browser refuses one, warming goes on as above while the
+// Service Worker lives. A piece that didn't make it is fetched when Linux needs it.
+const BG_PREFIX = "disk-warm:";
+
+async function anyWindow() {
+  return (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).length > 0;
+}
+
+/** Whether a background fetch for this bake is still downloading. */
+async function backgroundWarming(version) {
+  const bg = self.registration.backgroundFetch;
+  if (!bg) return false;
+  const reg = await bg.get(BG_PREFIX + version).catch(() => null);
+  return !!reg && reg.result === "";
+}
+
+/** Hands `urls` to Background Fetch; false where it doesn't exist or the browser refused it. */
+async function warmInBackground(version, urls) {
+  const bg = self.registration.backgroundFetch;
+  if (!bg || !urls.length) return false;
+  try {
+    const cache = await caches.open(DISK_CACHE);
+    const missing = [];
+    for (const u of urls) if (!(await cache.match(new URL(u, self.location.origin).href))) missing.push(u);
+    if (!missing.length) return true;
+    await bg.fetch(BG_PREFIX + version, missing, {
+      title: "Downloading Linux for Noveo",
+      icons: [{ src: "/noveo-mark.png", sizes: "192x192", type: "image/png" }],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Stores every piece that arrived. */
+async function storeBackground(event) {
+  const id = event.registration.id;
+  if (!id.startsWith(BG_PREFIX)) return;
+  const index = await diskIndex(id.slice(BG_PREFIX.length));
+  if (!index) return; // without it a packed piece can't be told from an unpacked one
+  const cache = await caches.open(DISK_CACHE);
+  for (const record of await event.registration.matchAll()) {
+    try {
+      const res = await record.responseReady;
+      if (!res.ok) continue;
+      const abs = new URL(record.request.url).href;
+      await storePiece(cache, abs, new Uint8Array(await res.arrayBuffer()), packingOf(index, new URL(abs).pathname));
+    } catch {}
+  }
+}
+
+self.addEventListener("backgroundfetchsuccess", (event) => {
+  event.waitUntil(storeBackground(event).then(() => event.updateUI?.({ title: "Linux is ready" })).catch(() => {}));
+});
+// Some pieces failed: keep the ones that came. A fetch cancelled in the browser's downloads UI
+// (backgroundfetchabort) leaves nothing to keep; the next visit warms again.
+self.addEventListener("backgroundfetchfail", (event) => event.waitUntil(storeBackground(event).catch(() => {})));
+self.addEventListener("backgroundfetchclick", (event) => event.waitUntil(self.clients.openWindow("/app")));
