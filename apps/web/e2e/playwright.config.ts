@@ -8,6 +8,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: ".",
+  // Real sign-ins (live.spec.ts) run only when asked for: E2E_LIVE=github,… pnpm e2e live.
+  testIgnore: process.env.E2E_LIVE ? undefined : /live\.spec\.ts$/,
   outputDir: "../.e2e-results",
   workers: 1,
   fullyParallel: false,

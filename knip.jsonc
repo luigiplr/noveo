@@ -16,6 +16,8 @@
         "scripts/*.{mjs,ts}",
         // The e2e suite (e2e/playwright.config.ts runs it).
         "e2e/*.spec.ts",
+        // Imported in the page by live.spec.ts, through the dev server.
+        "e2e/inPage/*.ts",
         // The labs (vite.lab.config.ts), loaded from lab/*.html.
         "lab/*.ts",
         "vite.lab.config.ts",
