@@ -61,7 +61,10 @@ export const TAB_FRAME_CSS = `
 /* Narrower: no tab or new-tab button, just the dots and the address, which the line runs under unbroken. */
 @media (max-width: 1100px) { .tf-tab, .tf-plus { display: none; } .tf-rest { padding-left: 0; } }
 /* The address sits on the window's centre, whatever the tab and caption either side take. */
-@media (min-width: 641px) { .tf-url { position: absolute; left: 50%; top: 9px; margin: 0; transform: translateX(-50%); } }
+@media (min-width: 641px) {
+  .tf-url { position: absolute; left: 50%; top: 9px; margin: 0; transform: translateX(-50%); }
+  .tf-rest > .tf-cap { margin-left: auto; }
+}
 @media (max-width: 640px) {
   .tf { left: 10px; right: 10px; top: 6px; bottom: 0; }
   .tf-line, .tf-glass { border-radius: 22px; }
