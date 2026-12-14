@@ -90,6 +90,9 @@ export function App() {
     return "chat";
   });
   const [tab, setTab] = usePref<SideTab>("tab", "preview");
+  // Until the app has shown once the header's tabs are hidden, so nothing can be switched: the
+  // right pane shows the preview and its boot scene then, whatever tab was last used.
+  const shown: SideTab = appUp ? tab : "preview";
   // /backend and the like open Settings on a page: { page: "backend" }.
   useEffect(() => {
     const open = (e: Event) => { setSettingsPage((e as CustomEvent<{ page?: SettingsPage }>).detail?.page); setSettingsOpen(true); };
@@ -276,10 +279,10 @@ export function App() {
             </PaneHeader>
             <ViewingBanner />
             <div className="relative min-h-0 flex-1">
-              <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<><ProjectToolbar next={<PreviewToolbar />} /><FullscreenButton /></>}><ProjectPreview /></PopoutSlot>
-              <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
-              <PopoutSlot id="files" className="absolute inset-0" hidden={tab !== "files"}><FilesPane active={tab === "files" || pops.has("files")} /></PopoutSlot>
-              <ExtensionPaneSlots panes={panes} tab={tab} popped={pops.has} />
+              <PopoutSlot id="preview" className="absolute inset-0" hidden={shown !== "preview"} chrome={<><ProjectToolbar next={<PreviewToolbar />} /><FullscreenButton /></>}><ProjectPreview /></PopoutSlot>
+              <PopoutSlot id="linux" className="absolute inset-0" hidden={shown !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={shown === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
+              <PopoutSlot id="files" className="absolute inset-0" hidden={shown !== "files"}><FilesPane active={shown === "files" || pops.has("files")} /></PopoutSlot>
+              <ExtensionPaneSlots panes={panes} tab={shown} popped={pops.has} />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
