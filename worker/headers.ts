@@ -13,7 +13,7 @@
  * /ext-sandbox.html from it (src/ext/host.ts), so it's in frame-src. Empty until it's
  * deployed; while empty, extensions don't start in production.
  */
-export const EXT_SANDBOX_ORIGIN = "";
+export const EXT_SANDBOX_ORIGIN = "https://noveo-ext-sandbox.client-factory-poc.workers.dev";
 
 const CSP = [
   "default-src 'self'",
