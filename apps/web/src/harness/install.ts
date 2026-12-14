@@ -95,7 +95,7 @@ export async function installCli(id: CliId) {
   const c = CLIS[id];
   running = new AbortController();
   const signal = running.signal;
-  setHarnessState({ download: { id, bytes: 0, total: c.download }, error: null, ready: null });
+  setHarnessState({ download: { id, bytes: 0, total: c.download }, error: null });
   const part = `${cliDir(c)}.part`;
   const progress = `${part}/progress`;
   const poll = setInterval(() => {
@@ -124,7 +124,7 @@ export async function installCli(id: CliId) {
     const r = await linux.exec(script, 45 * 60_000, signal);
     if (signal.aborted) throw new Error("cancelled");
     if (r.code !== 0) throw new Error(r.output.trim().split("\n").at(-1) || "The download stopped.");
-    setHarnessState({ installed: { ...harnessState().installed, [id]: true }, download: null, ready: id });
+    setHarnessState({ installed: { ...harnessState().installed, [id]: true }, download: null });
   } catch (e) {
     const cancelled = signal.aborted;
     void linux.exec(`rm -rf ${q(part)}`, 30_000);

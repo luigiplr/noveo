@@ -14,8 +14,6 @@ export type HarnessState = Saved & {
   installed: Partial<Record<CliId, boolean>>;
   download: { id: CliId; bytes: number; total: number } | null;
   error: { id: CliId; text: string } | null;
-  /** A download that just finished, offered in the composer until switched to or dismissed. */
-  ready: CliId | null;
   /** Connected gateways and the Claude and GPT models each has (src/harness/gateways.ts). */
   gateways: Gateway[];
   /** Bumped to start the CLI again (the pane header's Restart). */
@@ -23,7 +21,7 @@ export type HarnessState = Saved & {
 };
 
 const KEY = "harness.choice";
-let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, ready: null, gateways: [], run: 0 };
+let state: HarnessState = { all: "fx", byProject: {}, model: {}, loaded: false, installed: {}, download: null, error: null, gateways: [], run: 0 };
 const listeners = new Set<() => void>();
 
 export function setHarnessState(patch: Partial<HarnessState>) {
