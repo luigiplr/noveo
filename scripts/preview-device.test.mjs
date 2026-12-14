@@ -1,8 +1,8 @@
 // The preview's device frame (src/ui/previewDevice.ts): a Tablet or Phone keeps its CSS width
-// and scales down to fit a narrower pane.   node --test scripts/preview-device.test.mjs
+// and scales down, bezel and all, to fit a narrower pane.   node --test scripts/preview-device.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEVICE_GAP, deviceFit, deviceStyle, scaleLabel } from "../src/ui/previewDevice.ts";
+import { BEZEL, DEVICE_GAP, deviceFit, deviceStyle, scaleLabel } from "../src/ui/previewDevice.ts";
 
 const phone = { device: "phone", rotated: false };
 const tablet = { device: "tablet", rotated: false };
@@ -12,24 +12,26 @@ test("Desktop has no frame", () => {
 });
 
 test("a pane wide enough shows the device at full size, as tall as the pane", () => {
-  assert.deepEqual(deviceFit(phone, 1000, 800), { width: 390, height: 800 - 2 * DEVICE_GAP, scale: 1 });
+  // The screen leaves room for the bezel above and below it.
+  assert.deepEqual(deviceFit(phone, 1000, 800), { width: 390, height: 800 - 2 * DEVICE_GAP - 2 * BEZEL.phone, scale: 1, bezel: BEZEL.phone });
 });
 
 test("a narrower pane scales the frame down and keeps the device's width", () => {
   const fit = deviceFit(tablet, 640 + 2 * DEVICE_GAP, 900);
   assert.equal(fit.width, 820);
-  assert.equal(fit.scale, 640 / 820);
-  // Scaled, it still fills the pane's height.
-  assert.ok(Math.abs(fit.height * fit.scale - (900 - 2 * DEVICE_GAP)) < 1e-9);
-  assert.equal(scaleLabel(fit.scale), "78%");
+  // The bezel scales with it, so the whole frame fits the pane's width.
+  assert.equal(fit.scale, 640 / (820 + 2 * BEZEL.tablet));
+  // Scaled, the frame still fills the pane's height.
+  assert.ok(Math.abs((fit.height + 2 * fit.bezel) * fit.scale - (900 - 2 * DEVICE_GAP)) < 1e-9);
+  assert.equal(scaleLabel(fit.scale), "75%");
 });
 
 test("sideways, the frame keeps both sides and fits the tighter one", () => {
   const fit = deviceFit({ device: "phone", rotated: true }, 1000, 300 + 2 * DEVICE_GAP);
   assert.equal(fit.width, 844);
   assert.equal(fit.height, 390);
-  assert.equal(fit.scale, 300 / 390);
-  assert.deepEqual(deviceFit({ device: "phone", rotated: true }, 2000, 2000), { width: 844, height: 390, scale: 1 });
+  assert.equal(fit.scale, 300 / (390 + 2 * BEZEL.phone));
+  assert.deepEqual(deviceFit({ device: "phone", rotated: true }, 2000, 2000), { width: 844, height: 390, scale: 1, bezel: BEZEL.phone });
 });
 
 test("the style centres the frame and scales it only when needed", () => {
