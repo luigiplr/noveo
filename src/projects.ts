@@ -8,7 +8,9 @@
 // saved) tells a disk that is behind the saved files from one that has edits not saved yet.
 import { kv } from "@/ui/kv";
 
-export type ProjectMeta = { id: string; name: string; createdAt: number; updatedAt: number; rev: number };
+/** A project's kind: a Next.js app (the default), another Node framework (src/frameworks.ts), or a WordPress site's code (src/wp/). */
+export type ProjectKind = import("./frameworks").NodeKind | "wordpress";
+export type ProjectMeta = { id: string; name: string; createdAt: number; updatedAt: number; rev: number; kind?: ProjectKind; wp?: import("./wp/protocol").WpSettings };
 
 const LIST = "projects.list";
 const DIR = "v0id-projects";

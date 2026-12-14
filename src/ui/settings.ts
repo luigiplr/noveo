@@ -1,4 +1,5 @@
 import { codexModels, signedIn as chatgptSignedIn } from "./chatgpt";
+import { ACCOUNTS_LIVE } from "@/account/session";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
 import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
 export { relayIsUp, setRelayUp } from "./modelNetwork";
@@ -11,6 +12,8 @@ export type PresetId =
   | "chatgpt"
   | "openai" | "anthropic" | "moonshot" | "deepseek" | "google" | "xai" | "groq" | "mistral" | "openrouter" | "gateway"
   | "litellm" | "aperture" | "custom"
+  /** Noveo credits (Pro): our Worker's /api/ai/v1 with the account's session (worker/credits). */
+  | "noveo"
   /** Signed in with OAuth (src/ui/oauth). */
   | OAuthId;
 export type Header = { key: string; value: string };
@@ -65,6 +68,18 @@ export const PRESETS: Preset[] = [
     // chatgpt.com's Codex API refuses browser requests (no CORS, checked 2026-12-12 by
     // scripts/oauth-check.mjs), and without the relay there is no other way to reach it.
     available: () => false,
+  },
+  {
+    id: "noveo",
+    label: "Noveo credits",
+    mark: "No",
+    group: "signin",
+    // Same origin: the session cookie goes with each call, so no key is stored or sent.
+    baseUrl: () => `${location.origin}/api/ai/v1`,
+    model: "claude-sonnet-5-5",
+    keyHint: null,
+    note: "Pro credits. No key, nothing stored.",
+    available: () => ACCOUNTS_LIVE,
   },
   key("openai", "OpenAI", "Oa", "https://api.openai.com/v1", "gpt-6.3-astra", "https://platform.openai.com/api-keys",  ""),
   key("anthropic", "Anthropic", "An", "https://api.anthropic.com/v1/", "claude-sonnet-5-5", "https://platform.claude.com/settings/keys", ""),

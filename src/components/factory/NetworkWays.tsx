@@ -6,20 +6,23 @@
 // A paired desktop Relay is the session's default network. Without one, the extension handles
 // requests the browser blocks.
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Loader2, Monitor, PlugZap, Puzzle, RefreshCw, RotateCw, Sparkles } from "lucide-react";
+import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Monitor, PlugZap, Puzzle, RefreshCw, RotateCw, Sparkles } from "lucide-react";
 // simple-icons has no Windows logo (Microsoft asked for it to be removed), so all three come from Phosphor, in one style.
 import { AppleLogo, LinuxLogo, WindowsLogo } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { extensionPresent, extensionVersion } from "@/extension";
 import { RELAY_URL, relayHealthy, relayPair, relayToken, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { NET_LAYOUT } from "./netLayout";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Badge } from "@/components/ui/badge";
 
 export const DOWNLOADS = {
   mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
@@ -87,8 +90,8 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
     <div className="min-w-0 space-y-3">
       <NetworkPicture open over={over} under={under} connected={!!using} className={cn("overflow-hidden rounded-xl border bg-surface/40", compact ? "h-28" : "h-44")}>
         {status && (
-          <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-full border bg-background/80 px-2 py-0.5 text-[11px] font-medium text-foreground backdrop-blur" role="status">
-            <span className="size-1.5 rounded-full bg-ok" />{status}
+          <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-full border bg-background/80 px-2 py-0.5 text-2xs font-medium text-foreground backdrop-blur" role="status">
+            <StatusDot tone="ok" />{status}
           </span>
         )}
         <PictureLabel x={NET_LAYOUT.tabX} y={NET_LAYOUT.midY + 0.25}>Your session</PictureLabel>
@@ -104,7 +107,7 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
           onUp={(up) => { setRelay(up); setRelayUp(up); if (up) onReady?.("relay"); }}
         />
       </div>
-      <p className="text-[11.5px] text-muted-foreground">Either relay works, and you can have both. Nothing goes through our servers.</p>
+      <p className="text-2xs text-muted-foreground">Either relay works, and you can have both. Nothing goes through our servers.</p>
     </div>
   );
 }
@@ -115,7 +118,7 @@ function PictureLabel({ x, y, lit, above, chip, children }: { x: number; y: numb
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-500",
+        "pointer-events-none absolute flex -translate-x-1/2 items-center gap-1 text-2xs font-medium whitespace-nowrap transition-colors duration-500",
         above && "-translate-y-full",
         chip && "rounded-full border bg-background/85 px-2 py-0.5 backdrop-blur",
         chip && lit && "border-agent/40",
@@ -137,7 +140,7 @@ function Card({ icon, title, badge, on = false, onHover, children }: { icon: Rea
     >
       <div className="flex items-center gap-2">
         <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", on ? "bg-ok/15 text-ok" : "bg-muted text-foreground")}>{icon}</span>
-        <p className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{title}</p>
+        <p className="min-w-0 flex-1 truncate text-ui font-medium">{title}</p>
         {badge}
       </div>
       {children}
@@ -155,24 +158,15 @@ function Connected({ line, detail, gives, children }: { line: string; detail?: s
           <span className="relative size-2 rounded-full bg-ok" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[12.5px] font-medium">{line}</p>
-          {detail && <p className="truncate font-mono text-[11px] text-muted-foreground">{detail}</p>}
+          <p className="text-xs font-medium">{line}</p>
+          {detail && <p className="truncate font-mono text-2xs text-muted-foreground">{detail}</p>}
         </div>
       </div>
-      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-muted-foreground">
         {gives.map((g) => <li key={g} className="flex items-center gap-1"><Check className="size-3 text-ok" />{g}</li>)}
       </ul>
       {children && <div className="flex flex-wrap items-center gap-1">{children}</div>}
     </div>
-  );
-}
-
-function Badge({ tone, children }: { tone: "ok" | "muted" | "agent"; children: React.ReactNode }) {
-  return (
-    <span className={cn(
-      "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-      tone === "ok" ? "bg-ok/15 text-ok" : tone === "agent" ? "bg-agent/10 text-agent" : "bg-muted text-muted-foreground",
-    )}>{children}</span>
   );
 }
 
@@ -184,10 +178,10 @@ function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: b
     </Button>
   );
   const firefox = /Firefox\//.test(navigator.userAgent);
-  const badge = found === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : found ? <Badge tone="agent">Installed</Badge> : <Badge tone="muted">Not installed</Badge>;
+  const badge = found === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : found ? <Badge variant="agent">Installed</Badge> : <Badge variant="muted">Not installed</Badge>;
   return (
     <Card icon={<Puzzle className="size-3.5" />} title="Browser extension" badge={badge} on={!!found} onHover={onHover}>
-      {!found && <p className="text-[12.5px] leading-relaxed text-muted-foreground">Lets your session reach any website, from this browser. For Chrome, Edge, Brave, Arc and Firefox. It isn't in the stores yet, so you add it by hand.</p>}
+      {!found && <p className="text-xs leading-relaxed text-muted-foreground">Lets your session reach any website, from this browser. For Chrome, Edge, Brave, Arc and Firefox. It isn't in the stores yet, so you add it by hand.</p>}
       {found ? (
         <Connected line={inUse ? "Connected" : "Installed"} detail={`Noveo Network ${extensionVersion() ?? ""}`.trim()} gives={["Any website", "From this browser"]} />
       ) : compact ? (
@@ -198,7 +192,7 @@ function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: b
             </Button>
             {check}
           </div>
-          {steps ? <ManualInstall firefox={firefox} /> : <p className="text-[11.5px] text-muted-foreground">Not in the stores yet. Installing it by hand takes a minute.</p>}
+          {steps ? <ManualInstall firefox={firefox} /> : <p className="text-2xs text-muted-foreground">Not in the stores yet. Installing it by hand takes a minute.</p>}
         </>
       ) : (
         <>
@@ -268,11 +262,11 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
     try { await (await import("@/linux")).restartLinux(); } catch { setBusy(false); }
   }
 
-  const badge = up === null ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : inUse ? <Badge tone="ok">In use</Badge> : up ? <Badge tone="agent">Connected</Badge> : <Badge tone="muted">Not connected</Badge>;
-  const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground";
+  const badge = up === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : up ? <Badge variant="agent">Connected</Badge> : <Badge variant="muted">Not connected</Badge>;
+  const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground";
   return (
     <Card icon={<Monitor className="size-3.5" />} title="Menu bar app" badge={badge} on={!!up} onHover={onHover}>
-      {!up && <p className="text-[12.5px] leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
+      {!up && <p className="text-xs leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
       {up ? (
         <Connected line="Connected to this computer" detail={RELAY_URL} gives={["All session network", "Linux sockets after restart"]}>
           <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void check()} disabled={busy}>
@@ -289,38 +283,38 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
             <li className="flex gap-2.5">
               <span className={step}>1</span>
               <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="text-[12.5px] font-medium leading-5">Get the app</p>
+                <p className="text-xs font-medium leading-5">Get the app</p>
                 <DownloadButton os={os} onDownload={() => setWaiting(true)} />
-                {linux && <p className="text-[11.5px] text-muted-foreground">Make the AppImage executable, then open it.</p>}
+                {linux && <p className="text-2xs text-muted-foreground">Make the AppImage executable, then open it.</p>}
               </div>
             </li>
             <li className="flex gap-2.5">
               <span className={step}>2</span>
               <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="text-[12.5px] font-medium leading-5">Open it</p>
+                <p className="text-xs font-medium leading-5">Open it</p>
                 {waiting ? (
-                  <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Waiting for the app. It connects by itself.</p>
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner /> Waiting for the app. It connects by itself.</p>
                 ) : (
                   <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void pair()}>
-                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Connect
+                    {busy ? <Spinner /> : <PlugZap className="size-3.5" />} Connect
                   </Button>
                 )}
               </div>
             </li>
           </ol>
           {byHand ? (
-            <div className="space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
-              <Label htmlFor="relay-token" className="text-xs font-medium">Pairing token</Label>
+            <Field className="animate-in fade-in slide-in-from-top-1 duration-200">
+              <FieldLabel htmlFor="relay-token" className="text-xs">Pairing token</FieldLabel>
               <div className="flex gap-2">
-                <Input id="relay-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void connect(); }} placeholder="Shown in the app" autoComplete="off" spellCheck={false} className="h-8 min-w-0 font-mono text-[12px]" />
+                <Input id="relay-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void connect(); }} placeholder="Shown in the app" autoComplete="off" spellCheck={false} className="h-8 min-w-0 font-mono text-xs" />
                 <Button size="sm" className="h-8 shrink-0" disabled={busy} onClick={() => void connect()}>Pair</Button>
               </div>
-            </div>
+            </Field>
           ) : null}
           {failure && <p className="text-xs text-destructive">{failure}</p>}
           <div className="mt-auto space-y-1 pt-1">
-            <p className="text-[11.5px] leading-relaxed text-muted-foreground">Your browser asks once to let Noveo reach the app on this device.</p>
-            {!byHand && <button type="button" onClick={() => setByHand(true)} className="text-[11.5px] text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Pair with a token instead</button>}
+            <p className="text-2xs leading-relaxed text-muted-foreground">Your browser asks once to let Noveo reach the app on this device.</p>
+            {!byHand && <Button type="button" variant="link" size="inline" onClick={() => setByHand(true)} className="text-2xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Pair with a token instead</Button>}
           </div>
         </>
       )}
@@ -332,7 +326,7 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
 export function ManualInstall({ firefox, className }: { firefox: boolean; className?: string }) {
   // This browser's build; the other one is a link, for someone setting up a different browser.
   const [mine, other] = firefox ? [["Firefox", EXTENSION.firefox], ["Chrome, Edge, Brave, Arc", EXTENSION.chrome]] : [["Chrome, Edge, Brave, Arc", EXTENSION.chrome], ["Firefox", EXTENSION.firefox]];
-  const tab = "h-6 px-2.5 text-[12px]";
+  const tab = "h-6 px-2.5 text-xs";
   return (
     <Tabs defaultValue="terminal" className={cn("gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200", className)}>
       <TabsList className="h-8">
@@ -342,10 +336,10 @@ export function ManualInstall({ firefox, className }: { firefox: boolean; classN
       </TabsList>
       <TabsContent value="terminal" className="space-y-1.5">
         <CopyLine text={installCommand(firefox)} />
-        <p className="text-[12px] text-muted-foreground">It downloads the extension and opens your browser's extensions page.</p>
+        <p className="text-xs text-muted-foreground">It downloads the extension and opens your browser's extensions page.</p>
       </TabsContent>
       <TabsContent value="ai" className="space-y-2">
-        <p className="text-[12px] text-muted-foreground">Copy a prompt for Claude Code, Codex or another coding agent, and it walks you through it.</p>
+        <p className="text-xs text-muted-foreground">Copy a prompt for Claude Code, Codex or another coding agent, and it walks you through it.</p>
         <CopyButton text={aiPrompt(firefox)} done="Copied">
           <Sparkles className="size-3.5" /> Copy the prompt
         </CopyButton>
@@ -353,9 +347,9 @@ export function ManualInstall({ firefox, className }: { firefox: boolean; classN
       <TabsContent value="hand" className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Button asChild size="sm" className="h-8"><a href={mine[1]} download><ArrowDownToLine className="size-3.5" /> {mine[0]}</a></Button>
-          <a href={other[1]} download className="text-[12px] text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">{other[0]}</a>
+          <a href={other[1]} download className="text-xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">{other[0]}</a>
         </div>
-        <ol className="list-decimal space-y-0.5 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+        <ol className="list-decimal space-y-0.5 pl-4 text-xs leading-relaxed text-muted-foreground">
           {firefox ? (<>
             <li>Open <code className="font-mono text-foreground">about:debugging#/runtime/this-firefox</code>.</li>
             <li>Load Temporary Add-on, and pick the .zip. It stays until Firefox restarts.</li>
@@ -404,9 +398,9 @@ export function CopyLine({ label, text }: { label?: string; text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="min-w-0">
-      {label && <p className="mb-1 text-[12px] text-muted-foreground">{label}</p>}
+      {label && <p className="mb-1 text-xs text-muted-foreground">{label}</p>}
       <div className="flex items-center gap-1 rounded-lg border bg-surface py-1 pr-1 pl-2.5">
-        <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-foreground" title={text}>{text}</code>
+        <code className="min-w-0 flex-1 truncate font-mono text-2xs text-foreground" title={text}>{text}</code>
         <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label="Copy the command" onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); })}>
           {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
         </Button>

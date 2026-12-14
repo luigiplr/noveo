@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, LogOut } from "lucide-react";
+import { Check, Copy, ExternalLink, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";
 import type { DeviceCode, OAuthProvider, PasteRequest } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
@@ -9,6 +10,7 @@ import { errorText } from "@/ui/staleBuild";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
 import { PasteSignInDialog } from "./PasteSignInDialog";
 import { relayRequired } from "@/ui/modelNetwork";
+import { Spinner } from "@/components/ui/spinner";
 
 /** Sign in to a provider from the OAuth registry (src/ui/oauth): a pop-up, device code, or pasted code. */
 /** `autoStart`: chosen from the sign-in tiles, so it begins at once (with its warning first, if it has one). */
@@ -118,7 +120,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd 
       <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
         <span className="grid size-7 place-items-center rounded-full bg-ok/15 text-ok"><Check className="size-3.5" /></span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">{status.account ?? `Signed in to ${provider.label}`}</p>
+          <p className="truncate text-ui font-medium">{status.account ?? `Signed in to ${provider.label}`}</p>
           {status.detail && <p className="text-xs text-muted-foreground">{status.detail}</p>}
         </div>
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void provider.signOut()}>
@@ -133,13 +135,13 @@ export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd 
         {paste && !guide ? (
           <form className="space-y-2 rounded-lg border px-3 py-3" onSubmit={(e) => { e.preventDefault(); finishPaste(); }}>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Sign in on the {provider.label} tab that just opened, then paste the code it shows. <a href={paste.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">Open it again<ExternalLink className="size-3" /></a>
+              Sign in on the {provider.label} tab that just opened, then paste the code it shows. <TextLink href={paste.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1">Open it again<ExternalLink className="size-3" /></TextLink>
             </p>
             <div className="flex gap-1.5">
-              <Input autoFocus value={pasteInput} onChange={(e) => setPasteInput(e.target.value)} placeholder={paste.placeholder} spellCheck={false} className="h-8 flex-1 font-mono text-[12px]" />
+              <Input autoFocus value={pasteInput} onChange={(e) => setPasteInput(e.target.value)} placeholder={paste.placeholder} spellCheck={false} className="h-8 flex-1 font-mono text-xs" />
               <Button size="sm" className="h-8" disabled={!pasteInput.trim()}>Finish</Button>
             </div>
-            <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={cancel}>Cancel</button>
+            <Button size="inline" type="button" variant="quiet" onClick={cancel}>Cancel</Button>
           </form>
         ) : code ? (
           <div className="rounded-lg border px-3 py-3">
@@ -155,18 +157,18 @@ export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd 
               >
                 {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               </Button>
-              <a href={code.verificationUrl} target="_blank" rel="noopener" className="ml-auto flex items-center gap-1 text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+              <TextLink href={code.verificationUrl} target="_blank" rel="noopener" className="ml-auto flex items-center gap-1 text-xs">
                 Open {provider.label} <ExternalLink className="size-3" />
-              </a>
+              </TextLink>
             </div>
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Waiting…</p>
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3" /> Waiting…</p>
           </div>
         ) : (
           <Button variant="outline" className="w-full gap-2" disabled={busy} onClick={signIn}>
-            {spinning && <Loader2 className="size-3.5 animate-spin" />} Sign in with {provider.label}
+            {spinning && <Spinner />} Sign in with {provider.label}
           </Button>
         )}
-        {spinning && !guide && !code && !paste && <button className="text-xs text-muted-foreground hover:text-foreground" onClick={cancel}>Cancel</button>}
+        {spinning && !guide && !code && !paste && <Button size="inline" variant="quiet" onClick={cancel}>Cancel</Button>}
         {(failure || popup.failure || error) && <p className="text-xs text-destructive">{failure ?? popup.failure ?? error}</p>}
       </div>
       {warning && provider.warning && <OAuthWarningDialog warning={provider.warning} onCancel={() => setWarning(false)} onAccept={accepted} />}

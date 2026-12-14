@@ -64,7 +64,7 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
     <div className="rounded-xl border bg-card text-card-foreground shadow-xs">
       <div className="flex items-center gap-2 border-b px-4 py-2.5">
         <ListChecks className="size-4 text-muted-foreground" />
-        <h3 className="min-w-0 truncate text-[13.5px] font-medium">{plan.title}</h3>
+        <h3 className="min-w-0 truncate text-ui font-medium">{plan.title}</h3>
       </div>
       <ul className="flex flex-col gap-0.5 px-2.5 py-2">
         {steps.map((s, i) => (
@@ -76,7 +76,7 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
               onBlur={flush}
               disabled={built}
               aria-label={`Step ${i + 1} text`}
-              className="min-w-0 flex-1 bg-transparent text-[13.5px] leading-6 outline-none data-[off=true]:text-muted-foreground data-[off=true]:line-through disabled:opacity-100"
+              className="min-w-0 flex-1 bg-transparent text-ui leading-6 outline-none data-[off=true]:text-muted-foreground data-[off=true]:line-through disabled:opacity-100"
               data-off={!s.on}
             />
           </li>
@@ -84,8 +84,8 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
       </ul>
       {plan.questions.length > 0 && (
         <div className="border-t px-4 py-2.5">
-          <div className="mb-1 text-[12px] font-medium text-muted-foreground">Questions</div>
-          <ul className="flex list-disc flex-col gap-0.5 pl-4 text-[13px] leading-6">
+          <div className="mb-1 text-xs font-medium text-muted-foreground">Questions</div>
+          <ul className="flex list-disc flex-col gap-0.5 pl-4 text-ui leading-6">
             {plan.questions.map((q, i) => <li key={i}>{q}</li>)}
           </ul>
         </div>

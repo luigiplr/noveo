@@ -40,7 +40,7 @@ export function useFolderDrop() {
     <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-background/80 backdrop-blur-[1px]">
       <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-foreground/30 px-8 py-6 text-center">
         <FolderInput className="size-5 text-muted-foreground" />
-        <p className="text-[13px] font-medium">{over ? "Drop a folder to import it as a project" : note}</p>
+        <p className="text-ui font-medium">{over ? "Drop a folder to import it as a project" : note}</p>
         {over && <p className="text-xs text-muted-foreground">Files are added to this project.</p>}
       </div>
     </div>

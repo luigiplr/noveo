@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMedia, DialogTitle } from "@/components/ui/dialog";
 import type { OAuthWarning } from "@/ui/oauth";
 import { useTheme } from "@/ui/theme";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /** Explicit, informed consent before an experimental provider's unofficial sign-in. */
 export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: OAuthWarning; onCancel: () => void; onAccept: () => void }) {
@@ -17,13 +18,13 @@ export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: O
           <DialogDescription className="sr-only">What to know before you sign in.</DialogDescription>
         </DialogHeader>
         <DialogBody>
-        <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+        <ul className="space-y-2 text-ui leading-relaxed text-muted-foreground">
           {warning.points.map((point, i) => (
             <li key={i} className="flex gap-2.5"><span aria-hidden className="mt-[0.6em] size-1 shrink-0 rounded-full bg-warn" />{point}</li>
           ))}
         </ul>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-[13px] leading-relaxed font-medium has-[:checked]:border-warn/50 has-[:checked]:bg-warn/5">
-          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-current" autoFocus />
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-ui leading-relaxed font-medium has-data-[state=checked]:border-warn/50 has-data-[state=checked]:bg-warn/5">
+          <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" autoFocus />
           <span>{warning.acknowledge}</span>
         </label>
         </DialogBody>

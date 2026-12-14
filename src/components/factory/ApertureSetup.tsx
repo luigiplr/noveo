@@ -1,26 +1,32 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, CircleAlert, Copy, Loader2, Search, Wifi } from "lucide-react";
+import { Cable, Check, ChevronDown, CircleAlert, Copy, Search, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";
 import {
   apertureCandidates, apertureOrigin, corsGrant, findAperture, probeAperture, saveTailnet, savedTailnet, tailnetName,
   type Probe,
 } from "@/ui/aperture";
 import { cn } from "@/ui/utils";
+import { RELAY_EVENT } from "@/relay";
+import { Spinner } from "@/components/ui/spinner";
 
 const hostOf = (url: string) => url.replace(/^https:\/\//, "");
 
-/** One line on what a probe found, and whether it is good news. */
-function say(p: Probe | null, tailnet: string): { ok: boolean; text: string } {
+type Said = { ok: boolean; text: string; relay?: string };
+
+/** One line on what a probe found, whether it is good news, and (`relay`) a URL Noveo Relay would reach. */
+function say(p: Probe | null, tailnet: string): Said {
   const site = location.host;
   if (!p) return { ok: false, text: tailnet ? `Nothing answered at aperture.${tailnetName(tailnet)}.` : "Not on a tailnet with Aperture." };
   const host = hostOf(p.url);
   switch (p.result) {
-    case "works": return { ok: true, text: `Found ${host}` };
+    case "works": return { ok: true, text: p.relayed ? `Found ${host} through Noveo Relay` : `Found ${host}` };
     case "noaccess": return { ok: false, text: `Found ${host}, but your login has no models there. Ask your Aperture admin for a grant.` };
     case "blocked":
+      if (p.relayed) return { ok: false, text: `${host} answered, but not with a model list.` };
       return host.includes(".")
-        ? { ok: false, text: `Found it, but it blocks browser requests. Add ${site} to its allowed origins.` }
+        ? { ok: false, text: `Found it, but it blocks browser requests. Add ${site} to its allowed origins, or use Noveo Relay.`, relay: `${p.url}/v1/models` }
         : { ok: false, text: "Something answers at aperture. Enter your tailnet name." };
     case "denied": return { ok: false, text: "Chrome is keeping this site off your local network. Allow it in site settings." };
     case "timeout": return { ok: false, text: `${host} didn't answer.` };
@@ -35,7 +41,7 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
   const [tailnet, setTailnet] = useState(() => fromUrl || savedTailnet() || (__APERTURE_HOST__ ? tailnetName(__APERTURE_HOST__) : ""));
   const [busy, setBusy] = useState<"find" | "check" | null>(null);
   const [tried, setTried] = useState<string[]>([]);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useState<Said | null>(null);
   const [admin, setAdmin] = useState(false);
   const [copied, setCopied] = useState(false);
   const proxied = __APERTURE__ && baseUrl.startsWith(location.origin);
@@ -48,7 +54,7 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
     const { pick } = await findAperture(tailnet);
     const said = say(pick, tailnet);
     setResult(said);
-    if (pick?.result === "blocked" && pick.url.includes(".")) setAdmin(true);
+    if (pick?.result === "blocked" && !pick.relayed && pick.url.includes(".")) setAdmin(true);
     // Fill in what answered by its full name; under `pnpm dev` the proxy stays unless the direct URL works.
     if (pick && pick.url.includes(".") && (pick.result === "works" || !proxied)) {
       onFound(`${pick.url}/v1`);
@@ -63,7 +69,7 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
     setTried([hostOf(apertureOrigin(baseUrl))]);
     const p = await probeAperture(baseUrl);
     setResult(say(p, ""));
-    if (p.result === "blocked" && p.url.includes(".")) setAdmin(true);
+    if (p.result === "blocked" && !p.relayed && p.url.includes(".")) setAdmin(true);
     setBusy(null);
   }
 
@@ -88,7 +94,7 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
       {!proxied && <p className="text-xs text-muted-foreground">Your browser may ask to let Noveo reach devices on your network. That's how it finds Aperture on your tailnet.</p>}
       <div className="flex flex-wrap items-center gap-2">
         {!proxied && <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void find()} disabled={busy !== null}>
-          {busy === "find" ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />} Find Aperture
+          {busy === "find" ? <Spinner /> : <Search className="size-3.5" />} Find Aperture
         </Button>}
         {needsTailnet && !proxied && (
           <Input
@@ -99,11 +105,11 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
             aria-label="Tailnet name"
             spellCheck={false}
             autoComplete="off"
-            className="h-8 min-w-0 flex-1 basis-40 font-mono text-[12.5px]"
+            className="h-8 min-w-0 flex-1 basis-40 font-mono text-xs"
           />
         )}
         <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={() => void check()} disabled={busy !== null || !validBase}>
-          {busy === "check" ? <Loader2 className="size-3.5 animate-spin" /> : <Wifi className="size-3.5" />} Check connection
+          {busy === "check" ? <Spinner /> : <Wifi className="size-3.5" />} Check connection
         </Button>
       </div>
 
@@ -115,7 +121,17 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
               <span>{result.text}</span>
             </p>
           )}
-          {tried.length > 0 && !proxied && <p className="font-mono text-[11px] text-muted-foreground">{busy ? "Trying" : "Tried"} {tried.join(", ")}</p>}
+          {result?.relay && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-1.5 h-7 gap-1.5"
+              onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: result.relay } }))}
+            >
+              <Cable className="size-3.5" /> Set up Relay
+            </Button>
+          )}
+          {tried.length > 0 && !proxied && <p className="font-mono text-2xs text-muted-foreground">{busy ? "Trying" : "Tried"} {tried.join(", ")}</p>}
         </div>
       )}
 
@@ -132,10 +148,10 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
           <div className="mt-2 space-y-2 border-l pl-4">
             <p className="text-xs text-muted-foreground">
               Aperture turns away browser requests until a grant allows this site. Add this in Aperture under Settings, Grants.{" "}
-              <a href="https://tailscale.com/docs/aperture/configuration" target="_blank" rel="noopener" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Docs</a>
+              <TextLink href="https://tailscale.com/docs/aperture/configuration" target="_blank" rel="noopener">Docs</TextLink>
             </p>
             <div className="relative">
-              <pre className="max-h-56 overflow-auto rounded-md border bg-surface p-3 font-mono text-[11.5px] leading-relaxed">{corsGrant()}</pre>
+              <pre className="max-h-56 overflow-auto rounded-md border bg-surface p-3 font-mono text-2xs leading-relaxed">{corsGrant()}</pre>
               <Button
                 variant="ghost"
                 size="icon"

@@ -2,11 +2,12 @@
 // The token is pasted (Supabase's OAuth needs a client secret a page can't keep) and stays in
 // this browser; src/backend/connect.ts does the rest.
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, ExternalLink, Loader2, LogOut } from "lucide-react";
+import { ArrowUpRight, Check, ExternalLink, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { TextLink } from "@/components/ui/text-link";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BACKEND_EVENT, connectNeon, connectSupabase, currentLink, disconnect, savedToken, saveToken } from "@/backend/connect";
 import { dashboardUrl, generatePassword, PROVIDER_LABEL, TOKEN_URL, type BackendLink, type BackendProvider } from "@/backend/format";
@@ -14,6 +15,9 @@ import { SUPABASE_REGIONS } from "@/backend/supabase";
 import { linuxReady, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "./ProviderIcon";
+import { Spinner } from "@/components/ui/spinner";
+import { Segmented } from "@/components/ui/segmented";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Org = { id: string; name: string };
 type Project = { id: string; name: string };
@@ -36,8 +40,8 @@ export function BackendSettings() {
   const link = useLink();
   return (
     <div className="space-y-4">
-      <h2 className="pr-8 text-[15px] font-medium tracking-tight">Backend</h2>
-      {link === undefined ? <div className="h-12 animate-pulse rounded-lg bg-muted" /> : link ? <Connected link={link} /> : <Connect />}
+      <h2 className="pr-8 text-title font-medium tracking-tight">Backend</h2>
+      {link === undefined ? <Skeleton className="h-12 rounded-lg" /> : link ? <Connected link={link} /> : <Connect />}
     </div>
   );
 }
@@ -53,17 +57,17 @@ function Connected({ link }: { link: BackendLink }) {
       <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2.5">
         <ProviderIcon id={link.provider} className="size-4" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">Connected to {link.name}</p>
+          <p className="truncate text-ui font-medium">Connected to {link.name}</p>
           <p className="truncate text-xs text-muted-foreground">{PROVIDER_LABEL[link.provider]} · keys in .env.local</p>
         </div>
         <Button asChild variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs">
           <a href={dashboardUrl(link)} target="_blank" rel="noopener">Open dashboard <ArrowUpRight className="size-3.5" /></a>
         </Button>
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" disabled={busy} onClick={() => void leave()}>
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <LogOut className="size-3.5" />} Disconnect
+          {busy ? <Spinner /> : <LogOut className="size-3.5" />} Disconnect
         </Button>
       </div>
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         .env.local stays out of Git. Disconnecting removes the keys and keeps the {PROVIDER_LABEL[link.provider]} project.
         {/* postgres.js needs raw TCP, which the guest has only through the Relay's Wisp server. */}
         {link.provider === "neon" && " Your app in Linux reaches Neon once Noveo Relay is paired."}
@@ -180,22 +184,17 @@ function Connect() {
   const creating = pick === NEW;
   return (
     <div className="space-y-4">
-      <div role="radiogroup" aria-label="Provider" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
-        {(["supabase", "neon"] as const).map((p) => (
-          <button
-            key={p} type="button" role="radio" aria-checked={provider === p} disabled={busy} onClick={() => setProvider(p)}
-            className={cn(
-              "flex h-7 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium outline-none transition-[color,background-color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              provider === p ? "bg-background text-foreground shadow-xs ring-1 ring-border dark:bg-accent" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <ProviderIcon id={p} className="size-3.5" /> {PROVIDER_LABEL[p]}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        size="sm"
+        aria-label="Provider"
+        disabled={busy}
+        value={provider}
+        onValueChange={setProvider}
+        options={(["supabase", "neon"] as const).map((p) => ({ value: p, label: <><ProviderIcon id={p} className="size-3.5" /> {PROVIDER_LABEL[p]}</> }))}
+      />
 
       {token === null ? (
-        <div className="h-8 animate-pulse rounded-md bg-muted" />
+        <Skeleton className="h-8 rounded-md" />
       ) : !token ? (
         <div className="space-y-2">
           <div className="flex gap-1.5">
@@ -203,30 +202,32 @@ function Connect() {
               type="password" value={draft} onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && draft.trim()) void saveKey(); }}
               placeholder={provider === "supabase" ? "sbp_…" : "napi_…"} autoComplete="off" spellCheck={false}
-              aria-label={`${PROVIDER_LABEL[provider]} token`} className="h-8 flex-1 font-mono text-[12px]"
+              aria-label={`${PROVIDER_LABEL[provider]} token`} className="h-8 flex-1 font-mono text-xs"
             />
             <Button size="sm" className="h-8" disabled={!draft.trim()} onClick={() => void saveKey()}>Continue</Button>
           </div>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            <a className="inline-flex items-center gap-0.5 text-foreground underline underline-offset-2" target="_blank" rel="noopener" href={TOKEN_URL[provider]}>
+          <p className="text-2xs leading-relaxed text-muted-foreground">
+            <TextLink className="inline-flex items-center gap-0.5" target="_blank" rel="noopener" href={TOKEN_URL[provider]}>
               {provider === "supabase" ? "Make an access token" : "Make an API key"} <ExternalLink className="size-2.5" />
-            </a>{" "}
+            </TextLink>{" "}
             and paste it here. It stays in this browser.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           {orgs && orgs.length > 1 && (
-            <Field label="Organization">
+            <Field>
+              <FieldLabel className="text-xs text-muted-foreground">Organization</FieldLabel>
               <Select value={org} onValueChange={setOrg} disabled={busy}>
-                <SelectTrigger className="h-8 w-full text-[13px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-8 w-full text-ui"><SelectValue /></SelectTrigger>
                 <SelectContent>{orgs.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
           )}
-          <Field label="Project">
+          <Field>
+            <FieldLabel className="text-xs text-muted-foreground">Project</FieldLabel>
             <Select value={pick} onValueChange={setPick} disabled={busy || !projects}>
-              <SelectTrigger className="h-8 w-full text-[13px]">{projects ? <SelectValue /> : <span className="text-muted-foreground">Loading…</span>}</SelectTrigger>
+              <SelectTrigger className="h-8 w-full text-ui">{projects ? <SelectValue /> : <span className="text-muted-foreground">Loading…</span>}</SelectTrigger>
               <SelectContent>
                 <SelectItem value={NEW}>New project</SelectItem>
                 {projects?.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
@@ -235,13 +236,15 @@ function Connect() {
           </Field>
           {creating && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Name">
-                <Input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} className="h-8 text-[13px]" spellCheck={false} />
+              <Field>
+                <FieldLabel className="text-xs text-muted-foreground">Name</FieldLabel>
+                <Input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} className="h-8 text-ui" spellCheck={false} />
               </Field>
               {provider === "supabase" && (
-                <Field label="Region">
+                <Field>
+                  <FieldLabel className="text-xs text-muted-foreground">Region</FieldLabel>
                   <Select value={region} onValueChange={setRegion} disabled={busy}>
-                    <SelectTrigger className="h-8 w-full text-[13px]"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-8 w-full text-ui"><SelectValue /></SelectTrigger>
                     <SelectContent>{SUPABASE_REGIONS.map((r) => <SelectItem key={r.code} value={r.code}>{r.label}</SelectItem>)}</SelectContent>
                   </Select>
                 </Field>
@@ -250,11 +253,11 @@ function Connect() {
           )}
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" className="h-8 gap-1.5" disabled={busy || !projects || (creating && (!name.trim() || (provider === "supabase" && !org)))} onClick={() => void connect()}>
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} {busy ? step : "Connect"}
+              {busy ? <Spinner /> : <Check className="size-3.5" />} {busy ? step : "Connect"}
             </Button>
-            {!busy && <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => void forgetKey()}>Use another token</button>}
+            {!busy && <Button size="inline" type="button" variant="quiet" onClick={() => void forgetKey()}>Use another token</Button>}
           </div>
-          {creating && provider === "supabase" && <p className="text-[11px] text-muted-foreground">A new project takes a minute or two to start.</p>}
+          {creating && provider === "supabase" && <p className="text-2xs text-muted-foreground">A new project takes a minute or two to start.</p>}
         </div>
       )}
       {error && <p className="text-xs whitespace-pre-wrap text-destructive">{error}</p>}
@@ -262,11 +265,3 @@ function Connect() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-[12.5px] text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}

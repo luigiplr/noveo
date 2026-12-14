@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleAlert, ExternalLink, Eye, EyeOff } from "lucide-react";
+import { CircleAlert, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,6 +10,8 @@ import { DeployError } from "@/deploy/types";
 import { revokeVercel } from "@/deploy/vercelSignIn";
 import { VercelSignIn } from "./VercelSignIn";
 import { DeploySignIn } from "./SignIn";
+import { SecretInput } from "@/components/ui/secret-input";
+import { StatusDot } from "@/components/ui/status-dot";
 
 /** The saved credential of a provider, kept in sync with Connect/Forget anywhere. */
 export function useCredential<P extends CredentialProvider>(p: P): Credentials[P] | null | undefined {
@@ -37,11 +39,10 @@ const HELP: Record<CredentialProvider, { url: string; link: string; tip: string;
 export function ConnectForm({ provider, id, onBusyChange }: { provider: CredentialProvider; id: string; onBusyChange?: (busy: boolean) => void }) {
   const [token, setToken] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; hint?: string } | null>(null);
   const help = HELP[provider];
-  useEffect(() => { setToken(""); setAccountId(""); setError(null); setShow(false); }, [provider]);
+  useEffect(() => { setToken(""); setAccountId(""); setError(null); }, [provider]);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
@@ -81,28 +82,21 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
       <DeploySignIn provider={provider} place="top" />
       <Tooltip>
         <TooltipTrigger asChild>
-          <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-2 hover:underline">
+          <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium underline-offset-2 hover:underline">
             {help.link} <ExternalLink className="size-3 text-muted-foreground" />
           </a>
         </TooltipTrigger>
         <TooltipContent>{help.tip}</TooltipContent>
       </Tooltip>
-      <div className="relative">
-        <Input
-          aria-label={help.placeholder}
-          type={show ? "text" : "password"}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          placeholder={help.placeholder}
-          autoComplete="off"
-          spellCheck={false}
-          autoFocus
-          className="pr-9 font-mono text-[12.5px]"
-        />
-        <button type="button" onClick={() => setShow((s) => !s)} className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label={show ? "Hide token" : "Show token"}>
-          {show ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-        </button>
-      </div>
+      <SecretInput
+        key={provider}
+        noun="token"
+        aria-label={help.placeholder}
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        placeholder={help.placeholder}
+        autoFocus
+      />
       {provider === "cloudflare" && (
         <Input
           aria-label="Cloudflare account id"
@@ -110,7 +104,7 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
           onChange={(e) => setAccountId(e.target.value.trim())}
           placeholder="Account id (optional)"
           spellCheck={false}
-          className="font-mono text-[12.5px]"
+          className="font-mono text-xs"
         />
       )}
       {provider === "vercel" && <VercelSignIn />}
@@ -152,23 +146,23 @@ export function ConnectedRow({ provider, cred }: { provider: CredentialProvider;
   }
 
   return (
-    <div className="flex h-9 items-center gap-2 text-[13px]">
-      <span className="size-1.5 shrink-0 rounded-full bg-ok" />
+    <div className="flex h-9 items-center gap-2 text-ui">
+      <StatusDot tone="ok" />
       <span className="min-w-0 truncate">{who ?? "Connected"}</span>
       <span className="flex-1" />
       {choices.length > 1 ? (
         <Select value={current ?? PERSONAL} onValueChange={(v) => void pick(v)}>
-          <SelectTrigger size="sm" aria-label={scopeLabel} className="max-w-44 text-[12.5px]">
+          <SelectTrigger size="sm" aria-label={scopeLabel} className="max-w-44 text-xs">
             <SelectValue placeholder={scopeLabel} />
           </SelectTrigger>
           <SelectContent>
             {choices.map((c) => (
-              <SelectItem key={c.id ?? PERSONAL} value={c.id ?? PERSONAL} className="text-[12.5px]">{c.name}</SelectItem>
+              <SelectItem key={c.id ?? PERSONAL} value={c.id ?? PERSONAL} className="text-xs">{c.name}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       ) : currentName ? (
-        <span className="max-w-40 truncate text-[12.5px] text-muted-foreground">{currentName}</span>
+        <span className="max-w-40 truncate text-xs text-muted-foreground">{currentName}</span>
       ) : null}
       {confirm ? (
         <span className="flex shrink-0 items-center gap-1">

@@ -1,0 +1,309 @@
+/// <reference lib="webworker" />
+// PHP and WordPress for one project, in a Web Worker of the host page (src/host.ts).
+//
+// The site lives in this origin's OPFS, sites/<project>/, mounted at /wordpress: the first
+// boot installs WordPress from the zip the host serves (scripts/fetch-assets.mjs) and copies it
+// there; later boots read it back. Every request and file write is journaled to OPFS as it
+// happens (createDirectoryHandleMountHandler), so a closed tab loses nothing.
+import { certificateToPEM, createDirectoryHandleMountHandler, generateCertificate, loadWebRuntime } from "@php-wasm/web";
+import type { PHP, PHPRequestHandler } from "@php-wasm/universal";
+import { bootWordPressAndRequestHandler } from "@wp-playground/wordpress";
+import { zipSync, type Zippable } from "fflate";
+import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "../../../src/wp/protocol";
+import { readBackup } from "./backup/read";
+import { IMPORT_SQL_PHP } from "./backup/import-sql.php";
+import type { WorkerCall, WorkerOut, SiteRequest, SiteResponse } from "./messages";
+
+const DOC = "/wordpress";
+const CONTENT = `${DOC}/wp-content`;
+/** Kept beside the site in OPFS: who to sign in as. */
+const META = ".noveo.json";
+
+let handler: PHPRequestHandler | null = null;
+let php: PHP | null = null;
+let booting: Promise<void> | null = null;
+let siteUrl = "";
+
+const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
+const progress = (caption: string, fraction?: number) => post({ type: "progress", caption, fraction });
+
+async function siteDir(project: string, create: boolean): Promise<FileSystemDirectoryHandle | null> {
+  const root = await navigator.storage.getDirectory();
+  const sites = await root.getDirectoryHandle("sites", { create: true });
+  try { return await sites.getDirectoryHandle(project, { create }); } catch { return null; }
+}
+async function hasFile(dir: FileSystemDirectoryHandle, name: string) {
+  try { await dir.getFileHandle(name); return true; } catch { return false; }
+}
+async function readMeta(dir: FileSystemDirectoryHandle): Promise<{ user?: string }> {
+  try { return JSON.parse(await (await (await dir.getFileHandle(META)).getFile()).text()); } catch { return {}; }
+}
+async function writeMeta(dir: FileSystemDirectoryHandle, meta: { user?: string }) {
+  const w = await (await dir.getFileHandle(META, { create: true })).createWritable();
+  await w.write(JSON.stringify(meta));
+  await w.close();
+}
+
+/** The pinned WordPress zip, joined from its parts. */
+async function wordpressZip(): Promise<File> {
+  const m = await (await fetch("/wp/wordpress.json")).json() as { parts: string[] };
+  const parts = await Promise.all(m.parts.map(async (p) => {
+    const r = await fetch(`/wp/${p}`);
+    if (!r.ok) throw new Error(`WordPress didn't download (${r.status})`);
+    return r.blob();
+  }));
+  return new File(parts, "wordpress.zip", { type: "application/zip" });
+}
+async function sqliteZip(): Promise<File> {
+  const r = await fetch("/wp/sqlite-database-integration.zip");
+  if (!r.ok) throw new Error(`The database driver didn't download (${r.status})`);
+  return new File([await r.blob()], "sqlite-database-integration.zip", { type: "application/zip" });
+}
+
+async function boot(project: string, version: PhpVersion, origin: string, activate?: { plugin?: string; theme?: string }) {
+  siteUrl = `${origin}/site/${project}`;
+  const dir = await siteDir(project, true);
+  if (!dir) throw new Error("This browser's storage isn't available");
+  const existing = await hasFile(dir, "wp-load.php");
+  const meta = await readMeta(dir);
+  // PHP reaches the network through the browser's fetch (CORS applies), with TLS ended here
+  // against a certificate made for this boot only.
+  progress("Preparing", 0.04);
+  const CAroot = await generateCertificate({
+    subject: { commonName: "Noveo WordPress", organizationName: "Noveo", countryName: "US" },
+    basicConstraints: { ca: true },
+  });
+  progress(existing ? "Opening your site" : "Installing WordPress", 0.1);
+  handler = await bootWordPressAndRequestHandler({
+    createPhpRuntime: async () => {
+      progress("Loading PHP", 0.15);
+      const id = await loadWebRuntime(version, { tcpOverFetch: { CAroot } });
+      progress("Starting PHP", 0.3);
+      return id;
+    },
+    phpVersion: version,
+    siteUrl,
+    maxPhpInstances: 1,
+    wordPressZip: existing ? undefined : wordpressZip(),
+    sqliteIntegrationPluginZip: sqliteZip(),
+    wordpressInstallMode: existing ? "install-from-existing-files-if-needed" : "download-and-install",
+    constants: {
+      PLAYGROUND_AUTO_LOGIN_AS_USER: meta.user ?? "admin",
+      WP_DEBUG: true,
+      WP_DEBUG_LOG: false,
+      WP_DEBUG_DISPLAY: true,
+      AUTOMATIC_UPDATER_DISABLED: true,
+    },
+    phpIniEntries: {
+      "openssl.cafile": "/internal/shared/ca-bundle.crt",
+      "curl.cainfo": "/internal/shared/ca-bundle.crt",
+      allow_url_fopen: "1",
+      disable_functions: "",
+    },
+    createFiles: {
+      "/internal/shared/ca-bundle.crt": certificateToPEM(CAroot.certificate),
+      // Noveo pins the WordPress release it serves, so "please update" can't be acted on here.
+      "/internal/shared/mu-plugins/noveo.php": `<?php
+add_filter('pre_site_transient_update_core', function () {
+  return (object) array('last_checked' => time(), 'version_checked' => $GLOBALS['wp_version'], 'updates' => array());
+});
+`,
+    },
+    hooks: {
+      beforeWordPressFiles: async (p) => {
+        if (existing) await p.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "opfs-to-memfs", onProgress: (s) => progress("Opening your site", 0.1 + 0.5 * (s.files / Math.max(1, s.total))) } }));
+      },
+    },
+    onProgress: (caption) => progress(human(caption)),
+  });
+  php = await handler.getPrimaryPhp();
+  if (!existing) {
+    progress("Saving your site", 0.8);
+    await php.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "memfs-to-opfs" } }));
+    await writeMeta(dir, { user: "admin" });
+  }
+  if (activate?.plugin || activate?.theme) await activateCode(activate);
+  progress("Ready", 1);
+}
+
+/** Playground's boot captions, in a few plain words. */
+function human(caption: string): string {
+  if (/Extracting/i.test(caption)) return "Unpacking WordPress";
+  if (/installer/i.test(caption)) return "Installing WordPress";
+  if (/SQLite|database/i.test(caption)) return "Setting up the database";
+  if (/PHP/i.test(caption)) return "Starting PHP";
+  if (/complete/i.test(caption)) return "Almost ready";
+  return "Starting WordPress";
+}
+
+async function activateCode(a: { plugin?: string; theme?: string }) {
+  const code = `<?php
+require '${DOC}/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+$plugin = ${JSON.stringify(a.plugin ?? "")};
+$theme = ${JSON.stringify(a.theme ?? "")};
+if ($plugin !== '' && file_exists(WP_PLUGIN_DIR . '/' . $plugin) && !is_plugin_active($plugin)) activate_plugin($plugin);
+if ($theme !== '' && wp_get_theme($theme)->exists() && get_stylesheet() !== $theme) switch_theme($theme);
+`;
+  await php!.run({ code });
+}
+
+function safePath(p: string): string {
+  const parts = p.replace(/\\/g, "/").split("/").filter((s) => s && s !== ".");
+  if (!parts.length || parts.some((s) => s === "..")) throw new Error(`Not a path under wp-content: ${p}`);
+  return parts.join("/");
+}
+function dirname(p: string) { return p.slice(0, p.lastIndexOf("/")) || "/"; }
+
+function writeUnder(base: string, files: FileEntry[]) {
+  for (const f of files) {
+    const rel = safePath(f.path);
+    const full = `${base}/${rel}`;
+    php!.mkdirTree(dirname(full));
+    php!.writeFile(full, f.data);
+  }
+}
+
+function sync(write: FileEntry[], remove: string[]) {
+  for (const f of write) if (/^(database|uploads)\//.test(safePath(f.path))) throw new Error("The database and uploads belong to the site, not the project");
+  for (const p of remove) {
+    const full = `${CONTENT}/${safePath(p)}`;
+    if (php!.isDir(full)) php!.rmdir(full, { recursive: true });
+    else if (php!.fileExists(full)) php!.unlink(full);
+  }
+  writeUnder(CONTENT, write);
+}
+
+async function runPhp(code: string): Promise<PhpResult> {
+  const r = await php!.run({ code: code.trimStart().startsWith("<?php") ? code : `<?php\nrequire '${DOC}/wp-load.php';\n${code}` });
+  return { text: r.text, errors: r.errors, exitCode: r.exitCode };
+}
+
+/** Every file under `dir`, relative to it. */
+function walk(dir: string, prefix = ""): string[] {
+  const out: string[] = [];
+  for (const name of php!.listFiles(dir)) {
+    const full = `${dir}/${name}`;
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (php!.isDir(full)) out.push(...walk(full, rel));
+    else out.push(rel);
+  }
+  return out;
+}
+
+function exportSite(): Uint8Array {
+  const files: Zippable = {};
+  for (const rel of walk(CONTENT)) files[`wp-content/${rel}`] = php!.readFileAsBuffer(`${CONTENT}/${rel}`);
+  return zipSync(files, { level: 6 });
+}
+
+// Plugins that need a server the browser doesn't have: an object cache, image services,
+// page caches that write their own config. Restored, they stay where they are; Noveo says so.
+const NEEDS_SERVER = /^(redis-cache|wp-redis|object-cache-pro|memcached|w3-total-cache|wp-rocket|litespeed-cache|wp-super-cache|imagify|ewww-image-optimizer|shortpixel-image-optimiser|smush|wordfence|jetpack|updraftplus|all-in-one-wp-migration)\//;
+
+async function restore(project: string, name: string, data: Uint8Array, skipUploads: boolean): Promise<RestoreResult> {
+  progress("Reading the backup", 0.05);
+  const backup = await readBackup(name, data, { skipUploads });
+  const dir = await siteDir(project, true);
+  let tables = 0;
+  let wpVersion = backup.wpVersion;
+  if (backup.sqlite) {
+    progress("Moving the database", 0.3);
+    php!.mkdirTree(`${CONTENT}/database`);
+    php!.writeFile(`${CONTENT}/database/.ht.sqlite`, backup.sqlite);
+  }
+  if (backup.sql) {
+    progress("Moving the database to SQLite", 0.3);
+    php!.writeFile("/tmp/noveo-import.sql", backup.sql);
+    php!.writeFile("/tmp/noveo-import.json", JSON.stringify({ sqlPath: "/tmp/noveo-import.sql", fromPrefix: backup.prefix ?? "wp_", toPrefix: "wp_", newUrl: siteUrl, oldUrl: backup.siteUrl ?? backup.homeUrl ?? "" }));
+    const r = await php!.run({ code: IMPORT_SQL_PHP });
+    const last = r.text.trim().split("\n").pop() ?? "";
+    let out: { tables?: number; failed?: number; errors?: string[]; wpVersion?: string } = {};
+    try { out = JSON.parse(last); } catch { throw new Error(`The database didn't import: ${(r.errors || r.text).slice(-400)}`); }
+    tables = out.tables ?? 0;
+    wpVersion = wpVersion ?? out.wpVersion;
+    if (dir) await writeMeta(dir, { user: "noveo" });
+  } else if (backup.sqlite) {
+    const r = await runPhp(`update_option('siteurl', ${JSON.stringify(siteUrl)}); update_option('home', ${JSON.stringify(siteUrl)});
+$u = get_user_by('login', 'noveo');
+if (!$u) { $id = wp_create_user('noveo', wp_generate_password(32), 'noveo@localhost.invalid'); (new WP_User($id))->set_role('administrator'); }
+else { $u->set_role('administrator'); }
+echo json_encode(['tables' => count($GLOBALS['wpdb']->get_col('SHOW TABLES'))]);`);
+    try { tables = JSON.parse(r.text.trim().split("\n").pop() ?? "{}").tables ?? 0; } catch {}
+    if (dir) await writeMeta(dir, { user: "noveo" });
+  }
+  progress("Copying files", 0.7);
+  const code: FileEntry[] = [...backup.code].map(([path, d]) => ({ path, data: d }));
+  writeUnder(CONTENT, code);
+  writeUnder(CONTENT, [...backup.uploads].map(([path, d]) => ({ path, data: d })));
+  const active = backup.activePlugins ?? [];
+  progress("Ready", 1);
+  return {
+    files: code,
+    wpVersion,
+    siteUrl: backup.siteUrl ?? backup.homeUrl,
+    tables,
+    skippedUploads: backup.skippedUploads,
+    unsupported: active.filter((p) => NEEDS_SERVER.test(p)).map((p) => p.split("/")[0]),
+  };
+}
+
+async function forget(project: string) {
+  const root = await navigator.storage.getDirectory();
+  const sites = await root.getDirectoryHandle("sites", { create: true });
+  await sites.removeEntry(project, { recursive: true }).catch(() => {});
+}
+
+async function answer(req: SiteRequest): Promise<SiteResponse> {
+  if (booting) await booting;
+  if (!handler) throw new Error("WordPress isn't running");
+  const r = await handler.request({ url: req.url, method: req.method as never, headers: req.headers, body: req.body });
+  return { status: r.httpStatusCode, headers: r.headers, body: r.bytes, errors: r.errors };
+}
+
+self.addEventListener("message", async (e: MessageEvent<WorkerCall>) => {
+  const m = e.data;
+  try {
+    let value: unknown;
+    const transfer: Transferable[] = [];
+    switch (m.type) {
+      case "boot":
+        booting = boot(m.project, m.php, m.origin, m.activate);
+        try { await booting; } finally { booting = null; }
+        break;
+      case "request": {
+        const r = await answer(m.req);
+        value = r;
+        transfer.push(r.body.buffer);
+        break;
+      }
+      case "sync":
+        if (booting) await booting;
+        sync(m.write, m.remove);
+        break;
+      case "php":
+        if (booting) await booting;
+        value = await runPhp(m.code);
+        break;
+      case "export": {
+        if (booting) await booting;
+        const zip = exportSite();
+        value = zip;
+        transfer.push(zip.buffer);
+        break;
+      }
+      case "restore": {
+        if (booting) await booting;
+        const r = await restore(m.project, m.name, m.data, !!m.skipUploads);
+        value = r;
+        break;
+      }
+      case "forget":
+        await forget(m.project);
+        break;
+    }
+    post({ type: "reply", id: m.id, ok: true, value }, transfer);
+  } catch (err) {
+    post({ type: "reply", id: m.id, ok: false, error: err instanceof Error ? err.message : String(err) });
+  }
+});

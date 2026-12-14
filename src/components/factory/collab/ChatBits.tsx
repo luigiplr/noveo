@@ -7,6 +7,7 @@ import { getCollab, present, useCollab, unask, chooseOwnerAi, type CollabState }
 import { waiting } from "@/collab/turns";
 import { useElapsed } from "../useElapsed";
 import { Avatar } from "./People";
+import { Button } from "@/components/ui/button";
 
 /** Above a shared chat's message: who asked, and on whose AI when it wasn't theirs. */
 export function AskedBy() {
@@ -16,7 +17,7 @@ export function AskedBy() {
   if (!by) return null;
   const mine = by.name === me;
   return (
-    <span className="flex items-center gap-1.5 text-[11.5px]" style={mine ? undefined : { color: by.color }}>
+    <span className="flex items-center gap-1.5 text-2xs" style={mine ? undefined : { color: by.color }}>
       {!mine && <Avatar name={by.name} color={by.color} size={16} className="shadow-none" />}
       <span className={mine ? "text-muted-foreground" : "font-medium"}>{mine ? "You" : by.name}</span>
       {ai && <span className="text-muted-foreground">· on {ai}'s AI</span>}
@@ -44,7 +45,7 @@ export function RoomTurn() {
   return (
     <>
       {running && running.runner.id !== me && (
-        <div className="mb-2 flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-[12.5px]" style={{ borderColor: `color-mix(in oklch, ${color} 30%, transparent)`, background: `color-mix(in oklch, ${color} 8%, transparent)` }}>
+        <div className="mb-2 flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs" style={{ borderColor: `color-mix(in oklch, ${color} 30%, transparent)`, background: `color-mix(in oklch, ${color} 8%, transparent)` }}>
           <span className="size-[7px] shrink-0 rounded-full motion-safe:animate-pulse" style={{ background: color }} aria-hidden />
           <span className="min-w-0 flex-1 truncate">
             Working on {running.ask.by.id === me ? "your" : `${running.ask.by.name}'s`} ask
@@ -55,13 +56,13 @@ export function RoomTurn() {
         </div>
       )}
       {stuck.length > 0 && (
-        <div className="mb-2 rounded-xl border border-warn/30 bg-warn/8 px-3 py-2.5 text-[12.5px]">{owner?.name}'s AI isn't available. Use your own, or wait.</div>
+        <div className="mb-2 rounded-xl border border-warn/30 bg-warn/8 px-3 py-2.5 text-xs">{owner?.name}'s AI isn't available. Use your own, or wait.</div>
       )}
       {mine.map((a) => (
-        <div key={a.id} className="mb-2 flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-[12.5px] text-muted-foreground">
+        <div key={a.id} className="mb-2 flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
           <span className="shrink-0">Queued</span>
           <span className="min-w-0 flex-1 truncate text-foreground">{a.text}</span>
-          <button type="button" onClick={() => unask(a.id)} aria-label="Take it back" className="rounded p-0.5 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+          <Button type="button" variant="ghost" size="icon-xs" onClick={() => unask(a.id)} aria-label="Take it back" className="size-4.5 rounded hover:text-foreground"><X className="size-3.5" /></Button>
         </div>
       ))}
     </>
@@ -88,7 +89,7 @@ export function OwnersModel({ hasOwn }: { hasOwn: boolean }) {
         <button type="button" className={`${cls} transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent`}>{text}</button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-56">
-        <DropdownMenuItem onSelect={() => chooseOwnerAi(false)} className="text-[13px]">Use my own AI</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => chooseOwnerAi(false)} className="text-ui">Use my own AI</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

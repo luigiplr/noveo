@@ -27,7 +27,7 @@ export function FxMirror({ shown }: { shown: boolean }) {
   return (
     <div
       aria-hidden={!shown}
-      className={cn("absolute inset-0 z-10 flex flex-col bg-term font-mono text-[12.5px] leading-[1.6] transition-opacity duration-200", shown ? "opacity-100" : "pointer-events-none opacity-0")}
+      className={cn("absolute inset-0 z-10 flex flex-col bg-term font-mono text-xs leading-[1.6] transition-opacity duration-200", shown ? "opacity-100" : "pointer-events-none opacity-0")}
     >
       <div
         ref={box}
@@ -36,7 +36,7 @@ export function FxMirror({ shown }: { shown: boolean }) {
       >
         {turn.map((c) => <Line key={c.id} item={c} />)}
       </div>
-      <div className="flex h-8 shrink-0 items-center gap-2 border-t px-4 text-[11.5px] text-muted-foreground">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-t px-4 text-2xs text-muted-foreground">
         <span className={cn("size-1.5 rounded-full", busy ? "bg-agent motion-safe:animate-pulse" : "bg-ok")} />
         <span className="min-w-0 truncate">{busy ? `Working in Chat${activity ? ` · ${activity}` : ""}` : "Opening in fx"}</span>
       </div>

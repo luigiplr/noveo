@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Loader2, Lock } from "lucide-react";
+import { ExternalLink, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { TextLink } from "@/components/ui/text-link";
 import { BehindError, createRepo, getLink, getRepo, listRepos, parseRepo, pushFiles, setLink, statusOf, type Link, type Repo } from "@/github";
 import { filesToPush, importRepo, slug } from "@/importDir";
 import { getState, useFactory } from "@/ui/factory";
@@ -12,6 +13,9 @@ import { openSource, useSourceDialog } from "@/ui/sources";
 import { cn } from "@/ui/utils";
 import { Avatar, GithubAccount, useGithub } from "./GithubAccount";
 import { installationSettingsUrl } from "@/githubApp";
+import { Spinner } from "@/components/ui/spinner";
+import { Segmented } from "@/components/ui/segmented";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /** Lines of a running import or push. */
 export function useLog() {
@@ -22,7 +26,7 @@ export function useLog() {
 export function LogView({ lines, error }: { lines: string[]; error?: string | null }) {
   if (!lines.length && !error) return null;
   return (
-    <div className="max-h-40 overflow-y-auto rounded-md border bg-term px-3 py-2 font-mono text-[11.5px] leading-relaxed text-muted-foreground">
+    <div className="max-h-40 overflow-y-auto rounded-md border bg-term px-3 py-2 font-mono text-2xs leading-relaxed text-muted-foreground">
       {lines.map((l, i) => <div key={i} className="break-words whitespace-pre-wrap">{l}</div>)}
       {error && <div className="break-words whitespace-pre-wrap text-destructive">{error}</div>}
     </div>
@@ -123,17 +127,17 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
           onChange={(e) => { setQ(e.target.value); setPicked(null); }}
           placeholder={who ? "Search your repositories, or paste a URL" : "https://github.com/owner/repo"}
           spellCheck={false}
-          className="h-8 text-[13px]"
+          className="h-8 text-ui"
           disabled={busy}
         />
         {who && (
           <div className="h-56 overflow-y-auto rounded-md border p-1">
-            {!repos && !error && <p className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Loading repositories…</p>}
+            {!repos && !error && <p className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground"><Spinner className="size-3" /> Loading repositories…</p>}
             {repos && !filtered.length && (
               <p className="px-2 py-1.5 text-xs text-muted-foreground">
                 {pasted ? `Import ${pasted.owner}/${pasted.name} from the URL.` : app && !repos.length ? "Your Noveo app has no repositories yet." : "No repository matches."}
                 {app?.installationId && !pasted && (
-                  <> <a href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">Add repositories</a></>
+                  <> <TextLink href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener">Add repositories</TextLink></>
                 )}
               </p>
             )}
@@ -145,10 +149,10 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
                 className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent", picked?.label === r.fullName && "bg-accent")}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 truncate text-[13px]">{r.fullName}{r.private && <Lock className="size-3 shrink-0 text-muted-foreground" />}</div>
-                  {r.description && <div className="truncate text-[11px] text-muted-foreground">{r.description}</div>}
+                  <div className="flex items-center gap-1.5 truncate text-ui">{r.fullName}{r.private && <Lock className="size-3 shrink-0 text-muted-foreground" />}</div>
+                  {r.description && <div className="truncate text-2xs text-muted-foreground">{r.description}</div>}
                 </div>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{ago(r.updatedAt)}</span>
+                <span className="shrink-0 text-2xs text-muted-foreground">{ago(r.updatedAt)}</span>
               </button>
             ))}
           </div>
@@ -158,7 +162,7 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
       <DialogFooter>
         <Button variant="ghost" disabled={busy} onClick={() => openSource(null)}>Cancel</Button>
         <Button disabled={busy || (!picked && !pasted)} onClick={() => void go()}>
-          {busy && <Loader2 className="size-3.5 animate-spin" />} {picked ? `Import ${picked.label}` : pasted ? `Import ${pasted.owner}/${pasted.name}` : "Import"}
+          {busy && <Spinner />} {picked ? `Import ${picked.label}` : pasted ? `Import ${pasted.owner}/${pasted.name}` : "Import"}
         </Button>
       </DialogFooter>
     </>
@@ -242,54 +246,54 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
           <GithubAccount compact />
         ) : who ? (
           <>
-            {!app && <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-              {([["new", "New repository"], ["existing", "Existing repository"]] as const).map(([v, label]) => (
-                <button key={v} disabled={busy} onClick={() => setMode(v)} className={cn("rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors", mode === v ? "bg-background shadow-xs" : "text-muted-foreground hover:text-foreground")}>
-                  {label}
-                </button>
-              ))}
-            </div>}
+            {!app && <Segmented
+              aria-label="Repository"
+              disabled={busy}
+              value={mode}
+              onValueChange={setMode}
+              options={[{ value: "new", label: "New repository" }, { value: "existing", label: "Existing repository" }]}
+            />}
             {mode === "new" ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="gh-name" className="text-[13px]">Repository</Label>
+              <Field>
+                <FieldLabel htmlFor="gh-name">Repository</FieldLabel>
                 <div className="flex items-center gap-2">
-                  <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground"><Avatar account={who} className="size-5" />{who.login} /</span>
-                  <Input id="gh-name" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} spellCheck={false} className="h-8 flex-1 font-mono text-[12.5px]" />
+                  <span className="flex shrink-0 items-center gap-1.5 text-ui text-muted-foreground"><Avatar account={who} className="size-5" />{who.login} /</span>
+                  <Input id="gh-name" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} spellCheck={false} className="h-8 flex-1 font-mono text-xs" />
                 </div>
-                <label className="flex items-center gap-2 pt-1 text-[13px]">
-                  <input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} disabled={busy} className="accent-foreground" /> Private
+                <label className="flex items-center gap-2 pt-1 text-ui">
+                  <Checkbox checked={priv} onCheckedChange={(v) => setPriv(v === true)} disabled={busy} /> Private
                 </label>
-              </div>
+              </Field>
             ) : (
-              <div className="space-y-1.5">
-                <Label htmlFor="gh-existing" className="text-[13px]">Repository</Label>
-                <Input id="gh-existing" value={existing} onChange={(e) => setExisting(e.target.value)} disabled={busy} placeholder="owner/name or https://github.com/owner/name" spellCheck={false} className="h-8 font-mono text-[12.5px]" />
-                <p className="text-[11px] text-muted-foreground">{link ? `Imported from ${link.owner}/${link.name} at ${link.sha.slice(0, 7)}.` : "The branch's files become this project's; its history stays."}</p>
+              <Field>
+                <FieldLabel htmlFor="gh-existing">Repository</FieldLabel>
+                <Input id="gh-existing" value={existing} onChange={(e) => setExisting(e.target.value)} disabled={busy} placeholder="owner/name or https://github.com/owner/name" spellCheck={false} className="h-8 font-mono text-xs" />
+                <p className="text-2xs text-muted-foreground">{link ? `Imported from ${link.owner}/${link.name} at ${link.sha.slice(0, 7)}.` : "The branch's files become this project's; its history stays."}</p>
                 {app?.installationId && !link && (
-                  <p className="text-[11px] text-muted-foreground">
-                    For a new one, <a href="https://github.com/new" target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">make it on GitHub</a>, then{" "}
-                    <a href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">add it to your Noveo app</a>.
+                  <p className="text-2xs text-muted-foreground">
+                    For a new one, <TextLink href="https://github.com/new" target="_blank" rel="noopener">make it on GitHub</TextLink>, then{" "}
+                    <TextLink href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener">add it to your Noveo app</TextLink>.
                   </p>
                 )}
-              </div>
+              </Field>
             )}
             <div className="grid grid-cols-[1fr_2fr] gap-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="gh-branch" className="text-[13px]">Branch</Label>
-                <Input id="gh-branch" value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} spellCheck={false} className="h-8 font-mono text-[12.5px]" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="gh-msg" className="text-[13px]">Commit message</Label>
-                <Input id="gh-msg" value={message} onChange={(e) => setMessage(e.target.value)} disabled={busy} className="h-8 text-[13px]" />
-              </div>
+              <Field>
+                <FieldLabel htmlFor="gh-branch">Branch</FieldLabel>
+                <Input id="gh-branch" value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} spellCheck={false} className="h-8 font-mono text-xs" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="gh-msg">Commit message</FieldLabel>
+                <Input id="gh-msg" value={message} onChange={(e) => setMessage(e.target.value)} disabled={busy} className="h-8 text-ui" />
+              </Field>
             </div>
           </>
         ) : null}
         <LogView lines={lines} error={error} />
         {done && (
-          <a href={done} target="_blank" rel="noopener" className="flex items-center gap-1.5 text-[13px] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+          <TextLink href={done} target="_blank" rel="noopener" className="flex items-center gap-1.5 text-ui">
             Pushed: open it on GitHub <ExternalLink className="size-3" />
-          </a>
+          </TextLink>
         )}
       </DialogBody>
       <DialogFooter>
@@ -298,7 +302,7 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
           <>
             {behind && <Button variant="outline" disabled={busy} onClick={() => void go(true)}>Push anyway</Button>}
             <Button disabled={busy || !who || getState().busy || link === undefined || (mode === "new" ? !name.trim() : !existing.trim())} onClick={() => void go()}>
-              {busy && <Loader2 className="size-3.5 animate-spin" />} {mode === "new" ? "Create and push" : "Push"}
+              {busy && <Spinner />} {mode === "new" ? "Create and push" : "Push"}
             </Button>
           </>
         )}

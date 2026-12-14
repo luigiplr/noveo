@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useFactory } from "@/ui/factory";
 import { loadInstructions, saveInstructions } from "@/projectInstructions";
@@ -42,11 +42,11 @@ export function ProjectInstructionsField({ rows = 8, autoFocus = false, label = 
   useEffect(() => () => { if (pending.current !== null) save(pending.current); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="space-y-1.5">
+    <Field>
       {label && (
-        <div className="flex items-center justify-between">
-          <Label htmlFor="project-instructions" className="text-[13px]">Project instructions</Label>
-          <span className={cn("flex items-center gap-1 text-[11px] text-muted-foreground transition-opacity", saved ? "opacity-100" : "opacity-0")} aria-live="polite"><Check className="size-3" /> Saved</span>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel htmlFor="project-instructions">Project instructions</FieldLabel>
+          <span className={cn("flex items-center gap-1 text-2xs text-muted-foreground transition-opacity", saved ? "opacity-100" : "opacity-0")} aria-live="polite"><Check className="size-3" /> Saved</span>
         </div>
       )}
       <Textarea
@@ -58,10 +58,10 @@ export function ProjectInstructionsField({ rows = 8, autoFocus = false, label = 
         autoFocus={autoFocus}
         placeholder={PLACEHOLDER}
         aria-label={label ? undefined : "Project instructions"}
-        className="resize-y text-[13px] leading-relaxed"
+        className="resize-y text-ui leading-relaxed"
       />
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
-    </div>
+      {note && <FieldDescription>{note}</FieldDescription>}
+    </Field>
   );
 }
 

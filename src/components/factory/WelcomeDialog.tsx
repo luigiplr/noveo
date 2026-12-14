@@ -5,12 +5,13 @@
 // Welcome.tsx; the app (and Linux) keeps starting behind it.
 import type { SettingsPage } from "./SettingsDialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound } from "lucide-react";
 import useEmblaCarousel from "embla-carousel-react";
 import Fade from "embla-carousel-fade";
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";
 import { acceptTerms, termsAccepted } from "@/legal";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/text-link";
 import { openJoin } from "./collab/JoinDialog";
 import { updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders, type DeviceCode, type OAuthProvider } from "@/ui/oauth";
@@ -23,6 +24,8 @@ import type { WelcomeScene } from "./welcomeScene";
 import { ProviderIcon } from "./ProviderIcon";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 
 type Step = { title: string; body: string; note?: string; art: () => ReactNode };
 
@@ -150,7 +153,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
           <header className="relative flex h-14 shrink-0 items-center justify-between px-5 sm:px-8">
             <div className="flex items-center gap-2">
               <Mark className="size-5" color />
-              <Wordmark className="text-[13.5px] font-medium tracking-tight" />
+              <Wordmark className="text-ui font-medium tracking-tight" />
             </div>
             {i < TERMS && (
               <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => go(agreed ? CONNECT : TERMS)}>
@@ -167,16 +170,16 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               key={i}
               className={cn("wl-step", dir === 1 ? "wl-from-right" : "wl-from-left")}
             >
-              <p className="mb-2.5 font-mono text-[11px] tracking-wide text-muted-foreground tabular-nums">
+              <p className="mb-2.5 font-mono text-2xs tracking-wide text-muted-foreground tabular-nums">
                 {i + 1} / {STEPS.length}
               </p>
               <DialogPrimitive.Title className="text-[26px] leading-[1.15] font-semibold tracking-[-0.02em] text-balance sm:text-[28px]">
                 {step.title}
               </DialogPrimitive.Title>
-              <DialogPrimitive.Description id="welcome-body" className="mt-3 text-[15px] leading-relaxed text-pretty text-muted-foreground">
+              <DialogPrimitive.Description id="welcome-body" className="mt-3 text-title leading-relaxed text-pretty text-muted-foreground">
                 {step.body}
               </DialogPrimitive.Description>
-              {step.note && <p className="mt-2.5 text-[12.5px] text-muted-foreground/80">{step.note}</p>}
+              {step.note && <p className="mt-2.5 text-xs text-muted-foreground/80">{step.note}</p>}
               {i === TERMS && <Agree agreed={agreed} onChange={agree} />}
               {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} onSettingsSignIn={(id) => closeWelcome(() => onOpenSettings(`signin:${id}`))} />}
             </div>
@@ -204,22 +207,26 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               </TabsPrimitive.List>
               </TabsPrimitive.Root>
               {i === CONNECT && needsModel && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => closeWelcome()}
-                  className="ml-1 rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="ml-1 text-ui font-normal text-muted-foreground hover:text-foreground"
                 >
                   Skip for now
-                </button>
+                </Button>
               )}
               {i === CONNECT && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => { closeWelcome(); openJoin(); }}
-                  className="rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="text-ui font-normal text-muted-foreground hover:text-foreground"
                 >
                   Join a session
-                </button>
+                </Button>
               )}
               <div className="ml-auto flex items-center gap-2">
                 {i > 0 && (
@@ -266,7 +273,7 @@ function Agree({ agreed, onChange }: { agreed: boolean; onChange: (on: boolean) 
           <Check className="size-3" strokeWidth={3.2} />
         </CheckboxPrimitive.Indicator>
       </CheckboxPrimitive.Root>
-      <span className="text-[14px] leading-snug text-muted-foreground transition-colors peer-data-[state=checked]:text-foreground/90">
+      <span className="text-sm leading-snug text-muted-foreground transition-colors peer-data-[state=checked]:text-foreground/90">
         I agree to the{" "}
         <a href="/terms" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Terms</a>
         {" "}and the{" "}
@@ -355,8 +362,8 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
       <div key="current" data-on className={tileClass} aria-label={`${providerLabel(settings)}: connected`}>
         <ProviderIcon id={other} className="size-5 opacity-100" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium">{providerLabel(settings).replace("Tailscale ", "")}</span>
-          <span className="block truncate text-[11.5px] text-muted-foreground">Connected</span>
+          <span className="block truncate text-ui font-medium">{providerLabel(settings).replace("Tailscale ", "")}</span>
+          <span className="block truncate text-2xs text-muted-foreground">Connected</span>
         </span>
         <Check className="size-4 shrink-0 text-ok" />
       </div>,
@@ -377,12 +384,12 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
       >
         <svg viewBox="0 0 24 24" className="wl-logo size-5 shrink-0" aria-hidden><path d={p.logo.path} /></svg>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium">{p.label}</span>
-          <span className="block truncate text-[11.5px] text-muted-foreground">
+          <span className="block truncate text-ui font-medium">{p.label}</span>
+          <span className="block truncate text-2xs text-muted-foreground">
             {busy === p.id ? (code ? `Enter ${code.userCode}` : "Signing in…") : on ? st.account ?? "Connected" : st.signedIn ? st.account ?? "Signed in" : "Sign in"}
           </span>
         </span>
-        {busy === p.id ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+        {busy === p.id ? <Spinner className="size-4 text-muted-foreground" />
           : on ? <Check className="size-4 shrink-0 text-ok" /> : null}
       </button>,
     );
@@ -407,7 +414,7 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
     w.dx += e.deltaX;
     if (Math.abs(w.dx) > 40) { w.done = true; turn(page + (w.dx > 0 ? 1 : -1)); }
   };
-  const pagerArrow = "grid size-6 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0";
+  const pagerArrow = "rounded-full text-muted-foreground hover:text-foreground disabled:opacity-0";
   // ←/→ turn pages only while focus is in the grid; elsewhere they move between steps.
   const onGridKey = (e: React.KeyboardEvent) => {
     if (pages.length < 2 || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -431,9 +438,9 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
       </div>
       {pages.length > 1 && (
         <div className="-mt-1 flex items-center justify-center gap-2">
-          <button type="button" onClick={() => turn(page - 1)} disabled={page === 0} aria-label="Previous providers" className={pagerArrow}>
+          <Button type="button" variant="ghost" size="icon-xs" onClick={() => turn(page - 1)} disabled={page === 0} aria-label="Previous providers" className={pagerArrow}>
             <ChevronLeft className="size-3.5" />
-          </button>
+          </Button>
           <div className="flex items-center gap-1" role="tablist" aria-label="Pages">
             {pages.map((_, k) => (
               <button
@@ -444,25 +451,25 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => turn(page + 1)} disabled={page === pages.length - 1} aria-label="More providers" className={pagerArrow}>
+          <Button type="button" variant="ghost" size="icon-xs" onClick={() => turn(page + 1)} disabled={page === pages.length - 1} aria-label="More providers" className={pagerArrow}>
             <ChevronRight className="size-3.5" />
-          </button>
+          </Button>
         </div>
       )}
       {code && (
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Enter <span className="font-mono text-foreground">{code.userCode}</span> at{" "}
-          <a href={code.verificationUrl} target="_blank" rel="noopener" className="text-foreground underline decoration-border underline-offset-2">{new URL(code.verificationUrl).host}</a>
+          <TextLink href={code.verificationUrl} target="_blank" rel="noopener">{new URL(code.verificationUrl).host}</TextLink>
         </p>
       )}
-      {failure && <p className="text-[12px] text-destructive">{failure}</p>}
-      <div className="flex items-center gap-3 pt-1 text-[11.5px] text-muted-foreground">
+      {failure && <p className="text-xs text-destructive">{failure}</p>}
+      <div className="flex items-center gap-3 pt-1 text-2xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
       </div>
       <button
         type="button"
         onClick={onUseKey}
-        className="wl-conn group flex w-full items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-[13.5px] font-medium outline-none transition-[transform,border-color] duration-200 hover:-translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        className="wl-conn group flex w-full items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-ui font-medium outline-none transition-[transform,border-color] duration-200 hover:-translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
         <KeyRound className="size-[18px] shrink-0 opacity-70 group-hover:opacity-100" />
         <span className="flex-1">Use an API key</span>
@@ -527,7 +534,7 @@ function InTab() {
             <span className="flex items-center gap-1"><span className="h-1 w-[44%] rounded-full bg-agent/60" /><span className="wl-caret h-2 w-[3px] rounded-[1px] bg-agent" /></span>
           </div>
           <span className="h-1 w-[18%] rounded-full bg-foreground/15" />
-          <span className="mt-1 text-[10px] font-medium text-muted-foreground">Running in this tab</span>
+          <span className="mt-1 text-2xs font-medium text-muted-foreground">Running in this tab</span>
         </div>
       </div>
     </div>
@@ -550,11 +557,11 @@ function OwnModel() {
           <span
             key={p}
             className={cn(
-              "wl-pick flex h-6 items-center gap-1.5 rounded-md border bg-background px-2 text-[10px] font-medium text-muted-foreground",
+              "wl-pick flex h-6 items-center gap-1.5 rounded-md border bg-background px-2 text-2xs font-medium text-muted-foreground",
             )}
             style={{ "--d": `${n * 1.2}s` } as React.CSSProperties}
           >
-            <span className="size-1.5 shrink-0 rounded-full bg-foreground/20" />
+            <StatusDot tone="muted" />
             {p}
           </span>
         ))}

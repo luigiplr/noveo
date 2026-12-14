@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
+import { RotateCcw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cancelClear, resetProject, useFactory } from "@/ui/factory";
+import { Spinner } from "@/components/ui/spinner";
 
 /** /clear asks before it resets the project: its files go back to the starter, kept first as a version. */
 export function ClearProjectDialog() {
@@ -32,7 +33,7 @@ export function ClearProjectDialog() {
         <DialogFooter>
           <Button variant="ghost" disabled={working} onClick={cancelClear}>Cancel</Button>
           <Button variant="destructive" disabled={working} onClick={reset}>
-            {working ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />} Reset project
+            {working ? <Spinner className="size-4" /> : <RotateCcw className="size-4" />} Reset project
           </Button>
         </DialogFooter>
       </DialogContent>

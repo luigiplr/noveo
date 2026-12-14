@@ -2,12 +2,14 @@
 // switch; added ones can be removed. More come from a GitHub link, a folder or .zip, or a
 // small form (src/skillsImport.ts), with a look at the licence before they're added.
 import { lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronDown, FileArchive, FilePen, FileText, FolderUp, Loader2, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronDown, FileArchive, FilePen, FileText, FolderUp, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { TextLink } from "@/components/ui/text-link";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -17,6 +19,8 @@ import {
 import type { Draft } from "@/skillsImport";
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "./ProviderIcon";
+import { Empty, EmptyDescription } from "@/components/ui/empty";
+import { Spinner } from "@/components/ui/spinner";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 const loadImport = () => import("@/skillsImport");
@@ -52,7 +56,7 @@ function Title({ children, note, onBack }: { children: React.ReactNode; note?: s
         </Button>
       )}
       <div className="min-w-0 space-y-1">
-        <h2 className={cn("text-[15px] font-medium tracking-tight", onBack && "pt-1")}>{children}</h2>
+        <h2 className={cn("text-title font-medium tracking-tight", onBack && "pt-1")}>{children}</h2>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
       </div>
     </div>
@@ -99,7 +103,7 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={busy}>
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {busy ? <Spinner /> : null}
               Add skill <ChevronDown className="size-3.5 opacity-60" />
             </Button>
           </DropdownMenuTrigger>
@@ -114,7 +118,7 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
 
       {error && <Problem text={error} />}
       {all.length > 6 && (
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a skill" aria-label="Find a skill" className="h-8 text-[13px]" />
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a skill" aria-label="Find a skill" className="h-8 text-ui" />
       )}
       {q && !skills.length && <p className="py-6 text-center text-xs text-muted-foreground">No skill matches “{query.trim()}”.</p>}
       {builtIn.length > 0 && <Group label="Built in" skills={builtIn} onRead={(id) => onView({ kind: "read", id })} />}
@@ -122,10 +126,8 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
         <Group label="Added" skills={added} onRead={(id) => onView({ kind: "read", id })} />
       ) : (
         <div className="space-y-2">
-          <p className="text-[11px] font-medium text-muted-foreground">Added</p>
-          <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
-            None yet. Add one from GitHub, upload one, or write your own.
-          </p>
+          <p className="text-2xs font-medium text-muted-foreground">Added</p>
+          <Empty className="border"><EmptyDescription>None yet. Add one from GitHub, upload one, or write your own.</EmptyDescription></Empty>
         </div>
       )}
     </div>
@@ -135,7 +137,7 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
 function Group({ label, skills, onRead }: { label: string; skills: Skill[]; onRead: (id: string) => void }) {
   return (
     <div className="space-y-2">
-      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+      <p className="text-2xs font-medium text-muted-foreground">{label}</p>
       <ul className="divide-y rounded-lg border">
         {skills.map((s) => <Row key={s.id} skill={s} onRead={() => onRead(s.id)} />)}
       </ul>
@@ -160,10 +162,10 @@ function Row({ skill: s, onRead }: { skill: Skill; onRead: () => void }) {
     <li className={cn("flex items-center gap-3 px-3 py-2 transition-opacity", !s.enabled && "opacity-55")} data-skill={s.id}>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
-          <button onClick={onRead} className="min-w-0 shrink-0 truncate text-left text-[13px] font-medium hover:underline hover:decoration-border hover:underline-offset-2">
+          <button onClick={onRead} className="min-w-0 shrink-0 truncate text-left text-ui font-medium hover:underline hover:decoration-border hover:underline-offset-2">
             {s.name}
           </button>
-          <p className="hidden min-w-0 items-center gap-x-1.5 truncate text-[11px] text-muted-foreground sm:flex">
+          <p className="hidden min-w-0 items-center gap-x-1.5 truncate text-2xs text-muted-foreground sm:flex">
           {src.url ? (
             <a href={src.url} target="_blank" rel="noopener" className="inline-flex min-w-0 items-center gap-0.5 hover:text-foreground">
               <span className="truncate">{src.label}</span><ArrowUpRight className="size-3 shrink-0" />
@@ -207,7 +209,7 @@ function Reader({ id, onBack }: { id: string; onBack: () => void }) {
     <div className="space-y-3">
       <Title onBack={onBack} note={`~/.factory/skills/${id}/SKILL.md`}>{s?.name ?? id}</Title>
       <div className="h-[min(460px,62vh)] overflow-hidden rounded-lg border">
-        <Suspense fallback={<div className="grid h-full place-items-center"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>}>
+        <Suspense fallback={<div className="grid h-full place-items-center"><Spinner className="size-4 text-muted-foreground" /></div>}>
           <CodeEditor
             path={`.factory-skills/${id}/SKILL.md`}
             text={text}
@@ -242,8 +244,8 @@ function FromGithub({ onBack, onDraft }: { onBack: () => void; onDraft: (d: Draf
   return (
     <form onSubmit={go} className="space-y-5">
       <Title onBack={onBack} note="A folder with a SKILL.md in it, or the SKILL.md itself.">From GitHub</Title>
-      <div className="space-y-1.5">
-        <Label htmlFor="skill-url" className="text-[13px]">Link</Label>
+      <Field data-invalid={!!error}>
+        <FieldLabel htmlFor="skill-url">Link</FieldLabel>
         <Input
           id="skill-url"
           autoFocus
@@ -252,14 +254,14 @@ function FromGithub({ onBack, onDraft }: { onBack: () => void; onDraft: (d: Draf
           placeholder="https://github.com/vercel-labs/agent-skills/tree/main/skills/…"
           spellCheck={false}
           autoComplete="off"
-          className="font-mono text-[12.5px]"
+          className="font-mono text-xs"
           aria-invalid={!!error}
         />
-        {error ? <p className="text-xs text-destructive">{error}</p> : <p className="text-xs text-muted-foreground">You'll see its licence before it's added.</p>}
-      </div>
+        {error ? <FieldError>{error}</FieldError> : <FieldDescription>You'll see its licence before it's added.</FieldDescription>}
+      </Field>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onBack}>Cancel</Button>
-        <Button type="submit" disabled={busy || !url.trim()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Fetch</Button>
+        <Button type="submit" disabled={busy || !url.trim()}>{busy && <Spinner />}Fetch</Button>
       </div>
     </form>
   );
@@ -292,7 +294,7 @@ function Preview({ draft, from, onBack, onDone }: { draft: Draft; from: "github"
   return (
     <div className="space-y-5">
       <Title onBack={onBack}>Add {skill.name}?</Title>
-      <dl className="divide-y rounded-lg border text-[13px]">
+      <dl className="divide-y rounded-lg border text-ui">
         <Fact term="Description">{skill.description}</Fact>
         <Fact term="Licence">
           {license ? (
@@ -303,13 +305,13 @@ function Preview({ draft, from, onBack, onDone }: { draft: Draft; from: "github"
         </Fact>
         {skill.source.kind === "github" && (
           <Fact term="Source">
-            <a href={skill.source.url} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 break-all underline decoration-border underline-offset-2 hover:decoration-foreground">
+            <TextLink href={skill.source.url} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 break-all">
               {skill.source.repo} at {skill.source.ref}<ArrowUpRight className="size-3 shrink-0" />
-            </a>
+            </TextLink>
           </Fact>
         )}
         <Fact term={files.length === 1 ? "File" : `${files.length} files`}>
-          <span className="font-mono text-[12px] break-all text-muted-foreground">{files.slice(0, 8).join(", ")}{files.length > 8 && `, and ${files.length - 8} more`}</span>
+          <span className="font-mono text-xs break-all text-muted-foreground">{files.slice(0, 8).join(", ")}{files.length > 8 && `, and ${files.length - 8} more`}</span>
         </Fact>
       </dl>
       {skipped.length > 0 && <p className="text-xs text-muted-foreground">Left out {skipped.length} file{skipped.length === 1 ? "" : "s"} that aren't text.</p>}
@@ -326,7 +328,7 @@ function Preview({ draft, from, onBack, onDone }: { draft: Draft; from: "github"
       {error && <Problem text={error} />}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onBack}>Cancel</Button>
-        <Button onClick={() => void add()} disabled={busy || blocked}>{busy && <Loader2 className="size-3.5 animate-spin" />}Add skill</Button>
+        <Button onClick={() => void add()} disabled={busy || blocked}>{busy && <Spinner />}Add skill</Button>
       </div>
     </div>
   );
@@ -357,24 +359,24 @@ function NewSkill({ onBack, onDone }: { onBack: () => void; onDone: () => void }
   return (
     <form onSubmit={save} className="space-y-5">
       <Title onBack={onBack} note="Write what the agent should do, in Markdown.">New skill</Title>
-      <div className="space-y-1.5">
-        <Label htmlFor="skill-name" className="text-[13px]">Name</Label>
-        <Input id="skill-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="brand-voice" spellCheck={false} autoComplete="off" className="font-mono text-[12.5px]" />
-        <p className="text-xs text-muted-foreground">Lowercase letters, digits and hyphens.</p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="skill-description" className="text-[13px]">Description</Label>
+      <Field>
+        <FieldLabel htmlFor="skill-name">Name</FieldLabel>
+        <Input id="skill-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="brand-voice" spellCheck={false} autoComplete="off" className="font-mono text-xs" />
+        <FieldDescription>Lowercase letters, digits and hyphens.</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="skill-description">Description</FieldLabel>
         <Input id="skill-description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="How we write headlines and buttons. For any copy on a page." autoComplete="off" />
-        <p className="text-xs text-muted-foreground">The agent reads this to decide when to open it.</p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="skill-body" className="text-[13px]">Instructions</Label>
-        <Textarea id="skill-body" ref={bodyRef} value={body} onChange={(e) => setBody(e.target.value)} placeholder={"# Brand voice\n\n- Short sentences.\n- Say what it does, not how it feels."} spellCheck={false} className="max-h-72 min-h-40 font-mono text-[12.5px] md:text-[12.5px]" />
-      </div>
+        <FieldDescription>The agent reads this to decide when to open it.</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="skill-body">Instructions</FieldLabel>
+        <Textarea id="skill-body" ref={bodyRef} value={body} onChange={(e) => setBody(e.target.value)} placeholder={"# Brand voice\n\n- Short sentences.\n- Say what it does, not how it feels."} spellCheck={false} className="max-h-72 min-h-40 font-mono text-xs md:text-xs" />
+      </Field>
       {error && <Problem text={error} />}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onBack}>Cancel</Button>
-        <Button type="submit" disabled={busy || !name.trim() || !description.trim() || !body.trim()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Add skill</Button>
+        <Button type="submit" disabled={busy || !name.trim() || !description.trim() || !body.trim()}>{busy && <Spinner />}Add skill</Button>
       </div>
     </form>
   );

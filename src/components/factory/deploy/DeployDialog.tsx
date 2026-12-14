@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, Loader2, RefreshCw, Rocket, Square } from "lucide-react";
+import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, RefreshCw, Rocket, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/text-link";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -21,6 +22,14 @@ import { cn } from "@/ui/utils";
 import { ConnectedRow, ConnectForm, useCredential } from "./Connect";
 import { LaunchBand } from "./LaunchBand";
 import { Logo } from "./Logo";
+import { NoveoAccountRow, NoveoTarget } from "./NoveoTarget";
+import { SignInPanel } from "../account/SignInPanel";
+import { chatgptForAgent } from "../account/AccountSettings";
+import { ACCOUNTS_LIVE, useAccount } from "@/account/session";
+import { SITES_DOMAIN } from "@/deploy/noveo";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Badge } from "@/components/ui/badge";
 
 
 /** The connect form's id: the footer's Connect button submits it. */
@@ -30,6 +39,7 @@ const API: Partial<Record<ProviderId, string>> = { cloudflare: "https://api.clou
 
 /** Where the name ends up. A Worker's account subdomain is known once it has deployed. */
 function hostOf(p: ProviderId, name: string, last?: DeployRecord) {
+  if (p === "noveo") return `${name}.${SITES_DOMAIN}`;
   if (p === "vercel") return `${name}.vercel.app`;
   if (p === "cloudflare") return `${name}.${last?.url.match(/^https:\/\/[^./]+\.([^./]+)\.workers\.dev/)?.[1] ?? "…"}.workers.dev`;
   if (p === "railway") return `${name}-production.up.railway.app`;
@@ -66,7 +76,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   useEffect(() => {
     if (!open || !prefs) return;
     if (status === "running" && runProvider) { setTarget(runProvider); return; }
-    const t = prefs.target && TARGETS.includes(prefs.target) ? prefs.target : "vercel";
+    const t = prefs.target && (TARGETS.includes(prefs.target) || (prefs.target === "noveo" && ACCOUNTS_LIVE)) ? prefs.target : "vercel";
     setTarget(t);
     setName(prefs.names[t] ?? nameFor(t, projectName));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,8 +89,10 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (status !== "idle") resetDeploy();
   };
 
-  const cred = useCredential(target === "zip" ? "vercel" : target);
-  const connected = target === "zip" || !!cred;
+  const cred = useCredential(target === "zip" || target === "noveo" ? "vercel" : target);
+  // Noveo hosting signs in to a Noveo account (src/account), not a pasted token.
+  const account = useAccount((s) => s.user);
+  const connected = target === "zip" || (target === "noveo" ? !!account : !!cred);
   const [connecting, setConnecting] = useState(false);
   // Cloudflare and Railway answer servers only; the extension or a Relay can carry the calls.
   const bridged = TARGETS.some(needsBridge);
@@ -91,7 +103,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const linkedTo = sync.projectId === pid ? sync.provider : null;
   const otherRun = status === "running" && runProject !== pid ? projects.find((p) => p.id === runProject)?.name ?? "Another project" : null;
   const last = prefs?.last[target];
-  const cleanName = slug(name || projectName, target === "cloudflare" ? 54 : 58);
+  const cleanName = slug(name || projectName, target === "cloudflare" ? 54 : target === "noveo" ? 40 : 58);
   const fixture = fixtureMode();
   const showRun = status !== "idle" && runProvider === target && runProject === pid;
   const running = status === "running";
@@ -112,12 +124,14 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
         <DialogBody className="pt-5">
           <DialogHeader className="flex-row items-center gap-2 p-0 pr-6">
-            <DialogTitle className="text-[15px]">Publish</DialogTitle>
-            <span className="max-w-48 truncate rounded-md bg-muted px-1.5 py-0.5 text-[12px] text-muted-foreground">{projectName}</span>
-            {fixture && <span className="rounded-md bg-warn/15 px-1.5 py-0.5 text-[11px] text-foreground">fixture</span>}
+            <DialogTitle className="text-title">Publish</DialogTitle>
+            <span className="max-w-48 truncate rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{projectName}</span>
+            {fixture && <Badge variant="warn">fixture</Badge>}
             <DialogDescription className="sr-only">To your own account.</DialogDescription>
           </DialogHeader>
 
+          {ACCOUNTS_LIVE && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={hostOf("noveo", cleanName)} last={prefs?.last.noveo} linked={linkedTo === "noveo"} onChoose={() => choose("noveo")} />}
+          {ACCOUNTS_LIVE && <p className="-mb-1.5 px-0.5 text-2xs text-muted-foreground">Or your own account</p>}
           <div role="radiogroup" aria-label="Target" className="grid grid-cols-4 gap-1.5">
             {TARGETS.map((p) => {
               const on = target === p;
@@ -136,8 +150,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   )}
                 >
                   <Logo provider={p} className={cn("size-[18px]", on && "text-foreground")} />
-                  <span className={cn("text-[12.5px] font-medium", on && "text-foreground")}>{PROVIDERS[p].label}</span>
-                  <span className="hidden text-[11px] leading-none text-muted-foreground sm:block">{PROVIDERS[p].blurb}</span>
+                  <span className={cn("text-xs font-medium", on && "text-foreground")}>{PROVIDERS[p].label}</span>
+                  <span className="hidden text-2xs leading-none text-muted-foreground sm:block">{PROVIDERS[p].blurb}</span>
                   {off ? <Cable aria-label="Needs setup" className="absolute top-1.5 right-1.5 size-3 text-muted-foreground/70" /> : <TargetDot provider={p} last={prefs?.last[p]} linked={linkedTo === p} />}
                 </button>
               );
@@ -154,7 +168,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <div className="h-9" />
           ) : (
             <>
-              {target !== "zip" && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target} cred={cred} /> : <ConnectForm provider={target} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
+              {target === "noveo" && (account ? <NoveoAccountRow email={account.email} name={account.name} /> : <SignInPanel title="Sign in to host on Noveo" line="Your code, chats and keys stay in this browser. We keep your email and the sites you publish." onChatGPT={chatgptForAgent} />)}
+              {target !== "zip" && target !== "noveo" && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target} cred={cred} /> : <ConnectForm provider={target} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
               {connected && (
                 <div className="flex h-9 items-center rounded-md border bg-background pr-3 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
                   <Input
@@ -164,14 +179,14 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     onBlur={() => name && setName(cleanName)}
                     onKeyDown={(e) => e.key === "Enter" && deploy()}
                     spellCheck={false}
-                    className="h-full min-w-0 flex-1 border-0 bg-transparent font-mono text-[12.5px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent font-mono text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
-                  <span className="shrink-0 truncate font-mono text-[11.5px] text-muted-foreground">{hostOf(target, cleanName, last).slice(cleanName.length)}</span>
+                  <span className="shrink-0 truncate font-mono text-2xs text-muted-foreground">{hostOf(target, cleanName, last).slice(cleanName.length)}</span>
                 </div>
               )}
               {connected && target !== "zip" && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
               {connected && target !== "zip" && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} fromSecrets={!!envLine?.includes("DATABASE_URL")} onChange={() => setEnvRev((n) => n + 1)} />}
-              {connected && target !== "zip" && envLine && <p className="truncate text-[12px] text-muted-foreground" title={envLine}>{envLine}</p>}
+              {connected && target !== "zip" && envLine && <p className="truncate text-xs text-muted-foreground" title={envLine}>{envLine}</p>}
               {last && <LastDeploy rec={last} />}
               {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {cleanName}.zip</p>}
             </>
@@ -186,13 +201,13 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <Button onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: API[target] } }))}>
               <Cable className="size-3.5" /> Set up
             </Button>
-          ) : !connected && cred === null ? (
+          ) : target === "noveo" && !connected ? null : !connected && cred === null ? (
             <Button type="submit" form={CONNECT_FORM} disabled={connecting}>
-              {connecting && <Loader2 className="size-3.5 animate-spin" />} Connect
+              {connecting && <Spinner />} Connect
             </Button>
           ) : (
             <Button onClick={deploy} disabled={!connected || waitingLinux || checking || (running && !showRun)}>
-              {waitingLinux ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
+              {waitingLinux ? <Spinner /> : <Rocket className="size-3.5" />}
               {waitingLinux ? "Starting Linux…" : target === "zip" ? "Download" : showRun && status === "error" ? "Try again" : last || (showRun && status === "done") ? "Update" : "Publish"}
             </Button>
           )}
@@ -204,7 +219,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
 function TargetDot({ provider, last, linked }: { provider: ProviderId; last?: DeployRecord; linked: boolean }) {
   const status = useDeployRun((s) => (s.provider === provider ? s.status : "idle"));
-  if (status === "running") return <Loader2 className="absolute top-1.5 right-1.5 size-3 animate-spin text-agent" />;
+  if (status === "running") return <Spinner className="absolute top-1.5 right-1.5 size-3 text-agent" />;
   if (linked) return <RefreshCw aria-label="Kept in sync" className="absolute top-1.5 right-1.5 size-3 text-ok" />;
   if (last) return <span className="absolute top-2 right-2 size-1.5 rounded-full bg-ok" title={`Live, ${ago(last.at)}`} />;
   return null;
@@ -235,11 +250,11 @@ function SyncRow({ provider, projectId, name, linkedTo, sync }: { provider: Prov
     }
   };
   return (
-    <label className="flex h-8 cursor-pointer items-center gap-2.5 text-[13px]">
+    <label className="flex h-8 cursor-pointer items-center gap-2.5 text-ui">
       <Switch checked={linked} disabled={saving} onCheckedChange={(on) => void toggle(on)} />
       <span className="shrink-0">Keep in sync</span>
       <span className="flex-1" />
-      <span className={cn("min-w-0 truncate text-[12px] text-muted-foreground", linked && sync.state === "failed" && "text-destructive")}>{note}</span>
+      <span className={cn("min-w-0 truncate text-xs text-muted-foreground", linked && sync.state === "failed" && "text-destructive")}>{note}</span>
     </label>
   );
 }
@@ -300,29 +315,29 @@ function DatabaseRow({ projectId, linuxReady, fromSecrets, onChange }: { project
             autoComplete="off"
             spellCheck={false}
             autoFocus
-            className="min-w-0 flex-1 font-mono text-[12.5px]"
+            className="min-w-0 flex-1 font-mono text-xs"
           />
           <Button type="submit" variant="outline" disabled={!draft.trim()}>Save</Button>
           <Button type="button" variant="ghost" onClick={() => { setEditing(false); setError(null); }}>Cancel</Button>
         </div>
-        {error ? <p className="text-xs text-destructive">{error}</p> : <p className="text-[12px] text-muted-foreground">Neon, Supabase or any Postgres. It stays in this browser.</p>}
+        {error ? <p className="text-xs text-destructive">{error}</p> : <p className="text-xs text-muted-foreground">Neon, Supabase or any Postgres. It stays in this browser.</p>}
       </form>
     );
   }
   return (
-    <div className="flex h-8 items-center gap-2.5 text-[13px]">
+    <div className="flex h-8 items-center gap-2.5 text-ui">
       <Database className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="shrink-0">Database</span>
       <span className="flex-1" />
       {url ? (
         <>
-          <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{dbHost(url)}</span>
+          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{dbHost(url)}</span>
           <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => setEditing(true)}>Change</Button>
           <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => void save(null)}>Remove</Button>
         </>
       ) : (
         <>
-          <span className="min-w-0 truncate text-[12px] text-warn">Needed for the live site</span>
+          <span className="min-w-0 truncate text-xs text-warn">Needed for the live site</span>
           <Button size="xs" variant="outline" className="shrink-0" onClick={() => setEditing(true)}>Add URL</Button>
         </>
       )}
@@ -334,8 +349,8 @@ function DatabaseRow({ projectId, linuxReady, fromSecrets, onChange }: { project
 function BridgePanel({ provider }: { provider: ProviderId }) {
   return (
     <div className="space-y-1 rounded-lg border px-3.5 py-3">
-      <p className="text-[13px] font-medium">{PROVIDERS[provider].label} doesn't take deploys from a browser tab</p>
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+      <p className="text-ui font-medium">{PROVIDERS[provider].label} doesn't take deploys from a browser tab</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
         Add the Noveo Network extension or Noveo Relay to send it from your own browser or computer.
       </p>
     </div>
@@ -353,8 +368,8 @@ function Note({ children }: { children: React.ReactNode }) {
 
 function LastDeploy({ rec }: { rec: DeployRecord }) {
   return (
-    <div className="flex items-center gap-2 text-[12px]">
-      <span className="size-1.5 shrink-0 rounded-full bg-ok" />
+    <div className="flex items-center gap-2 text-xs">
+      <StatusDot tone="ok" />
       <a href={rec.url} target="_blank" rel="noreferrer" className="min-w-0 truncate font-mono text-foreground underline-offset-2 hover:underline">
         {rec.url.replace(/^https:\/\//, "")}
       </a>
@@ -418,8 +433,8 @@ function RunPanel() {
     <div className="space-y-3">
       {status === "done" && result && (
         <div className="flex flex-col items-center gap-3 py-1 text-center">
-          <div className="text-[12px] text-muted-foreground">Live in {elapsed} s</div>
-          <a href={result.url} target="_blank" rel="noreferrer" className="max-w-full truncate font-mono text-[17px] font-medium tracking-tight underline-offset-4 hover:underline sm:text-[19px]">
+          <div className="text-xs text-muted-foreground">Live in {elapsed} s</div>
+          <a href={result.url} target="_blank" rel="noreferrer" className="max-w-full truncate font-mono text-heading font-medium tracking-tight underline-offset-4 hover:underline sm:text-xl">
             {result.url.replace(/^https:\/\//, "")}
           </a>
           <div className="flex flex-wrap justify-center gap-2">
@@ -437,7 +452,7 @@ function RunPanel() {
       )}
 
       {status === "error" && error && (
-        <div className="space-y-0.5 text-center text-[13px]">
+        <div className="space-y-0.5 text-center text-ui">
           <p className="text-destructive">{error.message}</p>
           {error.hint && <p className="text-xs break-words text-muted-foreground"><Linkified text={error.hint} /></p>}
         </div>
@@ -445,10 +460,10 @@ function RunPanel() {
 
       {status === "running" && (
         <div className="space-y-2">
-          <div className="flex items-baseline gap-2 text-[13px]">
+          <div className="flex items-baseline gap-2 text-ui">
             <span className="shrink-0 font-medium">{phase || "Working"}</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground">{lastLine}</span>
-            <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">{elapsed} s</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{lastLine}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{elapsed} s</span>
           </div>
           <div className="h-1 overflow-hidden rounded-full bg-muted">
             {fraction === null ? (
@@ -465,7 +480,7 @@ function RunPanel() {
 
       <div>
         <div className="flex h-6 items-center">
-          <button onClick={() => setShowLog((s) => !s)} aria-expanded={showLog} className="flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
+          <button onClick={() => setShowLog((s) => !s)} aria-expanded={showLog} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronDown className={cn("size-3.5 transition-transform", !showLog && "-rotate-90")} />
             Log
             <span className="tabular-nums opacity-60">{lines.length}</span>
@@ -485,7 +500,7 @@ function CopyLog({ lines }: { lines: LogLine[] }) {
   return (
     <button
       onClick={() => void navigator.clipboard?.writeText(text()).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}
-      className="flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
+      className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
     >
       {done ? <Check className="size-3 text-ok" /> : <Copy className="size-3" />}
       {done ? "Copied" : "Copy log"}
@@ -513,7 +528,7 @@ function LogView({ lines }: { lines: LogLine[] }) {
     <div
       ref={ref}
       onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}
-      className="mt-2 h-44 overflow-y-auto rounded-lg border bg-term-bg px-3 py-2 font-mono text-[11px] leading-[1.6]"
+      className="mt-2 h-44 overflow-y-auto rounded-lg border bg-term-bg px-3 py-2 font-mono text-2xs leading-[1.6]"
     >
       {lines.slice(-1500).map((l, i) => (
         <div key={i} className="flex gap-3">
@@ -531,7 +546,7 @@ function Linkified({ text }: { text: string }) {
     <>
       {text.split(/(https:\/\/\S+)/).map((part, i) =>
         part.startsWith("https://") ? (
-          <a key={i} href={part} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">{part.replace(/^https:\/\//, "")}</a>
+          <TextLink key={i} href={part} target="_blank" rel="noreferrer">{part.replace(/^https:\/\//, "")}</TextLink>
         ) : (
           part
         ),

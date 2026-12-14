@@ -17,7 +17,7 @@ export function NotificationSettings() {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="grid gap-1.5">
-        <Label htmlFor="notify-switch" className="text-[13px]">System notifications</Label>
+        <Label htmlFor="notify-switch" className="text-ui">System notifications</Label>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
       <Switch

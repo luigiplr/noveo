@@ -22,6 +22,8 @@ import { useRegisteredCommands, type CommandContext, type SlashCommand } from ".
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { onOwnersAi, useCollab, chooseOwnerAi } from "@/collab/session";
 import { OwnersModel } from "../collab/ChatBits";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Button } from "@/components/ui/button";
 
 const BUILTIN: SlashCommand[] = [
   { id: "new", description: "New project", icon: MessageSquarePlus, run: () => void newProjectCommand() },
@@ -97,8 +99,8 @@ export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
                 >
                   <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                   <span className="min-w-0">
-                    <span className="block font-mono text-[12.5px] text-foreground">{item.label}</span>
-                    <span className="block text-[11.5px] leading-snug text-muted-foreground">{item.description}</span>
+                    <span className="block font-mono text-xs text-foreground">{item.label}</span>
+                    <span className="block text-2xs leading-snug text-muted-foreground">{item.description}</span>
                   </span>
                 </ComposerPrimitive.TriggerPopoverItem>
               );
@@ -154,7 +156,7 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
   const row = (m: string, hint?: string) => (
     <CommandItem key={m} value={m} keywords={[modelLabel(m)]} title={m} onSelect={() => choose(m)}>
       <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
-      {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-2xs text-muted-foreground">{hint}</span>}
       <Check className={cn("size-3.5", m !== settings.model && "invisible")} />
     </CommandItem>
   );
@@ -164,7 +166,7 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
       <PopoverTrigger asChild>
         <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
           {setup ? (
-            <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-warn" aria-hidden />Choose a model</span>
+            <span className="flex items-center gap-1.5"><StatusDot tone="warn" />Choose a model</span>
           ) : (
             <>{modelLabel(settings.model)} · {providerLabel(settings)}</>
           )}
@@ -172,11 +174,11 @@ export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) 
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-72 p-0" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
         <Command>
-          <CommandInput value={q} onValueChange={setQ} placeholder={`Search ${providerLabel(settings)} models`} className="text-[13px]" />
+          <CommandInput value={q} onValueChange={setQ} placeholder={`Search ${providerLabel(settings)} models`} className="text-ui" />
           <CommandList className="max-h-80">
             {typed && !models.includes(typed) && (
               <CommandGroup>
-                <CommandItem value={`__use ${typed}`} onSelect={() => choose(typed)} className="font-mono text-[12px]">Use {typed}</CommandItem>
+                <CommandItem value={`__use ${typed}`} onSelect={() => choose(typed)} className="font-mono text-xs">Use {typed}</CommandItem>
               </CommandGroup>
             )}
             <CommandGroup heading="Models">{latest.map(({ id, hint }) => row(id, hint))}</CommandGroup>
@@ -215,7 +217,7 @@ export function ProjectPicker() {
         {projects.map((p) => (
           <DropdownMenuItem key={p.id} disabled={p.elsewhere} onSelect={() => void openProject(p.id)}>
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            {p.elsewhere && <span className="shrink-0 text-[11px] text-muted-foreground">Open in another tab</span>}
+            {p.elsewhere && <span className="shrink-0 text-2xs text-muted-foreground">Open in another tab</span>}
             <Check className={cn("size-3.5", p.id !== current && "invisible")} />
           </DropdownMenuItem>
         ))}
@@ -234,12 +236,12 @@ export function SlashHelp() {
   const { help, setHelp, commands } = useSlash();
   if (!help) return null;
   return (
-    <div className="mb-2 rounded-xl border bg-surface px-3.5 py-3 text-[12.5px]" role="region" aria-label="Slash commands">
+    <div className="mb-2 rounded-xl border bg-surface px-3.5 py-3 text-xs" role="region" aria-label="Slash commands">
       <div className="mb-1.5 flex items-center">
         <span className="font-medium">Commands</span>
-        <button type="button" onClick={() => setHelp(false)} className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Close">
+        <Button type="button" variant="ghost" size="icon-xs" onClick={() => setHelp(false)} className="ml-auto size-4.5 rounded text-muted-foreground hover:text-foreground" aria-label="Close">
           <X className="size-3.5" />
-        </button>
+        </Button>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {commands.map((c) => (
@@ -264,16 +266,16 @@ export function SlashCost() {
   const total = costs.reduce((n, c) => n + c.usd, 0);
   const approx = costs.some((c) => c.approx);
   return (
-    <div className="mb-2 flex items-start rounded-xl border bg-surface px-3.5 py-2.5 text-[12.5px]" role="region" aria-label="Chat cost">
+    <div className="mb-2 flex items-start rounded-xl border bg-surface px-3.5 py-2.5 text-xs" role="region" aria-label="Chat cost">
       <div>
         <span className="font-medium">{costs.length ? formatUsd({ usd: total, approx, detail: "" }) : "No cost yet"}</span>
         <span className="ml-2 text-muted-foreground">
           {costs.length ? `over ${costs.length} of ${turns} turn${turns === 1 ? "" : "s"}, at list prices` : "Turns on a model with a known price show their cost."}
         </span>
       </div>
-      <button type="button" onClick={() => setCost(false)} className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Close">
+      <Button type="button" variant="ghost" size="icon-xs" onClick={() => setCost(false)} className="ml-auto size-4.5 rounded text-muted-foreground hover:text-foreground" aria-label="Close">
         <X className="size-3.5" />
-      </button>
+      </Button>
     </div>
   );
 }

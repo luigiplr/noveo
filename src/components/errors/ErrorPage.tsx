@@ -15,7 +15,7 @@ export function ErrorPage({ code, mood, title, children, actions }: {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <header className="mx-auto flex h-14 w-full max-w-[720px] items-center px-6">
-        <a href="/" className="flex items-center gap-2 rounded-md text-[13.5px] font-medium tracking-tight outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <a href="/" className="flex items-center gap-2 rounded-md text-ui font-medium tracking-tight outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           {/* The slot the scene's points mark gathers into (ErrorScene.tsx); the drawn mark shows until then, and without WebGL. */}
           <span data-error-logo className="group/logo relative block size-6">
             <svg viewBox="11 10 47 45" className="size-full transition-opacity duration-700 group-data-[live]/logo:opacity-0" aria-hidden>
@@ -29,7 +29,7 @@ export function ErrorPage({ code, mood, title, children, actions }: {
       <main className="mx-auto flex w-full max-w-[720px] flex-1 flex-col items-center justify-center px-6 pb-24 text-center">
         <ErrorScene code={code} mood={mood} />
         <h1 className="mt-6 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] text-balance sm:text-[32px]"><span className="sr-only">Error {code}: </span>{title}</h1>
-        <p className="mt-3 max-w-[420px] text-[15px] leading-relaxed text-pretty text-muted-foreground">{children}</p>
+        <p className="mt-3 max-w-[420px] text-title leading-relaxed text-pretty text-muted-foreground">{children}</p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-2">{actions}</div>
       </main>
     </div>

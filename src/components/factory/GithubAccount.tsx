@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, LogOut } from "lucide-react";
+import { ExternalLink, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { connectApp, disconnect, findAppInstall, githubMode, installApp, loadGithub, onGithubChange, useToken, type GithubAccount as Account, type GithubMode } from "@/github";
 import { installationSettingsUrl } from "@/githubApp";
+import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** The signed-in GitHub account, live: undefined while it loads, null when none. */
 export function useGithubAccount(): Account | null | undefined {
@@ -53,7 +56,7 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
     }
   }
 
-  if (gh === undefined) return <div className="h-12 animate-pulse rounded-lg bg-muted" />;
+  if (gh === undefined) return <Skeleton className="h-12 rounded-lg" />;
 
   if (gh) {
     const { account: who, mode } = gh;
@@ -71,7 +74,7 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
         <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
           <Avatar account={who} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-medium">{who.name ?? who.login}</p>
+            <p className="truncate text-ui font-medium">{who.name ?? who.login}</p>
             <p className="truncate text-xs text-muted-foreground">
               @{who.login} · {waiting ? "pick repositories to finish" : app ? "through your Noveo app" : "import and push use this account"}
             </p>
@@ -88,10 +91,10 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
         {waiting && (
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" className="h-8 gap-1.5" disabled={!!busy} onClick={() => void run("install", () => installApp())}>
-              {busy === "install" ? <Loader2 className="size-3.5 animate-spin" /> : <GithubMark className="size-3.5" />} Choose repositories
+              {busy === "install" ? <Spinner /> : <GithubMark className="size-3.5" />} Choose repositories
             </Button>
             <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" disabled={!!busy} onClick={() => void run("find", async () => { if (!(await findAppInstall())) throw new Error("Not installed yet. Choose repositories on GitHub first."); })}>
-              {busy === "find" && <Loader2 className="size-3.5 animate-spin" />} I already did
+              {busy === "find" && <Spinner />} I already did
             </Button>
           </div>
         )}
@@ -105,12 +108,12 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
   return (
     <div className="space-y-2">
       <Button size="sm" className="h-8 gap-1.5" disabled={!!busy} onClick={() => void run("create", () => connectApp())}>
-        {busy === "create" ? <Loader2 className="size-3.5 animate-spin" /> : <GithubMark className="size-3.5" />} Connect GitHub
+        {busy === "create" ? <Spinner /> : <GithubMark className="size-3.5" />} Connect GitHub
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         GitHub makes a private Noveo app in your account, and you choose which repositories it can use. Its key stays in this browser.{" "}
-        <button className="text-foreground underline underline-offset-2" onClick={() => setUseTokenForm(true)}>Use a token instead</button>
+        <Button size="inline" variant="link" className="text-2xs text-foreground underline underline-offset-2" onClick={() => setUseTokenForm(true)}>Use a token instead</Button>
       </p>
     </div>
   );
@@ -141,19 +144,19 @@ function TokenForm({ compact, onBack }: { compact?: boolean; onBack: () => void 
           spellCheck={false}
           aria-label="GitHub token"
           autoFocus
-          className="h-8 flex-1 font-mono text-[12px]"
+          className="h-8 flex-1 font-mono text-xs"
         />
         <Button size="sm" className="h-8 gap-1.5" disabled={!pat.trim() || busy} onClick={() => void connect()}>
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <GithubMark className="size-3.5" />} Connect
+          {busy ? <Spinner /> : <GithubMark className="size-3.5" />} Connect
         </Button>
       </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
-        <a className="inline-flex items-center gap-0.5 text-foreground underline underline-offset-2" target="_blank" rel="noopener" href={TOKEN_URL}>
+      <p className="text-2xs leading-relaxed text-muted-foreground">
+        <TextLink className="inline-flex items-center gap-0.5" target="_blank" rel="noopener" href={TOKEN_URL}>
           Make a fine-grained token <ExternalLink className="size-2.5" />
-        </a>{" "}
+        </TextLink>{" "}
         with Contents (read and write){compact ? "" : ", plus Administration (read and write) to create repositories"}. It stays in this browser.{" "}
-        <button className="text-foreground underline underline-offset-2" onClick={onBack}>Back</button>
+        <Button size="inline" variant="link" className="text-2xs text-foreground underline underline-offset-2" onClick={onBack}>Back</Button>
       </p>
     </div>
   );

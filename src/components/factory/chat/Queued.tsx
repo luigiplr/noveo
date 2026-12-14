@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import { ComposerPrimitive, QueueItemPrimitive, useAuiState } from "@assistant-ui/react";
 import { CornerDownRight, Paperclip, Pencil, X } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 
 /** Puts a queued message back in the composer (ChatPane binds it to the thread's composer). */
 export const EditQueued = createContext<(id: string) => void>(() => {});
@@ -22,15 +23,15 @@ function QueuedMessage() {
   const attached = useAuiState((s) => s.queueItem.parts.some((p) => p.type === "file"));
   const edit = useContext(EditQueued);
   return (
-    <li className="group flex items-center gap-2 rounded-xl border bg-surface py-1.5 pr-1.5 pl-3 text-[13px] animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
+    <li className="group flex items-center gap-2 rounded-xl border bg-surface py-1.5 pr-1.5 pl-3 text-ui animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
       <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <QueueItemPrimitive.Text className="min-w-0 flex-1 truncate text-foreground/90" />
       {attached && <Paperclip className="size-3.5 shrink-0 text-muted-foreground" aria-label="With attachments" />}
       <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" onClick={() => edit(id)} aria-label="Edit" className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none">
+          <Button type="button" variant="ghost" size="icon-xs" onClick={() => edit(id)} aria-label="Edit" className="size-5.5 text-muted-foreground hover:text-foreground">
             <Pencil className="size-3.5" />
-          </button>
+          </Button>
         </TooltipTrigger>
         <TooltipContent>Edit</TooltipContent>
       </Tooltip>

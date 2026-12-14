@@ -6,7 +6,7 @@
 // picture over each: the warning, the network (its wall gone once Noveo is connected), and the
 // sign-in itself going between the two tabs.
 import { useEffect, useState } from "react";
-import { Check, ExternalLink, Loader2 } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { extensionPresent } from "@/extension";
@@ -16,6 +16,8 @@ import { NetworkPicture, NetworkWays } from "./NetworkWays";
 import { WarningPicture } from "./OAuthWarningDialog";
 import { SignInPicture } from "./SignInPicture";
 import { Stepper, type Step } from "./Stepper";
+import { Spinner } from "@/components/ui/spinner";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export function PasteSignInDialog({ label, warning, needsNetwork = false, opened, url, placeholder, value, onValue, onOpen, onFinish, onCancel, finishing, failure }: {
   label: string;
@@ -53,11 +55,11 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
     picture: <WarningPicture className="absolute inset-0 bg-warn/[0.03]" />,
     content: (
       <div className="space-y-3">
-        <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+        <ul className="space-y-2 text-ui leading-relaxed text-muted-foreground">
           {warning.points.map((p, k) => <li key={k} className="flex gap-2.5"><span aria-hidden className="mt-[0.6em] size-1 shrink-0 rounded-full bg-warn" />{p}</li>)}
         </ul>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-[13px] leading-relaxed font-medium has-[:checked]:border-warn/50 has-[:checked]:bg-warn/5">
-          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-current" />
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-ui leading-relaxed font-medium has-data-[state=checked]:border-warn/50 has-data-[state=checked]:bg-warn/5">
+          <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
           <span>{warning.acknowledge}</span>
         </label>
       </div>
@@ -71,12 +73,12 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
     // Once connected, the wall comes down; before, the cards' own picture shows each way.
     picture: net ? <NetworkPicture open connected className="absolute inset-0" /> : undefined,
     content: net === null ? (
-      <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Checking</p>
+      <p className="flex items-center gap-1.5 text-ui text-muted-foreground"><Spinner /> Checking</p>
     ) : net ? (
-      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-[13px] text-ok"><Check className="size-4 shrink-0" /> Linux reaches the internet through the extension or the desktop app.</p>
+      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-ui text-ok"><Check className="size-4 shrink-0" /> Linux reaches the internet through the extension or the desktop app.</p>
     ) : (
       <div className="space-y-3">
-        <p className="text-[13px] leading-relaxed text-muted-foreground">The Linux in this tab needs a way to the internet. Set up one of these relays. It runs on your machine, and nothing goes through our servers.</p>
+        <p className="text-ui leading-relaxed text-muted-foreground">The Linux in this tab needs a way to the internet. Set up one of these relays. It runs on your machine, and nothing goes through our servers.</p>
         <NetworkWays compact onReady={() => { setNet(true); setAt((i) => i + 1); }} />
       </div>
     ),
@@ -88,9 +90,9 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
     title: `Open ${label}`,
     picture: <SignInPicture className="absolute inset-0" />,
     content: (
-      <ol className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+      <ol className="space-y-2 text-ui leading-relaxed text-muted-foreground">
         {[`${label} opens in a new tab.`, "Sign in there, and it shows you a code.", "Copy the code and come back to this tab."].map((t, k) => (
-          <li key={k} className="flex gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[10.5px] font-medium text-foreground tabular-nums">{k + 1}</span>{t}</li>
+          <li key={k} className="flex gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-2xs font-medium text-foreground tabular-nums">{k + 1}</span>{t}</li>
         ))}
       </ol>
     ),
@@ -104,7 +106,7 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (opened && value.trim()) onFinish(); }}>
         <Input
           value={value} onChange={(e) => onValue(e.target.value)} placeholder={placeholder ?? "Paste the code"} spellCheck={false} autoComplete="off" autoFocus
-          disabled={finishing} aria-label={`${label} code`} className="h-9 font-mono text-[12.5px]"
+          disabled={finishing} aria-label={`${label} code`} className="h-9 font-mono text-xs"
         />
         {failure ? <p className="text-xs text-destructive">{failure}</p> : (
           url && <a href={url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Didn't see the tab? Open it again <ExternalLink className="size-3" /></a>
@@ -113,7 +115,7 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
     ),
     // After a refused code the flow has ended: Back goes to the open step to start it again.
     action: opened
-      ? { label: <>{finishing && <Loader2 className="size-3.5 animate-spin" />} Connect</>, disabled: !value.trim() || finishing, onClick: onFinish }
+      ? { label: <>{finishing && <Spinner />} Connect</>, disabled: !value.trim() || finishing, onClick: onFinish }
       : { label: <>Open {label} again <ExternalLink className="size-3.5" /></>, onClick: onOpen },
     noBack: finishing,
   });
@@ -125,7 +127,7 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
         <DialogDescription className="sr-only">Sign in to {label} in a few steps.</DialogDescription>
         <Stepper
           layout="rail" steps={steps} at={at} onAt={setAt} onCancel={onCancel}
-          heading={<div className="space-y-1"><p className="text-[15px] font-medium tracking-tight">Connect {label}</p><p className="text-xs leading-relaxed text-muted-foreground">Use your {label} account for the agent. About a minute.</p></div>}
+          heading={<div className="space-y-1"><p className="text-title font-medium tracking-tight">Connect {label}</p><p className="text-xs leading-relaxed text-muted-foreground">Use your {label} account for the agent. About a minute.</p></div>}
         />
       </DialogContent>
     </Dialog>

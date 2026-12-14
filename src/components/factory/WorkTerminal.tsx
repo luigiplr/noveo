@@ -67,7 +67,7 @@ export function WorkTerminal({ className, style }: { className?: string; style?:
 export function TermText({ lines, style }: { lines: TermLine[]; style: React.CSSProperties }) {
   if (!lines.length) return null;
   return (
-    <div className="absolute flex flex-col justify-end overflow-hidden rounded-[10px] border border-dashed border-foreground/25 px-3.5 py-3 font-mono text-[12.5px] leading-[20px]" style={style}>
+    <div className="absolute flex flex-col justify-end overflow-hidden rounded-[10px] border border-dashed border-foreground/25 px-3.5 py-3 font-mono text-xs leading-[20px]" style={style}>
       {lines.map((l, k) => (
         <div key={l.key} className={cn("flex min-w-0 gap-2", l.tone !== "run" && l.tone !== "last" && "text-muted-foreground")} style={{ opacity: l.tone === "run" || l.tone === "last" || l.tone === "out" ? 1 : Math.max(0.55, 1 - 0.1 * lines.slice(k + 1).filter((x) => x.prompt).length) }}>
           <span className={cn("w-2.5 shrink-0", l.tone === "error" ? "text-destructive" : "text-agent", !l.prompt && "invisible")}>$</span>

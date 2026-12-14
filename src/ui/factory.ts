@@ -517,10 +517,13 @@ let chain = Promise.resolve();
  */
 export function show(at?: string, force = false): Promise<void> {
   chain = chain.then(async () => {
-    if (!state.linuxReady || !iframe) return;
+    // A WordPress project shows in its own pane (src/wp/), not on next dev.
+    if (!state.linuxReady || !iframe || linux.nextIsPaused()) return;
     const route = at ?? currentRoute();
     const tail = route === "/" ? "" : route;
     const v = viewingVersion();
+    // The in-tab build only knows Next.js: another framework's project waits for its dev server.
+    if ((v || state.lane === "instant") && linux.devKind() !== "next") return;
     if (v || state.lane === "instant") {
       const next = await buildInstant(v ? versionSource(v) : liveSource);
       if (next.ok && !v) void rememberPackages();
@@ -558,7 +561,7 @@ let adopting = false;
  * and snapshots start. startNext() adopts a server already listening (a restored snapshot).
  */
 async function adoptNext(start = false) {
-  if (adopting || state.turboReady || !state.linuxReady) return;
+  if (adopting || state.turboReady || !state.linuxReady || linux.nextIsPaused()) return;
   adopting = true;
   try {
     if (!start && !(await linux.nextIsUp())) return;
@@ -582,6 +585,10 @@ function showEarly() {
   chain = chain.then(async () => {
     const id = state.projectId;
     if (!id || !iframe || state.linuxReady) return;
+    // Only a Next.js app can be built early in the tab (a WordPress site or another framework can't).
+    const { readList } = await import("@/projects");
+    const kind = (await readList()).find((p) => p.id === id)?.kind;
+    if (kind && kind !== "next") return;
     const src = await earlySource(id);
     if (!src || state.linuxReady) return;
     const b = await buildInstant(src);
@@ -1509,6 +1516,8 @@ async function opened() {
   await loadChat();
   await openHistory();
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
+  // Back from a WordPress project to an app that never had next dev this visit: start it now.
+  if (!state.turboReady && !linux.nextIsPaused()) void adoptNext(true);
   await show("/", true);
 }
 

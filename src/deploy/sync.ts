@@ -7,6 +7,7 @@
 //
 // The top bar feeds it the factory's state (DeployButton); everything heavy (the deployers,
 // the guest) loads only when a sync runs.
+import { accountState } from "@/account/session";
 import { useSyncExternalStore } from "react";
 import { deployRun, fixtureMode, type RunState } from "./state";
 import { loadDeployEnv } from "./env";
@@ -129,7 +130,7 @@ async function tick() {
     setStatus({ state: "checking", wait: undefined });
     const mod = await import("./index");
     const p = mine.provider;
-    if (p !== "zip" && !(await credentials.get(p as CredentialProvider))) { setStatus({ state: "pending", wait: `Connect ${mod.PROVIDERS[p].label} to sync` }); return; }
+    if (p === "noveo" ? !accountState().user : p !== "zip" && !(await credentials.get(p as CredentialProvider))) { setStatus({ state: "pending", wait: `Connect ${mod.PROVIDERS[p].label} to sync` }); return; }
     if (mod.needsBridge(p) && !(await (await import("./reach")).canReachBlocked())) { setStatus({ state: "pending", wait: "Sync needs the extension or Relay" }); return; }
     const guest = fixtureMode() ? (await import("./fixtures")).fixtureGuest : (await import("./guest")).linuxGuest;
     const { env } = await loadDeployEnv(projectId);

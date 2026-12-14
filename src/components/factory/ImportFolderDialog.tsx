@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { FolderOpen, Loader2 } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { canPickDirectory, fromDirectoryHandle, fromFileList, importFolder, MAX_BYTES, selected, totalBytes, type Picked } from "@/importDir";
 import { openSource, useSourceDialog } from "@/ui/sources";
 import { LogView, useLog } from "./GithubDialog";
+import { Spinner } from "@/components/ui/spinner";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const mib = (n: number) => (n < 2 ** 20 ? `${Math.max(1, Math.round(n / 1024))} KiB` : `${(n / 2 ** 20).toFixed(1)} MiB`);
 
@@ -82,25 +84,25 @@ export function ImportFolderDialog() {
             </Button>
           ) : (
             <>
-              <div className="rounded-lg border px-3 py-2.5 text-[13px]">
+              <div className="rounded-lg border px-3 py-2.5 text-ui">
                 <div className="flex items-center gap-2">
                   <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate font-medium">{picked.name}</span>
                   <span className="ml-auto shrink-0 text-xs text-muted-foreground">{files.length} files · {mib(bytes)}</span>
                 </div>
                 {picked.skipped.size > 0 && (
-                  <p className="mt-1 text-[11px] text-muted-foreground">Skipping {[...picked.skipped.keys()].slice(0, 4).join(", ")}{picked.skipped.size > 4 ? ` and ${picked.skipped.size - 4} more` : ""}: Linux makes them itself.</p>
+                  <p className="mt-1 text-2xs text-muted-foreground">Skipping {[...picked.skipped.keys()].slice(0, 4).join(", ")}{picked.skipped.size > 4 ? ` and ${picked.skipped.size - 4} more` : ""}: Linux makes them itself.</p>
                 )}
-                {tooBig && <p className="mt-1 text-[11px] text-destructive">Over the {MAX_BYTES / 2 ** 20} MiB limit.</p>}
+                {tooBig && <p className="mt-1 text-2xs text-destructive">Over the {MAX_BYTES / 2 ** 20} MiB limit.</p>}
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="import-name" className="text-[13px]">Project name</Label>
-                <Input id="import-name" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} className="h-8 text-[13px]" />
-              </div>
+              <Field>
+                <FieldLabel htmlFor="import-name">Project name</FieldLabel>
+                <Input id="import-name" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} className="h-8 text-ui" />
+              </Field>
               <div className="space-y-1.5">
                 {picked.hasGit && (
-                  <label className="flex items-center gap-2 text-[13px]">
-                    <input type="checkbox" checked={withGit} onChange={(e) => setWithGit(e.target.checked)} disabled={busy} className="accent-foreground" />
+                  <label className="flex items-center gap-2 text-ui">
+                    <Checkbox checked={withGit} onCheckedChange={(v) => setWithGit(v === true)} disabled={busy} />
                     Keep its git history (.git)
                   </label>
                 )}
@@ -115,7 +117,7 @@ export function ImportFolderDialog() {
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => openSource(null)}>Cancel</Button>
           <Button disabled={busy || !picked || !files.length || tooBig} onClick={() => void go()}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />} Import
+            {busy && <Spinner />} Import
           </Button>
         </DialogFooter>
       </DialogContent>

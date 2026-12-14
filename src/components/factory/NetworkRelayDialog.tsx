@@ -41,7 +41,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
 
         <DialogBody>
         {ready && (
-          <p role="status" className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2 text-[13px] text-ok animate-in fade-in duration-300">
+          <p role="status" className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2 text-ui text-ok animate-in fade-in duration-300">
             <Check className="size-4 shrink-0" /> Connected. Ask the agent to try again.
           </p>
         )}

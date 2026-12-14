@@ -7,6 +7,8 @@
 //      (the live site's hashed files that this build renamed, so open tabs keep loading theirs),
 //   3. clone dist/ to .deploy/<time>/ (copy-on-write on APFS) and let the lock go,
 //   4. `wrangler deploy` from the clone, so later builds can't touch what is uploading.
+// The WordPress host (apps/wp-host, wp.noveo.dev) is built beside it under the same lock and
+// deployed after it, from the same clone; the Noveo Connect plugin's zip goes into public/wp/.
 //
 //   node scripts/deploy.mjs              # pnpm deploy: build, then deploy (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)
 //   node scripts/deploy.mjs --no-deploy  # pnpm build: build under the lock only
@@ -52,14 +54,20 @@ const run = (cmd, args, opts = {}) => {
 await lock();
 let clone = null;
 try {
+  run("node", ["scripts/build-wp-plugin.mjs"]);
   run("pnpm", ["exec", "vite", "build"]);
   run("node", ["scripts/stage-assets.mjs"]);
+  run("pnpm", ["--filter", "@noveo/wp-host", "build"]);
   if (deploy) {
     run("node", ["scripts/keep-assets.mjs"]);
     clone = join(root, ".deploy", new Date().toISOString().replace(/[:.]/g, "-"));
     mkdirSync(clone, { recursive: true });
     try { execFileSync("cp", ["-cR", join(root, "dist"), clone]); } // APFS clone: instant, no extra space
     catch { cpSync(join(root, "dist"), join(clone, "dist"), { recursive: true }); }
+    mkdirSync(join(clone, "wp-host"), { recursive: true });
+    try { execFileSync("cp", ["-cR", join(root, "apps/wp-host/dist"), join(clone, "wp-host")]); }
+    catch { cpSync(join(root, "apps/wp-host/dist"), join(clone, "wp-host/dist"), { recursive: true }); }
+    cpSync(join(root, "apps/wp-host/wrangler.jsonc"), join(clone, "wp-host/wrangler.jsonc"));
   }
 } finally {
   unlock();
@@ -67,6 +75,7 @@ try {
 if (clone) {
   try {
     run("pnpm", ["exec", "wrangler", "deploy", "-c", join(clone, "dist/server/wrangler.json")]);
+    run("pnpm", ["exec", "wrangler", "deploy", "-c", join(clone, "wp-host/wrangler.jsonc")]);
   } finally {
     rmSync(clone, { recursive: true, force: true });
   }

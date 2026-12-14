@@ -58,13 +58,13 @@ export function HistoryPanel({ onView }: { onView?: () => void }) {
   return (
     <section aria-label="History" className="absolute inset-0 z-20 flex flex-col bg-background motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b pr-2 pl-3.5">
-        <h2 className="flex-1 text-[13px] font-medium">History</h2>
+        <h2 className="flex-1 text-ui font-medium">History</h2>
         <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" onClick={() => setHistoryOpen(false)} aria-label="Close history">
           <X className="size-3.5" />
         </Button>
       </div>
       {rows.length <= 1 ? (
-        <div className="grid flex-1 place-items-center px-6 text-center text-[13px] text-muted-foreground">Your changes show up here after the first edit.</div>
+        <div className="grid flex-1 place-items-center px-6 text-center text-ui text-muted-foreground">Your changes show up here after the first edit.</div>
       ) : (
         <ol className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {rows.map((r, i) => {
@@ -82,8 +82,8 @@ export function HistoryPanel({ onView }: { onView?: () => void }) {
                 >
                   <Thumb src={r.cp?.thumb} />
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 text-[13px] leading-snug font-medium">{r.title}</span>
-                    <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-muted-foreground tabular-nums">
+                    <span className="line-clamp-2 text-ui leading-snug font-medium">{r.title}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground tabular-nums">
                       <span>{whenOf(r)}</span>
                       {r.cp && r.cp.files > 0 && (
                         <span>
@@ -114,7 +114,7 @@ export function ViewingBanner() {
     try { await restoreCheckpoint(row.ref, row.title); } finally { setWorking(false); }
   };
   return (
-    <div role="status" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b bg-muted/50 px-3 py-1 text-[12.5px]">
+    <div role="status" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b bg-muted/50 px-3 py-1 text-xs">
       <span className="min-w-0 flex-1 truncate">Viewing <span className="font-medium">{row.title}</span></span>
       <Button variant="ghost" size="xs" onClick={() => openVersions(true)}>Compare</Button>
       <Tooltip>

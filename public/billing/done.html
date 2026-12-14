@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Where Stripe's pages come back (src/account/billing.ts): tells the Noveo tab on a
+     BroadcastChannel so it reloads the balance and plan, then closes. Nothing is stored here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Noveo</title>
+<style>
+  :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+  p { opacity: .7; }
+</style>
+</head>
+<body>
+<p id="msg">All set. You can close this tab.</p>
+<script>
+  (function () {
+    var cancelled = new URLSearchParams(location.search).has("cancelled");
+    try { new BroadcastChannel("noveo-billing").postMessage({ cancelled: cancelled }); } catch (e) {}
+    if (cancelled) document.getElementById("msg").textContent = "Nothing was charged. You can close this tab.";
+    setTimeout(function () { window.close(); }, 600);
+  })();
+</script>
+</body>
+</html>

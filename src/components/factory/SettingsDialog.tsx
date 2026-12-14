@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { ArrowUpRight, Check, ChevronDown, CircleAlert, Eye, EyeOff, Info, KeyRound, Loader2, LogIn, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, CircleAlert, Info, KeyRound, LogIn, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { TextLink } from "@/components/ui/text-link";
+import { PageHeader, SectionTitle } from "@/components/ui/page-header";
+import { SecretInput } from "@/components/ui/secret-input";
+import { Segmented } from "@/components/ui/segmented";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Spinner } from "@/components/ui/spinner";
+import { Tile, TileArrow } from "@/components/ui/tile";
+import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
@@ -22,6 +32,9 @@ import { OAuthAccount } from "./OAuthAccount";
 import { oauthOf, signInProviders, type OAuthProvider } from "@/ui/oauth";
 import { listModels } from "@/ui/modelList";
 import { GithubAccount } from "./GithubAccount";
+import { AccountSettings } from "./account/AccountSettings";
+import { BillingSettings } from "./account/BillingSettings";
+import { ACCOUNTS_LIVE } from "@/account/session";
 import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
@@ -34,6 +47,7 @@ import { BackendSettings } from "./BackendSettings";
 import { relayRequired } from "@/ui/modelNetwork";
 import { onOwnersAi, useCollab } from "@/collab/session";
 import { SetByOwner } from "./collab/SetByOwner";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 // Aperture lists hundreds of models under its own spelling; these are the current Claude
 // ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
@@ -45,12 +59,12 @@ export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
 ];
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "github";
-const ACCOUNTS: Array<{ id: "github"; label: string }> = [{ id: "github", label: "GitHub" }];
+type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "noveo" | "billing" | "github";
+const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }, { id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
 const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
-export type SettingsPage = "providers" | "network" | "backend" | `signin:${string}`;
+export type SettingsPage = "providers" | "network" | "backend" | "account" | "billing" | `signin:${string}`;
 
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
@@ -67,7 +81,6 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   const [signInOnly, setSignInOnly] = useState(false);
   const [draft, setDraft] = useState<ModelSettings>(() => getState().settings);
   const [advanced, setAdvanced] = useState(false);
-  const [showKey, setShowKey] = useState(false);
   const [models, setModels] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -83,7 +96,6 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     setTried(false);
     setModels(null);
     setLoadError(null);
-    setShowKey(false);
     setAdvanced(presetOf(id).group === "selfhosted");
     setDraft(id === getState().settings.preset ? getState().settings : configFor(id));
   }
@@ -95,6 +107,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
     if (page === "network" || page === "backend") { setProvider(null); setSection(page); return; }
+    if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
+    if (page === "billing" && ACCOUNTS_LIVE) { setProvider(null); setSection("billing"); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
     if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; setVia("signin"); pick(id); setAutoStart(id); return; }
     setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");
@@ -173,7 +187,11 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <SetByOwner on={section === "model" || section === "agent"}>
-            {section === "github" ? (
+            {section === "noveo" ? (
+              <AccountSettings />
+            ) : section === "billing" ? (
+              <BillingSettings />
+            ) : section === "github" ? (
               <div className="space-y-4">
                 <Header id="github" title="GitHub" />
                 <GithubAccount />
@@ -192,21 +210,18 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <div className="space-y-5">
                 {/* pr-8 keeps the toggle clear of the dialog's close button. */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
-                  <h2 className="text-[15px] font-medium tracking-tight">AI provider</h2>
+                  <h2 className="text-title font-medium tracking-tight">AI provider</h2>
                   {/* Sign in with an account, or paste a key: only that way's options show below. */}
-                  <div role="radiogroup" aria-label="How to connect" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
-                    {([["signin", "Sign in", LogIn], ["key", "API key", KeyRound]] as const).map(([v, label, Icon]) => (
-                      <button
-                        key={v} type="button" role="radio" aria-checked={via === v} onClick={() => setVia(v)}
-                        className={cn(
-                          "flex h-7 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium outline-none transition-[color,background-color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                          via === v ? "bg-background text-foreground shadow-xs ring-1 ring-border dark:bg-accent" : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Icon className="size-3.5" strokeWidth={1.9} /> {label}
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented
+                    size="sm"
+                    aria-label="How to connect"
+                    value={via}
+                    onValueChange={setVia}
+                    options={[
+                      { value: "signin", label: <><LogIn className="size-3.5" /> Sign in</> },
+                      { value: "key", label: <><KeyRound className="size-3.5" /> API key</> },
+                    ]}
+                  />
                 </div>
 
                 {via === "signin" && <QuickSignIn
@@ -237,29 +252,18 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                     )}
                     {provider === "aperture" && <ApertureSetup baseUrl={draft.baseUrl} onFound={(baseUrl) => { patch({ baseUrl }); touch("baseUrl"); }} />}
                     {preset.keyHint !== null && (
-                      <Field label="API key" htmlFor="api-key" error={errorOf("apiKey")}>
-                        <div className="relative">
-                          <Input
-                            id="api-key"
-                            type={showKey ? "text" : "password"}
-                            value={draft.apiKey}
-                            onBlur={() => touch("apiKey")}
-                            aria-invalid={!!errorOf("apiKey")}
-                            onChange={(e) => patch({ apiKey: e.target.value })}
-                            placeholder={preset.keyHint}
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="pr-9 font-mono text-[12.5px]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowKey((s) => !s)}
-                            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                            aria-label={showKey ? "Hide key" : "Show key"}
-                          >
-                            {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                          </button>
-                        </div>
+                      <Field data-invalid={!!errorOf("apiKey")}>
+                        <FieldLabel htmlFor="api-key">API key</FieldLabel>
+                        <SecretInput
+                          key={provider}
+                          id="api-key"
+                          value={draft.apiKey}
+                          onBlur={() => touch("apiKey")}
+                          aria-invalid={!!errorOf("apiKey")}
+                          onChange={(e) => patch({ apiKey: e.target.value })}
+                          placeholder={preset.keyHint}
+                        />
+                        {errorOf("apiKey") && <FieldError>{errorOf("apiKey")}</FieldError>}
                       </Field>
                     )}
                   </>
@@ -278,8 +282,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                   onRetry={() => { setLoadError(null); void load(); }}
                 />}
 
-                <div className="flex items-center justify-between gap-4">
-                  <Label htmlFor="provider-network" className="text-[13px]">Connection</Label>
+                <Field orientation="horizontal" className="justify-between gap-4">
+                  <FieldLabel htmlFor="provider-network">Connection</FieldLabel>
                   <Select
                     value={relayRequired(draft) || draft.network === "relay" ? "relay" : "direct"}
                     disabled={relayRequired(draft)}
@@ -291,7 +295,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
                       <SelectItem value="relay">Extension or Relay</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
 
                 {!signsIn && (
                   <div>
@@ -337,7 +341,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 function Rail({ section, active, onSelect }: { section: Section; active: PresetId | null; onSelect: (s: Section) => void }) {
   return (
     <aside className="hidden w-56 shrink-0 flex-col border-r bg-surface sm:flex">
-      <div className="px-4 pt-5 pb-3 text-[13px] font-medium">Settings</div>
+      <div className="px-4 pt-5 pb-3 text-ui font-medium">Settings</div>
       <TabsPrimitive.Root orientation="vertical" value={section} onValueChange={(v) => onSelect(v as Section)} activationMode="automatic">
         <TabsPrimitive.List aria-label="Settings" className="flex flex-col px-2 pb-3">
           <RailTab value="model" icon={active && active !== "custom" ? active : "ai"} label="AI provider" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
@@ -346,7 +350,7 @@ function Rail({ section, active, onSelect }: { section: Section; active: PresetI
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="network" icon="network" label="Network" />
           <RailTab value="backend" icon="backend" label="Backend" />
-          <p className="mt-4 px-2 pb-1 text-[11px] font-medium text-muted-foreground">Account</p>
+          <p className="mt-4 px-2 pb-1 text-2xs font-medium text-muted-foreground">Account</p>
           {ACCOUNTS.map((a) => <RailTab key={a.id} value={a.id} icon={a.id} label={a.label} />)}
         </TabsPrimitive.List>
       </TabsPrimitive.Root>
@@ -359,7 +363,7 @@ function RailTab({ value, icon, label, detail, dot }: { value: Section; icon: st
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-muted-foreground outline-none transition-colors",
+        "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-ui text-muted-foreground outline-none transition-colors",
         "hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
         "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs dark:data-[state=active]:bg-accent",
       )}
@@ -369,7 +373,7 @@ function RailTab({ value, icon, label, detail, dot }: { value: Section; icon: st
         {label}
         {detail && <span className="text-muted-foreground"> · {detail}</span>}
       </span>
-      {dot && <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Active" />}
+      {dot && <StatusDot tone="ok" label="Active" />}
     </TabsPrimitive.Trigger>
   );
 }
@@ -378,20 +382,20 @@ function RailTab({ value, icon, label, detail, dot }: { value: Section; icon: st
 function MobilePicker({ section, active, onSelect }: { section: Section; active: PresetId | null; onSelect: (s: Section) => void }) {
   return (
     <div className="flex items-center gap-2.5 border-b py-3 pr-12 pl-4 sm:hidden">
-      <select
+      <NativeSelect
         value={section}
         onChange={(e) => onSelect(e.target.value as Section)}
-        className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-[14px]"
+        wrapperClassName="min-w-0 flex-1"
         aria-label="Settings section"
       >
-        <option value="model">{active ? `AI provider · ${shortLabel(presetOf(active).label)}` : "AI provider"}</option>
-        <option value="general">General</option>
-        <option value="agent">Agent</option>
-        <option value="linux">Linux</option>
-        <option value="network">Network</option>
-        <option value="backend">Backend</option>
-        {ACCOUNTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-      </select>
+        <NativeSelectOption value="model">{active ? `AI provider · ${shortLabel(presetOf(active).label)}` : "AI provider"}</NativeSelectOption>
+        <NativeSelectOption value="general">General</NativeSelectOption>
+        <NativeSelectOption value="agent">Agent</NativeSelectOption>
+        <NativeSelectOption value="linux">Linux</NativeSelectOption>
+        <NativeSelectOption value="network">Network</NativeSelectOption>
+        <NativeSelectOption value="backend">Backend</NativeSelectOption>
+        {ACCOUNTS.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.label}</NativeSelectOption>)}
+      </NativeSelect>
     </div>
   );
 }
@@ -401,26 +405,18 @@ function General() {
   const { mode } = useTheme();
   return (
     <div className="space-y-4">
-      <h2 className="text-[15px] font-medium tracking-tight">General</h2>
-      <div className="space-y-1.5">
-        <Label className="text-[13px]">Theme</Label>
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
-          {(["system", "light", "dark"] as ThemeMode[]).map((m) => (
-            <button
-              key={m}
-              onClick={() => setThemeMode(m)}
-              className={cn(
-                "h-8 rounded-md text-[13px] capitalize transition-colors",
-                mode === m ? "bg-background text-foreground shadow-xs dark:bg-input/40" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader title="General" />
+      <Field>
+        <FieldLabel>Theme</FieldLabel>
+        <Segmented
+          aria-label="Theme"
+          value={mode}
+          onValueChange={setThemeMode}
+          options={(["system", "light", "dark"] as ThemeMode[]).map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))}
+        />
+      </Field>
       <div className="space-y-3 border-t pt-5">
-        <h3 className="text-[13px] font-medium">Notifications</h3>
+        <SectionTitle>Notifications</SectionTitle>
         <NotificationSettings />
       </div>
     </div>
@@ -457,43 +453,37 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
           // The second line: who is signed in, else what it bills (the provider's note).
           const line = busy === p.id ? "Signing in…" : st.signedIn ? st.account ?? "Signed in" : p.note.replace(/\s*Unofficial\.?$/, "");
           return (
-            <button
+            <Tile
               key={p.id}
-              type="button"
               onClick={() => signIn(p)}
               aria-busy={busy === p.id}
               aria-label={on ? `${p.label}: in use` : st.signedIn ? `Use ${p.label}` : `Sign in with ${p.label}`}
               title={line}
-              className={cn(
-                "group flex h-14 min-w-0 items-center gap-3 rounded-lg border px-3 text-left outline-none transition-[border-color,background-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
-                on ? "border-agent/55 bg-agent/[0.06]" : "hover:border-foreground/25 hover:bg-accent/50",
-              )}
+              selected={on}
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-background">
-                <svg viewBox="0 0 24 24" className="size-4 fill-current" aria-hidden><path d={p.logo.path} /></svg>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-[13.5px] leading-tight font-medium">
+              <ItemMedia variant="icon"><svg viewBox="0 0 24 24" className="size-4 fill-current" aria-hidden><path d={p.logo.path} /></svg></ItemMedia>
+              <ItemContent className="min-w-0 gap-0.5">
+                <ItemTitle className="w-full">
                   <span className="truncate">{p.label}</span>
-                  {p.warning && <span className="shrink-0 rounded bg-warn/15 px-1 py-px text-[10.5px] leading-none font-medium text-warn">Unofficial</span>}
-                </span>
-                <span className="mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground">{line}</span>
-              </span>
-              {busy === p.id ? <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                  {p.warning && <Badge variant="warn">Unofficial</Badge>}
+                </ItemTitle>
+                <ItemDescription className="truncate">{line}</ItemDescription>
+              </ItemContent>
+              {busy === p.id ? <Spinner className="text-muted-foreground" />
                 : on ? <Check className="size-4 shrink-0 text-agent" />
-                : st.signedIn ? <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Signed in" />
-                : <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
-            </button>
+                : st.signedIn ? <StatusDot tone="ok" label="Signed in" />
+                : <TileArrow />}
+            </Tile>
           );
         })}
       </div>
       {busy && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           Finish signing in in the window that opened.
-          <button type="button" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" onClick={cancel}>Cancel</button>
+          <Button size="inline" type="button" variant="link" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" onClick={cancel}>Cancel</Button>
         </p>
       )}
-      {failure && <p className="text-xs text-destructive">{failure}</p>}
+      {failure && <FieldError>{failure}</FieldError>}
     </div>
   );
 }
@@ -506,31 +496,28 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
   const glow = useTileGlow();
   return (
     <div className="relative space-y-5" ref={glow.box} onPointerMove={glow.move} onPointerLeave={glow.leave} onFocus={glow.focus} onBlur={glow.leave}>
-      <p className="text-[13px] leading-relaxed text-muted-foreground">Bring a key from any of these providers. It stays in this browser and is only sent to that provider.</p>
+      <p className="text-ui leading-relaxed text-muted-foreground">Bring a key from any of these providers. It stays in this browser and is only sent to that provider.</p>
       {groups.map(([g, title, list]) => (
         <section key={g} className="space-y-2">
-          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{g === "selfhosted" ? "Your own server" : title}</h3>
+          <h3 className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{g === "selfhosted" ? "Your own server" : title}</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((p) => {
               const on = p.id === active, saved = !on && isConfigured(p.id);
               const line = on ? "In use" : saved ? "Key saved" : p.note;
               return (
-                <button
-                  key={p.id} type="button" data-tile onClick={() => onChange(p.id)}
-                  className={cn(
-                    "group flex h-14 min-w-0 items-center gap-3 rounded-lg border px-3 text-left outline-none transition-[border-color,background-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                    on ? "border-agent/55 bg-agent/[0.06]" : "hover:border-foreground/25 hover:bg-accent/50",
-                  )}
+                <Tile
+                  key={p.id} data-tile onClick={() => onChange(p.id)}
+                  selected={on}
                 >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-background"><ProviderIcon id={p.id} className="size-4" /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] leading-tight font-medium">{shortLabel(p.label)}</span>
-                    {line && <span className="mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground">{line}</span>}
-                  </span>
+                  <ItemMedia variant="icon"><ProviderIcon id={p.id} className="size-4" /></ItemMedia>
+                  <ItemContent className="min-w-0 gap-0.5">
+                    <ItemTitle className="w-full"><span className="truncate">{shortLabel(p.label)}</span></ItemTitle>
+                    {line && <ItemDescription className="truncate">{line}</ItemDescription>}
+                  </ItemContent>
                   {on ? <Check className="size-4 shrink-0 text-agent" />
-                    : saved ? <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Key saved" />
-                    : <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
-                </button>
+                    : saved ? <StatusDot tone="ok" label="Key saved" />
+                    : <TileArrow />}
+                </Tile>
               );
             })}
           </div>
@@ -578,13 +565,13 @@ function ChosenProvider({ id, active, onChange }: { id: PresetId; active: Preset
       <span className="grid size-10 shrink-0 place-items-center rounded-md border bg-background"><ProviderIcon id={id} className="size-5" /></span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-[14px] font-medium tracking-tight">{shortLabel(p.label)}</span>
-          {id === active && <span className="rounded-full border border-agent/40 bg-agent/10 px-1.5 py-px text-[10.5px] text-agent">In use</span>}
+          <span className="truncate text-sm font-medium tracking-tight">{shortLabel(p.label)}</span>
+          {id === active && <Badge variant="agent">In use</Badge>}
         </div>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {p.note || (p.group === "key" ? "Paste a key below." : "Point it at your server below.")}
           {p.keyUrl && (
-            <> <a href={p.keyUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Get a key<ArrowUpRight className="size-3" /></a></>
+            <> <TextLink href={p.keyUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5">Get a key<ArrowUpRight className="size-3" /></TextLink></>
           )}
         </p>
       </div>
@@ -601,17 +588,17 @@ function Header({ id, title, note, link, active }: { id: Section; title: string;
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <h2 className="text-[15px] font-medium tracking-tight">{title}</h2>
-          {active && <span className="rounded-full border px-1.5 py-px text-[10.5px] text-muted-foreground">Active</span>}
+          <h2 className="text-title font-medium tracking-tight">{title}</h2>
+          {active && <Badge variant="outline" className="text-muted-foreground">Active</Badge>}
         </div>
         {(note || link) && (
           <p className="mt-0.5 text-xs text-muted-foreground">
             {note}
             {note && link && " "}
             {link && (
-              <a href={link.href} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+              <TextLink href={link.href} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5">
                 {link.label}<ArrowUpRight className="size-3" />
-              </a>
+              </TextLink>
             )}
           </p>
         )}
@@ -622,7 +609,8 @@ function Header({ id, title, note, link, active }: { id: Section; title: string;
 
 function BaseUrl({ draft, patch, touch, error }: { draft: ModelSettings; patch: (p: Partial<ModelSettings>) => void; touch: (f: string) => void; error?: string }) {
   return (
-    <Field label="Base URL" htmlFor="base-url" error={error}>
+    <Field data-invalid={!!error}>
+      <FieldLabel htmlFor="base-url">Base URL</FieldLabel>
       <Input
         id="base-url"
         value={draft.baseUrl}
@@ -630,8 +618,9 @@ function BaseUrl({ draft, patch, touch, error }: { draft: ModelSettings; patch: 
         aria-invalid={!!error}
         onChange={(e) => patch({ baseUrl: e.target.value.trim() })}
         spellCheck={false}
-        className="font-mono text-[12.5px]"
+        className="font-mono text-xs"
       />
+      {error && <FieldError>{error}</FieldError>}
     </Field>
   );
 }
@@ -640,7 +629,7 @@ function Headers({ draft, patch }: { draft: ModelSettings; patch: (p: Partial<Mo
   return (
     <div className="space-y-2">
       <div className="flex items-center">
-        <Label className="text-[13px]">Headers</Label>
+        <Label className="text-ui">Headers</Label>
         <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs" onClick={() => patch({ headers: [...draft.headers, { key: "", value: "" }] })}>
           <Plus className="size-3.5" /> Add
         </Button>
@@ -651,8 +640,8 @@ function Headers({ draft, patch }: { draft: ModelSettings; patch: (p: Partial<Mo
         <div className="space-y-1.5">
           {draft.headers.map((h, i) => (
             <div key={i} className="flex gap-1.5">
-              <Input value={h.key} placeholder="Name" spellCheck={false} onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })} className="h-8 w-2/5 font-mono text-[12px]" />
-              <Input value={h.value} placeholder="Value" spellCheck={false} onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} className="h-8 flex-1 font-mono text-[12px]" />
+              <Input value={h.key} placeholder="Name" spellCheck={false} onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })} className="h-8 w-2/5 font-mono text-xs" />
+              <Input value={h.value} placeholder="Value" spellCheck={false} onChange={(e) => patch({ headers: draft.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} className="h-8 flex-1 font-mono text-xs" />
               <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Remove header" onClick={() => patch({ headers: draft.headers.filter((_, j) => j !== i) })}>
                 <X className="size-3.5" />
               </Button>
@@ -673,7 +662,8 @@ function ModelField({ value, onChange, error, models, loading, loadError, onRetr
   const [q, setQ] = useState("");
   const typed = q.trim();
   return (
-    <Field label="Model" htmlFor="model" error={error}>
+    <Field data-invalid={!!error}>
+      <FieldLabel htmlFor="model">Model</FieldLabel>
       <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setQ(""); }}>
         <PopoverTrigger asChild>
           <button
@@ -682,28 +672,28 @@ function ModelField({ value, onChange, error, models, loading, loadError, onRetr
             role="combobox"
             aria-expanded={open}
             aria-invalid={!!error}
-            className="flex h-9 w-full items-center gap-2 rounded-md border bg-background px-3 text-left font-mono text-[12.5px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive dark:bg-input/30"
+            className="flex h-9 w-full items-center gap-2 rounded-md border bg-background px-3 text-left font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive dark:bg-input/30"
           >
             <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{value || "Choose a model"}</span>
-            {loading ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : <ChevronDown className="size-3.5 text-muted-foreground" />}
+            {loading ? <Spinner className="text-muted-foreground" /> : <ChevronDown className="size-3.5 text-muted-foreground" />}
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
           <Command>
-            <CommandInput value={q} onValueChange={setQ} placeholder="Search or type a model id" className="font-mono text-[12.5px]" />
+            <CommandInput value={q} onValueChange={setQ} placeholder="Search or type a model id" className="font-mono text-xs" />
             <CommandList className="max-h-72">
               {typed && !(models ?? []).includes(typed) && (
                 <CommandGroup>
-                  <CommandItem value={`__use ${typed}`} onSelect={() => { onChange(typed); setOpen(false); }} className="font-mono text-[12px]">
+                  <CommandItem value={`__use ${typed}`} onSelect={() => { onChange(typed); setOpen(false); }} className="font-mono text-xs">
                     Use {typed}
                   </CommandItem>
                 </CommandGroup>
               )}
-              {loading && !models && <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading models</div>}
+              {loading && !models && <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Spinner /> Loading models</div>}
               {models && (
                 <CommandGroup>
                   {models.slice(0, 500).map((m) => (
-                    <CommandItem key={m} value={m} onSelect={() => { onChange(m); setOpen(false); }} className="font-mono text-[12px]">
+                    <CommandItem key={m} value={m} onSelect={() => { onChange(m); setOpen(false); }} className="font-mono text-xs">
                       <span className="min-w-0 flex-1 truncate">{m}</span>
                       <Check className={cn("size-3.5", m === value ? "opacity-100" : "opacity-0")} />
                     </CommandItem>
@@ -718,24 +708,11 @@ function ModelField({ value, onChange, error, models, loading, loadError, onRetr
       {loadError && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="min-w-0 truncate">{loadError}</span>
-          <button onClick={onRetry} className="inline-flex shrink-0 items-center gap-1 text-foreground hover:underline"><RotateCw className="size-3" /> Load models</button>
+          <Button variant="link" size="inline" onClick={onRetry} className="shrink-0 text-xs text-foreground"><RotateCw className="size-3" /> Load models</Button>
         </p>
       )}
+      {error && <FieldError>{error}</FieldError>}
     </Field>
-  );
-}
-
-function Field({ label, htmlFor, hint, error, children }: { label: string; htmlFor: string; hint?: string; error?: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={htmlFor} className="text-[13px]">{label}</Label>
-      {children}
-      {error ? (
-        <p className="flex items-center gap-1.5 text-xs text-destructive"><CircleAlert className="size-3 shrink-0" />{error}</p>
-      ) : (
-        hint && <p className="text-xs text-muted-foreground">{hint}</p>
-      )}
-    </div>
   );
 }
 

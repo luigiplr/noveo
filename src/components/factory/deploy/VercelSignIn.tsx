@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Divider } from "./SignIn";
-import { Check, CircleAlert, Copy, ExternalLink, Loader2 } from "lucide-react";
+import { Check, CircleAlert, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OAuthWarningDialog } from "@/components/factory/OAuthWarningDialog";
 import type { DeviceCode } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
 import { signInToVercel, VERCEL_SIGN_IN_WARNING } from "@/deploy/vercelSignIn";
 import type { DeployError } from "@/deploy/types";
+import { Spinner } from "@/components/ui/spinner";
+import { TextLink } from "@/components/ui/text-link";
 
 /** Deploy's opt-in Vercel sign-in (src/deploy/vercelSignIn.ts): the warning, then a device code.
  *  Once it is saved, the Deploy dialog swaps this form for the connected account. */
@@ -45,19 +47,19 @@ export function VercelSignIn() {
             <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Copy the code" onClick={() => copy(code.userCode)}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             </Button>
-            <a href={code.verificationUrl} target="_blank" rel="noopener" className="ml-auto inline-flex items-center gap-1 text-xs underline decoration-border underline-offset-2 hover:decoration-foreground">
+            <TextLink href={code.verificationUrl} target="_blank" rel="noopener" className="ml-auto inline-flex items-center gap-1 text-xs">
               Open Vercel <ExternalLink className="size-3" />
-            </a>
+            </TextLink>
           </div>
           <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" /> Waiting…
-            <button type="button" className="ml-auto hover:text-foreground" onClick={() => abort.current?.abort()}>Cancel</button>
+            <Spinner className="size-3" /> Waiting…
+            <Button size="inline" type="button" variant="quiet" className="ml-auto" onClick={() => abort.current?.abort()}>Cancel</Button>
           </div>
         </div>
       ) : busy ? (
         <div className="flex h-8 items-center gap-1.5 text-xs text-muted-foreground">
-          <Loader2 className="size-3 animate-spin" /> Signing in…
-          <button type="button" className="ml-auto hover:text-foreground" onClick={() => abort.current?.abort()}>Cancel</button>
+          <Spinner className="size-3" /> Signing in…
+          <Button size="inline" type="button" variant="quiet" className="ml-auto" onClick={() => abort.current?.abort()}>Cancel</Button>
         </div>
       ) : (
         <>

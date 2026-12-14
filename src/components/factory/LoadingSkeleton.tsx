@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/ui/utils";
 import { ChatScene } from "./chat/ChatScene";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function useAfter(ms: number) {
   const [on, setOn] = useState(false);
@@ -38,8 +39,8 @@ export function TerminalSkeleton() {
   const on = useAfter(150);
   return (
     <div className={cn("h-full space-y-3 bg-term px-3 pt-3 transition-opacity duration-200", on ? "opacity-100" : "opacity-0")} aria-busy="true" aria-label="Loading fx">
-      <div className="shimmer h-3 w-56 rounded" />
-      <div className="shimmer h-3 w-4 rounded" />
+      <Skeleton className="h-3 w-56 rounded" />
+      <Skeleton className="h-3 w-4 rounded" />
     </div>
   );
 }

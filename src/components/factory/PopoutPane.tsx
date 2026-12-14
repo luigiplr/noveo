@@ -60,7 +60,7 @@ export function PopoutSlot({ id, hidden, className, chrome, windowOnly, children
 function PopoutHeader({ id, children }: { id: PaneId; children?: ReactNode }) {
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b pr-2 pl-3">
-      <span className="shrink-0 text-[12.5px] font-medium">{PANE_TITLES[id]}</span>
+      <span className="shrink-0 text-xs font-medium">{PANE_TITLES[id]}</span>
       {children ?? <span className="flex-1" />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -82,7 +82,7 @@ function Placeholder({ id }: { id: PaneId }) {
     <div className="absolute inset-0 grid place-items-center bg-background p-6" data-popout-placeholder={id}>
       <div className="text-center">
         <AppWindow className="mx-auto size-5 text-muted-foreground" strokeWidth={1.5} />
-        <p className="mt-3 text-[13px] font-medium">{PANE_TITLES[id]} is in its own window</p>
+        <p className="mt-3 text-ui font-medium">{PANE_TITLES[id]} is in its own window</p>
         <div className="mt-3 flex justify-center gap-1.5">
           {!pip && <Button size="sm" variant="ghost" onClick={() => pops.win(id)?.focus()}>Show window</Button>}
           <Button size="sm" variant="outline" onClick={() => bringBack(id)}><Undo2 className="size-3.5" /> Bring back</Button>
@@ -146,7 +146,7 @@ export function ReopenHint() {
       <Button size="sm" variant="secondary" className="h-6 rounded-full px-2.5 text-xs" onClick={() => void popOut(ids[0])}>
         Reopen{ids.length > 1 ? ` ${PANE_TITLES[ids[0]]}` : ""}
       </Button>
-      <button onClick={dismissReopen} className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Dismiss"><X className="size-3" /></button>
+      <Button variant="ghost" size="icon-xs" onClick={dismissReopen} className="size-5 rounded-full text-muted-foreground hover:text-foreground" aria-label="Dismiss"><X className="size-3" /></Button>
     </div>
   );
 }

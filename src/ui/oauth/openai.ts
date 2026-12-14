@@ -17,7 +17,7 @@ const DIRECT_SCOPE = "chatgpt.tokens.use.direct";
 const INSTALLATION_KEY = "oauth.openai.installation";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function installationId(): Promise<string> {
+export async function installationId(): Promise<string> {
   const saved = await kv.get<string>(INSTALLATION_KEY);
   if (saved && UUID.test(saved)) return saved;
   const id = crypto.randomUUID();
@@ -106,6 +106,14 @@ const store = tokenStore("openai", async (old) => {
   });
   return tokensOf(body, old.clientId, old);
 });
+
+/**
+ * Keeps tokens that came another way (a Noveo account sign-in with ChatGPT, src/account/signIn.ts,
+ * whose Worker traded the code) as this browser's ChatGPT sign-in for the agent.
+ */
+export async function adoptTokens(body: unknown, clientId: string) {
+  await store.save(tokensOf(body, clientId));
+}
 
 export const openai: OAuthProvider = {
   id: "oauth-openai",

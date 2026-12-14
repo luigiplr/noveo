@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Loader2, LogIn, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, LogIn, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { deleteProject, newProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
+import { deleteProject, openProject, refreshProjects, renameProject, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ProjectSourcesDialogs, ProjectSourcesItems } from "./ProjectSources";
 import { NO_AUTOFILL } from "@/components/ui/input";
 import { ProjectInstructionsDialog } from "./ProjectInstructions";
 import { useCollab } from "@/collab/session";
 import { openJoin, openLeave } from "./collab/JoinDialog";
+import { WordPressDialogs } from "./wp/WordPressDialogs";
+import { ProjectMark } from "./wp/ProjectMark";
+import { openWpDialog } from "@/wp/dialogs";
+import { Spinner } from "@/components/ui/spinner";
 
 function ago(ms: number) {
   if (!ms) return "not edited yet";
@@ -39,7 +43,7 @@ export function ProjectSwitcher() {
     void refreshProjects();
   }, [open]);
 
-  if (!projects.length) return <ProjectSourcesDialogs />;
+  if (!projects.length) return <><ProjectSourcesDialogs /><WordPressDialogs /></>;
   // In someone's session: their project, which only they can rename or delete.
   if (guest) return <SharedProject owner={sharedOwner} name={sharedName} />;
 
@@ -51,17 +55,18 @@ export function ProjectSwitcher() {
   return (
     <>
     <ProjectSourcesDialogs />
+    <WordPressDialogs />
     <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
-        <button className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-[13px] text-foreground hover:bg-accent data-[state=open]:bg-accent">
-          {working ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
+        <button className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-ui text-foreground hover:bg-accent data-[state=open]:bg-accent">
+          {working ? <Spinner className="text-muted-foreground" /> : current?.kind && current.kind !== "next" ? <ProjectMark kind={current.kind} className="text-foreground/80" /> : null}
           <span className="truncate">{current?.name ?? "Project"}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 p-1">
-        <div className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">Projects</div>
+        <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Projects</div>
         <div className="max-h-72 overflow-y-auto">
           {projects.map((p) =>
             editing === p.id ? (
@@ -82,18 +87,18 @@ export function ProjectSwitcher() {
               >
                 <Check className={cn("mt-0.5 size-3.5 shrink-0", p.id === projectId ? "opacity-100" : "opacity-0")} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px]">{p.name}</div>
-                  <div className="text-[11px] text-muted-foreground">{p.elsewhere ? "Open in another tab" : ago(p.updatedAt)}</div>
+                  <div className="flex items-center gap-1.5 truncate text-ui">{p.kind && p.kind !== "next" && <ProjectMark kind={p.kind} className="size-3 text-muted-foreground" />}<span className="truncate">{p.name}</span></div>
+                  <div className="text-2xs text-muted-foreground">{p.elsewhere ? "Open in another tab" : p.wp?.site ? `Linked to ${new URL(p.wp.site).hostname}` : ago(p.updatedAt)}</div>
                 </div>
                 {confirm === p.id ? (
                   <span className="flex shrink-0 items-center gap-1 self-center">
                     <button
-                      className="rounded px-1.5 py-0.5 text-[11px] text-destructive hover:bg-destructive/10"
+                      className="rounded px-1.5 py-0.5 text-2xs text-destructive hover:bg-destructive/10"
                       onClick={(e) => { e.stopPropagation(); setConfirm(null); void run("delete", () => deleteProject(p.id)); }}
                     >
                       Delete
                     </button>
-                    <button className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
+                    <button className="rounded px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
                       Keep
                     </button>
                   </span>
@@ -122,21 +127,13 @@ export function ProjectSwitcher() {
           )}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setInstructions(true)} className="gap-2 text-[13px]">
+        <DropdownMenuItem onSelect={() => setInstructions(true)} className="gap-2 text-ui">
           <NotebookPen className="size-3.5" /> Project instructions
         </DropdownMenuItem>
-        {editing === "new" ? (
-          <NameInput
-            initial=""
-            placeholder="Project name"
-            onDone={(name) => { setEditing(null); if (name) { setOpen(false); void run("new", () => newProject(name)); } }}
-          />
-        ) : (
-          <DropdownMenuItem disabled={busy} onSelect={(e) => { e.preventDefault(); setEditing("new"); }} className="gap-2 text-[13px]">
-            <Plus className="size-3.5" /> New project
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem disabled={busy} onSelect={() => openJoin()} className="gap-2 text-[13px]">
+        <DropdownMenuItem disabled={busy} onSelect={() => openWpDialog({ kind: "new" })} className="gap-2 text-ui">
+          <Plus className="size-3.5" /> New project…
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={busy} onSelect={() => openJoin()} className="gap-2 text-ui">
           <LogIn className="size-3.5" /> Join a session
         </DropdownMenuItem>
         <ProjectSourcesItems run={run} close={() => setOpen(false)} />
@@ -151,23 +148,23 @@ function SharedProject({ owner, name }: { owner: string; name: string }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button className="flex h-7 max-w-64 items-center gap-1.5 rounded-md px-2 text-[13px] text-foreground hover:bg-accent data-[state=open]:bg-accent">
+        <button className="flex h-7 max-w-64 items-center gap-1.5 rounded-md px-2 text-ui text-foreground hover:bg-accent data-[state=open]:bg-accent">
           <span className="truncate">{name}</span>
           <span className="shrink-0 text-muted-foreground">· shared</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64 p-1">
-        <div className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">{owner}'s project · shared</div>
+        <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">{owner}'s project · shared</div>
         <DropdownMenuItem className="items-start gap-2 py-1.5" onSelect={(e) => e.preventDefault()}>
           <Check className="mt-0.5 size-3.5 shrink-0" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px]">{name}</div>
-            <div className="text-[11px] text-muted-foreground">Only {owner} can rename or delete it</div>
+            <div className="truncate text-ui">{name}</div>
+            <div className="text-2xs text-muted-foreground">Only {owner} can rename or delete it</div>
           </div>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => openLeave()} className="gap-2 text-[13px]">Leave</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openLeave()} className="gap-2 text-ui">Leave</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -197,7 +194,7 @@ function NameInput({ initial, placeholder, onDone: done }: { initial: string; pl
           if (e.key === "Escape") onDone("");
         }}
         onBlur={(e) => onDone(e.currentTarget.value.trim() === initial ? "" : e.currentTarget.value.trim())}
-        className="h-7 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:border-ring"
+        className="h-7 w-full rounded-md border bg-background px-2 text-ui outline-none focus:border-ring"
       />
     </div>
   );

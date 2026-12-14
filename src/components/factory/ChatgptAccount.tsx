@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, LogOut } from "lucide-react";
+import { Check, Copy, ExternalLink, LogOut } from "lucide-react";
 import type { ChatgptDeviceSignIn, ChatgptSignIn } from "libfx/chatgpt";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";
 import { account, finishDevice, finishPaste, loadCredentials, onAccountChange, relayReady, signInViaRelay, signOut, startDevice, startPaste } from "@/ui/chatgpt";
 import { reserveTab, type SignInTab } from "@/ui/signInTab";
 import { errorText } from "@/ui/staleBuild";
+import { Spinner } from "@/components/ui/spinner";
 
 type Step =
   | { kind: "idle" }
@@ -77,7 +79,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
       <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
         <span className="grid size-7 place-items-center rounded-full bg-ok/15 text-ok"><Check className="size-3.5" /></span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">{who.email ?? "Signed in with ChatGPT"}</p>
+          <p className="truncate text-ui font-medium">{who.email ?? "Signed in with ChatGPT"}</p>
           <p className="text-xs text-muted-foreground">{who.plan ? `ChatGPT ${who.plan[0].toUpperCase()}${who.plan.slice(1)}` : "ChatGPT plan"}</p>
         </div>
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void signOut()}>
@@ -102,15 +104,15 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             </Button>
-            <a href={step.device.verificationUrl} target="_blank" rel="noopener" className="ml-auto flex items-center gap-1 text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+            <TextLink href={step.device.verificationUrl} target="_blank" rel="noopener" className="ml-auto flex items-center gap-1 text-xs">
               Open OpenAI <ExternalLink className="size-3" />
-            </a>
+            </TextLink>
           </div>
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Waiting…</p>
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3" /> Waiting…</p>
         </div>
       ) : step.kind === "relay" ? (
         <div className="flex items-center gap-2 rounded-lg border px-3 py-3 text-xs text-muted-foreground">
-          <Loader2 className="size-3 animate-spin" />
+          <Spinner className="size-3" />
           <span className="flex-1">Finish signing in on OpenAI's page. Noveo Relay brings you back.</span>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { abort.current?.abort(); setStep({ kind: "idle" }); }}>Cancel</Button>
         </div>
@@ -118,7 +120,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
         <PasteStep signIn={step.signIn} onError={(text) => setStep({ kind: "error", text })} onDone={() => setStep({ kind: "idle" })} />
       ) : (
         <Button variant="outline" className="w-full gap-2" disabled={step.kind === "starting"} onClick={() => void begin()}>
-          {step.kind === "starting" && <Loader2 className="size-3.5 animate-spin" />} Sign in with ChatGPT
+          {step.kind === "starting" && <Spinner />} Sign in with ChatGPT
         </Button>
       )}
       {step.kind === "error" && <p className="text-xs text-destructive">{step.text}</p>}
@@ -133,10 +135,10 @@ function PasteStep({ signIn, onDone, onError }: { signIn: ChatgptSignIn; onDone:
   return (
     <div className="space-y-2 rounded-lg border px-3 py-3">
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Sign in on the OpenAI tab that just opened, then paste the address of the page it lands on. <a href={signIn.url} target="_blank" rel="noopener" className="text-foreground underline underline-offset-2">Open it again</a>
+        Sign in on the OpenAI tab that just opened, then paste the address of the page it lands on. <TextLink href={signIn.url} target="_blank" rel="noopener">Open it again</TextLink>
       </p>
       <div className="flex gap-1.5">
-        <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="http://localhost:1455/auth/callback?code=…" spellCheck={false} className="h-8 flex-1 font-mono text-[12px]" />
+        <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="http://localhost:1455/auth/callback?code=…" spellCheck={false} className="h-8 flex-1 font-mono text-xs" />
         <Button
           size="sm"
           className="h-8"
@@ -146,7 +148,7 @@ function PasteStep({ signIn, onDone, onError }: { signIn: ChatgptSignIn; onDone:
             try { await finishPaste(signIn, address.trim()); onDone(); } catch (e) { onError((e as Error).message); } finally { setBusy(false); }
           }}
         >
-          {busy && <Loader2 className="size-3.5 animate-spin" />} Finish
+          {busy && <Spinner />} Finish
         </Button>
       </div>
     </div>

@@ -9,7 +9,7 @@
 //
 // The same rules as the HTTP relay: loopback only, Noveo's origins only, the pairing token
 // required (in the query: a browser WebSocket can't send headers), and nothing logged about
-// the streams. Unlike the HTTP relay it does reach private addresses (the visitor's own network
+// the streams. Like the HTTP relay it reaches private addresses (the visitor's own network
 // and this machine), by the user's choice: Linux in the tab may talk to local services.
 use futures_util::{SinkExt, StreamExt, future};
 use std::collections::HashMap;

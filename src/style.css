@@ -31,8 +31,16 @@
   --agent-soft: oklch(0.95 0.03 256);
   --ok: oklch(0.6 0.14 155);
   --warn: oklch(0.72 0.15 75);
+  --ok-text: oklch(0.48 0.12 155);
+  --warn-text: oklch(0.52 0.13 65);
   --surface: oklch(0.978 0.002 260);
   --term-bg: oklch(0.99 0 0);
+  /* The Linux pane's status line: tmux's green, softened (LinuxPane.tsx). */
+  --tmux: oklch(0.5 0.1 155);
+  --tmux-on: oklch(1 0 0);
+  --tmux-bar: oklch(0.94 0.03 155);
+  --tmux-bar-text: oklch(0.33 0.06 155);
+  --tmux-border: oklch(0.55 0.1 155);
   color-scheme: light;
 }
 
@@ -59,14 +67,27 @@
   --agent-soft: oklch(0.27 0.05 256);
   --ok: oklch(0.72 0.14 155);
   --warn: oklch(0.8 0.14 80);
+  --ok-text: var(--ok);
+  --warn-text: var(--warn);
   --surface: oklch(0.185 0.004 260);
   --term-bg: oklch(0.145 0.004 260);
+  --tmux: oklch(0.74 0.1 155);
+  --tmux-on: oklch(0.2 0.03 155);
+  --tmux-bar: oklch(0.25 0.03 155);
+  --tmux-bar-text: oklch(0.86 0.045 155);
+  --tmux-border: oklch(0.7 0.1 155);
   color-scheme: dark;
 }
 
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The type scale (DESIGN.md). App UI is dense: 13px is the working size, 12 for secondary lines,
+     11 for captions. Anything 20px and up is a one-off display moment and may use an arbitrary size. */
+  --text-2xs: 0.6875rem;   /* 11px  captions, counts, kbd */
+  --text-ui: 0.8125rem;    /* 13px  labels, rows, menu items, body in panes */
+  --text-title: 0.9375rem; /* 15px  a settings page or dialog section title */
+  --text-heading: 1.0625rem; /* 17px  an empty state or step headline */
   --radius-sm: calc(var(--radius) - 3px);
   --radius-md: calc(var(--radius) - 1px);
   --radius-lg: var(--radius);
@@ -93,8 +114,15 @@
   --color-agent-soft: var(--agent-soft);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
+  --color-ok-text: var(--ok-text);
+  --color-warn-text: var(--warn-text);
   --color-surface: var(--surface);
   --color-term: var(--term-bg);
+  --color-tmux: var(--tmux);
+  --color-tmux-on: var(--tmux-on);
+  --color-tmux-bar: var(--tmux-bar);
+  --color-tmux-bar-text: var(--tmux-bar-text);
+  --color-tmux-border: var(--tmux-border);
 }
 
 @layer base {
@@ -119,15 +147,15 @@
 .xterm-host .xterm { height: 100%; padding: 10px 0 6px 12px; }
 .xterm-host .xterm-viewport { background: transparent !important; scrollbar-width: thin; }
 
-/* A shimmer for skeleton blocks. */
+/* A shimmer for skeleton blocks (Skeleton, src/components/ui/skeleton.tsx). */
 @keyframes shimmer { from { background-position: -240px 0; } to { background-position: calc(100% + 240px) 0; } }
-.shimmer {
+@utility shimmer {
   background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--foreground) 7%, transparent), transparent) var(--muted);
   background-size: 240px 100%;
   background-repeat: no-repeat;
   animation: shimmer 1.8s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 }
-@media (prefers-reduced-motion: reduce) { .shimmer { animation: none; } }
 
 /* The agent's cursor on the panel (after cua-driver's: arrow, badge beneath, arc motion). */
 .pilot { --pilot: var(--agent); position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 5px rgb(10 20 50 / .28)); }
@@ -210,15 +238,14 @@
 @media (prefers-reduced-motion: reduce) { .void-scene { transition: none !important; } }
 
 /* A label that is waiting on something: a soft light sweeps across it. */
-.text-shimmer {
-  background: linear-gradient(90deg, currentColor 0%, currentColor 40%, var(--foreground) 50%, currentColor 60%, currentColor 100%) 0 0 / 250% 100%;
+@keyframes text-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@utility text-shimmer {
+  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%) 0 0 / 250% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-fill-color: transparent;
   animation: text-shimmer 2.2s linear infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; color: var(--muted-foreground); -webkit-text-fill-color: currentColor; background: none; }
 }
-.text-shimmer { background-image: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%); }
-@keyframes text-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-@media (prefers-reduced-motion: reduce) { .text-shimmer { animation: none; color: var(--muted-foreground); -webkit-text-fill-color: currentColor; background: none; } }
 
 /* The preview's scene without WebGL (src/components/factory/PaneScene.tsx): its pictures, dotted. */
 .pane-scene-dots svg { display: block; width: 100%; height: 100%; overflow: visible; stroke-dasharray: 0 9; }
