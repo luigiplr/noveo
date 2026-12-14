@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/ui/utils";
-import { scaleLabel, setDeviceView, useDeviceScale, useDeviceView, type Device } from "@/ui/previewDevice";
+import { isMobileKind, scaleLabel, setDeviceView, useDeviceScale, useDeviceView, type Device } from "@/ui/previewDevice";
+import { useFactory } from "@/ui/factory";
 
 const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
   { id: "desktop", label: "Desktop", Icon: Monitor },
@@ -15,7 +16,9 @@ const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
 ];
 
 export function DeviceToggle() {
-  const { device, rotated } = useDeviceView();
+  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const mobile = isMobileKind(kind);
+  const { device, rotated } = useDeviceView(kind);
   const scale = useDeviceScale();
   const scaled = device === "desktop" ? null : scaleLabel(scale);
   const current = DEVICES.find((d) => d.id === device) ?? DEVICES[0];
@@ -39,13 +42,13 @@ export function DeviceToggle() {
         <TooltipContent>Preview size</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuRadioGroup value={device} onValueChange={(v) => setDeviceView({ device: v as Device })}>
+        <DropdownMenuRadioGroup value={device} onValueChange={(v) => setDeviceView({ device: v as Device }, kind)}>
           {DEVICES.map(({ id, label, Icon: I }) => (
-            <DropdownMenuRadioItem key={id} value={id} className="gap-2 text-ui"><I className="size-3.5" strokeWidth={1.75} />{label}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem key={id} value={id} disabled={mobile && id === "desktop"} className="gap-2 text-ui"><I className="size-3.5" strokeWidth={1.75} />{label}</DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem className="text-ui" disabled={device === "desktop"} checked={rotated} onCheckedChange={(on) => setDeviceView({ rotated: on })}>
+        <DropdownMenuCheckboxItem className="text-ui" disabled={device === "desktop"} checked={rotated} onCheckedChange={(on) => setDeviceView({ rotated: on }, kind)}>
           Landscape
         </DropdownMenuCheckboxItem>
       </DropdownMenuContent>

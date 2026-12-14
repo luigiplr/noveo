@@ -8,7 +8,7 @@ import { terminalText } from "./terminals";
 export const LOGS = "/tmp/noveo/";
 
 /** One line for an agent's guide. */
-export const LOGS_GUIDE = `Logs (read them with cat, tail or grep): next dev's is /tmp/next.log; the shells the user has open in the Terminal tab, scrollback included, are ${LOGS}terminal.log; how Linux and next dev started is ${LOGS}boot.log.`;
+export const LOGS_GUIDE = `Logs (read them with cat, tail or grep): the dev server's (next dev, or the framework's own) is /tmp/next.log; the shells the user has open in the Terminal tab, scrollback included, are ${LOGS}terminal.log; how Linux and the dev server started is ${LOGS}boot.log.`;
 
 /** Writes fresh copies when `command` (or a path) names them. */
 export async function refreshLogs(command: string): Promise<void> {

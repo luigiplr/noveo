@@ -96,6 +96,21 @@ export async function hold(id: string, waitMs = 0): Promise<boolean> {
   return true;
 }
 
+/** Lets go of the project this tab holds (it moved to another tab), so that tab can take it. */
+export function release() {
+  if (!held) return;
+  held.release();
+  held = null;
+  try { sessionStorage.removeItem("v0id.project"); } catch {}
+  announce();
+}
+
+/** Resolves true once no tab holds project `id` (at most `ms`), false if one still does. */
+export async function waitFree(id: string, ms: number): Promise<boolean> {
+  if (!navigator.locks) return true;
+  return navigator.locks.request(lockOf(id), { signal: AbortSignal.timeout(ms) }, () => true).catch(() => false);
+}
+
 /** The projects other tabs of this browser have open. */
 export async function openElsewhere(): Promise<Set<string>> {
   if (!navigator.locks?.query) return new Set();

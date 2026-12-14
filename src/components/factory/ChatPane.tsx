@@ -48,15 +48,10 @@ import { useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
 import { ChatScene } from "./chat/ChatScene";
 import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
+import { ExampleCards } from "./chat/ExampleCards";
 import { restoreCheckpoint } from "./HistoryPanel";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Spinner } from "@/components/ui/spinner";
-
-const EXAMPLES: Array<[string, string]> = [
-  ["Pomodoro timer", "A pomodoro timer with a big circular progress ring and a log of finished sessions."],
-  ["Tip calculator", "A tip calculator with a split-the-bill slider and a receipt-style summary."],
-  ["Kanban board", "A kanban board with three columns, drag and drop, saved to localStorage."],
-];
 
 const Settings = createContext<() => void>(() => {});
 const Hint = createContext<string | null>(null);
@@ -168,7 +163,6 @@ function JumpToLatest() {
 }
 
 function Empty() {
-  const aui = useAui();
   // No model yet: the setup card below is the one thing to do, so nothing here competes with it.
   const setup = useSetup();
   const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
@@ -189,21 +183,7 @@ function Empty() {
       <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">
         {builtAs(kind)} and shows up on the right.
       </p>
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        {EXAMPLES.map(([label, prompt]) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => {
-              aui.composer().setText(prompt);
-              document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
-            }}
-            className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <ExampleCards />
       <FromPictureButton />
       </>}
     </div>

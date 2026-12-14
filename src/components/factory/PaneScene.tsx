@@ -15,6 +15,7 @@ import { ASPECT, UIS, code } from "./paneShapes";
 import { useCodePage, type CodePage } from "./paneCode";
 import { useBootProgress } from "./VoidScene";
 import { TermText, useTermLines, type TermLine } from "./WorkTerminal";
+import { showIdleExample } from "./idleExample";
 
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -47,6 +48,9 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const scene = useRef<PaneField | null>(null);
+  const visible = useRef(false);
+  const making = useRef(false);
+  const [gen, setGen] = useState(0);
   const { resolved } = useTheme();
   const modeNow = useRef(mode);
   modeNow.current = mode;
@@ -93,22 +97,34 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
       setFound((f) => (JSON.stringify(f) === JSON.stringify(next) ? f : next));
       // Out of sight (the Linux or Files tab, the other pane fullscreen, a hidden ancestor): no frames.
       const fs = host.current.ownerDocument.fullscreenElement;
-      scene.current?.setVisible(host.current.getClientRects().length > 0 && !(fs && !fs.contains(host.current)));
+      const seen = host.current.getClientRects().length > 0 && !(fs && !fs.contains(host.current));
+      visible.current = seen;
+      scene.current?.setVisible(seen);
+      // Shown with no scene of its own (it waited while hidden, or another pane's took the renderer): make it.
+      if (seen && gl !== "none" && !scene.current && !making.current) setGen((g) => g + 1);
     };
     find();
     const t = setInterval(find, 250);
     return () => clearInterval(t);
   }, [mounted, shown, gl]);
 
-  // The scene: three loads now, not with the page.
+  // The scene: three loads now, not with the page. Only while it shows: the WordPress pane and the
+  // hidden preview under it share one renderer (paneGl.ts), and a hidden scene must not take it.
   useEffect(() => {
-    if (!mounted) return;
+    if (!mounted || !visible.current) return;
     let gone = false;
+    making.current = true;
     void import("./paneField").then(({ createPaneField }) => {
+      making.current = false;
       if (gone || !canvas.current || !host.current) return;
       try {
         const area = host.current.clientWidth * host.current.clientHeight;
-        scene.current = createPaneField(canvas.current, { count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: null });
+        const field = createPaneField(canvas.current, {
+          count: Math.round(Math.min(6400, Math.max(3200, area / 120))), still, mode: null,
+          onRevoke: () => { if (scene.current === field) { scene.current = null; field.dispose(); setGl("pending"); } },
+          onIdle: showIdleExample,
+        });
+        scene.current = field;
         // The theme before the first frame (the effect below keeps it in step after).
         themeScene(scene.current, host.current, document.documentElement.classList.contains("dark"));
         // The page to outline first, then the state: a reveal starts on the page's shape, not on nothing.
@@ -119,14 +135,15 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         console.warn("[factory] the pane scene has no WebGL", e);
         setGl("none");
       }
-    }, () => setGl("none"));
+    }, () => { making.current = false; setGl("none"); });
     return () => {
       gone = true;
+      making.current = false;
       scene.current?.dispose();
       scene.current = null;
       setGl("pending");
     };
-  }, [mounted, still]);
+  }, [mounted, still, gen]);
 
   const { mask, ...boxes } = found;
   const layoutKey = JSON.stringify(boxes);

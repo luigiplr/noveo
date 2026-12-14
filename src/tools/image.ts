@@ -7,13 +7,14 @@ import type { ModelRoute } from "@/agent";
 import { APP_DIR, guestExec } from "@/linux";
 import { netFetch } from "@/net";
 import { extensionOf, imageEndpoint, slugOf } from "./imageApi";
+import { folderInput, imageDir, NEXT_IMAGES, useLine, type ImagePlace } from "./imagePlace";
 
-export function imageTool(route: ModelRoute, changed: (path: string) => void): HostTool {
+export function imageTool(route: ModelRoute, changed: (path: string) => void, place: ImagePlace = NEXT_IMAGES): HostTool {
   const ep = imageEndpoint(route);
   return {
     name: "generate_image",
     description: ep
-      ? `Generates an image with the user's ${ep.label} account (${ep.model}) and saves it in public/images/. Returns its path. Use it for photos and illustrations the design needs (a hero, product shots), not for icons (lucide-react) or simple shapes (CSS/SVG). Each call costs the user money: make one good image, not variations.`
+      ? `Generates an image with the user's ${ep.label} account (${ep.model}) and saves it in ${place.dir ? `${place.dir}/` : "a folder of the plugin or theme"}. Says how to use it. Use it for photos and illustrations the design needs (a hero, product shots), not for icons (lucide-react) or simple shapes (CSS/SVG). Each call costs the user money: make one good image, not variations.`
       : "Generates an image with the user's model provider. Not available with the current provider (it needs an OpenAI or xAI API key in Settings): it will say so, and you use CSS, SVG or lucide-react instead.",
     idempotent: false,
     inputSchema: {
@@ -22,11 +23,13 @@ export function imageTool(route: ModelRoute, changed: (path: string) => void): H
         prompt: { type: "string", description: "What the image shows: subject, setting, style, light, framing. No text in the image unless it must." },
         name: { type: "string", description: "A file name in a few words, e.g. \"hero cafe interior\"." },
         size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "Square, landscape or portrait. Default square." },
+        ...folderInput(place),
       },
       required: ["prompt"],
     },
-    async execute({ prompt, name, size }: { prompt: string; name?: string; size?: string }, { signal }) {
+    async execute({ prompt, name, size, folder }: { prompt: string; name?: string; size?: string; folder?: string }, { signal }) {
       if (!ep) return "generate_image isn't available with this model provider. It works with an OpenAI or xAI API key in Settings. Use CSS, SVG or lucide-react instead.";
+      const dir = imageDir(place, folder);
       const key = await ep.key();
       if (!key) return `generate_image needs a ${ep.label} API key in Settings.`;
       const r = await netFetch(ep.url, {
@@ -42,12 +45,11 @@ export function imageTool(route: ModelRoute, changed: (path: string) => void): H
       if (item?.b64_json) bytes = Uint8Array.from(atob(item.b64_json), (c) => c.charCodeAt(0));
       else if (item?.url) bytes = new Uint8Array(await (await netFetch(item.url, { signal })).arrayBuffer());
       else throw new Error(`${ep.label} answered without an image.`);
-      const path = `public/images/${slugOf(name ?? String(prompt).split(/\s+/).slice(0, 5).join(" "))}-${Date.now().toString(36).slice(-4)}.${extensionOf(bytes)}`;
+      const path = `${dir}/${slugOf(name ?? String(prompt).split(/\s+/).slice(0, 5).join(" "))}-${Date.now().toString(36).slice(-4)}.${extensionOf(bytes)}`;
       const w = await guestExec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", `${APP_DIR}/${path}`], { input: bytes });
       if (w.exitCode !== 0) throw new Error(`Couldn't save ${path}.`);
       changed(path);
-      const url = path.slice("public".length);
-      return `Saved ${path} (${Math.round(bytes.length / 1024)} KB), served at ${url}. The preview runs under a base path, so import it rather than writing the URL: import img from "@/${path}"; then <Image src={img} alt="…" /> (next/image) or <img src={img.src} alt="…" />.`;
+      return `Saved ${path} (${Math.round(bytes.length / 1024)} KB). ${useLine(place, path)}`;
     },
   };
 }

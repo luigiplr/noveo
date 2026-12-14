@@ -12,7 +12,7 @@ import { fxClient } from "./mcp/fxClient";
 import { toolArgsFetch } from "./toolArgsFetch";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
 import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
-import { LOGS_GUIDE, refreshLogs } from "./ui/guestLogs";
+import { refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { relayedFetch, relayFirstFetch, tunnelFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
@@ -38,6 +38,8 @@ import { planGuard } from "./plan";
 import { turnMode } from "./ui/planMode";
 import { currentInstructions } from "./projectInstructions";
 import { instructionsPrompt } from "./projectGuide";
+import { basePrompt, subAgentContext } from "./agentPrompt";
+import { targetOf } from "./targets";
 
 const save = writeFile;
 
@@ -77,56 +79,7 @@ const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch
 
 
 
-const COMMON = `Environment
-- Project: /home/user/app, Next.js 16 App Router, React 19, JavaScript (.jsx). Tool paths are relative to it.
-- It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). \`run\` gives you sh and Node there; use it only when you need it.
-- Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. A site that blocks browser requests fails with one line saying so: don't retry it.
-- Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
-- For docs, use search_docs (Next.js, React, shadcn/ui, Radix, Drizzle, Supabase, Tailwind v4, offline), then web_fetch for a URL you have (pages, JSON, a reference image the user links); web_search when you have no URL.
-- Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) under public/images/, retrying hotlink refusals through the visitor's extension or paired Relay; use the local import it returns. This is the default because it also works after deployment. For a massive image over 20 MiB, use a plain <img> with the session-only same-origin proxy \`/preview-image?url=\${encodeURIComponent(url)}\` (not next/image); the proxy allows up to 100 MiB. generate_image makes a new image when no suitable source image exists.
-- ${LOGS_GUIDE}
-- Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
-
-const LOOP = `Loop
-1. Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).
-2. After changes, call check_preview (pass path for another route). Fix every build or runtime error it reports.
-3. Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see.
-4. Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error). After a big visual change, run design_review and fix what matters.
-Finish with one or two sentences on what you built and what you tried. No code in chat.`;
-
-const ASK = `Questions
-- ask_user asks the person in the chat and waits for the answer. Use it when a choice is theirs and changes what you build (a style, which of two readings of the request, what to include), not for things you can decide well yourself, and not to confirm a plan. Ask once, up front, before building, with everything you need in one call (1-4 questions); give short options (1-5 words each) when there are natural choices. They can also answer in their own words.`;
-
-const DELEGATE = `Sub-agents
-- spawn_agent hands a self-contained piece of work to a sub-agent with your tools (files, run, docs, web, check_preview; not clicking through the page). Several run at once, so use it for independent work: separate components or routes, research in the docs, a review of what you wrote.
-- Give each one everything it needs in the task: the goal, the files it owns (and may write), the conventions to follow. Two sub-agents must never write the same file. Each answers with a short report; you integrate and check the result.
-- Don't delegate small steps or anything that depends on a result you don't have yet.`;
-
-/** The panel runs real next dev --turbopack in the tab: the whole of Next.js is available. */
-const FULL = `You build a Next.js app for the person in this chat. The side panel runs it with real \`next dev --turbopack\` on that Linux and reloads after each file you write (a recompile takes well under a second once warm).
-
-${COMMON}
-- Everything Next.js offers works: server components (async too), client components ("use client"), server actions, route handlers (app/**/route.js), metadata, loading.jsx and error.jsx, next/font/local. Server state in module memory lasts until next dev restarts.
-
-${ASK}
-
-${DELEGATE}
-
-${LOOP}`;
-
-/** Turbopack is still starting: the panel bundles the app in the page (client rendering only). */
-const INSTANT = `You build a Next.js app for the person in this chat. The side panel renders it in the browser and rebuilds about 0.2 s after each file you write.
-
-${COMMON}
-- In the panel every page and layout runs as a client component. Routes come from app/**/page.jsx (with [param] segments and nested layouts); next/link, next/navigation, next/image, next/font and next/dynamic work.
-- Not available here: async server components, server actions, route handlers, Node APIs. Keep state in React or localStorage.
-- next dev is starting; the panel switches to it once it answers, and then all of Next.js works. If it is down, run \`bun dev\` (it waits until next dev answers).
-
-${ASK}
-
-${DELEGATE}
-
-${LOOP}`;
+// The built-in prompt, by the project's kind: src/agentPrompt.ts.
 
 // libfx 0.0.20 sends tracing headers (x-ai-trace-id, x-ai-trace-kind, ...) that AI
 // Gateway's CORS preflight does not allow (2026-12-12), so a browser blocks every
@@ -448,7 +401,7 @@ const MAX_SUB = 4;
  * drive the preview, not notify_user, not spawn_agent: no nesting), run to the end on one task.
  * Its report is the tool's result. Stop (the turn's signal) stops it too.
  */
-function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentUi, full: boolean) {
+function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentUi, full: boolean, kind: string) {
   return {
     name: "spawn_agent",
     description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
@@ -471,7 +424,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
         name: `sub-${++agentSeq}`,
         ...providerOptions(route, model),
         model,
-        instructions: [SUB, COMMON, await guidesPrompt(), full ? "next dev --turbopack runs the app: all of Next.js works." : "The panel renders the app in the browser: client components only."].filter(Boolean).join("\n\n"),
+        instructions: [SUB, subAgentContext(full, kind), await guidesPrompt(kind)].filter(Boolean).join("\n\n"),
         tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name)),
       });
       let text = "";
@@ -547,10 +500,12 @@ function askUser(ui: AgentUi) {
 }
 
 /** The built-in prompt (Settings → Agent shows it, to read or rewrite). */
-export const basePrompt = (full: boolean) => (full ? FULL : INSTANT);
+export { basePrompt };
 
 let agentSeq = 0;
-export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array): Promise<AgentPair> {
+/** `kind`: the open project's (src/targets.ts), which picks the prompt, the guides and where images go. */
+export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next"): Promise<AgentPair> {
+  const images = targetOf(kind).images;
   // Settings → Agent: the person's instructions, their rewrite of the prompt, the tools they turned off.
   const cfg = await loadAgentConfig();
   const on = (t: { name: string }) => toolOn(cfg, t.name);
@@ -574,10 +529,10 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [cfg.base.trim() || basePrompt(full), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
+    instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
-      ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
-      ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
+      ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full, kind), ...(ui.ask ? [askUser(ui)] : []),
+      ...withRedaction([downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
   });
 

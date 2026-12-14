@@ -19,6 +19,7 @@ import { deleteProject, getState, openProject, renameProject, useFactory } from 
 
 type ProjectMeta = ReturnType<typeof getState>["projects"][number];
 import { cn } from "@/ui/utils";
+import { askToMove } from "@/ui/projectMove";
 import { openWpDialog } from "@/wp/dialogs";
 import { NameInput } from "./ProjectSwitcher";
 import { ProjectMark } from "./wp/ProjectMark";
@@ -132,11 +133,12 @@ function ProjectCard({ p, current, busy, onOpen }: { p: ProjectMeta; current: bo
   }, [p.id, p.updatedAt]);
 
   const kind = kindId(p);
-  const blocked = p.elsewhere || (busy && !current);
+  const blocked = busy && !current;
   const line = p.elsewhere ? "Open in another tab" : p.wp?.site ? `Linked to ${new URL(p.wp.site).hostname}` : p.updatedAt ? `Edited ${ago(p.updatedAt)}` : "Not edited yet";
   const open = () => {
     if (current) return onOpen();
     if (blocked) return;
+    if (p.elsewhere) { onOpen(); askToMove(p); return; }
     setMode("working");
     void openProject(p.id).then(onOpen, (e) => { console.error("[factory] open project", e); setMode("idle"); });
   };
