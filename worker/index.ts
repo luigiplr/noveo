@@ -10,6 +10,7 @@
 //   /api/auth/*                  Noveo accounts, for Pro's hosting and credits (worker/auth)
 //   /api/sites/*                 publishing to name.noveo.site (worker/sites)
 //   /api/ai/v1/*, /api/credits   models paid with Noveo credits, and the balance (worker/credits)
+//   /app/<id>                    the app's page (/app), which opens that project (src/projectUrl.ts)
 //   anything else                vinext (a 404, or the page if it was not prerendered)
 // Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
@@ -66,6 +67,11 @@ export default {
     } catch (e) {
       console.error("[worker] turn", e);
       return secured(new Response(JSON.stringify({ error: "TURN failed" }), { status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+    }
+    // A project's address: the static export has one page for the app, and it reads the id itself.
+    if ((request.method === "GET" || request.method === "HEAD") && /^\/app\/[A-Za-z0-9_-]{1,64}\/?$/.test(url.pathname)) {
+      const app = await env.ASSETS.fetch(new Request(new URL("/app", url), request));
+      if (app.ok) return secured(app);
     }
     try {
       const disk = await serveDisk(request, env.ASSETS);
