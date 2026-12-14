@@ -439,8 +439,10 @@ export default function Home() {
     // Metro serves the web build (react-native-web); its bundles and /hot are at the root, which
     // the preview routes too (METRO_ROOT, src/guestws.ts). --localhost binds 127.0.0.1, EXPO_OFFLINE
     // keeps Expo CLI off expo.dev, and two workers suit the guest's few CPUs. CI=1 is left out:
-    // it would turn off watching, and with it live reload.
-    dev: `env EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1 node_modules/.bin/expo start --localhost --port ${PORT} --max-workers 2`,
+    // it would turn off watching, and with it live reload. Metro's transform cache goes in
+    // node_modules (on the disk, moved with this kind's packages) rather than /tmp, so a later
+    // visit's first bundle reuses it instead of transforming all ~900 modules again.
+    dev: `env EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1 EXPO_METRO_CACHE_OUTPUT_DIR=node_modules/.cache/metro node_modules/.bin/expo start --localhost --port ${PORT} --max-workers 2`,
     process: "bin/exp[o] start",
     caches: [".expo", "dist", "web-build"],
     files: (name) => {
