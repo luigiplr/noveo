@@ -11,11 +11,20 @@
 //   are left off.
 // - WP-Cron runs in the worker between requests (NOVEO_CRON), not as the loopback request that
 //   would come back to this same, busy PHP. DISABLE_WP_CRON is set by the host.
+// - WordPress's HTTP API checks certificates against its own bundle
+//   (wp-includes/certificates/ca-bundle.crt). Here every TLS connection is ended in the worker
+//   with a certificate signed for this boot only, which only the host's bundle trusts:
+//   /internal/shared/ca-bundle.crt, the one PHP's openssl.cafile and curl.cainfo point at.
 //
 // Pure: scripts and tests import it as is.
 
 export const NOVEO_MU_PLUGIN = `<?php
 /* Plugin Name: Noveo (WordPress in the browser) */
+
+add_filter('http_request_args', function ($args) {
+  if (is_readable('/internal/shared/ca-bundle.crt')) $args['sslcertificates'] = '/internal/shared/ca-bundle.crt';
+  return $args;
+}, 99);
 
 add_filter('pre_site_transient_update_core', function () {
   return (object) array('last_checked' => time(), 'version_checked' => $GLOBALS['wp_version'], 'updates' => array());

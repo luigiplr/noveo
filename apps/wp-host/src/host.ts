@@ -69,21 +69,15 @@ async function bootSite(args: Omit<Extract<WorkerCall, { type: "boot" }>, "id">,
   cover.hidden = false;
   bar.hidden = false;
   caption.textContent = "Starting WordPress";
-  const booted = call<boolean>(args);
-  ready = booted.then(() => {});
-  const fresh = await booted;
+  ready = call(args).then(() => {});
+  await ready;
   bootArgs = { ...args, id: 0 };
-  // A site installed just now is saved to this browser's storage on the PHP that installed it,
-  // and that PHP's first page never answered: open it again from storage, as a reload does.
-  if (fresh) {
-    caption.textContent = "Opening your site";
-    worker.terminate();
-    startWorker();
-    ready = call<boolean>({ ...args, activate: undefined }).then(() => {});
-    await ready;
-  }
+  // The first page of a new site can take a while to render (PHP in the tab, the theme's styles
+  // built on the first visit): the cover stays until it has loaded, never a blank white frame.
+  caption.textContent = "Loading your site";
+  bar.hidden = true;
+  frame.addEventListener("load", () => { cover.hidden = true; }, { once: true });
   show(path);
-  cover.hidden = true;
 }
 
 /** A clean worker (the old one's PHP and cookies gone), booted the same way again. */
