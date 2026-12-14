@@ -2,7 +2,8 @@
 // v0id-browser (window.factory.mcp), and the agent's own tools through a chat turn the scripted
 // model drives (e2e/mockModel.ts: "[e2e] call <tool> <json>" lines in the message). Also fx's
 // `browser` command, a WordPress site seen from the host's side, the step checklist above the chat
-// box, and a sign-in popup closed early.
+// box, and the sign-in popup every OAuth flow shares. Command-line parsing, search's find/grep,
+// install pins and the checklist's folding are unit tests (scripts/agent-tools.test.mjs).
 import type { Page, TestInfo } from "@playwright/test";
 import { test, expect, preview, allowIssue } from "./fixtures";
 
@@ -137,7 +138,7 @@ test.describe("v0id-browser", () => {
 });
 
 // A WordPress project's site runs on the WordPress host's origin (apps/wp-host): its dev server
-// must be up too (`pnpm --filter @noveo/wp-host dev:port`, port 5280), or this skips.
+// is started by the e2e config (playwright.config.ts webServer); against another E2E_URL without one, this skips.
 test("sees a WordPress site, and says it can't click there", async ({ app }) => {
   const origin = await app.evaluate(async () => {
     const url = "/src/wp/protocol.ts";
@@ -185,7 +186,6 @@ test("fx's `browser` command answers in the page", async ({ app }) => {
   expect(await run(`browser evaluate '{"expression":"[1,2].length"}'`)).toEqual({ code: 0, output: "2" });
   // A string argument stays text though it parses as a number: evaluate gets "42", not 42.
   expect(await run("browser evaluate expression=42")).toEqual({ code: 0, output: "42" });
-  expect((await run("browser get_window_state | head")).code).toBe(2);
   expect((await run("browser nope")).code).toBe(1);
 
   const shot = await run("browser get_window_state max_elements=3");
@@ -207,7 +207,6 @@ test("fx's `todos` and `integrate` commands answer in the page", async ({ app })
     expect(await run(`todos done="Read the page" active="Make it white" pending="Check it"`)).toEqual({ code: 0, output: "1 of 3 done." });
     // The same checklist the chat agent's update_todos shows.
     await expect(app.getByRole("button", { name: /1 of 3 done/ })).toBeVisible();
-    expect((await run("todos maybe=x")).code).toBe(2);
     // A long list folds its finished steps into one row, which opens them again.
     expect((await run(`todos done=A done=B done=C active=D pending=E pending=F pending=G`)).output).toBe("3 of 7 done.");
     const steps = app.getByRole("list", { name: "The agent's steps" });
@@ -235,10 +234,6 @@ test.describe("the agent's own tools, through a scripted turn", () => {
       const { reply, steps } = await scripted(app, [["search_code", { pattern: token }]]);
       expect(steps.map((s) => s.name)).toContain("search_code");
       expect(reply).toContain(`lib/e2e-search.ts:1:`);
-      const byName = await scripted(app, [["search_code", { glob: "e2e-search.*" }]]);
-      expect(byName.reply).toContain("lib/e2e-search.ts");
-      const none = await scripted(app, [["search_code", { pattern: "e2e-nothing-matches-this" }]]);
-      expect(none.reply).toContain("No matches");
       // A key file holding the same text stays out, with the guest's own find and grep (busybox).
       await app.evaluate(([t]) => window.factory.writeFile(".env.e2e-search.local", `E2E_KEY=${t}\n`), [token] as const);
       const secret = await scripted(app, [["search_code", { pattern: token }]]);
@@ -271,7 +266,6 @@ test.describe("the agent's own tools, through a scripted turn", () => {
     await card.click();
     await expect(card).toHaveAttribute("aria-expanded", "false");
     await expect(card).toContainText("Make the background white");
-    await shots(app, info, "todos-folded");
     await card.click();
 
     // All done, the card goes once the turn ends.
@@ -281,6 +275,9 @@ test.describe("the agent's own tools, through a scripted turn", () => {
 
   test("add_integration asks for the key, installs, and says what to write", async ({ app }) => {
     test.setTimeout(420_000);
+    // The install is real (bun from npm in the tab's Linux): without the registry, skip rather than fail.
+    const npm = await app.evaluate(() => window.factory.exec(`node -e "fetch('https://registry.npmjs.org/resend',{method:'HEAD'}).then((r)=>console.log(r.status),()=>console.log(0))"`));
+    test.skip(npm.output.trim() !== "200", "npm's registry isn't reachable from Linux in the tab");
     const question = app.getByRole("region", { name: "The agent asks" });
     try {
       const { reply } = await scripted(app, [["add_integration", { name: "resend" }]], async () => {
@@ -325,28 +322,6 @@ test("every sign-in popup: its callback answers it, and coming back or aborting 
     expect(r).toEqual({ answered: "code right", left: "AbortError", aborted: "AbortError" });
   } finally {
     for (const p of app.context().pages()) if (p !== app && p.url() === "about:blank") await p.close();
-  }
-});
-
-test("closing a sign-in popup early lets the button work again", async ({ app }) => {
-  await app.getByRole("button", { name: "Settings", exact: true }).click();
-  const dialog = app.getByRole("dialog", { name: "Settings" });
-  await dialog.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: /GitHub/ }).click();
-  const connect = dialog.getByRole("button", { name: "Connect GitHub" });
-  test.skip(!(await connect.count()), "GitHub is already connected in this profile");
-  try {
-    const popup = app.context().waitForEvent("page");
-    await connect.click();
-    const w = await popup;
-    await expect(connect).toBeDisabled();
-    await w.close();
-    // Back in the tab, the sign-in counts as cancelled (src/ui/oauth/core.ts onSignInWindowLeft).
-    await app.bringToFront();
-    await app.evaluate(() => window.dispatchEvent(new FocusEvent("focus")));
-    await expect(connect).toBeEnabled({ timeout: 10_000 });
-  } finally {
-    await app.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
   }
 });
 
