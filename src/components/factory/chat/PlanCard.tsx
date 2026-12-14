@@ -1,42 +1,58 @@
-// A plan turn's reply as a card: its title and approach, its steps as checkboxes (all on, each
-// editable in place; Enter adds a step, Backspace on an empty one removes it), and its questions
-// with a field for each answer. It fills in while the plan streams. "Build it" sends the steps
-// still checked, with the answers, as a normal turn (the mode goes back to Build); "Revise" puts
-// the cursor in the composer in Plan mode to ask for another plan.
+// A plan turn's reply: a compact tile in the chat (title, approach, step count, Build it) that
+// opens the whole plan in a dialog. There the steps read as a numbered list; click one to edit
+// it (Enter adds a step after it, Backspace on an empty one removes it), skip it from its row,
+// and answer the plan's questions. The tile fills in while the plan streams.
+// "Build it" sends the steps still kept, with the answers, as a normal turn (the mode goes back
+// to Build); "Revise" puts the cursor in the composer in Plan mode to ask for another plan.
 // The card's edits and whether it was built are kept with its reply (savePlanCard), so a
-// reload shows it as it was left: a built plan says "Built" and its controls stay off.
-import { useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
+// reload shows it as it was left: a built plan says "Built" and can't be edited.
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
 import type { DataMessagePartProps } from "@assistant-ui/react";
-import { Check, Hammer, ListChecks, PencilLine, Plus, X } from "lucide-react";
+import { Check, ChevronRight, Hammer, ListChecks, PencilLine, Plus, Undo2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { savePlanCard, send, useFactory, type ChatItem } from "@/ui/factory";
 import { setChatMode } from "@/ui/planMode";
-import { buildPrompt, keptSteps, parsePlan, planCard, type PlanCardState } from "@/plan";
+import { cn } from "@/ui/utils";
+import { buildPrompt, keptSteps, parsePlan, planCard, type Plan, type PlanCardState } from "@/plan";
 import type { PlanData } from "./runtime";
 
-/** Typing in a step or an answer saves once it pauses for this long; a check or a build saves at once. */
+/** Typing in a step or an answer saves once it pauses for this long; anything else saves at once. */
 const SAVE_MS = 400;
 
 const lastReply = (chat: ChatItem[]) => {
   for (let i = chat.length - 1; i >= 0; i--) if (chat[i].kind === "agent") return chat[i].id;
   return null;
 };
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** A step's text with its `code` spans shown as code. */
+function Inline({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(`[^`\n]+`)/).map((part, i) =>
+        /^`[^`]+`$/.test(part)
+          ? <code key={i} className="rounded bg-muted px-1 py-px font-mono text-xs">{part.slice(1, -1)}</code>
+          : <Fragment key={i}>{part}</Fragment>,
+      )}
+    </>
+  );
+}
 
 export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
   const plan = useMemo(() => parsePlan(data.text), [data.text]);
   // Until it's edited, the card follows the reply (which may still be streaming).
   const [edited, setEdited] = useState<PlanCardState | null>(null);
   const card = edited ?? planCard(plan, data.card);
+  const [open, setOpen] = useState(false);
   // The build this card started is still running (after a reload it is simply built).
   const [building, setBuilding] = useState(false);
   const busy = useFactory((s) => s.busy);
   // The plan is still being written: the turn runs and this is its latest reply.
   const drafting = useFactory((s) => s.busy && !data.card && lastReply(s.chat) === data.id);
-  const ids = useId();
 
   // Saving: a pending edit goes when typing pauses, and on unmount.
   const pending = useRef<PlanCardState | null>(null);
@@ -55,38 +71,14 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
     else timer.current = setTimeout(flush, SAVE_MS);
   };
 
-  // Where the cursor goes after a step is added or removed.
-  const fields = useRef<(HTMLTextAreaElement | null)[]>([]);
-  const [focusAt, setFocusAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (focusAt === null) return;
-    const el = fields.current[focusAt];
-    el?.focus();
-    el?.setSelectionRange(el.value.length, el.value.length);
-    setFocusAt(null);
-  }, [focusAt]);
-
   if (!plan) return null;
-  const { steps, built = false } = card;
-  const answers = card.answers ?? [];
+  const built = card.built === true;
   const kept = keptSteps(card);
-  const locked = built || drafting;
-  const setSteps = (next: PlanCardState["steps"], now: boolean) => update({ ...card, steps: next }, now);
-  const patch = (i: number, p: Partial<PlanCardState["steps"][number]>, now: boolean) =>
-    setSteps(steps.map((s, j) => (j === i ? { ...s, ...p } : s)), now);
-  const insert = (at: number) => { setSteps([...steps.slice(0, at), { text: "", on: true }, ...steps.slice(at)], true); setFocusAt(at); };
-  const remove = (i: number) => { setSteps(steps.filter((_, j) => j !== i), true); setFocusAt(Math.max(0, i - 1)); };
-  const answer = (i: number, text: string) => {
-    const next = plan.questions.map((_, j) => (j === i ? text : answers[j] ?? ""));
-    update({ ...card, answers: next }, false);
-  };
-  const onStepKey = (i: number) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "Enter") { e.preventDefault(); insert(i + 1); }
-    else if (e.key === "Backspace" && !steps[i].text && steps.length > 1) { e.preventDefault(); remove(i); }
-  };
+  const answers = card.answers ?? [];
+  const canBuild = !busy && !built && kept.length > 0;
 
   const build = () => {
+    setOpen(false);
     setChatMode("build");
     const was = card;
     update({ ...card, built: true }, true);
@@ -97,104 +89,214 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
     });
   };
   const revise = () => {
+    setOpen(false);
     setChatMode("plan");
-    document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus();
+    setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
   };
 
+  const count = [
+    kept.length === card.steps.length ? plural(card.steps.length, "step") : `${kept.length} of ${plural(card.steps.length, "step")}`,
+    plan.questions.length ? plural(plan.questions.length, "question") : "",
+  ].filter(Boolean).join(" · ");
+
   return (
-    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs">
-      <div className="flex items-start gap-3 px-4 pt-3.5 pb-2.5">
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <ListChecks className="size-3.5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm leading-7 font-medium tracking-tight">{plan.title}</h3>
-          {plan.summary && <p className="text-ui leading-5 text-muted-foreground">{plan.summary}</p>}
-        </div>
-        {built && !building && <Badge variant="ok" className="mt-1 shrink-0"><Check /> Built</Badge>}
-      </div>
-
-      <ul className="flex flex-col px-2 pb-2">
-        {steps.map((s, i) => (
-          <li key={i} className="group flex items-start gap-3 rounded-lg px-2 py-1 focus-within:bg-accent/50 hover:bg-accent/40">
-            <Checkbox className="mt-[5px]" checked={s.on} onCheckedChange={(v) => patch(i, { on: v === true }, true)} aria-label={`Step ${i + 1}`} disabled={locked} />
-            {/* A textarea that grows with its text: the hidden copy sizes the grid cell both share.
-                field-sizing would do this alone, but not every browser Noveo runs in has it yet. */}
-            <div data-off={!s.on} className="grid min-w-0 flex-1 text-ui leading-6 data-[off=true]:text-muted-foreground data-[off=true]:line-through [&>*]:[grid-area:1/1]">
-              <span aria-hidden className="invisible whitespace-pre-wrap break-words">{s.text} </span>
-              <textarea
-                ref={(el) => { fields.current[i] = el; }}
-                rows={1}
-                value={s.text}
-                onChange={(e) => patch(i, { text: e.target.value.replace(/\n/g, " ") }, false)}
-                onKeyDown={onStepKey(i)}
-                onBlur={flush}
-                readOnly={locked}
-                placeholder="Describe a step"
-                aria-label={`Step ${i + 1} text`}
-                className="resize-none overflow-hidden break-words bg-transparent outline-none placeholder:text-muted-foreground/60"
-              />
-            </div>
-            {!locked && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-6 shrink-0 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                onClick={() => remove(i)}
-                disabled={steps.length < 2}
-                aria-label={`Remove step ${i + 1}`}
-              >
-                <X className="size-3.5" />
-              </Button>
-            )}
-          </li>
-        ))}
-        {!locked && (
-          <li>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground" onClick={() => insert(steps.length)}>
-              <Plus className="size-3.5" /> Add step
-            </Button>
-          </li>
-        )}
-      </ul>
-
-      {plan.questions.length > 0 && (
-        <div className="flex flex-col gap-3 border-t px-4 py-3">
-          <div className="text-2xs font-medium text-muted-foreground">Questions</div>
-          {plan.questions.map((q, i) => (
-            <div key={i} className="flex flex-col gap-1.5">
-              <label htmlFor={`${ids}-q${i}`} className="text-ui leading-5">{q}</label>
-              <Input
-                id={`${ids}-q${i}`}
-                value={answers[i] ?? ""}
-                onChange={(e) => answer(i, e.target.value)}
-                onBlur={flush}
-                disabled={locked}
-                placeholder="Your answer"
-                className="h-8 text-ui"
-              />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {drafting ? (
-        <div className="flex h-11 items-center gap-2 border-t px-4 text-xs text-muted-foreground">
-          <Spinner /> Writing the plan
-        </div>
-      ) : (!built || building) && (
-        <div className="flex items-center gap-2 border-t px-3 py-2">
-          <Button size="sm" className="h-7 gap-1.5 rounded-lg px-2.5 text-xs" onClick={build} disabled={busy || built || !kept.length}>
+    <>
+      <div className="flex items-center gap-3 rounded-xl border bg-card p-3 text-card-foreground shadow-xs">
+        <button type="button" onClick={() => setOpen(true)} className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <ListChecks className="size-4" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-ui font-medium">{plan.title}</span>
+            <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+              {drafting && <Spinner className="size-3" />}
+              {drafting ? `Writing the plan · ${plural(card.steps.length, "step")}` : count}
+            </span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </button>
+        {built && !building ? (
+          <Badge variant="ok" className="shrink-0"><Check /> Built</Badge>
+        ) : !drafting && (
+          <Button size="sm" className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs" onClick={build} disabled={!canBuild}>
             {building ? <Spinner /> : <Hammer className="size-3.5" />} {building ? "Building" : "Build it"}
           </Button>
-          <Button size="sm" variant="ghost" className="h-7 gap-1.5 rounded-lg px-2.5 text-xs" onClick={revise} disabled={built}>
-            <PencilLine className="size-3.5" /> Revise
-          </Button>
-          <span className="ml-auto text-2xs text-muted-foreground tabular-nums">
-            {kept.length === steps.length ? "" : `${kept.length} of `}{steps.length} {steps.length === 1 ? "step" : "steps"}
-          </span>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+      <PlanDialog
+        open={open}
+        onOpenChange={(o) => { if (!o) flush(); setOpen(o); }}
+        plan={plan}
+        card={card}
+        locked={built || drafting}
+        drafting={drafting}
+        canBuild={canBuild}
+        count={count}
+        update={update}
+        flush={flush}
+        build={build}
+        revise={revise}
+      />
+    </>
   );
 };
+
+type DialogProps = {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  plan: Plan;
+  card: PlanCardState;
+  locked: boolean;
+  drafting: boolean;
+  canBuild: boolean;
+  count: string;
+  update(next: PlanCardState, now: boolean): void;
+  flush(): void;
+  build(): void;
+  revise(): void;
+};
+
+function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild, count, update, flush, build, revise }: DialogProps) {
+  const { steps } = card;
+  const answers = card.answers ?? [];
+  const ids = useId();
+  const [editing, setEditing] = useState<number | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = field.current;
+    if (editing === null || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [editing]);
+  useEffect(() => { if (!open || locked) setEditing(null); }, [open, locked]);
+
+  const setSteps = (next: PlanCardState["steps"], now: boolean) => update({ ...card, steps: next }, now);
+  const patch = (i: number, p: Partial<PlanCardState["steps"][number]>, now: boolean) =>
+    setSteps(steps.map((s, j) => (j === i ? { ...s, ...p } : s)), now);
+  const insert = (at: number) => { setSteps([...steps.slice(0, at), { text: "", on: true }, ...steps.slice(at)], true); setEditing(at); };
+  const remove = (i: number, focusPrev: boolean) => { setSteps(steps.filter((_, j) => j !== i), true); setEditing(focusPrev && i > 0 ? i - 1 : null); };
+  // Leaving a step: an empty one goes away (unless it's the only one).
+  const leave = (i: number) => {
+    if (!steps[i]?.text.trim() && steps.length > 1) remove(i, false);
+    else { flush(); setEditing(null); }
+  };
+  const onKey = (i: number) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") { e.preventDefault(); if (steps[i].text.trim()) insert(i + 1); else leave(i); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(i); }
+    else if (e.key === "Backspace" && !steps[i].text && steps.length > 1) { e.preventDefault(); remove(i, true); }
+  };
+  const answer = (i: number, text: string) =>
+    update({ ...card, answers: plan.questions.map((_, j) => (j === i ? text : answers[j] ?? "")) }, false);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>{plan.title}</DialogTitle>
+          <DialogDescription>{plan.summary ?? count}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-5">
+          <ol className="-mx-2 flex flex-col">
+            {steps.map((s, i) => (
+              <li key={i} className="group flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-accent/40">
+                <span
+                  className={cn(
+                    "mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-2xs text-muted-foreground tabular-nums",
+                    !s.on && "opacity-50",
+                  )}
+                >
+                  {i + 1}
+                </span>
+                {editing === i ? (
+                  // Grows with its text: the hidden copy sizes the grid cell both share
+                  // (field-sizing would do it alone, but not every browser Noveo runs in has it yet).
+                  <div className="grid min-w-0 flex-1 text-ui leading-5.5 [&>*]:[grid-area:1/1]">
+                    <span aria-hidden className="invisible whitespace-pre-wrap break-words">{s.text} </span>
+                    <textarea
+                      ref={field}
+                      rows={1}
+                      value={s.text}
+                      onChange={(e) => patch(i, { text: e.target.value.replace(/\n/g, " ") }, false)}
+                      onKeyDown={onKey(i)}
+                      onBlur={() => leave(i)}
+                      placeholder="Describe a step"
+                      aria-label={`Step ${i + 1}`}
+                      className="resize-none overflow-hidden break-words bg-transparent outline-none placeholder:text-muted-foreground/60"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setEditing(i)}
+                    className={cn(
+                      "min-w-0 flex-1 cursor-text text-left text-ui leading-5.5 break-words outline-none disabled:cursor-default",
+                      !s.on && "text-muted-foreground line-through",
+                    )}
+                  >
+                    <Inline text={s.text} />
+                  </button>
+                )}
+                {!locked && editing !== i && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-6 shrink-0 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                    onClick={() => patch(i, { on: !s.on }, true)}
+                    aria-label={s.on ? `Skip step ${i + 1}` : `Keep step ${i + 1}`}
+                    title={s.on ? "Skip" : "Keep"}
+                  >
+                    {s.on ? <X className="size-3.5" /> : <Undo2 className="size-3.5" />}
+                  </Button>
+                )}
+              </li>
+            ))}
+            {drafting && (
+              <li className="flex items-center gap-3 px-2 py-1.5 text-ui text-muted-foreground">
+                <Spinner className="size-5 p-0.5" /> Writing the plan
+              </li>
+            )}
+            {!locked && (
+              <li className="px-1 pt-1">
+                <Button variant="ghost" size="sm" className="h-7 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground" onClick={() => insert(steps.length)}>
+                  <Plus className="size-3.5" /> Add step
+                </Button>
+              </li>
+            )}
+          </ol>
+
+          {plan.questions.length > 0 && (
+            <div className="flex flex-col gap-3 border-t pt-4">
+              <div className="text-2xs font-medium text-muted-foreground">Questions</div>
+              {plan.questions.map((q, i) => (
+                <div key={i} className="flex flex-col gap-1.5">
+                  <label htmlFor={`${ids}-q${i}`} className="text-ui leading-5">{q}</label>
+                  <Input
+                    id={`${ids}-q${i}`}
+                    value={answers[i] ?? ""}
+                    onChange={(e) => answer(i, e.target.value)}
+                    onBlur={flush}
+                    disabled={locked}
+                    placeholder="Your answer"
+                    className="h-8 text-ui"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogBody>
+        {!card.built && (
+          <DialogFooter>
+            <Button variant="ghost" onClick={revise} disabled={drafting}>
+              <PencilLine className="size-3.5" /> Revise
+            </Button>
+            <Button onClick={build} disabled={!canBuild}>
+              <Hammer className="size-3.5" /> Build it
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

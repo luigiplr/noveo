@@ -11,14 +11,14 @@ export type ChatMode = "build" | "plan" | "ask";
 /** Put before the person's ask in a plan turn (the system prompt stays as it is). */
 export const PLAN_NOTE = `Plan mode: inspect the project as you need (read and list files, look at the preview, search the docs), but change nothing. Then reply with only a short plan in this form:
 
-# A title
+# A short title
 One sentence on the approach.
 
-- [ ] One step, on one line
+- [ ] One step in under 15 words, naming the file it touches
 (3 to 8 steps)
 
 ## Questions
-- Anything you need the person to decide (leave this out if nothing)`;
+- Up to 3 short questions the person must decide (leave this out if nothing)`;
 
 /** Put before the person's ask in an Ask turn. */
 export const ASK_NOTE = "Ask mode: answer the question. Look at the project as you need (read and list files, look at the preview, search the docs), but change nothing. If the answer is a change, say what you would change and where; don't make it.";
