@@ -9,7 +9,7 @@ import { deployRun, setRun as set } from "./state";
 import { loadDeployEnv } from "./env";
 import { envNames, envSummary } from "./envVars";
 import { credentials, deployKey, projectPrefs, type CredentialProvider } from "./store";
-import { deployTargets, targetOf } from "./targets";
+import { openProject, targetOf } from "./targets";
 import { DeployError, type DeployContext, type DeployOutcome, type DeployRecord, type LogLevel, type ProviderId } from "./types";
 
 export type { ProviderId } from "./types";
@@ -25,8 +25,11 @@ export const deployNet = (): typeof fetch => (fixtureMode() ? fixtureNet : netFe
 /** Name rules per provider (each target's nameMax): Vercel ≤100, Worker names ≤63, Railway is free-form. */
 export const nameFor = (provider: ProviderId, projectName: string) => slug(projectName, targetOf(provider).nameMax);
 
-/** `hash`: the deployKey Keep in sync already took (./sync); otherwise it is taken here. */
-export async function runDeploy(provider: ProviderId, opts: { projectId: string; projectName: string; name: string; auto?: boolean; hash?: string }): Promise<DeployOutcome | null> {
+/**
+ * `hash`: the deployKey Keep in sync already took (./sync); otherwise it is taken here.
+ * `pick`: the parts to ship, for a target that takes a choice; the last choice when left out.
+ */
+export async function runDeploy(provider: ProviderId, opts: { projectId: string; projectName: string; name: string; auto?: boolean; hash?: string; pick?: string[] }): Promise<DeployOutcome | null> {
   if (deployRun().status === "running") return null;
   controller = new AbortController();
   const signal = controller.signal;
@@ -43,14 +46,20 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
     net: deployNet(),
     projectId: opts.projectId,
     projectName: opts.projectName,
+    kind: openProject(opts.projectId).kind,
     name: opts.name,
     env: {},
   };
   try {
-    await projectPrefs.patch(opts.projectId, (p) => ({ ...p, target: provider, names: { ...p.names, [provider]: opts.name } }));
+    const prefs = await projectPrefs.patch(opts.projectId, (p) => ({
+      ...p, target: provider, names: { ...p.names, [provider]: opts.name },
+      ...(opts.pick ? { picks: { ...p.picks, [provider]: opts.pick } } : {}),
+    }));
+    ctx.pick = opts.pick ?? prefs.picks?.[provider];
     // The project's secrets and Deploy's database URL, as the host's variables (./envVars).
-    // A download ships none: the .zip is the source, and its owner sets their own .env.
-    if (target.host) {
+    // A download ships none: the .zip is the source, and its owner sets their own .env. Nor
+    // does a live site: it keeps its own settings.
+    if (target.host && !target.liveSite) {
       const { env, fieldOverridden } = await loadDeployEnv(opts.projectId);
       ctx.env = env;
       const summary = envSummary(envNames(env));
@@ -58,7 +67,7 @@ export async function runDeploy(provider: ProviderId, opts: { projectId: string;
       if (fieldOverridden) log("DATABASE_URL comes from the project's secrets, not the database URL in Publish.", "warn");
     }
     // Taken before the files are read: a change made during the deploy makes it stale.
-    const hash = !target.host ? undefined : opts.hash ?? (await deployKey(await ctx.guest.fingerprint?.().catch(() => undefined), ctx.env));
+    const hash = !target.host || target.liveSite ? undefined : opts.hash ?? (await deployKey(await ctx.guest.fingerprint?.().catch(() => undefined), ctx.env));
     let cred: unknown;
     // Noveo hosting signs in with the Noveo account (./targets `account`); its API answers a missing sign-in.
     if (target.needsAccount && !target.account) {
@@ -93,7 +102,5 @@ export { targetOf } from "./targets";
 
 /** ?deploy-fixture=all also offers the blocked targets, to check their flows. */
 const showAll = () => { try { return new URLSearchParams(location.search).get("deploy-fixture") === "all"; } catch { return false; } };
-/** Every target the Deploy dialog shows, in registry order; a blocked one works once the extension or a Relay can reach it (./reach). */
-export const targetIds = (): ProviderId[] => deployTargets.ids();
 /** Whether a target needs the extension or a Relay to deploy from here. */
 export const needsBridge = (p: ProviderId) => !showAll() && !!targetOf(p).blocked;

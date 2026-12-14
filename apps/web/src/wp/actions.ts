@@ -79,7 +79,7 @@ export async function restoreIntoNewProject(name: string, file: File, opts: { ph
 }
 
 /** The open project's files under `folder` (e.g. plugins/acme), relative to it. */
-async function folderFiles(folder: string): Promise<FileEntry[]> {
+export async function folderFiles(folder: string): Promise<FileEntry[]> {
   const r = await guestExec("sh", ["-c", `cd ${APP_DIR} && [ -d "$1" ] && tar cf - -C "$1" . || exit 3`, "sh", folder]);
   if (r.exitCode === 3) throw new Error(`There's no ${folder} folder in this project`);
   const { unpackTar } = await import("modern-tar");

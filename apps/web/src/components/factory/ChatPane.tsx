@@ -28,6 +28,7 @@ const builtAs = (kind?: string) => kind === "wordpress" ? "It's built as WordPre
 import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
 import { QuestionCard } from "./chat/Question";
 import { SecretRequestCard } from "./packages/SecretRequestCard";
+import { PublishRequestCard } from "./deploy/PublishRequestCard";
 import { cn } from "@/ui/utils";
 import { MarkdownText } from "./chat/Markdown";
 import { attachRefusals, useFactoryRuntime, type MetaData, type PlanData } from "./chat/runtime";
@@ -220,6 +221,7 @@ function Composer() {
       {setup && <SetupCard setup={setup} waiting={waiting} onOpenSettings={openSettings} />}
       <QuestionCard />
       <SecretRequestCard />
+      <PublishRequestCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <RoomTurn />
       <QueuedMessages />

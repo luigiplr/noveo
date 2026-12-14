@@ -3,6 +3,7 @@ import { RefreshCw, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { OPEN_PUBLISH_EVENT } from "@/deploy/approvals";
 import { feedPublish, planNow, usePublish } from "@/deploy/publish";
 import { publishPlan } from "@/deploy/publishPlan";
 import { hostIds } from "@/deploy/targets";
@@ -84,6 +85,12 @@ export function DeployButton() {
   }, [status, open, projectId]);
 
   const openDialog = () => { setCard(false); setMounted(true); setOpen(true); };
+  // The agent's publish card opens it for a target that needs setting up (src/deploy/approvals.ts).
+  useEffect(() => {
+    const show = () => { setCard(false); setMounted(true); setOpen(true); };
+    window.addEventListener(OPEN_PUBLISH_EVENT, show);
+    return () => window.removeEventListener(OPEN_PUBLISH_EVENT, show);
+  }, []);
   /** Update the last publish's host. A host behind CORS needs the extension or Relay first. */
   const update = async () => {
     const now = planNow();

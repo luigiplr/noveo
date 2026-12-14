@@ -1,6 +1,7 @@
 /** A deploy target's id in the registry (./targets): a built-in one, or an extension's. */
 export type ProviderId = string;
-export type BuiltinProviderId = "noveo" | "vercel" | "cloudflare" | "railway" | "zip";
+/** "wp-live": a WordPress project's linked live site (./wordpress); "wp-zip": its wp-content as a .zip. */
+export type BuiltinProviderId = "noveo" | "vercel" | "cloudflare" | "railway" | "zip" | "wp-live" | "wp-zip";
 
 export type LogLevel = "info" | "step" | "warn" | "error" | "build" | "ok";
 export type LogLine = { t: number; level: LogLevel; text: string };
@@ -29,6 +30,8 @@ export type ProjectDeployPrefs = {
   ids: { railway?: { projectId: string; environmentId: string; serviceId: string; domain?: string } };
   /** Keep in sync: the provider this project redeploys to after its files change (./sync). */
   link?: { provider: ProviderId; since: number } | null;
+  /** The parts chosen last per target, for a target that ships a choice (a WordPress site's plugin and theme folders). */
+  picks?: Partial<Record<ProviderId, string[]>>;
 };
 
 export type SourceFile = { path: string; bytes: Uint8Array };
@@ -44,6 +47,10 @@ export type DeployContext = {
   projectId: string;
   /** The project's display name in Noveo. */
   projectName: string;
+  /** What the project is (src/kinds.ts): "next", another Node framework, or "wordpress". */
+  kind: string;
+  /** The parts to ship, for a target that takes a choice (a WordPress site's plugin and theme folders). */
+  pick?: string[];
   /** The name to use on the provider (already slugged). */
   name: string;
   /** Variables the host gets (the project's secrets and DATABASE_URL, ./envVars): never logged, never in an uploaded file. */

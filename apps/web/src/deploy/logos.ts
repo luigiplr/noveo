@@ -1,9 +1,10 @@
-// Provider marks, as SVG path data in a 24×24 box: Vercel, Cloudflare and Railway from the
-// simple-icons package (CC0 1.0; the marks are their owners' trademarks, shown only to name
-// the provider). Only these three SVG files are bundled. The archive mark is ours.
+// Provider marks, as SVG path data in a 24×24 box: Vercel, Cloudflare, Railway and WordPress
+// from the simple-icons package (CC0 1.0; the marks are their owners' trademarks, shown only to
+// name the provider). Only these four SVG files are bundled. The archive mark is ours.
 import cloudflareSvg from "simple-icons/icons/cloudflare.svg?raw";
 import railwaySvg from "simple-icons/icons/railway.svg?raw";
 import vercelSvg from "simple-icons/icons/vercel.svg?raw";
+import wordpressSvg from "simple-icons/icons/wordpress.svg?raw";
 import type { BuiltinProviderId } from "./types";
 
 const pathOf = (svg: string) => svg.match(/ d="([^"]+)"/)?.[1] ?? "";
@@ -16,6 +17,8 @@ export const LOGO_PATHS: Record<BuiltinProviderId, string> = {
   noveo: "M4 21V11.5a6.5 6.5 0 0 1 13 0V21h-2.75v-9.5a3.75 3.75 0 0 0-7.5 0V21zM20 2.75a2.25 2.25 0 1 1 0 4.5a2.25 2.25 0 0 1 0-4.5z",
   // A box with a lid and a down arrow cut out (evenodd).
   zip: "M3 3h18v5H3zM4 9h16v12H4zM10.75 11.5h2.5v4.25h2.25L12 19.25l-3.5-3.5h2.25z",
+  "wp-live": pathOf(wordpressSvg),
+  "wp-zip": "M3 3h18v5H3zM4 9h16v12H4zM10.75 11.5h2.5v4.25h2.25L12 19.25l-3.5-3.5h2.25z",
 };
 
 /** Paths drawn as strokes (the success and failure marks), in the same 24×24 box. */

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EXTENSION_OFFERED } from "@/extension";
-import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, RefreshCw, Rocket, Square } from "lucide-react";
+import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, Link2, RefreshCw, Rocket, Sparkles, Square, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { cancelDeploy, nameFor, needsBridge, resetDeploy, runDeploy, targetIds, targetOf, useDeployRun, type ProviderId } from "@/deploy";
-import { deployTargets, targetOffered } from "@/deploy/targets";
+import { cancelDeploy, nameFor, needsBridge, resetDeploy, runDeploy, targetOf, useDeployRun, type ProviderId } from "@/deploy";
+import { deployTargets, targetOffered, targetsFor } from "@/deploy/targets";
 import { useDeployEnvNames } from "@/deploy/env";
 import { envSummary } from "@/deploy/envVars";
 import { fixtureMode } from "@/deploy/fixtures";
@@ -18,6 +18,9 @@ import { projectPrefs, projectSecrets, type CredentialProvider } from "@/deploy/
 import { setSyncLink, useSyncStatus, type SyncStatus } from "@/deploy/sync";
 import type { DeployRecord, LogLine, ProjectDeployPrefs } from "@/deploy/types";
 import { useFactory } from "@/ui/factory";
+import { openWpDialog } from "@/wp/dialogs";
+import { AgentHandoff } from "./AgentHandoff";
+import { useCodeFolders, WpLivePanel } from "./WpLivePanel";
 import { exec } from "@/linux";
 import { RELAY_EVENT } from "@/relay";
 import { cn } from "@/ui/utils";
@@ -53,8 +56,15 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const projects = useFactory((s) => s.projects);
   const projectId = useFactory((s) => s.projectId);
   const linuxReady = useFactory((s) => s.linuxReady);
-  const projectName = projects.find((p) => p.id === projectId)?.name ?? "My app";
+  const project = projects.find((p) => p.id === projectId);
+  const projectName = project?.name ?? "My app";
   const pid = projectId ?? "default";
+  // Each kind of project is offered its own targets (src/deploy/targets.ts `kinds`).
+  const kind = project?.kind ?? "next";
+  const site = project?.wp?.site;
+  const ids = targetsFor(kind).filter((p) => !targetOf(p).own);
+  const firstTarget = ids.includes("vercel") ? "vercel" : ids[0] ?? "zip";
+  const [handoff, setHandoff] = useState(false);
 
   const status = useDeployRun((s) => s.status);
   const runProvider = useDeployRun((s) => s.provider);
@@ -67,14 +77,15 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [name, setName] = useState("");
 
   // Picked again when the dialog opens, the saved target changes, or the project does.
-  const pickKey = `${open}:${prefs?.target}:${pid}`;
+  const pickKey = `${open}:${prefs?.target}:${pid}:${kind}`;
   const [pickedFor, setPickedFor] = useState<string | null>(null);
   if (pickKey !== pickedFor) {
     setPickedFor(pickKey);
+    if (!open) setHandoff(false);
     if (open && prefs) {
       if (status === "running" && runProvider) setTarget(runProvider);
       else {
-        const t = prefs.target && targetOffered(prefs.target) ? prefs.target : "vercel";
+        const t = prefs.target && targetOffered(prefs.target, kind) ? prefs.target : firstTarget;
         setTarget(t);
         setName(prefs.names[t] ?? nameFor(t, projectName));
       }
@@ -88,13 +99,28 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (status !== "idle") resetDeploy();
   };
 
-  const cred = useCredential((target === "zip" || target === "noveo" ? "vercel" : target) as CredentialProvider);
+  const t = targetOf(target);
+  // A saved token, for the targets that take one (Noveo hosting and a live site have their own account).
+  const tokenTarget = t.needsAccount && !t.account;
+  const cred = useCredential((tokenTarget ? target : "vercel") as CredentialProvider);
   // Noveo hosting signs in to a Noveo account (src/account), not a pasted token.
   const account = useAccount((s) => s.user);
-  const connected = target === "zip" || (target === "noveo" ? !!account : !!cred);
+  const connected = !t.needsAccount || (target === "noveo" ? !!account : t.liveSite ? !!site : !!cred);
+  // A host serves the app at a link; a live site is the person's own; a download is neither.
+  const hosting = t.host && !t.liveSite;
+  // A WordPress project pushes the folders ticked here (src/deploy/wordpress.ts).
+  const folders = useCodeFolders(open && kind === "wordpress" && (linuxReady || fixtureMode()));
+  const [pick, setPick] = useState<string[]>([]);
+  const [pickFrom, setPickFrom] = useState<unknown>(null);
+  if (folders && prefs && pickFrom !== folders) {
+    setPickFrom(folders);
+    const saved = prefs.picks?.["wp-live"]?.filter((f) => folders.includes(f));
+    const own = project?.wp?.slug ? folders.filter((f) => f === `plugins/${project.wp!.slug}` || f === `themes/${project.wp!.slug}`) : [];
+    setPick(saved?.length ? saved : own.length ? own : folders);
+  }
   const [connecting, setConnecting] = useState(false);
   // Cloudflare and Railway answer servers only; the extension or a Relay can carry the calls.
-  const bridged = targetIds().some(needsBridge);
+  const bridged = ids.some(needsBridge);
   const reach = useReachBlocked(open && bridged, open && needsBridge(target));
   const blocked = needsBridge(target) && reach.ok === false;
   const checking = needsBridge(target) && reach.ok === undefined;
@@ -107,25 +133,34 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const showRun = status !== "idle" && runProvider === target && runProject === pid;
   const running = status === "running";
   const waitingLinux = !fixture && !linuxReady;
-  const zipDone = showRun && status === "done" && target === "zip";
+  const zipDone = showRun && status === "done" && !t.host;
   const mode = !showRun || zipDone ? "idle" : running ? "launch" : status === "done" ? "done" : "error";
 
   // The security check runs first (./security): a must fix holds the publish until it's fixed or waived.
-  const security = useSecurityGate(pid, open);
-  const held = security.blocked && target !== "zip" && !showRun;
+  const security = useSecurityGate(pid, open && hosting);
+  const held = security.blocked && hosting && !showRun;
+  const noPick = !!t.liveSite && !pick.length;
   const deploy = async (anyway = false) => {
-    if (running || !connected || waitingLinux || blocked || checking || security.checking) return;
+    if (running || !connected || waitingLinux || blocked || checking || security.checking || noPick) return;
     setName(cleanName);
     if (anyway) waiveSecurity();
-    else if (target !== "zip" && !fixture && !(await security.pass())) return;
-    void runDeploy(target, { projectId: pid, projectName, name: cleanName });
+    else if (hosting && !fixture && !(await security.pass())) return;
+    void runDeploy(target, { projectId: pid, projectName, name: cleanName, ...(t.liveSite ? { pick } : {}) });
   };
+  const linkSite = () => { onOpenChange(false); openWpDialog({ kind: "connect", newProject: false }); };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         {open && <LaunchBand provider={target} mode={mode} className="h-32 sm:h-40" />}
 
+        {handoff ? (
+          <AgentHandoff
+            handoff={{ kind, projectName, file: `${slug(projectName)}.zip`, site, folders: kind === "wordpress" ? (pick.length ? pick : folders ?? []) : undefined }}
+            ready={linuxReady || fixture}
+            onBack={() => setHandoff(false)}
+          />
+        ) : (<>
         <DialogBody className="pt-5">
           <DialogHeader className="flex-row items-center gap-2 p-0 pr-6">
             <DialogTitle className="text-title">Publish</DialogTitle>
@@ -134,10 +169,10 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <DialogDescription className="sr-only">To your own account.</DialogDescription>
           </DialogHeader>
 
-          {PRO_LIVE && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={targetOf("noveo").hostname(cleanName)} last={prefs?.last.noveo} linked={linkedTo === "noveo"} onChoose={() => choose("noveo")} />}
-          {PRO_LIVE && <p className="-mb-1.5 px-0.5 text-2xs text-muted-foreground">Or your own account</p>}
-          <div role="radiogroup" aria-label="Target" className="grid grid-cols-4 gap-1.5">
-            {targetIds().filter((p) => !targetOf(p).own).map((p) => {
+          {PRO_LIVE && ids.length !== targetsFor(kind).length && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={targetOf("noveo").hostname(cleanName)} last={prefs?.last.noveo} linked={linkedTo === "noveo"} onChoose={() => choose("noveo")} />}
+          {PRO_LIVE && ids.length !== targetsFor(kind).length && <p className="-mb-1.5 px-0.5 text-2xs text-muted-foreground">Or your own account</p>}
+          <div role="radiogroup" aria-label="Target" className={cn("grid gap-1.5", COLS[ids.length] ?? "grid-cols-4")}>
+            {ids.map((p) => {
               const on = target === p;
               const off = needsBridge(p) && reach.ok === false;
               return (
@@ -181,8 +216,9 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           ) : (
             <>
               {target === "noveo" && (account ? <NoveoAccountRow email={account.email} name={account.name} /> : <SignInPanel title="Sign in to host on Noveo" line="Your code, chats and keys stay in this browser. We keep your email and the sites you publish." onChatGPT={chatgptForAgent} />)}
-              {target !== "zip" && target !== "noveo" && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
-              {connected && (
+              {t.liveSite && <WpLivePanel site={site} folders={folders} pick={pick} onPick={setPick} />}
+              {tokenTarget && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
+              {connected && !t.liveSite && (
                 <div className="flex h-9 items-center rounded-md border bg-background pr-3 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
                   <Input
                     aria-label="Name"
@@ -196,17 +232,22 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   <span className="shrink-0 truncate font-mono text-2xs text-muted-foreground">{targetOf(target).hostname(cleanName, last).slice(cleanName.length)}</span>
                 </div>
               )}
-              {connected && target !== "zip" && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
-              {connected && target !== "zip" && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} fromSecrets={!!envLine?.includes("DATABASE_URL")} onChange={() => setEnvRev((n) => n + 1)} />}
-              {connected && target !== "zip" && envLine && <p className="truncate text-xs text-muted-foreground" title={envLine}>{envLine}</p>}
-              {connected && target !== "zip" && <SecurityLine projectId={pid} onSent={() => onOpenChange(false)} />}
+              {connected && hosting && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
+              {connected && hosting && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} fromSecrets={!!envLine?.includes("DATABASE_URL")} onChange={() => setEnvRev((n) => n + 1)} />}
+              {connected && hosting && envLine && <p className="truncate text-xs text-muted-foreground" title={envLine}>{envLine}</p>}
+              {connected && hosting && <SecurityLine projectId={pid} onSent={() => onOpenChange(false)} />}
               {last && <LastDeploy rec={last} />}
-              {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {cleanName}.zip</p>}
+              {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {t.hostname(cleanName)}</p>}
             </>
           )}
         </DialogBody>
 
         <DialogFooter className="flex-row justify-end">
+          {!running && !held && (
+            <Button variant="ghost" className="mr-auto text-muted-foreground" onClick={() => setHandoff(true)}>
+              <Sparkles className="size-3.5" /> <span className="max-sm:hidden">Use your agent</span><span className="sm:hidden">Agent</span>
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{running ? "Hide" : "Close"}</Button>
           {running && showRun ? (
             <Button variant="outline" onClick={cancelDeploy}><Square className="size-3 fill-current" /> Stop</Button>
@@ -219,21 +260,27 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <Button onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: targetOf(target).api } }))}>
               <Cable className="size-3.5" /> Set up
             </Button>
-          ) : target === "noveo" && !connected ? null : !connected && cred === null ? (
+          ) : target === "noveo" && !connected ? null : t.liveSite && !connected ? (
+            <Button onClick={linkSite}><Link2 className="size-3.5" /> Link site</Button>
+          ) : !connected && cred === null ? (
             <Button type="submit" form={CONNECT_FORM} disabled={connecting}>
               {connecting && <Spinner />} Connect
             </Button>
           ) : (
-            <Button onClick={() => void deploy()} disabled={!connected || waitingLinux || checking || security.checking || (running && !showRun)}>
-              {waitingLinux || security.checking ? <Spinner /> : <Rocket className="size-3.5" />}
-              {waitingLinux ? "Starting Linux…" : security.checking ? "Checking…" : target === "zip" ? "Download" : showRun && status === "error" ? "Try again" : last || (showRun && status === "done") ? "Update" : "Publish"}
+            <Button onClick={() => void deploy()} disabled={!connected || waitingLinux || checking || security.checking || noPick || (running && !showRun)}>
+              {waitingLinux || security.checking ? <Spinner /> : t.liveSite ? <Upload className="size-3.5" /> : <Rocket className="size-3.5" />}
+              {waitingLinux ? "Starting Linux…" : security.checking ? "Checking…" : !t.host ? "Download" : showRun && status === "error" ? "Try again" : t.liveSite ? `Push ${pick.length} folder${pick.length === 1 ? "" : "s"}` : last || (showRun && status === "done") ? "Update" : "Publish"}
             </Button>
           )}
         </DialogFooter>
+        </>)}
       </DialogContent>
     </Dialog>
   );
 }
+
+/** The target grid's columns, by how many targets the kind is offered. */
+const COLS: Record<number, string> = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
 
 function TargetDot({ provider, last, linked }: { provider: ProviderId; last?: DeployRecord; linked: boolean }) {
   const status = useDeployRun((s) => (s.provider === provider ? s.status : "idle"));

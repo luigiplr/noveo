@@ -1,7 +1,7 @@
 // Vercel, through the official SDK (@vercel/sdk, its tree-shakable functions) over the
-// no-CORS tunnel: the app's source goes up as a deployment and Vercel builds it (framework
-// "nextjs"). The project is created on the first deploy, then reused. Files go inline when
-// small, else by SHA (uploadFile first).
+// no-CORS tunnel: the app's source goes up as a deployment and Vercel builds it (Next.js, or an
+// Expo app's web export, `vercelBuild`). The project is created on the first deploy, then
+// reused. Files go inline when small, else by SHA (uploadFile first).
 import { VercelCore } from "@vercel/sdk/core.js";
 import { deploymentsCreateDeployment } from "@vercel/sdk/funcs/deploymentsCreateDeployment.js";
 import { deploymentsGetDeployment } from "@vercel/sdk/funcs/deploymentsGetDeployment.js";
@@ -25,6 +25,22 @@ import { DeployError, type DeployContext, type DeployOutcome, type SourceFile } 
 
 export const VERCEL_TOKEN_URL = "https://vercel.com/account/settings/tokens";
 const INLINE_MAX = 6 * 2 ** 20;
+
+/**
+ * How Vercel builds each kind it takes. Expo has no Vercel preset: its web export (Expo Router,
+ * output "single") goes to dist/, and every path that isn't a file falls back to the app.
+ */
+function vercelBuild(kind: string) {
+  if (kind === "expo") {
+    const commands = { buildCommand: "npx expo export --platform web", outputDirectory: "dist" };
+    return {
+      create: commands,
+      settings: { framework: null, ...commands },
+      extra: [{ path: "vercel.json", text: JSON.stringify({ rewrites: [{ source: "/(.*)", destination: "/" }] }, null, 2) + "\n" }],
+    };
+  }
+  return { create: { framework: "nextjs" as const }, settings: { framework: "nextjs" as const }, extra: [] };
+}
 
 const client = (net: typeof fetch, token: string) =>
   new VercelCore({ bearerToken: token, httpClient: new HTTPClient({ fetcher: (input, init) => net(input, init) }) });
@@ -68,6 +84,7 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
   const v = client(ctx.net, cred.token);
   const teamId = cred.teamId;
   const opts = { fetchOptions: { signal } };
+  const build = vercelBuild(ctx.kind);
 
   log(`Vercel project "${ctx.name}"${cred.teamName ? ` in ${cred.teamName}` : ""}`, "step");
   try {
@@ -75,7 +92,7 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
     log("Using the existing project.");
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 404) throw e;
-    await value(projectsCreateProject(v, { teamId, requestBody: { name: ctx.name, framework: "nextjs" } }, opts), signal);
+    await value(projectsCreateProject(v, { teamId, requestBody: { name: ctx.name, ...build.create } }, opts), signal);
     log("Created the project.", "ok");
   }
 
@@ -91,7 +108,8 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
   const migrations = source.filter((f) => /^db\/migrations\/.+\.sql$/.test(f.path)).length;
   if (source.some((f) => f.path === "lib/db.js") && !ctx.env.DATABASE_URL) log("The app has a database, but no database URL is set. Add one in Deploy so the live site can store data.", "warn");
   else if (ctx.env.DATABASE_URL && migrations) log(`Your database needs the tables from db/migrations (${migrations} file${migrations === 1 ? "" : "s"}): run them in its SQL editor, in order, if they aren't there yet.`, "warn");
-  const files = forHost(source, log);
+  const files = forHost(source, log, "", ctx.kind);
+  for (const x of build.extra) if (!files.some((f) => f.path === x.path)) files.push({ path: x.path, bytes: new TextEncoder().encode(x.text) });
   const total = files.reduce((n, f) => n + f.bytes.length, 0);
   const refs = total <= INLINE_MAX ? inline(files) : await uploadBySha(ctx, v, teamId, files);
 
@@ -99,7 +117,7 @@ export async function deployVercel(ctx: DeployContext, cred: Credentials["vercel
   let dep = await value(deploymentsCreateDeployment(v, {
     teamId,
     skipAutoDetectionConfirmation: "1",
-    requestBody: { name: ctx.name, project: ctx.name, target: "production", files: refs, projectSettings: { framework: "nextjs" }, meta: { source: "noveo" } },
+    requestBody: { name: ctx.name, project: ctx.name, target: "production", files: refs, projectSettings: build.settings, meta: { source: "noveo" } },
   }, opts), signal);
   log(`Deployment ${dep.id}: ${dep.inspectorUrl ?? `https://${dep.url}`}`);
 

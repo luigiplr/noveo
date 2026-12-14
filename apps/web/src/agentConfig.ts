@@ -68,6 +68,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "download_image", label: "Download an image" },
       { name: "ask_user", label: "Ask you questions" },
       { name: "notify_user", label: "Notifications" },
+      { name: "publish", label: "Publish" },
     ],
   },
 ];

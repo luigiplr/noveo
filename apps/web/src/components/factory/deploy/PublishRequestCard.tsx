@@ -1,0 +1,60 @@
+// The agent asks to publish: a card above the composer, like an extension's key request. The
+// publish tool (src/tools/publish.ts) waits for Publish or Not now (src/deploy/approvals.ts).
+import { Rocket, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { answerPublish, OPEN_PUBLISH_EVENT, usePublishRequest } from "@/deploy/approvals";
+import { targetOf } from "@/deploy/targets";
+import { Logo } from "./Logo";
+
+export function PublishRequestCard() {
+  const req = usePublishRequest();
+  if (!req) return null;
+  const t = targetOf(req.target);
+
+  if (req.kind === "setup") {
+    return (
+      <Card label={`Set up ${t.label}`} target={req.target}
+        title={`Publish ${req.projectName} to ${t.label}?`}
+        line={`${t.label} needs setting up first: ${req.reason}.`}>
+        <Button variant="ghost" size="sm" onClick={() => answerPublish(req.id, "decline")}>Not now</Button>
+        <Button size="sm" onClick={() => { answerPublish(req.id, "publish"); window.dispatchEvent(new CustomEvent(OPEN_PUBLISH_EVENT)); }}>Open Publish</Button>
+      </Card>
+    );
+  }
+
+  const live = t.liveSite;
+  const n = req.pick?.length ?? 0;
+  return (
+    <Card label="The agent asks to publish" target={req.target}
+      title={live ? `Push ${n} folder${n === 1 ? "" : "s"} to ${req.host}?` : `${req.update ? "Update" : "Publish"} ${req.projectName} on ${t.label}?`}
+      line={live ? "Each folder replaces the live copy, which your site keeps first. Posts and settings stay as they are." : req.host}>
+      {live && req.pick && (
+        <ul className="mr-auto min-w-0 basis-full space-y-0.5 pb-1 font-mono text-2xs text-muted-foreground">
+          {req.pick.map((f) => <li key={f} className="truncate">{f}</li>)}
+        </ul>
+      )}
+      <Button variant="ghost" size="sm" onClick={() => answerPublish(req.id, "decline")}>Not now</Button>
+      <Button size="sm" autoFocus onClick={() => answerPublish(req.id, "publish")}>
+        {live ? <Upload className="size-3.5" /> : <Rocket className="size-3.5" />}
+        {live ? "Push" : req.update ? "Update" : "Publish"}
+      </Button>
+    </Card>
+  );
+}
+
+function Card({ label, target, title, line, children }: { label: string; target: string; title: string; line: string; children: React.ReactNode }) {
+  return (
+    <div role="region" aria-label={label} className="mb-2 rounded-2xl border bg-surface px-4 py-3.5 animate-in fade-in slide-in-from-bottom-1 duration-200">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-muted"><Logo provider={target} className="size-4" /></span>
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="space-y-0.5">
+            <p className="text-ui font-medium">{title}</p>
+            <p className="text-xs break-words text-muted-foreground">{line}</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

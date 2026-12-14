@@ -100,11 +100,14 @@ const FACTORY_CONFIG = /basePath:\s*["']\/preview["']/;
 
 /**
  * The files as a host should build them. `next.config.*` loses the factory's dev-only
- * settings; package.json gains `build` and `start` scripts when it has none.
+ * settings; a Next.js package.json gains `build` and `start` scripts when it has none. An Expo
+ * app's app.json loses the preview's base path (experiments.baseUrl, src/frameworks.ts).
  */
-export function forHost(files: SourceFile[], log: DeployContext["log"], configExtra = ""): SourceFile[] {
+export function forHost(files: SourceFile[], log: DeployContext["log"], configExtra = "", kind = "next"): SourceFile[] {
   const dec = new TextDecoder();
   return files.map((f) => {
+    if (kind === "expo" && f.path === "app.json") return { path: f.path, bytes: enc.encode(expoAppJson(dec.decode(f.bytes))) };
+    if (kind !== "next") return f;
     if (/^next\.config\.(mjs|js|ts)$/.test(f.path)) {
       const text = dec.decode(f.bytes);
       if (FACTORY_CONFIG.test(text) || configExtra) {
@@ -127,6 +130,19 @@ export function forHost(files: SourceFile[], log: DeployContext["log"], configEx
     }
     return f;
   });
+}
+
+/** app.json without experiments.baseUrl: the preview serves the app at /preview, a host at the root. */
+function expoAppJson(text: string): string {
+  try {
+    const app = JSON.parse(text);
+    const exp = app?.expo?.experiments;
+    if (!exp || !("baseUrl" in exp)) return text;
+    delete exp.baseUrl;
+    return JSON.stringify(app, null, 2) + "\n";
+  } catch {
+    throw new DeployError("app.json isn't valid JSON.");
+  }
 }
 
 /** Lowercase letters, digits and dashes, as every host's project names allow. */

@@ -1,9 +1,11 @@
 // Where a project can be deployed: one registry entry per target. Noveo's own hosting (Pro),
-// Vercel, Cloudflare, Railway and the .zip download are built in and registered here; an
-// extension's deploy targets register beside them (src/ext/). Each target's code loads only
-// when it deploys.
+// Vercel, Cloudflare, Railway and the .zip download are built in and registered here, and so
+// are a WordPress project's two (its linked live site, its wp-content); an extension's deploy
+// targets register beside them (src/ext/). Each target names the project kinds it serves, and
+// its code loads only when it deploys.
 import { Registry } from "@/registry";
 import { accountState, PRO_LIVE } from "@/account/session";
+import { getState } from "@/ui/factory/store";
 import { LOGO_PATHS } from "./logos";
 import { SITES_DOMAIN } from "./noveo";
 import { credentials, type CredentialProvider, type Credentials } from "./store";
@@ -40,6 +42,16 @@ export type DeployTarget = {
   account?: () => unknown;
   /** Noveo's own hosting: shown above the others in Publish, and only while Pro is offered. */
   own?: boolean;
+  /**
+   * The project kinds it publishes (src/kinds.ts). Omitted: every kind but WordPress, whose
+   * sites run on PHP and go to their own targets.
+   */
+  kinds?: string[];
+  /**
+   * Updates a site the person already runs (a WordPress site through Noveo Connect) instead of
+   * hosting the app: no Keep in sync, no host variables, no database URL.
+   */
+  liveSite?: boolean;
   /** Runs the deploy. `cred` is the saved credential, already renewed, when `needsAccount` (none with `account`). */
   deploy(ctx: DeployContext, cred: unknown): Promise<DeployOutcome>;
 };
@@ -63,8 +75,21 @@ export async function targetConnected(id: ProviderId): Promise<boolean> {
   return !!(await credentials.get(id as CredentialProvider).catch(() => undefined));
 }
 
-/** Whether a target is offered here: Noveo's own hosting only while Pro is offered. */
-export const targetOffered = (id: ProviderId) => deployTargets.has(id) && (!targetOf(id).own || PRO_LIVE);
+/** A project's kind and WordPress link, as the deploys read them: the open project's, or the one with this id. */
+export function openProject(id?: string) {
+  const s = getState();
+  const p = s.projects.find((x) => x.id === (id ?? s.projectId));
+  return { id: p?.id ?? s.projectId, name: p?.name ?? "My app", kind: p?.kind ?? "next", wpSite: p?.wp?.site, wpSlug: p?.wp?.slug };
+}
+
+/** Whether a target serves projects of this kind (./targets `kinds`). */
+const servesKind = (t: DeployTarget, kind: string) => (t.kinds ? t.kinds.includes(kind) : kind !== "wordpress");
+
+/** Whether a target is offered here: for this kind of project, and Noveo's own hosting only while Pro is offered. */
+export const targetOffered = (id: ProviderId, kind: string = openProject().kind) => deployTargets.has(id) && (!targetOf(id).own || PRO_LIVE) && servesKind(targetOf(id), kind);
+
+/** The targets a kind of project is offered, in registry order (Noveo's own while Pro is offered). */
+export const targetsFor = (kind: string): ProviderId[] => deployTargets.ids().filter((id) => targetOffered(id, kind));
 
 /** The targets that serve the app at a link (Publish's hosts), in registry order. */
 export const hostIds = (): ProviderId[] => deployTargets.list().filter((t) => t.host).map((t) => t.id);
@@ -73,14 +98,16 @@ export const hostIds = (): ProviderId[] => deployTargets.list().filter((t) => t.
 
 // Pro: hosted by us on noveo.site (./noveo). The account is Noveo's own (src/account), not a token.
 deployTargets.register({
-  id: "noveo", label: "Noveo", blurb: "Hosted by us, with Pro", needsAccount: true, host: true, nameMax: 40, logo: LOGO_PATHS.noveo, own: true,
+  id: "noveo", label: "Noveo", blurb: "Hosted by us, with Pro", needsAccount: true, host: true, nameMax: 40, logo: LOGO_PATHS.noveo, own: true, kinds: ["next"],
   account: () => accountState().user,
   hostname: (name) => `${name}.${SITES_DOMAIN}`,
   deploy: async (ctx) => (await import("./noveo")).deployNoveo(ctx),
 });
 
+// Next.js, and an Expo app's web build (./vercel `vercelBuild`). The other Node frameworks keep
+// their base path at /preview in their own config files, which a host build would keep too.
 deployTargets.register({
-  id: "vercel", label: "Vercel", blurb: "Full Next.js", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.vercel,
+  id: "vercel", label: "Vercel", blurb: "Full Next.js", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.vercel, kinds: ["next", "expo"],
   hostname: (name) => `${name}.vercel.app`,
   async deploy(ctx, cred) {
     const [{ deployVercel }, { freshVercelCredential }] = await Promise.all([import("./vercel"), import("./vercelSignIn")]);
@@ -89,7 +116,7 @@ deployTargets.register({
 });
 
 deployTargets.register({
-  id: "cloudflare", label: "Cloudflare", blurb: "Workers", needsAccount: true, host: true, nameMax: 54, logo: LOGO_PATHS.cloudflare,
+  id: "cloudflare", label: "Cloudflare", blurb: "Workers", needsAccount: true, host: true, nameMax: 54, logo: LOGO_PATHS.cloudflare, kinds: ["next"],
   blocked: "Cloudflare's API doesn't accept calls from a browser tab.", api: "https://api.cloudflare.com",
   // A Worker's account subdomain is known once it has deployed.
   hostname: (name, last) => `${name}.${last?.url.match(/^https:\/\/[^./]+\.([^./]+)\.workers\.dev/)?.[1] ?? "…"}.workers.dev`,
@@ -97,7 +124,7 @@ deployTargets.register({
 });
 
 deployTargets.register({
-  id: "railway", label: "Railway", blurb: "Node server", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.railway,
+  id: "railway", label: "Railway", blurb: "Node server", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.railway, kinds: ["next"],
   blocked: "Railway's API only accepts calls from railway.com.", api: "https://backboard.railway.com",
   hostname: (name) => `${name}-production.up.railway.app`,
   deploy: async (ctx, cred) => (await import("./railway")).deployRailway(ctx, cred as Credentials["railway"]),
@@ -109,11 +136,26 @@ deployTargets.register({
   deploy: (ctx) => exportZip(ctx),
 });
 
+// WordPress (src/wp): the linked live site, through the Noveo Connect plugin (./wordpress), and
+// the site's wp-content as a .zip. The live site is "connected" once the project links one.
+deployTargets.register({
+  id: "wp-live", label: "Live site", blurb: "Your WordPress", needsAccount: true, host: true, liveSite: true, kinds: ["wordpress"], nameMax: 58, logo: LOGO_PATHS["wp-live"],
+  account: () => openProject().wpSite,
+  hostname: () => { const site = openProject().wpSite; return site ? new URL(site).host : "Not linked"; },
+  deploy: async (ctx) => (await import("./wordpress")).pushLive(ctx),
+});
+
+deployTargets.register({
+  id: "wp-zip", label: "Download", blurb: "wp-content .zip", needsAccount: false, host: false, kinds: ["wordpress"], nameMax: 58, logo: LOGO_PATHS["wp-zip"], logoEvenOdd: true,
+  hostname: (name) => `${name}-wp-content.zip`,
+  deploy: async (ctx) => (await import("./wordpress")).downloadWpContent(ctx),
+});
+
 /** The project's source as a .zip, with a next.config and scripts that work outside Noveo. */
 async function exportZip(ctx: DeployContext): Promise<DeployOutcome> {
   ctx.log("Packing the project as a .zip", "step");
   const [{ forHost }, { download, zip }] = await Promise.all([import("./source"), import("./archive")]); // fflate, only when exporting
-  const files = forHost(await ctx.guest.source(ctx), ctx.log);
+  const files = forHost(await ctx.guest.source(ctx), ctx.log, "", ctx.kind);
   const bytes = zip(files, ctx.name);
   const filename = `${ctx.name}.zip`;
   download(bytes, filename, "application/zip");
