@@ -1,21 +1,21 @@
-// `noveo-browser` in the fx terminal: v0id-browser's tools (src/mcp/browserServer.ts, the ones
+// `browser` in the fx terminal: v0id-browser's tools (src/mcp/browserServer.ts, the ones
 // the chat agent has) as a shell command. libfx 0.0.20's terminal takes no host tools and no
 // MCP servers (its wasm has no import for either), but its shell runs through the host
 // (fxHost.ts workspace.exec), so this command is answered here in the page and never reaches
 // Linux. Screenshots go to the guest's /tmp, where fx's vision tool can open them.
 //
-//   noveo-browser                      the tools and their arguments
-//   noveo-browser get_window_state     a tool, no arguments
-//   noveo-browser click element_index=3
-//   noveo-browser evaluate '{"expression":"document.title"}'
+//   browser                      the tools and their arguments
+//   browser get_window_state     a tool, no arguments
+//   browser click element_index=3
+//   browser evaluate '{"expression":"document.title"}'
 import type { BrowserMcp } from "@/mcp/browserServer";
 import { guestExec } from "@/linux";
 import { check, navigate } from "./factory/previewCheck";
 
-const NAME = "noveo-browser";
-const SHOTS = "/tmp/noveo-browser";
+const NAME = "browser";
+const SHOTS = "/tmp/browser";
 
-/** Whether `command` is a `noveo-browser` call (on its own; see run for compound commands). */
+/** Whether `command` is a `browser` call (on its own; see run for compound commands). */
 export const isBrowserCommand = (command: string) => new RegExp(`^\\s*${NAME}(\\s|$)`).test(command);
 
 let mcp: Promise<BrowserMcp> | undefined;
@@ -85,7 +85,7 @@ async function toolHelp(name: string): Promise<string | null> {
 
 let shot = 0;
 
-/** Runs a `noveo-browser` command line: the output and exit code a shell command would give. */
+/** Runs a `browser` command line: the output and exit code a shell command would give. */
 export async function runBrowserCommand(command: string): Promise<{ code: number; output: string }> {
   const w = words(command.trim());
   if (!w) return { code: 2, output: `${NAME}: run it on its own, without pipes, redirects or other commands.` };
@@ -110,7 +110,7 @@ export async function runBrowserCommand(command: string): Promise<{ code: number
         const path = `${SHOTS}/shot-${++shot}.${ext}`;
         const bytes = Uint8Array.from(atob(c.data), (ch) => ch.charCodeAt(0));
         const wrote = await guestExec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", path], { input: bytes });
-        parts.push(wrote.exitCode === 0 ? `Screenshot: ${path} (open it with the vision tool to look at it)` : `Screenshot couldn't be saved: ${String(wrote.stderr)}`);
+        parts.push(wrote.exitCode === 0 ? `Screenshot: ${path}` : `Screenshot couldn't be saved: ${String(wrote.stderr)}`);
       }
     }
     return { code: r.isError ? 1 : 0, output: parts.join("\n\n") };
@@ -121,17 +121,9 @@ export async function runBrowserCommand(command: string): Promise<{ code: number
 
 /** What fx is told about the command, added to the home AGENTS.md it reads (never written to the disk). */
 export const BROWSER_GUIDE = `
-## The preview: \`${NAME}\`
+## Preview
 
-The app runs in a preview panel beside this terminal. \`${NAME}\` drives it like a person, as a
-shell command run on its own (no pipes or \`&&\`). \`${NAME}\` lists the tools, \`${NAME} <tool> --help\`
-shows one.
-
-- \`${NAME} check_preview\` after a change: build, server and runtime errors, and the page's text.
-- \`${NAME} get_window_state\` saves a screenshot (open it with the vision tool) and lists the page's
-  elements as \`[index] role "label"\`; \`${NAME} click element_index=3\`, \`type_text text="hi"\`,
-  \`press_key key=Return\`, \`scroll direction=down\`, \`navigate path=/about\` act on them.
-- Like DevTools: \`console_messages\`, \`network_requests failed=true\`,
-  \`evaluate expression='getComputedStyle(document.body).backgroundColor'\`, \`wait_for text=Saved\`.
-- Arguments are \`name=value\` (values parse as JSON when they can) or one \`'{json}'\` object.
+\`${NAME}\` drives the app's preview panel; run it alone (no pipes). \`${NAME}\` lists its tools. E.g.
+\`${NAME} check_preview\`, \`${NAME} get_window_state\` (screenshot path for vision, elements as [index]),
+\`${NAME} click element_index=3\`, \`${NAME} console_messages\`, \`${NAME} evaluate expression='document.title'\`.
 `;
