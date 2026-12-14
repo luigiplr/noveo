@@ -335,7 +335,9 @@ export function LinuxPane({ active }: { active: boolean }) {
   }), [act, openView, renaming, armed, activeId, modes, refocus, save]);
 
   return (
-    <div ref={root} className="relative h-full min-h-0 bg-term">
+    // Clipped, not hidden: a focused terminal (xterm's textarea) can still scroll a hidden box,
+    // and the whole side with it. Each terminal scrolls inside its own panel.
+    <div ref={root} className="relative h-full min-h-0 overflow-clip bg-term">
       <PanelsContext value={panels}>
         <DockContext value={dock}>
           <DockviewReact
