@@ -14,10 +14,12 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, CodeXml, Eye, File, FileCode2, FileJson, FilePlus2, FolderOpen, MessageSquare, SquareTerminal } from "lucide-react";
 import { HeaderTabs, PaneHeader } from "@/components/factory/PaneHeader";
 import { cn } from "@/ui/utils";
+import { ProjectMark } from "@/components/factory/wp/ProjectMark";
 
 type Tok = [string, string];
 type Run = {
   label: string;
+  kind: "next" | "wordpress" | "expo";
   prompt: string;
   reply: string;
   /** What the agent does, in order: [verb, target, extra, starts at (seconds)]. */
@@ -120,6 +122,7 @@ function HabitApp() {
 const RUNS: Run[] = [
   {
     label: "Next.js",
+    kind: "next",
     prompt: "A booking site for my pottery studio, with classes and spots left",
     reply: "Wheel and kiln is up. Classes and spots come from a Postgres database in your browser.",
     steps: [["edit", "app/page.tsx", "+13", 2.4], ["edit", "components/week.tsx", "+64", 4.6], ["bash", "drizzle-kit migrate", "", 6.2], ["bash", "next dev --turbopack", "", 7.2]],
@@ -145,6 +148,7 @@ const RUNS: Run[] = [
   },
   {
     label: "WordPress",
+    kind: "wordpress",
     prompt: "A WordPress site for my bakery, with today's bakes to order",
     reply: "Crumb & Co is up. WordPress and its database run in your browser.",
     steps: [["edit", "themes/crumb/front-page.php", "+42", 2.4], ["edit", "themes/crumb/style.css", "+88", 4.4], ["edit", "plugins/crumb-orders.php", "+57", 5.8], ["edit", "themes/crumb/functions.php", "+19", 7.0]],
@@ -169,6 +173,7 @@ const RUNS: Run[] = [
   },
   {
     label: "Expo",
+    kind: "expo",
     prompt: "A habit tracker app for my phone, with a daily streak",
     reply: "Streaks is up, in a phone-sized preview. Publishing puts it on Vercel.",
     steps: [["edit", "app/index.tsx", "+48", 2.4], ["edit", "components/streak.tsx", "+36", 4.6], ["bash", "npx expo install expo-haptics", "", 6.0], ["bash", "expo start", "", 7.2]],
@@ -299,7 +304,7 @@ export function WorkspaceDemo() {
           <HeaderTabs value={tab} onChange={(v) => setPick(v)} options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]]} />
           <span className="flex-1" />
           <div className="wd-runs" role="group" aria-label="Kind of app">
-            {RUNS.map((r, k) => <button key={r.label} type="button" aria-pressed={k === run} onClick={() => choose(k)}>{r.label}</button>)}
+            {RUNS.map((r, k) => <button key={r.label} type="button" aria-pressed={k === run} onClick={() => choose(k)}><ProjectMark kind={r.kind} className="size-3" />{r.label}</button>)}
           </div>
           <button type="button" className="wd-pause" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play the demo" : "Pause the demo"}>
             {paused ? <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" /></svg> : <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" /><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" /></svg>}

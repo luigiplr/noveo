@@ -356,7 +356,7 @@ export const CSS = `
 .wd-swap { animation: wd-swap .6s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes wd-swap { from { opacity: 0; filter: blur(4px); transform: translateY(6px); } }
 .wd-runs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #17191d; margin-right: 4px; }
-.wd-runs button { border: 0; background: none; color: var(--l-muted); font: inherit; font-size: 11.5px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.wd-runs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--l-muted); font: inherit; font-size: 11.5px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
 .wd-runs button:hover { color: var(--l-ink); }
 .wd-runs button[aria-pressed="true"] { background: #2a2f35; color: var(--l-ink); }
 .ws-banner { position: relative; border-radius: 10px; overflow: hidden; }
