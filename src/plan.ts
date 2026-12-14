@@ -18,7 +18,8 @@ One sentence on the approach.
 (3 to 8 steps)
 
 ## Questions
-- Up to 3 short questions the person must decide (leave this out if nothing)`;
+- Up to 3 short questions the person must decide, each with its likely answers: Which layout? Options: Grid | List
+(leave this section out if there is nothing to decide)`;
 
 /** Put before the person's ask in an Ask turn. */
 export const ASK_NOTE = "Ask mode: answer the question. Look at the project as you need (read and list files, look at the preview, search the docs), but change nothing. If the answer is a change, say what you would change and where; don't make it.";
@@ -75,20 +76,29 @@ export type PlanCardState = { steps: { text: string; on: boolean }[]; answers?: 
 export const planCard = (plan: Plan | null, saved?: PlanCardState): PlanCardState =>
   saved?.steps?.length ? saved : { steps: (plan?.steps ?? []).map((text) => ({ text, on: true })) };
 
+/** A question's text and the answers the plan offers for it ("Which layout? Options: Grid | List"). */
+export function questionOptions(q: string): { text: string; options: string[] } {
+  const m = /^(.*?)\s*[([]?\s*options?\s*:\s*(.+?)\s*[)\]]?\s*$/i.exec(q);
+  const options = m ? m[2].split("|").map((o) => o.trim()).filter(Boolean) : [];
+  return m && m[1].trim() && options.length >= 2 ? { text: m[1].trim(), options } : { text: q, options: [] };
+}
+
+const answeredLines = (questions: string[], answers: string[]) =>
+  questions.flatMap((q, i) => (answers[i]?.trim() ? [`- ${questionOptions(q).text} ${answers[i].trim()}`] : []));
+
 /** The steps a build sends: the checked ones that still say something. */
 export const keptSteps = (card: PlanCardState) => card.steps.filter((s) => s.on && s.text.trim()).map((s) => s.text);
 
 /** The normal turn that builds the steps the person kept, with their answers to the plan's questions. */
 export function buildPrompt(steps: string[], questions: string[] = [], answers: string[] = []) {
-  const answered = questions.flatMap((q, i) => (answers[i]?.trim() ? [`- ${q} ${answers[i].trim()}`] : []));
+  const answered = answeredLines(questions, answers);
   return `Build this plan:\n${steps.map((s) => `- ${s.trim()}`).join("\n")}${answered.length ? `\n\nAnswers to your questions:\n${answered.join("\n")}` : ""}`;
 }
 
 /** The plan turn that sends a plan back: the plan as the person left it, and what should change. */
 export function revisePrompt(title: string, card: PlanCardState, questions: string[], request: string) {
   const steps = card.steps.filter((s) => s.text.trim()).map((s) => `- ${s.on ? "" : "(skipped) "}${s.text.trim()}`);
-  const answers = card.answers ?? [];
-  const answered = questions.flatMap((q, i) => (answers[i]?.trim() ? [`- ${q} ${answers[i].trim()}`] : []));
+  const answered = answeredLines(questions, card.answers ?? []);
   return [
     `Revise this plan, "${title}":\n${steps.join("\n")}`,
     answered.length ? `Answers to your questions:\n${answered.join("\n")}` : "",
