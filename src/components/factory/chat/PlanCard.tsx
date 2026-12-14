@@ -9,7 +9,7 @@
 // so a reload shows it as it was left; a built or revised plan can't be edited.
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
 import type { DataMessagePartProps } from "@assistant-ui/react";
-import { Check, ChevronRight, Hammer, ListChecks, PencilLine, Plus, Undo2, X } from "lucide-react";
+import { Check, ChevronRight, Hammer, ListChecks, MessageCircleQuestion, PencilLine, Plus, Undo2, X } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { savePlanCard, send, useFactory, type ChatItem } from "@/ui/factory";
 import { setChatMode } from "@/ui/planMode";
 import { cn } from "@/ui/utils";
-import { buildPrompt, keptSteps, parsePlan, planCard, revisePrompt, type Plan, type PlanCardState } from "@/plan";
+import { buildPrompt, keptSteps, parsePlan, planCard, questionOptions, revisePrompt, type Plan, type PlanCardState } from "@/plan";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlanData } from "./runtime";
 
 /** Typing in a step or an answer saves once it pauses for this long; anything else saves at once. */
@@ -95,9 +96,10 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
   const build = () => finish("build", buildPrompt(kept, plan.questions, answers));
   const revise = (request: string) => finish("revise", revisePrompt(plan.title, card, plan.questions, request));
 
+  const answeredCount = plan.questions.filter((_, i) => answers[i]?.trim()).length;
   const count = [
     kept.length === card.steps.length ? plural(card.steps.length, "step") : `${kept.length} of ${plural(card.steps.length, "step")}`,
-    plan.questions.length ? plural(plan.questions.length, "question") : "",
+    plan.questions.length ? `${answeredCount} of ${plural(plan.questions.length, "question")} answered` : "",
   ].filter(Boolean).join(" · ");
 
   return (
@@ -211,6 +213,9 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
           <DialogDescription>{plan.summary ?? count}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
+          {plan.questions.length > 0 && (
+            <Questions ids={ids} questions={plan.questions} answers={answers} locked={locked} answer={answer} flush={flush} />
+          )}
           <ol className="-mx-2 flex flex-col">
             {steps.map((s, i) => (
               <li key={i} className="group flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-accent/40">
@@ -280,25 +285,6 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
             )}
           </ol>
 
-          {plan.questions.length > 0 && (
-            <div className="flex flex-col gap-3 border-t pt-4">
-              <div className="text-2xs font-medium text-muted-foreground">Questions</div>
-              {plan.questions.map((q, i) => (
-                <div key={i} className="flex flex-col gap-1.5">
-                  <label htmlFor={`${ids}-q${i}`} className="text-ui leading-5">{q}</label>
-                  <Input
-                    id={`${ids}-q${i}`}
-                    value={answers[i] ?? ""}
-                    onChange={(e) => answer(i, e.target.value)}
-                    onBlur={flush}
-                    disabled={locked}
-                    placeholder="Your answer"
-                    className="h-8 text-ui"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
           {!card.built && !card.revised && (
             <div className="flex flex-col gap-1.5 border-t pt-4">
               <label htmlFor={`${ids}-revise`} className="text-2xs font-medium text-muted-foreground">Ask for changes</label>
@@ -330,5 +316,86 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The plan's questions, first in the dialog: they're what to settle before building. Each one
+ * offers the answers the plan suggested, as choices, and a field for anything else.
+ */
+function Questions({ ids, questions, answers, locked, answer, flush }: {
+  ids: string;
+  questions: string[];
+  answers: string[];
+  locked: boolean;
+  answer(i: number, text: string): void;
+  flush(): void;
+}) {
+  const parsed = useMemo(() => questions.map(questionOptions), [questions]);
+  const answered = questions.filter((_, i) => answers[i]?.trim()).length;
+  return (
+    <section aria-labelledby={`${ids}-qs`} className="rounded-lg border bg-surface p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h4 id={`${ids}-qs`} className="flex items-center gap-2 text-ui font-medium">
+          <MessageCircleQuestion className="size-3.5 text-muted-foreground" /> Before it builds
+        </h4>
+        <span className="text-2xs text-muted-foreground tabular-nums">{answered} of {questions.length} answered</span>
+      </div>
+      <ol className="flex flex-col divide-y">
+        {parsed.map(({ text, options }, i) => {
+          const value = answers[i] ?? "";
+          const picked = options.includes(value.trim()) ? value.trim() : "";
+          return (
+            <li key={i} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+              <span
+                className={cn(
+                  "mt-px flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-2xs tabular-nums",
+                  value.trim() ? "bg-ok/15 text-ok-text" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {value.trim() ? <Check className="size-3" /> : i + 1}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <label htmlFor={`${ids}-q${i}`} className="text-ui leading-5">{text}</label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {options.length > 0 && (
+                    <ToggleGroup
+                      type="single"
+                      variant="outline"
+                      size="sm"
+                      spacing={1.5}
+                      value={picked}
+                      onValueChange={(v) => { answer(i, v); flush(); }}
+                      disabled={locked}
+                      aria-label={text}
+                      className="flex-wrap"
+                    >
+                      {options.map((o) => (
+                        <ToggleGroupItem
+                          key={o}
+                          value={o}
+                          className="h-7 rounded-full px-3 text-xs font-normal data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-foreground"
+                        >
+                          {o}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  )}
+                  <Input
+                    id={`${ids}-q${i}`}
+                    value={picked ? "" : value}
+                    onChange={(e) => answer(i, e.target.value)}
+                    onBlur={flush}
+                    disabled={locked}
+                    placeholder={options.length ? "Something else" : "Your answer"}
+                    className="h-7 min-w-40 flex-1 rounded-full px-3 text-xs"
+                  />
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

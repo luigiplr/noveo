@@ -1,7 +1,7 @@
 // Plan mode's pure parts (src/plan.ts) and the project instructions' AGENTS.md section (src/projectGuide.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt, isReadOnlyCommand, keptSteps, modeCommand, revisePrompt, modeNote, parsePlan, planCard, planCommand, planGuard, planRefusal } from "../src/plan.ts";
+import { buildPrompt, isReadOnlyCommand, keptSteps, modeCommand, questionOptions, revisePrompt, modeNote, parsePlan, planCard, planCommand, planGuard, planRefusal } from "../src/plan.ts";
 import { isPlanTurn, recordTurns, resumeFrom, turnModeOf } from "../src/ui/resumeTurn.ts";
 import { INSTRUCTIONS_CAP, instructionsIn, instructionsPrompt, PROJECT_AGENTS_MD, withInstructions } from "../src/projectGuide.ts";
 
@@ -167,4 +167,13 @@ test("a revision sends the plan as it was left, with what should change", () => 
     revisePrompt("Landing page", card, ["Dark mode too?"], " Add a FAQ "),
     'Revise this plan, "Landing page":\n- Hero\n- (skipped) Pricing\n\nAnswers to your questions:\n- Dark mode too? Yes\n\nWhat should change:\nAdd a FAQ',
   );
+});
+
+test("a question's suggested answers come after Options:", () => {
+  assert.deepEqual(questionOptions("Which layout? Options: Grid | List"), { text: "Which layout?", options: ["Grid", "List"] });
+  assert.deepEqual(questionOptions("Photos where? (options: Front | Back | Both)"), { text: "Photos where?", options: ["Front", "Back", "Both"] });
+  assert.deepEqual(questionOptions("Dark mode too?"), { text: "Dark mode too?", options: [] });
+  assert.deepEqual(questionOptions("Options: just one"), { text: "Options: just one", options: [] });
+  // The build gets the question without its options.
+  assert.equal(buildPrompt(["Hero"], ["Which layout? Options: Grid | List"], ["Grid"]), "Build this plan:\n- Hero\n\nAnswers to your questions:\n- Which layout? Grid");
 });
