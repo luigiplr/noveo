@@ -153,7 +153,8 @@ export function PreviewPane() {
   const booting = !FORCED && !early && (phase === "booting" || (phase === "ready" && !loaded && !shown.current));
   const settled = useSettled(rawBlank && !booting && loaded, 1200);
   // The starter on screen is known, not a guess: no need to wait.
-  const starter = useStarter(frame, loaded && !booting);
+  const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
+  const starter = useStarter(frame, loaded && !booting, name);
   // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
   const touchedKnown = useFactory((s) => s.touchedKnown);
   const untouched = touchedKnown && !touched && viewing === null;
@@ -299,32 +300,35 @@ const STARTER_TEXT = "ready describe an app to build it here. it runs on linux i
 /**
  * Whether the preview shows the project's untouched starter. The baked starter's root layout
  * carries `data-v0id-starter` on <html> and its page is empty; a page with anything on it is
- * not the starter, whatever its layout says. Older disks: the starter's exact text.
+ * not the starter, whatever its layout says. Older disks: the starter's exact text. Another
+ * stack's starter (src/frameworks.ts HERO): the project's name over its one line, nothing else.
  */
-function isStarter(f: HTMLIFrameElement | null): boolean {
+function isStarter(f: HTMLIFrameElement | null, name?: string): boolean {
   try {
     const doc = f?.contentDocument;
     if (!doc?.body) return false;
     const text = doc.body.innerText.replace(/\s+/g, " ").trim().toLowerCase();
     if (doc.documentElement.hasAttribute("data-v0id-starter")) return text === "" && !doc.body.querySelector("img, svg, canvas, video, input, button, textarea, select, iframe");
-    return text === STARTER_TEXT;
+    if (text === STARTER_TEXT) return true;
+    const hero = `${(name?.trim() || "My app").replace(/\s+/g, " ")} edit the files and this page updates.`.toLowerCase();
+    return text === hero && !doc.body.querySelector("img, video, input, textarea, select, iframe");
   } catch {
     return false;
   }
 }
 
-function useStarter(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+function useStarter(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean, name?: string) {
   const [starter, setStarter] = useState(false);
   useEffect(() => {
     if (!on) { setStarter(false); return; }
-    const look = () => setStarter(isStarter(frame.current));
+    const look = () => setStarter(isStarter(frame.current, name));
     look();
     // A new page is looked at as soon as it loads, not up to a poll later (a stale answer flips the scene).
     const f = frame.current;
     f?.addEventListener("load", look);
     const t = setInterval(look, 150);
     return () => { clearInterval(t); f?.removeEventListener("load", look); };
-  }, [frame, on]);
+  }, [frame, on, name]);
   return starter;
 }
 

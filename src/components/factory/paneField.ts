@@ -84,6 +84,7 @@ uniform float uTextAlpha; // type's strength: as strong as the mark in either th
 uniform float uCalm;      // 1 while the agent works: the field nearly still, no stray blue
 uniform float uSwap;      // a change to or from code, in place, line by line, never a flight: 1, or 2 from one file to the next
 uniform vec3 uBar;        // code's bars: dot size (CSS px), strength of plain and accent tokens
+uniform float uStir;      // 1 unless motion is reduced: the boot mark's sweep of light
 uniform float uLight;     // 1 on the light theme: ink, so no stray specks, larger firmer points, less shimmer
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
@@ -122,7 +123,10 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     float c = smoothstep(T.z - 2.0 * isDot - 0.16, T.z - 2.0 * isDot + 0.02, uBootP);
     c = c * c * (3.0 - 2.0 * c);
     // The dot draws a smaller core in a halo: its sprite is a little larger to hold the glow.
-    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.78, uLight), c); s = mix(s, mix(2.3, 2.0, uLight) * mix(1.0, 1.35, isDot), c); tint = acc * 0.85 * c; dt = isDot * c;
+    // Work under way: bands of light sweep across the formed mark (or logo), each point stirring and
+    // turning blue as one passes, so a long boot step never looks stuck.
+    float sweep = pow(0.5 + 0.5 * sin(uTime * 2.4 - (T.x * 0.8 + T.y * 0.45) * 0.045), 10.0) * c * uStir;
+    p = mix(drift, T.xy + shim * (0.9 + 2.2 * sweep), c); a = mix(a, mix(0.92, 0.78, uLight), c) * (1.0 - 0.25 * sweep) + 0.08 * sweep; s = mix(s, mix(2.3, 2.0, uLight) * mix(1.0, 1.35, isDot), c) * (1.0 + 0.3 * sweep); tint = max(acc * 0.85 * c, 0.75 * sweep); dt = isDot * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
     p = T.xy; a = uTextAlpha; s = 1.5; tint = acc; firm = 1.0;
@@ -427,7 +431,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
-    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 }, uStir: { value: opts.still ? 0 : 1 },
     uBar: { value: [3, 0.4, 0.7] as [number, number, number] },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) }, uAdded: { value: new Color(0x2e9a5a) },
     uOpacity: { value: 0 },

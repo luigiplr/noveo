@@ -1,6 +1,8 @@
 // A faint grid on the pane around the device at Tablet or Phone size, like a design canvas.
 // It is cut out where the device is (its outer box, from the same fit as DeviceChrome), so it
-// never shows through the screen.
+// never shows through the screen. The grid is Magic UI's GridPattern, dashed.
+import { GridPattern } from "@/components/ui/grid-pattern";
+
 type Fit = { width: number; height: number; scale: number; bezel: number };
 
 export function DeviceGrid({ fit }: { fit: Fit }) {
@@ -14,10 +16,8 @@ export function DeviceGrid({ fit }: { fit: Fit }) {
     WebkitMaskComposite: "xor",
   } as const;
   return (
-    <div
-      aria-hidden
-      style={mask}
-      className="pointer-events-none absolute inset-0 z-20 bg-[linear-gradient(to_right,var(--color-border)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-border)_1px,transparent_1px)] bg-[size:24px_24px] bg-center opacity-70 animate-in fade-in duration-700"
-    />
+    <div aria-hidden style={mask} className="pointer-events-none absolute inset-0 z-20 opacity-60 animate-in fade-in duration-700">
+      <GridPattern width={28} height={28} strokeDasharray="4 2" />
+    </div>
   );
 }
