@@ -55,7 +55,7 @@ esac
 target="$DIR/$kind"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-say "Downloading Noveo Network for $browser…"
+say "Downloading Noveo Network for ${browser}…"
 curl -fsSL "$SITE/extension/noveo-network-$kind.zip" -o "$tmp/ext.zip"
 rm -rf "$target"
 mkdir -p "$target"
