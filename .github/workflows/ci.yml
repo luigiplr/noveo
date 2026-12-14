@@ -30,6 +30,9 @@ jobs:
           cache: pnpm
       - name: Install the workspace
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # The extension's tsconfig extends .wxt/tsconfig.json, which `wxt prepare` writes (its postinstall).
+      - name: Generate the extension's types
+        run: pnpm --filter @noveo/extension exec wxt prepare
       - name: Lint
         run: pnpm lint
       - name: Typecheck
