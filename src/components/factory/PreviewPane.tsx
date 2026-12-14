@@ -459,7 +459,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
   const { why, dev } = problem === "disk-broken"
     ? { why: "The saved disk is damaged. Your projects can still be copied off it.", dev: false }
     : problem === "disk-in-use"
-      ? { why: "Linux is running in another tab of this browser.", dev: false }
+      ? { why: error && !forced ? error : "Linux is already running in other tabs, the most this browser can run. Close one, or move Linux here.", dev: false }
       : problem === "disk-moved"
         ? { why: "Linux moved to another tab of this browser.", dev: false }
         : problem === "sw-timeout"
@@ -490,7 +490,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
         <p className="mt-1 text-ui text-balance text-muted-foreground">{why}</p>
         {problem === "disk-in-use" ? (
           <div className="mt-4 flex justify-center gap-2">
-            <Button size="sm" onClick={useHere} disabled={busy !== null}>{spin("repair")} {busy === "repair" ? "Moving it here…" : "Use it here"}</Button>
+            <Button size="sm" onClick={useHere} disabled={busy !== null}>{spin("repair")} {busy === "repair" ? "Moving it here…" : "Move it here"}</Button>
             <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => window.close()} disabled={busy !== null}>Close</Button>
           </div>
         ) : problem === "disk-broken" ? (

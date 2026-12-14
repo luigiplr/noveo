@@ -299,14 +299,16 @@ function waitForHandoff(lock: string): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Thrown when another tab of this browser runs Linux on the same disk. */
+/** Thrown when every disk slot is taken: `tabs` other pages of this browser run Linux (0: unknown). */
 export class DiskInUseError extends Error {
-  constructor() {
-    super("Linux is already running in another tab of this browser. Close that tab, then reload this one: two tabs on one disk would corrupt it.");
+  constructor(tabs = 0) {
+    super(tabs
+      ? `Linux is already running in ${tabs} other tabs, the most this browser can run. Close one, or move Linux here.`
+      : "Linux is already running in other tabs, the most this browser can run. Close one, or move Linux here.");
     this.name = "DiskInUseError";
   }
 }
-// Another tab can ask for the disk ("Use it here"): the holder syncs, stops its kernel and
+// Another tab can ask for the disk ("Move it here"): the holder syncs, stops its kernel and
 // lets go of the lock, and its page says Linux moved (onDiskReleased).
 const diskChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("v0id-disk") : null;
 let releaseLock: (() => void) | null = null;
@@ -335,7 +337,7 @@ let lockName = "";
 let diskGone = false;
 
 /**
- * "Use it here": asks the tab that holds the disk to let go of it, waits (at most 20 s) until
+ * "Move it here": asks the tab that holds the disk to let go of it, waits (at most 20 s) until
  * it has, and reloads this page, which then boots with it.
  */
 export async function takeDiskHere(): Promise<void> {
@@ -363,7 +365,7 @@ async function acquireSlot(m: DiskManifest, status: Status) {
     navigator.locks.request(nameOf(n), opts, (lock) => {
       if (!lock) { resolve(false); return; }
       resolve(true);
-      return new Promise<void>((r) => { releaseLock = r; }); // held until the page goes away, or "Use it here" elsewhere
+      return new Promise<void>((r) => { releaseLock = r; }); // held until the page goes away, or "Move it here" elsewhere
     }).catch(() => resolve(false)); // aborted
   });
   const claim = (n: number) => {
@@ -380,8 +382,11 @@ async function acquireSlot(m: DiskManifest, status: Status) {
     if (await take(mine, { signal: AbortSignal.timeout(4000) })) return claim(mine);
   }
   for (let n = 0; n < SLOTS; n++) if (n !== mine && (await take(n, { ifAvailable: true }))) return claim(n);
-  bootNote("every disk slot is in use by other tabs");
-  throw new DiskInUseError();
+  // How many pages hold a slot, so a report of this says whether it really was that many tabs.
+  const names = new Set(Array.from({ length: SLOTS }, (_, n) => nameOf(n)));
+  const held = (await navigator.locks.query?.().catch(() => null))?.held?.filter((l) => l.name && names.has(l.name)).length ?? 0;
+  bootNote(`every disk slot is in use by other tabs (${held} of ${SLOTS} held)`);
+  throw new DiskInUseError(held);
 }
 
 export async function bootLinux(status: Status) {

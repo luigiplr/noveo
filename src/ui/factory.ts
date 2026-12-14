@@ -531,7 +531,7 @@ export const saveProjects = () => linux.saveProjects();
 export const resetLinux = () => linux.resetLinux();
 /** For "disk-in-use": asks the other tab to let go of Linux's disk, then reloads this one with it (rejects if it doesn't within 20 s). */
 export const takeDiskHere = () => linux.takeDiskHere();
-// This page gave its disk to another tab ("Use it here" there): it has no Linux now.
+// This page gave its disk to another tab ("Move it here" there): it has no Linux now.
 linux.onDiskReleased(() => set({ phase: "error", bootProblem: "disk-moved", error: "Linux moved to another tab of this browser. Reload to use it here again (the other tab then stops)." }));
 
 let chain = Promise.resolve();
