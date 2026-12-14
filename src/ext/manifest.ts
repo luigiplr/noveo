@@ -33,7 +33,7 @@ export const PERMISSION_TEXT: Record<Permission, { label: string; detail: string
   "files:read": { label: "Read your project's files", detail: "It can open any file in the project you have open." },
   "files:write": { label: "Change your project's files", detail: "It can create, edit and delete files in the open project." },
   "guest:exec": { label: "Run commands in Linux", detail: "It can run shell commands in the tab's Linux, with the same reach as the agent." },
-  net: { label: "Talk to the sites it names", detail: "It can send requests to the hosts listed below, from this browser." },
+  net: { label: "Talk to the sites it names", detail: "It can send requests from this browser to the hosts it names:" },
   storage: { label: "Keep its own settings", detail: "It can save a little data of its own in this browser." },
   "secrets:request": { label: "Ask you for keys", detail: "It can ask you to type an API key or token. It never sees the keys you saved before." },
 };

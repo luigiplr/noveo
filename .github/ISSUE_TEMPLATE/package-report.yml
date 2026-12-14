@@ -1,0 +1,31 @@
+name: Report a package
+description: A package on noveo.dev/packages that's malicious, broken or misleading.
+title: "Report: "
+labels: ["package-report"]
+body:
+  - type: input
+    id: package
+    attributes:
+      label: Package
+      description: Its pinned source, as on its page (npm:name@version or git:github.com/owner/repo@sha).
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: What's wrong
+      options:
+        - It does something harmful
+        - It asks for more than it needs
+        - It doesn't do what it says
+        - It copies someone else's work
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What you saw, and how to see it again. Don't paste keys or tokens.
+    validations:
+      required: true
