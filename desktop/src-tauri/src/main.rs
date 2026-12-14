@@ -37,16 +37,18 @@ struct TrayMenu {
 const SAFARI_SET_UP: &str = "Safari is set up";
 const SET_UP_SAFARI: &str = "Set up Safari…";
 
-/// Safari won't call http://127.0.0.1 from noveo.dev, so the Relay can answer over HTTPS with this
-/// Mac's own certificate (local_tls.rs). macOS asks for the password to trust it; that wait runs
-/// off the main thread.
-fn set_up_safari(app: AppHandle) {
+/// Safari won't call http://127.0.0.1 from noveo.dev, so the Relay also answers over HTTPS with
+/// this Mac's own certificate (local_tls.rs). It sets that up by itself on its first launch on a
+/// Mac (`asked` false) and again from the menu. macOS asks for the password to trust it; that wait
+/// runs off the main thread. A prompt turned down at launch isn't shown at every launch after.
+fn set_up_safari(app: AppHandle, asked: bool) {
     let Some(menu) = app.try_state::<TrayMenu>() else { return };
     let _ = menu.safari.set_text("Setting up Safari…");
     let _ = menu.safari.set_enabled(false);
     std::thread::spawn(move || {
         let result = local_tls::set_up();
         if result.is_ok() { app.state::<RelayState>().start_tls(); }
+        local_tls::set_declined(result.is_err() && !asked);
         let Some(menu) = app.try_state::<TrayMenu>() else { return };
         let _ = menu.safari.set_text(if result.is_ok() { SAFARI_SET_UP } else { "Couldn't set up Safari. Try again" });
         let _ = menu.safari.set_enabled(true);
@@ -186,13 +188,16 @@ fn main() {
                         refresh_relay_menu(app);
                     }
                     "update" => check_for_updates(app.clone(), true),
-                    "safari" => set_up_safari(app.clone()),
+                    "safari" => set_up_safari(app.clone(), true),
                     "quit" => app.exit(0),
                     _ => {}
                 }
             });
             app.manage(TrayMenu { status, toggle, update, safari, tray, checking: AtomicBool::new(false) });
             refresh_relay_menu(app.handle());
+            // On a Mac, ready for Safari from the start (local_tls.rs).
+            #[cfg(target_os = "macos")]
+            if !local_tls::is_set_up() && !local_tls::declined() { set_up_safari(app.handle().clone(), false); }
             // Check shortly after launch, then every six hours while the Relay stays in the tray.
             let handle = app.handle().clone();
             std::thread::spawn(move || {

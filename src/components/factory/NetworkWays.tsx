@@ -293,7 +293,7 @@ function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: 
     setBusy(true);
     const ok = await relayHealthy(next);
     setBusy(false);
-    if (!ok) { setFailure(RELAY_NEEDS_TLS ? "Couldn't pair. Choose Set up Safari in the app's menu, then try again." : "Couldn't pair. Open the app and check the token."); onUp(false); return; }
+    if (!ok) { setFailure(RELAY_NEEDS_TLS ? "Couldn't pair. Update the app, or choose Set up Safari in its menu, then try again." : "Couldn't pair. Open the app and check the token."); onUp(false); return; }
     await saveRelayToken(next);
     onUp(true);
   }
@@ -336,7 +336,7 @@ function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="text-xs font-medium leading-5">Open it</p>
                 {waiting ? (
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner /> {RELAY_NEEDS_TLS ? "Choose Set up Safari in the app's menu. It connects by itself." : "Waiting for the app. It connects by itself."}</p>
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner /> Waiting for the app. It connects by itself.</p>
                 ) : (
                   <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void pair()}>
                     {busy ? <Spinner /> : <PlugZap className="size-3.5" />} Connect
@@ -356,7 +356,7 @@ function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: 
           ) : null}
           {failure && <p className="text-xs text-destructive">{failure}</p>}
           <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-1">
-            <p className="text-2xs leading-relaxed text-muted-foreground">{RELAY_NEEDS_TLS ? "macOS asks for your password once, so Safari can reach the app." : "Your browser asks once to let Noveo reach the app on this device."}</p>
+            <p className="text-2xs leading-relaxed text-muted-foreground">{RELAY_NEEDS_TLS ? "The first time the app opens, macOS asks for your password so Safari can reach it." : "Your browser asks once to let Noveo reach the app on this device."}</p>
             {!byHand && <Button type="button" variant="link" size="inline" onClick={() => setByHand(true)} className="text-2xs text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">Pair with a token instead</Button>}
           </div>
         </>

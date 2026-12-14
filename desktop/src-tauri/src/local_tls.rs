@@ -4,7 +4,8 @@
 // (Wisp). Each TLS port only decrypts and passes the bytes to the plain server on this machine,
 // which makes every check it already makes: Host, Origin, signature.
 //
-// The certificate is this Mac's own, made when the visitor chooses "Set up Safari" in the menu:
+// The certificate is this Mac's own, made the first time the Relay starts on a Mac (or when the
+// visitor chooses "Set up Safari" in the menu):
 //   - a root that may only vouch for localhost, 127.0.0.1 and ::1 (X.509 name constraints),
 //   - a server certificate for those names, signed by it,
 //   - then the root's private key is dropped. It is never written down, so nothing can sign
@@ -31,16 +32,30 @@ pub const WISP_TLS_PORT: u16 = 47835;
 const VALID_DAYS: i64 = 820;
 const LOOPBACK_V6: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 
-struct Files { cert: PathBuf, key: PathBuf, root: PathBuf }
+struct Files { cert: PathBuf, key: PathBuf, root: PathBuf, declined: PathBuf }
 
 fn files() -> Result<Files, String> {
     let dir = dirs::config_dir().ok_or("No application config directory")?.join("v0id");
-    Ok(Files { cert: dir.join("localhost.der"), key: dir.join("localhost-key.der"), root: dir.join("localhost-root.der") })
+    Ok(Files { cert: dir.join("localhost.der"), key: dir.join("localhost-key.der"), root: dir.join("localhost-root.der"), declined: dir.join("localhost-declined") })
 }
 
-/// Whether this Mac has its certificate (set up from the menu).
+/// Whether this Mac has its certificate.
 pub fn is_set_up() -> bool {
     files().is_ok_and(|f| f.cert.exists() && f.key.exists())
+}
+
+/// Whether the visitor turned down the password prompt the Relay showed on its own. It doesn't
+/// ask again at every launch then; "Set up Safari" in the menu still does.
+pub fn declined() -> bool { files().is_ok_and(|f| f.declined.exists()) }
+
+pub fn set_declined(declined: bool) {
+    let Ok(f) = files() else { return };
+    if declined {
+        if let Some(dir) = f.declined.parent() { let _ = std::fs::create_dir_all(dir); }
+        let _ = std::fs::write(&f.declined, b"");
+    } else {
+        let _ = std::fs::remove_file(&f.declined);
+    }
 }
 
 struct Made { root: Vec<u8>, cert: Vec<u8>, key: Vec<u8> }
