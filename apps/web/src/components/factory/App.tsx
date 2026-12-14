@@ -80,6 +80,8 @@ type MobileTab = "chat" | SideTab;
 
 export function App() {
   const appUp = useAppUp();
+  // While Linux boots (again, after a restart or a project switch) only the preview's boot scene shows.
+  const booting = !useFactory((s) => s.linuxReady);
   const mobile = useMobile();
   const [mtab, setMtab] = usePref<MobileTab>("mtab", "chat");
   usePageTitle();
@@ -96,7 +98,7 @@ export function App() {
   const [tab, setTab] = usePref<SideTab>("tab", "preview");
   // Until the app has shown once the header's tabs are hidden, so nothing can be switched: the
   // right pane shows the preview and its boot scene then, whatever tab was last used.
-  const shown: SideTab = appUp ? tab : "preview";
+  const shown: SideTab = appUp && !booting ? tab : "preview";
   // /backend and the like open Settings on a page: { page: "backend" }.
   useEffect(() => {
     const open = (e: Event) => { setSettingsPage((e as CustomEvent<{ page?: SettingsPage }>).detail?.page); setSettingsOpen(true); };
@@ -212,7 +214,7 @@ export function App() {
       <TooltipProvider delayDuration={400}>
         <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
           <MobileTopBar onOpenSettings={openSettings} />
-          <MobileTabs value={mtab} onChange={setMtab} appUp={appUp} />
+          <MobileTabs value={mtab} onChange={setMtab} appUp={appUp && !booting} />
           {mtab === "preview" && <div className="@container flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
           {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
@@ -270,15 +272,16 @@ export function App() {
                   header keeps its height (no jump) and its controls fade in then. */}
               <div className={cn("@container flex min-w-0 flex-1 items-center transition-opacity duration-300", !appUp && "pointer-events-none opacity-0")} aria-hidden={!appUp}>
                 <HeaderTabs
-                  value={tab}
+                  value={shown}
                   onChange={setTab}
+                  disabled={(v) => booting && v !== "preview"}
                   options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml], ...paneTabs(panes)]}
                   popped={pops.has}
                   compact
                 />
-                {tab === "preview" ? <ProjectToolbar next={<PreviewToolbar />} /> : <span className="flex-1" />}
+                {shown === "preview" ? <ProjectToolbar next={<PreviewToolbar />} /> : <span className="flex-1" />}
                 <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
-                <WindowMenu maxed={max === "right"} onMax={() => toggleMax("right")} canPop={!pops.has(tab)} onPop={popTab} preview={tab === "preview"} />
+                <WindowMenu maxed={max === "right"} onMax={() => toggleMax("right")} canPop={!pops.has(tab) && !booting} onPop={popTab} preview={shown === "preview"} />
               </div>
             </PaneHeader>
             <ViewingBanner />

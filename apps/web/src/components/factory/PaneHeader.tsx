@@ -13,7 +13,7 @@ export /**
  * The pane's tabs, a segmented control. `compact`: only the open tab shows its label, the others
  * their icon, and in a narrow pane (an `@container` under 640 px) the open one too.
  */
-function HeaderTabs<T extends string>({ value, onChange, options, popped, compact }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean; compact?: boolean }) {
+function HeaderTabs<T extends string>({ value, onChange, options, popped, disabled, compact }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean; disabled?: (v: T) => boolean; compact?: boolean }) {
   return (
     // A segmented control: the tabs sit in a quiet track, the open one raised in it.
     <div role="tablist" className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5 dark:bg-muted/40">
@@ -26,10 +26,11 @@ function HeaderTabs<T extends string>({ value, onChange, options, popped, compac
             aria-selected={on}
             aria-label={compact && Icon ? label : undefined}
             title={compact && Icon && !on ? label : undefined}
+            disabled={disabled?.(v)}
             onClick={() => onChange(v)}
             className={cn(
               compact && Icon && !on ? "px-2" : compact && Icon ? "px-2.5 @max-[640px]:px-2" : "px-2.5",
-              "flex h-6 items-center gap-1.5 rounded-md text-xs font-medium outline-none transition-[color,background-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
+              "flex h-6 items-center gap-1.5 rounded-md text-xs font-medium outline-none transition-[color,background-color,box-shadow,opacity] duration-150 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
               on ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground",
             )}
           >
