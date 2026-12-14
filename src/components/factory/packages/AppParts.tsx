@@ -39,6 +39,7 @@ export function PackageDialogs() {
   useEffect(() => {
     if (!link) return;
     if (link.kind === "install") openPackages({ kind: "package", spec: link.spec, install: true });
+    else if (link.kind === "stack") openWpDialog({ kind: "new", stack: link.id });
     else openWpDialog({ kind: "new", template: link.slug });
     clearPendingLink();
   }, [link]);

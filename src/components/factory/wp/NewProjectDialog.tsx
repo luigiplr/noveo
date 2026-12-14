@@ -62,6 +62,8 @@ export function NewProjectDialog() {
     if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); setTemplate(null); }
     // /app?template=<slug>: a Next.js app, starting from that template.
     if (linked) { setKind("next"); setStart((s) => ({ ...s, next: "template" })); }
+    // /app?stack=<kind>: that stack picked, when it's one this app has.
+    else if (open && d.stack && projectKinds.get(d.stack)) setKind(d.stack as ProjectKind);
   }, [open]);
 
   const list = withTemplate(kind, startsOf(kind) ?? STARTER);

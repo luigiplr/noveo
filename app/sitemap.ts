@@ -1,7 +1,8 @@
-// noveo.dev/sitemap.xml: the site's pages, every package page and every template page from
+// noveo.dev/sitemap.xml: the site's pages, every stack's page (/build/<slug>), every package page and every template page from
 // the hub index (src/landing/hub/data.ts).
 import { pagePath, parseSource } from "@/ext/source";
 import { hubEntries } from "@/landing/hub/data";
+import { PLATFORMS } from "@/landing/platforms";
 
 const SITE = "https://noveo.dev";
 
@@ -10,6 +11,7 @@ export default async function sitemap() {
   return [
     { url: `${SITE}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${SITE}/packages`, changeFrequency: "daily", priority: 0.8 },
+    ...PLATFORMS.map((p) => ({ url: `${SITE}/build/${p.slug}`, changeFrequency: "monthly", priority: 0.9 })),
     { url: `${SITE}/privacy`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${SITE}/terms`, changeFrequency: "yearly", priority: 0.2 },
     ...entries.flatMap((e) => {
