@@ -148,6 +148,13 @@ mod tests {
     use super::testing::{pairing, sign};
 
     #[test]
+    fn matches_what_the_page_signs() {
+        // Computed with WebCrypto the way src/relay.ts signs: key "a"×64, POST /fetch, body "{}".
+        let auth = sign(&"a".repeat(64), "main", "POST", "/fetch", 1_800_000_000_000, &"0".repeat(32), b"{}");
+        assert!(auth.ends_with(".2fb1d30bbbffe875d86649b81ef938b53e21a8d277bdc338665ce590e7cf9df2"), "{auth}");
+    }
+
+    #[test]
     fn accepts_a_paired_signature_once() {
         let p = pairing();
         let (id, key) = p.pair().unwrap();

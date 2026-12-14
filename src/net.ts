@@ -56,7 +56,7 @@ export function blockedLine(url: string, err: unknown): string {
   const cause = err instanceof BlockedByBrowser ? err.cause : err;
   const why = String((cause as Error)?.message ?? "");
   if ((cause as Error)?.name === "RelayUnavailable" && /isn't running/.test(why)) return `${host} blocks browser requests; start Noveo Relay to reach it.`;
-  if ((cause as Error)?.name === "RelayUnavailable" && /rejected/.test(why)) return `${host} blocks browser requests; paste Noveo Relay's current pairing token in Settings to reach it.`;
+  if ((cause as Error)?.name === "RelayUnavailable" && /rejected/.test(why)) return `${host} blocks browser requests; connect Noveo Relay again in Settings to reach it.`;
   return `${host} blocks browser requests; pair Noveo Relay to reach it.`;
 }
 
@@ -67,7 +67,7 @@ export function blockedLine(url: string, err: unknown): string {
  */
 export const relayedFetch: typeof fetch = async (input, init) => {
   const relay = await import("./relay");
-  if (relayIsUp() && await relay.relayToken()) return relay.relayFetch(input, init);
+  if (relayIsUp() && await relay.relayPaired()) return relay.relayFetch(input, init);
   const ext = await import("./extension");
   if (await ext.extensionPresent()) return ext.extensionFetch(input, init);
   return relay.relayFetch(input, init);
@@ -80,7 +80,7 @@ export const relayedFetch: typeof fetch = async (input, init) => {
  */
 export const relayFirstFetch: typeof fetch = async (input, init) => {
   const relay = await import("./relay");
-  return (await relay.relayToken()) ? relay.relayFetch(input, init) : netFetch(input, init);
+  return (await relay.relayPaired()) ? relay.relayFetch(input, init) : netFetch(input, init);
 };
 
 /** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */

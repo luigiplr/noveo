@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { extensionPresent, extensionVersion } from "@/extension";
-import { RELAY_URL, relayHealthy, relayPair, relayToken, saveRelayToken } from "@/relay";
+import { RELAY_URL, relayHealthy, relayPair, relayPaired, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
@@ -73,8 +73,8 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
   useEffect(() => {
     setExt(null);
     void extensionPresent().then(setExt);
-    void relayToken().then(async (saved) => {
-      const up = saved ? await relayHealthy(saved) : false;
+    void relayPaired().then(async (paired) => {
+      const up = paired ? await relayHealthy() : false;
       setRelay(up);
       setRelayUp(up);
     });
@@ -214,7 +214,6 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
   const windows = /Windows/i.test(navigator.userAgent);
   const linux = /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
   const os: Os = windows ? "windows" : linux ? "linux" : "mac";
-  useEffect(() => { void relayToken().then(setToken); }, []);
 
   // A request to 127.0.0.1 makes the browser ask for local network access (src/relay.ts), so
   // the card only looks on its own once that's allowed; otherwise after Download or Connect.
