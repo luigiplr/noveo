@@ -26,6 +26,7 @@ import { NET_LAYOUT } from "./netLayout";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Badge } from "@/components/ui/badge";
+import { NativeWorkspace } from "./NativeWorkspace";
 
 const DOWNLOADS = {
   mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
@@ -298,7 +299,10 @@ function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: 
     onUp(true);
   }
   async function check() { setBusy(true); const ok = await relayHealthy(undefined, true); setBusy(false); onUp(ok); }
-  async function disconnect() { await saveRelayToken(""); setToken(""); onUp(false); }
+  async function disconnect() {
+    await import("@/host").then((m) => m.hostRevoke()).catch(() => {});
+    await saveRelayToken(""); setToken(""); onUp(false);
+  }
   async function restart() {
     setBusy(true);
     try { await (await import("@/linux")).restartLinux(); } catch { setBusy(false); }
@@ -318,6 +322,7 @@ function RelayCard({ ranked, up, inUse, onUp, onHover }: { ranked: boolean; up: 
             <RotateCw className="size-3" /> Restart Linux
           </Button>
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive" onClick={() => void disconnect()}>Disconnect</Button>
+          <NativeWorkspace />
         </Connected>
       ) : (
         <>

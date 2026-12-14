@@ -101,6 +101,13 @@ impl Pairing {
         self.verify_at(method, path, auth, body, now_ms())
     }
 
+    /// The verified pairing id: native workspace grants belong to this browser, not to the Relay
+    /// globally. Verification consumes the nonce, so a request calls this once, not this + verify.
+    pub fn verify_client(&self, method: &str, path: &str, auth: &str, body: &[u8]) -> Option<String> {
+        let id = auth.split('.').next()?.to_string();
+        self.verify(method, path, auth, body).then_some(id)
+    }
+
     fn verify_at(&self, method: &str, path: &str, auth: &str, body: &[u8], now: u64) -> bool {
         let mut parts = auth.split('.');
         let (Some(id), Some(ts), Some(nonce), Some(sig), None) = (parts.next(), parts.next(), parts.next(), parts.next(), parts.next()) else { return false };

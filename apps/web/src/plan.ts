@@ -120,9 +120,9 @@ export function planCommand(text: string): string | null {
 
 /** Tools a plan turn may use: they only look. `run` is allowed for read-only commands. */
 const PLAN_TOOLS = new Set([
-  "list_files", "read_file", "get_window_state", "check_preview", "navigate", "scroll", "move_cursor",
+  "list_files", "read_file", "host_list_files", "host_read_file", "get_window_state", "check_preview", "navigate", "scroll", "move_cursor",
   "web_fetch", "get_web_content", "web_search", "search_docs", "get_selection", "list_secrets",
-  "diff_since", "db_schema", "ask_user", "run",
+  "diff_since", "db_schema", "ask_user", "run", "host_run", "task_status",
 ]);
 
 /** Commands that only read. Anything else, redirection or command substitution included, is refused. */
@@ -151,9 +151,10 @@ export function isReadOnlyCommand(command: string): boolean {
 export function planRefusal(name: string, input: unknown, mode: "plan" | "ask" = "plan"): string | null {
   const [label, instead] = mode === "ask" ? ["Ask mode", "Answer instead"] : ["Plan mode", "Reply with the plan instead"];
   if (!PLAN_TOOLS.has(name)) return `${label} is read-only: ${name} isn't available. ${instead}.`;
-  if (name === "run" && !isReadOnlyCommand(String((input as { command?: unknown } | null)?.command ?? ""))) {
+  if ((name === "run" || name === "host_run") && !isReadOnlyCommand(String((input as { command?: unknown } | null)?.command ?? ""))) {
     return `${label} is read-only: only commands that read (ls, cat, grep, find, git log...) run. ${instead}.`;
   }
+  if (name === "run" && (input as { background?: unknown } | null)?.background) return `${label} is read-only: background commands aren't available. ${instead}.`;
   return null;
 }
 

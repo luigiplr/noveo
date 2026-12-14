@@ -84,7 +84,7 @@ export async function relayWispQuery(path = "/"): Promise<string | null> {
   return isLegacy(cred) ? `token=${encodeURIComponent(cred.token)}` : `auth=${encodeURIComponent(await sign(cred, "GET", path))}`;
 }
 
-type Health = { wisp?: number; wispTls?: number; callbacks?: unknown };
+export type Health = { wisp?: number; wispTls?: number; callbacks?: unknown; host?: unknown };
 
 /** A paired POST to /health: its answer, "refused" when the Relay is up but turns this pairing away, or null when it isn't there. */
 async function pairedHealth(cred: Credential): Promise<Health | "refused" | null> {
@@ -225,6 +225,26 @@ export async function relayCallback(signal?: AbortSignal, port: 1455 | 8976 | 47
   const { url } = (await r.json()) as { url?: string };
   if (!url) throw new Error("Noveo Relay sent no address.");
   return url;
+}
+
+/** A signed native-workspace request (src/host.ts). Unlike /fetch, 403 can mean a withheld host grant. */
+export async function relayHostPost(path: string, payload: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Response> {
+  if (!/^\/host\/[a-z]+$/.test(path)) throw new Error("Invalid native workspace route.");
+  const cred = await credential();
+  if (!cred) throw new RelayUnavailable("Connect Noveo Relay in Settings first.");
+  try {
+    return await fetch(`${RELAY_URL}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(await authHeader(cred, "POST", path, payload)) },
+      body: payload,
+      cache: "no-store",
+      signal,
+    });
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError" || signal?.aborted) throw e;
+    setRelayUp(false);
+    throw new RelayUnavailable("Noveo Relay isn't running. Start it and try again.");
+  }
 }
 
 /** A request through the paired companion, or RelayUnavailable with a Settings prompt. */

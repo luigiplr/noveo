@@ -53,6 +53,7 @@ pub fn origin_allowed(origin: &str) -> bool {
 
 pub struct RelayState {
     pub pairing: Arc<crate::pairing::Pairing>,
+    pub host: Arc<crate::host::HostState>,
     running: Arc<AtomicBool>,
     error: Mutex<Option<String>>,
     wisp: std::sync::Once,
@@ -60,7 +61,7 @@ pub struct RelayState {
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
+        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), host: Arc::new(crate::host::HostState::default()), running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
         install_native_host()?;
         Ok(state)
     }
@@ -102,10 +103,11 @@ impl RelayState {
         self.start_tls();
         let running = self.running.clone();
         let pairing = self.pairing.clone();
+        let host = self.host.clone();
         std::thread::spawn(move || {
             while running.load(Ordering::Relaxed) {
                 match server.recv_timeout(Duration::from_millis(300)) {
-                    Ok(Some(request)) => handle(request, &pairing),
+                    Ok(Some(request)) => handle(request, &pairing, &host),
                     Ok(None) => continue,
                     Err(_) => continue,
                 }
@@ -114,7 +116,10 @@ impl RelayState {
         Ok(())
     }
 
-    pub fn stop(&self) { self.running.store(false, Ordering::SeqCst); }
+    pub fn stop(&self) {
+        self.host.revoke_all();
+        self.running.store(false, Ordering::SeqCst);
+    }
 
     /// The TLS ports for Safari (local_tls.rs), once this Mac has its certificate. They bind once
     /// and follow `running`, like Wisp.
@@ -125,7 +130,7 @@ impl RelayState {
     }
 }
 
-fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
+fn handle(mut request: Request, pairing: &crate::pairing::Pairing, host: &Arc<crate::host::HostState>) {
     let origin = header(&request, "origin");
     let allowed_origin = origin.as_deref().filter(|o| origin_allowed(o));
     // The plain port, or the TLS one in front of it (local_tls.rs), which passes requests on as they are.
@@ -144,12 +149,13 @@ fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
         return respond(request, 204, "", allowed_origin);
     }
     if path == "/health" && (method == Method::Get || method == Method::Post) {
-        if signed(b"") {
+        let client = auth.as_deref().and_then(|a| pairing.verify_client(method.as_str(), &target, a, b""));
+        if let Some(client) = client {
             // The Wisp port only to a page that has the token (src/guestWisp.ts).
             // `callbacks`: the sign-in ports /oauth/wait takes (src/relay.ts relayCallbacks).
             let callbacks: Vec<u16> = CALLBACKS.iter().map(|(port, _)| *port).collect();
             // `wispTls`: the same Wisp server over TLS, for Safari (local_tls.rs).
-            let mut body = serde_json::json!({ "ready": true, "callbacks": callbacks });
+            let mut body = serde_json::json!({ "ready": true, "callbacks": callbacks, "host": host.status_json(&client) });
             if WISP_UP.load(Ordering::SeqCst) { body["wisp"] = crate::wisp::WISP_PORT.into(); }
             if WISP_UP.load(Ordering::SeqCst) && TLS_UP.load(Ordering::SeqCst) { body["wispTls"] = crate::local_tls::WISP_TLS_PORT.into(); }
             return respond_json(request, 200, &body.to_string(), allowed_origin);
@@ -167,6 +173,25 @@ fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
             (Some(o), Err(_)) => respond(request, 500, "couldn't save the pairing", Some(o)),
             (None, _) => respond(request, 403, "forbidden", None),
         };
+    }
+    if path.starts_with("/host/") {
+        if method != Method::Post { return respond(request, 405, "POST required", allowed_origin); }
+        let mut body = Vec::new();
+        if request.as_reader().take((MAX_REQUEST_BODY + 1) as u64).read_to_end(&mut body).is_err() || body.len() > MAX_REQUEST_BODY {
+            return respond(request, 413, "request too large", allowed_origin);
+        }
+        let Some(client) = auth.as_deref().and_then(|a| pairing.verify_client(method.as_str(), &target, a, &body)) else {
+            return respond(request, 403, "invalid signature", allowed_origin);
+        };
+        let origin = allowed_origin.map(str::to_string);
+        let host = host.clone();
+        std::thread::spawn(move || {
+            match host.handle(&client, &path, &body) {
+                Ok(value) => respond_json(request, 200, &value.to_string(), origin.as_deref()),
+                Err((status, text)) => respond(request, status, &text, origin.as_deref()),
+            }
+        });
+        return;
     }
     if path == "/oauth/wait" && method == Method::Post {
         if !signed(b"") {

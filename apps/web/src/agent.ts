@@ -44,6 +44,7 @@ import { currentInstructions } from "./projectInstructions";
 import { instructionsPrompt } from "./projectGuide";
 import { basePrompt, subAgentContext } from "./agentPrompt";
 import { targetOf } from "./targets";
+import { nativeHostTools } from "./tools/host";
 
 const save = writeFile;
 
@@ -282,10 +283,11 @@ function notSecrets(path: string) {
   if (SECRETS_FILE.test(String(path ?? "").trim())) throw new Error("The app's secrets aren't readable or writable here. ask_user with a secret field stores one; list_secrets names them; code reads process.env.NAME.");
 }
 
-/** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user. */
-function hostTools(browser: FxAgentHostTool[], ui: AgentUi): FxAgentHostTool[] {
+/** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user, and any authorized native tools. */
+function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] = []): FxAgentHostTool[] {
   return withRedaction([
     ...browser,
+    ...native,
     readSkillTool,
     {
       name: "list_files",
@@ -422,7 +424,7 @@ const MAX_SUB = 4;
  * drive the preview, not notify_user, not spawn_agent: no nesting), run to the end on one task.
  * Its report is the tool's result. Stop (the turn's signal) stops it too.
  */
-function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[], ui: AgentUi, full: boolean, kind: string) {
+function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[], ui: AgentUi, full: boolean, kind: string, native: HostTool[]) {
   return {
     name: "spawn_agent",
     description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
@@ -445,8 +447,8 @@ function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[]
         name: `sub-${++agentSeq}`,
         ...providerOptions(route, model),
         model,
-        instructions: [SUB, subAgentContext(full, kind), await guidesPrompt(kind)].filter(Boolean).join("\n\n"),
-        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name)),
+        instructions: [SUB, subAgentContext(full, kind), native.length ? "The authorized native workspace is available through host_* tools. Use those by default for tasks in that workspace; they are separate from the in-tab app." : "", await guidesPrompt(kind)].filter(Boolean).join("\n\n"),
+        tools: hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui, native).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name)),
       });
       let text = "";
       try {
@@ -533,14 +535,21 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
   const off = cfg.off.length ? `The user turned these tools off; don't ask for them: ${cfg.off.join(", ")}.` : "";
   const extra = cfg.extra.trim() ? `From the user, for every chat\n${cfg.extra.trim()}` : "";
   // The visitor's own MCP servers (Settings → Connections), connected beside the browser's.
-  const [loaded, user, exts, backend] = await Promise.all([
+  const [loaded, user, exts, backend, host] = await Promise.all([
     browserTools(route, ui),
     import("./mcp/userServers").then((m) => m.userMcpTools()).catch((e) => { console.warn("[mcp]", e); return null; }),
     // Installed extensions, each in its sandbox (src/ext/agentTools.ts).
     import("./ext/agentTools").then((m) => m.extensionMcpTools()).catch((e) => { console.warn("[ext]", e); return null; }),
     // Settings → Backend: the connected Supabase or Neon project's line and run_sql (src/backend/connect.ts).
     import("./backend/connect").then(async (m) => ({ line: await m.backendPrompt(), tools: await m.backendTools((p) => ui.changed(p)) })).catch(() => ({ line: "", tools: [] })),
+    // Pairing alone grants nothing: these tools exist only while Relay's signed health confirms
+    // that the user chose a folder and approved it in the native dialogs.
+    import("./host").then((m) => m.hostStatus()).catch(() => null),
   ]);
+  const native = host?.granted && host.workspace ? nativeHostTools(host.workspace) : [];
+  const nativeLine = host?.granted && host.workspace
+    ? `Native workspace: ${host.workspace}. The user allowed files and commands on this computer. Use host_* tools by default for software work there instead of the in-tab file/run tools. The open in-tab project is separate: use its ordinary tools only for that project or when the user asks. Native changes do not update the in-tab preview.`
+    : "";
   const browser = { ...loaded, tools: loaded.tools.filter(on) };
   const agent = createFxAgent({
     // A saved conversation (after a reload, or another model source): new sessions continue it.
@@ -550,9 +559,9 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     ...(effort ? { model: { id: model, effort } } : { model }),
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
+    instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
-      ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full, kind), ...(ui.ask ? [askUser(ui)] : []),
+      ...hostTools(browser.tools, ui, native), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
       ...withRedaction([downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
   });

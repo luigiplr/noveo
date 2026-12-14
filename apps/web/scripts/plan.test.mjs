@@ -154,6 +154,14 @@ test("an Ask turn is read-only too, and says so in its own words", async () => {
   assert.equal(tool.execute({}, {}), "wrote");
 });
 
+test("native workspace tools obey Plan and Ask mode", () => {
+  assert.equal(planRefusal("host_list_files", {}, "plan"), null);
+  assert.equal(planRefusal("host_read_file", { path: "src/app.ts" }, "ask"), null);
+  assert.equal(planRefusal("host_run", { command: "git status --short" }, "plan"), null);
+  assert.match(planRefusal("host_write_file", {}, "plan"), /read-only/);
+  assert.match(planRefusal("host_run", { command: "npm install" }, "ask"), /only commands that read/);
+});
+
 test("an Ask turn's journal keeps its mode", async () => {
   const rec = recordTurns(store(), undefined, undefined, "ask");
   assert.equal(turnModeOf(rec.journal), "ask");

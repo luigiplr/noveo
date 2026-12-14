@@ -36,6 +36,7 @@
 | | |
 |---|---|
 | **Chat and terminal** | Talk to the agent, or use the fx terminal it runs in |
+| **Native workspaces** | With Noveo Relay, let the agent edit files and run builds in a folder you approve on your computer |
 | **Live preview** | Point at part of the page and say what to change. Desktop, tablet and phone sizes |
 | **Design and comments** | Edit text, colour and spacing in place, or pin a comment for the agent |
 | **Undo anything** | Every turn is a commit you can go back to |

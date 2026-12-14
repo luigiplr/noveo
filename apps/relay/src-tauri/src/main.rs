@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod host;
 mod local_tls;
 mod pairing;
 mod relay;
@@ -142,10 +143,12 @@ fn main() {
     }
     let state = RelayState::new().expect("could not initialize Noveo Relay");
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![relay_status, start_relay, stop_relay])
         .setup(|app| {
+            app.state::<RelayState>().host.attach(app.handle().clone());
             let _ = app.state::<RelayState>().start();
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -189,7 +192,10 @@ fn main() {
                     }
                     "update" => check_for_updates(app.clone(), true),
                     "safari" => set_up_safari(app.clone(), true),
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        app.state::<RelayState>().stop();
+                        app.exit(0);
+                    },
                     _ => {}
                 }
             });

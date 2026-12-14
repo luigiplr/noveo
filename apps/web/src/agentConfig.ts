@@ -31,6 +31,24 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
   },
   { id: "linux", label: "Linux", note: "A shell on the Linux in this tab", tools: [{ name: "run", label: "Run commands" }, { name: "diagnostics", label: "Read the dev server's log" }] },
   {
+    id: "host", label: "This computer", note: "Native tools after you allow a workspace in Network settings",
+    tools: [
+      { name: "host_list_files", label: "List native files" },
+      { name: "host_read_file", label: "Read a native file" },
+      { name: "host_write_file", label: "Write a native file" },
+      { name: "host_edit_file", label: "Edit a native file" },
+      { name: "host_run", label: "Run native commands" },
+    ],
+  },
+  {
+    id: "memory", label: "Memory", note: "Remember and find details across chats",
+    tools: [
+      { name: "save_memory", label: "Save a memory" },
+      { name: "search_memory", label: "Search memories" },
+      { name: "forget_memory", label: "Forget a memory" },
+    ],
+  },
+  {
     id: "database", label: "Database", note: "The app's own Postgres",
     tools: [{ name: "db_schema", label: "Read the schema" }, { name: "db_query", label: "Run a query" }, { name: "migrate", label: "Migrate" }],
   },

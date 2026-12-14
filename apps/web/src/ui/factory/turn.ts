@@ -220,7 +220,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
   // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
   void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
-  const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
+  const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}\0${await import("@/host").then((m) => m.hostSignature()).catch(() => "offline")}`;
   const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (chatAgent.pair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
