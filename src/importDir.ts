@@ -195,7 +195,7 @@ export async function projectFiles(): Promise<Map<string, Uint8Array>> {
 export async function downloadZip(name: string) {
   const [files, { zipSync }] = await Promise.all([projectFiles(), import("fflate")]);
   const zip = zipSync(Object.fromEntries(files), { level: 6 });
-  const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
+  const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `${slug(name)}.zip` });
   document.body.append(a);
   a.click();
