@@ -37,6 +37,7 @@ import { FX_PATH, FxLogo } from "@/components/factory/FxLogo";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { WorkspaceDemo } from "./WorkspaceDemo";
+import { PLATFORMS } from "./platforms";
 
 const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
 // Pollinations and EUrouter have no published icon; these are the sign-in tiles' own marks (src/ui/oauth).
@@ -205,7 +206,7 @@ export function Landing() {
           <div className="d-stacks">
             <span>Build with</span>
             <ul className="d-marks" aria-label="Stacks" data-cycle="bBand">
-              {STACKS.map(([n, d]) => <li key={n} title={n}><Glyph d={d} label={n} /></li>)}
+              {STACKS.map(([n, d]) => <li key={n} title={n}><a href={`/build/${PLATFORMS.find((p) => p.name === n)?.slug ?? ""}`} aria-label={`Build with ${n}`} style={{ display: "flex" }}><Glyph d={d} /></a></li>)}
             </ul>
           </div>
         </section>
