@@ -1,6 +1,6 @@
-// The preview toolbar's comments: comment mode's toggle (C), and the list of the project's
-// threads (open, resolved or all; this page or every page), where a thread can be jumped to and
-// a page's open ones handed to the agent at once.
+// The preview toolbar's comments: one button for the list of the project's threads (open,
+// resolved or all; this page or every page) and for comment mode (C), where a thread can be
+// jumped to and a page's open ones handed to the agent at once.
 import { useState } from "react";
 import { MessageSquarePlus, MessagesSquare, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -12,49 +12,36 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { show, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { ago, filterThreads, fixable, numbers, type Filter, type Thread } from "@/comments/model";
-import { nameOf, openThread, setMode, toggleMode, useComments } from "@/comments/store";
+import { nameOf, openThread, setMode, useComments } from "@/comments/store";
 import { sendToAgent } from "@/comments/agent";
 import { usePlacement } from "@/comments/placement";
 import { PinBubble, StateChip, useNow } from "./bits";
 
-export function CommentsButtons() {
+/**
+ * One button for comments: it opens the list (with "Add a comment" at its top), shows how many are
+ * open, and while comment mode is on it reads as pressed and a click turns the mode off.
+ */
+export function CommentsButton() {
+  const [open, setOpen] = useState(false);
   const mode = useComments((s) => s.mode);
   const ready = useFactory((s) => s.linuxReady && s.frame.loaded && s.viewing === null);
-  return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={!ready}
-            className={mode ? "size-7 bg-accent text-foreground" : "size-7 text-muted-foreground hover:text-foreground"}
-            onClick={toggleMode}
-            aria-label="Comment"
-            aria-pressed={mode}
-            aria-keyshortcuts="C"
-          >
-            <MessageSquarePlus className="size-3.5" strokeWidth={1.75} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{mode ? "Stop commenting" : "Comment"} <kbd className="ml-1 font-sans opacity-60">C</kbd></TooltipContent>
-      </Tooltip>
-      <CommentsListButton />
-    </>
-  );
-}
-
-function CommentsListButton() {
-  const [open, setOpen] = useState(false);
   const count = useComments((s) => s.threads.filter((t) => t.status === "open").length);
+  const Icon = mode ? MessageSquarePlus : MessagesSquare;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(o) => { if (o && mode) setMode(false); else setOpen(o); }}>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon" className={cn("relative size-7", open ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")} aria-label="Comments">
-              <MessagesSquare className="size-3.5" strokeWidth={1.75} />
-              {count > 0 && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("relative size-7", open || mode ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
+              aria-label={mode ? "Stop commenting" : "Comments"}
+              aria-pressed={mode}
+              aria-keyshortcuts="C"
+            >
+              <Icon className="size-3.5" strokeWidth={1.75} />
+              {count > 0 && !mode && (
                 <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-foreground px-[3px] text-[9.5px] leading-none font-semibold text-background tabular-nums">
                   {count > 99 ? "99+" : count}
                 </span>
@@ -62,10 +49,10 @@ function CommentsListButton() {
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>Comments</TooltipContent>
+        <TooltipContent>{mode ? "Stop commenting" : "Comments"} <kbd className="ml-1 font-sans opacity-60">C</kbd></TooltipContent>
       </Tooltip>
       <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] p-0">
-        {open && <CommentsList onJump={() => setOpen(false)} />}
+        {open && <CommentsList onJump={() => setOpen(false)} onAdd={ready ? () => { setOpen(false); setMode(true); } : null} />}
       </PopoverContent>
     </Popover>
   );
@@ -78,7 +65,7 @@ async function jump(t: Thread, here: string | null) {
   openThread(t.id);
 }
 
-function CommentsList({ onJump }: { onJump: () => void }) {
+function CommentsList({ onJump, onAdd }: { onJump: () => void; onAdd: (() => void) | null }) {
   const threads = useComments((s) => s.threads);
   const factoryRoute = useFactory((s) => s.route);
   const { route: seen, detached } = usePlacement();
@@ -93,6 +80,16 @@ function CommentsList({ onJump }: { onJump: () => void }) {
 
   return (
     <div className="flex max-h-[min(30rem,70vh)] flex-col">
+      <button
+        type="button"
+        disabled={!onAdd}
+        onClick={() => onAdd?.()}
+        className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-left text-ui font-medium outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 disabled:pointer-events-none disabled:opacity-50"
+      >
+        <MessageSquarePlus className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+        Add a comment
+        <kbd className="ml-auto font-sans text-2xs text-muted-foreground">C</kbd>
+      </button>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2.5">
         <ToggleGroup type="single" size="sm" variant="outline" value={status} onValueChange={(v) => v && setStatus(v as Filter["status"])} aria-label="Show">
           <ToggleGroupItem value="open" className="h-7 px-2.5 text-xs">Open</ToggleGroupItem>

@@ -1,9 +1,11 @@
-// The preview toolbar's device switch: Desktop, Tablet or Phone, and a turn for the last two.
-// A frame scaled down to fit the pane shows its scale ("75%").
-import { Monitor, RotateCwSquare, Smartphone, Tablet } from "lucide-react";
+// The preview toolbar's device switch: one button showing the size the preview is at (Desktop,
+// Tablet or Phone), with a menu to change it and turn the last two. A frame scaled down to fit the
+// pane shows its scale ("75%") beside the icon.
+import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/ui/utils";
 import { scaleLabel, setDeviceView, useDeviceScale, useDeviceView, type Device } from "@/ui/previewDevice";
 
 const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
@@ -14,43 +16,39 @@ const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
 
 export function DeviceToggle() {
   const { device, rotated } = useDeviceView();
-  const scaled = scaleLabel(useDeviceScale());
+  const scale = useDeviceScale();
+  const scaled = device === "desktop" ? null : scaleLabel(scale);
+  const current = DEVICES.find((d) => d.id === device) ?? DEVICES[0];
+  const Icon = current.Icon;
   return (
-    <div className="mr-1 flex items-center gap-0.5">
-      {device !== "desktop" && scaled && <span className="px-1 text-2xs text-muted-foreground tabular-nums">{scaled}</span>}
-      {device !== "desktop" && (
-        <Tooltip>
-          <TooltipTrigger asChild>
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost" size="icon" aria-label="Rotate" aria-pressed={rotated}
-              className="size-7 text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
-              onClick={() => setDeviceView({ rotated: !rotated })}
+              variant="ghost"
+              size="sm"
+              className={cn("h-7 gap-1 px-1.5 text-2xs tabular-nums hover:text-foreground", device === "desktop" ? "text-muted-foreground" : "text-foreground")}
+              aria-label={`Preview size: ${current.label}${rotated && device !== "desktop" ? ", turned" : ""}`}
             >
-              <RotateCwSquare className="size-3.5" strokeWidth={1.75} />
+              <Icon className={cn("size-3.5 transition-transform", rotated && device !== "desktop" && "rotate-90")} strokeWidth={1.75} />
+              {scaled}
             </Button>
-          </TooltipTrigger>
-          <TooltipContent>Rotate</TooltipContent>
-        </Tooltip>
-      )}
-      <ToggleGroup
-        type="single" size="sm" spacing={1} value={device} aria-label="Preview size"
-        onValueChange={(v) => { if (v) setDeviceView({ device: v as Device }); }}
-        className="h-7 rounded-md bg-muted/60 p-0.5"
-      >
-        {DEVICES.map(({ id, label, Icon }) => (
-          <Tooltip key={id}>
-            <TooltipTrigger asChild>
-              <ToggleGroupItem
-                value={id} aria-label={label}
-                className="h-6 min-w-6 rounded-[5px] px-1.5 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs"
-              >
-                <Icon className="size-3.5" strokeWidth={1.75} />
-              </ToggleGroupItem>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-          </Tooltip>
-        ))}
-      </ToggleGroup>
-    </div>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Preview size</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuRadioGroup value={device} onValueChange={(v) => setDeviceView({ device: v as Device })}>
+          {DEVICES.map(({ id, label, Icon: I }) => (
+            <DropdownMenuRadioItem key={id} value={id} className="gap-2 text-ui"><I className="size-3.5" strokeWidth={1.75} />{label}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem className="text-ui" disabled={device === "desktop"} checked={rotated} onCheckedChange={(on) => setDeviceView({ rotated: on })}>
+          Landscape
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

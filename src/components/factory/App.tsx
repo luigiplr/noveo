@@ -21,11 +21,10 @@ import { Notifications } from "./Notifications";
 import { AboutButton, Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { setDeviceView, useDeviceView, type Device } from "@/ui/previewDevice";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
-import { CommentsButtons } from "./comments/CommentsToolbar";
+import { CommentsButton } from "./comments/CommentsToolbar";
 import { DeviceToggle } from "./DeviceToggle";
 import { bringBack, isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useSeconds } from "./useElapsed";
@@ -452,8 +451,8 @@ function useAppUp() {
 
 /**
  * A Next.js (or other framework) project's page controls: its address with rebuild at the end,
- * then the tools used while working on it. DevTools, restarting the dev server and the preview
- * size live in one menu; the size toggle also shows in the bar unless the pane is narrow.
+ * then the tools used while working on it: the preview's size, picking an element, comments, and
+ * a menu with DevTools and restarting the dev server.
  */
 function PreviewToolbar() {
   const viewing = useFactory((s) => s.viewing);
@@ -481,20 +480,19 @@ function PreviewToolbar() {
           </Tooltip>
         )}
         <FollowButton />
-        <div className="@max-[640px]:hidden"><DeviceToggle /></div>
+        <DeviceToggle />
         <PickButton />
-        <CommentsButtons />
+        <CommentsButton />
         <PreviewMenu />
       </div>
     </div>
   );
 }
 
-/** The preview's less used tools: DevTools, restarting the dev server, and the preview size. */
+/** The preview's less used tools: DevTools and restarting the dev server. */
 function PreviewMenu() {
   const devtools = usePopouts().has("devtools");
   const linuxReady = useFactory((s) => s.linuxReady);
-  const { device } = useDeviceView();
   return (
     <DropdownMenu modal={false}>
       <Tooltip>
@@ -508,13 +506,6 @@ function PreviewMenu() {
         <TooltipContent>Preview settings</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">Preview size</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={device} onValueChange={(v) => setDeviceView({ device: v as Device })}>
-          <DropdownMenuRadioItem value="desktop" className="text-ui">Desktop</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="tablet" className="text-ui">Tablet</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="phone" className="text-ui">Phone</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem className="text-ui" checked={devtools} onCheckedChange={(on) => (on ? void popOut("devtools") : bringBack("devtools"))}>
           DevTools
         </DropdownMenuCheckboxItem>
