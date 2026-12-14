@@ -43,7 +43,9 @@ export type IndexerDeps = {
   log?: (line: string) => void;
 };
 
-type NpmCache = { version: string; entry: IndexEntry | null; downloadsAt: string };
+/** `v`: the entry format; an older one is read again (v2 reads templates' template.json). */
+type NpmCache = { version: string; entry: IndexEntry | null; downloadsAt: string; v?: number };
+const NPM_CACHE_V = 2;
 type GitCache = { head: string; entries: IndexEntry[] };
 type State = { npm: Record<string, NpmCache>; git: Record<string, GitCache> };
 
@@ -91,6 +93,21 @@ export function entryFor(source: Source, m: Manifest, files: string[], extra: { 
   };
 }
 
+/**
+ * Each template's name and description from its template.json, when it has one, read from
+ * jsDelivr at the same pinned version or commit (`base`). Without one, the folder's name stays.
+ */
+async function withTemplateMeta(deps: IndexerDeps, entry: IndexEntry, base: string, files: string[]): Promise<IndexEntry> {
+  const templates = await Promise.all(entry.templates.map(async (tp) => {
+    if (!files.includes(`${tp.path}/template.json`)) return tp;
+    const meta = await json<{ name?: unknown; description?: unknown }>(deps, `${base}/${tp.path}/template.json`).catch(() => null);
+    const name = typeof meta?.name === "string" && meta.name.trim() ? meta.name.trim().slice(0, 80) : tp.name;
+    const description = typeof meta?.description === "string" ? meta.description.trim().slice(0, 200) : tp.description;
+    return { ...tp, name, description };
+  }));
+  return { ...entry, templates };
+}
+
 async function json<T>(deps: IndexerDeps, url: string, headers: Record<string, string> = {}): Promise<T | null> {
   const res = await deps.fetch(url, { headers: { "user-agent": USER_AGENT, ...headers } });
   if (res.status === 404) return null;
@@ -133,25 +150,26 @@ async function npmCandidates(deps: IndexerDeps): Promise<NpmCandidate[] | null> 
 }
 
 async function npmEntry(deps: IndexerDeps, p: NpmCandidate, cached: NpmCache | undefined, now: Date): Promise<NpmCache> {
-  const fresh = cached && cached.version === p.version;
+  const fresh = cached && cached.version === p.version && cached.v === NPM_CACHE_V;
   let entry = fresh ? cached.entry : null;
   if (!fresh) {
     const info = await versionInfo(p.name, p.version, { fetch: deps.fetch });
     if (!info.manifest.ok) {
       deps.log?.(`npm ${p.name}@${p.version}: ${info.manifest.errors.slice(0, 2).join("; ")}`);
-      return { version: p.version, entry: null, downloadsAt: now.toISOString() };
+      return { version: p.version, entry: null, downloadsAt: now.toISOString(), v: NPM_CACHE_V };
     }
     const listing = await json<{ files: Array<{ name: string }> }>(deps, `https://data.jsdelivr.com/v1/packages/npm/${p.name}@${p.version}?structure=flat`);
     const files = (listing?.files ?? []).map((f) => f.name.replace(/^\//, ""));
     entry = entryFor({ kind: "npm", name: p.name, version: p.version }, info.manifest.manifest, files, { downloads: 0, published: p.date ?? now.toISOString() });
+    entry = await withTemplateMeta(deps, entry, `https://cdn.jsdelivr.net/npm/${p.name}@${p.version}`, files);
   }
-  if (!entry) return { version: p.version, entry: null, downloadsAt: cached?.downloadsAt ?? now.toISOString() };
+  if (!entry) return { version: p.version, entry: null, downloadsAt: cached?.downloadsAt ?? now.toISOString(), v: NPM_CACHE_V };
   const stale = !fresh || now.getTime() - Date.parse(cached!.downloadsAt) > DAY;
   if (stale) {
     const d = await json<{ downloads?: number }>(deps, `https://api.npmjs.org/downloads/point/last-month/${p.name}`).catch(() => null);
     entry = { ...entry, downloads: d?.downloads ?? entry.downloads };
   }
-  return { version: p.version, entry, downloadsAt: stale ? now.toISOString() : cached!.downloadsAt };
+  return { version: p.version, entry, downloadsAt: stale ? now.toISOString() : cached!.downloadsAt, v: NPM_CACHE_V };
 }
 
 // --- GitHub --------------------------------------------------------------------------------
@@ -192,7 +210,8 @@ async function repoEntries(deps: IndexerDeps, repo: Repo, head: string, publishe
     const prefix = subdir ? `${subdir}/` : "";
     const files = paths.filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length));
     const source: Source = { kind: "git", host: "github.com", owner: repo.owner.login, repo: repo.name, ref: head, ...(subdir ? { subdir } : {}) };
-    out.push(entryFor(source, checked.manifest, files, { downloads: 0, published, stars: repo.stargazers_count, description: repo.description ?? undefined }));
+    const entry = entryFor(source, checked.manifest, files, { downloads: 0, published, stars: repo.stargazers_count, description: repo.description ?? undefined });
+    out.push(await withTemplateMeta(deps, entry, `https://cdn.jsdelivr.net/gh/${repo.full_name}@${head}${subdir ? `/${subdir}` : ""}`, files));
   }
   return out;
 }
