@@ -8,6 +8,7 @@ import { connectApp, disconnect, findAppInstall, githubMode, hasKeptApp, install
 import { installationSettingsUrl } from "@/githubApp";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePopupTask } from "@/ui/usePopupTask";
 import { GithubSignInStatus, useGithubSignIn } from "./GithubSignIn";
 
 /** The account and how it is connected (the app, and whether it has repositories), live. */
@@ -39,25 +40,19 @@ const APPLICATIONS_URL = "https://github.com/settings/applications";
  */
 export function GithubAccount({ compact }: { compact?: boolean }) {
   const gh = useGithub();
-  const [busy, setBusy] = useState<"create" | "install" | "find" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // GitHub's app pages open in a pop-up: the shared pop-up task spins, cancels and never sticks (src/ui/usePopupTask.ts).
+  const task = usePopupTask();
+  const busy = task.busy as "create" | "install" | "find" | null;
+  const error = task.failure;
   const [useTokenForm, setUseTokenForm] = useState(false);
   const signIn = useGithubSignIn(gh === null && !useTokenForm);
   // An app from before a Disconnect: Connect reuses it (and finds its install) instead of making another.
   const [kept, setKept] = useState(false);
   useEffect(() => { if (gh === null) void hasKeptApp().then(setKept); }, [gh]);
 
-  async function run(step: "create" | "install" | "find", fn: () => Promise<unknown>) {
-    setBusy(step);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
+  const cancel = busy === "create" || busy === "install"
+    ? <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" onClick={task.cancel}>Cancel</Button>
+    : null;
 
   if (gh === undefined) return <Skeleton className="h-12 rounded-lg" />;
 
@@ -97,12 +92,13 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
         </div>
         {waiting && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" className="h-8 gap-1.5" disabled={!!busy} onClick={() => void run("install", () => installApp())}>
+            <Button size="sm" className="h-8 gap-1.5" disabled={!!busy} onClick={() => task.run("install", installApp)}>
               {busy === "install" ? <Spinner /> : <GithubMark className="size-3.5" />} Choose repositories
             </Button>
-            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" disabled={!!busy} onClick={() => void run("find", async () => { if (!(await findAppInstall())) throw new Error("Noveo can't see any yet. Choose repositories on GitHub first."); })}>
+            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" disabled={!!busy} onClick={() => task.run("find", async () => { if (!(await findAppInstall())) throw new Error("Noveo can't see any yet. Choose repositories on GitHub first."); })}>
               {busy === "find" && <Spinner />} Done, check again
             </Button>
+            {cancel}
           </div>
         )}
         {error && <p className="text-xs text-destructive">{error}</p>}
@@ -117,10 +113,11 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
       <div className="flex flex-wrap items-center gap-2">
         {/* Noveo's own sign-in leads; gh's follows the app, opt-in. */}
         {signIn.available && signIn.official && <SignInButton signIn={signIn} primary disabled={!!busy} />}
-        <Button size="sm" variant={signIn.available && signIn.official ? "outline" : "default"} className="h-8 gap-1.5" disabled={!!busy || signIn.busy} onClick={() => void run("create", () => connectApp())}>
+        <Button size="sm" variant={signIn.available && signIn.official ? "outline" : "default"} className="h-8 gap-1.5" disabled={!!busy || signIn.busy} onClick={() => task.run("create", connectApp)}>
           {busy === "create" ? <Spinner /> : <GithubMark className="size-3.5" />} {kept ? "Connect GitHub again" : signIn.available && signIn.official ? "Make a Noveo app" : "Connect GitHub"}
         </Button>
         {signIn.available && !signIn.official && <SignInButton signIn={signIn} disabled={!!busy} />}
+        {cancel}
       </div>
       <GithubSignInStatus busy={signIn.busy} code={signIn.code} error={signIn.error} cancel={signIn.cancel} />
       {signIn.notice}

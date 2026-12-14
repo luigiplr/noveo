@@ -1,7 +1,7 @@
 // Settings → Agent → Web search: what the agent's web_search uses (src/mcp/webSearch.ts). Built in
 // needs no key. Exa and Tavily take a sign-in (src/mcp/searchSignIn.ts) or a pasted key. Both
 // stay in this browser only.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
@@ -15,6 +15,7 @@ import { useReachBlocked } from "@/deploy/reach";
 import { onSearchSignIn, searchSignedIn, searchSignIn, searchSignOut, type SearchService } from "@/mcp/searchSignIn";
 import { loadSearchSettings, saveSearchSettings, SEARCH_PROVIDERS, type SearchSettings } from "@/mcp/webSearch";
 import { messageOf } from "@/ui/oauth/core";
+import { useLatest, usePopupTask } from "@/ui/usePopupTask";
 
 /** The last reach answer, so Tavily's button doesn't pop in each time the pane opens. */
 let reachKnown = false;
@@ -85,26 +86,15 @@ function useSignedIn(service: SearchService | null): boolean | undefined {
 }
 
 function SignInButton({ service, label }: { service: SearchService; label: string }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => abort.current?.abort(), []);
-
+  // The shared pop-up task: spins, cancels, and lets go if the pop-up is closed (src/ui/usePopupTask.ts).
+  const task = usePopupTask();
+  const busy = !!task.busy;
+  const error = task.error && messageOf(task.error);
+  const cancel = task.cancel;
+  const stop = useLatest(task.cancel);
+  useEffect(() => () => stop.current(), [stop]);
   // Runs inside the click: the sign-in window opens before any await, or it is blocked as a pop-up.
-  function begin() {
-    setError(null);
-    setBusy(true);
-    const ctl = (abort.current = new AbortController());
-    searchSignIn(service, ctl.signal)
-      .catch((e: unknown) => { if (!ctl.signal.aborted && (e as Error)?.name !== "AbortError") setError(messageOf(e)); })
-      .finally(() => { if (abort.current === ctl) { abort.current = null; setBusy(false); } });
-  }
-
-  function cancel() {
-    abort.current?.abort();
-    abort.current = null;
-    setBusy(false);
-  }
+  const begin = () => task.run(service, (signal) => searchSignIn(service, signal));
 
   return (
     <div className="space-y-2">

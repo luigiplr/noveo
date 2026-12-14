@@ -2,7 +2,7 @@
 // pasting a token is the second. Supabase's is Noveo's own client; Neon's is neonctl's, so it
 // starts only after its notice (NEON_WARNING) and only with a paired Relay that can catch its
 // return (src/backend/oauth.ts). The tokens land in ./credential.ts, which the card listens to.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,6 +11,7 @@ import { PROVIDER_LABEL, type BackendProvider } from "@/backend/format";
 import { reserveTab } from "@/ui/signInTab";
 import { OAuthWarningDialog } from "./OAuthWarningDialog";
 import { Divider } from "./deploy/SignIn";
+import { useLatest, usePopupTask } from "@/ui/usePopupTask";
 
 /** Supabase's always; Neon's with a paired, running Relay that waits on its port. */
 function useAvailable(provider: BackendProvider): boolean {
@@ -26,13 +27,17 @@ function useAvailable(provider: BackendProvider): boolean {
 
 export function BackendSignIn({ provider }: { provider: BackendProvider }) {
   const available = useAvailable(provider);
-  const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const abort = useRef<AbortController | null>(null);
+  // The shared pop-up task: spins, cancels, and lets go if the sign-in is left unfinished (src/ui/usePopupTask.ts).
+  const task = usePopupTask();
+  const busy = !!task.busy;
+  const error = task.error?.message ?? null;
+  const cancel = task.cancel;
   const [shownFor, setShownFor] = useState(provider);
-  if (shownFor !== provider) { setShownFor(provider); setError(null); setWarning(false); setBusy(false); }
-  useEffect(() => () => abort.current?.abort(), [provider]);
+  if (shownFor !== provider) { setShownFor(provider); task.clear(); setWarning(false); }
+  // Another provider, or gone: stop the last one's sign-in.
+  const stop = useLatest(task.cancel);
+  useEffect(() => () => stop.current(), [provider, stop]);
 
   if (!available) return null;
   const label = PROVIDER_LABEL[provider];
@@ -40,26 +45,10 @@ export function BackendSignIn({ provider }: { provider: BackendProvider }) {
   // Runs inside the click: the sign-in page opens before any await, or it is blocked as a pop-up.
   function begin() {
     setWarning(false);
-    setError(null);
-    setBusy(true);
-    const ctl = (abort.current = new AbortController());
-    let run: Promise<void>;
     if (provider === "neon") {
       const tab = reserveTab();
-      run = neonSignIn(tab, ctl.signal).catch((e: unknown) => { tab.drop(); throw e; });
-    } else {
-      run = supabaseSignIn(ctl.signal);
-    }
-    run.catch((e: unknown) => {
-      if ((e as Error)?.name === "AbortError" || ctl.signal.aborted) return;
-      setError((e as Error).message);
-    }).finally(() => { if (abort.current === ctl) { abort.current = null; setBusy(false); } });
-  }
-
-  function cancel() {
-    abort.current?.abort();
-    abort.current = null;
-    setBusy(false);
+      task.run(provider, (signal) => neonSignIn(tab, signal).catch((e: unknown) => { tab.drop(); throw e; }));
+    } else task.run(provider, supabaseSignIn);
   }
 
   return (

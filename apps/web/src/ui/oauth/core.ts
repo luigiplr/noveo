@@ -65,7 +65,7 @@ export function openSignInWindow(): Window | null {
  * Calls `onBack` once the visitor is back in this tab while a sign-in window is out: they
  * closed it, or left it. `w.closed` can't say which: the page is cross-origin isolated (COOP
  * same-origin), so once the window goes to the provider this tab loses it and `closed` reads
- * true while it's still open. Focus coming back, and staying a moment, is the signal left. The
+ * true while it's still open. Focus coming back (or a click here), and staying a moment, is the signal left. The
  * wait also lets a callback that is closing its own window arrive first. Returns a stop function.
  */
 export function onSignInWindowLeft(onBack: () => void, graceMs = 1500): () => void {
@@ -74,11 +74,17 @@ export function onSignInWindowLeft(onBack: () => void, graceMs = 1500): () => vo
     clearTimeout(timer);
     timer = setTimeout(() => { if (document.hasFocus() && document.visibilityState === "visible") { stop(); onBack(); } }, graceMs);
   };
+  // Closing the window can hand focus to another browser window instead of this one; then a click
+  // here, or the tab showing again, is the sign they're back.
   const stop = () => {
     clearTimeout(timer);
     window.removeEventListener("focus", check);
+    document.removeEventListener("pointerdown", check, true);
+    document.removeEventListener("visibilitychange", check);
   };
   window.addEventListener("focus", check);
+  document.addEventListener("pointerdown", check, true);
+  document.addEventListener("visibilitychange", check);
   return stop;
 }
 
