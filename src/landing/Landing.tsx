@@ -36,6 +36,9 @@ import { MARKS } from "@/components/factory/providerMarks";
 import { FX_PATH, FxLogo } from "@/components/factory/FxLogo";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
+import { TAB_FRAME_CSS, TabFrame } from "./TabFrame";
+import { STACK_TICKER_CSS, StackTicker } from "./StackTicker";
+import { MARQUEE_CSS, Marquee } from "./Marquee";
 import { WorkspaceDemo } from "./WorkspaceDemo";
 import { PLATFORMS } from "./platforms";
 
@@ -154,7 +157,7 @@ export function Landing() {
 
   return (
     <div ref={root} className="landing dusk" data-tone="dark">
-      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <style dangerouslySetInnerHTML={{ __html: CSS + TAB_FRAME_CSS + STACK_TICKER_CSS + MARQUEE_CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 
       <nav className="d-nav" aria-label="Main">
@@ -185,17 +188,19 @@ export function Landing() {
         </svg>
         <canvas className="l-scene d-sky" data-scene="bRidge" aria-hidden="true" />
         <canvas className="l-scene d-sky d-stars" data-scene="bStars" aria-hidden="true" />
-        <div className="d-hero-copy">
-          <h1>A private AI app builder that runs in your browser</h1>
-          <p>Describe an app and an agent builds it, a real Next.js app or WordPress site running in this tab. Your code stays in your browser.</p>
-          <a className="d-btn big fun" href="/app">Start building<Arrow /></a>
-          <p className="d-note">Free and open source. No sign-up.</p>
+        {/* The window round the hero: the copy and the sky, not the open source strip below. */}
+        <div className="tf-area">
+          <TabFrame />
+          <div className="d-hero-copy">
+            <h1>A private AI app builder that runs in your browser</h1>
+            <p>Describe an app and an agent builds it, running live in this tab, in <StackTicker /><span className="d-sub2">No server of ours sees your code, chats or keys.</span></p>
+            <a className="d-btn big fun" href="/app">Start building<Arrow /></a>
+            <p className="d-note tf-note">Free · Open source · No account</p>
+          </div>
         </div>
         <div className="d-built">
-          <span id="built-title">Built on open source we love</span>
-          <ul aria-labelledby="built-title">
-            {BUILT_ON.map(([name, href, icon]) => <li key={name}><a href={href} target="_blank" rel="noopener">{icon}<span>{name}</span></a></li>)}
-          </ul>
+          <span id="built-title">Built on amazing open source projects</span>
+          <Marquee label="built-title" items={BUILT_ON.map(([name, href, icon]) => ({ key: name, node: <a href={href} target="_blank" rel="noopener">{icon}<span>{name}</span></a> }))} />
         </div>
       </header>
 
@@ -297,7 +302,7 @@ export function Landing() {
       </main>
 
       <footer className="d-foot">
-        <span>Made by <a href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0</span>
+        <span>Made by <a href="https://luigipoole.com" target="_blank" rel="noopener">Luigi Poole</a> · <a href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a> on X · open source under Apache-2.0 · Proudly built in Canada <svg className="d-leaf" viewBox="0 0 24 24" role="img" aria-label="maple leaf"><path d="M12 2 10.4 5.6 8.7 4.8l.4 4.6-2.6-2.2-.6 1.8-2.6-.4.9 2.7-1.6.8 4.3 3.5-.7 1.9 4-.7v4.6h1.6v-4.6l4 .7-.7-1.9 4.3-3.5-1.6-.8.9-2.7-2.6.4-.6-1.8-2.6 2.2.4-4.6-1.7.8Z" /></svg></span>
         <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
       </footer>
     </div>
