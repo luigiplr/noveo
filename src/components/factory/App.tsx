@@ -17,7 +17,7 @@ import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { DeployButton } from "./deploy/DeployButton";
 import { AccountMenu } from "./account/AccountMenu";
-import { SettingsDialog, type SettingsPage } from "./SettingsDialog";
+import type { SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
 import { AboutButton, Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
@@ -47,6 +47,9 @@ const loadLinux = () => import("./LinuxPane");
 const ChatPane = lazy(() => loadChat().then((m) => ({ default: m.ChatPane })));
 const FxTerminalPane = lazy(() => import("./FxTerminalPane").then((m) => ({ default: m.FxTerminalPane })));
 const LinuxPane = lazy(() => loadLinux().then((m) => ({ default: m.LinuxPane })));
+// Settings (its pages, sign-ins and forms) loads the first time it opens, fetched at idle too.
+const loadSettings = () => import("./SettingsDialog");
+const SettingsDialog = lazy(() => loadSettings().then((m) => ({ default: m.SettingsDialog })));
 
 type AgentView = "terminal" | "chat";
 type Side = "left" | "right";
@@ -82,6 +85,7 @@ export function App() {
   const [mtab, setMtab] = usePref<MobileTab>("mtab", "chat");
   usePageTitle();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSeen, setSettingsSeen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage | undefined>();
   const [view, setView] = useState<AgentView>(() => {
     try {
@@ -173,11 +177,12 @@ export function App() {
     started = true;
     void start();
   }, []);
+  if (!settingsSeen && settingsOpen) setSettingsSeen(true);
   if (!linuxSeen && (tab === "linux" || pops.has("linux") || (mobile && mtab === "linux"))) setLinuxSeen(true);
   if (!chatSeen && (view === "chat" || (mobile && mtab === "chat"))) setChatSeen(true);
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000));
-    idle(() => { void loadChat(); void loadLinux(); }, { timeout: 15_000 });
+    idle(() => { void loadChat(); void loadLinux(); void loadSettings(); }, { timeout: 15_000 });
   }, []);
 
   const pickView = (v: AgentView) => {
@@ -190,7 +195,7 @@ export function App() {
     <>
       <ReopenHint />
       <DevtoolsWindow />
-      <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />
+      <Suspense fallback={null}>{settingsSeen && <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />}</Suspense>
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
       <ClearProjectDialog />
       <Toaster position={mobile ? "top-center" : "bottom-center"} />

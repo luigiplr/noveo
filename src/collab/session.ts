@@ -28,8 +28,13 @@ import { setupOf } from "@/components/factory/chat/setupCheck";
 import { codeInHash, deriveKeys, linkOf, newCode, parseCode, shortCode, type RoomKeys } from "./code";
 import { MAX_SHARED_CHARS, looksBinary, shared } from "./paths";
 import { textEdit } from "./textEdit";
-import { connect, REMOTE, type PeerLink, type Transport } from "./transport";
+import type { PeerLink, Transport } from "./transport";
+import { REMOTE } from "./remote";
 import { EMPTY, enqueue, finish, nextFor, reap, start as startTurn, unqueue, type Ask, type Person, type Room, type TurnState } from "./turns";
+
+// The wire (Trystero) loads when someone shares or joins, not with the app.
+let connect: typeof import("./transport").connect;
+const loadTransport = async () => { connect ??= (await import("./transport")).connect; };
 
 // --- who you are ------------------------------------------------------------------------------
 /** Soft pastels, one per person, around the hue circle so neighbours in the list look different.
@@ -195,7 +200,7 @@ export async function startSharing(): Promise<void> {
   set({ phase: "starting", error: null, ended: null });
   try {
     const code = newCode();
-    const keys = await deriveKeys(code);
+    const [keys] = await Promise.all([deriveKeys(code), loadTransport()]);
     s = newSession(keys);
     const me = person();
     const name = f.projects.find((p) => p.id === f.projectId)?.name ?? "Project";
@@ -241,7 +246,7 @@ export async function join(input: string, opts: { quiet?: boolean } = {}): Promi
   cancelled = false;
   set({ phase: "joining", code, role: "guest", error: null, ended: null, join: { found: false, link: null, copied: null } });
   try {
-    const keys = await deriveKeys(code);
+    const [keys] = await Promise.all([deriveKeys(code), loadTransport()]);
     s = newSession(keys, !opts.quiet);
     set({ me: person() });
     wire();

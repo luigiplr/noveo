@@ -8,6 +8,9 @@
 // the way a typed message does and need no extension running. Package extensions' own MCP
 // prompts (contributes.commands) are a separate path.
 import { parse as parseYaml } from "yaml";
+// A named import: `import("lucide-react")` keeps every icon, and the bundler then puts all of
+// them in a chunk every page loads, the landing page included.
+import { FileText } from "lucide-react";
 import { activePackages } from "./active";
 import { slugOf, textOf } from "./partFiles";
 import type { ExtensionStore } from "./store";
@@ -96,7 +99,7 @@ let registered: Array<() => void> = [];
 
 /** Puts each prompt in the composer's slash menu (again, after packages change). */
 export async function syncPromptCommands(): Promise<void> {
-  const [prompts, { registerSlashCommand }, { FileText }] = await Promise.all([listPrompts(), import("@/components/factory/chat/commands"), import("lucide-react")]);
+  const [prompts, { registerSlashCommand }] = await Promise.all([listPrompts(), import("@/components/factory/chat/commands")]);
   for (const off of registered) off();
   registered = prompts.map((p) => registerSlashCommand({
     id: p.command,
