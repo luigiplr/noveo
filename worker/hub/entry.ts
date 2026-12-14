@@ -24,7 +24,8 @@ function r2Store(bucket: R2Bucket): Store {
 export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(
-      runIndexer({ fetch, store: r2Store(env.HUB), state: r2Store(env.STATE), githubToken: env.GITHUB_TOKEN, log: (l) => console.log("[hub]", l) })
+      // Bound: the runtime's fetch throws "Illegal invocation" when called as a method of another object (deps.fetch).
+      runIndexer({ fetch: fetch.bind(globalThis), store: r2Store(env.HUB), state: r2Store(env.STATE), githubToken: env.GITHUB_TOKEN, log: (l) => console.log("[hub]", l) })
         .then((r) => console.log("[hub] indexed", JSON.stringify(r))),
     );
   },
