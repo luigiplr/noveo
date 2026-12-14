@@ -1291,6 +1291,21 @@ export async function touchProject() {
 /** The project open in this tab. */
 export const openProjectId = () => openId;
 
+/**
+ * Another tab asked for the open project (src/ui/projectMove.ts): its files are saved, nothing here
+ * saves it from now on, and its lock goes, so that tab can open it. The disk keeps this tab's
+ * copy until another project opens here. Returns the project's id, or null if none was open.
+ */
+export async function giveProjectAway(): Promise<string | null> {
+  const id = openId;
+  if (!id) return null;
+  if (saving) await saving.catch(() => {});
+  await saveOpen();
+  openId = null;
+  projects.release();
+  return id;
+}
+
 // --- a shared session's project (src/collab/session.ts) ------------------------------------------
 /** The project this tab had open before it joined someone's session: it comes back when they leave. */
 let beforeShared: string | null = null;

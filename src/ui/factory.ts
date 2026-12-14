@@ -1562,7 +1562,8 @@ async function opened() {
 }
 
 export async function openProject(id: string) {
-  if (id === state.projectId) return;
+  // The open one, unless it moved to another tab and is coming back (src/ui/projectMove.ts).
+  if (id === state.projectId && linux.openProjectId() === id) return;
   try {
     await linux.switchProject(id);
   } catch (e) {

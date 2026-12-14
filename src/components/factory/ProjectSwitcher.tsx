@@ -13,6 +13,8 @@ import { WordPressDialogs } from "./wp/WordPressDialogs";
 import { ProjectMark } from "./wp/ProjectMark";
 import { openWpDialog } from "@/wp/dialogs";
 import { Spinner } from "@/components/ui/spinner";
+import { askToMove } from "@/ui/projectMove";
+import { MoveProjectDialogs } from "./MoveProjectDialog";
 
 /** When it was last edited, as briefly as a menu row allows: "now", "5 min", "7 h", "3 d". */
 function short(ms: number) {
@@ -47,7 +49,7 @@ export function ProjectSwitcher() {
     void refreshProjects();
   }, [open]);
 
-  if (!projects.length) return <><ProjectSourcesDialogs /><WordPressDialogs /><AllProjects /></>;
+  if (!projects.length) return <><ProjectSourcesDialogs /><WordPressDialogs /><AllProjects /><MoveProjectDialogs /></>;
   // In someone's session: their project, which only they can rename or delete.
   if (guest) return <SharedProject owner={sharedOwner} name={sharedName} />;
 
@@ -61,6 +63,7 @@ export function ProjectSwitcher() {
     <ProjectSourcesDialogs />
     <WordPressDialogs />
     <AllProjects />
+    <MoveProjectDialogs />
     <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
@@ -77,8 +80,10 @@ export function ProjectSwitcher() {
         {recent.map((p) => (
           <DropdownMenuItem
             key={p.id}
-            onSelect={() => { if (p.id !== projectId && !busy && ready && !p.elsewhere) void run("open", () => openProject(p.id)); }}
-            disabled={((busy || !ready) && p.id !== projectId) || p.elsewhere}
+            // Open in another tab: browsers won't switch to it, so the project can move here instead.
+            // The dialog opens once the menu has closed, or the focus the menu hands back would close it.
+            onSelect={() => { if (p.id === projectId || busy || !ready) return; if (p.elsewhere) setTimeout(() => askToMove(p)); else void run("open", () => openProject(p.id)); }}
+            disabled={(busy || !ready) && p.id !== projectId}
             className="gap-2 text-ui"
           >
             <ProjectMark kind={p.kind} className={cn("size-3.5", p.id === projectId ? "text-foreground" : "text-muted-foreground")} />
