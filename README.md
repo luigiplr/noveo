@@ -23,12 +23,12 @@
 
 - **It all runs in the tab.** Linux, Node, PHP, the agent and your app, compiled to WebAssembly and running in the page you have open.
 - **Private by design.** No server of ours sees your code, chats or keys. Model calls go straight from your browser to the provider you pick.
-- **Bring your own model.** Sign in with ChatGPT, OpenRouter, Hugging Face and more, or paste a key for any major provider.
+- **Bring your own model.** Sign in with ChatGPT, Claude, Vercel, OpenRouter or Hugging Face, or paste a key for any major provider. Switch between them from one menu.
 - **Many stacks.** Next.js, WordPress, Expo, Vite + React, Astro, SvelteKit, Nuxt, React Router or plain HTML.
 - **Free, with no sign-up.** Open source under Apache-2.0.
 
 <p align="center">
-  <img src="docs/readme/app.jpg" alt="The Noveo app: chat on the left, the live preview on the right" width="900">
+  <img src="docs/readme/app.jpg" alt="The Noveo app: the chat on the left, the app it built running in the preview on the right" width="900">
 </p>
 
 ## What you get
@@ -36,11 +36,66 @@
 | | |
 |---|---|
 | **Chat and terminal** | Talk to the agent, or use the fx terminal it runs in |
-| **Live preview** | Point at part of the page and say what to change |
+| **Live preview** | Point at part of the page and say what to change. Desktop, tablet and phone sizes |
+| **Design and comments** | Edit text, colour and spacing in place, or pin a comment for the agent |
 | **Undo anything** | Every turn is a commit you can go back to |
+| **WordPress** | A full WordPress in about four seconds, or link your live site |
 | **Packages** | Templates, extensions, skills and themes from npm and GitHub, each sandboxed |
-| **Publish** | To Vercel, Cloudflare, Railway or GitHub, or download a .zip |
+| **Publish** | To Vercel, Cloudflare, Railway, GitHub or your WordPress site, or download a .zip |
 | **Build together** | Share a session, end-to-end encrypted |
+
+## How it works
+
+The page is the computer. Everything in the box runs in your browser tab; the only
+servers involved serve static files or relay what the browser can't reach on its own.
+
+```mermaid
+flowchart LR
+  subgraph tab["Your browser tab"]
+    direction TB
+    ui["Noveo<br/>chat, editor, preview"]
+    agent["The agent<br/>fx, in WebAssembly"]
+    linux["Linux in WebAssembly<br/>Node, Bun, git, your dev server"]
+    preview["Your app<br/>in the preview"]
+    ui <--> agent
+    agent -- "files, shell, browser" --> linux
+    linux -- "serves" --> preview
+  end
+  wp["WordPress host<br/>PHP in WebAssembly<br/>wp.noveo.dev"]
+  models["Your model provider<br/>OpenAI, Anthropic, OpenRouter…"]
+  web["The web<br/>npm, APIs, git"]
+  relay["Noveo Relay or the extension<br/>on your machine, optional"]
+  agent -- "your key or sign-in" --> models
+  ui <-. "postMessage" .-> wp
+  linux --> web
+  agent -. "when CORS blocks a call" .-> relay
+  linux -. "real sockets" .-> relay
+  relay --> models
+  relay --> web
+```
+
+A turn is a loop between the agent and the model, with the project's own tools in between:
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant Agent as Agent (in the tab)
+  participant Model as Your model
+  participant Linux as Linux (in the tab)
+  You->>Agent: "Add a pricing page"
+  loop until it's done
+    Agent->>Model: the conversation and tools
+    Model-->>Agent: edit files, run a command, look at the page
+    Agent->>Linux: write, run, screenshot
+    Linux-->>Agent: output, errors, the page
+  end
+  Agent->>Linux: git commit
+  Agent-->>You: the change, live in the preview
+```
+
+Shared sessions connect browsers directly (WebRTC), with every update sealed by the session's
+key. When two browsers can't reach each other, a short-lived Cloudflare TURN credential lets
+them relay; the server that hands it out sees no session data.
 
 ## Run it locally
 
