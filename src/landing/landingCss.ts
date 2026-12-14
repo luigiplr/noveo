@@ -69,7 +69,7 @@ export const CSS = `
 @supports (animation-timeline: scroll()) {
   .d-nav { animation: d-nav-bg linear both; animation-timeline: scroll(root); animation-range: 40vh 80vh; }
 }
-@keyframes d-nav-bg { to { background: color-mix(in oklch, #0c1118 82%, transparent); backdrop-filter: blur(14px) saturate(1.2); border-bottom-color: color-mix(in oklch, #4a5c73 30%, transparent); } }
+@keyframes d-nav-bg { to { background: color-mix(in oklch, #0b0f15 92%, transparent); backdrop-filter: blur(12px); border-bottom-color: color-mix(in oklch, #4a5c73 28%, transparent); } }
 .d-logo { justify-self: start; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: #fff; display: flex; align-items: center; gap: 9px; min-height: 44px; }
 .d-logo b { color: var(--l-accent); font-weight: 700; }
 .d-mark { position: relative; width: 24px; height: 24px; flex: none; }
