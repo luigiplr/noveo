@@ -8,7 +8,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { extensionPanes, syncContributions, type ExtensionPane as Pane } from "@/ext/contributions";
 import { clearPendingLink, usePendingLink } from "@/ext/deepLink";
-import { openPackages, useInstalled } from "@/ext/ui";
+import { openPackages, useHub, useInstalled } from "@/ext/ui";
 import { setPaneTitle } from "@/ui/popout";
 import { openWpDialog } from "@/wp/dialogs";
 import { PopoutSlot } from "../PopoutPane";
@@ -16,9 +16,12 @@ import { ExtensionPane } from "./ExtensionPane";
 import { PackagesDialog } from "./PackagesDialog";
 import { UpdateDialog } from "./UpdateDialog";
 
+/** The top bar's Packages button: only once there is something to show, installed or on the hub. */
 export function PackagesButton() {
   const installed = useInstalled();
+  const hub = useHub(true);
   const waiting = installed?.some((e) => e.pending);
+  if (!installed?.length && !hub.entries?.length) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>

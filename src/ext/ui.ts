@@ -73,8 +73,14 @@ export function loadHub(retry = false) {
   })());
 }
 
-export function useHub(): Hub {
-  useEffect(() => void loadHub(), []);
+/** The hub's index, loaded on first use; `idle`: not until the page is idle (the top bar, at boot). */
+export function useHub(idle = false): Hub {
+  useEffect(() => {
+    if (!idle) return void loadHub();
+    const ric = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 3000));
+    const id = ric(() => void loadHub(), { timeout: 8000 });
+    return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
+  }, [idle]);
   return useSyncExternalStore((l) => (hubListeners.add(l), () => void hubListeners.delete(l)), () => hub);
 }
 
