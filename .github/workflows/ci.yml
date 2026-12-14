@@ -1,7 +1,7 @@
 name: Checks
 
-# Lint, typecheck and tests on every push to main and every pull request.
-# The same commands run locally: pnpm lint, pnpm typecheck, pnpm test.
+# Lint, unused code, typecheck and tests on every push to main and every pull request.
+# The same commands run locally: pnpm lint, pnpm knip, pnpm typecheck, pnpm test.
 
 on:
   push:
@@ -35,6 +35,8 @@ jobs:
         run: pnpm --filter @noveo/extension exec wxt prepare
       - name: Lint
         run: pnpm lint
+      - name: Unused files, exports and dependencies
+        run: pnpm knip
       - name: Typecheck
         run: pnpm typecheck
       - name: Tests

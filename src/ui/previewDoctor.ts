@@ -36,7 +36,7 @@ const BACKOFF = {
 };
 
 /** The worker is there and active; registers it again when it isn't. Resolves with whether it is. */
-export async function ensureServiceWorker(log: (line: string) => void = () => {}): Promise<boolean> {
+async function ensureServiceWorker(log: (line: string) => void = () => {}): Promise<boolean> {
   if (!("serviceWorker" in navigator)) return false;
   try {
     const reg = await navigator.serviceWorker.getRegistration("/");

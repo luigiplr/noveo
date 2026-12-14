@@ -4,7 +4,8 @@
 
 // Kinds of point, as the shader reads them (a target's w: kind, plus 0.5 for the accent).
 // FALLEN: the mark come apart where a start failed (the failed state, over a mark box): still, the dot in red.
-export const FIELD = 0, MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6, DIFFMARK = 7, FALLEN = 8;
+const FIELD = 0;
+export const MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6, DIFFMARK = 7, FALLEN = 8;
 // A code point's diff, passed as its accent: a line the change adds (green) or removes (red).
 export const ADDED = 0.5, REMOVED = 1.5;
 

@@ -143,7 +143,7 @@ function statesOf(el: Element): string[] {
   return out;
 }
 
-export type PilotElement = {
+type PilotElement = {
   element_index: number;
   element_token: string;
   role: string;

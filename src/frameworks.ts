@@ -694,5 +694,4 @@ const styles = StyleSheet.create({
   },
 };
 
-export const nodeKinds = Object.keys(FRAMEWORKS) as Exclude<NodeKind, "next">[];
 export const isFrameworkKind = (k: string | undefined): k is Exclude<NodeKind, "next"> => !!k && k in FRAMEWORKS;
