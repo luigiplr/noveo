@@ -11,18 +11,23 @@ test("Desktop has no frame", () => {
   assert.equal(deviceFit({ device: "desktop", rotated: false }, 1200, 800), null);
 });
 
-test("a pane wide enough shows the device at full size, as tall as the pane", () => {
-  // The screen leaves room for the bezel above and below it.
-  assert.deepEqual(deviceFit(phone, 1000, 800), { width: 390, height: 800 - 2 * DEVICE_GAP - 2 * BEZEL.phone, scale: 1, bezel: BEZEL.phone });
+test("a pane big enough shows the device at its own size, never taller", () => {
+  assert.deepEqual(deviceFit(phone, 1000, 2000), { width: 390, height: 844, scale: 1, bezel: BEZEL.phone });
+});
+
+test("a shorter pane scales the phone down and keeps its shape", () => {
+  const fit = deviceFit(phone, 1000, 600 + 2 * DEVICE_GAP);
+  assert.equal(fit.width, 390);
+  assert.equal(fit.height, 844);
+  assert.equal(fit.scale, 600 / (844 + 2 * BEZEL.phone));
 });
 
 test("a narrower pane scales the frame down and keeps the device's width", () => {
-  const fit = deviceFit(tablet, 640 + 2 * DEVICE_GAP, 900);
+  const fit = deviceFit(tablet, 640 + 2 * DEVICE_GAP, 2000);
   assert.equal(fit.width, 820);
   // The bezel scales with it, so the whole frame fits the pane's width.
   assert.equal(fit.scale, 640 / (820 + 2 * BEZEL.tablet));
-  // Scaled, the frame still fills the pane's height.
-  assert.ok(Math.abs((fit.height + 2 * fit.bezel) * fit.scale - (900 - 2 * DEVICE_GAP)) < 1e-9);
+  assert.equal(fit.height, 1180);
   assert.equal(scaleLabel(fit.scale), "75%");
 });
 

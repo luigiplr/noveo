@@ -48,20 +48,17 @@ export const BEZEL: Record<Exclude<Device, "desktop">, number> = { tablet: 16, p
 /**
  * A device frame in a pane of `paneW` by `paneH` CSS px: the iframe's own CSS size and the
  * scale that fits it, bezel and all, in the pane (never above 1). The page always lays out at
- * the device's width; a narrower pane scales the whole frame down instead. Upright, the frame
- * fills the pane's height. Null for Desktop (the iframe fills the pane).
+ * the device's own size, upright or on its side; a smaller pane scales the whole frame down
+ * instead of stretching it, so a phone keeps a phone's shape. Null for Desktop (the iframe fills the pane).
  */
 export function deviceFit(v: DeviceView, paneW: number, paneH: number): { width: number; height: number; scale: number; bezel: number } | null {
   if (v.device === "desktop") return null;
   const [w, h] = DEVICE_SIZE[v.device];
   const b = BEZEL[v.device];
   const roomW = Math.max(1, paneW - 2 * DEVICE_GAP), roomH = Math.max(1, paneH - 2 * DEVICE_GAP);
-  if (v.rotated) {
-    const scale = Math.min(1, roomW / (h + 2 * b), roomH / (w + 2 * b));
-    return { width: h, height: w, scale, bezel: b };
-  }
-  const scale = Math.min(1, roomW / (w + 2 * b));
-  return { width: w, height: Math.max(1, roomH / scale - 2 * b), scale, bezel: b };
+  const [width, height] = v.rotated ? [h, w] : [w, h];
+  const scale = Math.min(1, roomW / (width + 2 * b), roomH / (height + 2 * b));
+  return { width, height, scale, bezel: b };
 }
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
