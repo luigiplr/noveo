@@ -240,7 +240,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
   const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
   // Attached files go along as text, each in its own fenced block.
-  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  // What Claude Code, Codex, OpenCode or pi did since fx's last turn (src/harness/handoff.ts).
+  const handoff = resume ? "" : await import("@/harness/handoff").then((m) => m.fxHandoff(getState().projectId ?? "default")).catch(() => "");
+  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``), handoff].filter(Boolean).join("\n\n");
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;

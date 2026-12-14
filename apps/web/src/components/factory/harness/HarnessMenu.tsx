@@ -4,7 +4,7 @@
 // (and in the pill above the composer, HarnessDownload, once this closes). With a CLI picked,
 // the model menu (chat/ModelPicker.tsx) lists that CLI's models (CliModels).
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -45,11 +45,13 @@ export function cliModelLabel(id: CliId, model: string) {
 const row = "flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1.5";
 
 /** The composer's harness button and its list. */
-export function HarnessPicker({ onOpenSettings }: { onOpenSettings: () => void }) {
+/** `place`: the composer's half pill (its mark only), or the pane header's labelled dropdown. */
+export function HarnessPicker({ onOpenSettings, place = "composer" }: { onOpenSettings: () => void; place?: "composer" | "header" }) {
+  const composer = place === "composer";
   const { s, current, select } = useHarness();
   const [open, setOpen] = useState(false);
   useEffect(() => { if (open) void detectGateways(); }, [open]); // a gateway connected since shows here
-  const close = () => { setOpen(false); focusComposer(); };
+  const close = () => { setOpen(false); if (composer) focusComposer(); };
   // A download in the background: the button shimmers, and says how far it is.
   const busy = s.download ? `Downloading ${CLIS[s.download.id].name}, ${Math.min(100, Math.round((s.download.bytes / s.download.total) * 100))}%` : null;
 
@@ -109,11 +111,19 @@ export function HarnessPicker({ onOpenSettings }: { onOpenSettings: () => void }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
+        {!composer ? (
+          <Button size="xs" variant="ghost" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? undefined} className={cn("group gap-1.5 text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground", busy && "shimmer")}>
+            <HarnessMark id={current} size="sm" on className="bg-transparent" />
+            {harnessName(current)}
+            <ChevronDown className="size-3 opacity-60" />
+          </Button>
+        ) : (
         <button type="button" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? harnessName(current)} className={cn("group grid h-6 w-7 shrink-0 place-items-center rounded-l-md rounded-r-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent data-[state=open]:text-foreground", busy && "shimmer")}>
           <HarnessMark id={current} size="sm" on className="bg-transparent" />
         </button>
+        )}
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-[min(20rem,calc(100vw-1.5rem))] p-1" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
+      <PopoverContent side={composer ? "top" : "bottom"} align={composer ? "start" : "end"} className="w-[min(20rem,calc(100vw-1.5rem))] p-1" onCloseAutoFocus={composer ? (e) => { e.preventDefault(); focusComposer(); } : undefined}>
         <div role="group" aria-label="Harness" className="flex flex-col gap-0.5">
           {HARNESSES.map((id) => isCli(id) ? cliRow(id) : (
             <button key={id} type="button" onClick={() => { select(id); close(); }} className={cn(row, "group w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50", current === id ? "bg-accent" : "hover:bg-accent/60")}>

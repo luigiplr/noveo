@@ -127,7 +127,8 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   const c = CLIS[id];
   const r = routeFor(id);
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
-  const { args, env } = await launchFor(id, r, startModel(id));
+  // Its own session continued, or a fresh one told what other harnesses did (./handoff.ts).
+  const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id))));
   await ensureTools(id);
   await prepareCli(id);
   holdSnapshots();

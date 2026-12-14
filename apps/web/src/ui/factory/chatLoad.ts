@@ -39,10 +39,16 @@ export async function loadChat() {
   }
   // fx's session is the conversation: a transcript drawn from another one is drawn again from it.
   let list = items ?? [];
-  const redrawn = !inStep(shown, drawnOf(history)) && (history.length > 0 || list.length > 0);
+  // With no turn finished yet there is nothing drawn to compare (it is saved as a turn ends):
+  // an empty conversation is in step with a transcript that only holds a turn in progress.
+  const redrawn = !inStep(shown, drawnOf(history)) && (history.length > 0 || (!!shown && shown.turns > 0));
   if (redrawn) {
-    list = fxItems(history, { id: () => nextId(), preset: getState().settings.preset, model: conv.model });
-    void dropTurn(p);
+    // A turn a reload cut short isn't in fx's history yet: its part of the transcript (from its
+    // message on) stays, after the redrawn turns, so it can carry on.
+    const from = cut !== "none" ? list.findLastIndex((c) => c.kind === "user") : -1;
+    const cutTail = from >= 0 && !fxHasAsk(history, list[from]!) ? list.slice(from) : [];
+    list = [...fxItems(history, { id: () => nextId(), preset: getState().settings.preset, model: conv.model }), ...cutTail];
+    if (!cutTail.length) void dropTurn(p);
   }
   seenIds(list.map((c) => c.id));
   chatAgent.savedCheckpoint = history.length ? await checkpointOf(history, metaNow()) : undefined;
@@ -52,7 +58,8 @@ export async function loadChat() {
   // A turn a reload cut short: it carries on once Linux is up (resumeAfterReload), unless it
   // has had its tries. Nothing of it still runs.
   const asked = list.findLast((c) => c.kind === "user");
-  const stopped = !redrawn && !!asked && (list.at(-1)!.kind !== "meta" || cut !== "none");
+  const carried = redrawn && cut !== "none" && !!asked && list.at(-1)!.kind !== "meta" && !fxHasAsk(history, asked);
+  const stopped = (!redrawn || carried) && !!asked && (list.at(-1)!.kind !== "meta" || cut !== "none");
   // Retry starts the last Chat turn again from where it began; a cut turn, from all of it.
   chatAgent.beforeCheckpoint = stopped ? chatAgent.savedCheckpoint : history.length ? await checkpointOf(history.slice(0, Math.min(before ?? history.length - 1, history.length)), metaNow()) : undefined;
   if (stopped) {
@@ -69,6 +76,11 @@ export async function loadChat() {
   loadedFor = project;
   set({ chat: list, chatReady: true });
   if (stopped && cut !== "spent") resumeAfterReload(p, asked);
+}
+
+/** Whether fx's history already ends with this message's turn (it finished before the reload). */
+function fxHasAsk(history: Awaited<ReturnType<typeof readConversation>>["history"], asked: ChatItem) {
+  return asked.kind === "user" && !!asked.text.trim() && (history.at(-1)?.user?.text ?? "").includes(asked.text.trim());
 }
 
 /** The project whose Chat was read back last. */
