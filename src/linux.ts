@@ -539,6 +539,7 @@ export async function exec(command: string, timeoutMs = 120_000, signal?: AbortS
   // A caller's cancel (Ctrl+C in a terminal) kills the program in the guest too.
   signal?.addEventListener("abort", () => ctl.abort(), { once: true });
   try {
+    await thaw();
     const r = await vm.exec("sh", ["-lc", command], { cwd: APP_DIR, signal: ctl.signal });
     syncSoon();
     let output = (r.stdout + r.stderr).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
@@ -599,6 +600,24 @@ const DEV_PROCESSES = ["next-serve[r]", "bin/nex[t] dev", "[p]ool_entry", ...new
 // ("Another next dev server is already running"). A shell whose own command line holds the
 // start command would match the pattern, so this runs as its own call.
 const NEXT_STOP = `pkill -9 -f '${DEV_PROCESSES}'; fuser -k -9 ${NEXT_PORT}/tcp ${APP_DIR}/.next/dev/lock >/dev/null 2>&1; true`;
+
+
+// A hidden tab's dev server can rest (src/ui/devFreeze.ts says when): SIGSTOP holds every dev
+// process where it is, so it costs no CPU and comes back warm on SIGCONT, with no restart.
+// Anything that talks to the guest for real (exec, a shell, the app's port) thaws it first.
+let frozen = false;
+/** Stops (true) or resumes (false) the dev server's processes. */
+export async function freezeDev(on: boolean) {
+  if (on === frozen || !vm || diskGone) return;
+  if (on && (nextPaused || restarting || installing)) return;
+  frozen = on;
+  await vm.exec("sh", ["-c", `pkill -${on ? "STOP" : "CONT"} -f '${DEV_PROCESSES}'; true`]).catch(() => {});
+  bootNote(on ? "dev server resting while the tab is hidden" : "dev server resumed");
+}
+let usedAt = 0;
+const thaw = () => { usedAt = performance.now(); return frozen ? freezeDev(false) : undefined; };
+/** Milliseconds since something last used the guest for real (an exec, a shell, a request to the app). */
+export const guestIdleMs = () => performance.now() - usedAt;
 
 let nextUp: Promise<number> | undefined;
 /**
@@ -928,6 +947,7 @@ export function nudgePreview() {
  */
 export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Promise<number> {
   if (!opts.auto) downRounds = 0;
+  frozen = false; // the restart kills the stopped processes; the new ones run
   return (restarting ??= (async () => {
     const t0 = performance.now();
     for (const attempt of [1, 2, 3] as const) {
@@ -1007,23 +1027,26 @@ export async function nextLog(): Promise<string> {
 }
 
 /** An HTTP request to the guest's next dev (path includes /preview). */
-export function fetchApp(path: string, init?: RequestInit): Promise<Response> {
+export async function fetchApp(path: string, init?: RequestInit): Promise<Response> {
+  await thaw();
   return vm.fetch(`http://localhost:${NEXT_PORT}${path}`, init);
 }
 
 /** A TCP stream to a port on the guest's loopback, over vsock (for WebSockets). */
-export function connectApp(port = NEXT_PORT) {
+export async function connectApp(port = NEXT_PORT) {
+  await thaw();
   return vm.connect(port);
 }
 
 /** An interactive login shell in the app directory, on its own pty (for the Linux tab). */
 export async function spawnShell({ cols = 100, rows = 30, cwd = APP_DIR }: { cols?: number; rows?: number; cwd?: string } = {}) {
+  await thaw();
   const pty = await vm.spawn(undefined, undefined, { cols, rows, cwd });
   return {
     output: pty.output,
     /** The shell's working directory now (the Linux tab keeps it for the next visit). */
     cwd: () => vm.exec("readlink", [`/proc/${pty.pid}/cwd`]).then((r) => r.stdout.trim() || null, () => null),
-    write: (data: string | Uint8Array) => { saveSoon(); void pty.write(data); },
+    write: (data: string | Uint8Array) => { saveSoon(); void thaw(); void pty.write(data); },
     resize: (c: number, r: number) => pty.resize(c, r),
     close: () => void pty.close(),
     ended: pty.ended,
@@ -1043,6 +1066,7 @@ export async function followNextLog({ cols = 100, rows = 30 }: { cols?: number; 
 
 /** A program in the guest with bytes in and out (imports, exports, GitHub setup); cwd defaults to the app. */
 export async function guestExec(cmd: string, args: string[], opts: { input?: Uint8Array | string; cwd?: string; timeoutMs?: number; env?: Record<string, string> } = {}) {
+  await thaw();
   const r = await vm.exec(cmd, args, { cwd: opts.cwd ?? APP_DIR, input: opts.input, env: opts.env, encoding: "buffer", timeout: opts.timeoutMs ?? 600_000, maxBuffer: 512 * 2 ** 20 } as Parameters<VM["exec"]>[2]);
   syncSoon();
   return r as unknown as { stdout: Uint8Array; stderr: Uint8Array; exitCode: number | null };

@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
+import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";

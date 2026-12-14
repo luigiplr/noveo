@@ -71,6 +71,8 @@ const subscribe = (l: () => void) => (listeners.add(l), () => { listeners.delete
 export const usePopouts = () => useSyncExternalStore(subscribe, () => state);
 /** For event handlers and code outside React. */
 export const isPopped = (id: PaneId) => popped.has(id);
+/** Whether any pane is in its own window (it can be seen while this page is hidden). */
+export const anyPopped = () => popped.size > 0;
 export const poppedWindow = (id: PaneId) => popped.get(id)?.win ?? null;
 export const paneHost = (id: PaneId) => slots.get(id)?.host ?? null;
 export function dismissReopen() { reopenable = []; emit(); }
