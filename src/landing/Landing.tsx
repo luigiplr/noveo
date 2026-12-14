@@ -21,6 +21,7 @@ import svelte from "simple-icons/icons/svelte.svg?raw";
 import nuxt from "simple-icons/icons/nuxt.svg?raw";
 import reactrouter from "simple-icons/icons/reactrouter.svg?raw";
 import html5 from "simple-icons/icons/html5.svg?raw";
+import expo from "simple-icons/icons/expo.svg?raw";
 import php from "simple-icons/icons/php.svg?raw";
 import linux from "simple-icons/icons/linux.svg?raw";
 import vercel from "simple-icons/icons/vercel.svg?raw";
@@ -92,6 +93,7 @@ const BUILT_ON: Array<[string, string, React.ReactNode]> = [
   ["unkernel", "https://github.com/pithings/unkernel", CHIP],
   ["Next.js", "https://nextjs.org", <Glyph key="n" d={pathOf(nextjs)} />],
   ["Node.js", "https://nodejs.org", <Glyph key="o" d={pathOf(nodejs)} />],
+  ["Expo", "https://expo.dev", <Glyph key="ex" d={pathOf(expo)} />],
   ["WordPress Playground", "https://wordpress.github.io/wordpress-playground/", <Glyph key="wp" d={pathOf(wordpress)} />],
   ["PGlite", "https://pglite.dev", <Glyph key="pg" d={pathOf(postgres)} />],
   ["TypeScript 7", "https://github.com/oxc-project/tsrs", <Glyph key="ts" d={pathOf(typescript)} />],

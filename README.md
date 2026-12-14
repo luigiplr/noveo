@@ -24,7 +24,7 @@
 - **It all runs in the tab.** Linux, Node, PHP, the agent and your app, compiled to WebAssembly and running in the page you have open.
 - **Private by design.** No server of ours sees your code, chats or keys. Model calls go straight from your browser to the provider you pick.
 - **Bring your own model.** Sign in with ChatGPT, OpenRouter, Hugging Face and more, or paste a key for any major provider.
-- **Many stacks.** Next.js, WordPress, Vite + React, Astro, SvelteKit, Nuxt, React Router or plain HTML.
+- **Many stacks.** Next.js, WordPress, Expo, Vite + React, Astro, SvelteKit, Nuxt, React Router or plain HTML.
 - **Free, with no sign-up.** Open source under Apache-2.0.
 
 <p align="center">
