@@ -28,22 +28,22 @@ export const NAV_VERT = `
     if (kind < 0.5) {
       // The outline drifts slowly round the pill, a little loose.
       p = onPill(fract(u + uTime * 0.02), uRect) + vec2(sin(uTime * 1.3 + seed * 40.0), cos(uTime * 1.1 + seed * 30.0)) * 0.6;
-      a = 0.55 + 0.35 * sin(uTime * 2.0 + seed * 50.0);
+      a = 0.26 + 0.16 * sin(uTime * 2.0 + seed * 50.0);
     } else {
       // Dust inside, drifting.
       vec2 q = vec2(fract(u + uTime * 0.015 * (seed - 0.5)), fract(aInfo.w + sin(uTime * 0.7 + seed * 20.0) * 0.08));
       p = uRect.xy + vec2(uRect.w * 0.5, 4.0) + q * vec2(max(1.0, uRect.z - uRect.w), uRect.w - 8.0);
-      a = 0.25 * (0.5 + 0.5 * sin(uTime * 1.7 + seed * 70.0));
+      a = 0.12 * (0.5 + 0.5 * sin(uTime * 1.7 + seed * 70.0));
     }
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
-    gl_PointSize = uDpr * (kind < 0.5 ? 1.3 : 1.1);
-    vAlpha = a * uOn; vTint = step(0.82, seed); vGlow = vTint * 0.6; vDanger = 0.0;
+    gl_PointSize = uDpr * (kind < 0.5 ? 1.1 : 1.0);
+    vAlpha = a * uOn; vTint = step(0.9, seed); vGlow = vTint * 0.3; vDanger = 0.0;
   }`;
 
 /** The pill's points: its outline, and dust inside. */
 export function navPoints(rand) {
   const pts = [];
-  for (let i = 0; i < 420; i++) pts.push([0, rand(), rand(), 0]);
-  for (let i = 0; i < 90; i++) pts.push([1, rand(), rand(), rand()]);
+  for (let i = 0; i < 150; i++) pts.push([0, rand(), rand(), 0]);
+  for (let i = 0; i < 30; i++) pts.push([1, rand(), rand(), rand()]);
   return pts;
 }

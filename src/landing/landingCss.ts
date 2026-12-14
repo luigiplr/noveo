@@ -79,7 +79,7 @@ export const CSS = `
   border: 1px solid color-mix(in oklch, #8a9bb3 26%, transparent); background: color-mix(in oklch, #1b2532 45%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in oklch, #c9d6e8 8%, transparent); }
 .d-links a { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px; color: #b9c4d2; white-space: nowrap; transition: color .15s, background-color .2s; }
-.d-links a::before { content: ""; width: 4px; height: 4px; margin-left: -11px; border-radius: 50%; background: var(--d-warm); box-shadow: 0 0 6px var(--d-warm); opacity: 0; transform: scale(0); transition: opacity .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.d-links a::before { content: ""; width: 4px; height: 4px; margin-left: -11px; border-radius: 50%; background: #6f95ff; box-shadow: 0 0 6px #6f95ff; opacity: 0; transform: scale(0); transition: opacity .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
 .d-links a:hover { color: #fff; background: color-mix(in oklch, #6d82a0 18%, transparent); }
 .d-links a[aria-current="true"] { color: #fff; background: color-mix(in oklch, #4a5c73 55%, transparent); }
 .d-links a[aria-current="true"]::before { margin-left: 0; opacity: 1; transform: scale(1); }
