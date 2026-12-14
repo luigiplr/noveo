@@ -23,8 +23,16 @@ export const PLATFORM_CSS = `
 .p-after { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px 40px; color: var(--l-muted); font-size: 15px; }
 .p-after p { max-width: 520px; }
 .p-after b { color: var(--l-ink); font-weight: 500; }
-.p-stacks a { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; }
+/* The other stacks, as chips; this page's own is lit. */
+.p-stacks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.p-stacks li { border: 1px solid #2a2f34; border-radius: 10px; color: #cfd6dc; transition: border-color .2s, color .2s; }
+.p-stacks li:hover { border-color: #46505a; color: #fff; }
 .p-stacks li[aria-current="page"] { border-color: color-mix(in oklch, var(--l-accent) 55%, transparent); color: #fff; }
+.p-stacks a { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.p-stacks svg { width: 16px; height: 16px; flex: none; }
+/* The stars here sit behind the logo in points: fainter than the homepage's, so it reads. */
+.landing[data-points="on"] .p-hero .d-stars { opacity: .35; }
+@media (max-width: 720px) { .p-stacks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
   .p-hero .p-grid { grid-template-columns: minmax(0, 1fr); text-align: center; }
   .p-copy { align-items: center; }

@@ -82,10 +82,14 @@ function sampleShape(kind, n, rand) {
   return out;
 }
 
-/** A brand colour that reads at dusk: one too dark (Next.js is black) is the ink instead. */
+/** A brand colour that reads against the dusk sky: black (Next.js) is the ink, and a dark one
+ *  (WordPress's navy) is lifted toward white until it's light enough to show. */
 function brandColor(hex) {
   const c = new THREE.Color(`#${hex}`);
-  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.14 ? INK.clone() : c;
+  const lum = (x) => 0.2126 * x.r + 0.7152 * x.g + 0.0722 * x.b;
+  if (lum(c) < 0.06) return INK.clone();
+  for (let i = 0; i < 8 && lum(c) < 0.5; i++) c.lerp(INK, 0.25);
+  return c;
 }
 
 const FRAG = `
@@ -126,16 +130,17 @@ const LOGO_VERT = `
     float band = exp(-pow((p.x + p.y * 0.6 - (fract(uTime * 0.14) * 3.2 - 1.6)) / 0.1, 2.0)) * g;
     vec2 px = c + p * k + uLean * (depth - 0.5) * 26.0;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(px, 0.0, 1.0);
-    gl_PointSize = (1.4 + depth * 1.1 + band * 1.2) * uDpr;
-    vAlpha = mix(0.18, 0.55 + depth * 0.35, g) + band * 0.25;
+    gl_PointSize = (2.0 + depth * 1.4 + band * 1.4) * uDpr;
+    vAlpha = mix(0.2, 0.8 + depth * 0.2, g) + band * 0.3;
     vBrand = aInfo.z * (1.0 - m);
     vTint = m * step(0.72, fract(seed * 13.1));
-    vGlow = band;
+    // A soft glow on every point once gathered, so the shape holds against a bright sky.
+    vGlow = max(band, g * 0.45);
   }`;
 
 function makeLogo(w, h, dpr, opts) {
   const rand = mulberry(0x9e37);
-  const N = Math.round(Math.min(3600, Math.max(1600, (w * h) / 110)));
+  const N = Math.round(Math.min(7000, Math.max(3000, (w * h) / 50)));
   const logo = sampleMark(opts.mark, N, rand), shape = sampleShape(opts.shape, N, rand);
   const info = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) info.set([rand(), rand(), rand() < 0.34 ? 1 : 0, 0], i * 4);

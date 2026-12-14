@@ -86,7 +86,6 @@ export function PlatformPage({ slug }: { slug: string }) {
         <ul className="p-runs" aria-label="What runs it, in your tab">
           <li><Glyph d={p.icon.path} />{p.name}</li>
           <li><Glyph d={p.runtime.icon.path} />{p.runtime.name}</li>
-          <li>Linux in WebAssembly</li>
           <li>Your browser</li>
         </ul>
       </header>
@@ -95,7 +94,7 @@ export function PlatformPage({ slug }: { slug: string }) {
         <section id="what" className="d-s" aria-labelledby="what-title">
           <div className="d-head">
             <h2 id="what-title">What you get with {p.name}</h2>
-            <p>Say what you want. The agent writes it, runs it and checks the page, with the AI you already pay for.</p>
+            <p>Describe it and the agent builds it, using the AI you already pay for.</p>
           </div>
           <ul className="d-caps">
             {p.caps.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
@@ -105,11 +104,11 @@ export function PlatformPage({ slug }: { slug: string }) {
         <section id="run" className="d-s d-split" aria-labelledby="run-title">
           <div className="d-copy">
             <h2 id="run-title">How it runs</h2>
-            <p>No cloud machine does the work. This is the whole stack, and all of it is in your tab.</p>
+            <p>Nothing runs on our servers. All four layers run in your tab.</p>
             <ul className="d-list">
               <li><b>Your app</b><span>The page you asked for</span></li>
-              <li><b>{p.name}</b><span>Its own dev server, as you'd run it</span></li>
-              <li><b>{p.runtime.name}</b><span>{p.runtime.name === "PHP" ? "With WordPress Playground" : "The same Node you'd use locally"}</span></li>
+              <li><b>{p.name}</b><span>Its dev server</span></li>
+              <li><b>{p.runtime.name}</b><span>{p.runtime.name === "PHP" ? "Through WordPress Playground" : "As you'd run it locally"}</span></li>
               <li><b>Linux</b><span>A real OS, in WebAssembly</span></li>
             </ul>
           </div>
@@ -119,31 +118,29 @@ export function PlatformPage({ slug }: { slug: string }) {
         <section id="start" className="d-s" aria-labelledby="start-title">
           <div className="d-head">
             <h2 id="start-title">Where it starts</h2>
-            <p>Pick one in New project. Your code stays in your browser.</p>
+            <p>Pick one in New project.</p>
           </div>
           <ul className="p-starts">
             {p.starts.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
           </ul>
           <div className="p-after">
-            <p><b>When it's ready.</b> {p.ship}</p>
+            <p>{p.ship}</p>
             {p.note && <p>{p.note}</p>}
           </div>
         </section>
 
         <section id="stacks" className="d-s" aria-labelledby="stacks-title">
           <div className="d-head">
-            <h2 id="stacks-title">Every stack runs the same way</h2>
-            <p>Switch any time. Each project keeps its own.</p>
+            <h2 id="stacks-title">Other stacks</h2>
+            <p>Each project picks its own.</p>
           </div>
-          <div className="d-stacks p-stacks" style={{ maxWidth: "none" }}>
-            <ul aria-label="Stacks">
-              {PLATFORMS.map((s) => (
-                <li key={s.slug} aria-current={s.slug === p.slug ? "page" : undefined}>
-                  <a href={`/build/${s.slug}`}><Glyph d={s.icon.path} />{s.name}</a>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ul className="p-stacks" aria-label="Stacks">
+            {PLATFORMS.map((s) => (
+              <li key={s.slug} aria-current={s.slug === p.slug ? "page" : undefined}>
+                <a href={`/build/${s.slug}`}><Glyph d={s.icon.path} />{s.name}</a>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="d-close close" aria-labelledby="close-title">

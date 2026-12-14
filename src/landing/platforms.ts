@@ -37,7 +37,7 @@ const FIRST_INSTALL = (name: string) => `The first ${name} project installs its 
 const framework = (p: { slug: string; kind: string; name: string; icon: SimpleIcon; shape: "site" | "app"; title: string; lede: string; what: [string, string]; server?: string }): Platform => ({
   ...p,
   runtime: NODE,
-  caps: [p.what, ["A real dev server", `${p.server ?? `${p.name}'s own dev server`} runs in Linux in the tab.`], ["Changes show as they land", "The preview reloads on every save."], CHECKS],
+  caps: [p.what, ["Its own dev server", `${p.server ?? `${p.name}'s dev server`} runs in Linux in your tab.`], ["Live preview", "It reloads every time a file is saved."], CHECKS],
   starts: [["Starter app", "A small page to build on"]],
   ship: GITHUB_ZIP,
   note: FIRST_INSTALL(p.name),
@@ -47,7 +47,7 @@ export const PLATFORMS: Platform[] = [
   {
     slug: "nextjs", kind: "next", name: "Next.js", icon: siNextdotjs, runtime: NODE, shape: "app",
     title: "Build Next.js apps with AI, in your browser",
-    lede: "Describe it and an agent writes the app, runs next dev with Turbopack and checks the page. It all happens in this tab.",
+    lede: "Describe an app and an agent writes it, runs next dev and checks the page, all in your tab.",
     caps: [
       ["Full-stack", "Pages, server code and API routes in one project."],
       ["A database when it needs one", "Postgres in the tab, with Drizzle."],
@@ -60,7 +60,7 @@ export const PLATFORMS: Platform[] = [
   {
     slug: "wordpress", kind: "wordpress", name: "WordPress", icon: siWordpress, runtime: { name: "PHP", icon: siPhp }, shape: "site",
     title: "Build WordPress plugins and themes with AI, in your browser",
-    lede: "WordPress and PHP run in the tab with WordPress Playground. The agent writes your plugin or theme and the site updates as it goes.",
+    lede: "WordPress and PHP run in your tab with WordPress Playground. Describe a plugin or theme and watch the site change as the agent writes it.",
     caps: [
       ["Plugins and themes", "A plugin with a test site around it, or a block theme that's active from the start."],
       ["Your live site", "Pull a copy, change it here, push the changes back."],
@@ -73,38 +73,38 @@ export const PLATFORMS: Platform[] = [
   framework({
     slug: "vite", kind: "vite", name: "Vite + React", icon: siVite, shape: "app",
     title: "Build React apps with Vite and AI, in your browser",
-    lede: "A Vite and React app, written by an agent and running in this tab. Fast to start, fast to change.",
-    what: ["React, the light way", "A client-side app with Vite's fast reloads."],
+    lede: "A React app on Vite, built by an agent in your tab.",
+    what: ["Client-side React", "A single-page app with Vite's quick reloads."],
   }),
   framework({
     slug: "astro", kind: "astro", name: "Astro", icon: siAstro, shape: "site",
     title: "Build Astro sites with AI, in your browser",
-    lede: "Content sites, blogs and docs in Astro, written by an agent and running in this tab.",
-    what: ["Made for content", "Pages, posts and layouts that ship little JavaScript."],
+    lede: "Blogs, docs and other content sites in Astro. An agent builds them in your tab.",
+    what: ["Light pages", "Astro sends little JavaScript to the browser by default."],
   }),
   framework({
     slug: "sveltekit", kind: "sveltekit", name: "SvelteKit", icon: siSvelte, shape: "app",
     title: "Build SvelteKit apps with AI, in your browser",
-    lede: "Full-stack Svelte, written by an agent and running in this tab.",
-    what: ["Full-stack Svelte", "Pages and server code in one project."],
+    lede: "Full-stack Svelte apps, built by an agent in your tab.",
+    what: ["Pages and server code", "Both live in the same SvelteKit project."],
   }),
   framework({
     slug: "nuxt", kind: "nuxt", name: "Nuxt", icon: siNuxt, shape: "app",
     title: "Build Nuxt apps with AI, in your browser",
-    lede: "Full-stack Vue, written by an agent and running in this tab.",
-    what: ["Full-stack Vue", "Pages and server routes in one project."],
+    lede: "Full-stack Vue apps. An agent builds them in your tab.",
+    what: ["Server routes included", "Nuxt runs your API next to your pages."],
   }),
   framework({
     slug: "react-router", kind: "react-router", name: "React Router", icon: siReactrouter, shape: "app",
     title: "Build React Router apps with AI, in your browser",
-    lede: "React Router's framework mode, the one that was Remix, written by an agent and running in this tab.",
-    what: ["Formerly Remix", "Routes with their own data loading and actions."],
+    lede: "Apps in React Router's framework mode, which used to be Remix, built by an agent in your tab.",
+    what: ["Data per route", "Each route loads its own data and handles its own forms."],
   }),
   framework({
     slug: "html", kind: "static", name: "HTML", icon: siHtml5, shape: "site",
     title: "Build plain HTML sites with AI, in your browser",
-    lede: "Pages, styles and a little script, with no framework to learn. Written by an agent and running in this tab.",
-    what: ["Just the web", "HTML, CSS and JavaScript, with Tailwind ready."],
+    lede: "Pages, styles and a little script, with no framework to learn. An agent builds them in your tab.",
+    what: ["Plain HTML", "HTML, CSS and JavaScript, with Tailwind set up."],
     server: "Vite's dev server",
   }),
 ];
