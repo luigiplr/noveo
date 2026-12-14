@@ -82,7 +82,7 @@ export function FlagDots({ className }: { className?: string }) {
       raf = requestAnimationFrame(loop);
     };
     const io = new IntersectionObserver(([e]) => {
-      shown = e.isIntersecting;
+      shown = e!.isIntersecting;
       if (shown && !seen) { seen = true; t0 = performance.now(); }
       run();
     });

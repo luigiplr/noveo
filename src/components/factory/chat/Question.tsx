@@ -84,7 +84,7 @@ export function QuestionCard() {
             <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => answerQuestion(q.questions.map(() => DECIDE))}>
               {q.questions.every((x) => x.secret) ? "Skip" : "Decide for me"}
             </Button>
-            {(!one || !q.questions[0].options?.length) && (
+            {(!one || !q.questions[0]!.options?.length) && (
               <Button size="sm" className="h-8 rounded-lg px-3" disabled={!ready} onClick={() => answerQuestion(answers)}>Answer</Button>
             )}
           </div>

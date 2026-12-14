@@ -132,7 +132,7 @@ function cssColor(css: string): Color {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
-  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  const [r = 0, g = 0, b = 0] = c.getImageData(0, 0, 1, 1).data;
   return new Color().setRGB(r / 255, g / 255, b / 255, "srgb");
 }
 
@@ -148,7 +148,7 @@ function inked(c: CanvasRenderingContext2D, W: number, H: number, paint: () => v
   c.restore();
   const data = c.getImageData(0, 0, W, H).data;
   const hits: number[] = [];
-  for (let i = 3, p = 0; i < data.length; i += 4, p++) if (data[i] > 140) hits.push(p);
+  for (let i = 3, p = 0; i < data.length; i += 4, p++) if (data[i]! > 140) hits.push(p);
   return hits;
 }
 
@@ -156,7 +156,7 @@ function inked(c: CanvasRenderingContext2D, W: number, H: number, paint: () => v
 function pick(out: number[], hits: number[], W: number, H: number, n: number, kind: number, rand: () => number) {
   if (!hits.length) return;
   for (let i = 0; i < n; i++) {
-    const p = hits[(rand() * hits.length) | 0];
+    const p = hits[(rand() * hits.length) | 0]!;
     const x = (p % W) + rand(), y = Math.floor(p / W) + rand();
     out.push((x - W / 2) / H, (y - H / 2) / H, kind, rand());
   }

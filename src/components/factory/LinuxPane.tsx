@@ -172,8 +172,8 @@ export function LinuxPane({ active }: { active: boolean }) {
     else if (k === "o") moveFocus("next");
     else if (k === "x") confirmClose("pane");
     else if (k === "&") confirmClose("window");
-    else if ((k === "n" || k === "p") && l.tabs.length) selectTab(l.tabs[(i + (k === "n" ? 1 : l.tabs.length - 1)) % l.tabs.length].id);
-    else if (/^[0-9]$/.test(k) && l.tabs[+k]) selectTab(l.tabs[+k].id);
+    else if ((k === "n" || k === "p") && l.tabs.length) selectTab(l.tabs[(i + (k === "n" ? 1 : l.tabs.length - 1)) % l.tabs.length]!.id);
+    else if (/^[0-9]$/.test(k) && l.tabs[+k]) selectTab(l.tabs[+k]!.id);
     else if (k === "," && l.active) setPrompt({ kind: "rename", tabId: l.active });
     else if (k === "z") act("zoom");
   }, [act, moveFocus, confirmClose, selectTab]);
@@ -270,7 +270,7 @@ export function LinuxPane({ active }: { active: boolean }) {
         {/* oxlint-disable-next-line react/refs -- hostFor's detached nodes keep each terminal alive as panes move: a cache, not state */}
         {layout.tabs.map((t) => {
           const many = T.leaves(t.root).length > 1;
-          const z = zoom[t.id] && T.leaves(t.root).some((x) => x.id === zoom[t.id]) ? zoom[t.id] : null;
+          const z = zoom[t.id] && T.leaves(t.root).some((x) => x.id === zoom[t.id]) ? zoom[t.id]! : null;
           return (
             <div key={t.id} className="absolute inset-0" data-tab={t.id} hidden={t.id !== layout.active}>
               <div className="absolute inset-0" hidden={!!z}>

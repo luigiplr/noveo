@@ -150,7 +150,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
     const keep = saved.tabs.filter((t) => files.includes(t));
     void (async () => {
       for (const t of keep) await openFile(t);
-      const first = saved.current && keep.includes(saved.current) ? saved.current : keep[0] ?? (files.includes("app/page.jsx") ? "app/page.jsx" : files[0]);
+      const first = saved.current && keep.includes(saved.current) ? saved.current : keep[0] ?? (files.includes("app/page.jsx") ? "app/page.jsx" : files[0]!);
       await openFile(first);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps

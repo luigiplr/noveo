@@ -170,7 +170,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
     else if (e.key === "ArrowLeft") { e.preventDefault(); go(i - 1); }
   };
 
-  const step = STEPS[i];
+  const step = STEPS[i]!;
   return (
     <DialogPrimitive.Root open onOpenChange={(o) => { if (!o) leave(); }}>
       <DialogPrimitive.Portal>

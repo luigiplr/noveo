@@ -13,7 +13,7 @@ const MEDIA = new Set(["img", "svg", "canvas", "video", "input", "textarea", "se
 function rgba(c: string): [number, number, number, number] | null {
   const m = c.match(/rgba?\(([^)]+)\)/);
   if (!m) return null;
-  const [r, g, b, a = 1] = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  const [r = 0, g = 0, b = 0, a = 1] = m[1]!.split(/[\s,/]+/).filter(Boolean).map(Number);
   return a > 0.04 ? [r, g, b, a] : null;
 }
 const saturated = (c: [number, number, number, number] | null) => !!c && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 55;
@@ -29,7 +29,7 @@ export function outlineOf(frame: HTMLIFrameElement | null): Outline | null {
   const boxes: Outline["boxes"] = [];
   const els = doc.body.getElementsByTagName("*");
   for (let i = 0; i < els.length && i < MAX_ELEMENTS && boxes.length < MAX_BOXES; i++) {
-    const el = els[i];
+    const el = els[i]!;
     const r = el.getBoundingClientRect();
     if (!onScreen(r) || (r.width > W * 0.96 && r.height > H * 0.9)) continue; // the page's own ground
     const s = view.getComputedStyle(el);

@@ -27,7 +27,7 @@ import type { PlanData } from "./runtime";
 const SAVE_MS = 400;
 
 const lastReply = (chat: ChatItem[]) => {
-  for (let i = chat.length - 1; i >= 0; i--) if (chat[i].kind === "agent") return chat[i].id;
+  for (let i = chat.length - 1; i >= 0; i--) if (chat[i]!.kind === "agent") return chat[i]!.id;
   return null;
 };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -200,9 +200,9 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
   };
   const onKey = (i: number) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Enter") { e.preventDefault(); if (steps[i].text.trim()) insert(i + 1); else leave(i); }
+    if (e.key === "Enter") { e.preventDefault(); if (steps[i]?.text.trim()) insert(i + 1); else leave(i); }
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(i); }
-    else if (e.key === "Backspace" && !steps[i].text && steps.length > 1) { e.preventDefault(); remove(i, true); }
+    else if (e.key === "Backspace" && !steps[i]?.text && steps.length > 1) { e.preventDefault(); remove(i, true); }
   };
   const answer = (i: number, text: string) =>
     update({ ...card, answers: plan.questions.map((_, j) => (j === i ? text : answers[j] ?? "")) }, false);

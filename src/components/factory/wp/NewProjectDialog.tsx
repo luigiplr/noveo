@@ -38,7 +38,7 @@ const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKin
 /** Next.js apps can also start from a package's template (TemplateStart). */
 const TEMPLATE: Start = { id: "template", label: "Template", hint: "Ready-made apps from packages", icon: LayoutGrid, cta: "Create" };
 /** Template sits second for Next.js, and only when there is one to pick (or a link asked for one). */
-const withTemplate = (kind: ProjectKind, list: Start[], offer: boolean) => (kind === "next" && offer ? [list[0], TEMPLATE, ...list.slice(1)] : list);
+const withTemplate = (kind: ProjectKind, list: Start[], offer: boolean) => (kind === "next" && offer ? [list[0]!, TEMPLATE, ...list.slice(1)] : list);
 
 /** A whole-card radio, shared by the stack and start pickers so they read as one control. */
 const CARD = CHOICE_CARD;
@@ -72,7 +72,7 @@ export function NewProjectDialog() {
 
   const templates = useTemplates();
   const list = withTemplate(kind, startsOf(kind) ?? STARTER, !!templates?.length || !!linked);
-  const current = list.find((s) => s.id === start[kind]) ?? list[0];
+  const current = list.find((s) => s.id === start[kind]) ?? list[0]!;
   const wp = kind === "wordpress";
   const showVersions = wp && (current.id === "plugin" || current.id === "theme" || current.id === "empty");
   const close = () => { if (!busy) openWpDialog(null); };

@@ -91,7 +91,7 @@ export function BootLogView({ className, compact }: { className?: string; compac
         ) : (
           <div className="relative w-full" style={{ height: rows.getTotalSize() }}>
             {rows.getVirtualItems().map((r) => {
-              const l = lines[r.index];
+              const l = lines[r.index]!;
               return (
                 <div
                   key={r.key}

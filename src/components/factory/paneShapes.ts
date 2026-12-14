@@ -72,7 +72,7 @@ const chat = svg([
 const kanban = svg(
   range(3).map((col) => {
     const x = 20 + col * 330;
-    const cards = [3, 2, 4][col];
+    const cards = [3, 2, 4][col]!;
     return r(x, 20, 300, 580, false, 12) + t(x + 22, 52, 110, 6) +
       range(cards).map((k) => r(x + 16, 80 + k * 125, 268, 108, false, 8) + t(x + 36, 112 + k * 125, 170, 5, col === 1 && k === 0) + t(x + 36, 140 + k * 125, 120) + c(x + 254, 162 + k * 125, 10)).join("");
   }),

@@ -22,7 +22,7 @@ export function SecretRequestCard() {
   if (!req) return null;
   const ready = req.fields.some((f) => values[f.key]?.trim());
 
-  async function save() {
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -31,7 +31,7 @@ export function SecretRequestCard() {
       setError((e as Error).message);
       setBusy(false);
     }
-  }
+  };
 
   return (
     <form
@@ -44,7 +44,7 @@ export function SecretRequestCard() {
         <PackageMark name={req.ext} className="mt-0.5 size-8" />
         <div className="min-w-0 flex-1 space-y-3">
           <div className="space-y-0.5">
-            <p className="text-ui font-medium">{req.ext} needs {req.fields.length === 1 ? `your ${req.fields[0].title}` : "a few keys"}</p>
+            <p className="text-ui font-medium">{req.ext} needs {req.fields.length === 1 ? `your ${req.fields[0]!.title}` : "a few keys"}</p>
             {req.message && <p className="text-xs text-muted-foreground">{req.message}</p>}
           </div>
           {req.fields.map((f, i) => (

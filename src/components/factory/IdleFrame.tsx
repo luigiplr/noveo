@@ -79,7 +79,7 @@ function ExampleBar({ uis }: { uis: UiSet }) {
     <div className="relative flex h-6 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md border bg-background pr-2 pl-1">
       <Badge variant="agent" className="rounded-sm"><Sparkle />Example</Badge>
       <span key={ui} className="truncate text-xs text-foreground animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none" aria-live="polite">
-        {list[ui].name}
+        {list[ui]!.name}
       </span>
       <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">{ui + 1} / {list.length}</span>
       <span ref={bar} className="absolute inset-x-0 bottom-0 h-px origin-left scale-x-0 bg-agent/60" aria-hidden />

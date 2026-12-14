@@ -90,7 +90,7 @@ function hex4(css: string) {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css.trim() || "#000";
   c.fillRect(0, 0, 1, 1);
-  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  const [r = 0, g = 0, b = 0] = c.getImageData(0, 0, 1, 1).data;
   const h = (n: number) => n.toString(16).padStart(2, "0").repeat(2);
   return `rgb:${h(r)}/${h(g)}/${h(b)}`;
 }

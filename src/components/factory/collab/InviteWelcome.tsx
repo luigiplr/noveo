@@ -36,7 +36,7 @@ export default function InviteWelcome() {
   // Asked once each: a name, and the terms the first time. Both known: straight to joining.
   const [steps] = useState<Step[]>(() => [...(savedName() ? [] : ["name" as const]), ...(termsAccepted() ? [] : ["terms" as const]), "joining"]);
   const [i, setI] = useState(0);
-  const step = steps[i];
+  const step = steps[i]!;
   const asked = steps.length - 1;
   const [name, setNameDraft] = useState("");
   const [agreed, setAgreed] = useState(termsAccepted);
@@ -90,7 +90,7 @@ export default function InviteWelcome() {
     void import("../welcomeScene")
       .then(({ createWelcomeScene }) => {
         if (gone || !stage.current) return;
-        scene.current = createWelcomeScene(stage.current, { reduced: reduced(), providers: [], start: SCENE[steps[0]] });
+        scene.current = createWelcomeScene(stage.current, { reduced: reduced(), providers: [], start: SCENE[steps[0]!] });
         setGl("on");
       })
       .catch((e) => { console.warn("[collab] the invite has no WebGL", e); if (!gone) setGl("off"); });

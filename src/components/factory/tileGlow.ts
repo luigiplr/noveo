@@ -113,8 +113,8 @@ export function createTileGlow(container: HTMLElement, opts: { dark: boolean; co
     uniforms.uTime.value += dt;
     uniforms.uOn.value = MathUtils.damp(uniforms.uOn.value, goal.on, goal.on ? 10 : 6, dt);
     const r = uniforms.uRect.value, m = uniforms.uMouse.value;
-    for (let k = 0; k < 4; k++) r[k] = MathUtils.damp(r[k], goal.rect[k], 14, dt);
-    for (let k = 0; k < 2; k++) m[k] = MathUtils.damp(m[k], goal.mouse[k], 18, dt);
+    for (let k = 0; k < 4; k++) r[k] = MathUtils.damp(r[k]!, goal.rect[k]!, 14, dt);
+    for (let k = 0; k < 2; k++) m[k] = MathUtils.damp(m[k]!, goal.mouse[k]!, 18, dt);
     if (!goal.on && uniforms.uOn.value <= 0.01) uniforms.uOn.value = 0;
     renderer.render(scene, camera);
   }, { fps: 60, more: () => goal.on > 0 || uniforms.uOn.value > 0 });

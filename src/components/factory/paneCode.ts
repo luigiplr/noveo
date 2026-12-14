@@ -24,7 +24,7 @@ const str = (i: Record<string, unknown>, ...keys: string[]) => {
 /** The last file tool in this turn. */
 function lastFileTool(chat: ChatItem[]): (Tool & { verb: CodeVerb; file: string }) | null {
   for (let k = chat.length - 1; k >= 0; k--) {
-    const c = chat[k];
+    const c = chat[k]!;
     if (c.kind === "user") return null;
     if (c.kind !== "tool") continue;
     const verb = verbOf(c.name), file = str(c.input ?? {}, "path", "file_path", "filePath") ?? c.arg;

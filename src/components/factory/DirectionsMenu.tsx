@@ -167,7 +167,7 @@ export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onComp
         )}
         {list.length > 1 && (
           <DropdownMenuItem
-            onSelect={() => onCompare((list.find((d) => !d.current) ?? list[0]).name, current.name)}
+            onSelect={() => onCompare((list.find((d) => !d.current) ?? list[0]!).name, current.name)}
             className="gap-2 text-ui"
           >
             <Columns2 className="size-3.5" /> Compare

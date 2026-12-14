@@ -76,7 +76,7 @@ function BrowserMark() {
 }
 
 export function PlatformPage({ slug }: { slug: string }) {
-  const p = platformBySlug(slug) ?? PLATFORMS[0];
+  const p = platformBySlug(slug) ?? PLATFORMS[0]!;
   const root = useRef<HTMLDivElement>(null);
   const start = `/app?stack=${encodeURIComponent(p.kind)}`;
   useEffect(() => {

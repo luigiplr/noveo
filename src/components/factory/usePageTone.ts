@@ -18,7 +18,7 @@ function rgba(color: string): [number, number, number, number] {
   px.fillStyle = color;
   px.fillRect(0, 0, 1, 1);
   const d = px.getImageData(0, 0, 1, 1).data;
-  return [d[0], d[1], d[2], d[3]];
+  return [d[0]!, d[1]!, d[2]!, d[3]!];
 }
 
 /** The first opaque background at or above `el`, else null. */
@@ -38,7 +38,7 @@ function themeColor(win: Window, doc: Document): string | null {
 }
 
 function ink(color: string): PageTone["ink"] {
-  const [r, g, b] = rgba(color).map((v) => {
+  const [r = 0, g = 0, b = 0] = rgba(color).map((v) => {
     const c = v / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });

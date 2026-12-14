@@ -28,7 +28,7 @@ type Wrapper = React.ElementType<{ className?: string; children?: React.ReactNod
 type Props = { steps: Step[]; at: number; onAt: (i: number) => void; onCancel?: () => void; className?: string };
 
 function Buttons({ steps, i, onAt, onCancel }: { steps: Step[]; i: number; onAt: (i: number) => void; onCancel?: () => void }) {
-  const step = steps[i];
+  const step = steps[i]!;
   return (
     <>
       {i > 0 && !step.noBack ? (
@@ -61,7 +61,7 @@ export function Stepper({ layout = "bar", heading, Body = "div", Nav = "div", ..
 
 function Rail({ steps, at, onAt, onCancel, className, heading }: Props & { heading?: React.ReactNode }) {
   const i = Math.min(Math.max(0, at), steps.length - 1);
-  const step = steps[i];
+  const step = steps[i]!;
   return (
     <div className={cn("grid min-h-0 grid-rows-[minmax(0,1fr)] sm:h-[min(36rem,calc(100dvh-2rem))] sm:grid-cols-[13.5rem_minmax(0,1fr)]", className)}>
       <nav aria-label="Steps" className="hidden flex-col gap-6 border-r bg-surface/60 p-5 sm:flex">
@@ -105,7 +105,7 @@ function Rail({ steps, at, onAt, onCancel, className, heading }: Props & { headi
 
 function Stacked({ steps, at, onAt, onCancel, className, Body, Nav }: Props & { Body: Wrapper; Nav: Wrapper }) {
   const i = Math.min(Math.max(0, at), steps.length - 1);
-  const step = steps[i];
+  const step = steps[i]!;
   return (
     <>
       <Body className={cn("min-w-0 space-y-4", className)}>

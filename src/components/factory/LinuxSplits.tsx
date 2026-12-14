@@ -26,11 +26,11 @@ export function SplitView({ node, narrow, focus, zoomed, host, onSizes }: {
       // New children or a new direction: the group starts again from the saved sizes.
       key={`${node.id}:${orientation}:${ids.join(",")}`}
       orientation={orientation}
-      defaultLayout={Object.fromEntries(ids.map((id, i) => [id, node.sizes[i]]))}
+      defaultLayout={Object.fromEntries(ids.map((id, i) => [id, node.sizes[i]!]))}
       onLayoutChanged={(lay, meta) => {
         if (!meta.isUserInteraction) return;
         const req = meta.requestedLayout ?? lay;
-        onSizes(node.id, ids.map((id) => req[id] ?? lay[id]));
+        onSizes(node.id, ids.map((id) => req[id] ?? lay[id]!));
       }}
     >
       {node.children.map((c, i) => (

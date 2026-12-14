@@ -135,7 +135,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
       setModels(ids);
       if (!ids.length) setLoadError("No models listed.");
       // The model is chosen in the composer; a source with none set yet starts on its newest.
-      else setDraft((d) => (d.model.trim() ? d : { ...d, model: latestModels(ids).latest[0]?.id ?? ids[0] }));
+      else setDraft((d) => (d.model.trim() ? d : { ...d, model: latestModels(ids).latest[0]?.id ?? ids[0]! }));
     } catch (e) {
       setLoadError((e as Error).message);
     } finally {
@@ -334,7 +334,7 @@ function General() {
           aria-label="Theme"
           value={mode}
           onValueChange={setThemeMode}
-          options={(["system", "light", "dark"] as ThemeMode[]).map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))}
+          options={(["system", "light", "dark"] as ThemeMode[]).map((m) => ({ value: m, label: m[0]!.toUpperCase() + m.slice(1) }))}
         />
       </Field>
       <div className="space-y-3 border-t pt-5">

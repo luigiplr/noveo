@@ -81,7 +81,7 @@ export function ChatgptAccount({ error, onChange }: { error?: string; onChange?:
         <span className="grid size-7 place-items-center rounded-full bg-ok/15 text-ok"><Check className="size-3.5" /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-ui font-medium">{who.email ?? "Signed in with ChatGPT"}</p>
-          <p className="text-xs text-muted-foreground">{who.plan ? `ChatGPT ${who.plan[0].toUpperCase()}${who.plan.slice(1)}` : "ChatGPT plan"}</p>
+          <p className="text-xs text-muted-foreground">{who.plan ? `ChatGPT ${who.plan[0]!.toUpperCase()}${who.plan.slice(1)}` : "ChatGPT plan"}</p>
         </div>
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => void signOut()}>
           <LogOut className="size-3.5" /> Sign out

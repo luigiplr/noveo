@@ -40,7 +40,7 @@ function sample(slot: DOMRect, item: HTMLElement, w: number, h: number, dpr: num
   const { data } = g.getImageData(0, 0, c.width, c.height);
   const pts: Pt[] = [];
   const step = Math.max(1, Math.round(dpr * 0.75));
-  for (let y = 0; y < c.height; y += step) for (let x = 0; x < c.width; x += step) if (data[(y * c.width + x) * 4 + 3] > 120) pts.push([x, y]);
+  for (let y = 0; y < c.height; y += step) for (let x = 0; x < c.width; x += step) if (data[(y * c.width + x) * 4 + 3]! > 120) pts.push([x, y]);
   return pts;
 }
 
@@ -75,7 +75,7 @@ export function StackTicker() {
       const A = [...from].sort(byX), B = [...to].sort(byX);
       const n = Math.max(A.length, B.length), w = cv.width || 1;
       const parts = Array.from({ length: n }, (_, k) => {
-        const a = A[Math.floor((k / n) * A.length)], b = B[Math.floor((k / n) * B.length)];
+        const a = A[Math.floor((k / n) * A.length)]!, b = B[Math.floor((k / n) * B.length)]!;
         const r = Math.random();
         return { a, b, d: (a[0] / w) * 0.3 + r * 0.06, sy: (r - 0.5) * 9 * dpr };
       });
@@ -105,7 +105,7 @@ export function StackTicker() {
       const next = (cur + 1) % PLATFORMS.length;
       setMoving(true);
       // The new words fade in as the points settle under them; the canvas finishes fading after.
-      morph(shapes[cur], shapes[next], () => { cur = next; setI(next); setMoving(false); }, () => {});
+      morph(shapes[cur]!, shapes[next]!, () => { cur = next; setI(next); setMoving(false); }, () => {});
     };
 
     let id = 0;

@@ -49,9 +49,11 @@ const CLASSES: Array<[string, string, string, number, number]> = [
 
 function Line({ toks, upTo }: { toks: Tok[]; upTo: number }) {
   const parts: React.ReactNode[] = [];
-  for (let i = 0, left = upTo; i < toks.length && left > 0; left -= toks[i][1].length, i++) {
-    const [c, s] = toks[i];
+  let left = upTo;
+  for (const [i, [c, s]] of toks.entries()) {
+    if (left <= 0) break;
     parts.push(<span key={i} className={`c-${c}`}>{s.slice(0, left)}</span>);
+    left -= s.length;
   }
   return <>{parts}</>;
 }
@@ -116,7 +118,7 @@ export function WorkspaceDemo() {
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || paused) return;
     let raf = 0, seen = false, last = 0, clock = t > T.reply ? 0 : t;
-    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
+    const io = new IntersectionObserver(([e]) => { seen = e!.isIntersecting; });
     if (box.current) io.observe(box.current);
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
@@ -133,12 +135,12 @@ export function WorkspaceDemo() {
 
   const typed = PROMPT.slice(0, Math.round(clamp(t / T.type) * PROMPT.length));
   const sent = t >= T.send;
-  const chars = Math.round(clamp((t - STEPS[0][3]) / (T.code - STEPS[0][3])) * TOTAL);
+  const chars = Math.round(clamp((t - STEPS[0]![3]) / (T.code - STEPS[0]![3])) * TOTAL);
   const shown = (k: number) => t >= T.preview + k * 0.3;
   const steps = STEPS.filter((s) => t >= s[3]);
   const done = (i: number) => t >= (STEPS[i + 1]?.[3] ?? T.preview);
 
-  const tab = pick ?? (t >= T.preview || t < STEPS[0][3] ? "preview" : "files");
+  const tab = pick ?? (t >= T.preview || t < STEPS[0]![3] ? "preview" : "files");
   return (
     <div className="dark wd" ref={box}>
       <div className="wd-left flex min-w-0 flex-col border-r">
@@ -207,14 +209,14 @@ export function WorkspaceDemo() {
                 </div>
                 <div className="wd-code mono bg-term">
                   {CODE.map((l, i) => {
-                    const upTo = Math.max(0, chars - STARTS[i]);
-                    return <div key={i} className="ln"><em>{i + 1}</em><span><Line toks={l} upTo={upTo} />{upTo > 0 && upTo < CHARS[i] && <i className="caret" />}</span></div>;
+                    const upTo = Math.max(0, chars - STARTS[i]!);
+                    return <div key={i} className="ln"><em>{i + 1}</em><span><Line toks={l} upTo={upTo} />{upTo > 0 && upTo < CHARS[i]! && <i className="caret" />}</span></div>;
                   })}
                 </div>
               </div>
             </div>
           ) : tab === "linux" ? (
-            <pre className="wd-fx h-full rounded-none">{LOG.slice(0, t >= T.preview ? LOG.length : t >= STEPS[3][3] ? 5 : t >= STEPS[2][3] ? 2 : 0).join("\n")}{"\n"}<i className="cur" /></pre>
+            <pre className="wd-fx h-full rounded-none">{LOG.slice(0, t >= T.preview ? LOG.length : t >= STEPS[3]![3] ? 5 : t >= STEPS[2]![3] ? 2 : 0).join("\n")}{"\n"}<i className="cur" /></pre>
           ) : (
             <div className="wd-preview h-full">
               {t < T.preview ? <div className="wd-blank">Your app appears here</div> : <Site shown={shown} />}

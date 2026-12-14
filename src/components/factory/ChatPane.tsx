@@ -503,7 +503,7 @@ function Step({ phase }: { phase: "text" | "reasoning" | "tool" | "thinking" }) 
   const note = useFactory((s) => s.turnNote);
   const summary = useTurnStatus();
   const secs = useSeconds(started);
-  const step = phase === "text" ? "Writing" : phase === "tool" && activity && activity !== "thinking" ? activity[0].toUpperCase() + activity.slice(1) : "Thinking";
+  const step = phase === "text" ? "Writing" : phase === "tool" && activity && activity !== "thinking" ? activity[0]!.toUpperCase() + activity.slice(1) : "Thinking";
   const label = note ?? summary ?? step;
   return (
     <div className="flex h-6 min-w-0 items-center gap-2 text-ui" role="status" aria-live="polite">

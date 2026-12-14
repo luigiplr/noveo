@@ -55,7 +55,7 @@ export function highlight(code: string, lang: string | undefined): string | null
     });
     // Keep the <code> contents: the block's own <pre> carries the frame.
     const m = html.match(/<code>([\s\S]*)<\/code>/);
-    return m ? m[1] : null;
+    return m ? m[1]! : null;
   } catch {
     return null;
   }

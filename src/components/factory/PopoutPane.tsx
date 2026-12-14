@@ -119,8 +119,8 @@ export function ReopenHint() {
   return (
     <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full border bg-popover/95 py-1.5 pr-1.5 pl-3.5 text-xs shadow-sm backdrop-blur animate-in fade-in slide-in-from-bottom-1">
       <span>{list} {ids.length === 1 ? "was" : "were"} in {ids.length === 1 ? "its own window" : "their own windows"}</span>
-      <Button size="sm" variant="secondary" className="h-6 rounded-full px-2.5 text-xs" onClick={() => void popOut(ids[0])}>
-        Reopen{ids.length > 1 ? ` ${PANE_TITLES[ids[0]]}` : ""}
+      <Button size="sm" variant="secondary" className="h-6 rounded-full px-2.5 text-xs" onClick={() => void popOut(ids[0]!)}>
+        Reopen{ids.length > 1 ? ` ${PANE_TITLES[ids[0]!]}` : ""}
       </Button>
       <Button variant="ghost" size="icon-xs" onClick={dismissReopen} className="size-5 rounded-full text-muted-foreground hover:text-foreground" aria-label="Dismiss"><X className="size-3" /></Button>
     </div>

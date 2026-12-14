@@ -21,7 +21,7 @@ export function DeviceToggle() {
   const { device, rotated } = useDeviceView(kind);
   const scale = useDeviceScale();
   const scaled = device === "desktop" ? null : scaleLabel(scale);
-  const current = DEVICES.find((d) => d.id === device) ?? DEVICES[0];
+  const current = DEVICES.find((d) => d.id === device) ?? DEVICES[0]!;
   const Icon = current.Icon;
   return (
     <DropdownMenu modal={false}>

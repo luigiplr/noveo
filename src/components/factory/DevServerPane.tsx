@@ -33,7 +33,7 @@ function colour(line: string): string {
   if ((m = line.match(/^(\s*)(⚠)(.*)$/))) return `${m[1]}${yellow}${m[2]}${reset}${m[3]}`;
   if ((m = line.match(/^(\s*)([⨯✗×])(.*)$/))) return `${m[1]}${red}${m[2]}${m[3]}${reset}`;
   if ((m = line.match(/^(\s*)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (\S+) (\d{3})(.*)$/))) {
-    const c = m[4][0] === "2" ? green : m[4][0] === "3" ? cyan : m[4][0] === "4" ? yellow : red;
+    const c = m[4]![0] === "2" ? green : m[4]![0] === "3" ? cyan : m[4]![0] === "4" ? yellow : red;
     return `${m[1]}${bold}${m[2]}${reset} ${m[3]} ${c}${m[4]}${reset}${dim}${m[5]}${reset}`;
   }
   if (/\b(error|Error|ERR!|failed|Failed)\b/.test(line)) return `${red}${line}${reset}`;

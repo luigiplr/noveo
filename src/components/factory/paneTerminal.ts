@@ -155,7 +155,7 @@ export function createPaneTerminal(shared: TermShared, helpers: TermHelpers): Pa
   /** Every point where the lines now say; `animate` false puts them there without a move. */
   function place(animate: boolean) {
     // Where each point is now becomes where it moves from.
-    for (let i = 0; i < N; i++) prev.set([next[i * 4], next[i * 4 + 1], animate ? next[i * 4 + 2] : 0, 0], i * 4);
+    for (let i = 0; i < N; i++) prev.set([next[i * 4]!, next[i * 4 + 1]!, animate ? next[i * 4 + 2]! : 0, 0], i * 4);
     look.fill(0);
     next.fill(0);
     if (!box) { upload(); return; }
@@ -166,14 +166,14 @@ export function createPaneTerminal(shared: TermShared, helpers: TermHelpers): Pa
     const chars = fits();
     // Each command's age (0: the newest); a line of output takes its command's.
     const age: number[] = [];
-    for (let k = shown.length - 1, n = -1; k >= 0; k--) { if (shown[k].prompt) n++; age[k] = Math.max(0, n); }
+    for (let k = shown.length - 1, n = -1; k >= 0; k--) { if (shown[k]!.prompt) n++; age[k] = Math.max(0, n); }
     // Keep each line's slot; a new line takes a free one.
     const keys = new Set(shown.map((l) => l.key));
     const fresh = new Set<number>();
     for (let s = 0; s < SLOTS; s++) if (slots[s] && !keys.has(slots[s]!.key)) {
       // Gone: its points fade where they were.
       const base = NF + s * PER;
-      for (let k = 0; k < PER; k++) { const i = base + k; next.set([prev[i * 4], prev[i * 4 + 1], 0, -1], i * 4); look.set([GLYPH, 0, 0], i * 3); }
+      for (let k = 0; k < PER; k++) { const i = base + k; next.set([prev[i * 4]!, prev[i * 4 + 1]!, 0, -1], i * 4); look.set([GLYPH, 0, 0], i * 3); }
       slots[s] = null;
     }
     shown.forEach((l, row) => {
@@ -187,13 +187,13 @@ export function createPaneTerminal(shared: TermShared, helpers: TermHelpers): Pa
       const base = NF + s * PER;
       const y = b.y + b.h - PAD - (shown.length - 1 - row + 0.5) * PX * LH;
       const x0 = b.x + PAD, tx = x0 + PX * 1.3;
-      const bright = l.tone === "run" || l.tone === "last" ? 1 : l.tone === "out" ? 0.5 : AGE[Math.min(age[row], AGE.length - 1)];
+      const bright = l.tone === "run" || l.tone === "last" ? 1 : l.tone === "out" ? 0.5 : AGE[Math.min(age[row]!, AGE.length - 1)]!;
       const span = sl.end || 1;
       sl.prompt.forEach(([px, py], k) => set(base + k, x0 + px, y + py, l.prompt ? bright : 0, isNew ? 0 : -1, GLYPH, l.tone === "error" ? 0 : 1, l.tone === "error" ? 1 : 0));
       sl.glyphs.forEach(([px, py], k) => set(base + NP + k, (l.prompt ? tx : x0 + PX * 1.3) + px, y + py, bright, isNew ? 0.04 + 0.92 * (px / span) : -1, GLYPH));
       for (let k = 0; k < NC; k++) set(base + NP + NX + k, tx + sl.end + 5 + (rand() - 0.5) * 6, y + (rand() - 0.5) * PX * 0.95, l.tone === "run" ? 1 : 0, isNew ? 0.96 : -1, CARET, 1);
       // A new line comes in where it will be.
-      if (isNew) for (let k = 0; k < NP + sl.glyphs.length; k++) { const i = base + k; prev.set([next[i * 4], next[i * 4 + 1], 0, 0], i * 4); }
+      if (isNew) for (let k = 0; k < NP + sl.glyphs.length; k++) { const i = base + k; prev.set([next[i * 4]!, next[i * 4 + 1]!, 0, 0], i * 4); }
     });
     if (animate) { own.uMix.value = 0; if (fresh.size) own.uType.value = 0; }
     upload();

@@ -97,7 +97,7 @@ export function LinuxSettings() {
             <Slider
               aria-label="Memory" min={0} max={MEMORY_CHOICES.length - 1} step={1}
               value={[Math.max(0, MEMORY_CHOICES.indexOf(cfg.memoryMiB))]}
-              onValueChange={([i]) => setLinuxConfig({ memoryMiB: MEMORY_CHOICES[i] })}
+              onValueChange={([i = 0]) => setLinuxConfig({ memoryMiB: MEMORY_CHOICES[i] })}
             />
             <div className="flex justify-between text-2xs text-muted-foreground tabular-nums" aria-hidden>
               {MEMORY_CHOICES.map((m) => <span key={m}>{gb(m)}</span>)}
