@@ -22,6 +22,8 @@ type Factory = {
   readFile(path: string): Promise<string | null>;
   writeFile(path: string, content: string): Promise<void>;
   exec(cmd: string): Promise<{ code: number | null; output: string }>;
+  send(text: string): Promise<string | null>;
+  newChat(): Promise<void>;
   projects: { open(id: string): Promise<void>; create(name: string): Promise<unknown>; rename(id: string, name: string): Promise<void>; remove(id: string): Promise<void>; refresh(): Promise<void> };
 };
 declare global { interface Window { factory: Factory } }
@@ -110,11 +112,11 @@ export const test = base.extend<{ home: void }, { ctx: BrowserContext; app: Page
         localStorage.setItem("factory.theme", "light");
         localStorage.setItem("factory.agentView", "chat");
         localStorage.setItem("factory.ui.tab", JSON.stringify("preview"));
-        // Every model call the app makes in a run (a turn's status line, a chat turn) is Haiku at
-        // low effort, through the dev server's Aperture (APERTURE_URL): cheap, and the same each run.
+        // Every model call the app makes in a run (a turn's status line, a chat turn) goes to the
+        // dev server's scripted model (e2e/mockModel.ts): no tokens, and the same answer each run.
         localStorage.setItem("factory.modelSettings.v1", JSON.stringify({
-          preset: "aperture", baseUrl: `${location.origin}/aperture/v1`, apiKey: "", headers: [],
-          model: "anthropic/claude-haiku-5.5", effort: "low",
+          preset: "custom", baseUrl: `${location.origin}/e2e-model/v1`, apiKey: "", headers: [],
+          model: "e2e-scripted", effort: "low",
         }));
       } catch {}
     });

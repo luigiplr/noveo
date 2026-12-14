@@ -18,8 +18,12 @@ test("the dev server answers inside Linux", async ({ app }) => {
   expect(r.output.trim()).toBe("200");
 });
 
-test("every model call in a run is Haiku at low effort", async ({ app }) => {
-  const s = await app.evaluate(() => (window.factory.state as unknown as { settings: { model: string; effort?: string } }).settings);
-  expect(s.model).toMatch(/claude-haiku/);
-  expect(s.effort).toBe("low");
+test("every model call in a run goes to the scripted model, spending no tokens", async ({ app }) => {
+  const s = await app.evaluate(() => (window.factory.state as unknown as { settings: { preset: string; baseUrl: string; model: string } }).settings);
+  expect(s.preset).toBe("custom");
+  expect(new URL(s.baseUrl).pathname).toBe("/e2e-model/v1");
+  expect(s.model).toBe("e2e-scripted");
+  // The dev server answers it (vite.config.ts, e2e/mockModel.ts).
+  const models = await app.evaluate(async (base) => (await fetch(`${base}/models`)).json() as Promise<{ data: { id: string }[] }>, s.baseUrl);
+  expect(models.data[0]?.id).toBe("e2e-scripted");
 });

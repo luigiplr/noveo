@@ -1,0 +1,280 @@
+// The agent's tools, with no tokens spent: the preview's tools called straight through
+// v0id-browser (window.factory.mcp), and the agent's own tools through a chat turn the scripted
+// model drives (e2e/mockModel.ts: "[e2e] call <tool> <json>" lines in the message). Also fx's
+// `browser` command, the step checklist above the chat box, and a sign-in popup closed early.
+import type { Page, TestInfo } from "@playwright/test";
+import { test, expect, preview, allowIssue } from "./fixtures";
+
+type Content = { type: string; text?: string; data?: string };
+type Result = { isError?: boolean; content: Content[] };
+type Item = { kind: string; text?: string; name?: string; state?: string; detail?: string };
+
+/** A v0id-browser tool, called as the agent would; its text. */
+async function tool(app: Page, name: string, args: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean; image: boolean }> {
+  const r = await app.evaluate(([n, a]) => (window.factory as unknown as { mcp: { call(n: string, a: object): Promise<Result> } }).mcp.call(n, a), [name, args] as const);
+  return { text: r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n"), isError: !!r.isError, image: r.content.some((c) => c.type === "image") };
+}
+
+const chat = (app: Page) => app.evaluate(() => (window.factory.state as unknown as { chat: Item[] }).chat);
+
+/**
+ * A chat turn the scripted model runs: the calls in order, then its reply ("e2e done: <the last
+ * result>"). Resolves with the reply and the turn's tool steps. `during` runs while it waits
+ * (to answer a question card).
+ */
+async function scripted(app: Page, calls: [string, object][], during?: () => Promise<void>, timeout = 120_000) {
+  const from = (await chat(app)).length;
+  const text = `Run the e2e script.\n${calls.map(([n, a]) => `[e2e] call ${n} ${JSON.stringify(a)}`).join("\n")}`;
+  // Not awaited in the page: a turn that asks the user waits for the card.
+  await app.evaluate((t) => { void window.factory.send(t); }, text);
+  if (during) await during();
+  await expect.poll(async () => (await chat(app)).slice(from).find((i) => i.kind === "agent" && i.text?.startsWith("e2e done"))?.text ?? "", { timeout }).toContain("e2e done");
+  await app.waitForFunction(() => !window.factory.state.busy, null, { timeout: 30_000 });
+  const items = (await chat(app)).slice(from);
+  return { reply: items.findLast((i) => i.kind === "agent")?.text ?? "", steps: items.filter((i) => i.kind === "tool") };
+}
+
+/** A route of the app for a test, opened in the preview (next dev may need a moment to see it). */
+async function page(app: Page, route: string, jsx: string) {
+  await app.evaluate(([f, c]) => window.factory.writeFile(f, c), [`app${route}/page.jsx`, jsx] as const);
+  await expect(async () => {
+    const r = await tool(app, "navigate", { path: route });
+    expect(r.text).toContain("e2e-ready");
+  }).toPass({ timeout: 120_000 });
+}
+async function dropPage(app: Page, route: string) {
+  await tool(app, "navigate", { path: "/" }).catch(() => {});
+  await app.evaluate((d) => window.factory.exec(`rm -rf ${d}`), `app${route}`);
+}
+
+const TOOLS_PAGE = `"use client";
+import { useState } from "react";
+export default function Page() {
+  const [n, setN] = useState(0);
+  return (
+    <main>
+      <h1>e2e-ready</h1>
+      <button onClick={() => { setN(n + 1); console.log("e2e clicked", n + 1); fetch("/preview/e2e-missing").catch(() => {}); }}>Add one</button>
+      <p data-e2e="count">Count {n}</p>
+      {n > 0 && <p>Loaded later</p>}
+    </main>
+  );
+}
+`;
+
+test.describe("v0id-browser", () => {
+  test("reads the page, clicks, and looks like DevTools", async ({ app }) => {
+    // The button's request 404s on purpose, for network_requests.
+    allowIssue(/e2e-missing/);
+    await page(app, "/e2e-tools", TOOLS_PAGE);
+    try {
+      const state = await tool(app, "get_window_state", { query: "Add one" });
+      expect(state.image).toBe(true);
+      const row = /\[(\d+)\] button "Add one"/.exec(state.text);
+      expect(row, state.text).not.toBeNull();
+
+      const clicked = await tool(app, "click", { element_index: Number(row![1]) });
+      expect(clicked.isError, clicked.text).toBe(false);
+      expect((await tool(app, "wait_for", { text: "Loaded later", timeout_ms: 10_000 })).text).toMatch(/is there/);
+      await expect(preview(app).locator('[data-e2e="count"]')).toHaveText("Count 1");
+
+      expect((await tool(app, "console_messages", { level: "log" })).text).toContain("e2e clicked 1");
+      await expect.poll(async () => (await tool(app, "network_requests", { failed: true })).text).toContain("e2e-missing");
+      expect((await tool(app, "evaluate", { expression: "document.querySelector('h1').textContent" })).text).toBe('"e2e-ready"');
+      expect((await tool(app, "evaluate", { expression: "const a = 2; return a * 21" })).text).toBe("42");
+      expect((await tool(app, "evaluate", { expression: "missingThing.x" })).text).toMatch(/^Threw: .*missingThing/);
+      expect((await tool(app, "wait_for", { text: "never here", timeout_ms: 300 })).text).toMatch(/Timed out/);
+      // A stale index is refused, not clicked somewhere else.
+      await tool(app, "get_window_state", { include_screenshot: false });
+      expect((await tool(app, "click", { element_token: "s00000000:0" })).text).toMatch(/stale_element_token|invalid_element_token/);
+    } finally {
+      await dropPage(app, "/e2e-tools");
+    }
+  });
+
+  test("resizes the preview to a phone and back", async ({ app }) => {
+    try {
+      const phone = await tool(app, "set_viewport", { device: "phone" });
+      const w = Number(/viewport (\d+)x/.exec(phone.text)?.[1]);
+      expect(w, phone.text).toBeGreaterThan(300);
+      expect(w).toBeLessThanOrEqual(390);
+      const shot = await tool(app, "get_window_state", { include_screenshot: false });
+      expect(shot.text).toMatch(new RegExp(`viewport ${w}x`));
+    } finally {
+      const back = await tool(app, "set_viewport", { device: "desktop" });
+      expect(Number(/viewport (\d+)x/.exec(back.text)?.[1])).toBeGreaterThan(600);
+    }
+  });
+
+  test("shows another site's look, and says why it can't", async ({ app }) => {
+    // A site served by the test (with CORS, as a CDN would): laid out without its scripts.
+    await app.context().route("https://e2e-site.test/**", (route) => {
+      const url = route.request().url();
+      const cors = { "access-control-allow-origin": "*" };
+      if (url.endsWith(".css")) return route.fulfill({ headers: { ...cors, "content-type": "text/css" }, body: "body{background:#0b1020;color:#f5f5f5;font-family:Georgia,serif}h1{font-size:56px;font-weight:700}a.btn{background:#7c3aed;color:#fff;border-radius:999px;padding:12px 20px}" });
+      return route.fulfill({
+        headers: { ...cors, "content-type": "text/html" },
+        body: `<!doctype html><html><head><title>E2E Site</title><link rel="stylesheet" href="/site.css"><script>document.title="ran"</script></head><body><h1>Ship faster</h1><p>${"A page with enough words to count as rendered. ".repeat(4)}</p><a class="btn" href="#">Start</a></body></html>`,
+      });
+    });
+    try {
+      const r = await tool(app, "screenshot_site", { url: "https://e2e-site.test/", width: 1024 });
+      expect(r.isError, r.text).toBe(false);
+      expect(r.image).toBe(true);
+      // Its title, not the one its script would set: nothing of the site runs.
+      expect(r.text).toContain("“E2E Site”");
+      expect(r.text).toContain("rgb(11, 16, 32)");
+      expect(r.text).toContain("Georgia");
+      expect(r.text).toMatch(/h1 56px/);
+      expect(r.text).toMatch(/button: background rgb\(124, 58, 237\).*radius 999px/);
+    } finally {
+      await app.context().unroute("https://e2e-site.test/**");
+    }
+    // The app's own server isn't "another site".
+    expect((await tool(app, "screenshot_site", { url: "http://localhost:3000/" })).text).toMatch(/private, loopback/);
+  });
+});
+
+test("fx's `browser` command answers in the page", async ({ app }) => {
+  type Run = (c: string) => Promise<{ code: number; output: string }>;
+  const run = (command: string) => app.evaluate(async (c) => {
+    // The dev server serves the app's own modules: the same command fx's shell runs (fxHost.ts).
+    const url = "/src/ui/fxBrowser.ts";
+    const m = (await import(/* @vite-ignore */ url)) as { runBrowserCommand: Run };
+    return m.runBrowserCommand(c);
+  }, command);
+
+  const help = await run("browser");
+  expect(help.code).toBe(0);
+  for (const name of ["get_window_state", "click", "evaluate", "set_viewport", "screenshot_site"]) expect(help.output).toContain(name);
+  expect((await run("browser evaluate --help")).output).toContain("expression (required)");
+
+  expect(await run(`browser evaluate expression='1 + 1'`)).toEqual({ code: 0, output: "2" });
+  expect(await run(`browser evaluate '{"expression":"[1,2].length"}'`)).toEqual({ code: 0, output: "2" });
+  // A string argument stays text though it parses as a number: evaluate gets "42", not 42.
+  expect(await run("browser evaluate expression=42")).toEqual({ code: 0, output: "42" });
+  expect((await run("browser get_window_state | head")).code).toBe(2);
+  expect((await run("browser nope")).code).toBe(1);
+
+  const shot = await run("browser get_window_state max_elements=3");
+  const path = /Screenshot: (\/tmp\/browser\/shot-\d+\.png)/.exec(shot.output)?.[1];
+  expect(path, shot.output).toBeTruthy();
+  const file = await app.evaluate((p) => window.factory.exec(`head -c 8 ${p} | od -An -c | tr -d ' '`), path!);
+  expect(file.output).toContain("PNG");
+  await app.evaluate(() => window.factory.exec("rm -rf /tmp/browser"));
+});
+
+test.describe("the agent's own tools, through a scripted turn", () => {
+  test.afterEach(async ({ app }) => {
+    // The chat as it was: empty, no checklist.
+    await app.evaluate(() => window.factory.newChat());
+  });
+
+  test("search_code finds code, and leaves secrets out", async ({ app }) => {
+    const token = `e2eNeedle${Date.now()}`;
+    await app.evaluate(([t]) => window.factory.writeFile("lib/e2e-search.ts", `export const needle = "${t}";\n`), [token] as const);
+    try {
+      const { reply, steps } = await scripted(app, [["search_code", { pattern: token }]]);
+      expect(steps.map((s) => s.name)).toContain("search_code");
+      expect(reply).toContain(`lib/e2e-search.ts:1:`);
+      const byName = await scripted(app, [["search_code", { glob: "e2e-search.*" }]]);
+      expect(byName.reply).toContain("lib/e2e-search.ts");
+      const none = await scripted(app, [["search_code", { pattern: "e2e-nothing-matches-this" }]]);
+      expect(none.reply).toContain("No matches");
+    } finally {
+      await app.evaluate(() => window.factory.exec("rm -f lib/e2e-search.ts; rmdir lib 2>/dev/null; true"));
+    }
+  });
+
+  test("update_todos shows a checklist above the chat box", async ({ app }, info) => {
+    const card = app.getByRole("button", { name: /of 3 done/ });
+    const list = app.getByRole("list", { name: "The agent's steps" });
+    const { reply, steps } = await scripted(app, [["update_todos", { todos: [
+      { text: "Read the page", status: "done" },
+      { text: "Make the background white", status: "active" },
+      { text: "Check it in the preview", status: "pending" },
+    ] }]]);
+    expect(reply).toContain("1 of 3 done");
+    expect(steps.map((s) => s.name)).toContain("update_todos");
+    // Left unfinished at the turn's end: it stays, as where the agent got to.
+    await expect(card).toHaveText(/1 of 3 done/);
+    await expect(list.getByRole("listitem")).toHaveText(["Read the page", "Make the background white", "Check it in the preview"]);
+    await expect(list.getByLabel("done")).toHaveCount(1);
+    // The call itself isn't a step in the chat.
+    await expect(app.getByText("update_todos", { exact: true })).toHaveCount(0);
+    await shots(app, info, "todos");
+
+    // Folded, it names the step it's on.
+    await card.click();
+    await expect(card).toHaveAttribute("aria-expanded", "false");
+    await expect(card).toContainText("Make the background white");
+    await shots(app, info, "todos-folded");
+    await card.click();
+
+    // All done, the card goes once the turn ends.
+    await scripted(app, [["update_todos", { todos: ["Read the page", "Make the background white", "Check it in the preview"].map((text) => ({ text, status: "done" })) }]]);
+    await expect(card).toBeHidden();
+  });
+
+  test("add_integration asks for the key, installs, and says what to write", async ({ app }) => {
+    test.setTimeout(420_000);
+    const question = app.getByRole("region", { name: "The agent asks" });
+    try {
+      const { reply } = await scripted(app, [["add_integration", { name: "resend" }]], async () => {
+        await expect(question).toBeVisible({ timeout: 60_000 });
+        await expect(question.getByLabel("RESEND_API_KEY")).toHaveAttribute("type", "password");
+        // Skipped: nothing is stored, and the tool says so.
+        await question.getByRole("button", { name: "Skip" }).click();
+      }, 360_000);
+      expect(reply).toContain("skipped RESEND_API_KEY");
+      expect(reply).toContain("Installed resend@6.41.0");
+      expect(reply).toContain("Resend setup:");
+      expect(await app.evaluate(() => window.factory.readFile("package.json"))).toContain('"resend"');
+    } finally {
+      await app.evaluate(() => window.factory.exec("bun remove resend >/dev/null 2>&1; true"));
+    }
+  });
+});
+
+test("closing a sign-in popup early lets the button work again", async ({ app }) => {
+  await app.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = app.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: /GitHub/ }).click();
+  const connect = dialog.getByRole("button", { name: "Connect GitHub" });
+  test.skip(!(await connect.count()), "GitHub is already connected in this profile");
+  try {
+    const popup = app.context().waitForEvent("page");
+    await connect.click();
+    const w = await popup;
+    await expect(connect).toBeDisabled();
+    await w.close();
+    // Back in the tab, the sign-in counts as cancelled (src/ui/oauth/core.ts onSignInWindowLeft).
+    await app.bringToFront();
+    await app.evaluate(() => window.dispatchEvent(new FocusEvent("focus")));
+    await expect(connect).toBeEnabled({ timeout: 10_000 });
+  } finally {
+    await app.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+});
+
+/** The chat side at 1440 and 400 px, light and dark, attached to the report. */
+async function shots(app: Page, info: TestInfo, name: string) {
+  const size = app.viewportSize()!;
+  const pane = app.locator('[data-pane="left"]');
+  try {
+    for (const width of [1440, 400]) {
+      await app.setViewportSize({ width, height: 900 });
+      for (const dark of [false, true]) {
+        await app.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark);
+        await app.waitForTimeout(150);
+        // At 400 px the panes stack; the whole window shows where the card sits.
+        const target = width > 480 && (await pane.count()) ? pane : app.locator("body");
+        await info.attach(`${name}-${width}-${dark ? "dark" : "light"}`, { body: await target.screenshot(), contentType: "image/png" });
+      }
+    }
+  } finally {
+    await app.evaluate(() => document.documentElement.classList.toggle("dark", false));
+    await app.setViewportSize(size);
+  }
+}

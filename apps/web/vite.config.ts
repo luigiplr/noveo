@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { devtools } from "./vite-devtools";
+import { e2eModel } from "./e2e/mockModel";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
 // vercel.json sends the same headers when this is deployed as static files.
@@ -84,6 +85,8 @@ export default defineConfig(({ command }) => ({
         });
       },
     },
+    // The e2e run's scripted model (e2e/mockModel.ts): no spec spends tokens. Dev only.
+    { name: "e2e-model", apply: "serve", configureServer(server) { server.middlewares.use("/e2e-model/v1", e2eModel); } },
     {
       name: "factory-fzstd-sw-dev",
       apply: "serve",
