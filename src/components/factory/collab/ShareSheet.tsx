@@ -4,7 +4,7 @@
 // Before sharing: your name the first time, and Start. While live: the code, the link, who is
 // here, the shared AI, and the way out.
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Lock } from "lucide-react";
+import { Check, Copy, Lock, MousePointer2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMedia, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -185,10 +185,10 @@ function SharePicture({ name }: { name: string }) {
   }, [resolved]);
   return (
     <div ref={box} className="group/share absolute inset-0">
-      {/* Until the scene draws (and without WebGL): you, on a dashed orbit. */}
+      {/* Until the scene draws (and without WebGL): your cursor on the project's window. */}
       <div className="pointer-events-none absolute inset-0 grid place-items-center group-data-[gl]/share:hidden">
-        <span className="relative grid h-20 w-[min(76%,380px)] place-items-center rounded-[50%] border border-dashed border-muted-foreground/30">
-          <span className="size-9 rounded-full" style={{ background: me }} />
+        <span className="relative grid h-[58%] w-[min(50%,300px)] place-items-center rounded-md border border-dashed border-muted-foreground/30">
+          <MousePointer2 className="size-6" style={{ color: me, fill: me }} />
         </span>
       </div>
     </div>

@@ -1,15 +1,17 @@
-// The picture in the share sheet (ShareSheet.tsx), in the factory's points: you in the middle, a
-// small lit globe of points turning slowly, a dotted orbit around you (a sheen runs round it, its
-// back half passes behind you) with empty seats on it, ghost globes breathing, and the people here
-// in those seats as globes of their own. Before sharing, soft ripples go out from you. Starting a
-// session sends a ring out from you; someone joining flies in to a seat and a line of points
-// runs out to them, flickering while it connects, then flowing both ways. A link through a TURN
-// relay bends up through a small diamond above, and the people here link to each other faintly,
-// as their browsers do. One THREE.Points draw call, its few hundred points written each frame; a
-// renderer of its own, made when the sheet opens and let go when it closes. Imported only with it.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer, type Color } from "three";
+// The picture in the share sheet (ShareSheet.tsx), in the factory's points: the project as a
+// small window, and everyone here as a cursor on it, each with a name tag, wandering, clicking
+// now and then, a short trail behind. Empty seats are ghost cursors waiting round the window.
+// Starting a session sends a ring out from your cursor; someone joining flies in from a seat, and
+// a line of points runs from your cursor to theirs, flickering while it connects, then flowing
+// both ways. A link through a TURN relay bends up through a small diamond above, and the people
+// here link to each other faintly, as their browsers do. One THREE.Points draw call, its points
+// written each frame; a renderer of its own, made when the sheet opens and let go when it
+// closes. Imported only with it. Before sharing, up to three invited cursors come and go, each on
+// its own loop, to show what sharing does; they leave as soon as the session is live.
+import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer, Color } from "three";
 import { sceneLoop } from "../sceneLoop";
 import { cssColor, mulberry } from "../voidField";
+import { COLORS } from "@/collab/session";
 
 export type SharePeer = { id: number; color: string; link: "direct" | "relay" | "connecting" | null };
 /** What the picture shows: your colour, whether the session is live, and everyone else here. */
@@ -39,33 +41,63 @@ void main() {
   gl_FragColor = vec4(vColor, (1.0 - smoothstep(0.2, 0.5, d)) * vAlpha);
 }`;
 
-const MAX = 1900;
+const MAX = 2600;
 const SEATS = 5;
-const STEP = (Math.PI * 2) / SEATS;
-/** Which seat the next person takes: spread round the orbit rather than side by side. */
+/** Which seat the next person takes: spread round the window rather than side by side. */
 const ORDER = [0, 2, 4, 1, 3];
-const ORBIT = 150, PULSE = 84, YOU = 190, THEM = 72, GHOST = 26, FLOW = 26, MESH = 9, DUST = 70;
-/** Your globe's radius, a person's, an empty seat's. */
-const YOU_R = 21, THEM_R = 12, GHOST_R = 8;
-/** Where the light comes from (up, left, toward the viewer): a globe's lit side leans to the foreground colour. */
-const LIGHT = [-0.45, -0.6, 0.66] as const;
+const PULSE = 84, FLOW = 26, MESH = 9, DUST = 70, TRAIL = 7;
+/**
+ * The demo's people (negative ids, never a real peer's), their colours from the session's. Each
+ * comes in at `at` seconds into the loop and stays `stay`: one to three here at a time.
+ */
+const DEMO = [
+  { id: -1, color: COLORS[6], at: 0.5, stay: 7 },
+  { id: -2, color: COLORS[2], at: 2.6, stay: 4.5 },
+  { id: -3, color: COLORS[4], at: 5.4, stay: 6 },
+];
+const LOOP_S = 10;
 
-type Person = { color: Color; link: SharePeer["link"]; seat: number; t: number; dir: 1 | -1; lp: number };
+/** The pointer's outline, tip at (0, 0), in px at scale 1. */
+const ARROW: [number, number][] = [[0, 0], [0, 16.5], [4.3, 12.6], [7.2, 19.2], [9.8, 18.1], [6.9, 11.7], [12.2, 11.7]];
+/** A cursor's size: yours, the people here's, an empty seat's. */
+const ME_SC = 1.3, THEM_SC = 1.15, GHOST_SC = 0.95;
 
-/** Points spread evenly over a unit sphere (a Fibonacci lattice), a little jittered. */
-function sphere(n: number, rand: () => number): Float32Array {
-  const out = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996 + rand() * 0.25;
-    out[i * 3] = Math.cos(a) * r;
-    out[i * 3 + 1] = y;
-    out[i * 3 + 2] = Math.sin(a) * r;
+type Person = { color: Color; link: SharePeer["link"]; seat: number; t: number; dir: 1 | -1; lp: number; phase: number };
+
+/** `n` points evenly round a closed polygon. */
+function perimeter(poly: [number, number][], n: number): Float32Array {
+  const lens = poly.map(([x, y], i) => { const [u, v] = poly[(i + 1) % poly.length]; return Math.hypot(u - x, v - y); });
+  const total = lens.reduce((a, b) => a + b, 0), out = new Float32Array(n * 2);
+  for (let k = 0, i = 0, acc = 0; k < n; k++) {
+    const d = (k / n) * total;
+    while (acc + lens[i] < d) acc += lens[i++];
+    const f = (d - acc) / lens[i], [x, y] = poly[i], [u, v] = poly[(i + 1) % poly.length];
+    out[k * 2] = x + (u - x) * f; out[k * 2 + 1] = y + (v - y) * f;
   }
   return out;
 }
 
+/** A grid of points inside a polygon, `step` px apart, a little jittered. */
+function fill(poly: [number, number][], step: number, rand: () => number): Float32Array {
+  const inside = (x: number, y: number) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const out: number[] = [];
+  for (let y = step / 2; y < 20; y += step) for (let x = step / 2; x < 13; x += step) {
+    const jx = x + (rand() - 0.5) * step * 0.4, jy = y + (rand() - 0.5) * step * 0.4;
+    if (inside(jx, jy)) out.push(jx, jy);
+  }
+  return Float32Array.from(out);
+}
+
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const backOut = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
+const WHITE = new Color(1, 1, 1);
 
 export function createShareScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; view: ShareView }): ShareScene {
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
@@ -93,154 +125,189 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
   scene.add(points);
 
   const rand = mulberry(0x5a4e);
-  const youBall = sphere(YOU, rand), themBall = sphere(THEM, rand), ghostBall = sphere(GHOST, rand);
+  const edge = perimeter(ARROW, 40), body = fill(ARROW, 1.55, rand);
   const dust = Float32Array.from({ length: DUST * 3 }, () => rand());
   const fg = cssColor(opts.fg);
   const people = new Map<number, Person>();
   const seatAlpha = new Float32Array(SEATS);
   let me = cssColor(opts.view.me);
-  let live = opts.view.live, pulse = 1, orbitA = live ? 1 : 0.6, relayA = 0;
-  let base = -Math.PI / 2 + 0.45, time = 0;
-  let w = 0, h = 0, cx = 0, cy = 0, rx = 0, ry = 0;
+  let live = opts.view.live, pulse = 1, relayA = 0, time = 0;
+  let w = 0, h = 0, cx = 0, cy = 0, ww = 0, wh = 0;
   let n = 0;
 
-  const put = (x: number, y: number, c: Color, a: number, s: number, lit = 0) => {
+  const put = (x: number, y: number, c: Color, a: number, s: number) => {
     if (n >= MAX || a <= 0.004) return;
     pos[n * 3] = x; pos[n * 3 + 1] = y; pos[n * 3 + 2] = 0;
-    col[n * 3] = c.r + (fg.r - c.r) * lit; col[n * 3 + 1] = c.g + (fg.g - c.g) * lit; col[n * 3 + 2] = c.b + (fg.b - c.b) * lit;
+    col[n * 3] = c.r; col[n * 3 + 1] = c.g; col[n * 3 + 2] = c.b;
     alpha[n] = a; size[n] = s;
     n++;
   };
-  /**
-   * A globe of points at (x, y), turned by `spin` about a slightly tipped axis: the near side
-   * brighter and larger, the lit side leaning to the foreground colour.
-   */
-  const globe = (ball: Float32Array, count: number, x: number, y: number, r: number, spin: number, c: Color, a: number, s: number, light = 0.45) => {
-    const cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(0.38), st = Math.sin(0.38);
-    for (let i = 0; i < count; i++) {
-      const px = ball[i * 3], py = ball[i * 3 + 1], pz = ball[i * 3 + 2];
-      const rx1 = px * cs + pz * sn, rz1 = -px * sn + pz * cs;
-      const ry2 = py * ct - rz1 * st, rz2 = py * st + rz1 * ct;
-      const near = (rz2 + 1) / 2, lit = Math.max(0, rx1 * LIGHT[0] + ry2 * LIGHT[1] + rz2 * LIGHT[2]);
-      put(x + rx1 * r, y + ry2 * r, c, a * (0.22 + 0.78 * near), s * (0.65 + 0.5 * near), lit * lit * light);
-    }
+  const line = (ax: number, ay: number, bx: number, by: number, step: number, c: Color, a: number, s: number) => {
+    const k = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step));
+    for (let i = 0; i <= k; i++) put(ax + ((bx - ax) * i) / k, ay + ((by - ay) * i) / k, c, a, s);
   };
-  /** A point on the orbit, and how near it is (1 at the front, the bottom; 0 at the back). */
-  const at = (a: number): [number, number, number] => [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, (Math.sin(a) + 1) / 2];
-  /** The way from you to someone: straight, or up through the relay. */
-  const along = (mx: number, my: number, px: number, py: number, u: number): [number, number] =>
-    u < 0.5 ? [cx + (mx - cx) * u * 2, cy + (my - cy) * u * 2] : [mx + (px - mx) * (u - 0.5) * 2, my + (py - my) * (u - 0.5) * 2];
+
+  /** A cursor at its tip (x, y): filled in its colour, its edge crisp, a name tag under it. `ghost` draws the edge only. */
+  const cursor = (x: number, y: number, c: Color, a: number, sc: number, ghost = false) => {
+    if (!ghost) for (let i = 0; i < body.length / 2; i++) put(x + body[i * 2] * sc, y + body[i * 2 + 1] * sc, c, a * 0.9, 2.2);
+    // A light rim, as a real pointer's, so it holds its shape over the page.
+    for (let i = 0; i < edge.length / 2; i++) put(x + edge[i * 2] * sc, y + edge[i * 2 + 1] * sc, ghost ? fg : WHITE, a * (ghost ? 0.7 : 0.5), ghost ? 1.5 : 1.5);
+    if (ghost) return;
+    // The tag: a small pill of points, a word's worth of light marks across it.
+    const tx = x + 10 * sc, ty = y + 18 * sc, tw = 26 * sc, th = 9.5 * sc;
+    for (let py = 1.6; py < th; py += 2.2) for (let px = 1.6; px < tw; px += 2.2) {
+      const rx = Math.min(px, tw - px), ry = Math.min(py, th - py), r = th / 2;
+      if (rx < r && ry < r && Math.hypot(r - rx, r - ry) > r) continue;
+      put(tx + px, ty + py, c, a * 0.8, 1.9);
+    }
+    for (let px = 5; px < tw - 5; px += 2.4) put(tx + px, ty + th / 2, WHITE, a * 0.85, 1.6);
+  };
+
+  /** Where a seat waits: round the window, a little outside it. */
+  const seatAt = (s: number): [number, number] => {
+    const a = (ORDER.indexOf(s) / SEATS) * Math.PI * 2 + 0.5;
+    return [cx + Math.cos(a) * (ww / 2 + 46), cy + Math.sin(a) * (wh / 2 - 4) - 12];
+  };
+  /** Where someone's cursor is at time `t`: wandering over the window on its own slow path. */
+  const wander = (ph: number, t: number): [number, number] => [
+    cx + ww * (0.3 * Math.sin(t * 0.43 + ph) + 0.12 * Math.sin(t * 1.07 + ph * 2.3)) - 4,
+    cy + wh * (0.26 * Math.sin(t * 0.61 + ph * 1.7) + 0.1 * Math.sin(t * 1.31 + ph * 0.7)) - 6,
+  ];
+  /** A click every few seconds: how far through its ring it is, or -1 between clicks. */
+  const click = (ph: number, t: number) => { const p = ((t + ph * 3.1) % (3.4 + (ph % 1.3))) / 0.7; return p < 1 ? p : -1; };
+
+  const ring = (x: number, y: number, r: number, c: Color, a: number, k = 18) => {
+    for (let i = 0; i < k; i++) { const q = (i / k) * Math.PI * 2; put(x + Math.cos(q) * r, y + Math.sin(q) * r, c, a, 1.6); }
+  };
+
+  /** The shared page: a window of faint points, its bar, and the shapes of a page in it. */
+  const page = (a: number) => {
+    const l = cx - ww / 2, t = cy - wh / 2, r = cx + ww / 2, b = cy + wh / 2;
+    line(l, t, r, t, 4, fg, a, 1.4); line(r, t, r, b, 4, fg, a, 1.4); line(r, b, l, b, 4, fg, a, 1.4); line(l, b, l, t, 4, fg, a, 1.4);
+    line(l, t + 13, r, t + 13, 5, fg, a * 0.6, 1.3);
+    for (let i = 0; i < 3; i++) put(l + 8 + i * 6, t + 6.5, fg, a * 1.4, 2.2);
+    line(l + 14, t + 28, l + ww * 0.46, t + 28, 3, fg, a * 1.2, 1.8);
+    line(l + 14, t + 38, l + ww * 0.36, t + 38, 3.4, fg, a * 0.8, 1.4);
+    const bx = l + ww * 0.56, by = t + 24, bw = ww * 0.34, bh = wh * 0.42;
+    line(bx, by, bx + bw, by, 4, fg, a * 0.8, 1.4); line(bx + bw, by, bx + bw, by + bh, 4, fg, a * 0.8, 1.4);
+    line(bx + bw, by + bh, bx, by + bh, 4, fg, a * 0.8, 1.4); line(bx, by + bh, bx, by, 4, fg, a * 0.8, 1.4);
+    for (let i = 0; i < 3; i++) line(l + 14, b - 34 + i * 9, l + ww * (0.42 - i * 0.07), b - 34 + i * 9, 3.6, fg, a * 0.6, 1.3);
+  };
+
+  /** Seat someone (or bring them back if they were leaving). */
+  const join = (id: number, color: Color, link: SharePeer["link"]) => {
+    const p = people.get(id);
+    if (p) { p.dir = 1; p.link = link; return; }
+    const taken = new Set([...people.values()].filter((q) => q.dir > 0).map((q) => q.seat));
+    const seat = ORDER.find((s) => !taken.has(s));
+    if (seat === undefined) return; // more people than seats: the sheet's list has them all
+    people.set(id, { color, link, seat, t: 0, dir: 1, lp: 0, phase: 1.3 + seat * 2.17 });
+  };
+  const demoColors = DEMO.map((d) => cssColor(d.color));
+  /** Where the demo is in its loop, and whether it runs (only before sharing, with no one here). */
+  let demoT = 0, demo = !live && opts.view.peers.length === 0;
+  const runDemo = (dt: number, snap: boolean) => {
+    if (!demo) return;
+    demoT = snap ? 6 : (demoT + dt) % LOOP_S;
+    DEMO.forEach((d, i) => {
+      const since = (demoT - d.at + LOOP_S) % LOOP_S, p = people.get(d.id);
+      const here = since < d.stay;
+      if (here && (!p || p.dir < 0)) join(d.id, demoColors[i], "connecting");
+      else if (!here && p && p.dir > 0) p.dir = -1;
+      // Each connects a moment after it arrives.
+      if (here && p && p.link === "connecting" && since > 1.1) p.link = "direct";
+    });
+  };
 
   const frame = (dt: number, snap = opts.still) => {
     time += snap ? 0 : dt;
-    if (!snap) base += dt * 0.05;
+    runDemo(dt, snap);
     const k = snap ? 1 : Math.min(1, dt * 4);
     n = 0;
 
     // Dust, twinkling faintly behind it all.
     for (let i = 0; i < DUST; i++) {
       const tw = 0.5 + 0.5 * Math.sin(time * (0.6 + dust[i * 3 + 2]) + i * 2.1);
-      put(dust[i * 3] * w, dust[i * 3 + 1] * h, fg, 0.05 + 0.1 * tw * dust[i * 3 + 2], 1.3);
+      put(dust[i * 3] * w, dust[i * 3 + 1] * h, fg, 0.04 + 0.09 * tw * dust[i * 3 + 2], 1.3);
     }
+    page(live ? 0.2 : 0.14);
 
-    // The orbit, brighter once live, its dots drifting round slowly; a sheen runs round it, and
-    // the back half dims where it passes behind you.
-    orbitA += ((live ? 1 : 0.6) - orbitA) * k;
-    const head = time * 0.55;
-    for (let i = 0; i < ORBIT; i++) {
-      const a = (i / ORBIT) * Math.PI * 2 + base * 0.4;
-      const [x, y, z] = at(a);
-      const d = Math.atan2(Math.sin(a - head), Math.cos(a - head));
-      const sheen = d < 0 ? Math.exp(-d * d * 3) : Math.exp(-d * d * 40);
-      const behind = z < 0.5 && Math.abs(x - cx) < YOU_R * 1.15 && Math.abs(y - cy) < YOU_R * 1.15 ? 0.15 : 1;
-      put(x, y, sheen > 0.3 ? me : fg, (0.1 + 0.2 * z + sheen * (live ? 0.55 : 0.3)) * orbitA * behind, 1.4 + 0.8 * z + sheen * 0.9);
-    }
-
-    // Not sharing yet: soft ripples go out from you, as if ready to call.
-    if (!live && !snap) {
-      for (let q = 0; q < 2; q++) {
-        const ph = (time / 3.2 + q / 2) % 1, e = 1 - (1 - ph) ** 2, r = YOU_R + 6 + e * rx * 0.75;
-        for (let i = 0; i < 56; i++) {
-          const a = (i / 56) * Math.PI * 2;
-          put(cx + Math.cos(a) * r, cy + Math.sin(a) * r * (ry / rx), me, (1 - ph) ** 2 * 0.3, 1.6);
-        }
-      }
-    }
-
-    // Starting: a ring goes out from you along the orbit's tilt.
-    if (pulse < 1) {
-      pulse = snap ? 1 : Math.min(1, pulse + dt / 1.3);
-      const e = 1 - (1 - pulse) ** 3, r = 20 + e * rx * 1.2;
-      for (let i = 0; i < PULSE; i++) {
-        const a = (i / PULSE) * Math.PI * 2;
-        put(cx + Math.cos(a) * r, cy + Math.sin(a) * r * (ry / rx), me, (1 - pulse) * 0.85, 2.2);
-      }
-    }
-
-    // The empty seats, ghost globes breathing out of step, each fading as someone sits in it.
+    // The empty seats: ghost cursors, bobbing out of step, each fading as someone takes it.
     for (let s = 0; s < SEATS; s++) {
-      const [x, y, z] = at(base + s * STEP);
-      const taken = [...people.values()].some((p) => p.seat === s && p.dir > 0 && p.t > 0.5);
-      seatAlpha[s] += ((taken ? 0 : live ? 0.55 : 0.35) - seatAlpha[s]) * k;
-      const br = 1 + 0.08 * Math.sin(time * 1.3 + s * 1.9);
-      globe(ghostBall, GHOST, x, y, GHOST_R * (0.85 + 0.15 * z) * br, time * 0.3 + s, fg, seatAlpha[s] * (0.55 + 0.45 * z), 1.6, 0);
+      const taken = [...people.values()].some((p) => p.seat === s && p.dir > 0 && p.t > 0.3);
+      seatAlpha[s] += ((taken ? 0 : live ? 0.36 : 0.22) - seatAlpha[s]) * k;
+      const [x, y] = seatAt(s);
+      cursor(x, y + Math.sin(time * 1.2 + s * 1.9) * 2, fg, seatAlpha[s], GHOST_SC, true);
     }
+
+    // You: your cursor, wandering and clicking, a short trail behind.
+    const [ux, uy] = wander(0.4, time);
 
     // The relay, while anyone's link goes through one.
     const relayed = [...people.values()].some((p) => p.dir > 0 && p.link === "relay");
     relayA += ((relayed ? 1 : 0) - relayA) * k;
-    const mx = cx, my = cy - ry - 34;
+    const mx = cx, my = cy - wh / 2 - 18;
     for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2, r = 6 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)));
-      put(mx + Math.cos(a) * r, my + Math.sin(a) * r, fg, relayA * 0.7, 1.7);
+      const a = (i / 12) * Math.PI * 2, r = 5 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)));
+      put(mx + Math.cos(a) * r, my + Math.sin(a) * r, fg, relayA * 0.75, 1.7);
     }
 
-    // Everyone else: flying in to a seat (or out of it), the link running out to them.
+    // Everyone else: flying in from a seat (or back out), the link running out to them.
     const linked: [number, number][] = [];
     for (const [id, p] of people) {
       p.t = snap ? (p.dir > 0 ? 1 : 0) : clamp(p.t + (p.dir * dt) / (p.dir > 0 ? 0.9 : 0.5));
       if (p.dir > 0 && p.t > 0.4) p.lp = snap ? 1 : Math.min(1, p.lp + dt / 0.7);
       if (p.dir < 0) p.lp = snap ? 0 : Math.max(0, p.lp - dt / 0.3);
       if (p.dir < 0 && p.t <= 0) { people.delete(id); continue; }
-      const [sx, sy, z] = at(base + p.seat * STEP);
-      const fx = cx + (sx - cx) * 2.6, fy = cy + (sy - cy) * 2.6;
-      const e = p.dir > 0 ? backOut(p.t) : p.t * p.t;
-      const px = fx + (sx - fx) * e, py = fy + (sy - fy) * e;
-      const sc = (0.82 + 0.18 * z) * Math.min(1, p.t * 1.3);
+      const [sx, sy] = seatAt(p.seat), e = p.dir > 0 ? backOut(p.t) : p.t * p.t;
+      const at = (tt: number): [number, number] => { const [qx, qy] = wander(p.phase, tt); return [sx + (qx - sx) * e, sy + (qy - sy) * e]; };
+      const [px, py] = at(time);
 
+      // The link, tip to tip: straight, or up through the relay.
       const via = p.link === "relay";
-      const lx = via ? mx : (cx + px) / 2, ly = via ? my : (cy + py) / 2;
+      const along = (u: number): [number, number] => {
+        if (!via) return [ux + (px - ux) * u, uy + (py - uy) * u];
+        return u < 0.5 ? [ux + (mx - ux) * u * 2, uy + (my - uy) * u * 2] : [mx + (px - mx) * (u - 0.5) * 2, my + (py - my) * (u - 0.5) * 2];
+      };
       if (p.link === "connecting" || p.link === null) {
-        for (let i = 0; i < 8; i++) {
-          const u = (i / 8 + time * 0.12) % 1;
+        for (let i = 0; i < 9; i++) {
+          const u = (i / 9 + time * 0.12) % 1;
           if (u > p.lp) continue;
-          const [x, y] = along(lx, ly, px, py, u);
-          put(x, y, p.color, (0.25 + 0.2 * Math.sin(time * 5 + i * 1.7)) * p.t, 1.8);
+          const [x, y] = along(u);
+          put(x, y, p.color, (0.22 + 0.2 * Math.sin(time * 5 + i * 1.7)) * p.t, 1.7);
         }
       } else {
         for (let i = 0; i < FLOW; i++) {
-          // Half the points flow out to them, half back to you.
-          const out = i % 2 === 0;
-          const u0 = (i / FLOW + time * (out ? 0.2 : -0.2) + 1) % 1;
-          const u = out ? u0 : 1 - u0;
+          const out = i % 2 === 0, u0 = (i / FLOW + time * (out ? 0.2 : -0.2) + 1) % 1, u = out ? u0 : 1 - u0;
           if (u > p.lp) continue;
-          const [x, y] = along(lx, ly, px, py, u);
-          const bright = i % 7 === 0;
-          put(x, y, bright ? fg : p.color, (bright ? 0.75 : 0.45) * Math.sin(Math.PI * Math.min(1, u * 1.08)) * p.t + 0.05, bright ? 2.6 : 1.8);
+          const [x, y] = along(u), bright = i % 7 === 0;
+          put(x, y, bright ? fg : out ? me : p.color, (bright ? 0.6 : 0.32) * Math.sin(Math.PI * Math.min(1, u * 1.04)) * p.t + 0.04, bright ? 2.3 : 1.6);
         }
         if (p.dir > 0 && p.t > 0.9) linked.push([px, py]);
       }
-      globe(themBall, THEM, px, py, THEM_R * sc, time * 0.5 + p.seat, p.color, 0.95 * Math.min(1, p.t * 1.6), 2.1);
+      const a = Math.min(1, p.t * 1.6);
+      if (!snap) for (let i = 1; i <= TRAIL; i++) { const [x, y] = at(time - i * 0.045); put(x, y, p.color, a * 0.3 * (1 - i / (TRAIL + 1)), 1.8); }
+      const c = snap ? -1 : click(p.phase, time);
+      if (c >= 0 && p.t > 0.9) ring(px, py, 3 + c * 13, p.color, (1 - c) * 0.55);
+      cursor(px, py, p.color, 0.95 * a, THEM_SC * (c >= 0 && c < 0.25 ? 0.9 : 1));
     }
     // The people here link to each other too.
     for (let i = 0; i < linked.length; i++) for (let j = i + 1; j < linked.length; j++) {
       const [ax, ay] = linked[i], [bx, by] = linked[j];
-      for (let q = 1; q < MESH; q++) put(ax + ((bx - ax) * q) / MESH, ay + ((by - ay) * q) / MESH, fg, 0.16, 1.4);
+      for (let q = 1; q < MESH; q++) put(ax + ((bx - ax) * q) / MESH, ay + ((by - ay) * q) / MESH, fg, 0.14, 1.3);
     }
 
-    // You, a globe turning and breathing a little, on top.
-    const b = snap ? 1 : 1 + Math.sin(time * 1.6) * 0.04;
-    globe(youBall, YOU, cx, cy, YOU_R * b, 0.6 + time * 0.35, me, 1, 2.5);
+    // Starting: a ring goes out from your cursor.
+    if (pulse < 1) {
+      pulse = snap ? 1 : Math.min(1, pulse + dt / 1.3);
+      const e = 1 - (1 - pulse) ** 3;
+      ring(ux, uy, 6 + e * ww * 0.7, me, (1 - pulse) * 0.8, PULSE);
+    }
+    // Your cursor on top: a trail, a click now and then.
+    if (!snap) for (let i = 1; i <= TRAIL; i++) { const [x, y] = wander(0.4, time - i * 0.045); put(x, y, me, 0.32 * (1 - i / (TRAIL + 1)), 1.9); }
+    const c = snap ? -1 : click(0.4, time);
+    if (c >= 0) ring(ux, uy, 3 + c * 14, me, (1 - c) * 0.6);
+    cursor(ux, uy, me, 1, ME_SC * (c >= 0 && c < 0.25 ? 0.9 : 1));
 
     geometry.setDrawRange(0, n);
     for (const a of Object.values(attrs)) a.needsUpdate = true;
@@ -254,8 +321,8 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
     renderer.setSize(w, h, false);
     camera.right = w; camera.bottom = h;
     camera.updateProjectionMatrix();
-    cx = w / 2; cy = h * 0.6;
-    rx = Math.min(w * 0.36, 190); ry = Math.min(rx * 0.25, h * 0.24);
+    cx = w / 2; cy = h / 2 + 4;
+    ww = Math.min(w * 0.5, 300); wh = Math.min(h * 0.58, 140);
     frame(0, true);
   };
 
@@ -264,18 +331,15 @@ export function createShareScene(container: HTMLElement, opts: { still: boolean;
     if (view.live && !live) pulse = 0;
     live = view.live;
     const byId = new Map(view.peers.map((p) => [p.id, p]));
+    // The demo stops once it's real: live, or anyone here.
+    demo = !live && view.peers.length === 0;
     for (const [id, p] of people) {
+      if (id < 0 && demo) continue;
       const v = byId.get(id);
       p.dir = v ? 1 : -1;
       if (v) p.link = v.link;
     }
-    for (const v of view.peers) {
-      if (people.has(v.id)) continue;
-      const taken = new Set([...people.values()].filter((q) => q.dir > 0).map((q) => q.seat));
-      const seat = ORDER.find((s) => !taken.has(s));
-      if (seat === undefined) continue; // more people than seats: the sheet's list has them all
-      people.set(v.id, { color: cssColor(v.color), link: v.link, seat, t: 0, dir: 1, lp: 0 });
-    }
+    for (const v of view.peers) if (!people.has(v.id)) join(v.id, cssColor(v.color), v.link);
     if (opts.still) frame(0, true);
     else loop.wake();
   };
