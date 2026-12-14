@@ -2,9 +2,10 @@
 // gone from the site once the new one is up: the next import() of one fails ("Failed to fetch
 // dynamically imported module"). Instead of that error, say a new version is out and offer a
 // reload (projects and chats are saved, and a turn the reload cuts short carries on after it).
+import { MISSING_CHUNK } from "./chunkReload";
 import { showUpdateToast } from "./UpdateToast";
 
-const STALE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+const STALE = MISSING_CHUNK;
 
 let told = false;
 

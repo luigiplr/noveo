@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import "../src/style.css";
 import { Button } from "@/components/ui/button";
 import { ErrorPage } from "@/components/errors/ErrorPage";
+import { reloadForMissingChunk } from "@/ui/chunkReload";
 
 // The same choice as app/layout.tsx's theme script (src/ui/theme.ts keeps it in factory.theme).
 function applyTheme() {
@@ -16,7 +17,7 @@ function applyTheme() {
 }
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => { applyTheme(); console.error("[error page]", error); }, [error]);
+  useEffect(() => { applyTheme(); if (!reloadForMissingChunk(error)) console.error("[error page]", error); }, [error]);
   return (
     <html lang="en" suppressHydrationWarning>
       <head>

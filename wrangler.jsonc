@@ -18,6 +18,9 @@
   },
   // noveo.dev is the site; the other custom domains (vøid.dev, v0id.build) 301 to it,
   // by a zone Redirect Rule (infra/redirects.tf), or by the Worker where there is none.
+  // Each uploaded version gets its own workers.dev address: scripts/deploy.mjs checks a new
+  // version's files there before giving it traffic. Keep it on.
+  "preview_urls": true,
   // Hourly: anonymous accounts nobody uses any more are deleted (worker/auth/cleanup.ts).
   "triggers": { "crons": ["17 * * * *"] },
   "vars": { "PRIMARY_HOST": "noveo.dev", "SITES_DOMAIN": "noveo.site", "SITES_NAMESPACE": "noveo-sites", "CF_ACCOUNT_ID": "265acb62852095888449294d69cab519", "AI_GATEWAY_ID": "noveo", "PRO_LIVE": "0" },
