@@ -1,6 +1,8 @@
 // Settings → Connections: the visitor's own MCP servers (src/mcp/userServers.ts). Each has an
 // address and, if it needs one, a token or a sign-in; a switch turns it on for the agent.
-// Everything is saved in this browser only.
+// Everything is saved in this browser only. Docs servers that fit the open project's kind
+// (src/targets.ts) are suggested above the list until they're added; the ones that need no
+// account are added on their own when a project of that kind first chats (src/mcp/kindConnections.ts).
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check, LogIn, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +19,8 @@ import {
   type UserServer,
 } from "@/mcp/userServers";
 import { Spinner } from "@/components/ui/spinner";
+import { useFactory } from "@/ui/factory";
+import { targetOf, type SuggestedConnection } from "@/targets";
 
 type Auth = UserServer["auth"];
 const AUTHS: { id: Auth; label: string }[] = [
@@ -52,6 +56,7 @@ export function ConnectionsSettings({ embedded = false }: { embedded?: boolean }
         )}
       />
       {adding && <AddForm onDone={() => setAdding(false)} />}
+      <Suggested servers={servers} />
       {servers.length ? (
         <ul className="divide-y rounded-lg border">
           {servers.map((s) => <Row key={s.id} s={s} />)}
@@ -60,6 +65,57 @@ export function ConnectionsSettings({ embedded = false }: { embedded?: boolean }
         !adding && <Empty className="border"><EmptyDescription>No connections yet.</EmptyDescription></Empty>
       )}
     </div>
+  );
+}
+
+/** The open project's kind's docs servers that aren't added yet. */
+function Suggested({ servers }: { servers: UserServer[] }) {
+  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const added = new Set(servers.map((s) => s.url.replace(/\/+$/, "")));
+  const list = targetOf(kind).connections.filter((c) => !added.has(c.url));
+  if (!list.length) return null;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">Suggested</h3>
+      <ul className="divide-y rounded-lg border">
+        {list.map((c) => <SuggestedRow key={c.url} c={c} />)}
+      </ul>
+    </div>
+  );
+}
+
+function SuggestedRow({ c }: { c: SuggestedConnection }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const add = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const s = await addServer({ name: c.name, url: c.url, auth: c.auth, enabled: true });
+      // A sign-in needs the popup, opened inside this click.
+      if (c.auth === "oauth") await signIn(s.id);
+      else {
+        const r = await testServer(s).catch((e) => { throw new Error(`Added, but it didn't answer: ${(e as Error).message}`); });
+        toast(`${s.name} is connected, with ${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}.`);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-ui font-medium">{c.name}</p>
+        <p className="truncate text-xs text-muted-foreground">{c.hint}</p>
+        {error && <p className="mt-0.5 line-clamp-2 text-xs text-destructive">{error}</p>}
+      </div>
+      <Button size="sm" variant="outline" className="h-7" onClick={() => void add()} disabled={busy}>
+        {busy ? <Spinner /> : c.auth === "oauth" ? <LogIn className="size-3.5" /> : <Plus className="size-3.5" />}
+        {c.auth === "oauth" ? "Add and sign in" : "Add"}
+      </Button>
+    </li>
   );
 }
 

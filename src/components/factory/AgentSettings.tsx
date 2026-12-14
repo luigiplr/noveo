@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { TOOL_GROUPS, agentConfig, loadAgentConfig, onAgentConfigChange, saveAgentConfig, toolOn } from "@/agentConfig";
 import { cn } from "@/ui/utils";
+import { useFactory } from "@/ui/factory";
 import { ConnectionsSettings } from "./ConnectionsSettings";
 import { SkillsSettings } from "./SkillsSettings";
 import { ProjectInstructionsField } from "./ProjectInstructions";
@@ -62,7 +63,9 @@ function useAutosave(value: string, save: (v: string) => Promise<void>, ready: b
 function Instructions() {
   const [cfg, ready] = useConfig();
   const [builtIn, setBuiltIn] = useState("");
-  useEffect(() => { void import("@/agent").then((m) => setBuiltIn(m.basePrompt(true))); }, []);
+  // The built-in prompt for the open project's kind (src/agentPrompt.ts).
+  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  useEffect(() => { void import("@/agent").then((m) => setBuiltIn(m.basePrompt(true, kind))); }, [kind]);
   const [extra, setExtra, extraSaved] = useAutosave(cfg.extra, (v) => saveAgentConfig({ extra: v }), ready);
   const [open, setOpen] = useState(false);
   const [base, setBase, baseSaved] = useAutosave(cfg.base || builtIn, (v) => saveAgentConfig({ base: v.trim() === builtIn.trim() ? "" : v }), ready && !!builtIn);

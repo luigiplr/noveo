@@ -984,6 +984,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // The project's kind picks the prompt and the guides (src/targets.ts): another kind, another agent.
   // Before Linux has opened the project, its kind is in the saved list.
   const kind = state.linuxReady ? linux.devKind() : ((await import("@/projects").then((m) => m.readList()).catch(() => [])).find((p) => p.id === state.projectId)?.kind ?? "next");
+  // Its docs servers are connected by default, before the servers' signature below (src/mcp/kindConnections.ts).
+  await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
   const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(state.projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
   const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();

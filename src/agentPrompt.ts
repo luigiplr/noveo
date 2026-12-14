@@ -72,7 +72,7 @@ function kindEnvironment(t: Target): string {
   const env = [
     `- ${project}`,
     LINUX,
-    `- Prefer what is installed (package.json) and plain code; \`bun add\` works when you need more. ${BLOCKED}`,
+    wp ? `- Prefer WordPress's own APIs and plain PHP to new dependencies. ${BLOCKED}` : `- Prefer what is installed (package.json) and plain code; \`bun add\` works when you need more. ${BLOCKED}`,
     `- Before using an API you are unsure of, read_skill the ${t.guide} guide: it says where this version's docs are. Then ${DOCS}`,
     `- Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) into the project and says how to use them; it works after deployment too. generate_image makes a new image when no suitable source image exists.`,
     ...(wp ? [] : [`- ${LOGS_GUIDE}`]),
