@@ -36,10 +36,16 @@ Start with `README.md`, then the code and tests for the area you are changing. T
 ## Running it
 
 ```sh
+mise install                # Node and portless (mise.toml)
 pnpm install
-APERTURE_URL=… pnpm dev     # http://localhost:5173/app (the landing page is at /)
-pnpm lab                    # unkernel lab on :5190
+APERTURE_URL=… pnpm dev     # https://noveo.localhost/app through portless (the landing page is at /)
+pnpm dev:port               # the same on http://localhost:5173, for scripts and checks
+pnpm lab                    # unkernel lab at https://lab.noveo.localhost
 ```
+
+Local dev servers are named `<name>.noveo.localhost` by portless, never a new port. A new origin
+that the page, the WordPress host, the Relay or the extension must trust goes in their allowlists
+next to `https://noveo.localhost`.
 
 Use a cheap model (Haiku) for real agent turns in checks.
 

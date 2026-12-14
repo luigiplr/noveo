@@ -2,7 +2,7 @@
 /*
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: cross-origin
-  Content-Security-Policy: frame-ancestors 'self' https://noveo.dev https://www.noveo.dev http://localhost:5173 http://127.0.0.1:5173
+  Content-Security-Policy: frame-ancestors 'self' https://noveo.dev https://www.noveo.dev http://localhost:5173 http://127.0.0.1:5173 https://noveo.localhost
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000

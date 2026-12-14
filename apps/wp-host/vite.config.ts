@@ -20,7 +20,7 @@ function leaveOut(): Plugin {
 // The host's own headers, the same in dev as in public/_headers: embeddable by Noveo
 // (which is cross-origin isolated, so the host must opt into COEP and allow CORP cross-origin),
 // and by Noveo only.
-const ANCESTORS = "'self' https://noveo.dev https://www.noveo.dev http://localhost:5173 http://127.0.0.1:5173";
+const ANCESTORS = "'self' https://noveo.dev https://www.noveo.dev http://localhost:5173 http://127.0.0.1:5173 https://noveo.localhost";
 const headers = {
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "cross-origin",

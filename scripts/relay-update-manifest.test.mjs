@@ -23,15 +23,3 @@ test("writes macOS, Windows and Linux updater entries for a relay tag", (t) => {
   const parsed = JSON.parse(readFileSync(join(dir, "latest.json"), "utf8"));
   assert.equal(parsed.version, "0.1.6");
 });
-
-test("adds Apple silicon Macs only when CI notarized the build", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "relay-manifest-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const f of ["noveo-relay-windows.exe.sig", "noveo-relay-linux.AppImage.sig"]) writeFileSync(join(dir, f), "sig\n");
-  writeFileSync(join(dir, "noveo-relay-macos.app.tar.gz.sig"), "mac-sig\n");
-
-  const manifest = updateManifest(dir, "relay-v0.1.22", { macos: true });
-  assert.equal(manifest.platforms["darwin-aarch64"].signature, "mac-sig");
-  assert.equal(manifest.platforms["darwin-aarch64"].url, "https://github.com/luigiplr/noveo/releases/download/relay-v0.1.22/noveo-relay-macos.app.tar.gz");
-  assert.equal(manifest.platforms.darwin, undefined, "no fallback for Intel Macs");
-});

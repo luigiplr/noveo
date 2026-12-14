@@ -6,7 +6,7 @@ import { EXTENSION, PAGE, PORT, PROTOCOL_VERSION, type ExtensionMessage, type Fe
 export default defineContentScript({
   // noveo.dev; vøid.dev (punycode, as browsers match it) and v0id.build, which redirect to it; and
   // local development on any port.
-  matches: ["https://noveo.dev/*", "https://xn--vid-0na.dev/*", "https://v0id.build/*", "http://localhost/*", "http://127.0.0.1/*"],
+  matches: ["https://noveo.dev/*", "https://xn--vid-0na.dev/*", "https://v0id.build/*", "http://localhost/*", "http://127.0.0.1/*", "https://noveo.localhost/*"],
   runAt: "document_start",
   main() {
     const post = (m: ExtensionMessage) => window.postMessage(m, location.origin);

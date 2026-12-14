@@ -13,6 +13,8 @@
 export const WP_HOST_ORIGIN_PROD = "https://wp.noveo.dev";
 /** The host's dev server (apps/wp-host: `pnpm --filter @noveo/wp-host dev`). */
 export const WP_HOST_ORIGIN_DEV = "http://localhost:5280";
+/** The same dev server through portless (`pnpm dev`, mise.toml). */
+export const WP_HOST_ORIGIN_PORTLESS = "https://wp.noveo.localhost";
 
 /** Origins allowed to drive a host: Noveo's own, and local dev. */
 export const NOVEO_ORIGINS = [
@@ -20,6 +22,7 @@ export const NOVEO_ORIGINS = [
   "https://www.noveo.dev",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
+  "https://noveo.localhost",
 ];
 
 export type PhpVersion = "8.4" | "8.3" | "8.2" | "8.1" | "7.4";
@@ -96,6 +99,7 @@ export type RestoreResult = {
 export type PhpResult = { text: string; errors: string; exitCode: number };
 
 export function hostOrigin(): string {
+  if (typeof location !== "undefined" && location.hostname.endsWith(".localhost")) return WP_HOST_ORIGIN_PORTLESS;
   if (typeof location !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return WP_HOST_ORIGIN_DEV;
   return WP_HOST_ORIGIN_PROD;
 }

@@ -6,7 +6,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "portless wp.noveo vite",
+    "dev:port": "vite",
     "assets": "node scripts/fetch-assets.mjs",
     "build": "node scripts/fetch-assets.mjs && vite build",
     "typecheck": "tsc --noEmit -p ."
