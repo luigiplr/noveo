@@ -3,8 +3,8 @@
 // fx terminal or Chat (one conversation, as in the app), and the right pane's Preview, Terminal
 // and Editor tabs. It builds three kinds of app in turn, a Next.js site, a WordPress site and an
 // Expo app: a prompt is typed and sent, the agent's steps tick by, and while it works the preview
-// is a points picture (scenes.js, bForm) that unravels the last app's outline into the next one's,
-// before the real page fades in over it. The code itself isn't played out; the Editor shows the
+// is a points picture (scenes.js, bForm): the last app's outline loosens into a turning cloud while
+// the prompt is typed, then gathers into the next app's outline, and the real page fades in over it. The code itself isn't played out; the Editor shows the
 // finished file when it's picked. The fx view follows fx's own terminal (fx.sh): a plain grid in
 // Geist Mono, a heavy bar at the prompt, a status line under it. The panes' header and tabs are the
 // app's own (PaneHeader.tsx), and the Editor is laid out like FilesPane, in the app's theme tokens
@@ -244,8 +244,10 @@ export function WorkspaceDemo() {
   const steps = R.steps.filter((s) => t >= s[3]);
   const done = (i: number) => t >= (R.steps[i + 1]?.[3] ?? T.preview);
   const built = t >= T.preview && t < T.out;
-  // Gathered two seconds before the page shows, so the outline holds a moment.
-  const prog = clamp((t - T.send) / (T.preview - 2.2 - T.send));
+  // The picture's two stages: while the prompt is typed the last app's outline loosens into a turning
+  // cloud (0-1); once it's sent the cloud gathers into this app's outline (1-2), two seconds before
+  // the page shows, so the outline holds a moment.
+  const prog = t < T.send ? clamp(t / T.send) : 1 + clamp((t - T.send) / (T.preview - 2.2 - T.send));
 
   // The points picture follows the build (sceneMount.ts forwards this to scenes.js's bForm).
   useEffect(() => {

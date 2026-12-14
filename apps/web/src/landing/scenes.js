@@ -669,7 +669,8 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
   // The workspace demo's preview while the agent builds (WorkspaceDemo.tsx): points that take the
   // outline of the app being made (a Next.js site, a WordPress site, an Expo app on a phone), each
   // build moving them from the last app's outline into the next one's. The page says which app and
-  // how far along (v.form, v.from: 0-2, or 3 for a loose cloud; v.prog 0-1); the real page fades in
+  // how far along (v.form, v.from: 0-2, or 3 for a loose cloud; v.prog 0-2: loosening into a turning
+  // cloud while the prompt is typed, then gathering into the new outline); the real page fades in
   // over the finished outline.
   const FORM_VERT = `
     uniform float uTime, uDpr, uFrom, uTo, uProg;
@@ -680,16 +681,34 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     varying float vAlpha, vTint, vGlow, vDanger;
     vec2 at(float i) { return i < 0.5 ? aL0 : i < 1.5 ? aL1 : i < 2.5 ? aL2 : aS; }
     float accAt(float i) { return i < 0.5 ? aAcc.x : i < 1.5 ? aAcc.y : i < 2.5 ? aAcc.z : aAcc.w; }
+    // The loose cloud, turning slowly, faster near the middle: what the points do while the prompt is typed.
+    vec2 cloud() {
+      vec2 c = aS - 0.5;
+      float r = length(c), an = uTime * 0.22 + (0.35 - min(r, 0.35)) * 2.4;
+      c = mat2(cos(an), -sin(an), sin(an), cos(an)) * c;
+      return 0.5 + c * vec2(1.15, 1.0);
+    }
+    vec2 bend(vec2 a, vec2 b, float k, float ph) {
+      // Each point travels on its own bend, so a shape unravels and gathers rather than slides.
+      vec2 mid = mix(a, b, 0.5) + vec2(sin(ph * 6.2832 + uTime * 0.7), cos(ph * 6.2832 + uTime * 0.6)) * uSize.y * 0.09;
+      return mix(mix(a, mid, k), mix(mid, b, k), k);
+    }
+    float stagger(float s, float delay) { float k = clamp(s * 1.4 - delay * 0.4, 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
     void main() {
       float delay = aInfo2.x, ph = aInfo2.y;
-      float k = clamp(uProg * 1.4 - delay * 0.4, 0.0, 1.0);
-      k = k * k * (3.0 - 2.0 * k);
-      vec2 a = at(uFrom) * uSize, b = at(uTo) * uSize;
-      // Each point travels on its own bend, so the outline unravels and gathers rather than slides.
-      vec2 mid = mix(a, b, 0.5) + vec2(sin(ph * 6.2832 + uTime * 0.7), cos(ph * 6.2832 + uTime * 0.6)) * uSize.y * 0.09;
-      vec2 p = mix(mix(a, mid, k), mix(mid, b, k), k);
+      // uProg 0-1: the last app's outline loosens into the cloud; 1-2: the cloud gathers into the next app's.
+      vec2 cl = cloud() * uSize;
+      float k, acc; vec2 p;
+      if (uProg < 1.0) {
+        k = stagger(uProg, delay);
+        p = bend(at(uFrom) * uSize, cl, k, ph);
+        acc = mix(accAt(uFrom), step(0.82, ph), k);
+      } else {
+        k = stagger(uProg - 1.0, delay);
+        p = bend(cl, at(uTo) * uSize, k, ph);
+        acc = mix(step(0.82, ph), accAt(uTo), k);
+      }
       p += vec2(sin(uTime * 0.9 + ph * 20.0), cos(uTime * 0.8 + ph * 17.0)) * 0.7;
-      float acc = mix(accAt(uFrom), accAt(uTo), k);
       float moving = 4.0 * k * (1.0 - k);
       vAlpha = 0.5 + 0.3 * acc + 0.25 * moving; vTint = acc; vGlow = max(moving * 0.7, acc * 0.35); vDanger = 0.0;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
@@ -802,7 +821,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       // Which outline it's leaving and making, and how far: eased toward the page's numbers.
       u.uFrom.value = v.from ?? 3; u.uTo.value = v.form ?? 0;
       const want = v.prog ?? 0;
-      b.prog = reduced || b.prog === undefined || Math.abs(want - b.prog) > 0.5 ? want : b.prog + (want - b.prog) * 0.12;
+      b.prog = reduced || b.prog === undefined || Math.abs(want - b.prog) > 0.6 ? want : b.prog + (want - b.prog) * 0.12;
       u.uProg.value = b.prog;
     } else if (b.spec.band) {
       // One stack after another, or the one whose tile the pointer is on (v.hold); each swap a dissolve.
