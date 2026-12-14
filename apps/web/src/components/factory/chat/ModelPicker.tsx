@@ -20,7 +20,7 @@ import { ModelsPicture } from "./ModelsPicture";
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
 import { OwnersModel } from "../collab/ChatBits";
-import { APERTURE_CLAUDE } from "../SettingsDialog";
+import { APERTURE_CLAUDE } from "@/ui/apertureModels";
 import { setupOf } from "./Setup";
 
 const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
@@ -38,9 +38,10 @@ function readySources(current: ModelSettings): ModelSettings[] {
 
 /** A source's models: its loaded list (with the model it is set to), else that model and its default. */
 function modelsOf(s: ModelSettings, fetched: string[] | null): string[] {
-  if (s.preset === "aperture") return [...new Set([s.model, ...APERTURE_CLAUDE.map(([, id]) => id)].filter(Boolean))];
   if (fetched?.length) return fetched.includes(s.model) || !s.model ? fetched : [s.model, ...fetched];
-  return [...new Set([s.model, presetOf(s.preset).model].filter(Boolean))];
+  // Aperture's Claude models until its own list comes in.
+  const fallback = s.preset === "aperture" ? APERTURE_CLAUDE.map(([, id]) => id) : [presetOf(s.preset).model];
+  return [...new Set([s.model, ...fallback].filter(Boolean))];
 }
 
 /** Newest first by the numbers in the name (gpt-6.3 before gpt-5), as a list's own order says nothing. */
@@ -89,7 +90,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   // Read while the menu is open: sign-ins and saved keys change in Settings, which is closed by then.
   const configs = useMemo(() => (open ? readySources(settings) : []), [open, settings]);
   const lists = useModelLists(configs);
-  const sources: Source[] = configs.map((s, i) => ({ s, label: presetOf(s.preset).label, ids: modelsOf(s, lists[i] ?? null), loading: !lists[i] && s.preset !== "aperture" }));
+  const sources: Source[] = configs.map((s, i) => ({ s, label: presetOf(s.preset).label, ids: modelsOf(s, lists[i] ?? null), loading: !lists[i] }));
   const shown = sources.find((x) => x.s.preset === view) ?? sources[0];
   const typed = q.trim();
 

@@ -36,15 +36,6 @@ import { SetByOwner } from "./collab/SetByOwner";
 import { MobilePicker, Rail, shortLabel, type Section } from "./SettingsNav";
 import { BaseUrl, Callout, ChosenProvider, Headers, ModelField, ProviderGrid, QuickSignIn } from "./ModelSourceFields";
 
-// Aperture lists hundreds of models under its own spelling; these are the current Claude
-// ones, under the id spelling Aperture answers with (so libfx sees the model it asked for).
-export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
-  ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5"],
-  ["claude-opus-5-5", "anthropic/claude-opus-5.5"],
-  ["claude-haiku-5-5", "anthropic/claude-haiku-5.5"],
-  ["claude-fable-5-2", "anthropic/claude-fable-5.2"],
-];
-
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
 export type SettingsPage = "providers" | "network" | "backend" | "packages" | "account" | "billing" | `signin:${string}`;
 
@@ -127,11 +118,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     setLoadError(null);
     try {
       // Shared with the composer's model menu (src/ui/modelList.ts), which shows the same list.
-      let ids = await listModels(draft);
-      if (draft.preset === "aperture") {
-        const curated = APERTURE_CLAUDE.filter(([l]) => ids.includes(l)).map(([, id]) => id);
-        ids = [...curated, ...ids.filter((x) => !APERTURE_CLAUDE.some(([l]) => l === x))];
-      }
+      const ids = await listModels(draft);
       setModels(ids);
       if (!ids.length) setLoadError("No models listed.");
       // The model is chosen in the composer; a source with none set yet starts on its newest.

@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { fetchModels, problems, type ModelSettings } from "./settings";
 import { modelFetch } from "./modelNetwork";
+import { apertureModelIds } from "./apertureModels";
 
 const STORE = "factory.modelLists.v1";
 type Lists = Record<string, string[]>;
@@ -37,6 +38,7 @@ export async function listModels(s: ModelSettings): Promise<string[]> {
     ids = check.models;
   } else {
     ids = await fetchModels(s);
+    if (s.preset === "aperture") ids = apertureModelIds(ids);
   }
   const key = keyOf(s);
   if (ids.length) remember(key, ids);
@@ -54,13 +56,17 @@ function ensure(s: ModelSettings) {
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
-/** Several sources' lists at once (the model menu's), each loading once it can answer. Aperture's hundreds are left out. */
+/** Several sources' lists at once (the model menu's), each loading once it can answer. */
 export function useModelLists(sources: ModelSettings[]): (string[] | null)[] {
   const all = useSyncExternalStore(subscribe, () => lists);
   const keys = sources.map(keyOf).join("\n");
   useEffect(() => {
-    for (const s of sources) if (s.preset !== "aperture" && !s.unset && !problems(s).some((p) => p.level === "error")) ensure(s);
+    for (const s of sources) if (!s.unset && !problems(s).some((p) => p.level === "error")) ensure(s);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
-  return sources.map((s) => all[keyOf(s)] ?? null);
+  // A list kept before Aperture's ids were mapped on load is mapped here (it's the same either way).
+  return sources.map((s) => {
+    const ids = all[keyOf(s)] ?? null;
+    return ids && s.preset === "aperture" ? apertureModelIds(ids) : ids;
+  });
 }
