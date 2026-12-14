@@ -50,6 +50,8 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
       #writer?: WritableStreamDefaultWriter<Uint8Array>;
       #sock?: Sock;
       #native?: WebSocket;
+      /** The page went away: its realm's Event constructors with it, so nothing is told any more. */
+      #dead = false;
 
       constructor(url: string | URL, protocols?: string | string[]) {
         super();
@@ -62,10 +64,17 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
           for (const t of ["open", "message", "close", "error"]) ws.addEventListener(t, (e) => { this.readyState = ws.readyState; this.#emit(t, e); });
           return;
         }
+        // A frame navigated off the app (a project switch parks it) leaves its sockets behind.
+        W.addEventListener("pagehide", () => {
+          this.#dead = true;
+          this.readyState = 3;
+          try { void this.#sock?.close(); } catch {}
+        }, { once: true });
         void this.#open(u.pathname + u.search);
       }
 
       #emit(type: string, e: Event) {
+        if (this.#dead) return;
         const handler = (this as unknown as Record<string, ((ev: Event) => unknown) | null | undefined>)["on" + type];
         // Re-dispatch a fresh event of the same kind (an event can be dispatched once).
         const copy = "data" in e ? new W.MessageEvent(type, { data: (e as MessageEvent).data }) : "code" in e ? new W.CloseEvent(type, { code: (e as CloseEvent).code, reason: (e as CloseEvent).reason, wasClean: (e as CloseEvent).wasClean }) : new W.Event(type);
@@ -76,6 +85,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
       async #open(path: string) {
         try {
           const sock = (this.#sock = await connect(port));
+          if (this.#dead) { void sock.close(); return; }
           this.#writer = sock.writable.getWriter();
           const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
           await this.#writer.write(enc.encode(
@@ -131,10 +141,12 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
             let at = 0;
             for (const p of parts) { all.set(p, at); at += p.length; }
             parts = [];
+            if (this.#dead) return;
             const data = partOp === 1 ? dec.decode(all) : this.binaryType === "arraybuffer" ? new W.Uint8Array(all).buffer : new W.Blob([new W.Uint8Array(all)]);
             this.#emit("message", new W.MessageEvent("message", { data }));
           }
         } catch (e) {
+          if (this.#dead) return;
           this.#emit("error", new Event("error"));
           this.#closed(1006, String((e as Error).message ?? e));
         }

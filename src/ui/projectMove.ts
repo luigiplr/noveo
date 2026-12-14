@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import * as linux from "@/linux";
 import * as projects from "@/projects";
-import { getState, openProject } from "./factory";
+import { getState, openProject, parkPreview } from "./factory";
 
 type Moving = { id: string; name: string; kind?: string };
 export type MoveStep = "asked" | "opening" | "done";
@@ -80,6 +80,7 @@ channel?.addEventListener("message", (e: MessageEvent<Message>) => {
   void (async () => {
     const meta = (await projects.readList()).find((p) => p.id === id);
     if ((await linux.giveProjectAway()) !== id) return;
+    parkPreview();
     set({ away: { id, name: meta?.name ?? "This project", kind: meta?.kind } });
   })().catch((err) => console.error("[move] give away", err));
 });

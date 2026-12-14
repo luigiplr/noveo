@@ -1,0 +1,18 @@
+// End-to-end tests: the app in real Chrome against a running dev server, Linux booted in the tab.
+//   pnpm dev:port            (in another shell: http://localhost:5173)
+//   pnpm e2e                 (all specs, one at a time)    pnpm e2e boot   (one spec)
+// E2E_URL points it elsewhere; E2E_HEADED=1 shows the window. One worker on purpose: every spec
+// shares one booted tab (e2e/fixtures.ts), and Linux in a tab is heavy.
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: ".",
+  outputDir: "../.e2e-results",
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  timeout: 300_000,
+  expect: { timeout: 30_000 },
+  reporter: [["list"]],
+  use: { actionTimeout: 30_000, trace: "retain-on-failure", screenshot: "only-on-failure" },
+});

@@ -1,6 +1,6 @@
 // The Versions panel's diff: Monaco's own diff editor (@monaco-editor/react), read-only, side by
 // side when there is room and inline when the pane is narrow. Lazy, like CodeEditor.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import { defineThemes, languageOf, monaco, shikiReady } from "./monaco";
 import { useTheme } from "@/ui/theme";
@@ -24,6 +24,16 @@ export default function DiffView({ id, path, before, after, oneSide }: {
     return () => { live = false; };
   }, [resolved]);
 
+  // @monaco-editor/react disposes the models before the diff editor lets go of them, and Monaco
+  // throws ("TextModel got disposed before DiffEditorWidget model got reset"). It keeps them
+  // here (keepCurrent*Model) and disposes only the editor; the models go once it has (a task
+  // later), so no diff still being computed loses its models either.
+  const editor = useRef<import("monaco-editor").editor.IStandaloneDiffEditor | null>(null);
+  useEffect(() => () => {
+    const models = editor.current?.getModel();
+    if (models) setTimeout(() => { models.original.dispose(); models.modified.dispose(); }, 0);
+  }, []);
+
   const lang = languageOf(path);
   return (
     <DiffEditor
@@ -32,6 +42,8 @@ export default function DiffView({ id, path, before, after, oneSide }: {
       language={lang}
       originalModelPath={`version-before://${id}/${path}`}
       modifiedModelPath={`version-after://${id}/${path}`}
+      keepCurrentOriginalModel
+      keepCurrentModifiedModel
       theme={defineThemes()}
       loading={null}
       options={{
@@ -64,6 +76,7 @@ export default function DiffView({ id, path, before, after, oneSide }: {
         stickyScroll: { enabled: false },
       }}
       onMount={(ed) => {
+        editor.current = ed;
         // automaticLayout only sees this window: follow the pane into a popup.
         const stop = watchLayout(ed.getContainerDomNode(), () => ed.layout());
         ed.onDidDispose(stop);

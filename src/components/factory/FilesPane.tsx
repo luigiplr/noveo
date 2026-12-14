@@ -105,11 +105,14 @@ export function FilesPane({ active: shown }: { active: boolean }) {
   }, []);
 
   // On first view, after every agent write, on a version switch, and every 2 s while visible.
+  // The first load also runs with Versions in the sidebar: until it has, the pane shows only a
+  // spinner, with no way to get to Files.
+  const firstLoad = shown && files === null;
   useEffect(() => {
-    if (!active || !linuxReady) return;
+    if (!(active || firstLoad) || !linuxReady) return;
     // oxlint-disable-next-line react/set-state-in-effect -- sync sets state only after its first await
     void sync();
-  }, [active, linuxReady, rev, viewing, sync]);
+  }, [active, firstLoad, linuxReady, rev, viewing, sync]);
   useEffect(() => {
     if (!active || !linuxReady || readOnly) return;
     const t = setInterval(() => void sync(), busy ? 1000 : 2500);
