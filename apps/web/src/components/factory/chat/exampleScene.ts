@@ -1,0 +1,273 @@
+// The example cards' sketches as moving points (ExampleCards): every card's dotted strokes
+// (exampleSketches.ts) sampled along their length, and moved on a loop so each app acts itself
+// out. One THREE.Points draw for the whole row, on one canvas over the cards (one WebGL context
+// for the surface); points are placed on the CPU each frame, a few hundred of them. Loaded with
+// three when the cards show, paused while they're off screen or the tab is hidden, disposed
+// when they go.
+import { BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
+import type { Anim, Example } from "./exampleSketches";
+
+export type ExampleScene = {
+  /** CSS colours: the quiet strokes, and the accent. */
+  setColors(c: { muted: string; accent: string }): void;
+  /** Which card the pointer is over (it plays faster and brighter), or null. */
+  setHover(i: number | null): void;
+  dispose(): void;
+};
+
+const VERT = /* glsl */ `
+attribute vec4 aColor;
+attribute float aSize;
+uniform float uDpr;
+varying vec4 vColor;
+void main() {
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = aSize * uDpr;
+  vColor = aColor;
+}`;
+
+const FRAG = /* glsl */ `
+varying vec4 vColor;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  if (d > 0.5) discard;
+  gl_FragColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.25, 0.5, d)));
+}`;
+
+/** The sketches' box (exampleSketches.ts), and how far apart points sit along a stroke. */
+const BOX_W = 160, BOX_H = 84, STEP = 3.6;
+
+type Pt = { x: number; y: number; u: number; shape: number; card: number; seed: number };
+type ShapeInfo = { anim?: Anim; accent: boolean; width: number; cx: number; cy: number; card: number };
+
+/** A CSS colour as sRGB 0..1 (the shader writes it to the canvas as it is). */
+function rgb(css: string): [number, number, number] {
+  const c = document.createElement("canvas").getContext("2d")!;
+  c.fillStyle = css;
+  c.fillRect(0, 0, 1, 1);
+  const px = c.getImageData(0, 0, 1, 1).data;
+  return [px[0]! / 255, px[1]! / 255, px[2]! / 255];
+}
+
+/** Points every STEP along each shape's path, through a hidden SVG (getPointAtLength). */
+function sample(examples: Example[]): { pts: Pt[]; shapes: ShapeInfo[] } {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("style", "position:absolute;width:0;height:0;visibility:hidden");
+  document.body.appendChild(svg);
+  const pts: Pt[] = [], shapes: ShapeInfo[] = [];
+  let seed = 7;
+  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  try {
+    examples.forEach((ex, card) => {
+      for (const s of ex.shapes) {
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", s.d);
+        svg.appendChild(path);
+        const len = path.getTotalLength();
+        const box = path.getBBox();
+        const shape = shapes.length;
+        shapes.push({ anim: s.anim, accent: !!s.accent, width: s.width ?? 1.4, cx: box.x + box.width / 2, cy: box.y + box.height / 2, card });
+        const n = Math.max(2, Math.round(len / STEP));
+        for (let i = 0; i < n; i++) {
+          const at = path.getPointAtLength((i / n) * len);
+          pts.push({ x: at.x, y: at.y, u: i / n, shape, card, seed: rand() });
+        }
+        path.remove();
+      }
+    });
+  } finally {
+    svg.remove();
+  }
+  return { pts, shapes };
+}
+
+const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const frac = (x: number) => x - Math.floor(x);
+
+/** Where a shape is at card time `t`: its offset, turn and opacity, and how much of its length shows. */
+function pose(a: Anim | undefined, t: number): { dx: number; dy: number; rot: number; alpha: number; upTo: number; size: number } {
+  const out = { dx: 0, dy: 0, rot: 0, alpha: 1, upTo: 1, size: 1 };
+  if (!a) return out;
+  switch (a.kind) {
+    case "sweep": {
+      const p = frac(t / a.period - (a.delay ?? 0));
+      out.upTo = p < 0.6 ? ease(p / 0.6) : 1;
+      out.alpha = p < 0.85 ? 1 : 1 - ease((p - 0.85) / 0.15);
+      break;
+    }
+    case "slide": {
+      const s = Math.sin((t / a.period) * Math.PI * 2);
+      out.dx = a.dx * s;
+      out.dy = a.dy * s;
+      break;
+    }
+    case "hops": {
+      const n = a.steps.length, p = frac(t / a.period) * n, i = Math.floor(p) % n;
+      const e = ease((p - Math.floor(p)) / 0.45);
+      const [x0, y0] = a.steps[i]!, [x1, y1] = a.steps[(i + 1) % n]!;
+      out.dx = x0 + (x1 - x0) * e;
+      out.dy = y0 + (y1 - y0) * e - Math.sin(Math.PI * e) * 5; // lifted while it moves
+      out.size = 1 + 0.25 * Math.sin(Math.PI * e);
+      break;
+    }
+    case "swipe": {
+      const p = frac(t / a.period);
+      if (p > 0.55 && p <= 0.8) {
+        const e = ease((p - 0.55) / 0.25);
+        out.dx = a.dx * e * 1.3;
+        out.dy = -6 * e;
+        out.rot = 0.35 * e;
+        out.alpha = 1 - e;
+      } else if (p > 0.8) {
+        const g = ease((p - 0.8) / 0.2);
+        out.dx = -8 * (1 - g);
+        out.dy = 4 * (1 - g);
+        out.alpha = g;
+      }
+      break;
+    }
+    case "appear": {
+      const p = frac(t / a.period - a.delay);
+      out.alpha = ease(p / 0.05) * (1 - ease((p - a.hold + 0.05) / 0.05));
+      out.size = 1 + 0.6 * (1 - ease(p / 0.12));
+      break;
+    }
+    case "pulse": {
+      const s = 0.5 + 0.5 * Math.sin((t / a.period) * Math.PI * 2);
+      out.alpha = 0.55 + 0.45 * s;
+      out.size = 1 + 0.2 * s;
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * `container` holds the cards; `slots` are the cards' sketch areas, in order. The canvas goes
+ * over the container, and each card's points are drawn into its slot's box (fitted like the SVG).
+ */
+export function createExampleScene(container: HTMLElement, slots: HTMLElement[], examples: Example[], opts: { onLost?: () => void } = {}): ExampleScene {
+  const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
+  renderer.setClearColor(0x000000, 0);
+  renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+  container.appendChild(renderer.domElement);
+  const lost = (e: Event) => { e.preventDefault(); opts.onLost?.(); };
+  renderer.domElement.addEventListener("webglcontextlost", lost);
+  const scene = new Scene();
+  const camera = new OrthographicCamera(0, 1, 0, 1, -10, 10);
+
+  const { pts, shapes } = sample(examples);
+  const n = pts.length;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), size = new Float32Array(n);
+  const geometry = new BufferGeometry();
+  const aPos = new BufferAttribute(pos, 3), aCol = new BufferAttribute(col, 4), aSize = new BufferAttribute(size, 1);
+  geometry.setAttribute("position", aPos);
+  geometry.setAttribute("aColor", aCol);
+  geometry.setAttribute("aSize", aSize);
+  const uniforms = { uDpr: { value: 1 } };
+  const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: NormalBlending });
+  const points = new Points(geometry, material);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  let muted: [number, number, number] = [0.5, 0.5, 0.5], accent: [number, number, number] = [0.3, 0.45, 1];
+  // Each card's own clock, and how fast it runs (hover speeds it up, easing in and out).
+  // Clocks start mid-loop, so the first frame already shows each app at work.
+  const clock = examples.map(() => 2.8), speed = examples.map(() => 1), glow = examples.map(() => 0);
+  let hover: number | null = null;
+
+  // Each slot's box in the container's pixels: offset and scale of the 160×84 sketch, fitted.
+  let boxes: { x: number; y: number; k: number }[] = [];
+  let w = 0, h = 0;
+  const measure = () => {
+    const c = container.getBoundingClientRect();
+    w = c.width; h = c.height;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    uniforms.uDpr.value = dpr;
+    camera.right = w; camera.bottom = h;
+    camera.updateProjectionMatrix();
+    boxes = slots.map((s) => {
+      const r = s.getBoundingClientRect();
+      const k = Math.min(r.width / BOX_W, r.height / BOX_H);
+      return { x: r.left - c.left + (r.width - BOX_W * k) / 2, y: r.top - c.top + (r.height - BOX_H * k) / 2, k };
+    });
+  };
+
+  const place = (dt: number) => {
+    for (let c = 0; c < examples.length; c++) {
+      const on = hover === c ? 1 : 0;
+      speed[c]! += ((on ? 2.2 : 1) - speed[c]!) * (1 - Math.exp(-dt * 4));
+      glow[c]! += (on - glow[c]!) * (1 - Math.exp(-dt * 6));
+      clock[c]! += dt * speed[c]!;
+    }
+    const poses = shapes.map((s) => pose(s.anim, clock[s.card]!));
+    for (let i = 0; i < n; i++) {
+      const p = pts[i]!, s = shapes[p.shape]!, q = poses[p.shape]!, b = boxes[p.card];
+      if (!b) continue;
+      let x = p.x - s.cx, y = p.y - s.cy;
+      if (q.rot) { const cs = Math.cos(q.rot), sn = Math.sin(q.rot); [x, y] = [x * cs - y * sn, x * sn + y * cs]; }
+      x += s.cx + q.dx; y += s.cy + q.dy;
+      pos[i * 3] = b.x + x * b.k;
+      pos[i * 3 + 1] = b.y + y * b.k;
+      const g = glow[p.card]!;
+      // The quiet strokes shimmer a little; the accent is what moves.
+      const base = s.accent ? 1 : 0.5 + 0.08 * Math.sin(clock[p.card]! * 1.7 + p.seed * 40);
+      const shown = p.u <= q.upTo ? 1 : 0;
+      const [r, gg, bb] = s.accent ? accent : muted;
+      col[i * 4] = r; col[i * 4 + 1] = gg; col[i * 4 + 2] = bb;
+      col[i * 4 + 3] = base * q.alpha * shown * (0.8 + 0.2 * g);
+      size[i] = (s.width + 0.2) * b.k * 1.35 * q.size;
+    }
+    aPos.needsUpdate = aCol.needsUpdate = aSize.needsUpdate = true;
+  };
+
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let raf = 0, last = performance.now(), visible = false, alive = true, odd = false;
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    // About 30 frames a second at rest; every frame while a card is hovered.
+    odd = !odd;
+    if (hover === null && odd) return;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    place(dt);
+    renderer.render(scene, camera);
+  };
+  const run = () => { if (alive && !raf && !still && visible && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const pause = () => { cancelAnimationFrame(raf); raf = 0; };
+  const draw = () => { place(0); renderer.render(scene, camera); };
+  const onVis = () => (document.visibilityState === "visible" ? run() : pause());
+  document.addEventListener("visibilitychange", onVis);
+  const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; if (visible) run(); else pause(); });
+  io.observe(container);
+  const ro = new ResizeObserver(() => { measure(); if (!raf) draw(); });
+  ro.observe(container);
+  measure();
+  draw();
+
+  return {
+    setColors(c) {
+      muted = rgb(c.muted);
+      accent = rgb(c.accent);
+      if (!raf) draw();
+    },
+    setHover(i) { hover = i; },
+    dispose() {
+      alive = false;
+      pause();
+      io.disconnect();
+      ro.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
+      renderer.domElement.removeEventListener("webglcontextlost", lost);
+      geometry.dispose();
+      material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+    },
+  };
+}
