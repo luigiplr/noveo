@@ -24,7 +24,8 @@ export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   watchPreviewFrame({
     frame: iframe,
     health: () => getState().previewHealth,
-    onTurbo: () => getState().linuxReady && getState().lane === "turbo" && getState().viewing === null,
+    // Not while next dev is stopped on purpose (a WordPress project, or the project went to another tab).
+    onTurbo: () => getState().linuxReady && getState().lane === "turbo" && getState().viewing === null && !linux.nextIsPaused(),
     blank: () => getState().frame.blank && getState().projectTouched && !getState().busy,
     quietMs: previewQuietMs,
     answers: () => fetchApp("/preview", { method: "HEAD", signal: AbortSignal.timeout(30_000) }).then((r) => (void r.arrayBuffer().catch(() => {}), true), () => false),
@@ -152,6 +153,13 @@ export async function restartPreview(): Promise<void> {
 }
 
 let chain = Promise.resolve();
+/** A route show() held back while next dev restarted: loaded when it is up (takeHeldRoute). */
+let heldRoute: string | null = null;
+export function takeHeldRoute(): string | undefined {
+  const at = heldRoute ?? undefined;
+  heldRoute = null;
+  return at;
+}
 /**
  * Shows the app: a saved version (instant), or the live files in the lane chosen. In the
  * Turbopack lane the open page hot-reloads over the guest WebSocket, so it is loaded again
@@ -186,6 +194,13 @@ export function show(at?: string, force = false): Promise<void> {
       let onTurbo = false;
       try { onTurbo = (iframe.contentWindow?.location.pathname ?? "").startsWith("/preview"); } catch {}
       if (!force && onTurbo && route === currentRoute()) {
+        set({ route, buildError: null });
+        return;
+      }
+      // next dev is on its way back (a project switch restarts it): loading now would show the
+      // bridge's "down" page. The frame loads at this route once it answers (onPreviewHealth).
+      if (linux.previewRestarting()) {
+        heldRoute = route;
         set({ route, buildError: null });
         return;
       }
@@ -226,6 +241,17 @@ export async function adoptNext(start = false) {
   }
 }
 /** While Linux boots: the open project from its saved files, when it builds (src/early.ts). Queued before show(). */
+/**
+ * The frame off the app while its files are swapped (another project opening, or this one going
+ * to another tab): left on it, Next's client reloads onto the half-swapped app and shows its 404,
+ * or keeps asking a dev server that has stopped. opened() loads it again. Returns the route it was on.
+ */
+export function parkPreview(): string {
+  const route = currentRoute();
+  if (iframe && getState().lane === "turbo") iframe.src = "about:blank";
+  return route;
+}
+
 export function showEarly() {
   chain = chain.then(async () => {
     const id = getState().projectId;

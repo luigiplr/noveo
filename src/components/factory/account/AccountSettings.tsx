@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyRound, LogOut, Mail, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useAccount } from "@/account/session";
+import { PRO_LIVE, useAccount } from "@/account/session";
 import {
   addPasskey, deleteAccount, listLinked, listPasskeys, removePasskey, signInChatGPT, signInSocial, signOut, unlink,
   type LinkedAccount, type PasskeyRow,
@@ -37,7 +37,7 @@ export function AccountSettings() {
       <div className="max-w-md space-y-5">
         <h2 className="text-title font-medium tracking-tight">Noveo account</h2>
         <p className="text-ui leading-relaxed text-muted-foreground">
-          You don't need one. Every feature works without it, on your own keys and hosts. An account is for what Pro adds: hosting on noveo.app and model credits.
+          You don't need one. Every feature works without it, on your own keys and hosts. {PRO_LIVE ? "An account is for what Pro adds: hosting on noveo.site and model credits." : "Hosting on noveo.site and model credits will come with an account."}
         </p>
         <SignInPanel title="Sign in" line="Your code, chats and keys stay in this browser." onChatGPT={chatgptForAgent} className="rounded-lg border p-4" />
       </div>
@@ -136,12 +136,12 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
         {error && <p className="text-xs text-destructive">{error}</p>}
       </section>
 
-      <Sites />
+      {PRO_LIVE && <Sites />}
 
       <section className="flex flex-wrap items-center gap-4 border-t pt-5">
         <div className="min-w-0 flex-1">
           <p className="text-ui font-medium">Delete account</p>
-          <p className="text-xs text-muted-foreground">Takes your Noveo sites down. Projects in this browser stay.</p>
+          <p className="text-xs text-muted-foreground">{PRO_LIVE ? "Takes your Noveo sites down. Projects in this browser stay." : "Projects in this browser stay."}</p>
         </div>
         {confirmDelete ? (
           <div className="flex items-center gap-2">

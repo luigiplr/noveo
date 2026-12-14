@@ -29,7 +29,7 @@ import { Logo } from "./Logo";
 import { NoveoAccountRow, NoveoTarget } from "./NoveoTarget";
 import { SignInPanel } from "../account/SignInPanel";
 import { chatgptForAgent } from "../account/AccountSettings";
-import { ACCOUNTS_LIVE, useAccount } from "@/account/session";
+import { PRO_LIVE, useAccount } from "@/account/session";
 
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -134,8 +134,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <DialogDescription className="sr-only">To your own account.</DialogDescription>
           </DialogHeader>
 
-          {ACCOUNTS_LIVE && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={targetOf("noveo").hostname(cleanName)} last={prefs?.last.noveo} linked={linkedTo === "noveo"} onChoose={() => choose("noveo")} />}
-          {ACCOUNTS_LIVE && <p className="-mb-1.5 px-0.5 text-2xs text-muted-foreground">Or your own account</p>}
+          {PRO_LIVE && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={targetOf("noveo").hostname(cleanName)} last={prefs?.last.noveo} linked={linkedTo === "noveo"} onChoose={() => choose("noveo")} />}
+          {PRO_LIVE && <p className="-mb-1.5 px-0.5 text-2xs text-muted-foreground">Or your own account</p>}
           <div role="radiogroup" aria-label="Target" className="grid grid-cols-4 gap-1.5">
             {targetIds().filter((p) => !targetOf(p).own).map((p) => {
               const on = target === p;

@@ -17,7 +17,7 @@ import { syncInstructions } from "@/projectInstructions";
 import { urlProject } from "@/projectUrl";
 import { chatLoadedFor, loadChat } from "./chatLoad";
 import { chatAgent } from "./conversation";
-import { adoptNext, instantAnswer, refreshTouched, show, showEarly } from "./preview";
+import { adoptNext, instantAnswer, refreshTouched, show, showEarly, takeHeldRoute } from "./preview";
 import { refreshProjects } from "./projectList";
 import { getState, markLinuxUp, prefs, set, step } from "./store";
 import { agentModule } from "./turn";
@@ -100,7 +100,7 @@ export async function start() {
       const was = getState().previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
       // Brought back by the watchdog: load the preview on it again.
-      if (h === "up" && was === "restarting" && getState().lane === "turbo" && getState().viewing === null) void show(undefined, true);
+      if (h === "up" && was === "restarting" && getState().lane === "turbo" && getState().viewing === null) void show(takeHeldRoute(), true);
     });
     refreshTouched();
     // Files written outside the agent and the editor (a shell, fx) count too.

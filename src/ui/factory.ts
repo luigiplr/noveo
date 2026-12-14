@@ -23,7 +23,7 @@ export { prefs, getState, onFactory, useFactory, linuxReady, clearNotice } from 
 export type { Lane, StepState, BootStep, PromptImage, PromptFile, ChatItem, State } from "./factory/store";
 export { saveVersion, versionFiles, liveFiles, filesForView } from "./factory/versions";
 export { restoreVersion, filesSwitched, viewVersion } from "./factory/versionActions";
-export { attachPreview, previewFrame, setLane, restartPreview, show, fileChanged, reload, openRoute } from "./factory/preview";
+export { attachPreview, previewFrame, setLane, restartPreview, parkPreview, show, fileChanged, reload, openRoute } from "./factory/preview";
 export { check } from "./factory/previewCheck";
 export { updateSettings, routeOf } from "./factory/modelRoute";
 export { answerQuestion, DECIDE } from "./factory/ask";
@@ -32,7 +32,7 @@ export { savePlanCard, send, stop, newChat, askBtw, redoLast } from "./factory/t
 export { adoptChat } from "./factory/chatLoad";
 export { refreshProjects } from "./factory/projectList";
 export {
-  projectChanged, openProject, newProject, renameProject, deleteProject, openSharedProject,
+  projectChanged, openProject, newProject, renameProject, deleteProject, deleteProjects, openSharedProject,
   newProjectCommand, requestClear, cancelClear, resetProject,
 } from "./factory/projects";
 export { start, repairDisk, saveProjects, resetLinux, takeDiskHere } from "./factory/boot";

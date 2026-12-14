@@ -1,189 +1,87 @@
-// Shared sessions in the top bar: the Live pill, who is here, and the Share button with its
-// popover (the code, the link, the people, the shared AI, stop or leave).
-import { useEffect, useState } from "react";
-import { Check, Copy, Lock, UserPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input, NO_AUTOFILL } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Switch } from "@/components/ui/switch";
+// Shared sessions in the top bar and around the app: the Share button (two cursors before a
+// session, everyone else's faces and the code during one) that opens the share sheet
+// (ShareSheet.tsx), the badge over the preview, and who has a file open.
+import { useState } from "react";
+import { Lock } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useFactory } from "@/ui/factory";
-import { setupOf } from "@/components/factory/chat/setupCheck";
-import { cn } from "@/ui/utils";
-import {
-  inviteLink, setName, shareAi, sharesAi, shortCode, startSharing, stopSharing, useCollab, type Peer,
-} from "@/collab/session";
-import { savedName } from "@/collab/identity";
-import { openLeave } from "./JoinDialog";
-import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
+import { useFactory } from "@/ui/factory";
+import { cn } from "@/ui/utils";
+import { shortCode, useCollab } from "@/collab/session";
+import { COLORS, colorFor } from "@/collab/identity";
+import { Avatar } from "./Avatar";
+import { ShareSheet } from "./ShareSheet";
 
-/** Someone's round initial in their colour. */
-export function Avatar({ name, color, size = 26, ring, className }: { name: string; color: string; size?: number; ring?: boolean; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn("grid shrink-0 place-items-center rounded-full font-semibold text-black/80 shadow-[0_0_0_2px_var(--background)]", className)}
-      style={{ width: size, height: size, background: color, fontSize: Math.round(size * 0.42), ...(ring ? { boxShadow: `0 0 0 2px var(--background), 0 0 0 3.5px ${color}` } : {}) }}
-    >
-      {(name.trim()[0] ?? "?").toUpperCase()}
-    </span>
-  );
-}
+export { Avatar };
 
-/** "Live · kite-482" and the people here, in the top bar while a session is live. */
-export function LiveBar() {
+/** The pointer the people here see of each other over the preview (Pointers.tsx). */
+const CURSOR = "M3 3 L22.5 10.6 Q14.6 14.6 10.6 22.5 Z";
+
+/**
+ * The top bar's Share button. Before a session: two cursors, yours and another's, that step
+ * apart on hover. While live: the faces of everyone else here and the session's code, on green.
+ * Either way it opens the share sheet.
+ */
+export function ShareButton() {
   const phase = useCollab((s) => s.phase);
   const code = useCollab((s) => s.code);
   const peers = useCollab((s) => s.peers);
-  if (phase !== "live" || !code) return null;
-  const me = peers.find((p) => p.self);
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex h-6 items-center gap-1.5 rounded-full bg-ok/12 px-2.5 text-xs font-medium text-ok">
-        <StatusDot tone="ok" />
-        Live · {shortCode(code)}
-      </span>
-      <div className="flex items-center">
-        {peers.slice(0, 5).map((p, i) => (
-          <Tooltip key={p.id}>
-            <TooltipTrigger asChild>
-              <span className={cn("animate-in fade-in duration-300", i > 0 && "-ml-1.5")}>
-                <Avatar name={p.name} color={p.color} ring={!!me && p.following === me.id} />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{label(p, me)}</TooltipContent>
-          </Tooltip>
-        ))}
-        {peers.length > 5 && <span className="-ml-1.5 grid size-[26px] place-items-center rounded-full bg-muted text-2xs font-medium shadow-[0_0_0_2px_var(--background)]">+{peers.length - 5}</span>}
-      </div>
-    </div>
-  );
-}
-
-function label(p: Peer, me?: Peer) {
-  if (p.self) return "You";
-  if (me && p.following === me.id) return `${p.name}, following you`;
-  return p.name;
-}
-
-/** The top bar's Share button and its popover. */
-export function ShareButton() {
-  const phase = useCollab((s) => s.phase);
-  const role = useCollab((s) => s.role);
+  const name = useCollab((s) => s.name);
   const linuxReady = useFactory((s) => s.linuxReady);
   const [open, setOpen] = useState(false);
   if (phase === "joining") return null;
+  const live = phase === "live" && !!code;
+  const others = peers.filter((p) => !p.self);
+  const here = `${peers.length} ${peers.length === 1 ? "person" : "people"} here`;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant={phase === "live" ? "outline" : "default"} className="h-7 gap-1.5 rounded-md px-2.5 text-ui" disabled={!linuxReady && phase === "idle"}>
-          <UserPlus className="size-3.5" />
-          {role === "guest" ? "Invite" : "Share"}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="w-[min(26rem,calc(100vw-2rem))] p-5">
-        {phase === "live" ? <SharePanel onDone={() => setOpen(false)} /> : <StartPanel />}
-      </PopoverContent>
-    </Popover>
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            disabled={!linuxReady && phase === "idle"}
+            aria-label={live ? `Shared live, ${here}` : "Share"}
+            className={cn(
+              "group/share mr-2 flex h-7 items-center gap-1.5 rounded-full text-ui font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+              live ? cn("bg-ok/12 pr-2.5 text-ok hover:bg-ok/18", others.length ? "pl-1" : "pl-2.5") : "bg-muted pr-3 pl-2 text-foreground hover:bg-accent",
+            )}
+          >
+            {live ? (
+              <>
+                {others.length > 0 && (
+                  <span className="flex">
+                    {others.slice(0, 3).map((p, i) => <Avatar key={p.id} name={p.name} color={p.color} size={20} className={cn("animate-in fade-in duration-300", i > 0 && "-ml-1.5")} />)}
+                  </span>
+                )}
+                <StatusDot tone="ok" />
+                <span className="font-mono text-xs">{shortCode(code)}</span>
+              </>
+            ) : (
+              <><Cursors color={colorFor(name || "Guest")} />Share</>
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{live ? `Live · ${here}` : "Work on this together"}</TooltipContent>
+      </Tooltip>
+      <ShareSheet open={open} onOpenChange={setOpen} />
+    </>
   );
 }
 
-/** Before sharing: what it does, your name the first time, and Start. */
-function StartPanel() {
-  const phase = useCollab((s) => s.phase);
-  const error = useCollab((s) => s.error);
-  const [name, setNameDraft] = useState(savedName() ?? "");
-  const needName = !savedName();
-  const go = () => {
-    if (needName) { if (!name.trim()) return; setName(name); }
-    void startSharing();
-  };
+/** Two pointers, yours and the next colour along, as the people here see each other. */
+function Cursors({ color }: { color: string }) {
+  const other = COLORS[(COLORS.indexOf(color) + 4) % COLORS.length];
+  const glyph = "absolute size-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none";
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-title font-semibold tracking-tight">Work on this together</h2>
-        <p className="text-ui leading-relaxed text-muted-foreground">Anyone with the code joins this project live. Each person's own tab runs the app.</p>
-      </div>
-      {needName && (
-        <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-          Your name
-          <Input {...NO_AUTOFILL} autoFocus value={name} maxLength={40} onChange={(e) => setNameDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="What others see" className="h-9 text-ui text-foreground" />
-        </label>
-      )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-      <Button onClick={go} disabled={phase === "starting" || (needName && !name.trim())} className="h-9">
-        {phase === "starting" ? <><Spinner /> Starting</> : "Start sharing"}
-      </Button>
-    </div>
-  );
-}
-
-/** While live: the code, the link, who is here, the shared AI, and the way out. */
-function SharePanel({ onDone }: { onDone: () => void }) {
-  const code = useCollab((s) => s.code)!;
-  const role = useCollab((s) => s.role);
-  const peers = useCollab((s) => s.peers);
-  const ownerName = useCollab((s) => s.owner?.name ?? "");
-  const settings = useFactory((s) => s.settings);
-  const [sharing, setSharing] = useState(sharesAi());
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 1600); return () => clearTimeout(t); }, [copied]);
-  const link = inviteLink();
-  const copy = () => { void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => {}); };
-  const hasAi = !setupOf(settings);
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-title font-semibold tracking-tight">{role === "owner" ? "Work on this together" : `${ownerName}'s project`}</h2>
-        <p className="text-ui leading-relaxed text-muted-foreground">Anyone with the code joins this project live. Each person's own tab runs the app.</p>
-      </div>
-      <div className="flex flex-col items-center gap-1.5 rounded-xl border bg-muted/40 px-4 py-4">
-        <span className="text-2xs text-muted-foreground">Session code</span>
-        <span className="text-center font-mono text-[22px] font-medium tracking-wide break-all select-all">{code}</span>
-        <span className="text-xs text-muted-foreground">They type it at {location.host}/app, under Join</span>
-      </div>
-      <div className="flex gap-2">
-        <Input readOnly value={link.replace(/^https?:\/\//, "")} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 flex-1 font-mono text-xs" />
-        <Button onClick={copy} className="h-9 gap-1.5 px-3">
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? "Copied" : "Copy link"}
-        </Button>
-      </div>
-      <div className="flex flex-col gap-2.5">
-        <span className="text-2xs font-medium tracking-wider text-muted-foreground uppercase">Here now</span>
-        {peers.map((p) => (
-          <div key={p.id} className="flex items-center gap-2.5 text-ui">
-            <Avatar name={p.name} color={p.color} size={26} className="shadow-none" />
-            <span className="min-w-0 flex-1 truncate">{p.self ? "You" : p.name}</span>
-            <span className={cn("text-xs", p.link === "direct" ? "text-ok" : "text-muted-foreground")}>
-              {p.owner ? "Started it" : p.self ? "" : p.link === "direct" ? "Direct" : p.link === "relay" ? "Through a relay" : "Connecting"}
-            </span>
-          </div>
-        ))}
-      </div>
-      {role === "owner" && hasAi && (
-        <div className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
-          <div className="min-w-0 flex-1">
-            <label htmlFor="share-ai" className="text-ui font-medium">Share my AI with everyone</label>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Turns from others use your AI and count toward your usage.</p>
-          </div>
-          <Switch id="share-ai" checked={sharing} onCheckedChange={(on) => { setSharing(on); shareAi(on); }} className="mt-0.5" />
-        </div>
-      )}
-      <div className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-        <Lock className="mt-0.5 size-3.5 shrink-0" />
-        <span>Browsers connect straight to each other, encrypted end to end. Model keys never leave the browser they're in.</span>
-      </div>
-      <div className="flex items-center justify-between border-t pt-3">
-        {role === "owner" ? (
-          <Button type="button" variant="link" size="inline" onClick={() => { onDone(); void stopSharing(); }} className="text-ui text-destructive">Stop sharing</Button>
-        ) : (
-          <Button type="button" variant="link" size="inline" onClick={() => { onDone(); openLeave(); }} className="text-ui text-destructive">Leave</Button>
-        )}
-        <Button variant="outline" size="sm" className="h-8" onClick={onDone}>Done</Button>
-      </div>
-    </div>
+    <span aria-hidden className="relative h-4 w-5 shrink-0">
+      <svg viewBox="0 0 26 26" className={cn(glyph, "top-0 left-0 group-hover/share:-translate-x-px group-hover/share:-translate-y-px")}>
+        <path d={CURSOR} fill={color} stroke="var(--muted)" strokeWidth="3" strokeLinejoin="round" />
+      </svg>
+      <svg viewBox="0 0 26 26" className={cn(glyph, "top-[3px] left-[7px] group-hover/share:translate-x-0.5 group-hover/share:translate-y-px")}>
+        <path d={CURSOR} fill={other} stroke="var(--muted)" strokeWidth="3" strokeLinejoin="round" />
+      </svg>
+    </span>
   );
 }
 

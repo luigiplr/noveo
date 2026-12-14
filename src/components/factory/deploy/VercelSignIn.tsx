@@ -2,18 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Divider } from "./SignIn";
 import { Check, CircleAlert, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { OAuthWarningDialog } from "@/components/factory/OAuthWarningDialog";
 import type { DeviceCode } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
-import { signInToVercel, VERCEL_SIGN_IN_WARNING } from "@/deploy/vercelSignIn";
+import { signInToVercel } from "@/deploy/vercelSignIn";
 import type { DeployError } from "@/deploy/types";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 
-/** Deploy's opt-in Vercel sign-in (src/deploy/vercelSignIn.ts): the warning, then a device code.
+/** Deploy's opt-in Vercel sign-in (src/deploy/vercelSignIn.ts): a device code to enter at Vercel.
  *  Once it is saved, the Deploy dialog swaps this form for the connected account. */
 export function VercelSignIn() {
-  const [warning, setWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState<DeviceCode | null>(null);
   const [copied, setCopied] = useState(false);
@@ -21,9 +19,8 @@ export function VercelSignIn() {
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
-  // The warning's Continue is the click: the tab opens in it, before any await, or it is blocked.
+  // The tab opens in the click, before any await, or it is blocked.
   function begin() {
-    setWarning(false);
     setError(null);
     setBusy(true);
     const tab = reserveTab();
@@ -64,7 +61,7 @@ export function VercelSignIn() {
       ) : (
         <>
           <Divider>or</Divider>
-          <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setWarning(true)}>Sign in with Vercel</Button>
+          <Button type="button" variant="outline" size="sm" className="w-full" onClick={begin}>Sign in with Vercel</Button>
         </>
       )}
       {error && (
@@ -73,7 +70,6 @@ export function VercelSignIn() {
           <span>{error.message}{error.hint && <span className="block text-muted-foreground">{error.hint}</span>}</span>
         </p>
       )}
-      {warning && <OAuthWarningDialog warning={VERCEL_SIGN_IN_WARNING} onCancel={() => setWarning(false)} onAccept={begin} />}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { codexModels, signedIn as chatgptSignedIn } from "./chatgpt";
-import { ACCOUNTS_LIVE } from "@/account/session";
+import { PRO_LIVE } from "@/account/session";
 import { repairBaseUrl } from "./baseUrl";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
 import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
@@ -80,7 +80,7 @@ export const PRESETS: Preset[] = [
     model: "claude-sonnet-5-5",
     keyHint: null,
     note: "Pro credits. No key, nothing stored.",
-    available: () => ACCOUNTS_LIVE,
+    available: () => PRO_LIVE,
   },
   key("openai", "OpenAI", "Oa", "https://api.openai.com/v1", "gpt-6.3-astra", "https://platform.openai.com/api-keys",  ""),
   key("anthropic", "Anthropic", "An", "https://api.anthropic.com/v1/", "claude-sonnet-5-5", "https://platform.claude.com/settings/keys", ""),

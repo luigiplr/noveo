@@ -4,14 +4,14 @@ import { Tabs as TabsPrimitive } from "radix-ui";
 import { StatusDot } from "@/components/ui/status-dot";
 import { presetOf, type PresetId } from "@/ui/settings";
 import { cn } from "@/ui/utils";
-import { ACCOUNTS_LIVE } from "@/account/session";
+import { ACCOUNTS_LIVE, PRO_LIVE } from "@/account/session";
 import { ProviderIcon } from "./ProviderIcon";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
 export type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "packages" | "noveo" | "billing" | "github";
 
-const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }, { id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
+const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }] : []), ...(PRO_LIVE ? [{ id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
 
 export const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 

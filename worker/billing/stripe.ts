@@ -11,6 +11,8 @@ export type BillingEnv = {
   STRIPE_WEBHOOK_SECRET?: string;
   /** The Pro plan's monthly price (price_…). */
   STRIPE_PRO_PRICE?: string;
+  /** "1" once Pro is sold (wrangler.jsonc vars). Off, nothing reaches Stripe: no checkout, no webhook. */
+  PRO_LIVE?: string;
 };
 
 /** Top-ups on offer, in dollars. */
@@ -22,8 +24,9 @@ function stripeOf(env: BillingEnv): Stripe | null {
   return (client ??= new Stripe(env.STRIPE_SECRET_KEY, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 1 }));
 }
 
-/** The plugin for worker/auth/options.ts, or null when Stripe isn't set up (local dev). */
+/** The plugin for worker/auth/options.ts, or null while Pro isn't sold or Stripe isn't set up (local dev). */
 export function billingPlugin(env: BillingEnv, db: unknown) {
+  if (env.PRO_LIVE !== "1") return null;
   const s = stripeOf(env);
   if (!s || !env.STRIPE_WEBHOOK_SECRET || !env.STRIPE_PRO_PRICE) return null;
   const d1 = db as D1;

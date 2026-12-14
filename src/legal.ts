@@ -1,11 +1,12 @@
 // The Terms of Use and the Privacy Policy (app/terms, app/privacy): their version, and
 // whether this browser agreed to it (the welcome's terms step, WelcomeDialog.tsx). Kept in
-// localStorage beside the welcome's own flag; nothing about it leaves the browser.
+// localStorage beside the welcome's own flag. Agreeing also starts this browser's anonymous
+// account (src/account/session.ts ensureGuest), as the Privacy Policy says.
 
 /** Bump with a change people should agree to again. */
-const TERMS_VERSION = "2026-12-13.3";
+const TERMS_VERSION = "2026-12-14.1";
 /** The date both pages show, as written. */
-export const TERMS_DATE = "December 13, 2026";
+export const TERMS_DATE = "December 14, 2026";
 
 const KEY = "noveo.termsAccepted";
 
@@ -27,4 +28,6 @@ export function acceptTerms(on = true) {
   } catch {
     /* private mode: asked again next time */
   }
+  // Imported here, not at the top: the account module reads termsAccepted from this one.
+  if (on) void import("@/account/session").then((m) => m.ensureGuest());
 }

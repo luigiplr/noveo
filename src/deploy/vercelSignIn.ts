@@ -1,11 +1,11 @@
 // Sign in to Vercel for deploys, as `vercel login` does: Vercel's OAuth device flow (RFC 8628)
 // with the Vercel CLI's public client and scope `openid offline_access`. Its tokens are the ones
-// the CLI deploys with. Noveo has no Vercel OAuth client of its own, so this is unofficial: opt-in
-// behind VERCEL_SIGN_IN_WARNING, and a pasted token stays the default. Vercel's device, token and
+// the CLI deploys with. Noveo has no Vercel OAuth client of its own, so this is unofficial, and a
+// pasted token stays the default. Vercel's device, token and
 // deployment endpoints allow CORS (checked 2026-12-13), so it all runs in the tab.
 //
 // The tokens live in the deploy credential (./store, IndexedDB), next to a pasted token's place.
-import type { DeviceCode, OAuthWarning } from "@/ui/oauth";
+import type { DeviceCode } from "@/ui/oauth";
 import { messageOf, publicClient } from "@/ui/oauth/core";
 import { deployNet } from "./index";
 import { credentials, type Credentials } from "./store";
@@ -16,18 +16,6 @@ import { needsRenewal, withTokens } from "./vercelTokens";
 const CLI_CLIENT_ID = "cl_HYyOPBNtFMfHhaUn9L4QPfTZz6TP47bp";
 const SCOPE = "openid offline_access";
 const REVOKE = "https://api.vercel.com/login/oauth/token/revoke";
-
-export const VERCEL_SIGN_IN_WARNING: OAuthWarning = {
-  title: "This Vercel sign-in is unofficial",
-  points: [
-    "It signs in through the Vercel CLI's OAuth client, so Noveo deploys as if it were the CLI. Vercel didn't give Noveo a client of its own.",
-    "The token can do anything the CLI can on your account, not just deploy. It stays in this browser.",
-    "Vercel can revoke the token, or limit or suspend your account, even if signing in works.",
-    "You take responsibility and liability for using it, including anything that happens to your account. A pasted token is the supported way.",
-  ],
-  acknowledge: "I understand, and I take responsibility and liability for it.",
-  confirm: "Continue to Vercel",
-};
 
 // The deploy network at call time (fixtures in fixture mode, else the browser's fetch).
 const client = publicClient(

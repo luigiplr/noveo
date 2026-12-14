@@ -22,7 +22,7 @@ import { listModels } from "@/ui/modelList";
 import { GithubAccount } from "./GithubAccount";
 import { AccountSettings } from "./account/AccountSettings";
 import { BillingSettings } from "./account/BillingSettings";
-import { ACCOUNTS_LIVE } from "@/account/session";
+import { ACCOUNTS_LIVE, PRO_LIVE } from "@/account/session";
 import { ProviderIcon } from "./ProviderIcon";
 import { ApertureSetup } from "./ApertureSetup";
 import { NetworkSettings } from "./NetworkSettings";
@@ -91,7 +91,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // oxlint-disable-next-line react/set-state-in-effect -- opening sets the form from the settings store as it is now
     if (page === "network" || page === "backend" || page === "packages") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
-    if (page === "billing" && ACCOUNTS_LIVE) { setProvider(null); setSection("billing"); return; }
+    if (page === "billing" && PRO_LIVE) { setProvider(null); setSection("billing"); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
     if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; setVia("signin"); pick(id); setAutoStart(id); return; }
     setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");

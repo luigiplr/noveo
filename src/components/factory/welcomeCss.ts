@@ -11,6 +11,8 @@ export const WELCOME_CSS = `
     radial-gradient(40rem 30rem at 50% 115%, color-mix(in oklch, var(--foreground) 4%, transparent), transparent 70%);
 }
 .wl-art { box-shadow: 0 1px 0 color-mix(in oklch, var(--foreground) 4%, transparent), 0 24px 48px -28px color-mix(in oklch, var(--foreground) 22%, transparent); }
+/* "What are we building today?": no box, the device drawn round the picture is the frame. */
+.wl-art[data-bare] { background: transparent; border-color: transparent; box-shadow: none; }
 /* Step 4's sign-in tiles: the same glass as step 3's. */
 .wl-conn {
   background: color-mix(in oklch, var(--background) 62%, var(--surface));

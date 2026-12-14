@@ -3,7 +3,7 @@
 
 /** Soft pastels, one per person, around the hue circle so neighbours in the list look different.
  *  Dark text (text-black/80) reads on every one of them. */
-const COLORS = ["#fca5a5", "#fdba74", "#fcd34d", "#bef264", "#86efac", "#5eead4", "#7dd3fc", "#a5b4fc", "#c4b5fd", "#f9a8d4"];
+export const COLORS = ["#fca5a5", "#fdba74", "#fcd34d", "#bef264", "#86efac", "#5eead4", "#7dd3fc", "#a5b4fc", "#c4b5fd", "#f9a8d4"];
 const NAME_KEY = "noveo.collab.name";
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };

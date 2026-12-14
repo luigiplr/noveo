@@ -1,5 +1,5 @@
 // The chosen stack's logo in points: New project's picture (wp/NewProjectDialog.tsx) and the
-// welcome's "What are you building?" (welcomeScene.ts). A scatter gathers into it when it first
+// welcome's "What are we building today?" (welcomeScene.ts). A scatter gathers into it when it first
 // shows; picking another stack sends every point from its place in the old logo to one in the
 // new, on a slight arc, and some of them take the stack's own colour. One THREE.Points draw call,
 // the motion in the shader; the logos are sampled from their simple-icons paths on a small canvas.
@@ -15,14 +15,16 @@ uniform float uTime;
 uniform float uAt;
 uniform float uDpr;
 uniform vec2 uSize;
+uniform float uScale;   // the logo's size, as a share of the picture's shorter side's half
+uniform float uCenter;  // where its middle sits, from the top, as a share of the height
 attribute vec2 aFrom;   // where it was (the last logo, or the scatter), in units of the logo's size
 attribute vec2 aTo;     // where it goes
 attribute vec2 aSeed;   // x: order and swirl, y: which points take the brand colour
 varying float vAlpha;
 varying float vBrand;
 void main() {
-  float k = min(uSize.x, uSize.y) * 0.5;
-  vec2 c = uSize * vec2(0.5, 0.47);
+  float k = min(uSize.x, uSize.y) * 0.5 * uScale;
+  vec2 c = uSize * vec2(0.5, uCenter);
   // Each point a little after the last, eased, on an arc that bows to one side.
   float g = clamp((uTime - uAt - fract(aSeed.x * 7.3) * 0.35) / 0.85, 0.0, 1.0);
   g = g * g * (3.0 - 2.0 * g);
@@ -93,6 +95,8 @@ export type StackLayer = {
   show(mark: Mark): void;
   setColors(fg: string, dark: boolean): void;
   setOpacity(a: number): void;
+  /** The logo's size (1: half the shorter side) and its middle's height (0.47 unless set), for a frame drawn round it. */
+  setPlace(scale: number, center: number): void;
   dispose(): void;
 };
 
@@ -115,7 +119,7 @@ export function createStackLayer(opts: { still: boolean; dark: boolean; fg: stri
   let fg = cssColor(opts.fg), dark = opts.dark, hex = opts.mark.hex;
   const uniforms = {
     uTime: { value: 0 }, uAt: { value: opts.still ? -10 : 0.1 }, uDpr: { value: 1 }, uSize: { value: [1, 1] as [number, number] },
-    uColor: { value: fg }, uBrand: { value: brandOn(hex, fg, dark) }, uOpacity: { value: 1 },
+    uColor: { value: fg }, uBrand: { value: brandOn(hex, fg, dark) }, uOpacity: { value: 1 }, uScale: { value: 1 }, uCenter: { value: 0.47 },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, blending: dark ? AdditiveBlending : NormalBlending });
   const points = new Points(geometry, material);
@@ -151,6 +155,7 @@ export function createStackLayer(opts: { still: boolean; dark: boolean; fg: stri
       material.needsUpdate = true;
     },
     setOpacity(a) { uniforms.uOpacity.value = a; },
+    setPlace(scale, center) { uniforms.uScale.value = scale; uniforms.uCenter.value = center; },
     dispose() {
       geometry.dispose();
       material.dispose();

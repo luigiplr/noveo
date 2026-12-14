@@ -12,8 +12,10 @@ import { dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, sa
 import * as projects from "./projects";
 import { urlProject } from "./projectUrl";
 import { diskManifest } from "./diskManifest";
+import { bootConfig } from "./projectMemory";
 import { cpusOf, linuxConfig, setBootedConfig, setRunning, type LinuxConfig } from "./linuxConfig";
 import { FRAMEWORKS, isFrameworkKind } from "./frameworks";
+import { projectName } from "./projectNames";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
 void loadUnkernel().catch(() => {});
@@ -78,7 +80,7 @@ function bootNote(line: string) {
 /** Every boot log line so far. */
 export const bootLog = () => bootLines.slice();
 // For scripts driving the page (timings): the same log, whatever module instance they reach.
-if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, takeDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT, machineOf(cfg)) : Promise.reject(new Error("not booted"))) });
+if (typeof window !== "undefined") Object.assign(window, { __bootLog: bootLog, __guestIdleMs: () => guestIdleMs(), __nextLog: () => nextLog(), __guest: (cmd: string, ms?: number) => exec(cmd, ms), __recover: () => ({ saveProjects, repairDisk, resetLinux, takeDiskHere }), __snapshotNow: () => (disk ? saveSnapshot(vm, disk, NEXT_PORT, machineOf(cfg)) : Promise.reject(new Error("not booted"))) });
 /** Calls `listener` with each new boot log line; returns the unsubscribe. */
 export function onBootLog(listener: (line: string) => void) {
   bootListeners.add(listener);
@@ -387,7 +389,7 @@ export async function bootLinux(status: Status) {
   status("booting", "Linux (unkernel)");
   bootT0 = performance.now();
   bootNote(`unkernel: ${navigator.hardwareConcurrency} host threads, cross-origin isolated`);
-  cfg = linuxConfig();
+  cfg = await bootConfig(); // the defaults, with the memory of the project this tab opens
   setBootedConfig(cfg);
   const cpus = cpusOf(cfg);
   bootNote(`settings: ${cfg.cpus === "auto" ? `${cpus} CPUs (auto)` : `${cpus} CPUs`}, ${cfg.memoryMiB} MiB, JIT ${cfg.jit ? "on" : "off"}, swap ${cfg.swap}${cfg.snapshots ? "" : ", no snapshots"}`);
@@ -620,6 +622,19 @@ let usedAt = 0;
 const thaw = () => { usedAt = performance.now(); return frozen ? freezeDev(false) : undefined; };
 /** Milliseconds since something last used the guest for real (an exec, a shell, a request to the app). */
 export const guestIdleMs = () => performance.now() - usedAt;
+
+/**
+ * The guest's memory now (src/memoryWatch.ts): total and available KiB, and the OOM killer's
+ * count since boot. Doesn't wake a frozen dev server or count as use. Null while Linux is down.
+ */
+export async function guestMemory(): Promise<{ totalKiB: number; availableKiB: number; oomKills: number } | null> {
+  if (!vm || frozen || diskGone) return null;
+  const r = await vm.exec("sh", ["-c", "cat /proc/meminfo /proc/vmstat"]).catch(() => null);
+  if (!r || r.exitCode !== 0) return null;
+  const num = (key: string) => Number(new RegExp(`^${key}:?\\s+(\\d+)`, "m").exec(r.stdout)?.[1] ?? NaN);
+  const out = { totalKiB: num("MemTotal"), availableKiB: num("MemAvailable"), oomKills: num("oom_kill") || 0 };
+  return Number.isFinite(out.totalKiB) && Number.isFinite(out.availableKiB) ? out : null;
+}
 
 let nextUp: Promise<number> | undefined;
 /**
@@ -969,6 +984,8 @@ export function nudgePreview() {
  * Then it is "down". The factory's "Restart preview" calls it; the watchdog does too
  * (`auto`), and after the third time down it waits to be asked.
  */
+/** Whether next dev is being restarted now (a load before it answers gets the bridge's "down" page). */
+export const previewRestarting = () => restarting !== null;
 export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Promise<number> {
   if (!opts.auto) downRounds = 0;
   frozen = false; // the restart kills the stopped processes; the new ones run
@@ -1125,7 +1142,7 @@ cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .ne
 // and which save of it (its `rev`), so a disk that is behind the saved files is never saved over
 // them (the project was opened and changed in another tab since).
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; wp?: projects.ProjectMeta["wp"] };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; wp?: projects.ProjectMeta["wp"]; folder?: string };
 
 // A WordPress project (src/wp/) is a site's code, previewed by the WordPress host rather than
 // next dev: while one is open next dev is stopped and its watchdog rests, and the factory's
@@ -1338,9 +1355,9 @@ async function openAtBoot(status: Status) {
     status("booting", "project");
     id = projects.newId();
     const now = Date.now();
-    const n = list.length + 1;
     const nid = id;
-    await projects.updateList((l) => { l.push({ id: nid, name: `Project ${n}`, createdAt: now, updatedAt: now, rev: 0 }); });
+    const name = projectName(list.map((p) => p.name));
+    await projects.updateList((l) => { l.push({ id: nid, name, createdAt: now, updatedAt: now, rev: 0 }); });
     await projects.hold(id);
   }
   await bringIn(id);

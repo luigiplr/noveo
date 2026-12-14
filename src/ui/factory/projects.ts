@@ -5,7 +5,8 @@ import { kv } from "../kv";
 import { installGuides } from "../fxEnvironment";
 import { syncInstructions } from "@/projectInstructions";
 import { loadChat } from "./chatLoad";
-import { adoptNext, refreshTouched, show } from "./preview";
+import { projectName } from "@/projectNames";
+import { adoptNext, parkPreview, refreshTouched, show } from "./preview";
 import { refreshProjects } from "./projectList";
 import { getState, prefs, set } from "./store";
 import { newChat, stop } from "./turn";
@@ -32,9 +33,11 @@ async function opened() {
 export async function openProject(id: string) {
   // The open one, unless it moved to another tab and is coming back (src/ui/projectMove.ts).
   if (id === getState().projectId && linux.openProjectId() === id) return;
+  const route = parkPreview();
   try {
     await linux.switchProject(id);
   } catch (e) {
+    void show(route, true);
     if (e instanceof Error && e.name === "ProjectOpenElsewhereError") { set({ notice: "That project is open in another tab." }); await refreshProjects(); return; }
     throw e;
   }
@@ -42,7 +45,8 @@ export async function openProject(id: string) {
 }
 
 export async function newProject(name: string) {
-  await linux.createProject(name);
+  const route = parkPreview();
+  await linux.createProject(name).catch((e: unknown) => { void show(route, true); throw e; });
   await opened();
 }
 
@@ -52,6 +56,22 @@ export async function renameProject(id: string, name: string) {
 }
 
 export async function deleteProject(id: string) {
+  // The open one: this tab moves to the latest other project here (or a new one) first.
+  if (id === getState().projectId) {
+    const next = [...getState().projects].filter((p) => p.id !== id && !p.elsewhere).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (next) await openProject(next.id);
+    else await newProject(projectName(getState().projects.map((p) => p.name)));
+  }
+  await dropProject(id);
+  await refreshProjects();
+}
+
+/** Several projects, one after another, with one refresh at the end. */
+export async function deleteProjects(ids: string[]) {
+  try { for (const id of ids) await dropProject(id); } finally { await refreshProjects(); }
+}
+
+async function dropProject(id: string) {
   await linux.deleteProject(id);
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.drawn`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
@@ -61,7 +81,6 @@ export async function deleteProject(id: string) {
   void import("@/wp/host").then((w) => w.forgetSite(id)).catch(() => {});
   const { clearFx } = await import("../fxHost");
   await clearFx(id);
-  await refreshProjects();
 }
 
 /** The disk now holds another project (a shared session's, or ours again after one): the views start over on it. */
@@ -74,7 +93,7 @@ export async function openSharedProject(id: string) {
 
 /** /new: a new project from the starter app, opened, with a conversation of its own. */
 export async function newProjectCommand() {
-  await newProject(`Project ${getState().projects.length + 1}`);
+  await newProject(projectName(getState().projects.map((p) => p.name)));
 }
 
 /** /clear asks first: ClearProjectDialog shows while this is set. */

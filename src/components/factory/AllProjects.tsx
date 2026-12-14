@@ -1,29 +1,31 @@
-// All projects (⌘O, the project menu, /projects): every project on this disk as a card with
-// its latest preview, its stack and when it was last edited. Search, a filter by stack (shown
-// once there is more than one), and per card: open, rename, delete. The first card starts a
-// new project. Covers come from each project's checkpoints (src/ui/checkpoints.ts).
+// All projects (⌘O, the project menu, /projects): every project on this disk, as cards with their
+// latest preview or as a list, in folders. Search (across every folder), a filter by stack (shown
+// once there is more than one), a sort, and per project: open, rename, move to a folder, delete.
+// Select (or a checkbox) picks several to move or delete at once: shift-click for a range, ⌘A for
+// all shown, Esc to stop. A project can also be dragged onto a folder. The view and the sort are
+// kept in this browser. The items are ProjectTiles.tsx; the folders, src/ui/projectFolders.ts.
 import { useEffect, useMemo, useState } from "react";
-import { MoreHorizontal, Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, Folder, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { kindOf, DEFAULT_KIND } from "@/kinds";
-import { ago } from "@/ui/checkpointList";
-import { coverOf } from "@/ui/checkpoints";
-import { deleteProject, type getState, openProject, renameProject, useFactory } from "@/ui/factory";
-
-type ProjectMeta = ReturnType<typeof getState>["projects"][number];
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { kindOf } from "@/kinds";
+import { useFactory } from "@/ui/factory";
+import { createFolder, moveToFolder, useFolders } from "@/ui/projectFolders";
 import { cn } from "@/ui/utils";
-import { askToMove } from "@/ui/projectMove";
 import { openWpDialog } from "@/wp/dialogs";
 import { NameInput } from "./NameInput";
 import { ProjectMark } from "./wp/ProjectMark";
 import { registerSlashCommand } from "./chat/commands";
+import { DeleteProjectsDialog } from "./DeleteProjectsDialog";
+import { FolderCard, FolderRow, kindId, LIST_COLS, NewProjectRow, ProjectCard, ProjectRow, useDropTarget, type ProjectMeta } from "./ProjectTiles";
 
 const OPEN = "noveo:all-projects";
 /** Opens All projects. */
@@ -31,15 +33,43 @@ export const openAllProjects = () => window.dispatchEvent(new CustomEvent(OPEN))
 
 registerSlashCommand({ id: "projects", description: "All your projects", icon: Search, run: () => { openAllProjects(); } });
 
-const kindId = (p: ProjectMeta) => p.kind ?? DEFAULT_KIND;
+type View = "grid" | "list";
+type Sort = "edited" | "created" | "name" | "stack";
+const SORTS: Record<Sort, { label: string; cmp: (a: ProjectMeta, b: ProjectMeta) => number }> = {
+  edited: { label: "Last edited", cmp: (a, b) => b.updatedAt - a.updatedAt },
+  created: { label: "Newest first", cmp: (a, b) => b.createdAt - a.createdAt },
+  name: { label: "Name", cmp: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) },
+  stack: { label: "Stack", cmp: (a, b) => kindOf(kindId(a)).label.localeCompare(kindOf(kindId(b)).label) || b.updatedAt - a.updatedAt },
+};
+const PREFS = "noveo.projects.view";
+function readPrefs(): { view: View; sort: Sort } {
+  try {
+    const v = JSON.parse(localStorage.getItem(PREFS) ?? "null") as { view?: View; sort?: Sort } | null;
+    return { view: v?.view === "list" ? "list" : "grid", sort: v?.sort && v.sort in SORTS ? v.sort : "edited" };
+  } catch { return { view: "grid", sort: "edited" }; }
+}
 
 export function AllProjects() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [stack, setStack] = useState("all");
+  const [{ view, sort }, setPrefs] = useState(readPrefs);
+  const prefer = (next: Partial<{ view: View; sort: Sort }>) => setPrefs((was) => {
+    const v = { ...was, ...next };
+    try { localStorage.setItem(PREFS, JSON.stringify(v)); } catch {}
+    return v;
+  });
+  /** The folder being looked at; null: the top level. */
+  const [folder, setFolder] = useState<string | null>(null);
+  const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const projects = useFactory((s) => s.projects);
   const projectId = useFactory((s) => s.projectId);
   const busy = useFactory((s) => s.busy);
+  const folders = useFolders();
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
 
   useEffect(() => {
     const show = () => setOpen(true);
@@ -52,7 +82,7 @@ export function AllProjects() {
     return () => { window.removeEventListener(OPEN, show); window.removeEventListener("keydown", onKey); };
   }, []);
 
-  const sorted = useMemo(() => [...projects].sort((a, b) => b.updatedAt - a.updatedAt), [projects]);
+  const sorted = useMemo(() => [...projects].sort(SORTS[sort].cmp), [projects, sort]);
   // The stacks on this disk, by how many projects use each.
   const stacks = useMemo(() => {
     const n = new Map<string, number>();
@@ -60,24 +90,124 @@ export function AllProjects() {
     return [...n.entries()].sort((a, b) => b[1] - a[1]);
   }, [projects]);
   const q = query.trim().toLowerCase();
-  const shown = sorted.filter((p) => (stack === "all" || kindId(p) === stack) && (!q || p.name.toLowerCase().includes(q)));
+  // A folder that was deleted (here or in another tab) while open: back to the top level.
+  const inFolder = folder && folders.includes(folder) ? folder : null;
+  const ofStack = (p: ProjectMeta) => stack === "all" || kindId(p) === stack;
+  // Searching looks in every folder; otherwise the projects are the ones at this level.
+  const shown = sorted.filter((p) => ofStack(p) && (q ? p.name.toLowerCase().includes(q) : (p.folder ?? null) === inFolder));
+  const folderItems = useMemo(() => {
+    const list = folders.map((name) => ({ name, projects: sorted.filter((p) => p.folder === name) }));
+    // Folders in the sort's terms: by name, or by their latest project.
+    return sort === "name" ? list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+      : list.sort((a, b) => (b.projects[0]?.updatedAt ?? 0) - (a.projects[0]?.updatedAt ?? 0));
+  }, [folders, sorted, sort]);
+  const showFolders = !q && !inFolder && stack === "all" && !selecting;
 
-  // Closing clears the search and the stack filter.
-  const close = () => { setOpen(false); setQuery(""); setStack("all"); };
+  // The open project, and one open in another tab, can't be deleted from here.
+  const selectable = (p: ProjectMeta) => p.id !== projectId && !p.elsewhere;
+  const chosen = projects.filter((p) => picked.has(p.id) && selectable(p));
+  // Moving doesn't touch a project's files: the open one can move too.
+  const movable = projects.filter((p) => picked.has(p.id));
+  const stopSelecting = () => { setSelecting(false); setPicked(new Set()); setAnchor(null); };
+  const pickAll = () => setPicked(new Set(shown.filter(selectable).map((p) => p.id)));
+  // A click toggles one; shift-click takes everything shown between it and the last one clicked.
+  const pick = (p: ProjectMeta, range: boolean) => {
+    setSelecting(true);
+    const next = new Set(picked);
+    const from = anchor ? shown.findIndex((x) => x.id === anchor) : -1;
+    const to = shown.findIndex((x) => x.id === p.id);
+    if (range && from >= 0 && to >= 0) {
+      for (const x of shown.slice(Math.min(from, to), Math.max(from, to) + 1)) if (selectable(x)) next.add(x.id);
+    } else if (next.has(p.id)) next.delete(p.id);
+    else next.add(p.id);
+    setPicked(next);
+    setAnchor(p.id);
+  };
+
+  // Closing clears the search, the stack filter, the folder and any selection.
+  const close = () => { setOpen(false); setQuery(""); setStack("all"); setFolder(null); stopSelecting(); };
   const startNew = () => { close(); openWpDialog({ kind: "new" }); };
+  const newFolder = async () => { const name = await createFolder("New folder"); setRenamingFolder(name); };
+  // "Projects" in the breadcrumb takes a dragged project out of its folder.
+  const top = useDropTarget((id) => void moveToFolder([id], null));
+
+  const grid = view === "grid";
+  const itemProps = (p: ProjectMeta) => ({
+    p, current: p.id === projectId, busy, onOpen: close, selecting, selectable: selectable(p), picked: picked.has(p.id),
+    onPick: (range: boolean) => pick(p, range), folders, showFolder: !!q,
+  });
+  const folderProps = (f: { name: string; projects: ProjectMeta[] }) => ({
+    name: f.name, projects: f.projects, onOpen: () => setFolder(f.name), disabled: selecting,
+    renaming: renamingFolder === f.name, onRenamed: () => setRenamingFolder(null), onRename: () => setRenamingFolder(f.name),
+  });
+  const empty = shown.length === 0 && !(showFolders && folderItems.length);
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
-      <DialogContent className="sm:h-[min(720px,90dvh)] sm:max-w-[880px]">
+      <DialogContent
+        className="sm:h-[min(720px,90dvh)] sm:max-w-[880px]"
+        // Esc stops selecting first, then leaves a folder, and closes the dialog only after that.
+        onEscapeKeyDown={(e) => { if (selecting) { e.preventDefault(); stopSelecting(); } else if (inFolder && !renamingFolder) { e.preventDefault(); setFolder(null); } }}
+        onKeyDown={(e) => {
+          if (!selecting || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a") return;
+          const t = e.target as HTMLElement;
+          if (t.closest("input, textarea, [contenteditable='true']")) return;
+          e.preventDefault();
+          pickAll();
+        }}
+      >
         <DialogHeader className="gap-3 pb-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <DialogTitle className="mr-auto">Projects</DialogTitle>
-            <InputGroup className="h-8 w-full sm:w-60">
-              <InputGroupAddon><Search /></InputGroupAddon>
-              <InputGroupInput autoFocus aria-label="Find a project" placeholder="Find a project" value={query} onChange={(e) => setQuery(e.target.value)} className="text-ui md:text-ui" />
-            </InputGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <DialogTitle className="mr-auto flex min-w-0 items-center gap-1">
+              {inFolder ? (
+                <>
+                  <Button
+                    variant="ghost" size="sm" onClick={() => setFolder(null)} {...top.props}
+                    className={cn("-ml-2 gap-1 px-2 text-base font-semibold text-muted-foreground hover:text-foreground", top.over && "ring-2 ring-agent")}
+                  >
+                    <ChevronLeft className="size-4" /> Projects
+                  </Button>
+                  <span className="text-muted-foreground">/</span>
+                  <span className="flex min-w-0 items-center gap-1.5 pl-1"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{inFolder}</span></span>
+                </>
+              ) : "Projects"}
+            </DialogTitle>
+            <div className="flex w-full items-center gap-1.5 sm:w-auto">
+              <InputGroup className="h-8 min-w-0 flex-1 sm:w-56 sm:flex-none">
+                <InputGroupAddon><Search /></InputGroupAddon>
+                <InputGroupInput autoFocus aria-label="Find a project" placeholder="Find a project" value={query} onChange={(e) => setQuery(e.target.value)} className="text-ui md:text-ui" />
+              </InputGroup>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline" aria-label={`Sort: ${SORTS[sort].label}`} className="gap-1.5 px-2.5 text-xs sm:px-3">
+                    <ArrowUpDown /><span className="hidden sm:inline">{SORTS[sort].label}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuLabel className="text-2xs text-muted-foreground">Sort by</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup value={sort} onValueChange={(v) => prefer({ sort: v as Sort })}>
+                    {(Object.keys(SORTS) as Sort[]).map((k) => <DropdownMenuRadioItem key={k} value={k} className="text-ui">{SORTS[k].label}</DropdownMenuRadioItem>)}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && prefer({ view: v as View })} aria-label="View">
+                <ToggleGroupItem value="grid" aria-label="Grid" className="px-2"><LayoutGrid /></ToggleGroupItem>
+                <ToggleGroupItem value="list" aria-label="List" className="px-2"><List /></ToggleGroupItem>
+              </ToggleGroup>
+              {!inFolder && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button size="icon-sm" variant="outline" aria-label="New folder" onClick={() => void newFolder()} disabled={selecting}><FolderPlus /></Button>
+                  </TooltipTrigger>
+                  <TooltipContent>New folder</TooltipContent>
+                </Tooltip>
+              )}
+              <Button size="sm" variant={selecting ? "secondary" : "outline"} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+                {selecting ? "Done" : "Select"}
+              </Button>
+            </div>
           </div>
-          <DialogDescription className="sr-only">Every project in this browser. Open one, rename it or delete it.</DialogDescription>
+          <DialogDescription className="sr-only">Every project in this browser, in folders. Open one, rename it, move it or delete it.</DialogDescription>
           {stacks.length > 1 && (
             <ToggleGroup type="single" variant="outline" size="sm" value={stack} onValueChange={(v) => setStack(v || "all")} aria-label="Stack" className="flex-wrap">
               <ToggleGroupItem value="all" className="px-3 text-xs">All <span className="text-muted-foreground">{projects.length}</span></ToggleGroupItem>
@@ -91,14 +221,18 @@ export function AllProjects() {
           {busy && <p className="text-xs text-muted-foreground">The agent is working. You can switch projects when it's done.</p>}
         </DialogHeader>
         <DialogBody className="border-t pt-4">
-          {shown.length === 0 && q ? (
+          {empty && q ? (
             <Empty className="border">
               <EmptyDescription>No project called “{query.trim()}”.</EmptyDescription>
               <Button size="sm" variant="outline" onClick={startNew}><Plus /> New project</Button>
             </Empty>
-          ) : (
+          ) : empty && inFolder ? (
+            <Empty className="border">
+              <EmptyDescription>Nothing in “{inFolder}” yet. Drag a project here, or use Move to in its menu.</EmptyDescription>
+            </Empty>
+          ) : grid ? (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {!q && stack === "all" && (
+              {!q && !inFolder && stack === "all" && !selecting && (
                 <li className="h-full">
                   <button
                     type="button"
@@ -112,106 +246,83 @@ export function AllProjects() {
                   </button>
                 </li>
               )}
-              {shown.map((p) => (
-                <ProjectCard key={p.id} p={p} current={p.id === projectId} busy={busy} onOpen={close} />
-              ))}
+              {showFolders && folderItems.map((f) => <FolderCard key={f.name} {...folderProps(f)} />)}
+              {shown.map((p) => <ProjectCard key={p.id} {...itemProps(p)} />)}
             </ul>
+          ) : (
+            <div className="-mx-2 -mt-4">
+              {/* Column headers that sort: the same grid as the rows (ProjectTiles.tsx LIST_COLS). */}
+              <div className={cn(LIST_COLS, "sticky top-0 z-10 h-9 border-b bg-background pr-10 pl-2 text-2xs font-medium text-muted-foreground")}>
+                <SortHead label="Name" k="name" sort={sort} onSort={(k) => prefer({ sort: k })} />
+                <SortHead label="Stack" k="stack" sort={sort} onSort={(k) => prefer({ sort: k })} className="hidden sm:flex" />
+                <SortHead label="Last edited" k="edited" sort={sort} onSort={(k) => prefer({ sort: k })} />
+              </div>
+              <ul className="flex flex-col divide-y divide-border/50 pt-1">
+                {!q && !inFolder && stack === "all" && !selecting && <NewProjectRow onClick={startNew} disabled={busy} />}
+                {showFolders && folderItems.map((f) => <FolderRow key={f.name} {...folderProps(f)} />)}
+                {shown.map((p) => <ProjectRow key={p.id} {...itemProps(p)} />)}
+              </ul>
+            </div>
           )}
         </DialogBody>
+        {selecting && (
+          <DialogFooter className="flex-row items-center gap-3 sm:justify-start">
+            <span className="text-ui font-medium tabular-nums">{picked.size} selected</span>
+            <Button size="inline" variant="link" className="text-ui text-muted-foreground hover:text-foreground" onClick={pickAll}>Select all</Button>
+            <Button size="inline" variant="link" className="text-ui text-muted-foreground hover:text-foreground" onClick={() => setPicked(new Set())} disabled={!picked.size}>Clear</Button>
+            <MoveMenu ids={movable.map((p) => p.id)} folders={folders} inFolder={inFolder} onMoved={stopSelecting} />
+            <Button size="sm" variant="destructive" disabled={!chosen.length || busy} onClick={() => setConfirm(true)}>
+              Delete {chosen.length || ""}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
+      <DeleteProjectsDialog projects={chosen} open={confirm} onOpenChange={setConfirm} onDeleted={stopSelecting} />
     </Dialog>
   );
 }
 
-function ProjectCard({ p, current, busy, onOpen }: { p: ProjectMeta; current: boolean; busy: boolean; onOpen: () => void }) {
-  const [cover, setCover] = useState<string | null | undefined>(undefined);
-  const [mode, setMode] = useState<"idle" | "rename" | "delete" | "working">("idle");
-  // A project changes the moment its cover may have: read it again when it was edited.
-  useEffect(() => {
-    let gone = false;
-    void coverOf(p.id).then((c) => { if (!gone) setCover(c); });
-    return () => { gone = true; };
-  }, [p.id, p.updatedAt]);
-
-  const kind = kindId(p);
-  const blocked = busy && !current;
-  const line = p.elsewhere ? "Open in another tab" : p.wp?.site ? `Linked to ${new URL(p.wp.site).hostname}` : p.updatedAt ? `Edited ${ago(p.updatedAt)}` : "Not edited yet";
-  const open = () => {
-    if (current) return onOpen();
-    if (blocked) return;
-    if (p.elsewhere) { onOpen(); askToMove(p); return; }
-    setMode("working");
-    void openProject(p.id).then(onOpen, (e) => { console.error("[factory] open project", e); setMode("idle"); });
-  };
-
+/** A list column's header: sorts by it, with an arrow while it's the sort. */
+function SortHead({ label, k, sort, onSort, className }: { label: string; k: Sort; sort: Sort; onSort: (k: Sort) => void; className?: string }) {
+  const on = sort === k;
   return (
-    <li className="group relative">
-      <button
-        type="button"
-        onClick={open}
-        disabled={blocked && !current}
-        aria-current={current || undefined}
-        className={cn(
-          "flex w-full flex-col overflow-hidden rounded-xl border bg-card text-left outline-none transition-[border-color,box-shadow] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
-          current ? "border-agent/55" : "hover:border-foreground/25",
+    <button
+      type="button"
+      onClick={() => onSort(k)}
+      aria-pressed={on}
+      className={cn("flex w-fit items-center gap-1 rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50", on && "text-foreground", className)}
+    >
+      {label}
+      {on && (k === "name" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+    </button>
+  );
+}
+
+/** The selection's Move to: a folder, a new one, or out to the top level. */
+function MoveMenu({ ids, folders, inFolder, onMoved }: { ids: string[]; folders: string[]; inFolder: string | null; onMoved: () => void }) {
+  const [naming, setNaming] = useState(false);
+  const move = (to: string | null) => void moveToFolder(ids, to).then(onMoved);
+  return (
+    <DropdownMenu onOpenChange={(o) => { if (!o) setNaming(false); }}>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="outline" className="ml-auto" disabled={!ids.length}>Move to</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        {naming ? (
+          <div className="p-1">
+            <NameInput initial="New folder" onDone={(name) => { setNaming(false); if (name) void createFolder(name, ids).then(onMoved); }} />
+          </div>
+        ) : (
+          <>
+            {folders.filter((f) => f !== inFolder).map((f) => (
+              <DropdownMenuItem key={f} onSelect={() => move(f)} className="text-ui"><Folder /> <span className="truncate">{f}</span></DropdownMenuItem>
+            ))}
+            {inFolder && <DropdownMenuItem onSelect={() => move(null)} className="text-ui">Out of “{inFolder}”</DropdownMenuItem>}
+            {(folders.some((f) => f !== inFolder) || inFolder) && <DropdownMenuSeparator />}
+            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setNaming(true); }} className="text-ui"><FolderPlus /> New folder…</DropdownMenuItem>
+          </>
         )}
-      >
-        <span className="relative m-1.5 mb-0 block aspect-[4/3] overflow-hidden rounded-lg border bg-surface">
-          {cover === undefined ? <Skeleton className="absolute inset-0 rounded-none" />
-            : cover ? <img src={cover} alt="" className="size-full object-cover object-top" />
-            : <span className="grid size-full place-items-center"><ProjectMark kind={kind} className="size-7 text-muted-foreground/40" /></span>}
-          {mode === "working" && <span className="absolute inset-0 grid place-items-center bg-background/60"><Spinner className="size-5" /></span>}
-        </span>
-        <span className="flex min-w-0 flex-col gap-0.5 px-3 pt-2 pb-2.5">
-          <span className="flex items-center gap-1.5">
-            <span className="min-w-0 truncate text-ui font-medium">{p.name}</span>
-            {current && <span className="ml-auto shrink-0 text-2xs text-agent">Open</span>}
-          </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
-            <ProjectMark kind={kind} className="size-3" />
-            <span className="truncate">{kindOf(kind).label} · {line}</span>
-          </span>
-        </span>
-      </button>
-
-      {mode === "rename" && (
-        <div className="absolute inset-x-1.5 bottom-1.5 rounded-lg border bg-popover p-1 shadow-md">
-          <NameInput initial={p.name} onDone={(name) => { setMode("idle"); if (name && name !== p.name) void renameProject(p.id, name); }} />
-        </div>
-      )}
-      {mode === "delete" && (
-        <div className="absolute inset-x-1.5 bottom-1.5 flex flex-col gap-2 rounded-lg border bg-popover p-2.5 shadow-md" role="alertdialog" aria-label={`Delete ${p.name}?`}>
-          <span className="text-xs">Delete {p.name}? Its files and history go too.</span>
-          <span className="flex justify-end gap-1.5">
-            <Button size="xs" variant="ghost" onClick={() => setMode("idle")}>Keep</Button>
-            <Button size="xs" variant="destructive" onClick={() => { setMode("working"); void deleteProject(p.id).catch((e) => { console.error("[factory] delete project", e); setMode("idle"); }); }}>Delete</Button>
-          </span>
-        </div>
-      )}
-
-      {!p.elsewhere && mode === "idle" && (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="icon-xs"
-              variant="secondary"
-              aria-label={`More for ${p.name}`}
-              className="absolute top-3 right-3 opacity-0 shadow-xs group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
-            >
-              <MoreHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem onSelect={() => setMode("rename")} className="text-ui">Rename</DropdownMenuItem>
-            {!current && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setMode("delete")} className="text-ui">Delete…</DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </li>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

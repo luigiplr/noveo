@@ -9,8 +9,6 @@
 import type { SettingsPage } from "./SettingsDialog";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { CircleHelp } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { kv } from "@/ui/kv";
 import { codeInHash } from "@/collab/code";
 import { registerSlashCommand } from "./chat/commands";
@@ -30,6 +28,23 @@ export const isFirstVisit = () => firstVisit;
 const listeners = new Set<() => void>();
 /** An invite link opens InviteWelcome instead of the tour, which waits until the invite is done. */
 let invited = codeInHash(location.hash) !== null;
+
+// The step the tour is on lives in the address (#welcome-<step>, WelcomeDialog.tsx), so a reload
+// comes back to it: on a first visit it is open anyway, and a tour reopened later opens again.
+const STEP_HASH = /^#welcome(?:-([a-z]+))?$/;
+/** The step id in the address, if the tour put one there. */
+export const welcomeStepInHash = () => STEP_HASH.exec(location.hash)?.[1] ?? null;
+/** Writes the step to the address (no history entry), or takes it out (null). */
+export function setWelcomeHash(step: string | null) {
+  const want = step ? `#welcome-${step}` : "";
+  if (step === null && !STEP_HASH.test(location.hash)) return;
+  if (location.hash === want) return;
+  try { history.replaceState(history.state, "", location.pathname + location.search + want); } catch {}
+}
+if (phase === "closed" && !invited && STEP_HASH.test(location.hash)) {
+  phase = "open";
+  firstVisit = false;
+}
 const set = (p: WelcomePhase) => { phase = p; for (const l of listeners) l(); };
 
 const load = () => import("./WelcomeDialog");
@@ -54,7 +69,7 @@ if (phase === "checking") {
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Opens the welcome (the "?" button, /about, window.v0idWelcome.open()). */
-function openWelcome() {
+export function openWelcome() {
   if (phase === "open") return;
   if (phase === "closed") firstVisit = false;
   void load();
@@ -64,6 +79,7 @@ function openWelcome() {
 /** Marks it seen, then fades the welcome out and the app in; `then` runs once the app shows. */
 export function closeWelcome(then?: () => void) {
   if (phase !== "open" && phase !== "checking") return;
+  setWelcomeHash(null);
   try { localStorage.setItem(INTRO_SEEN, "1"); } catch {}
   void kv.set(KV_SEEN, Date.now()).catch(() => {});
   const ms = reduced() ? 0 : 560;
@@ -139,16 +155,3 @@ export function Invite() {
   );
 }
 
-/** The top bar's "?". */
-export function AboutButton() {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={openWelcome} aria-label="About Noveo">
-          <CircleHelp className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>About Noveo</TooltipContent>
-    </Tooltip>
-  );
-}

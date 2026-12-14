@@ -11,7 +11,7 @@
 //   5. Connect: step 3's mark, without the tiles; a stream rises into it on sign-in.
 //   6. An invite (InviteWelcome.tsx): the app being worked on, gathered from points, with each
 //      person here as a comet of light in their own colour, drifting over it as cursors do.
-//   7. "What are you building?": the chosen stack's logo in points (stackScene.ts's layer, drawn
+//   7. "What are we building today?": the chosen stack's logo in points (stackScene.ts's layer, drawn
 //      by this renderer), moving into the next logo as the choice changes.
 // Imported only when the welcome opens (it pulls in three). DPR capped at 2, paused while the
 // canvas is off screen or the tab hidden, one still frame with reduced motion.
@@ -59,7 +59,7 @@ export type WelcomeScene = {
   /** Step 5: whether a source is in use (the mark keeps a soft tint). */
   setConnected(on: boolean): void;
   /** Step 7 (scene step 6): the stack whose logo shows; the first call makes the picture. */
-  setStack(mark: { path: string; hex: string }): void;
+  setStack(mark: { path: string; hex: string }, place?: { scale: number; center: number }): void;
   /** Step 6: the colours of the people here, you included once you've a name (at most four). */
   setPeople(colors: string[]): void;
   /** CSS colours for the current theme. */
@@ -954,6 +954,8 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   /** Step 6's picture, made the first time a stack is shown; it fades in as the groups fade out. */
   let stack: StackLayer | null = null;
   let stackVis = 0;
+  /** Where the logo sits (the dialog's device frame round it): eased toward the goal, so a switch glides. */
+  const place = { scale: 1, center: 0.47 }, placeGoal = { scale: 1, center: 0.47 };
   let step = opts.start ?? 0;
   const vis: number[] = groups.map((_, i) => (i === groupOf(step) ? 1 : 0));
   const applyVis = () => {
@@ -1178,6 +1180,9 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       if (stackVis > 0.003) {
         stack.tick(opts.reduced ? 0 : dt);
         stack.setOpacity(stackVis * stackVis * (3 - 2 * stackVis));
+        place.scale = opts.reduced ? placeGoal.scale : MathUtils.damp(place.scale, placeGoal.scale, 8, dt);
+        place.center = opts.reduced ? placeGoal.center : MathUtils.damp(place.center, placeGoal.center, 8, dt);
+        stack.setPlace(place.scale, place.center);
         renderer.autoClear = false;
         renderer.render(stack.scene, stack.camera);
         renderer.autoClear = true;
@@ -1227,7 +1232,12 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       connGoal = on ? 1 : 0;
       if (opts.reduced) frame(0);
     },
-    setStack(mark) {
+    setStack(mark, at) {
+      if (at) {
+        placeGoal.scale = at.scale; placeGoal.center = at.center;
+        // The first time, it starts where it goes.
+        if (!stack) { place.scale = at.scale; place.center = at.center; }
+      }
       if (!stack) {
         stack = createStackLayer({ still: opts.reduced, dark, fg: `#${fg.getHexString()}`, mark });
         if (w && h) stack.setSize(w, h, dpr.value);

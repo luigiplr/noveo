@@ -39,7 +39,7 @@ const loadTransport = async () => { connect ??= (await import("./transport")).co
 
 // --- what the views read ----------------------------------------------------------------------
 /** Someone here now, as their presence says. */
-export type Peer = Person & {
+type Peer = Person & {
   self: boolean;
   owner: boolean;
   tab: string | null;
@@ -79,11 +79,13 @@ export type CollabState = {
   ended: "stopped" | "left" | null;
   error: string | null;
   following: number | null;
+  /** The name you gave (savedName), so views follow a change to it. */
+  name: string | null;
 };
 
 let state: CollabState = {
   phase: "idle", role: null, code: null, me: null, peers: [], owner: null, project: null, join: null, relayed: false,
-  turns: EMPTY, ownerAi: null, onOwnerAi: true, ended: null, error: null, following: null,
+  turns: EMPTY, ownerAi: null, onOwnerAi: true, ended: null, error: null, following: null, name: savedName(),
 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<CollabState>) {
@@ -154,6 +156,7 @@ export function setName(name: string) {
   const n = name.trim().slice(0, 40);
   if (!n) return;
   saveName(n);
+  set({ name: n });
   if (s) {
     const me = person();
     s.awareness.setLocalStateField("user", { name: me.name, color: me.color });

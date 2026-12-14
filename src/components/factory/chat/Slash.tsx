@@ -1,6 +1,7 @@
 // Slash commands in the Chat composer: "/" opens a menu (assistant-ui's trigger popover:
 // type to filter, arrows, Enter or Tab), and /model and /project open pickers next to it.
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
+import { projectName } from "@/projectNames";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
 import {
   Check, CircleHelp, ListChecks, MessagesSquare, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, Users, X, type LucideIcon,
@@ -224,7 +225,7 @@ export function ProjectPicker() {
         ))}
         {projects.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">Starting…</div>}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void newProject(`Project ${projects.length + 1}`)}>
+        <DropdownMenuItem onSelect={() => void newProject(projectName(projects.map((p) => p.name)))}>
           <Plus className="size-3.5" /> New project
         </DropdownMenuItem>
       </DropdownMenuContent>
