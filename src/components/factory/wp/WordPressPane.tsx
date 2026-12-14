@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ChevronDown, Download, FolderDown, Link2, SlidersHorizontal, Unlink, Upload } from "lucide-react";
+import { ChevronDown, Download, FolderDown, LayoutGrid, Link2, SlidersHorizontal, Unlink, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -49,6 +49,26 @@ export function WordPressPane() {
   );
 }
 
+/** The admin screens people go to most, one click from anywhere in the site. */
+const ADMIN_PAGES: { label: string; path: string }[][] = [
+  [{ label: "Dashboard", path: "/wp-admin/" }],
+  [
+    { label: "Posts", path: "/wp-admin/edit.php" },
+    { label: "Pages", path: "/wp-admin/edit.php?post_type=page" },
+    { label: "Media", path: "/wp-admin/upload.php" },
+  ],
+  [
+    { label: "Site editor", path: "/wp-admin/site-editor.php" },
+    { label: "Themes", path: "/wp-admin/themes.php" },
+    { label: "Plugins", path: "/wp-admin/plugins.php" },
+  ],
+  [
+    { label: "Users", path: "/wp-admin/users.php" },
+    { label: "Settings", path: "/wp-admin/options-general.php" },
+    { label: "Permalinks", path: "/wp-admin/options-permalink.php" },
+  ],
+];
+
 /** The page's address with Site/Admin in front of it and reload at its end, then PHP and the linked live site in one menu. */
 export function WordPressToolbar() {
   const phase = useHost((s) => s.phase);
@@ -93,6 +113,28 @@ export function WordPressToolbar() {
 
   return (
     <div className={cn("flex min-w-0 flex-1 items-center gap-1 pl-2", !ready && "pointer-events-none opacity-60")}>
+      <DropdownMenu modal={false}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Admin pages">
+                <LayoutGrid className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>Admin pages</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start" className="w-44">
+          {ADMIN_PAGES.map((group, i) => (
+            <div key={i}>
+              {i > 0 && <DropdownMenuSeparator />}
+              {group.map((pg) => (
+                <DropdownMenuItem key={pg.path} className="text-ui" onSelect={() => go(pg.path)}>{pg.label}</DropdownMenuItem>
+              ))}
+            </div>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <AddressField id="wp-path" value={path} onGo={go} onReload={() => void reloadSite().catch(() => {})} prefix={view} />
       <DropdownMenu modal={false}>
         <Tooltip>

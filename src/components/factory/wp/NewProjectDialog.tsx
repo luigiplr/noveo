@@ -3,21 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { newProject, useFactory } from "@/ui/factory";
 import { openSource } from "@/ui/sources";
 import { cn } from "@/ui/utils";
 import { createWordPressProject } from "@/wp/actions";
 import { openWpDialog, useWpDialog } from "@/wp/dialogs";
-import { DEFAULT_PHP, PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
+import { DEFAULT_PHP, type PhpVersion } from "@/wp/protocol";
 import { slugOf } from "@/wp/starter";
 import type { ProjectKind } from "@/projects";
 import { projectKinds, type ProjectStart } from "@/kinds";
 import { pickFolder } from "../ImportFolderDialog";
 import { markOf, ProjectMark } from "./ProjectMark";
+import { PhpPicker } from "./PhpPicker";
+import { RestoreFlow } from "./RestoreFlow";
 import type { StackScene } from "../stackScene";
 import { useTheme } from "@/ui/theme";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
@@ -56,10 +57,12 @@ export function NewProjectDialog() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [template, setTemplate] = useState<TemplatePick | null>(null);
+  /** The wizard's page: the choices, or a WordPress backup's file and restore. */
+  const [page, setPage] = useState<"choose" | "backup">("choose");
   const linked = open ? d.template : undefined;
 
   useEffect(() => {
-    if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); setTemplate(null); }
+    if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); setTemplate(null); setPage("choose"); }
     // /app?template=<slug>: a Next.js app, starting from that template.
     if (linked) { setKind("next"); setStart((s) => ({ ...s, next: "template" })); }
     // /app?stack=<kind>: that stack picked, when it's one this app has.
@@ -79,7 +82,7 @@ export function NewProjectDialog() {
       if (current.id === "github") { openWpDialog(null); openSource({ kind: "import-github" }); return; }
       if (current.id === "folder") { openWpDialog(null); void pickFolder(); return; }
     } else {
-      if (current.id === "backup") { openWpDialog({ kind: "restore", name: title, php }); return; }
+      if (current.id === "backup") { setPage("backup"); return; }
       if (current.id === "live") { openWpDialog({ kind: "connect", name: title, php, newProject: true }); return; }
     }
     if (current.id === "template" && !template) { setError("Pick a template."); return; }
@@ -120,6 +123,15 @@ export function NewProjectDialog() {
           </div>
         </aside>
 
+        {page === "backup" ? (
+          <div key="backup" className="flex min-h-0 min-w-0 flex-1 flex-col animate-in fade-in slide-in-from-right-2 duration-200">
+            <DialogHeader>
+              <DialogTitle>Restore a backup</DialogTitle>
+              <DialogDescription>Into {name.trim() || `Project ${count + 1}`}, in this browser. You're signed in as a new admin, so the backup's passwords don't matter.</DialogDescription>
+            </DialogHeader>
+            <RestoreFlow name={name} php={php} onBusy={setBusy} onBack={() => setPage("choose")} onClose={() => openWpDialog(null)} />
+          </div>
+        ) : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
@@ -170,21 +182,13 @@ export function NewProjectDialog() {
               {current.id === "template" && <TemplateStart value={template} onChange={(t) => { setTemplate(t); setError(null); }} initialSlug={linked} disabled={busy} />}
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {current.id === "plugin" || current.id === "theme" ? (
-                    <code className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1">
+                  <PhpPicker value={php} onChange={setPhp} disabled={busy} />
+                  {(current.id === "plugin" || current.id === "theme") && (
+                    <code className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
                       {current.id === "plugin" ? "plugins" : "themes"}/{slugOf(name || "my-site")}
                     </code>
-                  ) : <span className="flex-1" />}
-                  <span className="text-xs text-muted-foreground">WordPress 7.1</span>
-                  <Select value={php} onValueChange={(v) => setPhp(v as PhpVersion)} disabled={busy}>
-                    <SelectTrigger size="sm" className="h-7 w-auto gap-1 text-xs" aria-label="PHP version">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PHP_VERSIONS.map((v) => <SelectItem key={v} value={v} className="text-xs">PHP {v}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  )}
                 </div>
               )}
             </div>
@@ -198,6 +202,7 @@ export function NewProjectDialog() {
             </Button>
           </DialogFooter>
         </div>
+        )}
       </DialogContent>
     </Dialog>
   );
