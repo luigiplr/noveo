@@ -1,7 +1,8 @@
 // The hero's picture (scenes.js bRidge): ridges at dusk in one fragment shader on a full-screen
 // quad. Five noise ridges step from pale to near black, mist drifts between them, the far ones
 // lean a little with the pointer, and a fine grain keeps the gradients from banding. It draws at
-// a fraction of the canvas's size (spec.scale) and is scaled up, since nothing in it is sharp.
+// a fraction of the canvas's size (spec.scale) and is scaled up, since nothing in it is sharp, and
+// at 30 fps (spec.fps): it's the heaviest shader on the page and its mist moves slowly.
 // The SVG ridges under the canvas (Landing.tsx) stand in without WebGL.
 import * as THREE from "three";
 
@@ -49,5 +50,5 @@ export function makeRidge(w, h) {
   });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
   const scene = new THREE.Scene(); scene.add(mesh);
-  return { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), u: mat.uniforms, geo, mat, spec: { ridge: true, scale: 0.5 }, w, h };
+  return { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), u: mat.uniforms, geo, mat, spec: { ridge: true, scale: 0.5, fps: 30 }, w, h };
 }

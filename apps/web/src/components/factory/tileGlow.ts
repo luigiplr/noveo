@@ -123,10 +123,12 @@ export function createTileGlow(container: HTMLElement, opts: { dark: boolean; co
     hover(rect, x, y) {
       if (!rect) { goal.on = 0; return; }
       const box = container.getBoundingClientRect();
-      goal.rect = [rect.left - box.left + INSET, rect.top - box.top + INSET, rect.width - 2 * INSET, rect.height - 2 * INSET];
-      goal.mouse = [(x ?? rect.left + rect.width / 2) - box.left, (y ?? rect.top + rect.height / 2) - box.top];
+      // In place: this runs on every pointer move over the grid.
+      const g = goal.rect, m = goal.mouse;
+      g[0] = rect.left - box.left + INSET; g[1] = rect.top - box.top + INSET; g[2] = rect.width - 2 * INSET; g[3] = rect.height - 2 * INSET;
+      m[0] = (x ?? rect.left + rect.width / 2) - box.left; m[1] = (y ?? rect.top + rect.height / 2) - box.top;
       // The first tile is drawn where it is, not swept in from the corner.
-      if (!placed || !uniforms.uOn.value) { uniforms.uRect.value = [...goal.rect]; uniforms.uMouse.value = [...goal.mouse]; placed = true; }
+      if (!placed || !uniforms.uOn.value) { uniforms.uRect.value.splice(0, 4, ...g); uniforms.uMouse.value.splice(0, 2, ...m); placed = true; }
       goal.on = 1;
       loop.wake();
     },

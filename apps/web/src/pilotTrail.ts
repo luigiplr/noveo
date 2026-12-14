@@ -62,7 +62,9 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
   const clock = () => performance.now() / 1000;
 
   let gl: { renderer: WebGLRenderer; scene: Scene; camera: OrthographicCamera; points: Points; mat: ShaderMaterial; u: Uniforms; geo: BufferGeometry; attrs: BufferAttribute[]; ro: ResizeObserver } | null = null;
-  let raf = 0, idleSince = 0, failed = false;
+  let raf = 0, idleSince = 0, failed = false, dirty = true;
+  /** The colour and theme last applied, so a kick that changes neither skips the canvas read. */
+  let shownCss = "", shownDark: boolean | null = null;
 
   function build() {
     if (gl || failed) return gl;
@@ -94,6 +96,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
       const ro = new ResizeObserver(() => size());
       ro.observe(pane);
       gl = { renderer, scene, camera, points, mat, u, geo, attrs, ro };
+      dirty = true; shownCss = ""; shownDark = null;
       size();
       colors();
       return gl;
@@ -117,6 +120,9 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
   function colors() {
     if (!gl) return;
     const css = getComputedStyle(pane).getPropertyValue("--agent").trim() || "#3b6ff5";
+    const dark = pane.ownerDocument.documentElement.classList.contains("dark");
+    if (css === shownCss && dark === shownDark) return;
+    shownCss = css; shownDark = dark;
     const c = pane.ownerDocument.createElement("canvas").getContext("2d");
     if (c) {
       c.fillStyle = css;
@@ -124,7 +130,6 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
       const [r, g, b] = c.getImageData(0, 0, 1, 1).data; // one pixel: four bytes
       gl.u.uColor.value.setRGB(r! / 255, g! / 255, b! / 255, "srgb");
     }
-    const dark = pane.ownerDocument.documentElement.classList.contains("dark");
     gl.mat.blending = dark ? AdditiveBlending : NormalBlending;
     gl.u.uAlpha.value = dark ? 0.3 : 0.25;
     gl.u.uGlow.value = dark ? 1 : 0;
@@ -139,6 +144,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
     const t = clock();
     life.set([t, lifeS, px], i * 3);
     latest = Math.max(latest, t + lifeS);
+    dirty = true;
   }
 
   function frame() {
@@ -146,7 +152,8 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
     if (!gl) return;
     const t = clock();
     gl.u.uTime.value = t;
-    for (const a of gl.attrs) a.needsUpdate = true;
+    // Uploaded only after a point was emitted: the motion itself is in the shader.
+    if (dirty) { for (const a of gl.attrs) a.needsUpdate = true; dirty = false; }
     gl.renderer.render(gl.scene, gl.camera);
     if (t < latest + 0.05) { raf = win.requestAnimationFrame(frame); return; }
     // Nothing alive: clear once, then let the context go if it stays quiet.

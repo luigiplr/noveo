@@ -69,5 +69,5 @@ export function makeStars(w, h, dpr) {
   });
   const points = new THREE.Points(geo, mat); points.frustumCulled = false;
   const scene = new THREE.Scene(); scene.add(points);
-  return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { stars: true }, w, h };
+  return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { stars: true, fps: 30 }, w, h }; // slow twinkles: 30 fps reads the same
 }

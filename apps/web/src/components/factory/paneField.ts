@@ -340,7 +340,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   function advance() {
     if (!pending) return;
     A.set(B); layoutA = layoutB; linesA = linesB;
-    uniforms.uHeadA.value = uniforms.uHeadB.value; uniforms.uCaretA.value = [...uniforms.uCaretB.value];
+    uniforms.uHeadA.value = uniforms.uHeadB.value; uniforms.uCaretA.value[0] = uniforms.uCaretB.value[0]; uniforms.uCaretA.value[1] = uniforms.uCaretB.value[1];
     // To or from code (not the reveal, which settles on the page's own shape): in place, never a flight.
     uniforms.uSwap.value = layoutA?.kind === "code" && pending.kind === "code" ? 2
       : (layoutA?.kind === "code" || pending.kind === "code") && layoutA?.kind !== "outline" && pending.kind !== "outline" ? 1 : 0;
@@ -365,10 +365,11 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let logo: string | null = null;
   const bootLayout = (w: string): Layout => (logo ? { kind: "boot", word: w, logo } : { kind: "boot", word: w });
   let pointerGoal = 0;
-  const caretAt = (lines: typeof linesA, head: number): [number, number] => {
-    if (!lines.length) return [0, 0];
+  /** Where the caret is, written into `out` (a uniform's own array: no garbage per frame). */
+  const caretAt = (lines: typeof linesA, head: number, out: [number, number]) => {
+    if (!lines.length) { out[0] = out[1] = 0; return; }
     const p = Math.min(0.9999, head) * lines.length, i = Math.floor(p), ln = lines[i]!;
-    return [ln.x0 + (p - i) * (ln.x1 - ln.x0) + 3, ln.y];
+    out[0] = ln.x0 + (p - i) * (ln.x1 - ln.x0) + 3; out[1] = ln.y;
   };
   const nextFile = () => FILES[++fileN % FILES.length]!;
   /** The agent's file, as it really is (setCode). */
@@ -420,7 +421,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       uniforms.uOpacity.value = mode ? 1 : 0;
       terminal.settle(mode === "working");
       uniforms.uBootP.value = bootGoal;
-      uniforms.uCaretA.value = uniforms.uCaretB.value = caretAt(linesB, 1);
+      caretAt(linesB, 1, uniforms.uCaretA.value);
+      caretAt(linesB, 1, uniforms.uCaretB.value);
     }
     renderer.render(scene, camera);
   };
@@ -463,7 +465,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       }
       // A real file stays until the agent moves on; a made-up one gives way to the next.
       if (mode === "working" && !layoutB.rows && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile(), verb: "new" });
-      U.uCaretB.value = caretAt(linesB, U.uHeadB.value);
+      caretAt(linesB, U.uHeadB.value, U.uCaretB.value);
       const typing = U.uHeadB.value < 1 && U.uMix.value > 0.5;
       U.uBlink.value = typing || Math.sin(U.uTime.value * 6) > -0.2 ? 1 : 0.12;
     }
