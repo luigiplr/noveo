@@ -65,7 +65,8 @@ export function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId
               <ItemContent className="min-w-0 gap-0.5">
                 <ItemTitle className="w-full">
                   <span className="truncate">{p.label}</span>
-                  {p.warning && <Badge variant="warn">Unofficial</Badge>}
+                  {/* Quiet: the warning itself comes before every sign-in (OAuthWarningDialog). */}
+                  {p.warning && <Badge variant="muted">Unofficial</Badge>}
                 </ItemTitle>
                 <ItemDescription className="truncate text-nowrap">{line}</ItemDescription>
               </ItemContent>
