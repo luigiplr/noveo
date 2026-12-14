@@ -49,10 +49,18 @@ The right-hand panes can pop out into their own windows.
 
 ```sh
 git clone https://github.com/luigiplr/noveo && cd noveo
+mise install      # Node and portless, pinned in mise.toml
 pnpm install
 pnpm disk:bake    # builds the Linux image into public/unk/ (takes a while)
-pnpm dev          # http://localhost:5173 (the landing page; the app is at /app)
+pnpm dev          # https://noveo.localhost (the landing page; the app is at /app)
 ```
+
+Dev servers get stable `.localhost` names from [portless](https://portless.sh) instead of ports:
+`https://noveo.localhost` for the app, `https://wp.noveo.localhost` for the WordPress host
+(`pnpm --filter @noveo/wp-host dev`) and `https://lab.noveo.localhost` for `pnpm lab`. The first run
+asks for your password once, to trust portless's local certificate and listen on port 443.
+`pnpm dev:port` is the plain `vite dev` on http://localhost:5173, for scripts and when portless
+isn't installed.
 
 Open it in Chrome, which supports WebAssembly JSPI (Noveo needs it), and add a model in Settings.
 

@@ -13,7 +13,7 @@ export const PORT = "v0id-fetch" as const;
 export const PROTOCOL_VERSION = 1;
 
 /** Origins the extension serves (its content script runs only there). vøid.dev and v0id.build redirect to noveo.dev now; they stay for pages still open there. */
-export const PAGE_ORIGINS = ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost", "http://127.0.0.1"] as const;
+export const PAGE_ORIGINS = ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost", "http://127.0.0.1", "https://noveo.localhost"] as const;
 
 export type FetchRequest = { url: string; method: string; headers: [string, string][]; bodyBase64?: string };
 

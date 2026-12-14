@@ -24,7 +24,7 @@ async function hostOf(project) {
   });
 }
 
-const ANCESTORS = "frame-ancestors 'self' https://noveo.dev https://www.noveo.dev http://localhost:5173 http://127.0.0.1:5173";
+const ANCESTORS = "frame-ancestors 'self' https://noveo.dev https://www.noveo.dev http://localhost:5173 http://127.0.0.1:5173 https://noveo.localhost";
 
 const COMMON = {
   // The host is embedded by Noveo, which is cross-origin isolated: its pages must be too.

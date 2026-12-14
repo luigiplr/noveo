@@ -1,0 +1,7 @@
+# The project's tools, pinned (https://mise.jdx.dev): `mise install` once, then `pnpm dev`.
+# portless gives each dev server a stable https://<name>.localhost address instead of a port
+# (https://portless.sh): the app is https://noveo.localhost, the WordPress host
+# https://wp.noveo.localhost and the UI lab https://lab.noveo.localhost.
+[tools]
+node = "24.22.2"
+"npm:portless" = "0.18.1"

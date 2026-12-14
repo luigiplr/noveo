@@ -30,6 +30,7 @@ pub const ALLOWED_ORIGINS: &[&str] = &[
     "https://xn--vid-0na.dev",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://noveo.localhost",
 ];
 
 pub struct RelayState {
@@ -358,7 +359,7 @@ mod tests {
 
     #[test]
     fn allows_noveo_and_the_old_domains_only() {
-        for origin in ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost:5173"] {
+        for origin in ["https://noveo.dev", "https://xn--vid-0na.dev", "https://v0id.build", "http://localhost:5173", "https://noveo.localhost"] {
             assert!(ALLOWED_ORIGINS.contains(&origin), "refused {origin}");
         }
         for origin in ["https://noveo.dev.example.com", "http://noveo.dev", "https://evil.dev"] {

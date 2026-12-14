@@ -16,7 +16,7 @@ const cache = new Map<string, Auth>();
 
 /** Our own origins only: the site, and the dev server. */
 function originOf(url: URL, env: AccountsEnv): string | null {
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname.endsWith(".localhost");
   if (local || url.hostname === env.PRIMARY_HOST || url.hostname.endsWith(".workers.dev")) return url.origin;
   return null;
 }

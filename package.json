@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "portless noveo vite dev",
+    "dev:port": "vite dev",
     "build": "node scripts/deploy.mjs --no-deploy",
     "og": "node scripts/og-image.mjs",
     "preview": "wrangler dev",
@@ -13,7 +14,7 @@
     "disk:split": "node scripts/split-disk.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test": "node --test --test-concurrency=1 scripts/*.test.mjs",
-    "lab": "vite --config vite.lab.config.ts",
+    "lab": "portless lab.noveo vite --config vite.lab.config.ts",
     "desktop": "pnpm --filter @noveo/relay-desktop dev",
     "desktop:build": "pnpm --filter @noveo/relay-desktop build",
     "desktop:test": "pnpm --filter @noveo/relay-desktop test",

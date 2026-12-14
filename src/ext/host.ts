@@ -22,6 +22,8 @@ import type { InstalledPackage } from "./store";
 export function sandboxUrl(): string {
   // The dev server answers on localhost and 127.0.0.1: frame the proxy from the other name.
   const here = new URL(location.href);
+  // Through portless (https://noveo.localhost): the dev server's own port on 127.0.0.1 is the other origin.
+  if (here.hostname.endsWith(".localhost") && __DEV_PORT__) return `http://127.0.0.1:${__DEV_PORT__}/ext-sandbox.html`;
   if (here.hostname === "localhost" || here.hostname === "127.0.0.1") {
     here.hostname = here.hostname === "localhost" ? "127.0.0.1" : "localhost";
     return `${here.origin}/ext-sandbox.html`;
