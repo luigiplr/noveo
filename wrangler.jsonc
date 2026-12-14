@@ -23,6 +23,9 @@
   // TURN_KEY_ID and TURN_KEY_API_TOKEN, come from the key in infra/turn.tf (wrangler secret put).
   // Noveo accounts (worker/auth): Better Auth's tables, from migrations/ (scripts/auth-schema.mjs).
   // The database is infra/accounts.tf (its `accounts_database_id` output).
+  // The sign-in code's email (worker/auth/email.ts): Cloudflare Email Sending, from hello@noveo.dev
+  // (noveo.dev is onboarded as a sending domain in the dashboard, Email Service > Email Sending).
+  "send_email": [{ "name": "EMAIL" }],
   "d1_databases": [{ "binding": "DB", "database_name": "noveo-accounts", "database_id": "94f41c22-fc97-4904-88b9-3e330e7fe803", "migrations_dir": "migrations" }],
   // Noveo hosting (worker/sites/api.ts): site pointers in KV, static files in R2, both read by
   // the dispatch Worker on *.noveo.site (sites/). Ids from infra/hosting.tf.

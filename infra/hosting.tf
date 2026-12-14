@@ -4,7 +4,10 @@
 #
 #   static  files in R2 (noveo-sites, by content hash) and a pointer per site in KV
 #   worker  sites with server code run as their own Worker in a Workers for Platforms namespace
-#           (a paid add-on: set sites_platform = true once it's on the account)
+#           (a paid add-on, on the account since 2026-12-14). The namespace noveo-sites was made
+#           with wrangler (dispatch-namespace create): this config's token has no Workers for
+#           Platforms permission. sites_platform stays false so Terraform doesn't make a second;
+#           to manage it here, add the permission and `terraform import` it.
 #
 # The dispatch Worker (sites/worker.ts, wrangler deploy -c sites/wrangler.jsonc) answers the
 # whole domain. The noveo.dev Worker writes to the same KV and R2 (worker/sites/api.ts); for

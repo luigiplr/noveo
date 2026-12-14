@@ -30,7 +30,7 @@ Free never needs any of this. Pro's pieces, and what each needs before `ACCOUNTS
   (`node scripts/auth-schema.mjs migrations/000N_….sql` writes Better Auth's next diff;
   `wrangler d1 migrations apply noveo-accounts --remote`). Worker secrets: `BETTER_AUTH_SECRET`,
   `GITHUB_CLIENT_ID`/`_SECRET` (callback `https://noveo.dev/api/auth/callback/github`),
-  `GOOGLE_CLIENT_ID`/`_SECRET` (callback `…/callback/google`), `RESEND_API_KEY` and `EMAIL_FROM`.
+  `GOOGLE_CLIENT_ID`/`_SECRET` (callback `…/callback/google`), and optionally `EMAIL_FROM` (the sign-in email goes out through Cloudflare Email Sending, the `EMAIL` binding; noveo.dev is onboarded in the dashboard).
 - **Hosting** (`hosting.tf`, `worker/sites`, `sites/`): KV `noveo-sites`, R2 `noveo-sites`, the
   `sites_domain` zone with its wildcard route to the `noveo-sites` Worker
   (`wrangler deploy -c sites/wrangler.jsonc`). Server sites need Workers for Platforms on the

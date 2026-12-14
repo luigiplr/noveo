@@ -25,6 +25,13 @@ export function extensionPresent(): Promise<boolean> {
     setTimeout(() => { looking = null; resolve(!!found && found.protocol === PROTOCOL_VERSION); }, 400);
   }));
 }
+/**
+ * Whether the app offers the extension (its card in Network, its name in the copy). Off while the
+ * Chrome Web Store reviews it: until then only the menu bar app is offered. One already installed
+ * keeps working and shows as it is.
+ */
+export const EXTENSION_OFFERED = false;
+
 /** The installed extension's version, once seen. */
 export const extensionVersion = () => found?.version ?? null;
 

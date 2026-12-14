@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EXTENSION_OFFERED } from "@/extension";
 import { Cable, Check, ChevronDown, CircleAlert, Copy, Database, ExternalLink, LayoutDashboard, RefreshCw, Rocket, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
@@ -362,7 +363,7 @@ function BridgePanel({ provider }: { provider: ProviderId }) {
     <div className="space-y-1 rounded-lg border px-3.5 py-3">
       <p className="text-ui font-medium">{targetOf(provider).label} doesn't take deploys from a browser tab</p>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Add the Noveo Network extension or Noveo Relay to send it from your own browser or computer.
+        {EXTENSION_OFFERED ? "Add the Noveo Network extension or Noveo Relay to send it from your own browser or computer." : "Add Noveo Relay, the menu bar app, to send it from your own computer."}
       </p>
     </div>
   );

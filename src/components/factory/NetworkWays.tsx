@@ -15,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { extensionPresent, extensionUpdate, extensionVersion } from "@/extension";
+import { EXTENSION_OFFERED, extensionPresent, extensionUpdate, extensionVersion } from "@/extension";
 import { RELAY_URL, relayHealthy, relayPair, relayPaired, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 import { onWayPreference, setWayPreference, wayPreference, type WayPreference } from "@/ui/modelNetwork";
@@ -84,12 +84,14 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
   }, []);
 
   const pref = useSyncExternalStore(onWayPreference, wayPreference, wayPreference);
+  // The extension is shown when the app offers it, or when it is already installed.
+  const offerExt = EXTENSION_OFFERED || ext === true;
   const using: Way | null =
     pref === "extension" ? (ext ? "extension" : null) :
     pref === "relay" ? (relay ? "relay" : null) :
     relay ? "relay" : ext ? "extension" : null;
   // How strongly each way runs: in use or pointed at, bright; set up but second, faint; not set up, a trace.
-  const over = hover === "extension" || (!hover && using === "extension") ? 1 : hover ? 0.1 : ext ? 0.5 : 0.15;
+  const over = !offerExt ? 0 : hover === "extension" || (!hover && using === "extension") ? 1 : hover ? 0.1 : ext ? 0.5 : 0.15;
   const under = hover === "relay" || (!hover && using === "relay") ? 1 : hover ? 0.1 : relay ? 0.45 : 0.15;
   const status = using === "extension" ? "Connected through the extension" : using === "relay" ? "Connected through the desktop app" : null;
 
@@ -103,19 +105,23 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
         )}
         <PictureLabel x={NET_LAYOUT.tabX} y={NET_LAYOUT.midY + 0.25}>Your session</PictureLabel>
         <PictureLabel x={NET_LAYOUT.siteX} y={NET_LAYOUT.midY + 0.25}>The internet</PictureLabel>
-        <PictureLabel x={0.66} y={NET_LAYOUT.overY + 0.04} lit={over >= 0.5} chip={<Puzzle className="size-3" />}>Browser extension</PictureLabel>
+        {offerExt && <PictureLabel x={0.66} y={NET_LAYOUT.overY + 0.04} lit={over >= 0.5} chip={<Puzzle className="size-3" />}>Browser extension</PictureLabel>}
         <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Menu bar app</PictureLabel>
       </NetworkPicture>
 
       {ext && relay && <WayPicker value={pref} />}
-      <div className={cn("grid gap-3", (!compact || wide) && "sm:grid-cols-2")}>
-        <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} backup={!!ext && using === "relay"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />
+      <div className={cn("grid gap-3", offerExt && (!compact || wide) && "sm:grid-cols-2")}>
+        {offerExt && <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} backup={!!ext && using === "relay"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />}
         <RelayCard
           up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
           onUp={(up) => { setRelay(up); setRelayUp(up); if (up) onReady?.("relay"); }}
         />
       </div>
-      <p className="text-2xs text-muted-foreground">The menu bar app is the most powerful: it reaches databases and other servers too. With both, Noveo uses the app when it's open. Nothing goes through our servers.</p>
+      <p className="text-2xs text-muted-foreground">
+        {offerExt
+          ? "The menu bar app is the most powerful: it reaches databases and other servers too. With both, Noveo uses the app when it's open. Nothing goes through our servers."
+          : "The menu bar app connects Noveo to the internet from your computer: websites, APIs, databases and other servers. Nothing goes through our servers."}
+      </p>
     </div>
   );
 }

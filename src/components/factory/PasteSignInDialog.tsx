@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { extensionPresent } from "@/extension";
+import { EXTENSION_OFFERED, extensionPresent } from "@/extension";
 import { relayHealthy } from "@/relay";
 import type { OAuthWarning } from "@/ui/oauth";
 import { NetworkPicture, NetworkWays } from "./NetworkWays";
@@ -75,7 +75,7 @@ export function PasteSignInDialog({ label, warning, needsNetwork = false, opened
     content: net === null ? (
       <p className="flex items-center gap-1.5 text-ui text-muted-foreground"><Spinner /> Checking</p>
     ) : net ? (
-      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-ui text-ok"><Check className="size-4 shrink-0" /> Linux reaches the internet through the extension or the desktop app.</p>
+      <p className="flex items-center gap-2 rounded-lg bg-ok/10 px-3 py-2.5 text-ui text-ok"><Check className="size-4 shrink-0" /> Linux reaches the internet through {EXTENSION_OFFERED ? "the extension or the desktop app" : "the desktop app"}.</p>
     ) : (
       <div className="space-y-3">
         <p className="text-ui leading-relaxed text-muted-foreground">The Linux in this tab needs a way to the internet. Set up one of these relays. It runs on your machine, and nothing goes through our servers.</p>

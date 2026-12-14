@@ -10,7 +10,7 @@
   "vars": { "SITES_DOMAIN": "noveo.site" },
   "kv_namespaces": [{ "binding": "SITES_KV", "id": "df6ef56e964043418ed953e650f5f58a" }],
   "r2_buckets": [{ "binding": "SITES_BUCKET", "bucket_name": "noveo-sites" }],
-  // Server sites (Workers for Platforms): add once the namespace exists (sites_platform = true).
-  // "dispatch_namespaces": [{ "binding": "DISPATCHER", "namespace": "noveo-sites" }],
+  // Server sites (Workers for Platforms): each runs as its own Worker in this namespace.
+  "dispatch_namespaces": [{ "binding": "DISPATCHER", "namespace": "noveo-sites" }],
   "observability": { "enabled": true }
 }
