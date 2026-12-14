@@ -981,8 +981,10 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   shotThumbs.length = 0;
   newTurn();
   const t0 = performance.now();
+  // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
+  const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
   // Attached files go along as text, each in its own fenced block.
-  const withFiles = [resume ? "" : restoredNote, resume ? "" : modeNote(mode), text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  const withFiles = [resume ? "" : restoredNote, resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
   if (!resume) restoredNote = "";
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]

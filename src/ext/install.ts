@@ -6,6 +6,7 @@
 import { fetchGitPackage, fetchPackage, gitFiles, gitHead, latestCompatible, REVIEWED, versionInfo, type CatalogOptions } from "./catalog";
 import { isCompatible, parseManifest, requested, type Grant } from "./manifest";
 import { resolveParts, type PartFilter } from "./parts";
+import { partFilePaths } from "./partFiles";
 import { formatSource, parseSource } from "./source";
 import type { Verified } from "./store";
 
@@ -33,7 +34,8 @@ export async function prepareInstall(spec: string, opts: CatalogOptions = {}): P
     const source = { kind: "npm" as const, name: src.name, version: info.version };
     return {
       source, name: manifest.name, version: info.version, integrity: info.integrity, manifest, parts,
-      bundles: Object.fromEntries(parts.extensions.map((p) => [p, files.get(p)!])),
+      // Every part's files, from the checked tarball: nothing is fetched again later.
+      bundles: Object.fromEntries(partFilePaths(parts, files.keys()).map((p) => [p, files.get(p)!])),
       asks: requested(manifest), compatible: info.compatible, reviewed: REVIEWED.includes(formatSource(source)),
     };
   }
@@ -48,7 +50,7 @@ export async function prepareInstall(spec: string, opts: CatalogOptions = {}): P
   if (!checked.ok) throw new Error(`Its package.json has problems: ${checked.errors.slice(0, 3).join("; ")}`);
   const manifest = checked.manifest;
   const parts = resolveParts(manifest, [...tree.keys()]);
-  const bundles = await fetchGitPackage(g, parts.extensions, tree, opts);
+  const bundles = await fetchGitPackage(g, partFilePaths(parts, tree.keys()), tree, opts);
   const source = { kind: "git" as const, host: "github.com" as const, ...g };
   return {
     source, name: manifest.name, version: manifest.version, integrity: g.ref, manifest, parts,

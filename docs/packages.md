@@ -1,0 +1,143 @@
+# Noveo packages
+
+A Noveo package is an npm package (or a folder in a GitHub repo) that adds things to Noveo:
+templates to start projects from, skills the agent reads, prompts that become slash commands,
+themes for the apps people build, and extensions that give the agent new tools. A package can
+hold any mix of these. `packages/noveo-saas-starter` in this repo is a complete example.
+
+## The manifest
+
+Your `package.json` is the manifest. Three things make it a Noveo package:
+
+```json
+{
+  "name": "noveo-saas-starter",
+  "version": "0.1.0",
+  "license": "MIT",
+  "keywords": ["noveo-package"],
+  "engines": { "noveo": "^1.0.0" },
+  "noveo": { "displayName": "SaaS starter", "categories": ["templates"] }
+}
+```
+
+- The `noveo-package` keyword (on npm) or topic (on GitHub) gets it listed.
+- `engines.noveo` is a semver range. Noveo installs the newest version whose range includes the
+  API version it runs (1.0.0 today).
+- The `noveo` key is optional. It holds the display name, up to three categories, the
+  permissions and hosts your extensions need, and where each part lives if you don't use the
+  folders below. `src/ext/manifest.ts` has the full schema.
+
+## Parts
+
+Put each part in its folder and Noveo finds it. To use other paths, list globs under the same
+name in the `noveo` key (`"prompts": ["commands/*.md"]`); `!` leaves files out, and `[]` turns
+a kind off.
+
+| Part | Default place | What it is |
+|---|---|---|
+| Templates | `templates/<slug>/` | A project's files, plus a `template.json` |
+| Skills | `skills/<name>/SKILL.md` | An Agent Skills folder |
+| Prompts | `prompts/*.md` | A slash command |
+| Themes | `themes/*.json` | Colours and fonts for an app |
+| Extensions | `extensions/*.js` | An MCP server bundle |
+
+People can turn single parts off after installing. Only the parts that are on do anything.
+
+### Templates
+
+A folder with the project's files and a `template.json`:
+
+```json
+{ "name": "SaaS starter", "description": "Landing page, pricing and a dashboard shell", "kind": "next" }
+```
+
+`kind` is `next` (the default) or another Node framework Noveo runs (`vite`, `astro`,
+`sveltekit`, `nuxt`, `react-router`, `static`). Without a `template.json`, Noveo uses the
+folder's name and its `package.json` description. `template.json` isn't copied into the project.
+
+Leave out `node_modules`, `.next` and `next.config.*`: Noveo skips the first two and supplies its
+own config for the preview. A Next.js template whose dependencies are all ones the Noveo starter
+already has, at the same versions, opens at once with no install. The list is in
+`src/ext/warmStarter.ts`. Anything more works too, it just installs first.
+
+### Skills
+
+A folder with a `SKILL.md` whose frontmatter has a `name` and a `description`. The name must
+be the folder's name (lowercase, digits and hyphens). Other files in the folder can be read too.
+Skills show up in Settings → Skills under your package, where people turn them on and off,
+and the agent reads them when a task fits.
+
+### Prompts
+
+A Markdown file. The frontmatter is optional:
+
+```markdown
+---
+name: pricing-page
+description: Add or redo the pricing page
+argument-hint: plans and prices
+---
+
+Add a pricing page. What the person said: $ARGUMENTS
+```
+
+`/pricing-page two plans, $9 and $29` sends the body with `$ARGUMENTS` replaced. Without
+`$ARGUMENTS`, whatever follows the command goes after the body. The name defaults to the file's
+name. If it's taken by a built-in command or another package, your package's name goes in front.
+
+### Themes
+
+A theme styles the apps people build in Noveo. It doesn't change how Noveo looks.
+
+```json
+{
+  "name": "Ember",
+  "description": "Warm paper and a burnt orange brand",
+  "colors": { "brand": "oklch(0.58 0.16 42)", "ink": "oklch(0.24 0.02 45)", "paper": "oklch(0.98 0.01 80)" },
+  "dark": { "brand": "oklch(0.7 0.15 45)", "ink": "oklch(0.95 0.01 80)", "paper": "oklch(0.2 0.015 45)" },
+  "fonts": { "sans": "@fontsource-variable/instrument-sans", "display": "@fontsource-variable/fraunces" },
+  "radius": { "lg": "0.625rem" }
+}
+```
+
+Applying one writes Tailwind tokens (`--color-brand`, `--font-display`, `--radius-lg`) into the
+project's `app/globals.css`, imports the fonts in its layout, adds them to its `package.json`,
+and adds a Theme section to its `DESIGN.md`, which the agent follows. Applying another replaces
+it. Fonts must be ones the starter has installed (the list is in `src/ext/themes.ts`), so they
+work offline. Themes are for Next.js projects for now.
+
+### Extensions
+
+An ES module that runs an MCP server, in a sandboxed frame on another origin. It can reach only
+the hosts it names and do only what it was granted. Ask for what you need in the `noveo` key:
+
+| Permission | What it allows |
+|---|---|
+| `files:read` / `files:write` | Read or change the open project's files |
+| `guest:exec` | Run commands in the tab's Linux |
+| `net` | Reach the hosts listed in `noveo.net` |
+| `storage` | Keep a little data of its own |
+| `secrets:request` | Ask the person to type a key |
+
+People see these before installing and can grant less. An update that asks for more waits until
+they agree. Templates, skills, prompts and themes run no code and need no permissions.
+
+## Listing
+
+Publish to npm with the `noveo-package` keyword, or add the `noveo-package` topic to a public
+GitHub repo. The hub picks up new packages and versions about every 30 minutes. Listings are
+made by their authors and aren't reviewed, except the few in `src/ext/featured.json`.
+
+Installs are pinned: an exact npm version, checked against npm's published integrity hash, or
+a git commit, with each file checked against that commit. The files are kept in the browser,
+so nothing is fetched again until the person updates.
+
+## Trying it locally
+
+1. Validate the manifest the way Noveo does. The example's check is a short script to copy:
+   `scripts/noveo-saas-starter.test.mjs`.
+2. Run `npm pack --dry-run` and make sure every part is in the list. Use `files` in
+   `package.json` to publish only what you mean to.
+3. Push to a GitHub repo and install it by commit:
+   `https://noveo.dev/app?install=git:github.com/<you>/<repo>`. Add `/<subdir>` for a package in
+   a subfolder. Nothing installs until you confirm.

@@ -1,0 +1,26 @@
+{
+  "name": "Ember",
+  "description": "Warm paper, dark ink and a burnt orange brand, with an editorial serif.",
+  "colors": {
+    "brand": "oklch(0.58 0.16 42)",
+    "ink": "oklch(0.24 0.02 45)",
+    "muted": "oklch(0.52 0.02 45)",
+    "paper": "oklch(0.98 0.01 80)",
+    "line": "oklch(0.9 0.015 70)"
+  },
+  "dark": {
+    "brand": "oklch(0.7 0.15 45)",
+    "ink": "oklch(0.95 0.01 80)",
+    "muted": "oklch(0.72 0.02 60)",
+    "paper": "oklch(0.2 0.015 45)",
+    "line": "oklch(0.32 0.015 45)"
+  },
+  "fonts": {
+    "sans": "@fontsource-variable/instrument-sans",
+    "display": "@fontsource-variable/fraunces"
+  },
+  "radius": {
+    "lg": "0.625rem",
+    "2xl": "1.25rem"
+  }
+}

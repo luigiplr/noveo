@@ -131,7 +131,13 @@ const ready: Promise<void> = Promise.all([
   users = u ?? [];
   changed();
 });
-export const skillsReady = () => ready;
+// Installed packages' skills (src/ext/activate.ts) are listed once the saved state is in; a
+// slow or failed start holds nothing up for more than a few seconds.
+const withPackages: Promise<void> = ready.then(() => Promise.race([
+  import("./ext/activate").then((m) => m.activatePackages()),
+  new Promise<void>((r) => setTimeout(r, 4000)),
+])).catch((e) => console.warn("[skills] packages:", e));
+export const skillsReady = () => withPackages;
 
 export const onSkillsChange = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 /** Bumps on every change (useSyncExternalStore's snapshot). */
@@ -216,7 +222,7 @@ export async function userSkillFile(rel: string): Promise<string | null> {
 
 /** The agent's index of the guides that are on: one short line each. Empty when none are. */
 export async function guidesPrompt(): Promise<string> {
-  await ready;
+  await withPackages;
   const on = listSkills().filter((s) => s.enabled);
   if (!on.length) return "";
   return [

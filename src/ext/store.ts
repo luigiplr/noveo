@@ -4,11 +4,14 @@
 // `!globs`), the permissions and hosts they granted, and whether it's on. The verified
 // extension bundles are kept beside the list, so a package starts without the network. An
 // update that asks for more than was granted waits for a new grant; until then the installed
-// version keeps running. Updates are explicit: nothing here moves a pin by itself.
+// version keeps running. Updates are explicit: nothing here moves a pin by itself. Beside the
+// bundles are the other parts' files (skills, templates, prompts, themes), checked at install
+// like the bundles and read from here by ./packageSkills, ./templates, ./prompts and ./themes.
 //
 // The storage is passed in (createExtensionStore), so the rules run under `node --test`; the
 // app uses extensionStore(), on the kv store.
 import { requested, widened, type Grant, type Manifest } from "./manifest";
+import { filesInParts } from "./partFiles";
 import { selectParts, type PartFilter, type Parts } from "./parts";
 import { formatSource, packageId, parseSource, type Source } from "./source";
 
@@ -43,7 +46,7 @@ export type InstalledPackage = {
 /** The name the earlier spike used. */
 export type InstalledExtension = InstalledPackage;
 
-/** What install and update are given: a checked, pinned package and its verified extension bundles by path. */
+/** What install and update are given: a checked, pinned package and its verified part files (extension bundles and the rest) by path. */
 export type Verified = {
   source: Source;
   name: string;
@@ -187,6 +190,13 @@ export function createExtensionStore(kv: KV, now: () => number = Date.now) {
       if (!e) return {};
       const all = (await kv.get<Record<string, Uint8Array>>(bundlesKey(e.source))) ?? {};
       return Object.fromEntries(store.activeParts(e).extensions.filter((p) => all[p]).map((p) => [p, all[p]]));
+    },
+
+    /** The installed version's verified files for every part that is on, by path. */
+    async files(id: string): Promise<Record<string, Uint8Array>> {
+      const e = await find(id);
+      if (!e) return {};
+      return filesInParts(store.activeParts(e), (await kv.get<Record<string, Uint8Array>>(bundlesKey(e.source))) ?? {});
     },
   };
   return store;

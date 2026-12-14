@@ -164,13 +164,13 @@ export type PartKind = (typeof PART_KINDS)[number];
 const NoveoBlockSchema = z.object({
   /** MCP servers: ES module bundles, each run in its own sandboxed frame. */
   extensions: Patterns.optional(),
-  /** Folders holding a SKILL.md. */
+  /** Folders holding a SKILL.md whose name is the folder's (src/ext/packageSkills.ts). */
   skills: Patterns.optional(),
-  /** Project templates: a folder each. */
+  /** Project templates: a folder each, described by a template.json in it (src/ext/templates.ts). */
   templates: Patterns.optional(),
-  /** Slash commands: a markdown file each. */
+  /** Slash commands: a Markdown file each, with $ARGUMENTS (src/ext/prompts.ts). */
   prompts: Patterns.optional(),
-  /** Themes: a JSON file each. */
+  /** Design themes for the apps people build, not for Noveo: a JSON file each (src/ext/themes.ts). */
   themes: Patterns.optional(),
   /** Gallery previews and the changelog, shown on its page. */
   image: packagePath.optional(),
