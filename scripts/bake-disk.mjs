@@ -281,13 +281,15 @@ await Promise.race([vm.exited, sleep(20_000)]).catch(() => {});
 // whole machine saved. A restore needs these disks unchanged, so nothing boots this image
 // after it. The distro is known by its SHA-256, so the tab's copy over HTTP matches it.
 const SNAP_CPUS = 4;
-const SNAP_MEMORY_MIB = 3072;
+const SNAP_MEMORY_MIB = 2048; // the default (src/linuxConfig.ts): a first boot resumes it
 const distroSha256 = createHash("sha256").update(readFileSync(OUT + "alpine.erofs")).digest("hex");
 vm = await createKernel({ distro: { kind: "file", path: OUT + "alpine.erofs", sha256: distroSha256 }, disks: [{ kind: "file", path: img }], net: { kind: "net", backend: { kind: "direct" } }, cpus: SNAP_CPUS, worker: true, memoryMiB: SNAP_MEMORY_MIB, jit: true });
 const ts = Date.now();
 await sh(START_NEXT);
 await warmPage();
 console.log(T(), `next dev up and warm in ${((Date.now() - ts) / 1000).toFixed(1)} s (a cold start in the tab)`);
+// How much of the snapshot's memory a warm next dev leaves free (the default must have room).
+console.log(T(), "memory with next dev warm:\n" + (await sh("free -m; grep -E '^(MemAvailable|Committed_AS):' /proc/meminfo", undefined, true)));
 await settle("snapshot boot");
 // Free what the kernel can rebuild before saving: the clean page cache (left out of a snapshot
 // anyway), dentries and inodes (not), then compact what is left, so fewer pages are in it.

@@ -13,6 +13,7 @@ import { openWpDialog } from "@/wp/dialogs";
 import { Spinner } from "@/components/ui/spinner";
 import { askToMove } from "@/ui/projectMove";
 import { MoveProjectDialogs } from "./MoveProjectDialog";
+import { MemoryDialogs } from "./MemoryDialog";
 import { RecentRow } from "./RecentRow";
 
 /** When it was last edited, as briefly as a menu row allows: "now", "5 min", "7 h", "3 d". */
@@ -62,6 +63,7 @@ export function ProjectSwitcher() {
     <WordPressDialogs />
     <AllProjects />
     <MoveProjectDialogs />
+    <MemoryDialogs />
     <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>

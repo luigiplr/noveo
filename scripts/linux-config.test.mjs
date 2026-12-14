@@ -16,13 +16,13 @@ test("a fixed CPU count is capped at the host's threads", () => {
 
 test("the snapshot switch alone needs no new machine", () => {
   assert.equal(machineDiffers(DEFAULT_LINUX, { ...DEFAULT_LINUX, snapshots: false }), false);
-  assert.equal(machineDiffers(DEFAULT_LINUX, { ...DEFAULT_LINUX, memoryMiB: 2048 }), true);
+  assert.equal(machineDiffers(DEFAULT_LINUX, { ...DEFAULT_LINUX, memoryMiB: 3072 }), true);
   assert.equal(machineDiffers(DEFAULT_LINUX, { ...DEFAULT_LINUX, jit: false }), true);
 });
 
 test("setLinuxConfig updates what the next boot reads", () => {
-  setLinuxConfig({ memoryMiB: 2048, swap: "zram" });
-  assert.equal(linuxConfig().memoryMiB, 2048);
+  setLinuxConfig({ memoryMiB: 4096, swap: "zram" });
+  assert.equal(linuxConfig().memoryMiB, 4096);
   assert.equal(linuxConfig().swap, "zram");
   setLinuxConfig({ ...DEFAULT_LINUX });
 });
