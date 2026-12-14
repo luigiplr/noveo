@@ -8,6 +8,7 @@ import { onSessionCommit, startFx, terminalSupported } from "@/ui/fxHost";
 import { finishedHistory } from "@/ui/fxSync";
 import { fromTerminal, newProjectCommand, requestClear, terminalIdle, terminalStep, useFactory } from "@/ui/factory";
 import { FxMirror } from "./FxMirror";
+import { TodoCard } from "./chat/TodoCard";
 
 /**
  * The real fx terminal UI (libfx's fx-term.wasm) on xterm.js, with the in-tab Linux as its
@@ -58,6 +59,7 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
   const pending = useRef(false);
   // A Chat turn is running: the tab shows it (FxMirror) until fx has restarted on it.
   const busy = useFactory((s) => s.busy);
+  const fxTurn = useFactory((s) => s.fxTurn);
   const mirrored = useRef(false);
   const [handoff, setHandoff] = useState(false);
 
@@ -159,6 +161,8 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
+      {/* fx's checklist (its `todos` command, src/ui/fxCommands.ts), above the terminal. */}
+      <TodoCard running={fxTurn} className="mx-3 mt-2 mb-0 shrink-0" />
       <div
         className="relative min-h-0 flex-1"
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}

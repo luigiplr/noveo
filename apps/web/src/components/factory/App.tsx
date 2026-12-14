@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
+import { onShowChat } from "@/ui/agentView";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
@@ -190,6 +191,11 @@ export function App() {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
   };
+  // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
+  useEffect(() => onShowChat(() => {
+    setView("chat");
+    try { localStorage.setItem(VIEW_KEY, "chat"); } catch {}
+  }), []);
 
   const openSettings = () => setSettingsOpen(true);
   const dialogs = (

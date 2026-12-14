@@ -22,7 +22,7 @@ let mcp: Promise<BrowserMcp> | undefined;
 const client = () => (mcp ??= import("@/mcp/browserServer").then((m) => m.connectBrowserMcp({ navigate, checkPreview: check }, "fx"))).then((c) => c.client);
 
 /** Shell words, with '…' and "…" quoting; null when the line has a pipe, `;`, `&&`, `>` or the like outside quotes. */
-function words(line: string): string[] | null {
+export function words(line: string): string[] | null {
   const out: string[] = [];
   let cur = "", has = false, q: "'" | '"' | null = null;
   for (let i = 0; i < line.length; i++) {
@@ -126,4 +126,6 @@ export const BROWSER_GUIDE = `
 \`${NAME}\` drives the app's preview panel; run it alone (no pipes). \`${NAME}\` lists its tools. E.g.
 \`${NAME} check_preview\`, \`${NAME} get_window_state\` (screenshot path for vision, elements as [index]),
 \`${NAME} click element_index=3\`, \`${NAME} console_messages\`, \`${NAME} evaluate expression='document.title'\`.
+For 3+ steps, \`todos done="…" active="…" pending="…"\` (the whole list each time) shows your checklist to the user.
+\`integrate stripe|resend|supabase|ai|upstash\` asks the user for its keys, installs it and prints setup notes.
 `;

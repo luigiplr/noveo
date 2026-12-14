@@ -7,6 +7,7 @@ import { APP_DIR, exec, readFile } from "@/linux";
 import { LOGS, refreshLogs } from "./guestLogs";
 import { isDevCommand, runDevCommand } from "./devCommand";
 import { BROWSER_GUIDE, isBrowserCommand, runBrowserCommand } from "./fxBrowser";
+import { isPageCommand, runPageCommand } from "./fxCommands";
 import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
@@ -28,6 +29,8 @@ const workspace: FxWorkspace = {
     if (isDevCommand(command)) { const d = await runDevCommand(); return { exitCode: d.code, stdout: d.output, stderr: "" }; }
     // The preview's tools, answered here in the page (fxBrowser.ts).
     if (isBrowserCommand(command)) { const b = await runBrowserCommand(command); return { exitCode: b.code, stdout: b.output.slice(0, outputLimitBytes), stderr: "" }; }
+    // Its checklist and integrations, the same way (fxCommands.ts).
+    if (isPageCommand(command)) { const p = await runPageCommand(command, signal); return { exitCode: p.code, stdout: p.output.slice(0, outputLimitBytes), stderr: "" }; }
     // Ctrl+C or Esc in fx aborts the signal, which kills the program in the guest.
     const r = await exec(command, timeoutMs, signal);
     let out = r.output;

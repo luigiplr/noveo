@@ -225,7 +225,7 @@ function Composer() {
       <PublishRequestCard />
       <BtwAsides asides={btw.asides} dismiss={btw.dismiss} />
       <RoomTurn />
-      <TodoCard />
+      <TodoCard running={running} />
       <QueuedMessages />
       <SlashHelp />
       <SlashCost />

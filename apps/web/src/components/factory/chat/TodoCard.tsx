@@ -1,24 +1,35 @@
-// The agent's checklist for the task at hand (update_todos), above the chat box: what's done,
-// what it's on, what's left. Gone once a finished turn has every item done.
-import { useId, useState } from "react";
-import { useAuiState } from "@assistant-ui/react";
+// The agent's checklist for the task at hand (update_todos in the chat, `todos` in fx), above the
+// chat box and above fx's terminal: what's done, what it's on, what's left. A long list folds its
+// finished steps into one row and scrolls past about eight rows, keeping the current step in
+// view. Gone once a finished turn has every item done.
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronRight, Circle, ListChecks } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { useFactory } from "@/ui/factory";
 import { useTodos } from "@/ui/todos";
 import { cn } from "@/ui/utils";
 
-export function TodoCard() {
+/** From this many steps, the finished ones fold into one row. */
+const FOLD_DONE_FROM = 6;
+
+export function TodoCard({ running, className }: { running: boolean; className?: string }) {
   const project = useFactory((s) => s.projectId);
   const todos = useTodos(project);
-  const running = useAuiState((s) => s.thread.isRunning);
   const [open, setOpen] = useState(true);
+  const [showDone, setShowDone] = useState(false);
   const listId = useId();
+  const activeRow = useRef<HTMLLIElement>(null);
   const done = todos.filter((t) => t.status === "done").length;
+  const activeAt = todos.findIndex((t) => t.status === "active");
+  const active = todos[activeAt];
+  // The step it's on stays in view as the list moves on.
+  useEffect(() => { activeRow.current?.scrollIntoView({ block: "nearest" }); }, [activeAt, open]);
   if (!todos.length || (!running && done === todos.length)) return null;
-  const active = todos.find((t) => t.status === "active");
+  const foldDone = todos.length >= FOLD_DONE_FROM && done > 1 && !showDone;
+  const rows = todos.map((t, i) => ({ ...t, i })).filter((t) => !foldDone || t.status !== "done");
   return (
-    <div className="mb-2 rounded-xl border bg-surface px-3 py-2 text-ui animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
+    <div className={cn("mb-2 rounded-xl border bg-surface px-3 py-2 text-ui animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none", className)}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -32,17 +43,30 @@ export function TodoCard() {
         <ChevronRight className={cn("ml-auto size-3.5 shrink-0 opacity-60 transition-transform", open && "rotate-90")} />
       </button>
       {open && (
-        // Past about eight rows the list scrolls, so the chat box stays where it is.
-        <ul id={listId} className="mt-1.5 flex max-h-52 flex-col gap-1 overflow-y-auto" aria-label="The agent's steps">
-          {todos.map((t, i) => (
-            <li key={i} className="flex items-start gap-2 text-ui">
-              <span className="mt-[0.1875rem] flex size-3.5 shrink-0 items-center justify-center">
-                {t.status === "done" ? <Check className="size-3.5 text-ok" aria-label="done" /> : t.status === "active" && running ? <Spinner className="size-3" /> : <Circle className="size-3 text-muted-foreground/60" aria-label="to do" />}
-              </span>
-              <span className={cn("min-w-0 flex-1", t.status === "done" ? "text-muted-foreground line-through decoration-muted-foreground/40" : t.status === "active" ? "font-medium text-foreground" : "text-foreground/75")}>{t.text}</span>
-            </li>
-          ))}
-        </ul>
+        <ScrollArea className="mt-1.5 [&>[data-slot=scroll-area-viewport]]:max-h-52">
+          <ul id={listId} className="flex flex-col gap-1 pr-2" aria-label="The agent's steps">
+            {foldDone && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setShowDone(true)}
+                  className="flex w-full items-center gap-2 rounded-md text-left text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+                >
+                  <span className="flex size-3.5 shrink-0 items-center justify-center"><Check className="size-3.5 text-ok" aria-hidden /></span>
+                  <span>{done} done</span>
+                </button>
+              </li>
+            )}
+            {rows.map((t) => (
+              <li key={t.i} ref={t.i === activeAt ? activeRow : undefined} className="flex items-start gap-2">
+                <span className="mt-[0.1875rem] flex size-3.5 shrink-0 items-center justify-center">
+                  {t.status === "done" ? <Check className="size-3.5 text-ok" aria-label="done" /> : t.status === "active" && running ? <Spinner className="size-3" /> : <Circle className="size-3 text-muted-foreground/60" aria-label="to do" />}
+                </span>
+                <span className={cn("min-w-0 flex-1", t.status === "done" ? "text-muted-foreground line-through decoration-muted-foreground/40" : t.status === "active" ? "font-medium text-foreground" : "text-foreground/75")}>{t.text}</span>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
       )}
     </div>
   );

@@ -164,6 +164,26 @@ test("fx's `browser` command answers in the page", async ({ app }) => {
   await app.evaluate(() => window.factory.exec("rm -rf /tmp/browser"));
 });
 
+test("fx's `todos` and `integrate` commands answer in the page", async ({ app }) => {
+  type Run = (c: string) => Promise<{ code: number; output: string }>;
+  const run = (command: string) => app.evaluate(async (c) => {
+    const url = "/src/ui/fxCommands.ts";
+    const m = (await import(/* @vite-ignore */ url)) as { runPageCommand: Run };
+    return m.runPageCommand(c);
+  }, command);
+  try {
+    expect(await run(`todos done="Read the page" active="Make it white" pending="Check it"`)).toEqual({ code: 0, output: "1 of 3 done." });
+    // The same checklist the chat agent's update_todos shows.
+    await expect(app.getByRole("button", { name: /1 of 3 done/ })).toBeVisible();
+    expect((await run("todos maybe=x")).code).toBe(2);
+    expect((await run("integrate nope")).output).toMatch(/no integration "nope"/);
+    expect((await run("integrate")).output).toContain("resend (Resend)");
+  } finally {
+    await run("todos clear");
+  }
+  await expect(app.getByRole("button", { name: /of 3 done/ })).toBeHidden();
+});
+
 test.describe("the agent's own tools, through a scripted turn", () => {
   test.afterEach(async ({ app }) => {
     // The chat as it was: empty, no checklist.
