@@ -1,7 +1,7 @@
 # The package hub: the R2 bucket the indexer (worker/hub/) writes the index to, served at
 # hub.noveo.dev, and the indexer's Cron Trigger. The indexer's code is deployed by wrangler
 # (worker/hub/wrangler.jsonc); deploy it once before applying, as the trigger names it.
-# Not applied yet.
+# Applied with a token that has R2 and Workers Scripts edit (see README).
 
 variable "hub_host" {
   description = "Where the package index is served (an R2 custom domain under the primary zone). Empty: no hub."
@@ -23,6 +23,13 @@ resource "cloudflare_r2_custom_domain" "hub" {
   zone_id     = cloudflare_zone.site[var.primary_domain].id
   enabled     = true
   min_tls     = "1.2"
+}
+
+# The indexer's own bookkeeping, apart from the public bucket so no domain serves it.
+resource "cloudflare_r2_bucket" "hub_state" {
+  account_id = var.account_id
+  name       = "noveo-hub-state"
+  location   = "WEUR"
 }
 
 # The tab (noveo.dev) and the public pages read the index across origins.

@@ -7,7 +7,8 @@ type R2Bucket = {
   get(key: string): Promise<{ json<T>(): Promise<T> } | null>;
   put(key: string, value: string, opts?: { httpMetadata?: { contentType?: string; cacheControl?: string } }): Promise<unknown>;
 };
-type Env = { HUB: R2Bucket; GITHUB_TOKEN?: string };
+// HUB is public (hub.noveo.dev); STATE is private, for the indexer's bookkeeping only.
+type Env = { HUB: R2Bucket; STATE: R2Bucket; GITHUB_TOKEN?: string };
 
 function r2Store(bucket: R2Bucket): Store {
   return {
@@ -23,7 +24,7 @@ function r2Store(bucket: R2Bucket): Store {
 export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(
-      runIndexer({ fetch, store: r2Store(env.HUB), githubToken: env.GITHUB_TOKEN, log: (l) => console.log("[hub]", l) })
+      runIndexer({ fetch, store: r2Store(env.HUB), state: r2Store(env.STATE), githubToken: env.GITHUB_TOKEN, log: (l) => console.log("[hub]", l) })
         .then((r) => console.log("[hub] indexed", JSON.stringify(r))),
     );
   },

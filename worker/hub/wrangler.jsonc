@@ -10,6 +10,10 @@
   "account_id": "265acb62852095888449294d69cab519",
   "main": "entry.ts",
   "compatibility_date": "2026-11-25",
-  "r2_buckets": [{ "binding": "HUB", "bucket_name": "noveo-hub" }],
+  "r2_buckets": [
+    { "binding": "HUB", "bucket_name": "noveo-hub" },
+    // Private: the indexer's bookkeeping (repo heads, npm versions). No domain serves it.
+    { "binding": "STATE", "bucket_name": "noveo-hub-state" }
+  ],
   "observability": { "enabled": true }
 }

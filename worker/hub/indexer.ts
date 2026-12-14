@@ -33,7 +33,10 @@ export type Store = {
 
 export type IndexerDeps = {
   fetch: typeof fetch;
+  /** Where the public index goes (the bucket hub.noveo.dev serves). */
   store: Store;
+  /** Where the indexer keeps its own bookkeeping, kept out of the public bucket. Defaults to `store` (tests). */
+  state?: Store;
   /** Optional: raises GitHub's search limit. Nothing else needs it. */
   githubToken?: string;
   now?: () => Date;
@@ -199,7 +202,7 @@ async function repoEntries(deps: IndexerDeps, repo: Repo, head: string, publishe
 /** One indexing run: reads both sources, reuses what hasn't moved, writes the index and the state. */
 export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; npm: number; git: number; failed: string[]; skipped: string[] }> {
   const now = deps.now?.() ?? new Date();
-  const prev = (await deps.store.getJson<State>(STATE)) ?? { npm: {}, git: {} };
+  const prev = (await (deps.state ?? deps.store).getJson<State>(STATE)) ?? { npm: {}, git: {} };
   const next: State = { npm: {}, git: {} };
   const failed: string[] = [];
   const skipped: string[] = [];
@@ -233,6 +236,6 @@ export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; np
   const { meta, pages } = paginate(all, 200, now);
   for (const p of pages) await deps.store.putJson(`index/page-${p.page}.json`, p, { cacheSeconds: 300 });
   await deps.store.putJson("index/meta.json", meta, { cacheSeconds: 300 });
-  await deps.store.putJson(STATE, next);
+  await (deps.state ?? deps.store).putJson(STATE, next);
   return { total: all.length, npm: npm.length, git: git.length, failed, skipped };
 }
