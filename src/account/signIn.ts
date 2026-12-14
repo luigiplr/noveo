@@ -1,6 +1,6 @@
 // Every way into a Noveo account, and what Settings › Noveo does with one. OAuth runs in a
 // popup (src/ui/oauth/core.ts popupSignIn): a redirect would reload the tab and stop Linux.
-import { popupSignIn, randomSecret } from "@/ui/oauth/core";
+import { abortError, popupSignIn, randomSecret } from "@/ui/oauth/core";
 import { adoptTokens, authorizeUrl, installationId } from "@/ui/oauth/openai";
 import { updateSettings } from "@/ui/factory";
 import { configFor, saveProviderConfig } from "@/ui/settings";
@@ -77,15 +77,22 @@ export async function verifyEmailCode(email: string, otp: string) {
   return signedIn();
 }
 
+/** Closing the browser's passkey prompt is a cancel, like closing a popup: no error to show. */
+function quietCancel<T>(res: Parameters<typeof must<T>>[0] & { error: { code?: string } | null }) {
+  const code = res.error?.code;
+  if (code === "AUTH_CANCELLED" || code === "REGISTRATION_CANCELLED") throw abortError();
+  return must(res);
+}
+
 export async function signInPasskey() {
   const c = await authClient();
-  must(await c.signIn.passkey());
+  quietCancel(await c.signIn.passkey());
   return signedIn();
 }
 
 export async function addPasskey() {
   const c = await authClient();
-  must(await c.passkey.addPasskey({ name: deviceName() }));
+  quietCancel(await c.passkey.addPasskey({ name: deviceName() }));
 }
 
 export type PasskeyRow = { id: string; name?: string | null; createdAt?: string | Date | null };

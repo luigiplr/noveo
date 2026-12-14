@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyRound, LogOut, Mail, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { PRO_LIVE, useAccount } from "@/account/session";
 import {
   addPasskey, deleteAccount, listLinked, listPasskeys, removePasskey, signInChatGPT, signInSocial, signOut, unlink,
@@ -35,11 +36,13 @@ export function AccountSettings() {
   if (!user) {
     return (
       <div className="max-w-md space-y-5">
-        <h2 className="text-title font-medium tracking-tight">Noveo account</h2>
-        <p className="text-ui leading-relaxed text-muted-foreground">
-          You don't need one. Every feature works without it, on your own keys and hosts. {PRO_LIVE ? "An account is for what Pro adds: hosting on noveo.site and model credits." : "Hosting on noveo.site and model credits will come with an account."}
-        </p>
-        <SignInPanel title="Sign in" line="Your code, chats and keys stay in this browser." onChatGPT={chatgptForAgent} className="rounded-lg border p-4" />
+        {/* pr-8 keeps the text clear of the dialog's close button. */}
+        <PageHeader
+          title="Noveo account"
+          description={`You don't need one. Every feature works on your own keys and hosts. ${PRO_LIVE ? "An account is for what Pro adds: hosting on noveo.site and model credits." : "Hosting on noveo.site and model credits will come with an account."} Your code, chats and keys stay in this browser.`}
+          className="pr-8"
+        />
+        <SignInPanel title={null} onChatGPT={chatgptForAgent} className="rounded-lg border bg-card p-5" />
       </div>
     );
   }

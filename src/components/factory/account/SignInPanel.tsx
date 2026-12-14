@@ -22,7 +22,8 @@ type Busy = "chatgpt" | SocialId | "email" | "code" | "passkey" | null;
  * the ChatGPT sign-in for the agent.
  */
 export function SignInPanel({ title = "Sign in to Noveo", line, onChatGPT, className }: {
-  title?: string;
+  /** `null` leaves the heading out, where the page already names it. */
+  title?: string | null;
   line?: string;
   onChatGPT?: (useForAgent: () => Promise<void>) => void;
   className?: string;
@@ -90,11 +91,13 @@ export function SignInPanel({ title = "Sign in to Noveo", line, onChatGPT, class
 
   return (
     <div className={cn("space-y-2", className)}>
-      <div className="space-y-1 pb-1.5">
-        <h3 className="text-sm font-medium">{title}</h3>
-        {line && <p className="text-xs leading-relaxed text-muted-foreground">{line}</p>}
-      </div>
-      <Button variant="outline" className="h-10 w-full" disabled={!!busy} onClick={() => void run("chatgpt", async () => { const r = await signInChatGPT(); onChatGPT?.(r.useForAgent); })}>
+      {(title || line) && (
+        <div className="space-y-1 pb-1.5">
+          {title && <h3 className="text-sm font-medium">{title}</h3>}
+          {line && <p className="text-xs leading-relaxed text-muted-foreground">{line}</p>}
+        </div>
+      )}
+      <Button className="h-10 w-full" disabled={!!busy} onClick={() => void run("chatgpt", async () => { const r = await signInChatGPT(); onChatGPT?.(r.useForAgent); })}>
         {busy === "chatgpt" ? <Spinner className="size-4" /> : <BrandMark path={MARK_PATHS.openai} />} Continue with ChatGPT
       </Button>
       <div className="grid grid-cols-2 gap-2">
@@ -107,10 +110,10 @@ export function SignInPanel({ title = "Sign in to Noveo", line, onChatGPT, class
       <div className="flex items-center gap-2.5 py-1 text-2xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
       <form onSubmit={send} className="flex gap-2">
         <Input aria-label="Email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} className="h-10 min-w-0 flex-1" />
-        <Button type="submit" variant="secondary" className="h-10" disabled={!!busy || !email.trim()}>{busy === "email" && <Spinner />} Send code</Button>
+        <Button type="submit" variant="outline" className="h-10" disabled={!!busy}>{busy === "email" && <Spinner />} Send code</Button>
       </form>
       {error && <p className="text-xs text-destructive">{error}</p>}
-      <div className="flex items-center justify-between pt-0.5">
+      <div className="flex items-center justify-between border-t pt-2">
         <Button variant="ghost" size="sm" className="-ml-2 text-xs" disabled={!!busy} onClick={() => void run("passkey", () => signInPasskey())}>
           {busy === "passkey" ? <Spinner /> : <KeyRound className="size-3.5" />} Use a passkey
         </Button>
