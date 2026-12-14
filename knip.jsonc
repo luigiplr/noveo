@@ -7,7 +7,7 @@
       "entry": [
         // The App Router, served by vinext (vite.config.ts). Knip's Next.js plugin stays off because
         // `next` isn't a dependency; these are the files vinext loads by convention.
-        "app/**/{page,layout,error,global-error,not-found,sitemap}.{ts,tsx}",
+        "app/**/{page,layout,error,global-error,not-found,sitemap,robots,route}.{ts,tsx}",
         // Cloudflare Workers, each the `main` of its wrangler.jsonc: the site (worker/index.ts,
         // found through wrangler.jsonc), the package hub, the sandbox and the hosted sites' dispatcher.
         "worker/hub/entry.ts",

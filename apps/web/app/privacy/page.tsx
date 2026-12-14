@@ -1,6 +1,8 @@
 import { LegalShell, Section } from "@/components/legal/LegalShell";
+import { openGraph } from "@/seo";
 
-export const metadata = { title: "Privacy Policy · Noveo", description: "What Noveo keeps, and where your data goes." };
+const title = "Privacy Policy · Noveo", description = "What stays in your browser, what leaves it and where it goes, and what Noveo keeps. Your projects, chats and keys are stored on your device.";
+export const metadata = { title, description, alternates: { canonical: "/privacy" }, openGraph: openGraph(title, description, "/privacy") };
 
 export default function Privacy() {
   return (

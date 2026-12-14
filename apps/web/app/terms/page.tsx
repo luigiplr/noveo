@@ -1,6 +1,8 @@
 import { LegalShell, Section } from "@/components/legal/LegalShell";
+import { openGraph } from "@/seo";
 
-export const metadata = { title: "Terms of Use · Noveo", description: "The terms for using Noveo." };
+const title = "Terms of Use · Noveo", description = "The terms for using Noveo, the free, open-source AI app builder that runs in your browser.";
+export const metadata = { title, description, alternates: { canonical: "/terms" }, openGraph: openGraph(title, description, "/terms") };
 
 export default function Terms() {
   return (

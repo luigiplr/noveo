@@ -135,13 +135,3 @@ export function StackTicker() {
     </>
   );
 }
-
-export const STACK_TICKER_CSS = `
-.st { position: relative; display: inline-grid; vertical-align: bottom; text-align: left; }
-.st-item { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; opacity: 0; transition: opacity .18s ease; }
-.st-item[data-on] { opacity: 1; }
-.st[data-moving] .st-item { opacity: 0; }
-.st-item svg { width: .9em; height: .9em; flex: none; }
-.st-pts { position: absolute; left: 0; top: 0; pointer-events: none; }
-.st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-`;

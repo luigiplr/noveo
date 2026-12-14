@@ -1,12 +1,12 @@
-"use client";
 // noveo.dev's landing page: ridges at dusk, then what Noveo is, shown by doing it. The hero is a
 // shader (ridge.js); the sections below keep the landing's scenes in points (scenes.js): the tab
 // taken apart, the providers round the mark, the deploy targets and the wall with the ways round
 // it. Every picture is drawn by one three.js renderer, loaded after the page has painted, with
 // still SVG or plain markup standing in without WebGL. The app itself is at /app.
-import { useEffect, useRef, useState } from "react";
-import "@fontsource/spectral/300.css";
-import "@fontsource/spectral/400.css";
+//
+// A server component: the markup, the icons and the CSS reach the browser as HTML, and only the
+// islands that move (LandingEffects, StackTicker, Marquee, WorkspaceDemo, the footer's flag)
+// ship JavaScript.
 import nextjs from "simple-icons/icons/nextdotjs.svg?raw";
 import nodejs from "simple-icons/icons/nodedotjs.svg?raw";
 import tailwind from "simple-icons/icons/tailwindcss.svg?raw";
@@ -38,8 +38,11 @@ import { FX_PATH, FxLogo } from "@/components/factory/FxLogo";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { TAB_FRAME_CSS, TabFrame } from "./TabFrame";
-import { STACK_TICKER_CSS, StackTicker } from "./StackTicker";
-import { MARQUEE_CSS, Marquee } from "./Marquee";
+import { StackTicker } from "./StackTicker";
+import { Marquee } from "./Marquee";
+import { MARQUEE_CSS, STACK_TICKER_CSS } from "./islandCss";
+import { LandingEffects } from "./LandingEffects";
+import { homeGraph, jsonLd } from "@/seo";
 import { WorkspaceDemo } from "./WorkspaceDemo";
 import { PLATFORMS } from "./platforms";
 import { Footer } from "./Footer";
@@ -71,6 +74,7 @@ const LOGOS = {
 const GITHUB = "https://github.com/luigiplr/noveo";
 /** The nav's sections, in page order. */
 const SECTIONS: Array<[string, string]> = [["how", "How it works"], ["inside", "Inside"], ["models", "Models"], ["deploy", "Deploy"], ["privacy", "Privacy"]];
+const SECTION_IDS = SECTIONS.map(([id]) => id);
 
 function Glyph({ d, label }: { d: string; label?: string }) {
   return label
@@ -137,31 +141,10 @@ function Workspace() {
 }
 
 export function Landing() {
-  const root = useRef<HTMLDivElement>(null);
-  // The nav marks the section in view: the one crossing the upper third of the window.
-  const [at, setAt] = useState<string | null>(null);
-  useEffect(() => {
-    const seen = new Map<string, boolean>();
-    const io = new IntersectionObserver((es) => {
-      for (const e of es) seen.set(e.target.id, e.isIntersecting);
-      setAt(SECTIONS.map(([id]) => id).find((id) => seen.get(id)) ?? null);
-    }, { rootMargin: "-35% 0px -55% 0px" });
-    SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
-    return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    // The scenes load after the page has painted, drawn in a Worker where the browser can (sceneMount.ts).
-    let gone = false, scenes: { dispose(): void } | null = null;
-    const start = () => void import("./sceneMount").then(({ mountScenes }) => {
-      if (!gone && root.current) scenes = mountScenes(root.current, LOGOS);
-    });
-    const idle = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
-    if (idle) idle(start); else setTimeout(start, 200);
-    return () => { gone = true; scenes?.dispose(); };
-  }, []);
-
   return (
-    <div ref={root} className="landing dusk" data-tone="dark">
+    <div className="landing dusk" data-tone="dark">
+      <LandingEffects logos={LOGOS} sections={SECTION_IDS} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(homeGraph()) }} />
       <style dangerouslySetInnerHTML={{ __html: CSS + TAB_FRAME_CSS + STACK_TICKER_CSS + MARQUEE_CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 
@@ -175,7 +158,7 @@ export function Landing() {
         </a>
         <div className="d-links">
           <canvas className="l-scene d-pill" data-scene="bNav" aria-hidden="true" />
-          {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={at === id ? "true" : undefined}>{label}</a>)}
+          {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
         </div>
         <div className="d-actions">
           <a className="d-gh" href={GITHUB} target="_blank" rel="noopener" aria-label="Noveo on GitHub"><Glyph d={pathOf(github)} /></a>

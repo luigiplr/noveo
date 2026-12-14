@@ -6,7 +6,7 @@
 // so each view has its own URL.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { HUB, loadIndex, queryFrom, queryIndex, SORTS, type IndexEntry, type Query } from "@/ext/hubIndex";
-import { PART_KINDS } from "@/ext/manifest";
+import type { PartKind } from "@/ext/manifest";
 import { allTemplates, kindLabel, PackageCard, TemplateCard, variantOf } from "./cards";
 
 const SORT_LABEL: Record<(typeof SORTS)[number], string> = { downloads: "Popular", recent: "New", az: "A–Z" };
@@ -30,7 +30,8 @@ function useUrlQuery() {
 const noSubscribe = () => () => {};
 
 /** The search box and the kind pills, on the sky. */
-export function CatalogControls() {
+/** `kinds` comes from the server page (PART_KINDS): manifest.ts builds zod schemas, kept off the client. */
+export function CatalogControls({ kinds }: { kinds: readonly PartKind[] }) {
   const q = useUrlQuery();
   return (
     <>
@@ -42,7 +43,7 @@ export function CatalogControls() {
       </form>
       <nav className="hub-kinds" aria-label="Kinds">
         <a className="hub-pill" href={href(q, { type: undefined, page: 1 })} aria-current={!q.type ? "page" : undefined}>All</a>
-        {PART_KINDS.map((k) => <a key={k} className="hub-pill" href={href(q, { type: k, page: 1 })} aria-current={q.type === k ? "page" : undefined}>{kindLabel(k)}</a>)}
+        {kinds.map((k) => <a key={k} className="hub-pill" href={href(q, { type: k, page: 1 })} aria-current={q.type === k ? "page" : undefined}>{kindLabel(k)}</a>)}
       </nav>
     </>
   );

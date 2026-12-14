@@ -2,6 +2,7 @@
 // Monaco, xterm) is browser-only: app/page.tsx loads it on the client alone.
 import type { ReactNode } from "react";
 import "../src/style.css";
+import { KEYWORDS } from "@/seo";
 
 const DESCRIPTION = "Build Next.js apps and WordPress sites with AI, privately, in your browser. No sign-up. Use your own model.";
 
@@ -11,6 +12,18 @@ export const metadata = {
   metadataBase: new URL("https://noveo.dev"),
   title: "Noveo: Build apps with AI in your browser",
   description: DESCRIPTION,
+  applicationName: "Noveo",
+  keywords: KEYWORDS,
+  authors: [{ name: "Noveo", url: "https://github.com/luigiplr/noveo" }],
+  creator: "Noveo",
+  publisher: "Noveo",
+  category: "technology",
+  // Large image previews and full-length snippets in search results and answer engines.
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
+  // Crawlable icons for search results (they can't read the data: icon below) and home screens.
+  icons: { icon: [{ url: "/noveo-mark.svg", type: "image/svg+xml" }, { url: "/noveo-mark.png", sizes: "192x192", type: "image/png" }], apple: "/noveo-mark.png" },
+  appleWebApp: { title: "Noveo" },
+  formatDetection: { telephone: false },
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
@@ -25,7 +38,7 @@ export const metadata = {
 
 // On a phone: content under the notch (the top bar pads itself by the safe area), and the
 // keyboard shrinks the page so the composer stays above it.
-export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content", themeColor: "#0c0d0f", colorScheme: "dark light" };
 
 // The Arch mark (apps/relay/src-tauri/icons/trayTemplate.svg), monochrome, following the system's light or dark.
 const ICON =
