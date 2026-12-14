@@ -36,9 +36,10 @@ const THEME = `try{var m=localStorage.getItem("factory.theme")||"dark";if(m==="d
 
 // The welcome before first paint (src/components/factory/Welcome.tsx): a first visit, or
 // ?intro=1, hides the app until the welcome is dismissed. ?intro=0 and automated browsers
-// (the smoke and ui scripts) never see it.
+// (the smoke and ui scripts) never see it. An invite link (#join=) always covers it: the invite
+// (InviteWelcome.tsx) is shown instead, first visit or not.
 // Only on the app itself (/app): the landing page, Terms and Privacy show at once and download nothing.
-const INTRO = `try{if(location.pathname==="/app"){var q=new URLSearchParams(location.search).get("intro");if(q==="1"||(q!=="0"&&!navigator.webdriver&&!localStorage.getItem("v0id.introSeen")))document.documentElement.dataset.intro="on"}}catch(e){}`;
+const INTRO = `try{if(location.pathname==="/app"){var q=new URLSearchParams(location.search).get("intro");if(q==="1"||/[#&]join=/.test(location.hash)||(q!=="0"&&!navigator.webdriver&&!localStorage.getItem("v0id.introSeen")))document.documentElement.dataset.intro="on"}}catch(e){}`;
 // The Linux disk, as early as possible (public/disk-sw.js): register the Service Worker
 // before React loads and ask it to start downloading the boot set, so a first visit fetches
 // Linux while the welcome is open. src/ui/factory.ts registers the same script again later.

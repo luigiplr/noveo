@@ -12,6 +12,7 @@ import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { kv } from "@/ui/kv";
+import { codeInHash } from "@/collab/code";
 import { registerSlashCommand } from "./chat/commands";
 
 export const INTRO_SEEN = "v0id.introSeen";
@@ -24,9 +25,12 @@ const html = document.documentElement;
 const forced = new URLSearchParams(location.search).get("intro") === "1";
 let phase: WelcomePhase = html.dataset.intro === "on" ? (forced ? "open" : "checking") : "closed";
 const listeners = new Set<() => void>();
+/** An invite link opens InviteWelcome instead of the tour, which waits until the invite is done. */
+let invited = codeInHash(location.hash) !== null;
 const set = (p: WelcomePhase) => { phase = p; for (const l of listeners) l(); };
 
 const load = () => import("./WelcomeDialog");
+const InviteWelcome = lazy(() => import("./collab/InviteWelcome"));
 const WelcomeDialog = lazy(load);
 if (phase !== "closed") void load();
 
@@ -37,7 +41,7 @@ if (phase === "checking") {
       if (phase !== "checking") return;
       if (!seen) return set("open");
       try { localStorage.setItem(INTRO_SEEN, "1"); } catch {}
-      delete html.dataset.intro;
+      if (!invited) delete html.dataset.intro; // the invite keeps the app covered until it's done
       set("closed");
     })
     .catch(() => phase === "checking" && set("open"));
@@ -65,6 +69,19 @@ export function closeWelcome(then?: () => void) {
     delete html.dataset.intro;
     set("closed");
     then?.();
+  }, ms);
+}
+
+/** The invite is done (joined, or turned down): the app fades in, and the tour counts as seen. */
+export function endInvite(then?: () => void) {
+  // The tour stays away until the fade is over, so it never shows on the way out.
+  const done = () => { invited = false; for (const l of listeners) l(); then?.(); };
+  if (phase === "open" || phase === "checking") return closeWelcome(done);
+  const ms = reduced() ? 0 : 560;
+  html.dataset.intro = "leaving";
+  setTimeout(() => {
+    if (html.dataset.intro === "leaving") delete html.dataset.intro;
+    done();
   }, ms);
 }
 
@@ -98,10 +115,21 @@ if (import.meta.env.DEV) {
 /** onOpenSettings("providers"): Settings on the Model page with the provider list open (keys, self-hosted). */
 export function Welcome({ onOpenSettings }: { onOpenSettings: (page?: SettingsPage) => void }) {
   const p = useWelcomePhase();
-  if (p === "closed" || p === "checking") return null;
+  if (invited || p === "closed" || p === "checking") return null;
   return (
     <Suspense fallback={null}>
       <WelcomeDialog phase={p} onOpenSettings={onOpenSettings} />
+    </Suspense>
+  );
+}
+
+/** An invite link's welcome (collab/InviteWelcome.tsx), in place of the tour. Mounted once in App. */
+export function Invite() {
+  useWelcomePhase(); // renders again when the invite ends
+  if (!invited) return null;
+  return (
+    <Suspense fallback={null}>
+      <InviteWelcome />
     </Suspense>
   );
 }

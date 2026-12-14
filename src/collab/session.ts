@@ -19,7 +19,7 @@ import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import * as linux from "@/linux";
 import {
-  adoptChat, fileChanged, getState as factoryState, onFactory, openSharedProject, prefs, saveVersion, send,
+  adoptChat, fileChanged, getState as factoryState, linuxReady, onFactory, openSharedProject, prefs, saveVersion, send,
   type ChatItem, type PromptFile, type PromptImage,
 } from "@/ui/factory";
 import { modelLabel, providerLabel } from "@/ui/settings";
@@ -149,13 +149,15 @@ export const sharedDoc = () => s?.doc ?? null;
 
 const LOCAL = "local", DISK = "disk";
 
-function newSession(keys: RoomKeys): Session {
+/** announce: show yourself to the others now. Off for an invite that is still asking your name:
+ *  the project arrives, but nobody sees you until announce() (InviteWelcome.tsx). */
+function newSession(keys: RoomKeys, show = true): Session {
   const doc = new Y.Doc();
   const awareness = new Awareness(doc);
   // Our own presence is renewed every 15 s; someone silent for 30 s is gone. A dropped peer also
   // goes when its connection closes (transport.ts), which is sooner. It carries the name given
   // here, so the others see it from the first moment, not "Guest".
-  awareness.setLocalState({ user: { name: savedName() || "Guest", color: myColor() } });
+  awareness.setLocalState(show ? { user: { name: savedName() || "Guest", color: myColor() } } : null);
   const session: Session = {
     doc, awareness, keys,
     transport: null as unknown as Transport,
@@ -230,14 +232,17 @@ export async function startSharing(): Promise<void> {
 }
 
 /** Joins a session by its code (or a link with it). */
-export async function join(input: string): Promise<void> {
+/** Joins by code. quiet: connect and bring the project in without showing you yet, while an
+ *  invite asks your name (announce() shows you). Linux need not be up: the project waits for it. */
+export async function join(input: string, opts: { quiet?: boolean } = {}): Promise<void> {
   const code = parseCode(input);
   if (!code) { set({ error: "That code doesn't look right. It's three words and three digits." }); return; }
   if (state.phase !== "idle") return;
+  cancelled = false;
   set({ phase: "joining", code, role: "guest", error: null, ended: null, join: { found: false, link: null, copied: null } });
   try {
     const keys = await deriveKeys(code);
-    s = newSession(keys);
+    s = newSession(keys, !opts.quiet);
     set({ me: person() });
     wire();
     // The owner's doc arrives in one piece (their answer to our sync step 1): its meta says how
@@ -256,7 +261,7 @@ export async function join(input: string): Promise<void> {
       const t = setTimeout(() => { done(); reject(new Error("not-found")); }, 45_000);
       session.meta.observe(check);
       session.files.observe(check);
-      session.stop.push(done);
+      session.stop.push(() => { done(); reject(new Error("cancelled")); });
       check();
     });
     const owner = s.meta.get("owner") as number;
@@ -268,7 +273,10 @@ export async function join(input: string): Promise<void> {
     s.files.forEach((t, p) => { if (shared(p)) files.push([p, t.toString()]); });
     for (const [p, text] of files) synced.set(p, text);
     set({ join: { ...state.join!, copied: [0, files.length] } });
+    await linuxReady;
+    if (cancelled) throw new Error("cancelled");
     await linux.openShared(files, (n, total) => set({ join: { ...state.join!, copied: [n, total] } }));
+    if (cancelled) throw new Error("cancelled"); // turned down while copying: put their project back
     await openSharedProject(`shared-${shortCode(code)}`);
     set({ phase: "live", join: null });
     adoptRemoteChat();
@@ -279,12 +287,28 @@ export async function join(input: string): Promise<void> {
     scheduleFlush();
   } catch (e) {
     const notFound = (e as Error).message === "not-found";
-    if (!notFound) console.error("[collab] could not join", e);
+    const stopped = cancelled || (e as Error).message === "cancelled";
+    if (!notFound && !stopped) console.error("[collab] could not join", e);
     const reopen = state.join?.copied != null;
     await teardown();
     if (reopen) await linux.closeShared(null).then((id) => openSharedProject(id)).catch(() => {});
-    set({ phase: "idle", role: null, code: null, join: null, error: notFound ? "No one is sharing with that code right now." : "Couldn't join. Try again." });
+    set({ phase: "idle", role: null, code: null, join: null, error: stopped ? null : notFound ? "No one is sharing with that code right now." : "Couldn't join. Try again." });
   }
+}
+
+let cancelled = false;
+/** Stops a join that hasn't finished (an invite turned down); a finished one leaves without a copy. */
+export async function cancelJoin(): Promise<void> {
+  if (state.phase === "live" && state.role === "guest") return leave(false);
+  if (state.phase !== "joining") return;
+  cancelled = true;
+  await teardown();
+}
+
+/** Shows you to the others: after a quiet join, once you've a name and have agreed to the terms. */
+export function announce() {
+  if (!s || s.awareness.getLocalState() !== null) return;
+  s.awareness.setLocalState({ user: { name: savedName() || "Guest", color: myColor() } });
 }
 
 /** The owner ends the session for everyone; the others keep nothing unless they choose to. */

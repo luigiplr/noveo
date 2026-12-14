@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input, NO_AUTOFILL } from "@/components/ui/input";
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { join, leave, parseCodeInput, savedName, setName, takeJoinLink, useCollab } from "@/collab/session";
+import { join, leave, parseCodeInput, savedName, setName, useCollab } from "@/collab/session";
 import { Spinner } from "@/components/ui/spinner";
 
 const JOIN = "noveo:join", LEAVE = "noveo:leave";
@@ -20,7 +20,6 @@ export function JoinDialog() {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [name, setNameDraft] = useState(savedName() ?? "");
-  const [auto, setAuto] = useState(false);
   const phase = useCollab((s) => s.phase);
   const error = useCollab((s) => s.error);
   const linuxReady = useFactory((s) => s.linuxReady);
@@ -28,10 +27,8 @@ export function JoinDialog() {
 
   useEffect(() => {
     const onJoin = (e: Event) => { const c = (e as CustomEvent<{ code?: string }>).detail?.code; if (c) setCode(c); setOpen(true); };
+    // A #join= link opens the invite instead (InviteWelcome.tsx); this is for a code typed in.
     window.addEventListener(JOIN, onJoin);
-    // A #join= link opens it, and joins at once when you've a name here already (once Linux is up).
-    const linked = takeJoinLink();
-    if (linked) { setCode(linked); setOpen(true); setAuto(!!savedName()); }
     return () => window.removeEventListener(JOIN, onJoin);
   }, []);
 
@@ -39,9 +36,6 @@ export function JoinDialog() {
     if (needName) { if (!name.trim()) return; setName(name); }
     void join(code);
   };
-  useEffect(() => {
-    if (auto && linuxReady && phase === "idle") { setAuto(false); void join(code); }
-  }, [auto, linuxReady, phase, code]);
   // Joined: the dialog's work is done.
   useEffect(() => { if (phase === "live" && open) setOpen(false); }, [phase, open]);
 

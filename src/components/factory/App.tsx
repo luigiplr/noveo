@@ -18,7 +18,7 @@ import { DeployButton } from "./deploy/DeployButton";
 import { AccountMenu } from "./account/AccountMenu";
 import { SettingsDialog, type SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
-import { AboutButton, Welcome } from "./Welcome";
+import { AboutButton, Invite, Welcome } from "./Welcome";
 import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
@@ -187,6 +187,7 @@ export function App() {
       <Toaster position={mobile ? "top-center" : "bottom-center"} />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
+      <Invite />
       <JoinDialog />
       <LeaveDialog />
     </>

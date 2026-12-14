@@ -9,6 +9,8 @@
 //   4. The terms: a page of points gathers line by line while a band of light reads down it;
 //      agreeing lifts a share of its points into a seal with a check, which pulses once.
 //   5. Connect: step 3's mark, without the tiles; a stream rises into it on sign-in.
+//   6. An invite (InviteWelcome.tsx): the app being worked on, gathered from points, with each
+//      person here as a comet of light in their own colour, drifting over it as cursors do.
 // Imported only when the welcome opens (it pulls in three). DPR capped at 2, paused while the
 // canvas is off screen or the tab hidden, one still frame with reduced motion.
 import {
@@ -50,6 +52,8 @@ export type WelcomeScene = {
   connect(): void;
   /** Step 5: whether a source is in use (the mark keeps a soft tint). */
   setConnected(on: boolean): void;
+  /** Step 6: the colours of the people here, you included once you've a name (at most four). */
+  setPeople(colors: string[]): void;
   /** CSS colours for the current theme. */
   setColors(fg: string, accent: string, dark: boolean): void;
   dispose(): void;
@@ -375,7 +379,49 @@ type Fade = { mat: Material & { opacity: number }; base: number } | { uni: { val
  * @param opts.providers The Settings presets offered here (src/ui/settings.ts); the tiles name
  *   only those: ChatGPT, or OpenAI's key when sign-in is gone, then Anthropic, Kimi, any API.
  */
-export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; providers: string[] }): WelcomeScene {
+// Step 6's app window: each point gathers from somewhere in the box (aA) into its place, then
+// breathes a little.
+const INVITE_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uDpr;
+uniform float uSize;
+uniform float uForm;
+attribute vec3 aA;
+attribute vec4 aSeed;
+attribute float aAlpha;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  float k = clamp(uForm * 0.9 - aSeed.x * 0.5, 0.0, 1.0);
+  k = k * k * (3.0 - 2.0 * k);
+  vec3 p = mix(aA, position, k);
+  p.x += sin(uTime * 0.7 + aSeed.y * 6.2832) * 0.01;
+  p.y += cos(uTime * 0.6 + aSeed.z * 6.2832) * 0.01;
+  vTint = 0.0;
+  vAlpha = aAlpha * (0.25 + 0.75 * k) * (0.72 + 0.28 * sin(uTime * 1.4 + aSeed.w * 6.2832));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uDpr * (6.0 / -mv.z);
+}`;
+
+// Step 6's people: a head and a fading tail (positions set on the CPU each frame), shown by uOn.
+const COMET_VERT = /* glsl */ `
+uniform float uDpr;
+uniform float uSize;
+uniform float uOn;
+attribute float aAlpha;
+attribute float aSize;
+varying float vTint;
+varying float vAlpha;
+void main() {
+  vTint = 0.0;
+  vAlpha = aAlpha * uOn;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * aSize * uDpr * (6.0 / -mv.z);
+}`;
+
+export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; providers: string[]; start?: number }): WelcomeScene {
   const has = (id: string) => opts.providers.includes(id) || (id === "chatgpt" && opts.providers.includes("oauth-openai"));
   const PROVIDERS = TILES.filter((t) => (t.id === "openai" ? !has("chatgpt") && has("openai") : has(t.id))).slice(0, 4);
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
@@ -793,8 +839,86 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   root.add(s4);
   let shownAt = 0, accept = 0, acceptGoal = 0, acceptAt = -99;
 
+  // --- Step 6: an invite ---------------------------------------------------------------
+  const s5 = new Group();
+  const IW = 3.0, IH = 1.96;
+  const iFrame = roundRect(0, 0, IW, IH, 0.14);
+  const iHead = poly([[-IW / 2 + 0.1, IH / 2 - 0.28], [IW / 2 - 0.1, IH / 2 - 0.28]]);
+  const iCards = [-1.0, 0, 1.0].map((cx) => rect(cx - 0.42, -0.78, cx + 0.42, 0.12));
+  const N5 = 1500;
+  const iP = new Float32Array(N5 * 3), iA = new Float32Array(N5 * 3), iSeed = new Float32Array(N5 * 4), iAlpha = new Float32Array(N5);
+  for (let i = 0; i < N5; i++) {
+    // The frame, its header rule, a heading and a line of text, then three cards (edge and fill).
+    const q = rand();
+    let p: P2, al = 1;
+    if (q < 0.34) p = at(iFrame);
+    else if (q < 0.4) { p = at(iHead); al = 0.7; }
+    else if (q < 0.5) p = [-1.38 + rand() * 1.15, 0.5 + (rand() - 0.5) * 0.07];
+    else if (q < 0.56) { p = [-1.38 + rand() * 1.9, 0.33 + (rand() - 0.5) * 0.02]; al = 0.55; }
+    else {
+      const k = Math.floor(rand() * 3);
+      if (rand() < 0.6) { p = at(iCards[k]); al = 0.85; }
+      else { p = [(k - 1) * 1.0 - 0.38 + rand() * 0.76, -0.74 + rand() * 0.82]; al = 0.3; }
+    }
+    iP.set([p[0], p[1], (rand() - 0.5) * 0.04], i * 3);
+    iA.set([(rand() - 0.5) * 6, (rand() - 0.5) * 3.6, (rand() - 0.5) * 2.2], i * 3);
+    iSeed.set([rand(), rand(), rand(), rand()], i * 4);
+    iAlpha[i] = al;
+  }
+  const iGeo = new BufferGeometry();
+  iGeo.setAttribute("position", new BufferAttribute(iP, 3));
+  iGeo.setAttribute("aA", new BufferAttribute(iA, 3));
+  iGeo.setAttribute("aSeed", new BufferAttribute(iSeed, 4));
+  iGeo.setAttribute("aAlpha", new BufferAttribute(iAlpha, 1));
+  const inviteMat = soft(INVITE_VERT, 2.1, { uForm: { value: opts.reduced ? 2 : 0 } });
+  const invitePts = new Points(iGeo, inviteMat);
+  invitePts.frustumCulled = false;
+  s5.add(lines([iFrame], lineMat(false, 0.14)), invitePts);
+  // The people: a comet each, led by a small cursor in the same colour.
+  const TRAIL = 56;
+  const cursor = poly([[0, 0], [0, -0.22], [0.058, -0.168], [0.1, -0.252], [0.132, -0.236], [0.092, -0.152], [0.162, -0.152], [0, 0]]);
+  const PATHS = [
+    { cx: -0.35, cy: 0.05, ax: 1.05, ay: 0.52, w1: 0.37, w2: 0.53, p1: 0.0, p2: 1.1 },
+    { cx: 0.4, cy: -0.1, ax: 0.95, ay: 0.6, w1: 0.29, w2: 0.47, p1: 2.1, p2: 0.3 },
+    { cx: 0.0, cy: 0.0, ax: 1.15, ay: 0.45, w1: 0.43, w2: 0.31, p1: 4.0, p2: 2.6 },
+    { cx: -0.1, cy: -0.2, ax: 0.8, ay: 0.55, w1: 0.33, w2: 0.59, p1: 5.2, p2: 4.4 },
+  ];
+  let dark = true;
+  const comets = PATHS.map((path) => {
+    const pos = new BufferAttribute(new Float32Array(TRAIL * 3), 3);
+    const alpha = new Float32Array(TRAIL), size = new Float32Array(TRAIL);
+    for (let j = 0; j < TRAIL; j++) {
+      const f = j / TRAIL;
+      alpha[j] = j === 0 ? 1 : Math.pow(1 - f, 1.7) * 0.85;
+      size[j] = j === 0 ? 3.2 : 0.5 + (1 - f) * 1.3;
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", pos);
+    geo.setAttribute("aAlpha", new BufferAttribute(alpha, 1));
+    geo.setAttribute("aSize", new BufferAttribute(size, 1));
+    const base = new Color(0xffffff), shown = new Color(0xffffff);
+    const mat = soft(COMET_VERT, 2.2, { uColor: { value: shown }, uOn: { value: 0 } });
+    const pts = new Points(geo, mat);
+    pts.frustumCulled = false;
+    // Not in lineMats: its colour is the person's, not the theme's.
+    const arrowMat = new LineBasicMaterial({ color: shown, transparent: true, opacity: 0.95, depthWrite: false });
+    const arrow = lines([cursor], arrowMat);
+    s5.add(pts, arrow);
+    return { path, pos, mat, arrow, arrowMat, base, shown, on: 0, goal: 0 };
+  });
+  const shade = () => {
+    // On a light page a pastel needs depth to read; on a dark one it glows as it is.
+    for (const c of comets) c.shown.copy(c.base).lerp(new Color(0x000000), dark ? 0 : 0.38);
+  };
+  const head = (c: (typeof comets)[number], t: number): P2 => {
+    const q = c.path;
+    return [q.cx + q.ax * Math.sin(q.w1 * t + q.p1), q.cy + q.ay * Math.sin(q.w2 * t + q.p2)];
+  };
+  root.add(s5);
+  let inviteAt = 0;
+
   // --- fades between steps -------------------------------------------------------------
-  const groups = [s1, s2, s3, s4];
+  const groups = [s1, s2, s3, s4, s5];
   const fades: Fade[][] = groups.map((g) => {
     const out: Fade[] = [];
     const seen = new Set<unknown>();
@@ -807,10 +931,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     });
     return out;
   });
-  const vis = [1, 0, 0, 0];
-  let step = 0;
-  /** The group each step shows: the connect step (4) keeps step 3's mark. */
-  const groupOf = (i: number) => (i === 3 ? 3 : i === 4 ? 2 : Math.min(i, 2));
+  /** The group each step shows: the connect step (4) keeps step 3's mark; 5 is an invite. */
+  const groupOf = (i: number) => (i === 5 ? 4 : i === 3 ? 3 : i === 4 ? 2 : Math.min(i, 2));
+  let step = opts.start ?? 0;
+  const vis: number[] = groups.map((_, i) => (i === groupOf(step) ? 1 : 0));
   const applyVis = () => {
     groups.forEach((g, i) => {
       const v = vis[i];
@@ -865,7 +989,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const frame = (dt: number) => {
     time += dt;
     // Reduced motion: each step's still frame is a moment that shows what it means.
-    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0][step] : time;
+    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0, 4.2][step] : time;
     const gi = groupOf(step);
     if (!opts.reduced) for (let i = 0; i < groups.length; i++) vis[i] = MathUtils.damp(vis[i], i === gi ? 1 : 0, 6, dt);
     const connectMode = step === 4;
@@ -1004,6 +1128,25 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       s4.rotation.y = opts.reduced ? 0 : Math.sin(t * 0.3) * 0.12;
       s4.position.y = opts.reduced ? 0 : Math.sin(t * 0.7) * 0.025;
     }
+    if (s5.visible) {
+      inviteMat.uniforms.uForm.value = opts.reduced ? 2 : time - inviteAt;
+      for (const c of comets) {
+        c.on = opts.reduced ? c.goal : MathUtils.damp(c.on, c.goal, 3, dt);
+        c.mat.uniforms.uOn.value = c.on;
+        c.arrowMat.opacity *= c.on;
+        c.arrow.visible = c.on > 0.01;
+        if (c.on < 0.003) continue;
+        const arr = c.pos.array as Float32Array;
+        for (let j = 0; j < TRAIL; j++) {
+          const [x, y] = head(c, t - j * 0.028);
+          arr[j * 3] = x; arr[j * 3 + 1] = y; arr[j * 3 + 2] = 0.08;
+        }
+        c.pos.needsUpdate = true;
+        const [hx, hy] = head(c, t);
+        c.arrow.position.set(hx, hy, 0.1);
+      }
+      s5.position.y = opts.reduced ? 0 : Math.sin(t * 0.6) * 0.02;
+    }
     renderer.render(scene, camera);
   };
 
@@ -1031,6 +1174,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     setStep(i) {
       if (i === 0 && step !== 0 && !opts.reduced) newCycle(time); // back on step 1: type afresh
       if (i === 3 && step !== 3) shownAt = time; // the page gathers afresh each time it shows
+      if (i === 5 && step !== 5) inviteAt = time;
       step = i;
       if (opts.reduced) { vis.fill(0); vis[groupOf(i)] = 1; frame(0); }
     },
@@ -1048,7 +1192,18 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       connGoal = on ? 1 : 0;
       if (opts.reduced) frame(0);
     },
-    setColors(fgCss, accentCss, dark) {
+    setPeople(colors) {
+      comets.forEach((c, k) => {
+        const css = colors[k];
+        if (css) toColor(css, c.base);
+        c.goal = css ? 1 : 0;
+      });
+      shade();
+      if (opts.reduced) frame(0);
+    },
+    setColors(fgCss, accentCss, isDark) {
+      dark = isDark;
+      shade();
       toColor(fgCss, fg);
       toColor(accentCss, accent);
       for (const m of shaders) m.blending = dark ? AdditiveBlending : NormalBlending;
