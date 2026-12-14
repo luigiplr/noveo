@@ -82,20 +82,19 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
   const ways = (linked?.length ?? 0) + (keys?.length ?? 0);
 
   return (
-    <div className="max-w-xl space-y-6">
-      <div className="flex items-center gap-3 pr-8">
-        <h2 className="flex-1 text-title font-medium tracking-tight">Noveo account</h2>
-        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => void run("out", () => signOut())}>
-          <LogOut className="size-3.5" /> Sign out
-        </Button>
-      </div>
+    <div className="space-y-6">
+      {/* pr-8 keeps the title clear of the dialog's close button. */}
+      <h2 className="pr-8 text-title font-medium tracking-tight">Noveo account</h2>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
         <AccountAvatar name={user.name} email={user.email} className="size-10 text-title" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {user.name && <p className="truncate text-ui font-medium">{user.name}</p>}
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </div>
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => void run("out", () => signOut())}>
+          <LogOut className="size-3.5" /> Sign out
+        </Button>
       </div>
 
       <section className="space-y-2">
