@@ -3,6 +3,7 @@
 // makes that kind's project once Linux is up and lets the untouched "My app" go, so the visitor
 // starts in what they asked for with nothing left over.
 import type { ProjectKind } from "@/kinds";
+import { projectName } from "@/projectNames";
 import { isFrameworkKind } from "@/frameworks";
 import { deleteProject, getState, linuxReady, newProject, onFactory } from "./factory";
 
@@ -21,6 +22,7 @@ function untouched(): boolean {
 }
 
 let started = false;
+const names = () => getState().projects.map((p) => p.name);
 
 /**
  * Opens a new project of `kind` once Linux is up: the welcome always ends in a fresh project of
@@ -39,14 +41,14 @@ export async function startFirstProject(kind: ProjectKind): Promise<void> {
   if (kind === "next" && unused && starterKind === "next") return;
   let id: string;
   if (kind === "next") {
-    await newProject("My app");
+    await newProject(projectName(names()));
     id = getState().projectId ?? "";
   } else if (kind === "wordpress") {
     const { createWordPressProject } = await import("@/wp/actions");
-    id = await createWordPressProject("My site", "plugin");
+    id = await createWordPressProject(projectName(names()), "plugin");
   } else if (isFrameworkKind(kind)) {
     const { createFrameworkProject } = await import("@/frameworkProject");
-    id = await createFrameworkProject("My app", kind);
+    id = await createFrameworkProject(projectName(names()), kind);
   } else return;
   if (!starter || starter === id) return;
   // Only a starter nobody has used goes; anything else stays in the project list.

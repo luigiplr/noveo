@@ -2,6 +2,7 @@
 // versions, check_preview, and a Chat turn with the agent. It is main.ts's old wiring
 // behind a small store that the React views read (useFactory) and call.
 import { useSyncExternalStore } from "react";
+import { projectName } from "@/projectNames";
 // The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
 import type { AgentPair, AgentUi, ModelRoute } from "@/agent";
 import type { BrowserMcp } from "@/mcp/browserServer";
@@ -223,7 +224,8 @@ export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   watchPreviewFrame({
     frame: iframe,
     health: () => state.previewHealth,
-    onTurbo: () => state.linuxReady && state.lane === "turbo" && state.viewing === null,
+    // Not while next dev is stopped on purpose (a WordPress project, or the project went to another tab).
+    onTurbo: () => state.linuxReady && state.lane === "turbo" && state.viewing === null && !linux.nextIsPaused(),
     blank: () => state.frame.blank && state.projectTouched && !state.busy,
     quietMs: previewQuietMs,
     answers: () => fetchApp("/preview", { method: "HEAD", signal: AbortSignal.timeout(30_000) }).then((r) => (void r.arrayBuffer().catch(() => {}), true), () => false),
@@ -538,6 +540,8 @@ let chain = Promise.resolve();
  * Turbopack lane the open page hot-reloads over the guest WebSocket, so it is loaded again
  * only on a route change, a lane or version switch, or `force` (the user's rebuild).
  */
+/** A route show() held back while next dev restarted: loaded when it is up. */
+let heldRoute: string | null = null;
 export function show(at?: string, force = false): Promise<void> {
   chain = chain.then(async () => {
     // A WordPress project shows in its own pane (src/wp/), not on next dev.
@@ -567,6 +571,13 @@ export function show(at?: string, force = false): Promise<void> {
       let onTurbo = false;
       try { onTurbo = (iframe.contentWindow?.location.pathname ?? "").startsWith("/preview"); } catch {}
       if (!force && onTurbo && route === currentRoute()) {
+        set({ route, buildError: null });
+        return;
+      }
+      // next dev is on its way back (a project switch restarts it): loading now would show the
+      // bridge's "down" page. The frame loads at this route once it answers (onPreviewHealth).
+      if (linux.previewRestarting()) {
+        heldRoute = route;
         set({ route, buildError: null });
         return;
       }
@@ -1194,7 +1205,7 @@ export async function newChat() {
 
 /** /new: a new project from the starter app, opened, with a conversation of its own. */
 export async function newProjectCommand() {
-  await newProject(`Project ${state.projects.length + 1}`);
+  await newProject(projectName(state.projects.map((p) => p.name)));
 }
 
 /** /clear asks first: ClearProjectDialog shows while this is set. */
@@ -1452,7 +1463,11 @@ export async function start() {
       const was = state.previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
       // Brought back by the watchdog: load the preview on it again.
-      if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) void show(undefined, true);
+      if (h === "up" && was === "restarting" && state.lane === "turbo" && state.viewing === null) {
+        const at = heldRoute ?? undefined;
+        heldRoute = null;
+        void show(at, true);
+      }
     });
      refreshTouched();
     // Files written outside the agent and the editor (a shell, fx) count too.
@@ -1625,12 +1640,24 @@ async function opened() {
   await show("/", true);
 }
 
+/**
+ * The frame off the app while its files are swapped (another project opening, or this one going
+ * to another tab): left on it, Next's client reloads onto the half-swapped app and shows its 404,
+ * or keeps asking a dev server that has stopped. opened() loads it again. Returns the route it was on.
+ */
+export function parkPreview(): string {
+  const route = currentRoute();
+  if (iframe && state.lane === "turbo") iframe.src = "about:blank";
+  return route;
+}
 export async function openProject(id: string) {
   // The open one, unless it moved to another tab and is coming back (src/ui/projectMove.ts).
   if (id === state.projectId && linux.openProjectId() === id) return;
+  const route = parkPreview();
   try {
     await linux.switchProject(id);
   } catch (e) {
+    void show(route, true);
     if (e instanceof Error && e.name === "ProjectOpenElsewhereError") { set({ notice: "That project is open in another tab." }); await refreshProjects(); return; }
     throw e;
   }
@@ -1638,7 +1665,8 @@ export async function openProject(id: string) {
 }
 
 export async function newProject(name: string) {
-  await linux.createProject(name);
+  const route = parkPreview();
+  await linux.createProject(name).catch((e: unknown) => { void show(route, true); throw e; });
   await opened();
 }
 
@@ -1648,6 +1676,16 @@ export async function renameProject(id: string, name: string) {
 }
 
 export async function deleteProject(id: string) {
+  await dropProject(id);
+  await refreshProjects();
+}
+
+/** Several projects, one after another, with one refresh at the end. */
+export async function deleteProjects(ids: string[]) {
+  try { for (const id of ids) await dropProject(id); } finally { await refreshProjects(); }
+}
+
+async function dropProject(id: string) {
   await linux.deleteProject(id);
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.drawn`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
@@ -1655,7 +1693,6 @@ export async function deleteProject(id: string) {
   void import("@/secrets").then((s) => s.dropSecrets(id)).catch(() => {});
   const { clearFx } = await import("./fxHost");
   await clearFx(id);
-  await refreshProjects();
 }
 
 // --- a shared session (src/collab/session.ts) -------------------------------------------------

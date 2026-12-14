@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { projectName } from "@/projectNames";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, type LucideIcon } from "lucide-react";
@@ -47,7 +48,7 @@ const CARD = CHOICE_CARD;
 export function NewProjectDialog() {
   const d = useWpDialog();
   const open = d?.kind === "new";
-  const count = useFactory((s) => s.projects.length);
+  const names = useFactory((s) => s.projects).map((p) => p.name);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProjectKind>("next");
   const [start, setStart] = useState<Partial<Record<ProjectKind, string>>>({ next: "starter", wordpress: "plugin" });
@@ -63,7 +64,7 @@ export function NewProjectDialog() {
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); setTemplate(null); setPage("choose"); }
+    if (open) { setName(projectName(names)); setError(null); setBusy(false); setTemplate(null); setPage("choose"); }
     // /app?template=<slug>: a Next.js app, starting from that template.
     if (linked) { setKind("next"); setStart((s) => ({ ...s, next: "template" })); }
     // /app?stack=<kind>: that stack picked, when it's one this app has.
@@ -78,7 +79,7 @@ export function NewProjectDialog() {
   const close = () => { if (!busy) openWpDialog(null); };
 
   async function go() {
-    const title = name.trim() || `Project ${count + 1}`;
+    const title = name.trim() || projectName(names);
     setError(null);
     if (!wp) {
       if (current.id === "github") { openWpDialog(null); openSource({ kind: "import-github" }); return; }
@@ -129,7 +130,7 @@ export function NewProjectDialog() {
           <div key="backup" className="flex min-h-0 min-w-0 flex-1 flex-col animate-in fade-in slide-in-from-right-2 duration-200">
             <DialogHeader>
               <DialogTitle>Restore a backup</DialogTitle>
-              <DialogDescription>Into {name.trim() || `Project ${count + 1}`}, in this browser. You're signed in as a new admin, so the backup's passwords don't matter.</DialogDescription>
+              <DialogDescription>Into {name.trim() || "a new project"}, in this browser. You're signed in as a new admin, so the backup's passwords don't matter.</DialogDescription>
             </DialogHeader>
             <RestoreFlow name={name} php={php} onBusy={setBusy} onBack={() => setPage("choose")} onClose={() => openWpDialog(null)} />
           </div>
