@@ -17,7 +17,7 @@ import {
   type DataMessagePartProps,
   type ImageMessagePartProps,
 } from "@assistant-ui/react";
-import { ArrowDown, ArrowUp, Paperclip, Check, Copy, FileText, Pencil, RotateCcw, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, FileText, Pencil, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getState, send, useFactory } from "@/ui/factory";
@@ -41,6 +41,7 @@ import { Thought } from "./chat/Thought";
 import { Particles } from "./chat/Particles";
 import { useTurnStatus } from "@/ui/turnStatus";
 import { MODE, ModePicker } from "./chat/ModePicker";
+import { AddMenu } from "./chat/AddMenu";
 import { useChatMode } from "@/ui/planMode";
 import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
 import { useCollab } from "@/collab/session";
@@ -269,13 +270,7 @@ function Composer() {
               }}
             />
             <div className="flex items-center gap-1 px-2 pb-2">
-              <Tip label="Attach images or files">
-                <ComposerPrimitive.AddAttachment asChild>
-                  <Button type="button" variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Attach images or files">
-                    <Paperclip className="size-4" />
-                  </Button>
-                </ComposerPrimitive.AddAttachment>
-              </Tip>
+              <AddMenu />
               <ModelPicker onOpenSettings={openSettings} />
               <ModePicker />
               <span className="ml-auto" />
