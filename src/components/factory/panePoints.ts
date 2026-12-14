@@ -24,7 +24,7 @@ export function textPoints(text: string, at: { x: number; y: number; px: number;
     ctx.fillText(text, 2 * S, h / 2);
     const data = ctx.getImageData(0, 0, w, h).data;
     const ink: number[] = [];
-    for (let i = 3; i < data.length; i += 4) if (data[i] >= 110) ink.push((i - 3) / 4);
+    for (let i = 3; i < data.length; i += 4) if (data[i]! >= 110) ink.push((i - 3) / 4);
     return { ink, w, h };
   };
   const first = raster(1);
@@ -32,12 +32,12 @@ export function textPoints(text: string, at: { x: number; y: number; px: number;
   const S = Math.min(5, Math.max(1, Math.sqrt(n / first.ink.length)));
   const { ink, w, h } = raster(S);
   // Every ink pixel once, at its centre; a random few left out (or doubled) to make up `n`.
-  for (let i = ink.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [ink[i], ink[j]] = [ink[j], ink[i]]; }
+  for (let i = ink.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [ink[i], ink[j]] = [ink[j]!, ink[i]!]; }
   const left = at.align === "center" ? at.x - w / S / 2 : at.x - 2;
   const top = at.y - h / S / 2;
   const out: [number, number][] = [];
   for (let k = 0; k < n; k++) {
-    const p = ink[k % ink.length];
+    const p = ink[k % ink.length]!;
     const extra = k >= ink.length ? 0.35 : 0;
     out.push([left + ((p % w) + 0.5 + (rand() - 0.5) * extra) / S, top + (Math.floor(p / w) + 0.5 + (rand() - 0.5) * extra) / S]);
   }
@@ -72,20 +72,22 @@ export type Path = { pts: [number, number][]; accent: number; closed?: boolean; 
  * left out, where it meets another line), a closed one's start only once. About `n` in all: [x, y, accent].
  */
 export function evenPaths(paths: Path[], n: number): [number, number, number][] {
-  const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p.pts[i][0], q[1] - p.pts[i][1]), 0));
+  const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => { const o = p.pts[i]!; return a + Math.hypot(q[0] - o[0], q[1] - o[1]); }, 0));
   const total = lens.reduce((a, l) => a + l, 0);
   if (!total || n < 1) return [];
   const step = total / n;
   const out: [number, number, number][] = [];
   paths.forEach((p, k) => {
-    const m = Math.max(1, Math.round(lens[k] / step));
+    const len = lens[k]!, m = Math.max(1, Math.round(len / step));
     const from = p.inner ? 1 : 0, to = p.closed || p.inner ? m - 1 : m;
+    // seg stays below pts.length - 1, so both ends exist (every path has two points or more).
+    const segAt = (s: number) => { const u = p.pts[s]!, v = p.pts[s + 1]!; return Math.hypot(v[0] - u[0], v[1] - u[1]); };
     let seg = 0, segStart = 0;
     for (let i = from; i <= to; i++) {
-      const d = (i / m) * lens[k];
-      let segLen = Math.hypot(p.pts[seg + 1][0] - p.pts[seg][0], p.pts[seg + 1][1] - p.pts[seg][1]);
-      while (d > segStart + segLen && seg < p.pts.length - 2) { segStart += segLen; seg++; segLen = Math.hypot(p.pts[seg + 1][0] - p.pts[seg][0], p.pts[seg + 1][1] - p.pts[seg][1]); }
-      const f = segLen ? Math.min(1, (d - segStart) / segLen) : 0, a = p.pts[seg], b = p.pts[seg + 1];
+      const d = (i / m) * len;
+      let segLen = segAt(seg);
+      while (d > segStart + segLen && seg < p.pts.length - 2) { segStart += segLen; seg++; segLen = segAt(seg); }
+      const f = segLen ? Math.min(1, (d - segStart) / segLen) : 0, a = p.pts[seg]!, b = p.pts[seg + 1]!;
       out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, p.accent]);
     }
   });
@@ -103,29 +105,31 @@ export function roundedPath(b: Box & { r: number }): [number, number][] {
   corner(b.x + b.w - r, b.y + b.h - r, 0);
   corner(b.x + r, b.y + b.h - r, Math.PI / 2);
   corner(b.x + r, b.y + r, Math.PI);
-  out.push(out[0]);
+  out.push(out[0]!);
   return out;
 }
 
 /** `n` points spread evenly by length over closed polylines, each with its accent: [x, y, accent]. */
 export function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: number, rand: () => number, jitter = 1): [number, number, number][] {
-  const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p.pts[i][0], q[1] - p.pts[i][1]), 0));
+  const lens = paths.map((p) => p.pts.slice(1).reduce((a, q, i) => { const o = p.pts[i]!; return a + Math.hypot(q[0] - o[0], q[1] - o[1]); }, 0));
   const total = lens.reduce((a, l) => a + l, 0);
   if (!total) return [];
   const out: [number, number, number][] = [];
   paths.forEach((p, k) => {
-    const m = Math.max(4, Math.round((lens[k] / total) * n));
-    const step = lens[k] / m;
+    const len = lens[k]!;
+    const m = Math.max(4, Math.round((len / total) * n));
+    const step = len / m;
     const into = rand() * step;
     let seg = 0, segLen = 0;
     for (let i = 0; i < m; i++) {
       let d = into + i * step;
       for (seg = 0; seg < p.pts.length - 1; seg++) {
-        segLen = Math.hypot(p.pts[seg + 1][0] - p.pts[seg][0], p.pts[seg + 1][1] - p.pts[seg][1]);
+        const u = p.pts[seg]!, v = p.pts[seg + 1]!;
+        segLen = Math.hypot(v[0] - u[0], v[1] - u[1]);
         if (d <= segLen) break;
         d -= segLen;
       }
-      const a = p.pts[Math.min(seg, p.pts.length - 2)], b = p.pts[Math.min(seg + 1, p.pts.length - 1)];
+      const a = p.pts[Math.min(seg, p.pts.length - 2)]!, b = p.pts[Math.min(seg + 1, p.pts.length - 1)]!;
       const f = segLen ? Math.min(1, d / segLen) : 0;
       out.push([a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * 0.8 * jitter, a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * 0.8 * jitter, p.accent]);
     }
@@ -143,10 +147,10 @@ export function logoPoints(path: string, n: number, rand: () => number): Float32
   ctx.fill(new Path2D(path));
   const data = ctx.getImageData(0, 0, G, G).data;
   const inside: number[] = [];
-  for (let i = 0; i < G * G; i++) if (data[i * 4 + 3] > 128) inside.push(i);
+  for (let i = 0; i < G * G; i++) if (data[i * 4 + 3]! > 128) inside.push(i);
   const out = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) {
-    const at = inside.length ? inside[Math.floor(rand() * inside.length)] : 0;
+    const at = inside.length ? inside[Math.floor(rand() * inside.length)]! : 0;
     out[i * 2] = ((at % G) + rand()) / G - 0.5;
     out[i * 2 + 1] = (Math.floor(at / G) + rand()) / G - 0.5;
   }

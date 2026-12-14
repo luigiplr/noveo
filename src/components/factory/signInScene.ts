@@ -13,7 +13,8 @@ const WIN_L = 0, WIN_R = 1, INPUT = 2, CODE_R = 3, CODE_L = 4, OUT = 5, BACK = 6
 const LOOP = 7, CODE = 6;
 
 // The two windows and the input, as fractions of the picture (x, y, width, height).
-const LEFT = [0.07, 0.16, 0.33, 0.68], RIGHT = [0.6, 0.16, 0.33, 0.68], BOX = [0.11, 0.58, 0.25, 0.16];
+type Rect = readonly [x: number, y: number, w: number, h: number];
+const LEFT: Rect = [0.07, 0.16, 0.33, 0.68], RIGHT: Rect = [0.6, 0.16, 0.33, 0.68], BOX: Rect = [0.11, 0.58, 0.25, 0.16];
 const g = (n: number) => n.toFixed(4);
 
 const VERT = /* glsl */ `
@@ -87,7 +88,7 @@ function line(add: (x: number, y: number) => void, x0: number, y0: number, x1: n
     add(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u);
   }
 }
-function rect(add: (x: number, y: number) => void, [x, y, w, h]: number[], step: number, rand: () => number) {
+function rect(add: (x: number, y: number) => void, [x, y, w, h]: Rect, step: number, rand: () => number) {
   line(add, x, y, x + w, y, step, rand); line(add, x + w, y, x + w, y + h, step, rand);
   line(add, x + w, y + h, x, y + h, step, rand); line(add, x, y + h, x, y, step, rand);
 }
@@ -99,7 +100,7 @@ function dot(add: (x: number, y: number) => void, cx: number, cy: number, r: num
   }
 }
 /** A browser window: its frame, a title bar with three dots and an address pill, and `lines` of faint content (y and width, as fractions of the window). */
-function windowAt(add: (x: number, y: number) => void, [x, y, w, h]: number[], lines: Array<[number, number]>, rand: () => number) {
+function windowAt(add: (x: number, y: number) => void, [x, y, w, h]: Rect, lines: Array<[number, number]>, rand: () => number) {
   const STEP = 0.0085;
   rect(add, [x, y, w, h], STEP, rand);
   line(add, x, y + h * 0.17, x + w, y + h * 0.17, STEP, rand);
@@ -126,7 +127,7 @@ export function createSignInScene(container: HTMLElement, opts: { still: boolean
   windowAt(add(WIN_R), RIGHT, [[0.74, 0.7], [0.84, 0.5]], rand);
   rect(add(INPUT), BOX, 0.0085, rand);
   // The code: CODE short bars, each a small filled block of points; seed says which bar a point belongs to.
-  const bars = (kind: number, [x, y, w, h]: number[]) => {
+  const bars = (kind: number, [x, y, w, h]: Rect) => {
     const bw = w * 0.8 / (CODE * 1.25), bh = h * 0.16;
     for (let k = 0; k < CODE; k++) {
       const bx = x + w * 0.1 + k * bw * 1.25, by = y + h * 0.5 - bh / 2;

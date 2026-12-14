@@ -161,7 +161,8 @@ export function cssColor(css: string, exact = false): Color {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
-  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  const px = c.getImageData(0, 0, 1, 1).data;
+  const r = px[0]!, g = px[1]!, b = px[2]!;
   return new Color().setRGB(r / 255, g / 255, b / 255, exact ? LinearSRGBColorSpace : "srgb");
 }
 

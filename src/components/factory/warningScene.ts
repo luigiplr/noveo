@@ -55,11 +55,11 @@ void main() {
 
 /** `n` points along a polyline, in order, with a little spread across it. */
 function along(pts: [number, number][], n: number, rand: () => number, spread: number, out: number[]) {
-  const segs = pts.slice(1).map((q, i) => [pts[i], q, Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])] as const);
+  const segs = pts.slice(1).map((q, i) => { const p = pts[i]!; return [p, q, Math.hypot(q[0] - p[0], q[1] - p[1])] as const; });
   const total = segs.reduce((a, s) => a + s[2], 0);
   for (let i = 0; i < n; i++) {
     let d = rand() * total;
-    const s = segs.find((x) => (d -= x[2]) <= 0) ?? segs[segs.length - 1];
+    const s = segs.find((x) => (d -= x[2]) <= 0) ?? segs[segs.length - 1]!;
     const f = 1 + d / s[2];
     const [a, b] = [s[0], s[1]];
     out.push(a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * spread, a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * spread, 1, rand());

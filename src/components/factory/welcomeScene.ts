@@ -85,7 +85,8 @@ function toColor(css: string, out = new Color()) {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
-  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  const px = c.getImageData(0, 0, 1, 1).data;
+  const r = px[0]!, g = px[1]!, b = px[2]!;
   return out.setRGB(r / 255, g / 255, b / 255, "srgb");
 }
 
@@ -128,7 +129,7 @@ function textDots(text: string, x: number, y: number, h: number, keep: number, r
   c.fillText(text, 2, hh / 2);
   const data = c.getImageData(0, 0, w, hh).data, k = h / px, out: Array<[number, number, number]> = [];
   for (let i = 3; i < data.length; i += 4) {
-    if (data[i] < 110 || rand() > keep) continue;
+    if (data[i]! < 110 || rand() > keep) continue;
     const p = (i - 3) / 4, cx = p % w, cy = Math.floor(p / w);
     out.push([x + cx * k, y - (cy - hh / 2) * k, cx / w]);
   }
@@ -448,16 +449,18 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const dpr = { value: 1 };
   const shaders: ShaderMaterial[] = [];
   const lineMats: LineBasicMaterial[] = [];
-  const soft = (vert: string, size: number, uniforms: Record<string, { value: unknown }> = {}) => {
+  const soft = <U extends Record<string, { value: unknown }>>(vert: string, size: number, uniforms?: U) => {
+    const base = { uTime: { value: 0 }, uDpr: dpr, uSize: { value: size }, uColor: { value: fg }, uAccent: { value: accent }, uOpacity: { value: 1 } };
     const m = new ShaderMaterial({
       vertexShader: vert,
       fragmentShader: SOFT_FRAG,
-      uniforms: { uTime: { value: 0 }, uDpr: dpr, uSize: { value: size }, uColor: { value: fg }, uAccent: { value: accent }, uOpacity: { value: 1 }, ...uniforms },
+      uniforms: { ...base, ...uniforms },
       transparent: true,
       depthWrite: false,
     });
     shaders.push(m);
-    return m;
+    // Typed with the uniforms it was made with, so the frame reads them by name.
+    return m as ShaderMaterial & { uniforms: typeof base & U };
   };
   const lineMat = (accentLine = false, opacity = 1) => {
     const m = new LineBasicMaterial({ color: accentLine ? accent : fg, transparent: true, opacity, depthWrite: false });
@@ -474,13 +477,13 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const pill = roundRect(0, 0, PILL_W, PILL_H, PILL_H / 2);
   // With reduced motion the still frame shows the prompt above the app it built.
   const promptY = opts.reduced ? 1.42 : 0;
-  const win: Path[] = [
+  const win = [
     roundRect(1.05, 0, 2.9, 2.0, 0.14),
     poly([[-0.4, 0.74], [2.5, 0.74]]),
     rect(-0.2, 0.25, 1.05, 0.48),
     rect(-0.2, -0.62, 1.0, 0.02),
     rect(1.15, -0.62, 2.3, 0.02),
-  ];
+  ] as const;
   const A = new Float32Array(N1 * 3), B = new Float32Array(N1 * 3), seed1 = new Float32Array(N1 * 4), tint1 = new Float32Array(N1), text1 = new Float32Array(N1 * 2);
   for (let i = 0; i < N1; i++) {
     // The prompt: its bubble, and the typed text (placed along it in the shader).
@@ -514,9 +517,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   flowGeo.setAttribute("aSeed", new BufferAttribute(seed1, 4));
   flowGeo.setAttribute("aTint", new BufferAttribute(tint1, 1));
   flowGeo.setAttribute("aText", new BufferAttribute(text1, 2));
+  const flowWords = Array.from({ length: 14 }, () => new Vector4()), flowCum = new Array<number>(14).fill(1);
   const flowMat = soft(FLOW_VERT, 2.2, {
     uPhase: { value: 0 }, uLaunch: { value: 2 }, uLift: { value: promptY }, uStill: { value: opts.reduced ? 1 : 0 },
-    uWords: { value: Array.from({ length: 14 }, () => new Vector4()) }, uCum: { value: new Array(14).fill(1) }, uN: { value: 1 },
+    uWords: { value: flowWords }, uCum: { value: flowCum }, uN: { value: 1 },
   });
   const flow = new Points(flowGeo, flowMat);
   flow.frustumCulled = false;
@@ -531,14 +535,15 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   // the lines wrap, then a send pulse. Every loop lays out different words.
   const one = (size: number) => {
     const g = new BufferGeometry();
-    g.setAttribute("position", new BufferAttribute(new Float32Array(3), 3));
-    g.setAttribute("aAlpha", new BufferAttribute(new Float32Array([1]), 1));
+    const pos = new BufferAttribute(new Float32Array(3), 3), alpha = new BufferAttribute(new Float32Array([1]), 1);
+    g.setAttribute("position", pos);
+    g.setAttribute("aAlpha", alpha);
     g.setAttribute("aTint", new BufferAttribute(new Float32Array([1]), 1));
     const m = soft(DOT_VERT, size);
     const pt = new Points(g, m);
     pt.frustumCulled = false;
     s1.add(pt);
-    return { g, m, pt };
+    return { g, m, pt, pos, alpha };
   };
   const caret = one(7);
   const send = one(11);
@@ -555,7 +560,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       const wdt = 0.12 + Math.pow(rand(), 1.4) * 0.38;
       if (x + wdt > right) { if (line === 1) break; line = 1; x = left; }
       if (line === 1 && x + wdt > stop) break;
-      words.push([x, lines[line], wdt, c]);
+      words.push([x, lines[line]!, wdt, c]);
       c += wdt * TYPE_PER_W + 0.045 + rand() * 0.065; // its typing time, then a short gap
       x += wdt + 0.075;
     }
@@ -567,8 +572,8 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     let cum = 0;
     words.forEach((w, i) => {
       cum += w[2] / total;
-      (flowMat.uniforms.uWords.value as Vector4[])[i].set(w[0], w[1], w[2], w[3]);
-      (flowMat.uniforms.uCum.value as number[])[i] = i === words.length - 1 ? 1.0001 : cum;
+      flowWords[i]!.set(w[0], w[1], w[2], w[3]); // at most 14 words, one Vector4 each
+      flowCum[i] = i === words.length - 1 ? 1.0001 : cum;
     });
     flowMat.uniforms.uN.value = words.length;
   };
@@ -582,7 +587,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const frameLines = lines([tabFrame, tabShape, bar], lineMat(false, 0.55));
   const EN = 1400;
   const edgePos = new Float32Array(EN * 3), edgeS = new Float32Array(EN), edgeJ = new Float32Array(EN);
-  const perim = [tabFrame, tabShape, bar];
+  const perim = [tabFrame, tabShape, bar] as const;
   for (let i = 0; i < EN; i++) {
     const path = i < EN * 0.82 ? perim[0] : i < EN * 0.92 ? perim[1] : perim[2];
     const u = rand();
@@ -660,10 +665,11 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   });
   const CN = codeOrder.length;
   const codePos = new Float32Array(CN * 3), codeA = new Float32Array(CN), codeT = new Float32Array(codeTint);
-  for (let k = 0; k < CN; k++) codePos.set([codeXY[k * 2], codeXY[k * 2 + 1], 0.002], k * 3);
+  for (let k = 0; k < CN; k++) codePos.set([codeXY[k * 2]!, codeXY[k * 2 + 1]!, 0.002], k * 3);
   const codeGeo = new BufferGeometry();
   codeGeo.setAttribute("position", new BufferAttribute(codePos, 3));
-  codeGeo.setAttribute("aAlpha", new BufferAttribute(codeA, 1));
+  const codeAAttr = new BufferAttribute(codeA, 1);
+  codeGeo.setAttribute("aAlpha", codeAAttr);
   codeGeo.setAttribute("aTint", new BufferAttribute(codeT, 1));
   const code = new Points(codeGeo, soft(DOT_VERT, 1.35));
   const titleGeo = new BufferGeometry();
@@ -676,7 +682,8 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const caretPos = new Float32Array(KN * 3), caretBase = new Float32Array(KN * 2);
   for (let k = 0; k < KN; k++) caretBase.set([(rand() - 0.5) * 0.02, (rand() - 0.5) * 0.1], k * 2);
   const caretGeo = new BufferGeometry();
-  caretGeo.setAttribute("position", new BufferAttribute(caretPos, 3));
+  const caretPosAttr = new BufferAttribute(caretPos, 3);
+  caretGeo.setAttribute("position", caretPosAttr);
   caretGeo.setAttribute("aAlpha", new BufferAttribute(new Float32Array(KN).fill(0.95), 1));
   caretGeo.setAttribute("aTint", new BufferAttribute(new Float32Array(KN).fill(1), 1));
   const caretDots = new Points(caretGeo, soft(DOT_VERT, 1.8));
@@ -695,7 +702,8 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     bT[i] = rand() < 0.25 ? 1 : 0;
   }
   const bGeo = new BufferGeometry();
-  bGeo.setAttribute("position", new BufferAttribute(bPos, 3));
+  const bPosAttr = new BufferAttribute(bPos, 3);
+  bGeo.setAttribute("position", bPosAttr);
   bGeo.setAttribute("aAlpha", new BufferAttribute(bA, 1));
   bGeo.setAttribute("aTint", new BufferAttribute(bT, 1));
   const bouncers = new Points(bGeo, soft(DOT_VERT, 1.8));
@@ -732,9 +740,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const below = new Vector3(0.35, -2.5, 0.5);
   const mark = new Points(markGeo, markMat);
   mark.frustumCulled = false;
+  const haloOpacity = { value: 0.2 };
   const halo = new Mesh(
     new PlaneGeometry(3.6, 3.6),
-    new ShaderMaterial({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, uniforms: { uAccent: { value: accent }, uOpacity: { value: 0.2 } }, transparent: true, depthWrite: false }),
+    new ShaderMaterial({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, uniforms: { uAccent: { value: accent }, uOpacity: haloOpacity }, transparent: true, depthWrite: false }),
   );
   const haloMat = halo.material;
   let haloBase = 0.2;
@@ -778,9 +787,9 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   };
   /** Positions by tile; narrow shows at most three (Kimi goes first). */
   const layout = (narrow: boolean): Array<Slot | null> => {
-    const shown = PROVIDERS.map((_, i) => i).filter((i) => !(narrow && PROVIDERS.length > 3 && PROVIDERS[i].id === "moonshot"));
+    const shown = PROVIDERS.flatMap((p, i) => (narrow && PROVIDERS.length > 3 && p.id === "moonshot" ? [] : [i]));
     const at = LAYOUTS[shown.length] ?? [];
-    return PROVIDERS.map((_, i) => (shown.includes(i) ? at[shown.indexOf(i)] : null));
+    return PROVIDERS.map((_, i) => (shown.includes(i) ? at[shown.indexOf(i)] ?? null : null));
   };
   let slots: Array<Slot | null> = layout(false);
   const anchors = PROVIDERS.map(() => { const o = new Group(); s3.add(o); return o; });
@@ -814,8 +823,9 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     else {
       // A point on a line, by length (the heading is bolder: more points per unit).
       let u = rand() * rowLen, r = 0;
-      while (r < rows.length - 1 && u > rows[r][1] * rows[r][2]) { u -= rows[r][1] * rows[r][2]; r++; }
-      const [y, wdt, wt] = rows[r];
+      // r stays below rows.length.
+      while (r < rows.length - 1 && u > rows[r]![1] * rows[r]![2]) { u -= rows[r]![1] * rows[r]![2]; r++; }
+      const [y, wdt, wt] = rows[r]!;
       const f = u / (wdt * wt);
       b = [L0 + f * wdt, y + (rand() - 0.5) * (wt > 1.3 ? 0.05 : 0.025)];
       order = (r + f) / rows.length;
@@ -865,7 +875,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     else if (q < 0.56) { p = [-1.38 + rand() * 1.9, 0.33 + (rand() - 0.5) * 0.02]; al = 0.55; }
     else {
       const k = Math.floor(rand() * 3);
-      if (rand() < 0.6) { p = at(iCards[k]); al = 0.85; }
+      if (rand() < 0.6) { p = at(iCards[k]!); al = 0.85; }
       else { p = [(k - 1) * 1.0 - 0.38 + rand() * 0.76, -0.74 + rand() * 0.82]; al = 0.3; }
     }
     iP.set([p[0], p[1], (rand() - 0.5) * 0.04], i * 3);
@@ -948,10 +958,10 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const vis: number[] = groups.map((_, i) => (i === groupOf(step) ? 1 : 0));
   const applyVis = () => {
     groups.forEach((g, i) => {
-      const v = vis[i];
+      const v = vis[i]!;
       g.visible = v > 0.003;
       const e = v * v * (3 - 2 * v);
-      for (const f of fades[i]) { if ("uni" in f) f.uni.value = f.base * e; else f.mat.opacity = f.base * e; }
+      for (const f of fades[i]!) { if ("uni" in f) f.uni.value = f.base * e; else f.mat.opacity = f.base * e; }
       g.scale.setScalar(0.9 + 0.1 * e);
       g.position.z = (1 - e) * -0.8;
     });
@@ -1001,9 +1011,9 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
   const frame = (dt: number) => {
     time += dt;
     // Reduced motion: each step's still frame is a moment that shows what it means.
-    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0, 4.2, 0][step] : time;
+    const t = opts.reduced ? [3.9, 2.2, 0, 1.6, 0, 4.2, 0][step]! : time; // step is 0..6
     const gi = groupOf(step);
-    if (!opts.reduced) for (let i = 0; i < groups.length; i++) vis[i] = MathUtils.damp(vis[i], i === gi ? 1 : 0, 6, dt);
+    if (!opts.reduced) for (let i = 0; i < groups.length; i++) vis[i] = MathUtils.damp(vis[i]!, i === gi ? 1 : 0, 6, dt);
     const connectMode = step === 4;
     tilesVis = opts.reduced ? (connectMode ? 0 : 1) : MathUtils.damp(tilesVis, connectMode ? 0 : 1, 7, dt);
     conn = opts.reduced ? connGoal : MathUtils.damp(conn, connGoal, 3, dt);
@@ -1025,8 +1035,8 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       pillMat.opacity *= opts.reduced ? 1 : smooth(0, 0.3, ph) * (1 - smooth(L, L + 0.6, ph));
       winMat.opacity *= opts.reduced ? 1 : smooth(L + 1.4, L + 2.4, ph) * (1 - smooth(L + 4.0, L + 4.7, ph));
       // The caret: ahead of the word being typed, blinking once the words are done.
-      const ws = cycle.words;
-      let cx = ws[0][0], cy = ws[0][1];
+      const ws = cycle.words, w0 = ws[0]!; // a cycle always has a word
+      let cx = w0[0], cy = w0[1];
       for (const [x, y, wdt, t0] of ws) {
         if (ph < t0) break;
         cx = x + wdt * Math.min(1, (ph - t0) / (wdt * TYPE_PER_W)) + 0.04;
@@ -1034,15 +1044,15 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       }
       const blink = ph > cycle.end ? (Math.floor(ph * 2.4) % 2 ? 0.25 : 1) : 1;
       const caretOn = opts.reduced ? 0 : smooth(0.15, 0.4, ph) * (1 - smooth(L - 0.35, L - 0.2, ph));
-      (caret.g.attributes.position.array as Float32Array).set([cx, cy + lift, 0.02]);
-      caret.g.attributes.position.needsUpdate = true;
+      (caret.pos.array as Float32Array).set([cx, cy + lift, 0.02]);
+      caret.pos.needsUpdate = true;
       caret.m.uniforms.uOpacity.value *= caretOn * blink;
       // Send: a soft dot at the bubble's end that flares as the prompt goes.
       const flare = opts.reduced ? 0 : Math.exp(-Math.pow((ph - (L - 0.25)) * 6, 2));
-      (send.g.attributes.position.array as Float32Array).set([SEND_X, lift, 0.02]);
-      send.g.attributes.position.needsUpdate = true;
-      (send.g.attributes.aAlpha.array as Float32Array)[0] = 0.28 + 0.72 * flare;
-      send.g.attributes.aAlpha.needsUpdate = true;
+      (send.pos.array as Float32Array).set([SEND_X, lift, 0.02]);
+      send.pos.needsUpdate = true;
+      (send.alpha.array as Float32Array)[0] = 0.28 + 0.72 * flare;
+      send.alpha.needsUpdate = true;
       send.m.uniforms.uSize.value = 11 * (1 + flare * 0.8);
       send.m.uniforms.uOpacity.value *= opts.reduced ? 1 : 1 - smooth(L, L + 0.4, ph);
     }
@@ -1050,34 +1060,35 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       s2.rotation.y = Math.sin(t * 0.35) * 0.22;
       // The session types in, in order; what is typed shows, the rest waits.
       const head = typedAt(t);
-      for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k] <= head ? codeAlpha[k] : 0;
-      codeGeo.attributes.aAlpha.needsUpdate = true;
+      for (let k = 0; k < CN; k++) codeA[k] = codeOrder[k]! <= head ? codeAlpha[k]! : 0;
+      codeAAttr.needsUpdate = true;
       // The caret: after the newest typed point on its line, or at the start of the next line.
-      let cx = lineEnds[0][0], cy = lineEnds[0][1], best = -1;
-      for (let k = 0; k < CN; k++) if (codeOrder[k] <= head && codeOrder[k] > best) { best = codeOrder[k]; cx = codePos[k * 3] + 0.035; cy = lineEnds[Math.round((top - codePos[k * 3 + 1]) / lineH)]?.[1] ?? cy; }
-      if (head >= 1) [cx, cy] = lineEnds[lineEnds.length - 1];
+      // lineEnds has one entry per line of SESSION.
+      let cx = lineEnds[0]![0], cy = lineEnds[0]![1], best = -1;
+      for (let k = 0; k < CN; k++) { const o = codeOrder[k]!; if (o <= head && o > best) { best = o; cx = codePos[k * 3]! + 0.035; cy = lineEnds[Math.round((top - codePos[k * 3 + 1]!) / lineH)]?.[1] ?? cy; } }
+      if (head >= 1) [cx, cy] = lineEnds[lineEnds.length - 1]!;
       const blink = head < 1 || Math.sin(t * 6) > -0.2 ? 1 : 0.15;
-      for (let k = 0; k < KN; k++) caretPos.set([cx + caretBase[k * 2], cy + caretBase[k * 2 + 1], 0.003], k * 3);
-      caretGeo.attributes.position.needsUpdate = true;
+      for (let k = 0; k < KN; k++) caretPos.set([cx + caretBase[k * 2]!, cy + caretBase[k * 2 + 1]!, 0.003], k * 3);
+      caretPosAttr.needsUpdate = true;
       (caretDots.material).uniforms.uOpacity.value *= blink;
       if (!opts.reduced) {
         for (let i = 0; i < BN; i++) {
           for (let a = 0; a < 3; a++) {
             const k = i * 3 + a;
-            bPos[k] += bVel[k] * dt;
+            bPos[k]! += bVel[k]! * dt;
             const lo = a === 0 ? -box.x : a === 1 ? box.yBot : -box.z;
             const hi = a === 0 ? box.x : a === 1 ? box.yTop : box.z;
-            if (bPos[k] < lo) { bPos[k] = lo; bVel[k] = Math.abs(bVel[k]); }
-            else if (bPos[k] > hi) { bPos[k] = hi; bVel[k] = -Math.abs(bVel[k]); }
+            if (bPos[k]! < lo) { bPos[k] = lo; bVel[k] = Math.abs(bVel[k]!); }
+            else if (bPos[k]! > hi) { bPos[k] = hi; bVel[k] = -Math.abs(bVel[k]!); }
           }
         }
-        bGeo.attributes.position.needsUpdate = true;
+        bPosAttr.needsUpdate = true;
       }
     }
     if (s3.visible) {
       const live = slots.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
       const CYCLE = 2.8;
-      const auto = live[Math.floor(t / CYCLE) % live.length];
+      const auto = live[Math.floor(t / CYCLE) % live.length] ?? -1; // -1: no tile shown
       const want = hovered >= 0 && slots[hovered] ? hovered : auto;
       if (!connectMode && want !== active) { active = want; activeSince = t; }
       let since = opts.reduced ? 1.5 : t - activeSince;
@@ -1087,34 +1098,36 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       const projected = camera.position.z;
       anchors.forEach((a, i) => {
         const slot = slots[i];
-        tiles[i].hidden = !slot;
+        tiles[i]!.hidden = !slot;
         if (!slot) return;
         const on = i === active && !connectMode;
-        lift[i] = opts.reduced ? (on ? 1 : 0) : MathUtils.damp(lift[i], on ? 1 : 0, 7, dt);
+        const up = lift[i] = opts.reduced ? (on ? 1 : 0) : MathUtils.damp(lift[i]!, on ? 1 : 0, 7, dt);
         a.position.set(
-          slot[0] + Math.sin(t * 0.4 + i * 1.7) * 0.04 + Math.sign(slot[0]) * lift[i] * 0.05,
-          slot[1] + Math.sin(t * 0.55 + i * 2.3) * 0.05 + lift[i] * 0.06,
-          slot[2] + lift[i] * 0.45,
+          slot[0] + Math.sin(t * 0.4 + i * 1.7) * 0.04 + Math.sign(slot[0]) * up * 0.05,
+          slot[1] + Math.sin(t * 0.55 + i * 2.3) * 0.05 + up * 0.06,
+          slot[2] + up * 0.45,
         );
       });
       s3.updateMatrixWorld(true);
       anchors.forEach((a, i) => {
-        if (!slots[i]) return;
+        const slot = slots[i];
+        if (!slot) return;
         a.getWorldPosition(tmp);
         const depth = tmp.z;
         tmp.project(camera);
         const x = (tmp.x * 0.5 + 0.5) * w, y = (-tmp.y * 0.5 + 0.5) * h;
-        const scale = (projected / (projected - depth)) * (1 + lift[i] * 0.06);
-        const el = tiles[i];
-        const left = slots[i][0] < 0;
+        const up = lift[i]!, v2 = vis[2]!;
+        const scale = (projected / (projected - depth)) * (1 + up * 0.06);
+        const el = tiles[i]!;
+        const left = slot[0] < 0;
         el.style.transformOrigin = left ? "100% 50%" : "0 50%";
         el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${left ? "-100%" : "0"}, -50%) scale(${scale.toFixed(3)})`;
         el.style.zIndex = String(Math.round(depth * 100) + 100);
         el.dataset.on = i === active ? "1" : "";
-        el.style.opacity = String(tilesVis * vis[2] * vis[2] * (0.72 + 0.28 * lift[i] + (depth > 0 ? 0.1 : 0)));
+        el.style.opacity = String(tilesVis * v2 * v2 * (0.72 + 0.28 * up + (depth > 0 ? 0.1 : 0)));
       });
       // The stream: from the tile, over a curve, into the nearest point of the ring.
-      const from = connectMode ? below : anchors[active].position;
+      const from = connectMode ? below : (anchors[active]?.position ?? below);
       const dir = tmp.set(from.x, from.y, 0).normalize();
       const to = to3.set(dir.x * R, dir.y * R, 0);
       streamMat.uniforms.uP0.value.copy(from);
@@ -1127,7 +1140,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       markMat.uniforms.uHit.value = [to.x, to.y];
       markMat.uniforms.uConn.value = conn;
       const glow = rip > 0 ? Math.exp(-rip * 1.3) * Math.min(1, rip * 6) : 0;
-      haloMat.uniforms.uOpacity.value = (haloBase + glow * haloBase * 1.4) * vis[2] * vis[2];
+      haloOpacity.value = (haloBase + glow * haloBase * 1.4) * vis[2]! * vis[2]!;
       mark.scale.setScalar(1 + Math.sin(t * 1.4) * 0.008 + glow * 0.025);
     }
     if (s4.visible) {
@@ -1256,7 +1269,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
         const mat = m.material;
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
       });
-      tiles.forEach((el, i) => { el.removeEventListener("pointerenter", enter[i]); el.removeEventListener("pointerleave", leave); });
+      tiles.forEach((el, i) => { el.removeEventListener("pointerenter", enter[i]!); el.removeEventListener("pointerleave", leave); });
       tileLayer.remove();
       stack?.dispose();
 
