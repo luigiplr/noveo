@@ -43,7 +43,7 @@ export function parsePrompt(text: string, fileName: string): { name: string; des
       const d = parseYaml(m[1]);
       if (d && typeof d === "object") data = d as Record<string, unknown>;
     } catch (e) {
-      throw new Error(`${fileName}'s frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`);
+      throw new Error(`${fileName}'s frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`, { cause: e });
     }
   }
   const str = (k: string) => (typeof data[k] === "string" ? (data[k]).trim() : "");

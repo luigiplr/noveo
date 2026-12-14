@@ -58,7 +58,7 @@ export const vercel: OAuthProvider = {
       try { w?.close(); } catch {}
       if ((e as Error)?.name === "AbortError") throw e;
       if (signal?.aborted) throw abortError();
-      throw new Error(messageOf(e));
+      throw new Error(messageOf(e), { cause: e });
     }
   },
   async signOut() {

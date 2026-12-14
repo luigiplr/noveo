@@ -286,7 +286,7 @@ export async function fetchModels(s: ModelSettings): Promise<string[]> {
     throw new Error(
       cross
         ? `Couldn't reach ${new URL(s.baseUrl).host}.`
-        : `The request failed: ${(e as Error).message}`,
+        : `The request failed: ${(e as Error).message}`, { cause: e },
     );
   }
   if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Key rejected." : `Couldn't load models (${r.status}).`);

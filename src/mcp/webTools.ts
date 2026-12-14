@@ -158,9 +158,9 @@ async function get(url: string, accept: string): Promise<Fetched> {
     res = await netFetch(url, { headers: { accept }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
     if (err instanceof BlockedByBrowser) {
-      throw new Error(`${blockedLine(url, err)} Or try the project's GitHub repo, npm package, or search_docs.`);
+      throw new Error(`${blockedLine(url, err)} Or try the project's GitHub repo, npm package, or search_docs.`, { cause: err });
     }
-    if ((err as Error)?.name === "TimeoutError") throw new Error(`${url} took over ${TIMEOUT_MS / 1000} s`);
+    if ((err as Error)?.name === "TimeoutError") throw new Error(`${url} took over ${TIMEOUT_MS / 1000} s`, { cause: err });
     throw err;
   }
   const final = res.headers.get("x-v0id-final-url") || res.url || url;

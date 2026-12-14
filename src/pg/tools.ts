@@ -74,7 +74,7 @@ export async function migrate(db: ToolDb, files: Migration[]): Promise<string> {
         await tx.query("insert into __migrations (name) values ($1)", [name]);
       });
     } catch (e) {
-      throw new Error(`${name} failed, nothing of it was applied: ${(e as Error).message}${applied.length ? `\n(Applied before it: ${applied.join(", ")})` : ""}`);
+      throw new Error(`${name} failed, nothing of it was applied: ${(e as Error).message}${applied.length ? `\n(Applied before it: ${applied.join(", ")})` : ""}`, { cause: e });
     }
     applied.push(name);
   }

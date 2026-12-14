@@ -53,7 +53,7 @@ export const pollinations: OAuthProvider = {
       return store.status();
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
-      throw new Error(messageOf(e));
+      throw new Error(messageOf(e), { cause: e });
     }
   },
   // Revoked on the user's Pollinations dashboard; signing out here forgets it.

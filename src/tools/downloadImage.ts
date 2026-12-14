@@ -28,7 +28,7 @@ export function downloadImageTool(changed: (path: string) => void, place: ImageP
       try {
         image = await fetchRemoteImage(String(url), netFetch, beyondBrowser, signal);
       } catch (error) {
-        if (error instanceof BlockedByBrowser) throw new Error(blockedLine(String(url), error));
+        if (error instanceof BlockedByBrowser) throw new Error(blockedLine(String(url), error), { cause: error });
         throw error;
       }
       const fromUrl = new URL(String(url)).pathname.split("/").pop()?.replace(/\.[a-z0-9]+$/i, "");

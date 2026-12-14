@@ -54,7 +54,7 @@ export const huggingface: OAuthProvider = {
       return store.status();
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
-      throw new Error(messageOf(e));
+      throw new Error(messageOf(e), { cause: e });
     }
   },
   // HF publishes no revoke endpoint: the app stays listed in the user's connected apps until removed there.

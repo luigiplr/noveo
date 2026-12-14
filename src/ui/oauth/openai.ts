@@ -139,7 +139,7 @@ export const openai: OAuthProvider = {
       return store.status();
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
-      throw new Error(messageOf(e));
+      throw new Error(messageOf(e), { cause: e });
     }
   },
   signOut: () => store.clear(),

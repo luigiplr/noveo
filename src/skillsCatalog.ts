@@ -55,7 +55,7 @@ export function parseSkill(text: string): { name: string; description: string; l
   try {
     data = parseYaml(m[1]);
   } catch (e) {
-    throw new Error(`SKILL.md's frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`);
+    throw new Error(`SKILL.md's frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`, { cause: e });
   }
   const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   const name = typeof d.name === "string" ? d.name.trim() : "";

@@ -473,7 +473,7 @@ export async function bootLinux(status: Status) {
     });
   } catch (e) {
     const msg = String((e as Error).message ?? e);
-    if (/404|not found|fetch/i.test(msg)) throw new Error(`The Linux disk images are missing: run \`node scripts/bake-disk.mjs\` (${msg})`);
+    if (/404|not found|fetch/i.test(msg)) throw new Error(`The Linux disk images are missing: run \`node scripts/bake-disk.mjs\` (${msg})`, { cause: e });
     throw e;
   }
   // The data disk must be whole: a corrupt overlay (two kernels once wrote it at the same time)

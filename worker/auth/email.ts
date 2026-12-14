@@ -26,6 +26,6 @@ export async function sendCode(env: EmailEnv, to: string, code: string): Promise
     // Email Sending's errors carry a code (E_RECIPIENT_PLAN_RESTRICTED, E_RATE_LIMIT_EXCEEDED...).
     const why = (e as { code?: string }).code ?? (e as Error).message;
     console.error(`[auth] the sign-in email didn't send: ${why}`);
-    throw new Error(`The sign-in email didn't send (${why}).`);
+    throw new Error(`The sign-in email didn't send (${why}).`, { cause: e });
   }
 }
