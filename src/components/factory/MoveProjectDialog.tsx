@@ -23,11 +23,10 @@ export function MoveProjectDialogs() {
     const moving = ask.phase === "moving";
     return (
       <Dialog open onOpenChange={(open) => { if (!open && !moving) closeAsk(); }}>
-        <DialogContent nested size="sm" showCloseButton={!moving} onOpenAutoFocus={(e) => e.preventDefault()} onFocusOutside={(e) => e.preventDefault()}>
+        <DialogContent nested size="sm" aria-describedby={undefined} showCloseButton={!moving} onOpenAutoFocus={(e) => e.preventDefault()} onFocusOutside={(e) => e.preventDefault()}>
           <DialogMedia className="h-44"><MovePicture kind={ask.kind} moving={moving} from="Other tab" to="This tab" /></DialogMedia>
           <DialogHeader>
             <DialogTitle>{ask.name} is open in another tab</DialogTitle>
-            <DialogDescription>Your browser won't switch tabs for us. Move it here and keep working in this tab.</DialogDescription>
           </DialogHeader>
           {ask.phase === "failed" && <DialogBody><p className="text-ui text-destructive">{ask.note}</p></DialogBody>}
           <DialogFooter>
