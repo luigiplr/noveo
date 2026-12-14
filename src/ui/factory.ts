@@ -1676,6 +1676,12 @@ export async function renameProject(id: string, name: string) {
 }
 
 export async function deleteProject(id: string) {
+  // The open one: this tab moves to the latest other project here (or a new one) first.
+  if (id === state.projectId) {
+    const next = [...state.projects].filter((p) => p.id !== id && !p.elsewhere).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (next) await openProject(next.id);
+    else await newProject(projectName(state.projects.map((p) => p.name)));
+  }
   await dropProject(id);
   await refreshProjects();
 }

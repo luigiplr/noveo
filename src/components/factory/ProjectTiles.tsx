@@ -3,7 +3,7 @@
 // there, or onto "Projects" in the breadcrumb to take it out. Covers come from each project's
 // checkpoints (src/ui/checkpoints.ts).
 import { useEffect, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
-import { Folder, FolderInput, FolderPlus, MoreHorizontal } from "lucide-react";
+import { Folder, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -45,7 +45,7 @@ function Cover({ p, className }: { p: ProjectMeta; className?: string }) {
     <span className={cn("relative block overflow-hidden border bg-surface", className)}>
       {cover === undefined ? <Skeleton className="absolute inset-0 rounded-none" />
         : cover ? <img src={cover} alt="" className="size-full object-cover object-top" />
-        : <span className="grid size-full place-items-center"><ProjectMark kind={kindId(p)} className="size-[28%] max-w-7 text-muted-foreground/40" /></span>}
+        : <span className="grid size-full place-items-center"><ProjectMark kind={kindId(p)} className="size-[34%] min-w-3 max-w-7 text-muted-foreground/60" /></span>}
     </span>
   );
 }
@@ -98,7 +98,7 @@ function statusLine(p: ProjectMeta) {
   return p.elsewhere ? "Open in another tab" : p.wp?.site ? `Linked to ${new URL(p.wp.site).hostname}` : p.updatedAt ? `Edited ${ago(p.updatedAt)}` : "Not edited yet";
 }
 
-function ProjectMenu({ p, current, folders, onRename, onDelete, className }: { p: ProjectMeta; current: boolean; folders: string[]; onRename: () => void; onDelete: () => void; className?: string }) {
+function ProjectMenu({ p, folders, onRename, onDelete, className }: { p: ProjectMeta; folders: string[]; onRename: () => void; onDelete: () => void; className?: string }) {
   const [naming, setNaming] = useState(false);
   return (
     <DropdownMenu modal={false} onOpenChange={(o) => { if (!o) setNaming(false); }}>
@@ -108,7 +108,7 @@ function ProjectMenu({ p, current, folders, onRename, onDelete, className }: { p
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onSelect={onRename} className="text-ui">Rename</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onRename} className="text-ui"><Pencil /> Rename</DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="text-ui"><FolderInput /> Move to</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-48">
@@ -130,21 +130,17 @@ function ProjectMenu({ p, current, folders, onRename, onDelete, className }: { p
             )}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        {!current && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onDelete} className="text-ui">Delete…</DropdownMenuItem>
-          </>
-        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onDelete} className="text-ui"><Trash2 /> Delete…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function DeleteAsk({ name, onKeep, onDelete, className }: { name: string; onKeep: () => void; onDelete: () => void; className?: string }) {
+function DeleteAsk({ name, open, onKeep, onDelete, className }: { name: string; open?: boolean; onKeep: () => void; onDelete: () => void; className?: string }) {
   return (
     <div className={cn("flex flex-col gap-2 rounded-lg border bg-popover p-2.5 shadow-md", className)} role="alertdialog" aria-label={`Delete ${name}?`}>
-      <span className="text-xs">Delete {name}? Its files and history go too.</span>
+      <span className="text-xs">Delete {name}? Its files and history go too.{open ? " This tab switches to your latest other project." : ""}</span>
       <span className="flex justify-end gap-1.5">
         <Button size="xs" variant="ghost" onClick={onKeep}>Keep</Button>
         <Button size="xs" variant="destructive" onClick={onDelete}>Delete</Button>
@@ -208,16 +204,23 @@ export function ProjectCard(props: ItemProps) {
           <NameInput initial={p.name} onDone={(name) => { setMode("idle"); if (name && name !== p.name) void renameProject(p.id, name); }} />
         </div>
       )}
-      {mode === "delete" && <DeleteAsk name={p.name} onKeep={() => setMode("idle")} onDelete={remove} className="absolute inset-x-1.5 bottom-1.5" />}
+      {mode === "delete" && <DeleteAsk name={p.name} open={current} onKeep={() => setMode("idle")} onDelete={remove} className="absolute inset-x-1.5 bottom-1.5" />}
       {!p.elsewhere && mode === "idle" && !selecting && (
         <ProjectMenu
-          p={p} current={current} folders={folders} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
+          p={p} folders={folders} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
           className="absolute top-3 right-3 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
         />
       )}
     </li>
   );
 }
+
+/** The list's columns (AllProjects.tsx draws the header on the same grid): name, stack, last edited. */
+export const LIST_COLS = "grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-4 sm:grid-cols-[minmax(0,1fr)_8rem_8.5rem]";
+const ROW = cn(LIST_COLS, "h-11 w-full rounded-md pr-10 pl-2 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60");
+/** The thumbnail's place in a row: the checkbox sits over it, so the row needs no gutter for one. */
+const THUMB = "relative aspect-[4/3] w-9 shrink-0";
+const PICK_ON_THUMB = "absolute top-1/2 left-[17px] -translate-y-1/2";
 
 export function ProjectRow(props: ItemProps) {
   const { p, current, selecting, selectable, picked, onPick, folders, showFolder } = props;
@@ -231,38 +234,49 @@ export function ProjectRow(props: ItemProps) {
         disabled={selecting ? !selectable : blocked && !current}
         aria-current={current || undefined}
         aria-pressed={selecting && selectable ? picked : undefined}
-        className={cn(
-          "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg py-1.5 pr-12 pl-10 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 sm:grid-cols-[auto_minmax(0,1fr)_9rem_9rem]",
-          picked ? "bg-agent/10" : "hover:bg-accent/60",
-        )}
+        className={cn(ROW, picked ? "bg-agent/10" : "hover:bg-accent/60")}
       >
-        <span className="relative">
-          <Cover p={p} className="aspect-[4/3] w-12 rounded-md" />
-          {mode === "working" && <span className="absolute inset-0 grid place-items-center rounded-md bg-background/60"><Spinner className="size-4" /></span>}
-        </span>
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className={THUMB}>
+            <Cover p={p} className={cn("size-full rounded-[5px] transition-opacity", (selecting || picked) && selectable && "opacity-40")} />
+            {mode === "working" && <span className="absolute inset-0 grid place-items-center rounded-[5px] bg-background/60"><Spinner className="size-3.5" /></span>}
+          </span>
           <span className="truncate text-ui font-medium">{p.name}</span>
-          {current && <span className="shrink-0 text-2xs text-agent">Open</span>}
+          {current && <span className="shrink-0 rounded-full bg-agent/12 px-1.5 py-px text-2xs font-medium text-agent">Open</span>}
           {showFolder && p.folder && <span className="hidden shrink-0 items-center gap-1 text-2xs text-muted-foreground sm:flex"><Folder className="size-3" />{p.folder}</span>}
         </span>
         <span className="hidden min-w-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-          <ProjectMark kind={kind} className="size-3" /><span className="truncate">{kindOf(kind).label}</span>
+          <ProjectMark kind={kind} className="size-3 shrink-0" /><span className="truncate">{kindOf(kind).label}</span>
         </span>
-        <span className="truncate text-right text-xs text-muted-foreground sm:text-left">{statusLine(p)}</span>
+        <span className="truncate text-xs text-muted-foreground tabular-nums">{p.elsewhere ? "In another tab" : statusLine(p).replace(/^Edited /, "")}</span>
       </button>
-      {selectable && mode === "idle" && <Pick name={p.name} picked={picked} selecting={selecting} onPick={onPick} className="absolute top-1/2 left-2.5 -translate-y-1/2" />}
+      {selectable && mode === "idle" && <Pick name={p.name} picked={picked} selecting={selecting} onPick={onPick} className={PICK_ON_THUMB} />}
       {mode === "rename" && (
-        <div className="absolute inset-y-1 right-12 left-24 z-10 rounded-lg border bg-popover p-1 shadow-md">
+        <div className="absolute inset-y-0.5 right-10 left-14 z-10 rounded-lg border bg-popover p-1 shadow-md">
           <NameInput initial={p.name} onDone={(name) => { setMode("idle"); if (name && name !== p.name) void renameProject(p.id, name); }} />
         </div>
       )}
-      {mode === "delete" && <DeleteAsk name={p.name} onKeep={() => setMode("idle")} onDelete={remove} className="absolute top-full right-2 z-10 w-64" />}
+      {mode === "delete" && <DeleteAsk name={p.name} open={current} onKeep={() => setMode("idle")} onDelete={remove} className="absolute top-full right-2 z-10 w-64" />}
       {!p.elsewhere && mode === "idle" && !selecting && (
         <ProjectMenu
-          p={p} current={current} folders={folders} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
-          className="absolute top-1/2 right-2.5 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+          p={p} folders={folders} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
+          className="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
         />
       )}
+    </li>
+  );
+}
+
+/** The list's first row: a new project. */
+export function NewProjectRow({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <li>
+      <button type="button" aria-label="New project" onClick={onClick} disabled={disabled} className={cn(ROW, "text-muted-foreground hover:bg-accent/60 hover:text-foreground disabled:opacity-50")}>
+        <span className="flex min-w-0 items-center gap-3">
+          <span className={cn(THUMB, "grid place-items-center rounded-[5px] border border-dashed")}><Plus className="size-3.5" /></span>
+          <span className="text-ui">New project</span>
+        </span>
+      </button>
     </li>
   );
 }
@@ -276,10 +290,10 @@ function FolderMenu({ name, onRename, className }: { name: string; onRename: () 
         <Button size="icon-xs" variant="secondary" aria-label={`More for ${name}`} className={cn("shadow-xs", className)}><MoreHorizontal /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem onSelect={onRename} className="text-ui">Rename</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onRename} className="text-ui"><Pencil /> Rename</DropdownMenuItem>
         <DropdownMenuSeparator />
         {/* Its projects stay: they go back to the top level. */}
-        <DropdownMenuItem variant="destructive" onSelect={() => void deleteFolder(name)} className="text-ui">Delete folder</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => void deleteFolder(name)} className="text-ui"><Trash2 /> Delete folder</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -330,17 +344,15 @@ export function FolderCard({ name, projects, onOpen, renaming, onRenamed, disabl
 export function FolderRow({ name, projects, onOpen, renaming, onRenamed, disabled, onRename }: FolderProps & { onRename: () => void }) {
   const drop = useDropTarget((id) => void moveToFolder([id], name));
   return (
-    <FolderShell name={name} renaming={renaming} onRenamed={onRenamed} onRename={onRename} over={drop.over} dropProps={drop.props} menuClass="absolute top-1/2 right-2.5 -translate-y-1/2">
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={disabled}
-        className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg py-1.5 pr-12 pl-10 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 sm:grid-cols-[auto_minmax(0,1fr)_9rem_9rem]"
-      >
-        <span className="grid aspect-[4/3] w-12 place-items-center rounded-md border bg-surface"><Folder className="size-4 text-muted-foreground" /></span>
-        <span className="truncate text-ui font-medium">{name}</span>
+    <FolderShell name={name} renaming={renaming} onRenamed={onRenamed} onRename={onRename} over={drop.over} dropProps={drop.props} menuClass="absolute top-1/2 right-1.5 -translate-y-1/2">
+      <button type="button" onClick={onOpen} disabled={disabled} className={cn(ROW, "hover:bg-accent/60")}>
+        <span className="flex min-w-0 items-center gap-3">
+          <span className={cn(THUMB, "grid place-items-center rounded-[5px] border bg-surface")}><Folder className="size-4 text-muted-foreground" /></span>
+          <span className="truncate text-ui font-medium">{name}</span>
+          <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{projects.length}</span>
+        </span>
         <span className="hidden text-xs text-muted-foreground sm:block">Folder</span>
-        <span className="text-right text-xs text-muted-foreground sm:text-left">{projects.length === 1 ? "1 project" : `${projects.length} projects`}</span>
+        <span className="truncate text-xs text-muted-foreground tabular-nums">{projects[0]?.updatedAt ? ago(projects[0].updatedAt) : "Empty"}</span>
       </button>
     </FolderShell>
   );

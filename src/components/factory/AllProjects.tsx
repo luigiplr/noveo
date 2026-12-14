@@ -5,7 +5,7 @@
 // all shown, Esc to stop. A project can also be dragged onto a folder. The view and the sort are
 // kept in this browser. The items are ProjectTiles.tsx; the folders, src/ui/projectFolders.ts.
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpDown, ChevronLeft, Folder, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, Folder, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -25,7 +25,7 @@ import { NameInput } from "./NameInput";
 import { ProjectMark } from "./wp/ProjectMark";
 import { registerSlashCommand } from "./chat/commands";
 import { DeleteProjectsDialog } from "./DeleteProjectsDialog";
-import { FolderCard, FolderRow, kindId, ProjectCard, ProjectRow, useDropTarget, type ProjectMeta } from "./ProjectTiles";
+import { FolderCard, FolderRow, kindId, LIST_COLS, NewProjectRow, ProjectCard, ProjectRow, useDropTarget, type ProjectMeta } from "./ProjectTiles";
 
 const OPEN = "noveo:all-projects";
 /** Opens All projects. */
@@ -178,14 +178,11 @@ export function AllProjects() {
                 <InputGroupInput autoFocus aria-label="Find a project" placeholder="Find a project" value={query} onChange={(e) => setQuery(e.target.value)} className="text-ui md:text-ui" />
               </InputGroup>
               <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="icon-sm" variant="outline" aria-label={`Sort: ${SORTS[sort].label}`}><ArrowUpDown /></Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>Sort: {SORTS[sort].label}</TooltipContent>
-                </Tooltip>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline" aria-label={`Sort: ${SORTS[sort].label}`} className="gap-1.5 px-2.5 text-xs sm:px-3">
+                    <ArrowUpDown /><span className="hidden sm:inline">{SORTS[sort].label}</span>
+                  </Button>
+                </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44">
                   <DropdownMenuLabel className="text-2xs text-muted-foreground">Sort by</DropdownMenuLabel>
                   <DropdownMenuRadioGroup value={sort} onValueChange={(v) => prefer({ sort: v as Sort })}>
@@ -253,23 +250,19 @@ export function AllProjects() {
               {shown.map((p) => <ProjectCard key={p.id} {...itemProps(p)} />)}
             </ul>
           ) : (
-            <ul className="-mx-2 flex flex-col">
-              {!q && !inFolder && stack === "all" && !selecting && (
-                <li>
-                  <button
-                    type="button"
-                    onClick={startNew}
-                    disabled={busy}
-                    className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg py-1.5 pr-3 pl-10 text-left text-ui text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
-                  >
-                    <span className="grid aspect-[4/3] w-12 place-items-center rounded-md border border-dashed"><Plus className="size-4" /></span>
-                    New project
-                  </button>
-                </li>
-              )}
-              {showFolders && folderItems.map((f) => <FolderRow key={f.name} {...folderProps(f)} />)}
-              {shown.map((p) => <ProjectRow key={p.id} {...itemProps(p)} />)}
-            </ul>
+            <div className="-mx-2 -mt-4">
+              {/* Column headers that sort: the same grid as the rows (ProjectTiles.tsx LIST_COLS). */}
+              <div className={cn(LIST_COLS, "sticky top-0 z-10 h-9 border-b bg-background pr-10 pl-2 text-2xs font-medium text-muted-foreground")}>
+                <SortHead label="Name" k="name" sort={sort} onSort={(k) => prefer({ sort: k })} />
+                <SortHead label="Stack" k="stack" sort={sort} onSort={(k) => prefer({ sort: k })} className="hidden sm:flex" />
+                <SortHead label="Last edited" k="edited" sort={sort} onSort={(k) => prefer({ sort: k })} />
+              </div>
+              <ul className="flex flex-col divide-y divide-border/50 pt-1">
+                {!q && !inFolder && stack === "all" && !selecting && <NewProjectRow onClick={startNew} disabled={busy} />}
+                {showFolders && folderItems.map((f) => <FolderRow key={f.name} {...folderProps(f)} />)}
+                {shown.map((p) => <ProjectRow key={p.id} {...itemProps(p)} />)}
+              </ul>
+            </div>
           )}
         </DialogBody>
         {selecting && (
@@ -286,6 +279,22 @@ export function AllProjects() {
       </DialogContent>
       <DeleteProjectsDialog projects={chosen} open={confirm} onOpenChange={setConfirm} onDeleted={stopSelecting} />
     </Dialog>
+  );
+}
+
+/** A list column's header: sorts by it, with an arrow while it's the sort. */
+function SortHead({ label, k, sort, onSort, className }: { label: string; k: Sort; sort: Sort; onSort: (k: Sort) => void; className?: string }) {
+  const on = sort === k;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(k)}
+      aria-pressed={on}
+      className={cn("flex w-fit items-center gap-1 rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50", on && "text-foreground", className)}
+    >
+      {label}
+      {on && (k === "name" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+    </button>
   );
 }
 
