@@ -1,14 +1,18 @@
-// A Noveo extension's manifest: its npm package.json. It is an ordinary npm package with the
-// keyword "noveo-extension", an `engines.noveo` range (checked with semver against
-// NOVEO_API_VERSION), a `noveo` block (the MCP server bundle that runs in the sandbox, the
-// permissions it asks for, the hosts it talks to) and a VS Code-style `contributes` block.
+// A Noveo package's manifest: its package.json. A package is one unit with parts, like Pi's
+// packages: extensions (MCP servers run in the sandbox), skills, templates, prompts (slash
+// commands) and themes. The `noveo` key lists where each part is (globs, `!` to exclude;
+// without it, the convention folders: src/ext/parts.ts), the gallery previews, the permissions
+// its extensions ask for and the hosts they reach. `engines.noveo` is checked with semver
+// against NOVEO_API_VERSION. It lists itself with the npm keyword or GitHub topic
+// "noveo-package" (src/ext/source.ts has the two kinds of source).
 //
-// Tools, prompts and skills come from the extension's MCP server, not from here: `contributes`
-// only declares what Noveo's own surfaces show (kinds, templates, deploy targets, backends,
-// model providers, panes, commands), each pointing at the server's tools or ui:// resources.
+// An extension's tools, prompts and skills come from its MCP server. The optional,
+// VS Code-style `contributes` block declares what Noveo's own surfaces show (kinds, deploy
+// targets, backends, model providers, panes, commands), each pointing at a server's tools or
+// ui:// resources.
 //
-// No browser APIs: this also runs in Node at build time and in the Worker (the public
-// extension pages), as well as in the tab.
+// No browser APIs: this also runs in the hub's indexer (worker/hub/) and the public package
+// pages, as well as in the tab.
 import * as z from "zod";
 import satisfies from "semver/functions/satisfies.js";
 import validRange from "semver/ranges/valid.js";
@@ -16,7 +20,8 @@ import valid from "semver/functions/valid.js";
 
 /** The extension API this build of Noveo offers. A breaking change to it bumps the major. */
 export const NOVEO_API_VERSION = "1.0.0";
-export const KEYWORD = "noveo-extension";
+/** The npm keyword and GitHub topic a package lists itself with. */
+export const KEYWORD = "noveo-package";
 
 // --- permissions ---------------------------------------------------------------------------
 
@@ -147,14 +152,34 @@ export const ContributesSchema = z.object({
 
 export const CATEGORIES = ["deploy", "backend", "models", "templates", "design", "testing", "data", "productivity", "other"] as const;
 
+/**
+ * Where a package's parts are: paths or globs relative to the package root, gitignore-style,
+ * with `!` to leave some out (src/ext/parts.ts). Absent: the convention folders.
+ */
+const Patterns = z.array(z.string().min(1).max(200).regex(/^!?(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0\\]+$/, "Use a path or glob inside the package.")).max(64);
+
+export const PART_KINDS = ["extensions", "skills", "templates", "prompts", "themes"] as const;
+export type PartKind = (typeof PART_KINDS)[number];
+
 const NoveoBlockSchema = z.object({
-  /** The MCP server, one ES module bundle, run in the sandboxed frame. Absent for a declarative-only extension. */
-  main: packagePath.optional(),
+  /** MCP servers: ES module bundles, each run in its own sandboxed frame. */
+  extensions: Patterns.optional(),
+  /** Folders holding a SKILL.md. */
+  skills: Patterns.optional(),
+  /** Project templates: a folder each. */
+  templates: Patterns.optional(),
+  /** Slash commands: a markdown file each. */
+  prompts: Patterns.optional(),
+  /** Themes: a JSON file each. */
+  themes: Patterns.optional(),
+  /** Gallery previews and the changelog, shown on its page. */
+  image: packagePath.optional(),
+  video: packagePath.optional(),
+  changelogPath: packagePath.optional(),
   displayName: label.optional(),
-  icon: packagePath.optional(),
   categories: z.array(z.enum(CATEGORIES)).max(3).default([]),
   permissions: z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length).default([]),
-  /** Hosts for `net` (and the frame's own connections). */
+  /** Hosts for `net` (and the frames' own connections). */
   net: z.array(HostSchema).max(32).default([]),
 });
 
@@ -167,8 +192,10 @@ export const ManifestSchema = z
     homepage: z.url({ protocol: /^https?$/ }).optional(),
     repository: z.union([z.string(), z.object({ type: z.string().optional(), url: z.string(), directory: z.string().optional() })]).optional(),
     author: z.union([z.string(), z.object({ name: z.string(), url: z.string().optional(), email: z.string().optional() })]).optional(),
-    keywords: z.array(z.string()).refine((k) => k.includes(KEYWORD), `Add "${KEYWORD}" to keywords.`),
+    keywords: z.array(z.string()).default([]),
     engines: z.object({ noveo: z.string().refine((r) => validRange(r) !== null, "engines.noveo isn't a semver range.") }).loose(),
+    /** Libraries the host provides (the SDK, ext-apps): never bundled twice. */
+    peerDependencies: z.record(z.string(), z.string()).optional(),
     noveo: NoveoBlockSchema.default(NoveoBlockSchema.parse({})),
     contributes: ContributesSchema.default(ContributesSchema.parse({})),
   })
@@ -178,7 +205,7 @@ export const ManifestSchema = z
     if (p.includes("net") && !m.noveo.net.length) ctx.addIssue({ code: "custom", path: ["noveo", "net"], message: "The net permission needs the hosts it reaches." });
     const c = m.contributes;
     const needsServer = c.kinds.length + c.templates.filter((t) => t.tool).length + c.deployTargets.length + c.backends.length + c.panes.length + c.commands.length;
-    if (needsServer && !m.noveo.main) ctx.addIssue({ code: "custom", path: ["noveo", "main"], message: "Contributions that run tools need noveo.main." });
+    if (needsServer && m.noveo.extensions?.length === 0) ctx.addIssue({ code: "custom", path: ["noveo", "extensions"], message: "Contributions that run tools need an extension." });
     for (const key of ["kinds", "templates", "deployTargets", "backends", "providers", "panes", "commands"] as const) {
       const seen = new Set<string>();
       c[key].forEach((x: { id: string }, i: number) => {

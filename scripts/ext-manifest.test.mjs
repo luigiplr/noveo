@@ -7,7 +7,7 @@ import { hostAllowed, isCompatible, NOVEO_API_VERSION, parseManifest, requested,
 const base = (over = {}) => ({
   name: "noveo-fly",
   version: "1.2.0",
-  keywords: ["noveo-extension", "fly"],
+  keywords: ["noveo-package", "fly"],
   engines: { noveo: "^1.0.0", node: ">=20" },
   ...over,
 });
@@ -22,7 +22,7 @@ test("a minimal declarative extension parses, with defaults filled in", () => {
 
 test("a full manifest parses", () => {
   const r = parseManifest(base({
-    noveo: { main: "dist/server.js", displayName: "Fly.io", categories: ["deploy"], permissions: ["files:read", "net", "secrets:request"], net: ["api.fly.io", "*.fly.dev"] },
+    noveo: { extensions: ["dist/server.js"], displayName: "Fly.io", categories: ["deploy"], permissions: ["files:read", "net", "secrets:request"], net: ["api.fly.io", "*.fly.dev"] },
     contributes: {
       deployTargets: [{ id: "fly", label: "Fly.io", blurb: "Machines", tool: "deploy" }],
       providers: [{ id: "acme", label: "Acme AI", baseUrl: "https://api.acme.ai/v1", models: [{ id: "acme-1" }] }],
@@ -48,7 +48,6 @@ test("mistakes are named by path", () => {
   }));
   assert.equal(r.ok, false);
   const text = r.errors.join("\n");
-  assert.match(text, /^keywords: Add "noveo-extension"/m);
   assert.match(text, /^engines\.noveo: /m);
   assert.match(text, /^noveo\.permissions\.1: /m);
   assert.match(text, /^contributes\.panes\.0\.id: /m);
@@ -57,13 +56,13 @@ test("mistakes are named by path", () => {
 
 test("cross-field rules: net needs hosts, tools need a server, ids are unique", () => {
   const r = parseManifest(base({
-    noveo: { permissions: ["net"] },
+    noveo: { permissions: ["net"], extensions: [] },
     contributes: { deployTargets: [{ id: "fly", label: "Fly", tool: "deploy" }, { id: "fly", label: "Again", tool: "deploy" }] },
   }));
   assert.equal(r.ok, false);
   const text = r.errors.join("\n");
   assert.match(text, /noveo\.net: The net permission needs the hosts/);
-  assert.match(text, /noveo\.main: Contributions that run tools need noveo\.main/);
+  assert.match(text, /noveo\.extensions: Contributions that run tools need an extension/);
   assert.match(text, /contributes\.deployTargets\.1\.id: fly is used twice/);
 });
 
@@ -76,8 +75,8 @@ test("hosts are public names, never URLs, IPs or paths", () => {
 });
 
 test("paths stay inside the package", () => {
-  for (const bad of ["../x.js", "/etc/passwd", "dist/../../x.js"]) assert.equal(parseManifest(base({ noveo: { main: bad } })).ok, false, bad);
-  assert.equal(parseManifest(base({ noveo: { main: "dist/server.js" } })).ok, true);
+  for (const bad of ["../x.js", "/etc/passwd", "dist/../../x.js"]) assert.equal(parseManifest(base({ noveo: { image: bad } })).ok, false, bad);
+  assert.equal(parseManifest(base({ noveo: { image: "media/shot.png", extensions: ["extensions/*.js", "!extensions/old.js"] } })).ok, true);
 });
 
 test("engines.noveo is checked against the API version", () => {

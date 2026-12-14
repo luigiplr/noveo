@@ -1,5 +1,4 @@
 {
-  "$comment": "Extensions and templates Noveo features, each at an exact version someone has read. The marketplace lists these first; npm search fills in the rest. Add an entry only after reviewing that version's code and permissions.",
-  "extensions": [],
-  "templates": []
+  "$comment": "The reviewed subset of the package hub: pinned sources (npm:<name>@<version> or git:github.com/<owner>/<repo>@<sha>[/subdir]) whose code and permissions someone at Noveo has read. Every other listing is made by its author and isn't reviewed. Add a pin only after reading that exact version.",
+  "reviewed": []
 }

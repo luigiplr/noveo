@@ -1,22 +1,27 @@
-// The extension catalog: npm is the index. Search is the registry's own search for the
-// noveo-extension keyword (registry.npmjs.org answers browsers with CORS), with the curated
-// ./featured.json listed first. A version's metadata, its manifest and its tarball's
-// `dist.integrity` come from the registry too. No account and no server of ours.
-//
-// Bundles are checked, not trusted: the tarball must hash to npm's dist.integrity (Web Crypto,
-// ./integrity), and the files Noveo runs come out of that verified tarball. jsDelivr serves
-// only what is shown (icons, README images), as a file there can't be checked against the
-// tarball's hash.
-//
-// No browser-only APIs: fetch and Web Crypto exist in the tab, in the Worker and in Node, so
-// the public extension pages use this at build time and on request too. Callers in the tab
+// Fetching one package, pinned and checked. Listing and searching are the hub index's
+// (./hubIndex.ts); this is what installing needs:
+//   npm: an exact version's metadata and manifest from the registry, the newest version this
+//        Noveo runs, and the tarball, which must hash to npm's dist.integrity (Web Crypto,
+//        ./integrity) before fflate and modern-tar unpack it. A single file on jsDelivr can't be
+//        checked against the tarball's hash, so npm files come from the tarball and jsDelivr
+//        serves only what is shown (images, the README).
+//   git: a repo's tree at the pinned commit from GitHub's API, and each file from jsDelivr's
+//        GitHub mirror at that commit, checked against the tree's git blob hash (SHA-1 over
+//        "blob <size>\0" + bytes), so nothing is trusted that the commit doesn't name.
+// The registry, GitHub's API and jsDelivr all answer browsers (CORS). No account and no server
+// of ours. No browser-only APIs: the indexer (worker/hub/) uses this too. Callers in the tab
 // pass netFetch (src/net.ts).
 import featured from "./featured.json" with { type: "json" };
-import { isCompatible, KEYWORD, NOVEO_API_VERSION, parseManifest, type ManifestResult } from "./manifest";
+import { isCompatible, NOVEO_API_VERSION, parseManifest, type ManifestResult } from "./manifest";
 import { IntegrityError, verifyIntegrity } from "./integrity";
 
 export const REGISTRY = "https://registry.npmjs.org";
 export const CDN = "https://cdn.jsdelivr.net/npm";
+export const CDN_GH = "https://cdn.jsdelivr.net/gh";
+export const GITHUB_API = "https://api.github.com";
+
+/** The reviewed subset: pinned sources someone at Noveo has read (./featured.json). */
+export const REVIEWED: readonly string[] = (featured as { reviewed: string[] }).reviewed;
 
 type Fetch = typeof fetch;
 export type CatalogOptions = { fetch?: Fetch; signal?: AbortSignal };
@@ -26,6 +31,14 @@ const NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 export const isPackageName = (name: string) => name.length <= 214 && NAME.test(name);
 
+async function getJson<T>(url: string, opts: CatalogOptions, init?: RequestInit): Promise<T> {
+  const res = await (opts.fetch ?? fetch)(url, { ...init, signal: opts.signal });
+  const who = url.startsWith(GITHUB_API) ? "GitHub" : "npm";
+  if (res.status === 404) throw new Error(`${who} has no such package, version or commit.`);
+  if (!res.ok) throw new Error(`${who} answered ${res.status}.`);
+  return (await res.json()) as T;
+}
+
 function checkName(name: string) {
   if (!isPackageName(name)) throw new Error(`${JSON.stringify(name)} isn't an npm package name.`);
 }
@@ -33,69 +46,6 @@ function checkVersion(version: string) {
   if (!VERSION.test(version)) throw new Error(`${JSON.stringify(version)} isn't an exact version.`);
 }
 
-export type FeaturedExtension = { name: string; version: string; category?: string; blurb?: string };
-export type FeaturedTemplate = { slug: string; package: string; version: string; template: string };
-export const FEATURED = featured as { extensions: FeaturedExtension[]; templates: FeaturedTemplate[] };
-
-/** One search result, as the marketplace and the public directory list it. */
-export type CatalogEntry = {
-  name: string;
-  version: string;
-  description: string;
-  keywords: string[];
-  /** When this version was published (ISO). */
-  date?: string;
-  links: { npm: string; homepage?: string; repository?: string };
-  publisher?: string;
-  featured: boolean;
-};
-
-type SearchObject = {
-  package: {
-    name: string;
-    version: string;
-    description?: string;
-    keywords?: string[];
-    date?: string;
-    links?: { npm?: string; homepage?: string; repository?: string };
-    publisher?: { username?: string };
-  };
-};
-
-async function getJson<T>(url: string, opts: CatalogOptions, init?: RequestInit): Promise<T> {
-  const res = await (opts.fetch ?? fetch)(url, { ...init, signal: opts.signal });
-  if (res.status === 404) throw new Error("npm has no such package or version.");
-  if (!res.ok) throw new Error(`npm answered ${res.status}.`);
-  return (await res.json()) as T;
-}
-
-const npmPage = (name: string) => `https://www.npmjs.com/package/${name}`;
-
-/**
- * Extensions matching `text` (empty: all of them), featured ones first. npm's search caps a
- * page at 250; `from` pages on.
- */
-export async function searchCatalog(query: { text?: string; size?: number; from?: number } = {}, opts: CatalogOptions = {}): Promise<{ entries: CatalogEntry[]; total: number }> {
-  const text = `keywords:${KEYWORD}${query.text?.trim() ? ` ${query.text.trim().slice(0, 100)}` : ""}`;
-  const size = Math.min(Math.max(query.size ?? 50, 1), 250);
-  const url = `${REGISTRY}/-/v1/search?text=${encodeURIComponent(text)}&size=${size}&from=${Math.max(query.from ?? 0, 0)}`;
-  const r = await getJson<{ objects: SearchObject[]; total: number }>(url, opts);
-  const pinned = new Set(FEATURED.extensions.map((f) => f.name));
-  const entries = r.objects
-    .filter((o) => isPackageName(o.package.name) && o.package.keywords?.includes(KEYWORD))
-    .map(({ package: p }): CatalogEntry => ({
-      name: p.name,
-      version: p.version,
-      description: p.description ?? "",
-      keywords: p.keywords ?? [],
-      date: p.date,
-      links: { npm: p.links?.npm ?? npmPage(p.name), homepage: p.links?.homepage, repository: p.links?.repository },
-      publisher: p.publisher?.username,
-      featured: pinned.has(p.name),
-    }));
-  entries.sort((a, b) => Number(b.featured) - Number(a.featured));
-  return { entries, total: r.total };
-}
 
 /** One version of a package, as npm publishes it, with its manifest checked. */
 export type VersionInfo = {
@@ -196,4 +146,56 @@ export async function unpackPackage(tgz: Uint8Array): Promise<Map<string, Uint8A
     files.set(path, entry.data);
   }
   return files;
+}
+
+// --- git (GitHub) --------------------------------------------------------------------------
+
+export type GitRef = { owner: string; repo: string; ref: string; subdir?: string };
+type TreeEntry = { path: string; type: string; sha: string; size?: number };
+
+/** The default branch's head commit, to pin an unpinned git spec. */
+export async function gitHead(owner: string, repo: string, opts: CatalogOptions = {}): Promise<{ sha: string; date: string; archived: boolean; fork: boolean }> {
+  const r = await getJson<{ default_branch: string; archived: boolean; fork: boolean }>(`${GITHUB_API}/repos/${owner}/${repo}`, opts);
+  const c = await getJson<{ sha: string; commit: { committer?: { date?: string } } }>(`${GITHUB_API}/repos/${owner}/${repo}/commits/${encodeURIComponent(r.default_branch)}`, opts);
+  return { sha: c.sha, date: c.commit.committer?.date ?? "", archived: r.archived, fork: r.fork };
+}
+
+/** The package's files at the pinned commit (paths relative to its subdir), with their blob hashes. */
+export async function gitFiles(g: GitRef, opts: CatalogOptions = {}): Promise<Map<string, TreeEntry>> {
+  const t = await getJson<{ tree: TreeEntry[]; truncated: boolean }>(`${GITHUB_API}/repos/${g.owner}/${g.repo}/git/trees/${g.ref}?recursive=1`, opts);
+  if (t.truncated) throw new Error(`${g.owner}/${g.repo} is too large to read.`);
+  const prefix = g.subdir ? `${g.subdir}/` : "";
+  const out = new Map<string, TreeEntry>();
+  for (const e of t.tree) if (e.type === "blob" && e.path.startsWith(prefix)) out.set(e.path.slice(prefix.length), e);
+  return out;
+}
+
+/** git's blob hash: SHA-1 over "blob <size>\0" and the bytes. */
+export async function gitBlobSha(bytes: Uint8Array): Promise<string> {
+  const head = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(head.length + bytes.length);
+  all.set(head);
+  all.set(bytes, head.length);
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-1", all));
+  return [...sum].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Reads `paths` of a pinned git package from jsDelivr, each checked against the commit's tree. */
+export async function fetchGitPackage(g: GitRef, paths: string[], tree?: Map<string, TreeEntry>, opts: CatalogOptions = {}): Promise<Map<string, Uint8Array>> {
+  if (!/^[0-9a-f]{40}$/.test(g.ref)) throw new Error("A git source must be pinned to a commit.");
+  const files = tree ?? (await gitFiles(g, opts));
+  const out = new Map<string, Uint8Array>();
+  let total = 0;
+  for (const path of paths) {
+    const entry = files.get(path);
+    if (!entry) throw new Error(`${path} isn't in ${g.owner}/${g.repo} at that commit.`);
+    if ((total += entry.size ?? 0) > MAX_UNPACKED) throw new Error(`It's more than ${MAX_UNPACKED / 2 ** 20} MB.`);
+    const full = (g.subdir ? `${g.subdir}/` : "") + path;
+    const res = await (opts.fetch ?? fetch)(`${CDN_GH}/${g.owner}/${g.repo}@${g.ref}/${full.split("/").map(encodeURIComponent).join("/")}`, { signal: opts.signal });
+    if (!res.ok) throw new Error(`jsDelivr answered ${res.status} for ${path}.`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if ((await gitBlobSha(bytes)) !== entry.sha) throw new IntegrityError(`${path} of ${g.owner}/${g.repo}`);
+    out.set(path, bytes);
+  }
+  return out;
 }

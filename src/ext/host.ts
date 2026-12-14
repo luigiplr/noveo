@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { EnvelopeTransport } from "./envelope";
 import { createHostServer, type HostDeps } from "./hostServer";
-import type { InstalledExtension } from "./store";
+import type { InstalledPackage } from "./store";
 
 /** Where the sandbox proxy lives. Its own origin in production (infra: ext sandbox domain). */
 export function sandboxUrl(): string {
@@ -64,7 +64,7 @@ export type RunningExtension = { name: string; client: Client; frame: HTMLIFrame
 const READY_MS = 20_000;
 
 /** The host's side of everything an extension may touch, from the tab's own modules. */
-async function appDeps(name: string): Promise<HostDeps> {
+async function appDeps(id: string): Promise<HostDeps> {
   const [linux, { netFetch }, { kv }, { storageKey }] = await Promise.all([import("@/linux"), import("@/net"), import("@/ui/kv"), import("./store")]);
   return {
     listFiles: () => linux.listFiles(),
@@ -74,18 +74,18 @@ async function appDeps(name: string): Promise<HostDeps> {
     exec: async (cmd, ms, signal) => { const r = await linux.exec(cmd, ms, signal); return { code: r.code ?? -1, output: r.output }; },
     fetch: netFetch,
     storage: {
-      get: async () => (await kv.get<Record<string, unknown>>(storageKey(name))) ?? {},
-      set: (v) => kv.set(storageKey(name), v),
+      get: async () => (await kv.get<Record<string, unknown>>(storageKey(id))) ?? {},
+      set: (v) => kv.set(storageKey(id), v),
     },
   };
 }
 
 /** Starts one extension's server in the sandbox and connects to it. */
-export async function startExtension(ext: InstalledExtension, bundle: Uint8Array, deps?: HostDeps): Promise<RunningExtension> {
+export async function startExtension(ext: InstalledPackage, entry: string, bundle: Uint8Array, deps?: HostDeps): Promise<RunningExtension> {
   const url = new URL(sandboxUrl());
   if (url.origin === location.origin) throw new Error("The extension sandbox must be on another origin.");
   const frame = document.createElement("iframe");
-  frame.title = `${ext.name} (extension)`;
+  frame.title = `${ext.name} ${entry} (extension)`;
   // The proxy keeps its own origin so it can check who it talks to; the bundle's frame inside it has none.
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
@@ -117,7 +117,7 @@ export async function startExtension(ext: InstalledExtension, bundle: Uint8Array
     if (state["noveo/failed"]) throw new Error(`${ext.name} failed to load: ${state["noveo/failed"]}`);
 
     // noveo-host first, so the extension can call it as soon as it's initialized.
-    hostServer = createHostServer(ext.name, ext.grant, deps ?? (await appDeps(ext.name)));
+    hostServer = createHostServer(ext.name, ext.grant, deps ?? (await appDeps(ext.id)));
     await hostServer.connect(new EnvelopeTransport(win, url.origin));
 
     const asks = ext.grant.permissions.includes("secrets:request");
