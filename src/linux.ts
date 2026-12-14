@@ -680,6 +680,8 @@ async function firstStart(onLog?: (line: string) => void) {
     // Any answer, even an error page, means next dev is up. Bounded: a server that takes the
     // connection and never answers must not hold the boot forever.
     if (await nextAnswers(90_000, "GET")) return;
+    // Another project opened meanwhile: its restart starts its own dev server, not this loop.
+    if (restarting) { await restarting.catch(() => {}); return; }
     await new Promise((r) => setTimeout(r, 300));
     // The emulated CPU can kill a Node process outright (a kwemu trap, "unhandled trap
     // sig=7" in dmesg, seen once in ~15 cold starts): if next dev's server is gone,
