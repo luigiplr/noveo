@@ -10,7 +10,7 @@ import type { Anim, Example } from "./exampleSketches";
 export type ExampleScene = {
   /** CSS colours: the quiet strokes, and the accent. */
   setColors(c: { muted: string; accent: string }): void;
-  /** Which card the pointer is over (it plays faster and brighter), or null. */
+  /** Which card the pointer is over (it plays at full speed, a little brighter), or null. */
   setHover(i: number | null): void;
   dispose(): void;
 };
@@ -33,6 +33,9 @@ void main() {
   if (d > 0.5) discard;
   gl_FragColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.25, 0.5, d)));
 }`;
+
+/** How fast a card's loop runs at rest (barely moving) and while hovered. */
+const REST_SPEED = 0.06, PLAY_SPEED = 1.3;
 
 /** The sketches' box (exampleSketches.ts), and how far apart points sit along a stroke. */
 const BOX_W = 160, BOX_H = 84, STEP = 3.6;
@@ -172,9 +175,10 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
   scene.add(points);
 
   let muted: [number, number, number] = [0.5, 0.5, 0.5], accent: [number, number, number] = [0.3, 0.45, 1];
-  // Each card's own clock, and how fast it runs (hover speeds it up, easing in and out).
+  // Each card's own clock, and how fast it runs: at rest it all but stops (a faint drift from
+  // wherever it was), hovered it plays properly, easing between the two so nothing jumps.
   // Clocks start mid-loop, so the first frame already shows each app at work.
-  const clock = examples.map(() => 2.8), speed = examples.map(() => 1), glow = examples.map(() => 0);
+  const clock = examples.map(() => 2.8), speed = examples.map(() => REST_SPEED), glow = examples.map(() => 0);
   let hover: number | null = null;
 
   // Each slot's box in the container's pixels: offset and scale of the 160×84 sketch, fitted.
@@ -200,7 +204,7 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
   const place = (dt: number) => {
     for (let c = 0; c < examples.length; c++) {
       const on = hover === c ? 1 : 0;
-      speed[c]! += ((on ? 2.2 : 1) - speed[c]!) * (1 - Math.exp(-dt * 4));
+      speed[c]! += ((on ? PLAY_SPEED : REST_SPEED) - speed[c]!) * (1 - Math.exp(-dt * (on ? 5 : 2.5)));
       glow[c]! += (on - glow[c]!) * (1 - Math.exp(-dt * 6));
       clock[c]! += dt * speed[c]!;
     }
@@ -215,7 +219,7 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
       pos[i * 3 + 1] = b.y + y * b.k;
       const g = glow[p.card]!;
       // The quiet strokes shimmer a little; the accent is what moves.
-      const base = s.accent ? 1 : 0.5 + 0.08 * Math.sin(clock[p.card]! * 1.7 + p.seed * 40);
+      const base = s.accent ? 0.85 + 0.15 * g : 0.5 + 0.06 * Math.sin(clock[p.card]! * 1.7 + p.seed * 40);
       const shown = p.u <= q.upTo ? 1 : 0;
       const [r, gg, bb] = s.accent ? accent : muted;
       col[i * 4] = r; col[i * 4 + 1] = gg; col[i * 4 + 2] = bb;
@@ -226,12 +230,13 @@ export function createExampleScene(container: HTMLElement, slots: HTMLElement[],
   };
 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let raf = 0, last = performance.now(), visible = false, alive = true, odd = false;
+  let raf = 0, last = performance.now(), visible = false, alive = true, skip = 0;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    // About 30 frames a second at rest; every frame while a card is hovered.
-    odd = !odd;
-    if (hover === null && odd) return;
+    // About 20 frames a second at rest, when hardly anything moves; every frame while a card is
+    // hovered, and while one is still slowing down after the pointer left.
+    skip = (skip + 1) % 3;
+    if (hover === null && skip && Math.max(...speed) < REST_SPEED * 1.5) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     place(dt);
