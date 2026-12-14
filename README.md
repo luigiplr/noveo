@@ -33,7 +33,7 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | | |
 |---|---|
 | **Chat** | assistant-ui, sharing one conversation with the real **fx terminal**, synced at the end of each turn |
-| **Preview** | The running app, with DevTools. Select an element and your next message carries its source location and a crop of it; double-click its text to change it in place. Errors get a Fix it button |
+| **Preview** | The running app, with DevTools. Select an element and your next message carries its source location and a crop of it. The design panel changes its text, type, colours, spacing, size, border, layout and image straight in the source, with no model call; double-click its text to change it in place. Errors get a Fix it button |
 | **Comments** | Press C on the preview and click a spot to pin a note there, like Figma's comments. Reply, resolve, or hand one (or every open one on the page) to the agent. Kept per project in this browser; in a shared session everyone sees them live |
 | **Linux** | A shell in the guest |
 | **Files** | A Monaco editor over the project |
