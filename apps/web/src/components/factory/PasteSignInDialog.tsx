@@ -44,9 +44,12 @@ export function PasteSignInDialog({ label, pastes = "code", warning, needsNetwor
   const [accepted, setAccepted] = useState(false);
   // null while checking; true once the extension or a paired Relay answers.
   const [net, setNet] = useState<boolean | null>(needsNetwork ? null : true);
+  // Online already when the dialog opened: the step is left out. One connected along the way stays,
+  // so the steps don't shift under the person.
+  const [online, setOnline] = useState(false);
   useEffect(() => {
     if (!needsNetwork) return;
-    void Promise.all([extensionPresent(), relayHealthy()]).then(([ext, relay]) => setNet(ext || relay));
+    void Promise.all([extensionPresent(), relayHealthy()]).then(([ext, relay]) => { setNet(ext || relay); setOnline(ext || relay); });
   }, [needsNetwork]);
 
   const steps: Step[] = [];
@@ -68,7 +71,7 @@ export function PasteSignInDialog({ label, pastes = "code", warning, needsNetwor
     ),
     action: { label: "Continue", disabled: !accepted, onClick: () => setAt((i) => i + 1) },
   });
-  if (needsNetwork) steps.push({
+  if (needsNetwork && !online) steps.push({
     id: "network",
     title: net ? "Linux is online" : "Get Linux online",
     label: "Get online",

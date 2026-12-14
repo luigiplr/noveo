@@ -70,13 +70,12 @@ export function ProviderList({ active, onOpen, onUse, filter, onFilter }: {
   useAccountsTick();
   const presets = available();
   const connected = presets.filter((p) => isConfigured(p.id)).map((p) => p.id);
-  // The one in use first, then by lab.
-  const order = brandsOf(presets).flatMap((b) => b.ways.map((w) => w.preset));
-  connected.sort((a, b) => (a === active ? -1 : b === active ? 1 : order.indexOf(a) - order.indexOf(b)));
+  // By name, so picking one for new chats moves nothing.
+  connected.sort((a, b) => labelOf(a).localeCompare(labelOf(b)) || a.localeCompare(b));
 
   // A lab is left to add while one of its ways isn't connected.
   const open = (b: Brand) => b.ways.filter((w) => !connected.includes(w.preset));
-  const brands = brandsOf(presets).filter((b) => open(b).length);
+  const brands = brandsOf(presets).filter((b) => open(b).length).sort((a, b) => shortLabel(a.label).localeCompare(shortLabel(b.label)));
   const add = (b: Brand) => {
     const ways = open(b);
     const w = ways.find((x) => filter === "all" || x.way === filter) ?? ways[0]!;
@@ -89,9 +88,11 @@ export function ProviderList({ active, onOpen, onUse, filter, onFilter }: {
     <div className="space-y-6">
       <Intro text="Connect as many as you like. All their models show in the chat." />
       <section className="space-y-2">
-        <div className="flex items-end justify-between pr-9">
-          <SectionTitle>Connected · {connected.length}</SectionTitle>
-          <span className="w-16 text-center text-2xs font-medium tracking-wide text-muted-foreground uppercase">New chats</span>
+        {/* The same columns as a row's end: the radio's, then the arrow's. */}
+        <div className="flex items-center gap-2 pr-2">
+          <SectionTitle className="flex-1">Connected · {connected.length}</SectionTitle>
+          <span className="w-20 shrink-0 text-center text-2xs font-medium whitespace-nowrap text-muted-foreground">New chats</span>
+          <span className="size-7 shrink-0" aria-hidden />
         </div>
         <RadioGroup
           value={active ?? ""}
@@ -144,8 +145,9 @@ function ConnectedRow({ id, onOpen }: { id: PresetId; onOpen: () => void }) {
         </span>
       </button>
       {problem && <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={onOpen}>Fix</Button>}
-      <span className="grid w-16 shrink-0 place-items-center">
-        <RadioGroupItem value={id} disabled={!!problem} aria-label={`Use ${label} for new chats`} />
+      <span className="grid w-20 shrink-0 place-items-center">
+        {/* Checked in the agent's color, as a selected tile is (DESIGN.md). */}
+        <RadioGroupItem value={id} disabled={!!problem} aria-label={`Use ${label} for new chats`} className="data-[state=checked]:border-agent focus-visible:ring-agent/30 [&_svg]:fill-agent [&_svg]:text-agent" />
       </span>
       {/* The row's own button opens it too; this is a larger target for the pointer. */}
       <button type="button" tabIndex={-1} aria-hidden onClick={onOpen} className="grid size-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground">
