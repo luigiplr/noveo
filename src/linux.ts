@@ -10,6 +10,7 @@ import { checkSpace, freeSpace } from "./storage";
 import { DAMAGE_PROBE, HANDOFF_GRACE_MS, diskDamage, handoffWaitMs, mayAutoRepair, type RepairMark } from "./diskHealth";
 import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
 import * as projects from "./projects";
+import { urlProject } from "./projectUrl";
 import { diskManifest } from "./diskManifest";
 import { cpusOf, linuxConfig, setBootedConfig, setRunning, type LinuxConfig } from "./linuxConfig";
 import { FRAMEWORKS, isFrameworkKind } from "./frameworks";
@@ -1197,10 +1198,11 @@ async function openAtBoot(status: Status) {
     list = await projects.readList();
   }
   const session = projects.sessionProject();
+  const asked = urlProject();
   let last: string | null = null;
   try { last = JSON.parse(localStorage.getItem("factory.ui.project") ?? "null"); } catch {}
   const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id;
-  const wanted = [session, last, newest].find((id) => id && list.some((p) => p.id === id)) ?? null;
+  const wanted = [asked, session, last, newest].find((id) => id && list.some((p) => p.id === id)) ?? null;
   let id: string | null = null;
   if (wanted) {
     // A reload: the page it replaces lets go of the project in a moment.

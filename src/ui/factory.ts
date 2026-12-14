@@ -34,6 +34,7 @@ import type { DiagnosticsResult } from "@/diagnostics";
 import { describePick, pickFileName, takePick } from "./selection";
 import { cutTurn, dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "./reloadResume";
 import { turnModeOf, type Resume } from "./resumeTurn";
+import { showProjectInUrl, urlProject } from "@/projectUrl";
 
 /** Small UI choices that survive a reload (localStorage). */
 export const prefs = {
@@ -1325,7 +1326,8 @@ export const DECIDE = "No preference: decide for me.";
 export async function start() {
   // The Chat reads its transcript at once, for the project open last time: it needs only
   // IndexedDB, not Linux (which tells which project is open, and corrects this if it changed).
-  const lastProject = prefs.get<string | null>("project", null);
+  // The project in the address (/app/<id>, src/projectUrl.ts) comes first.
+  const lastProject = urlProject() ?? prefs.get<string | null>("project", null);
   if (lastProject) { set({ projectId: lastProject }); void loadChat(); }
   // The project switcher shows the list from last time at once; Linux corrects it when it's up.
   const lastList = prefs.get<linux.Project[]>("projects", []);
@@ -1526,6 +1528,7 @@ export async function refreshProjects() {
     const projects = linux.listProjects ? await linux.listProjects() : [];
     set({ projects, projectId: projects.find((p) => p.current)?.id ?? state.projectId ?? "default" });
     prefs.set("project", state.projectId);
+    showProjectInUrl(projects.some((p) => p.id === state.projectId) ? state.projectId : null);
     prefs.set("projects", projects);
   } catch (e) {
     console.warn("[factory] projects", e);
