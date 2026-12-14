@@ -97,7 +97,9 @@ export const CSS = `
 .d-hero-copy h1 { font-size: clamp(42px, 5.6vw, 80px); line-height: 1.06; letter-spacing: -0.025em; color: #fff; max-width: 900px; }
 .d-hero-copy > p { font-size: 17px; color: #fff; max-width: 560px; text-wrap: pretty; }
 .d-hero-copy .d-note { font-size: 13px; color: color-mix(in oklch, #fff 80%, transparent); }
-.d-built { position: relative; z-index: 1; margin: auto 0 0; padding: 40px var(--gut) 32px; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 36px; font-size: 14.5px; }
+.d-built { position: relative; z-index: 1; margin: auto 0 0; padding: 40px var(--gut) 32px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.d-built > span { font-size: 13px; color: var(--l-muted); }
+.d-built ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 36px; font-size: 14.5px; }
 .d-built a { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #cfd6dc; transition: color .15s; }
 .d-built a:hover { color: #fff; }
 .d-built svg { height: 19px; width: auto; flex: none; }
@@ -105,17 +107,21 @@ export const CSS = `
 
 /* Sections */
 .d-band, .d-s { max-width: var(--wrap); margin: 0 auto; padding: 96px var(--gut); box-sizing: content-box; }
-.d-band { padding-block: 72px; display: flex; flex-wrap: wrap; align-items: center; gap: 40px 64px; justify-content: space-between; font-size: 19px; line-height: 1.45; }
+/* The band: the words and the stacks on the left, the window they take turns in on the right (scenes.js bBand). */
+.d-band { padding-block: 72px; display: grid; grid-template-columns: minmax(0, 600px) minmax(0, 1fr); grid-template-areas: "copy scene" "stacks scene"; align-items: center; gap: 36px 64px; font-size: 19px; line-height: 1.45; }
+.d-band > p { grid-area: copy; }
+.d-band > .d-stacks { grid-area: stacks; }
 .d-band > p { max-width: 440px; margin: 0; font-size: 22px; line-height: 1.4; color: var(--l-muted); text-wrap: balance; }
 .d-band > p b { display: block; font-weight: 400; color: var(--l-ink); }
 /* Every stack a project can be, as a grid of quiet chips. */
-.d-stacks { flex: 1 1 420px; max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
+.d-stacks { flex: 1 1 420px; max-width: 600px; display: flex; flex-direction: column; gap: 14px; }
 .d-stacks > span { font-size: 13px; color: var(--l-muted); }
-.d-stacks ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.d-stacks li { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border: 1px solid #2a2f34; border-radius: 10px; font-size: 14px; color: #cfd6dc; white-space: nowrap; overflow: hidden; transition: border-color .2s, color .2s; }
-.d-stacks li:hover { border-color: #46505a; color: #fff; }
-.d-stacks svg { width: 16px; height: 16px; flex: none; }
-@media (max-width: 720px) { .d-stacks ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The stacks as the providers' row is, the one in the window beside them lit (scenes.js bBand). */
+.d-stacks .d-marks { margin: 0; }
+.d-stacks .d-marks li { cursor: default; }
+.d-stacks .d-marks li.on { color: var(--l-ink); }
+.d-band-scene { grid-area: scene; position: relative; align-self: stretch; min-height: 320px; }
+@media (max-width: 900px) { .d-band { grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "stacks"; } .d-band-scene { display: none; } }
 .d-band .muted, .d-copy > p, .d-facts span, .d-list span { color: var(--l-muted); }
 .d-s { border-top: 1px solid #1d2125; }
 .d-head { display: flex; flex-wrap: wrap; gap: 40px; justify-content: space-between; align-items: flex-end; margin-bottom: 56px; }
@@ -129,7 +135,9 @@ export const CSS = `
 .d-copy .d-btn { align-self: flex-start; margin-top: 8px; }
 .d-list { list-style: none; margin: 12px 0 0; padding: 0; max-width: 500px; border-bottom: 1px solid #2a2f34; }
 .d-list li { display: flex; justify-content: space-between; gap: 24px; padding: 15px 0; border-top: 1px solid #2a2f34; font-size: 15px; }
-.d-list b { font-weight: 400; }
+.d-list b { font-weight: 400; display: inline-flex; align-items: center; gap: 10px; }
+.d-list .ic { display: inline-flex; align-items: center; gap: 7px; color: var(--l-muted); font-style: normal; }
+.d-list .ic svg { height: 14px; width: auto; flex: none; }
 .d-list span { text-align: right; }
 .d-scene { position: relative; min-height: 480px; align-self: stretch; }
 .d-scene.tall { min-height: 560px; }

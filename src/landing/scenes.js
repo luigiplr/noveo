@@ -5,7 +5,9 @@
 // nothing, and reduced motion gets one still frame. Loaded after the page has painted.
 //   bBoot    a boot log typed in points, then every point lifts off and rebuilds as an app
 //   bBuild   an editor typing app/page.jsx while the page it describes appears beside it
-//   bStack   the browser tab taken apart in 3D: your app, fx, Node and Next.js, Linux, your files
+//   bStack   the browser tab taken apart in 3D: your app, fx, the runtime, Linux, your files; the
+//            runtime layer dissolves and gathers again as each stack a project can be (logos.stacks)
+//   bBand    a browser window in points holding each stack in turn, its tile lit beside it (band.js)
 //   bModels  provider logos round the mark, a stream of points from the active one
 //   bWall    requests breaking on a wall; the extension and the Relay app going round it to a globe
 //   bDeploy  your app built, bundled into a package and shipped to each host in turn (deploy3d.js)
@@ -20,10 +22,12 @@ import { DEPLOY_VERT, DEPLOY_PERIOD, DEPLOY_STAGES, deployPoints } from "./deplo
 import { MARK_VERT, markPoints } from "./mark.js";
 import { makeStars } from "./stars.js";
 import { NAV_VERT, navPoints } from "./navpill.js";
+import { BAND_VERT, bandPoints } from "./band.js";
 
 /**
  * Mounts every scene under `root`. `logos`: the six providers' paths (24-unit icons) as
- * `providers`, and `fx` (fx's own viewBox), `next`, `node` and `wasm`.
+ * `providers`, and `fx` (fx's own viewBox), `next`, `node` and `wasm`; `stacks`, the runtime
+ * layer's turns: a label, the framework's mark and its runtime's (24-unit paths).
  */
 export function mountScenes(root, logos) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -139,17 +143,29 @@ export function mountScenes(root, logos) {
   // The exploded tab, in world units. kind: 0/1 layer (ink/accent), 2 pulse down and up the stack,
   // 3 pulse out to the provider, 4 the tab's frame.
   const VERT3 = `
-    uniform float uTime, uDpr, uPx, uOpen;
+    uniform float uTime, uDpr, uPx, uOpen, uSlot, uPrevSlot, uSwap;
     uniform vec3 uAgent, uProv;
     attribute vec3 aFrom;
+    attribute float aSlot;
     attribute vec4 aInfo;
     varying float vAlpha, vTint, vGlow, vDanger;
     void main() {
       float delay = aInfo.x, ph = aInfo.y, kind = aInfo.z, open = aInfo.w;
       vec3 p = position; float a = 0.75; float s = 2.0 * uPx; float tint = 0.0; float glow = 0.0;
+      // The runtime layer's turns (aSlot >= 0): the one going dissolves, its points drifting apart
+      // and fading, each in its own moment; the next gathers out of a drift of its own.
+      float shown = 1.0; vec3 slide = vec3(0.0);
+      if (aSlot > -0.5) {
+        float st = fract(ph * 13.7) * 0.25;
+        float goOut = smoothstep(st, st + 0.45, uSwap), comeIn = smoothstep(0.3 + st, 0.75 + st, uSwap);
+        vec3 drift = normalize(vec3(sin(ph * 91.0), 0.6 + 0.5 * cos(ph * 37.0), cos(ph * 53.0))) * (0.35 + 0.5 * fract(ph * 7.1));
+        if (abs(aSlot - uSlot) < 0.5) { shown = comeIn; slide = drift.zxy * (1.0 - comeIn) * (1.0 - comeIn); }
+        else if (abs(aSlot - uPrevSlot) < 0.5) { shown = 1.0 - goOut; slide = drift * goOut * goOut; }
+        else shown = 0.0;
+      }
       if (kind < 1.5 || kind > 3.5) {
         float g = clamp((uTime - 0.2 - delay * 1.0) / 1.2, 0.0, 1.0); g = g * g * (3.0 - 2.0 * g);
-        vec3 placed = position + vec3(0.0, open * uOpen, 0.0);
+        vec3 placed = position + vec3(0.0, open * uOpen, 0.0) + slide;
         p = mix(aFrom, placed, g) + vec3(sin(uTime * 1.1 + ph * 30.0), cos(uTime * 0.9 + ph * 20.0), sin(uTime + ph * 10.0)) * 0.006;
         a = mix(0.05, kind > 0.5 && kind < 1.5 ? 0.95 : (kind > 3.5 ? 0.32 : 0.7), g);
         if (kind > 0.5 && kind < 1.5) { tint = 1.0; float w = 0.5 + 0.5 * sin(uTime * 1.9 - (p.x + p.z) * 3.0); glow = g * w * w; s *= 1.3; }
@@ -170,8 +186,8 @@ export function mountScenes(root, logos) {
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
-      gl_PointSize = s * uDpr * (6.5 / -mv.z);
-      vAlpha = a; vTint = tint; vGlow = glow; vDanger = 0.0;
+      gl_PointSize = shown > 0.001 ? s * uDpr * (6.5 / -mv.z) : 0.0;
+      vAlpha = a * shown; vTint = tint; vGlow = glow; vDanger = 0.0;
     }`;
 
   let seed = 1;
@@ -479,7 +495,11 @@ export function mountScenes(root, logos) {
   };
 
   // The exploded tab.
-  const LAYERS = [{ name: "Your app", y: 1.5 }, { name: "fx agent", y: 0.75 }, { name: "Node and Next.js", y: 0.0 }, { name: "Linux", y: -0.75 }, { name: "Your files", y: -1.5 }];
+  const STACKS = logos.stacks?.length ? logos.stacks : [{ name: "Next.js on Node", mark: logos.next, runtime: logos.node }];
+  const RUNTIME = 2;
+  const LAYERS = [{ name: "Your app", y: 1.5 }, { name: "fx agent", y: 0.75 }, { name: STACKS[0].name, y: 0.0 }, { name: "Linux", y: -0.75 }, { name: "Your files", y: -1.5 }];
+  /** Seconds each stack holds the runtime layer, the swap between two, and when the first swap comes (the stack has opened). */
+  const STACK_EVERY = 3.8, STACK_SWAP = 1.8, STACK_FROM = 3.2;
   // The logos the layers show: fx (its own viewBox), Next.js, Node.js and WebAssembly.
   const MARK_PATHS = logos;
   const PW = 2.4, PD = 1.5;
@@ -487,7 +507,9 @@ export function mountScenes(root, logos) {
     const pts = [];
     // Your AI provider: above the stack, in the labels' column, where the pulses from fx arc out to.
     const prov = [2.15, 2.45, PD / 2];
-    const put = (x, z, kind, layerY) => pts.push({ x, y: 0, z, kind, open: layerY, from: [(rand() - 0.5) * 8, (rand() - 0.5) * 5, (rand() - 0.5) * 6], ph: rand(), delay: rand() });
+    // The runtime layer's turn a point belongs to (-1: every layer else, always there).
+    let slot = -1;
+    const put = (x, z, kind, layerY) => pts.push({ x, y: 0, z, kind, open: layerY, slot, from: [(rand() - 0.5) * 8, (rand() - 0.5) * 5, (rand() - 0.5) * 6], ph: rand(), delay: rand() });
     const outline = (layerY, n) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(-PW / 2, -PD / 2, PW, PD, 0.12, rand()); put(x, z, 0, layerY); } };
     const rectFill = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) put(x0 + rand() * w, z0 + rand() * d, kind, layerY); };
     const rectEdge = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(x0, z0, w, d, Math.min(0.05, d / 2), rand()); put(x, z, kind, layerY); } };
@@ -500,9 +522,9 @@ export function mountScenes(root, logos) {
     // A logo laid flat in a layer, centred at (cx, cz), `size` across.
     const flatLogo = (d, cx, cz, size, keep, kind, layerY, box, ox) => { pathPoints(d, 0, 0, size, keep, box, ox).forEach((p) => put(cx + p.x, cz + p.y, kind, layerY)); };
     const tag = (text, x, z, layerY) => flat(text, x, z, 0.075, 0.3, 1, layerY);
+    const plate = (y) => { outline(y, 560); for (let i = 0; i < 220; i++) put((rand() - 0.5) * PW * 0.96, (rand() - 0.5) * PD * 0.94, 5, y); };
     LAYERS.forEach((L, li) => {
-      outline(L.y, 560);
-      for (let i = 0; i < 220; i++) put((rand() - 0.5) * PW * 0.96, (rand() - 0.5) * PD * 0.94, 5, L.y);
+      if (li !== RUNTIME) plate(L.y);
       for (let i = 0; i < 40; i++) put(PW / 2 + 0.06 + rand() * 0.48, PD / 2, 5, L.y);
       if (li === 0) {
         // Your app: the page, as shapes: a headline, a line, a button, three cards.
@@ -516,11 +538,16 @@ export function mountScenes(root, logos) {
         rectEdge(0.25, -0.08, 0.75, 0.24, 120, L.y, 1); rectFill(0.33, 0.01, 0.5, 0.05, 45, L.y, 1);
         rectEdge(0.05, 0.26, 0.95, 0.24, 130, L.y); rectFill(0.13, 0.35, 0.7, 0.05, 55, L.y);
         tag("wasm", -1.05, 0.58, L.y);
-      } else if (li === 2) {
-        // Node and Next.js: their logos, and the dev server's log.
-        flatLogo(MARK_PATHS.next, -0.72, -0.06, 0.62, 0.32, 0, L.y);
-        flatLogo(MARK_PATHS.node, -0.02, -0.06, 0.62, 0.32, 0, L.y);
-        [0, 1, 2].forEach((r) => rectFill(0.42, -0.3 + r * 0.2, [0.6, 0.48, 0.55][r], 0.04, 60, L.y, r === 2 ? 1 : 0));
+      } else if (li === RUNTIME) {
+        // The runtime: one plate per stack, each with the framework's mark, its runtime's, and the dev server's log.
+        STACKS.forEach((st, k) => {
+          slot = k;
+          plate(L.y);
+          if (st.runtime) { flatLogo(st.mark, -0.72, -0.06, 0.62, 0.3, 0, L.y); flatLogo(st.runtime, -0.02, -0.06, 0.62, 0.3, 0, L.y); }
+          else flatLogo(st.mark, -0.4, -0.06, 0.7, 0.3, 0, L.y);
+          [0, 1, 2].forEach((r) => rectFill(0.42, -0.3 + r * 0.2, [0.6, 0.48, 0.55][(r + k) % 3], 0.04, 60, L.y, r === 2 ? 1 : 0));
+        });
+        slot = -1;
       } else if (li === 3) {
         // Linux: the machine, compiled to WebAssembly.
         rectEdge(-0.98, -0.32, 0.6, 0.6, 200, L.y);
@@ -622,16 +649,34 @@ export function mountScenes(root, logos) {
     const scene = new THREE.Scene(); scene.add(points);
     return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { deploy: true }, w, h };
   }
+  function makeBand(w, h, tone) {
+    seed = 31;
+    const sample = (d, keep) => pathPoints(d, 0, 0, 1, keep);
+    const { pts } = bandPoints(w, h, STACKS.map((st) => st.mark), sample, onRoundRect, rand), n = pts.length;
+    const pos = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => { pos.set([p.x, p.y, 0], i * 3); info.set(p.info, i * 4); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(BAND_VERT, tone, { uSlot: { value: 0 }, uPrev: { value: 0 }, uSwap: { value: 1 }, uIn: { value: 0 } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { band: true }, w, h };
+  }
   function make3D(w, h, tone) {
     seed = 4242;
     const { pts, prov } = stack3D(), n = pts.length;
-    const pos = new Float32Array(n * 3), from = new Float32Array(n * 3), info = new Float32Array(n * 4);
-    pts.forEach((p, i) => { pos.set([p.x, p.y, p.z], i * 3); from.set(p.from ?? [p.x, p.y, p.z], i * 3); info.set([p.delay ?? rand(), p.ph ?? rand(), p.kind, p.open ?? 0], i * 4); });
+    const pos = new Float32Array(n * 3), from = new Float32Array(n * 3), info = new Float32Array(n * 4), slots = new Float32Array(n);
+    pts.forEach((p, i) => { pos.set([p.x, p.y, p.z], i * 3); from.set(p.from ?? [p.x, p.y, p.z], i * 3); info.set([p.delay ?? rand(), p.ph ?? rand(), p.kind, p.open ?? 0], i * 4); slots[i] = p.slot ?? -1; });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("aFrom", new THREE.BufferAttribute(from, 3));
     geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
-    const mat = material(VERT3, tone, { uPx: { value: 1 }, uOpen: { value: 0 }, uAgent: { value: new THREE.Vector3(0, 0.6, 0) }, uProv: { value: new THREE.Vector3(...prov) } });
+    geo.setAttribute("aSlot", new THREE.BufferAttribute(slots, 1));
+    const mat = material(VERT3, tone, {
+      uPx: { value: 1 }, uOpen: { value: 0 }, uAgent: { value: new THREE.Vector3(0, 0.6, 0) }, uProv: { value: new THREE.Vector3(...prov) },
+      uSlot: { value: 0 }, uPrevSlot: { value: 0 }, uSwap: { value: 1 },
+    });
     const points = new THREE.Points(geo, mat); points.frustumCulled = false;
     const scene = new THREE.Scene(); scene.add(points);
     return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { three: true, prov }, w, h };
@@ -642,7 +687,13 @@ export function mountScenes(root, logos) {
     // A list that lights with the scene's cycle (the deploy targets under their scene).
     const cycleEls = [...root.querySelectorAll(`[data-cycle="${name}"] > *`)];
     cycleEls[0]?.classList.add("on");
-    return { canvas, name, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), labels: root.querySelector(`[data-labels="${name}"]`), pointer: [0, 0], lean: [0, 0], cycleEls };
+    // The band's tiles: the pointer on one holds its stack in the window.
+    if (name === "bBand") cycleEls.forEach((el, i) => {
+      el.addEventListener("pointerenter", () => { view.hold = i; kick(); });
+      el.addEventListener("pointerleave", () => { if (view.hold === i) view.hold = null; });
+    });
+    const view = { canvas, name, ctx: canvas.getContext("2d"), built: null, visible: false, t0: performance.now(), labels: root.querySelector(`[data-labels="${name}"]`), pointer: [0, 0], lean: [0, 0], cycleEls };
+    return view;
   });
   const toneOf = (el) => TONES[el.closest("[data-tone]")?.dataset.tone ?? "dark"];
   function fit(v, force) {
@@ -653,7 +704,7 @@ export function mountScenes(root, logos) {
     if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); }
     v.canvas.width = Math.round(w * dpr); v.canvas.height = Math.round(h * dpr);
     const keep = v.built ? v.t0 : performance.now();
-    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bDeploy" ? makeDeploy(w, h, tone) : v.name === "bMark" ? makeMark(w, h, tone) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "bNav" ? makeNav(w, h, tone) : v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
+    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bDeploy" ? makeDeploy(w, h, tone) : v.name === "bMark" ? makeMark(w, h, tone) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "bNav" ? makeNav(w, h, tone) : v.name === "bBand" ? makeBand(w, h, tone) : v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
     v.built.tone = tone;
     v.t0 = keep;
     if (v.labels && v.built.spec.three && !v.labelEls) {
@@ -700,6 +751,15 @@ export function mountScenes(root, logos) {
       b.camera.position.set(0.4 + v.lean[0] * 0.9, 1.0 - v.lean[1] * 0.4, dist);
       b.camera.lookAt(0.4, 0, 0);
       b.camera.updateProjectionMatrix();
+    } else if (b.spec.band) {
+      // One stack after another, or the one whose tile the pointer is on; each swap a dissolve.
+      u.uIn.value = reduced ? 1 : Math.min(1, t / 1.6);
+      const n = STACKS.length, want = v.hold ?? null;
+      if (v.cur === undefined) { v.cur = v.prev = 0; v.swapAt = -10; v.next = STACK_FROM; }
+      const go = (k) => { v.prev = v.cur; v.cur = k; v.swapAt = t; v.next = t + STACK_EVERY; v.cycleEls?.forEach((el, i) => el.classList.toggle("on", i === k)); };
+      if (want !== null && want !== v.cur) go(want);
+      else if (want === null && !reduced && t >= v.next) go((v.cur + 1) % n);
+      u.uSlot.value = v.cur; u.uPrev.value = v.prev; u.uSwap.value = reduced ? 1 : Math.min(1, (t - v.swapAt) / STACK_SWAP);
     } else if (b.spec.three) {
       const narrow = w < 560, inHero = v.name === "aStack";
       u.uOpen.value = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.9) / 1.6)) ** 0.7;
@@ -712,9 +772,16 @@ export function mountScenes(root, logos) {
       if (inHero) b.camera.setViewOffset(w, h, w < 720 ? 0 : -w * 0.2, w < 720 ? -h * 0.18 : 0, w, h); else b.camera.clearViewOffset();
       b.camera.lookAt(inHero ? 0 : 0.45, 0.05, 0);
       b.camera.updateProjectionMatrix();
+      // The runtime layer's turn: which stack, the one before it, and how far the swap between them is.
+      const turn = reduced || t < STACK_FROM ? 0 : Math.floor((t - STACK_FROM) / STACK_EVERY) + 1;
+      const swap = turn === 0 ? 1 : Math.min(1, ((t - STACK_FROM) % STACK_EVERY) / STACK_SWAP);
+      u.uSlot.value = turn % STACKS.length; u.uPrevSlot.value = (turn + STACKS.length - 1) % STACKS.length; u.uSwap.value = swap;
       if (v.labelEls) {
-        const at = (x, y, z, el, dx) => { v3.set(x, y, z).project(b.camera); el.style.left = `${((v3.x + 1) / 2) * w + dx}px`; el.style.top = `${((1 - v3.y) / 2) * h}px`; el.style.transform = "translate(0, -50%)"; el.style.opacity = String(u.uOpen.value); };
-        LAYERS.forEach((L, i) => at(PW / 2 + 0.6, L.y * u.uOpen.value, PD / 2, v.labelEls[i], 6));
+        const at = (x, y, z, el, dx, fade = 1) => { v3.set(x, y, z).project(b.camera); el.style.left = `${((v3.x + 1) / 2) * w + dx}px`; el.style.top = `${((1 - v3.y) / 2) * h}px`; el.style.transform = "translate(0, -50%)"; el.style.opacity = String(u.uOpen.value * fade); };
+        // The runtime's label dips out with the plate going and comes back with the next one's name.
+        const label = v.labelEls[RUNTIME], name = STACKS[swap < 0.5 ? u.uPrevSlot.value : u.uSlot.value].name;
+        if (label.textContent !== name) label.textContent = name;
+        LAYERS.forEach((L, i) => at(PW / 2 + 0.6, L.y * u.uOpen.value, PD / 2, v.labelEls[i], 6, i === RUNTIME ? Math.abs(swap * 2 - 1) : 1));
         const p = b.spec.prov; at(p[0] + 0.22, p[1], p[2], v.labelEls[5], 4);
       }
     } else {

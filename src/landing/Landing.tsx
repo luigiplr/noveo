@@ -21,6 +21,8 @@ import svelte from "simple-icons/icons/svelte.svg?raw";
 import nuxt from "simple-icons/icons/nuxt.svg?raw";
 import reactrouter from "simple-icons/icons/reactrouter.svg?raw";
 import html5 from "simple-icons/icons/html5.svg?raw";
+import php from "simple-icons/icons/php.svg?raw";
+import linux from "simple-icons/icons/linux.svg?raw";
 import vercel from "simple-icons/icons/vercel.svg?raw";
 import cloudflare from "simple-icons/icons/cloudflare.svg?raw";
 import railway from "simple-icons/icons/railway.svg?raw";
@@ -47,6 +49,17 @@ const LOGOS = {
   providers: [MARKS.openai, MARKS.anthropic, pathOf(openrouter), pathOf(huggingface), POLLINATIONS, EUROUTER],
   targets: [pathOf(vercel), pathOf(cloudflare), pathOf(railway), pathOf(github), ZIP],
   fx: FX_PATH, next: pathOf(nextjs), node: pathOf(nodejs), wasm: pathOf(wasm),
+  // The stack's runtime layer takes each of these in turn, as STACKS lists them.
+  stacks: [
+    { name: "Next.js on Node", mark: pathOf(nextjs), runtime: pathOf(nodejs) },
+    { name: "WordPress on PHP", mark: pathOf(wordpress), runtime: pathOf(php) },
+    { name: "Vite + React on Node", mark: pathOf(vite), runtime: pathOf(nodejs) },
+    { name: "Astro on Node", mark: pathOf(astro), runtime: pathOf(nodejs) },
+    { name: "SvelteKit on Node", mark: pathOf(svelte), runtime: pathOf(nodejs) },
+    { name: "Nuxt on Node", mark: pathOf(nuxt), runtime: pathOf(nodejs) },
+    { name: "React Router on Node", mark: pathOf(reactrouter), runtime: pathOf(nodejs) },
+    { name: "Plain HTML", mark: pathOf(html5) },
+  ],
 };
 const GITHUB = "https://github.com/luigiplr/noveo";
 /** The nav's sections, in page order. */
@@ -177,18 +190,22 @@ export function Landing() {
           <a className="d-btn big fun" href="/app">Start building<Arrow /></a>
           <p className="d-note">Free and open source. No sign-up.</p>
         </div>
-        <ul className="d-built" aria-label="Built on">
-          {BUILT_ON.map(([name, href, icon]) => <li key={name}><a href={href} target="_blank" rel="noopener">{icon}<span>{name}</span></a></li>)}
-        </ul>
+        <div className="d-built">
+          <span id="built-title">Built on open source we love</span>
+          <ul aria-labelledby="built-title">
+            {BUILT_ON.map(([name, href, icon]) => <li key={name}><a href={href} target="_blank" rel="noopener">{icon}<span>{name}</span></a></li>)}
+          </ul>
+        </div>
       </header>
 
       <main id="main">
         <section className="d-band" aria-labelledby="band-title">
           <p id="band-title"><b>No cloud machine does the work.</b> Linux, Node, PHP and your app run in the page you have open.</p>
+          <div className="d-band-scene"><canvas className="l-scene" data-scene="bBand" aria-hidden="true" /></div>
           <div className="d-stacks">
             <span>Build with</span>
-            <ul aria-label="Stacks">
-              {STACKS.map(([n, d]) => <li key={n}><Glyph d={d} />{n}</li>)}
+            <ul className="d-marks" aria-label="Stacks" data-cycle="bBand">
+              {STACKS.map(([n, d]) => <li key={n} title={n}><Glyph d={d} label={n} /></li>)}
             </ul>
           </div>
         </section>
@@ -213,10 +230,10 @@ export function Landing() {
             <p>The whole computer, in this page.</p>
             <ul className="d-list">
               <li><b>Your app</b><span>The page you asked for, running</span></li>
-              <li><b>The AI agent</b><span>Writes, runs and checks the code</span></li>
-              <li><b>Node and PHP</b><span>Run your app, live on every change</span></li>
-              <li><b>A database</b><span>Postgres, when your app needs one</span></li>
-              <li><b>Linux</b><span>A real OS, in the page</span></li>
+              <li><b>The AI agent<i className="ic"><FxLogo title="fx" /></i></b><span>Writes, runs and checks the code</span></li>
+              <li><b>Node and PHP<i className="ic"><Glyph d={pathOf(nodejs)} label="Node.js" /><Glyph d={pathOf(php)} label="PHP" /></i></b><span>Run your app, live on every change</span></li>
+              <li><b>A database<i className="ic"><Glyph d={pathOf(postgres)} label="Postgres" /></i></b><span>Postgres, when your app needs one</span></li>
+              <li><b>Linux<i className="ic"><Glyph d={pathOf(linux)} label="Linux" /></i></b><span>A real OS, in the page</span></li>
               <li><b>Your files</b><span>Kept in your browser</span></li>
             </ul>
           </div>
