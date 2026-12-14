@@ -6,7 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cancelDeploy, nameFor, needsBridge, resetDeploy, runDeploy, targetIds, targetOf, useDeployRun, type ProviderId } from "@/deploy";
-import { targetOffered } from "@/deploy/targets";
+import { deployTargets, targetOffered } from "@/deploy/targets";
 import { useDeployEnvNames } from "@/deploy/env";
 import { envSummary } from "@/deploy/envVars";
 import { fixtureMode } from "@/deploy/fixtures";
@@ -148,7 +148,10 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 >
                   <Logo provider={p} className={cn("size-[18px]", on && "text-foreground")} />
                   <span className={cn("text-xs font-medium", on && "text-foreground")}>{targetOf(p).label}</span>
-                  <span className="hidden text-2xs leading-none text-muted-foreground sm:block">{targetOf(p).blurb}</span>
+                  {/* A package's target says so where a built-in one has its blurb. */}
+                  {deployTargets.get(p)?.origin.kind === "extension"
+                    ? <Badge variant="muted" className="h-4 px-1 text-2xs font-normal" title={targetOf(p).blurb || undefined}>Extension</Badge>
+                    : <span className="hidden text-2xs leading-none text-muted-foreground sm:block">{targetOf(p).blurb}</span>}
                   {off ? <Cable aria-label="Needs setup" className="absolute top-1.5 right-1.5 size-3 text-muted-foreground/70" /> : <TargetDot provider={p} last={prefs?.last[p]} linked={linkedTo === p} />}
                 </button>
               );

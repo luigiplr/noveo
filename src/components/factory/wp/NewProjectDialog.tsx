@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { Archive, FolderInput, GitBranch, Globe, LayoutTemplate, Link2, Plug, Sparkles, type LucideIcon } from "lucide-react";
+import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,13 +25,19 @@ import { createFrameworkProject } from "@/frameworkProject";
 import { Spinner } from "@/components/ui/spinner";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Item } from "@/components/ui/item";
+import { Badge } from "@/components/ui/badge";
+import { TemplateStart, type TemplatePick } from "../packages/TemplateStart";
+import { extensionStart } from "@/ext/contributions";
 
 // The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
 type Start = ProjectStart & { icon: LucideIcon };
 const ICONS: Record<string, LucideIcon> = { starter: Sparkles, github: GitBranch, folder: FolderInput, plugin: Plug, theme: LayoutTemplate, empty: Globe, live: Link2, backup: Archive };
 const STARTER: Start[] = [{ id: "starter", label: "Starter app", hint: "A small page to build on", icon: Sparkles, cta: "Create" }];
 const startsOf = (kind: ProjectKind): Start[] | undefined => projectKinds.get(kind)?.starts.map((s) => ({ ...s, icon: ICONS[s.id] ?? Sparkles }));
-const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKind, label: k.label, hint: k.hint }));
+const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKind, label: k.label, hint: k.hint, ext: k.origin.kind === "extension" }));
+/** Next.js apps can also start from a package's template (TemplateStart). */
+const TEMPLATE: Start = { id: "template", label: "Template", hint: "Ready-made apps from packages", icon: LayoutGrid, cta: "Create" };
+const withTemplate = (kind: ProjectKind, list: Start[]) => (kind === "next" ? [list[0], TEMPLATE, ...list.slice(1)] : list);
 
 /** New project: its name, its kind, and where it starts from. */
 export function NewProjectDialog() {
@@ -44,12 +50,16 @@ export function NewProjectDialog() {
   const [php, setPhp] = useState<PhpVersion>(DEFAULT_PHP);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [template, setTemplate] = useState<TemplatePick | null>(null);
+  const linked = open ? d.template : undefined;
 
   useEffect(() => {
-    if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); }
+    if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); setTemplate(null); }
+    // /app?template=<slug>: a Next.js app, starting from that template.
+    if (linked) { setKind("next"); setStart((s) => ({ ...s, next: "template" })); }
   }, [open]);
 
-  const list = startsOf(kind) ?? STARTER;
+  const list = withTemplate(kind, startsOf(kind) ?? STARTER);
   const current = list.find((s) => s.id === start[kind]) ?? list[0];
   const wp = kind === "wordpress";
   const showVersions = wp && (current.id === "plugin" || current.id === "theme" || current.id === "empty");
@@ -65,9 +75,19 @@ export function NewProjectDialog() {
       if (current.id === "backup") { openWpDialog({ kind: "restore", name: title, php }); return; }
       if (current.id === "live") { openWpDialog({ kind: "connect", name: title, php, newProject: true }); return; }
     }
+    if (current.id === "template" && !template) { setError("Pick a template."); return; }
+    const fromExt = extensionStart(kind, current.id);
     setBusy(true);
     try {
-      if (wp) await createWordPressProject(title, current.id as "plugin" | "theme" | "empty", php);
+      if (current.id === "template" && template) {
+        const { installTemplate } = await import("@/ext/templates");
+        await installTemplate(template.spec, template.slug, { name: title, log: (l) => console.info("[template]", l) });
+      } else if (fromExt?.tool) {
+        // A package's project type: a new project, then its tool sets it up in the sandbox.
+        const { runExtensionTool } = await import("@/ext/contributions");
+        await newProject(title);
+        await runExtensionTool(fromExt.pkg, fromExt.tool, { name: title, start: current.id });
+      } else if (wp) await createWordPressProject(title, current.id as "plugin" | "theme" | "empty", php);
       else if (isFrameworkKind(kind)) await createFrameworkProject(title, kind);
       else await newProject(title);
       openWpDialog(null);
@@ -119,6 +139,7 @@ export function NewProjectDialog() {
                   >
                     <ProjectMark kind={t.kind} className="size-3.5" />
                     <span className="truncate text-ui font-medium">{t.label}</span>
+                    {t.ext && <Badge variant="muted" className="h-4 shrink-0 px-1 text-2xs font-normal">Extension</Badge>}
                   </RadioGroupPrimitive.Item>
                 ))}
               </RadioGroupPrimitive.Root>
@@ -148,6 +169,7 @@ export function NewProjectDialog() {
                   </Item>
                 ))}
               </RadioGroup>
+              {current.id === "template" && <TemplateStart value={template} onChange={(t) => { setTemplate(t); setError(null); }} initialSlug={linked} disabled={busy} />}
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">

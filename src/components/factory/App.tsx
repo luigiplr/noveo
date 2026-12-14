@@ -35,6 +35,7 @@ import { LiveBar, ShareButton } from "./collab/People";
 import { FollowButton } from "./collab/Pointers";
 import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
 import { StatusDot } from "@/components/ui/status-dot";
+import { ExtensionPaneSlots, PackageDialogs, PackagesButton, paneTabs, useExtensionPanes } from "./packages/AppParts";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -46,7 +47,7 @@ const LinuxPane = lazy(() => loadLinux().then((m) => ({ default: m.LinuxPane }))
 
 type AgentView = "terminal" | "chat";
 type Side = "left" | "right";
-type SideTab = "preview" | "linux" | "files";
+type SideTab = "preview" | "linux" | "files" | `ext:${string}`;
 const VIEW_KEY = "factory.agentView";
 
 let started = false;
@@ -114,6 +115,9 @@ export function App() {
   // tab gives way to the next one, the left pane takes the space once all three are out, and
   // a tab that comes back shows.
   const pops = usePopouts();
+  const panes = useExtensionPanes();
+  // A package's pane that went away (turned off, removed) gives its place back to the preview.
+  useEffect(() => { if (panes && tab.startsWith("ext:") && !panes.some((p) => p.key === tab)) setTab("preview"); });
   const RIGHT: SideTab[] = ["preview", "linux", "files"];
   const rightOut = RIGHT.every((t) => pops.has(t));
   const tabNow = useRef(tab);
@@ -190,6 +194,7 @@ export function App() {
       <Invite />
       <JoinDialog />
       <LeaveDialog />
+      <PackageDialogs />
     </>
   );
 
@@ -258,7 +263,7 @@ export function App() {
                 <HeaderTabs
                   value={tab}
                   onChange={setTab}
-                  options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]]}
+                  options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml], ...paneTabs(panes)]}
                   popped={pops.has}
                 />
                 {tab === "preview" ? <ProjectToolbar next={<PreviewToolbar />} /> : <span className="flex-1" />}
@@ -271,6 +276,7 @@ export function App() {
               <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<ProjectToolbar next={<PreviewToolbar />} />}><ProjectPreview /></PopoutSlot>
               <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
               <PopoutSlot id="files" className="absolute inset-0" hidden={tab !== "files"}><FilesPane active={tab === "files" || pops.has("files")} /></PopoutSlot>
+              <ExtensionPaneSlots panes={panes} tab={tab} popped={pops.has} />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -365,6 +371,7 @@ function TopBar({ onOpenSettings, onOpenAccount }: { onOpenSettings: () => void;
       <div className="ml-auto flex items-center gap-0.5">
         <div className="mr-2 flex items-center gap-2.5"><LiveBar /><ShareButton /></div>
         <AboutButton />
+        <PackagesButton />
         <ThemeToggle />
         <Tooltip>
           <TooltipTrigger asChild>

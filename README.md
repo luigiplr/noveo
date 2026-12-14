@@ -41,6 +41,7 @@ Open [noveo.dev](https://noveo.dev), say what you want, and an agent writes a Ne
 | **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
 | **Secrets** | When the app needs an API key, the agent asks for it in a masked field. It's kept per project in this browser and given to the app as `.env.local` only while it runs: never in the project's files, commits or downloads, and never shown to the model |
 | **Connections** | Add your own MCP servers in Settings (an address, plus a token or a sign-in) and the agent can use their tools. The tab calls them directly; the list and tokens stay in this browser |
+| **Packages** | Extensions, skills, templates, prompts and themes from npm and GitHub, browsed from the top bar. Each install shows what it may do and asks first; an update that asks for more waits for a yes. Extensions run in their own sandbox, can add a pane beside the preview, a host to Publish or a project type, and ask for a key in the chat. Settings › Packages turns each package and each of its parts on or off |
 | **Projects** | Saved across reloads. Import from a folder or a GitHub repo, push to GitHub, download as a .zip, or deploy to Vercel (Cloudflare and Railway through the extension or Noveo Relay). Keep in sync redeploys after each change, and a deploy sends the project's secrets (Supabase's keys, the live site's `DATABASE_URL`) as the host's environment variables, kept in this browser |
 
 The right-hand panes can pop out into their own windows.
