@@ -26,6 +26,6 @@ export function keyAction(e: KeyboardEvent): Action | `focus-${Arrow}` | null {
   return null;
 }
 export const isPrefix = (e: KeyboardEvent) => e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b";
-/** What the tab bar shows: a y/n question in its place, or a tab's name being edited. */
-export type Prompt = { kind: "confirm"; text: string; yes: () => void } | { kind: "rename"; tabId: string };
+/** A y/n question over the tabs, as tmux asks before it closes something. */
+export type Prompt = { kind: "confirm"; text: string; yes: () => void };
 

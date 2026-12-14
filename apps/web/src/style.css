@@ -131,6 +131,73 @@
 .xterm-host .xterm { height: 100%; padding: 10px 0 6px 12px; }
 .xterm-host .xterm-viewport { background: transparent !important; scrollbar-width: thin; }
 
+/* dockview, the Linux tab's tabs and splits (LinuxPane.tsx): its theme, from the tokens. The
+   open tab is underlined, in the foreground in the group you're in and in the border's grey in
+   the others. */
+.dockview-theme-noveo {
+  --dv-group-view-background-color: var(--term-bg);
+  --dv-tabs-and-actions-container-background-color: var(--surface);
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--term-bg);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--term-bg);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-paneview-active-outline-color: var(--ring);
+  --dv-drag-over-background-color: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --dv-drag-over-border-color: var(--border);
+  --dv-drag-over-border: 1px solid var(--border);
+  --dv-edge-dock-indicator-color: var(--muted-foreground);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-tabs-container-scrollbar-color: transparent;
+  --dv-icon-hover-background-color: var(--accent);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--border);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.3s;
+  --dv-overlay-z-index: 30;
+  --dv-floating-box-shadow: none;
+  --dv-floating-border: 1px solid var(--border);
+  --dv-floating-group-border: none;
+  --dv-floating-group-dragging-opacity: 0.5;
+  --dv-floating-titlebar-height: 22px;
+  --dv-floating-titlebar-background-color: var(--surface);
+  --dv-floating-titlebar-border-bottom: var(--dv-floating-border);
+  --dv-transition-duration: 150ms;
+  --dv-tab-font-size: inherit;
+  --dv-tab-margin: 0;
+  --dv-tab-margin-inline: 0;
+  --dv-tab-margin-block: 0;
+  --dv-tab-close-icon-size: inherit;
+  --dv-spacing-padding: 0px;
+  --dv-border-radius: 0px;
+  --dv-tab-border-radius: 0px;
+  --dv-sash-border-radius: 0px;
+  --dv-dropdown-border-radius: 7px;
+  --dv-tab-group-chip-padding: 4px 8px;
+  --dv-tab-group-chip-border-radius: 6px;
+  --dv-tab-group-chip-font-size: 11px;
+  --dv-tab-group-line-height: 2px;
+  --dv-tab-group-line-opacity: 0.6;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+.dockview-theme-noveo .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); }
+.dockview-theme-noveo .dv-tab { padding: 0; box-shadow: inset 0 -2px transparent; }
+.dockview-theme-noveo .dv-tab.dv-inactive-tab:hover { background: color-mix(in oklch, var(--accent) 60%, transparent); }
+.dockview-theme-noveo .dv-active-group .dv-tab.dv-active-tab { box-shadow: inset 0 -2px var(--foreground); }
+.dockview-theme-noveo .dv-inactive-group .dv-tab.dv-active-tab { box-shadow: inset 0 -2px var(--border); }
+.dockview-theme-noveo .dv-tab:focus-visible::after,
+.dockview-theme-noveo .dv-tab:has(:focus-visible)::after { outline: 2px solid var(--ring) !important; outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .dockview-theme-noveo { --dv-transition-duration: 0ms; } }
+
 /* A shimmer for skeleton blocks (Skeleton, src/components/ui/skeleton.tsx). */
 @keyframes shimmer { from { background-position: -240px 0; } to { background-position: calc(100% + 240px) 0; } }
 @utility shimmer {
