@@ -83,6 +83,10 @@ writeFileSync(file, lines.join("\n"));
   }
   // The one-line installer the dialog offers: curl -fsSL <site>/extension/install.sh | sh
   cpSync(join(ext, "install.sh"), join(client, "extension", "install.sh"));
+  // The latest version, which a hand-installed copy checks to say when to run the installer again
+  // (apps/extension/lib/updates.ts).
+  const { version } = JSON.parse(readFileSync(join(ext, "package.json"), "utf8"));
+  writeFileSync(join(client, "extension", "version.json"), JSON.stringify({ version }));
   console.log(`staged the extension's zips (${zips.filter((f) => !f.includes("sources")).join(", ")}) into dist/client/extension`);
 }
 

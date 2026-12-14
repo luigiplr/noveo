@@ -14,7 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { extensionPresent, extensionVersion } from "@/extension";
+import { extensionPresent, extensionUpdate, extensionVersion } from "@/extension";
 import { RELAY_URL, relayHealthy, relayPair, relayPaired, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
 import { useTheme } from "@/ui/theme";
@@ -172,18 +172,28 @@ function Connected({ line, detail, gives, children }: { line: string; detail?: s
 
 function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: boolean; found: boolean | null; inUse: boolean; onCheck: () => void; onHover: (on: boolean) => void }) {
   const [steps, setSteps] = useState(false);
+  const [update, setUpdate] = useState<string | null>(null);
+  useEffect(() => { if (found) void extensionUpdate().then(setUpdate); }, [found]);
   const check = (
     <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={onCheck} disabled={found === null}>
       <RefreshCw className={cn("size-3.5", found === null && "animate-spin")} /> Check again
     </Button>
   );
   const firefox = /Firefox\//.test(navigator.userAgent);
-  const badge = found === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : found ? <Badge variant="agent">Installed</Badge> : <Badge variant="muted">Not installed</Badge>;
+  const badge = found === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : update ? <Badge variant="agent">Update</Badge> : found ? <Badge variant="agent">Installed</Badge> : <Badge variant="muted">Not installed</Badge>;
   return (
     <Card icon={<Puzzle className="size-3.5" />} title="Browser extension" badge={badge} on={!!found} onHover={onHover}>
       {!found && <p className="text-xs leading-relaxed text-muted-foreground">Lets your session reach any website, from this browser. For Chrome, Edge, Brave, Arc and Firefox. It isn't in the stores yet, so you add it by hand.</p>}
       {found ? (
-        <Connected line={inUse ? "Connected" : "Installed"} detail={`Noveo Network ${extensionVersion() ?? ""}`.trim()} gives={["Any website", "From this browser"]} />
+        <>
+          <Connected line={inUse ? "Connected" : "Installed"} detail={`Noveo Network ${extensionVersion() ?? ""}`.trim()} gives={["Any website", "From this browser"]} />
+          {update && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">Version {update} is out. Run the installer again and the extension reloads itself.</p>
+              <CopyLine text={installCommand(firefox)} />
+            </div>
+          )}
+        </>
       ) : compact ? (
         <>
           <div className="flex flex-wrap items-center gap-2">

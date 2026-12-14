@@ -17,6 +17,7 @@ Start with `README.md`, then the code and tests for the area you are changing. T
 
 - **Off the shelf before home-rolled.** Use a maintained library for anything non-trivial: shadcn/Radix and cmdk for UI, sonner for toasts, assistant-ui for chat, xterm addons, @tanstack/react-virtual for long lists, oauth4webapi for OAuth, Octokit for GitHub, fflate, @mozilla/readability + turndown, simple-icons, three's `examples/jsm` helpers. Write custom code only where no browser-capable library fits, and say why in a comment.
 - **Pin exact versions, at least two weeks old.** No ranges, no `latest`.
+- **Bump `apps/extension`'s version with every change to it.** Hand-installed copies learn of an update only from a higher version (`/extension/version.json`).
 - **No secrets in the repo.** Tokens live in 1Password and env vars. Local files that hold them (`terraform.tfvars`, `.env*`) are gitignored. Visitors' keys and tokens stay in their browser (IndexedDB), are never logged, and are never written to the guest disk.
 - **Keep the tree importable between edits.** Several agents often work here at once against one dev server. Create a module before importing it, re-read a file right before editing it, keep edits to shared files (`App.tsx`, `factory.ts`, `agent.ts`) small, and put new logic in new files.
 - **The agent's system prompt stays lean** (`src/agent.ts`, a few hundred tokens). Add a line only when it changes behaviour, and put detail in tool descriptions or the starter's `AGENTS.md`.

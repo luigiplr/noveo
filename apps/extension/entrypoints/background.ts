@@ -3,6 +3,7 @@
 // one port per request; the response streams back in chunks. Closing the port aborts the fetch.
 import { DROPPED_RESPONSE_HEADERS, PAGE_ORIGINS, PORT, fromBase64, toBase64, type FetchEvent, type FetchRequest } from "@noveo/protocol";
 import { settings } from "@/lib/settings";
+import { updates } from "@/lib/updates";
 import { nativeAvailable, nativeFetch } from "./shared/nativeRelay";
 
 /** Request headers a fetch here can't or shouldn't send: the browser sets them, or they'd carry the page's identity. */
@@ -31,11 +32,14 @@ const fromVoid = (url?: string) => {
 };
 
 export default defineBackground(() => {
+  // A hand-installed copy checks for updates and reloads into a newer build between requests (lib/updates.ts).
+  updates.start();
   browser.runtime.onConnect.addListener((port) => {
     if (port.name !== PORT || !fromVoid(port.sender?.url ?? port.sender?.origin)) { port.disconnect(); return; }
     const abort = new AbortController();
     let closed = false;
-    port.onDisconnect.addListener(() => { closed = true; abort.abort(); });
+    updates.begin();
+    port.onDisconnect.addListener(() => { closed = true; abort.abort(); updates.end(); });
     const send = (e: FetchEvent) => { if (!closed) port.postMessage(e); };
 
     port.onMessage.addListener(async (msg: { request: FetchRequest }) => {

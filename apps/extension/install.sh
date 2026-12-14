@@ -5,7 +5,7 @@
 # It downloads the extension for your browser, unpacks it to ~/Downloads/noveo-network-extension/<browser>,
 # copies that folder's path, and opens your browser's extensions page. Browsers never let a script
 # add an extension on its own, so the last step is yours: Load unpacked (or Load Temporary Add-on).
-# Run it again to update; then press the extension's reload button.
+# Run it again to update: the folder is swapped for the new build, and a loaded copy reloads itself.
 set -eu
 
 SITE="${NOVEO_SITE:-https://noveo.dev}"
@@ -53,15 +53,41 @@ case "$(printf '%s' "$browser" | tr 'A-Z' 'a-z')" in
 esac
 
 target="$DIR/$kind"
+manifest_version() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$1/manifest.json" 2>/dev/null | head -n1; }
+before="$(manifest_version "$target")"
+mkdir -p "$DIR"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+new="$(mktemp -d "$DIR/.new.XXXXXX")"
+old="$(mktemp -d "$DIR/.old.XXXXXX")"
+trap 'rm -rf "$tmp" "$new" "$old"' EXIT
 say "Downloading Noveo Network for ${browser}…"
 curl -fsSL "$SITE/extension/noveo-network-$kind.zip" -o "$tmp/ext.zip"
-rm -rf "$target"
-mkdir -p "$target"
-unzip -q "$tmp/ext.zip" -d "$target"
-[ -f "$target/manifest.json" ] || die "the download has no manifest.json"
-version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$target/manifest.json" | head -n1)"
+unzip -q "$tmp/ext.zip" -d "$new"
+[ -f "$new/manifest.json" ] || die "the download has no manifest.json"
+version="$(manifest_version "$new")"
+# Swap the new build in whole. A loaded copy reloads itself when its folder holds a newer version
+# (lib/updates.ts), so it must never see half of one.
+if [ -d "$target" ]; then
+  mv "$target" "$old/"
+fi
+mv "$new" "$target"
+
+say ""
+# Already loaded in Chrome and friends: the folder is updated in place, and that's all it takes.
+if [ "$kind" = chrome ] && [ -n "$before" ]; then
+  if [ "$before" = "$version" ]; then
+    bold "Noveo Network $version is up to date in $target"
+  else
+    bold "Noveo Network is updated from $before to $version in $target"
+    case "$before" in
+      # 0.1.0 predates reloading itself.
+      0.1.0) say "Press its reload button on $page this once, then reload Noveo." ;;
+      *) say "It reloads itself the next time Noveo uses it, or press Reload in its toolbar button." ;;
+    esac
+  fi
+  say "Not loaded yet? On $page, turn on Developer mode, then Load unpacked and pick $target."
+  exit 0
+fi
 
 # The folder's path, ready to paste.
 copied=""
@@ -75,14 +101,13 @@ done
 
 [ -n "$opener" ] && sh -c "$opener \"$page\"" >/dev/null 2>&1 || true
 
-say ""
 bold "Noveo Network $version is unpacked in $target"
 say ""
 if [ "$kind" = firefox ]; then
   say "In Firefox ($page):"
   say "  1. Load Temporary Add-on…"
   say "  2. Pick $target/manifest.json${copied:+ (the path is copied: paste it in the file picker)}"
-  say "  It stays until Firefox restarts."
+  say "  It stays until Firefox restarts. If it's still loaded, it reloads itself into this version."
 else
   say "In $browser ($page):"
   say "  1. Turn on Developer mode (top right)."

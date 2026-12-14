@@ -28,6 +28,20 @@ export function extensionPresent(): Promise<boolean> {
 /** The installed extension's version, once seen. */
 export const extensionVersion = () => found?.version ?? null;
 
+/** A newer published version than the installed one (this site's /extension/version.json), or null. */
+export async function extensionUpdate(): Promise<string | null> {
+  const mine = extensionVersion();
+  if (!mine) return null;
+  try {
+    const { version } = (await (await fetch("/extension/version.json", { cache: "no-cache" })).json()) as { version?: string };
+    const [a, b] = [version ?? "", mine].map((v) => v.split(".").map(Number));
+    for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0) ? version! : null;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** A fetch made by the extension, streamed back. Rejects as a fetch would (TypeError, AbortError). */
 export async function extensionFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init);
