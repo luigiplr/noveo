@@ -22,6 +22,7 @@ import { AboutButton, Welcome } from "./Welcome";
 import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
+import { CommentsButtons } from "./comments/CommentsToolbar";
 import { DeviceToggle } from "./DeviceToggle";
 import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useSeconds } from "./useElapsed";
@@ -463,6 +464,7 @@ function PreviewToolbar() {
         <FollowButton />
         <DeviceToggle />
         <PickButton />
+        <CommentsButtons />
         <DevtoolsButton />
         <Tooltip>
           <TooltipTrigger asChild>

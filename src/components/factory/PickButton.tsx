@@ -1,10 +1,12 @@
 // Visual edit: the preview toolbar's picker toggle, and the picked element's chip in the composer.
 // The picker itself (src/ui/inspect.ts, with bippy) loads on the first press.
+import { useEffect } from "react";
+import { useAui } from "@assistant-ui/react";
 import { SquareDashedMousePointer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFactory } from "@/ui/factory";
-import { pickChip, setPick, usePick } from "@/ui/selection";
+import { pickChip, setPick, takeDraft, usePick } from "@/ui/selection";
 
 const picker = () => import("@/ui/inspect");
 
@@ -31,9 +33,22 @@ export function PickButton() {
   );
 }
 
-/** The picked element, above the message it goes out with. */
+/** The picked element, above the message it goes out with. It also takes the design panel's "Ask the agent" into the composer. */
 export function PickChip() {
   const { current } = usePick();
+  const aui = useAui();
+  useEffect(() => {
+    const draft = takeDraft();
+    if (draft === null) return;
+    // What the person already typed stays; the panel's changes go after it.
+    const composer = aui.composer();
+    const typed = composer.getState().text.trim();
+    const text = draft ? (typed ? `${typed}\n${draft}` : draft) : typed;
+    if (text !== typed) composer.setText(text);
+    const input = document.querySelector<HTMLTextAreaElement>(".chat-input");
+    input?.focus();
+    requestAnimationFrame(() => input?.setSelectionRange(text.length, text.length));
+  });
   if (!current) return null;
   const chip = pickChip(current);
   return (

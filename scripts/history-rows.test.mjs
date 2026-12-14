@@ -13,6 +13,7 @@ test("one title per version, without git's words", () => {
   assert.equal(versionTitle({ n: 3, label: "Restore abc1234: Made it blue." }, cps), "Restored make it blue");
   assert.equal(versionTitle({ n: 3, label: "Restore 0000000: Start" }, cps), "Restored Starter app");
   assert.equal(versionTitle({ n: 4, label: "Before restoring abc1234" }, cps), "Before a restore");
+  assert.equal(versionTitle({ n: 4, label: "Before switching to Dark" }, cps), "Edits before switching");
   assert.equal(versionTitle({ n: 5, label: "Edited by hand" }, cps), "Edited by hand");
 });
 

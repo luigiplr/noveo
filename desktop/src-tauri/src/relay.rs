@@ -33,7 +33,7 @@ pub const ALLOWED_ORIGINS: &[&str] = &[
 ];
 
 pub struct RelayState {
-    pub token: String,
+    pub pairing: Arc<crate::pairing::Pairing>,
     running: Arc<AtomicBool>,
     error: Mutex<Option<String>>,
     wisp: std::sync::Once,
@@ -41,7 +41,7 @@ pub struct RelayState {
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        let state = Self { token: load_or_create_token()?, running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
+        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
         install_native_host()?;
         Ok(state)
     }
@@ -78,14 +78,14 @@ impl RelayState {
         // The Wisp server (wisp.rs) binds once and follows `running`. If its port is taken, the
         // HTTP relay still runs and /health doesn't offer Wisp.
         self.wisp.call_once(|| {
-            if crate::wisp::spawn(self.token.clone(), ALLOWED_ORIGINS, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
+            if crate::wisp::spawn(self.pairing.clone(), ALLOWED_ORIGINS, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
         });
         let running = self.running.clone();
-        let token = self.token.clone();
+        let pairing = self.pairing.clone();
         std::thread::spawn(move || {
             while running.load(Ordering::Relaxed) {
                 match server.recv_timeout(Duration::from_millis(300)) {
-                    Ok(Some(request)) => handle(request, &token),
+                    Ok(Some(request)) => handle(request, &pairing),
                     Ok(None) => continue,
                     Err(_) => continue,
                 }
@@ -97,42 +97,25 @@ impl RelayState {
     pub fn stop(&self) { self.running.store(false, Ordering::SeqCst); }
 }
 
-fn load_or_create_token() -> Result<String, String> {
-    // The folder keeps its first name, so an updated Relay keeps its pairing token.
-    let dir = dirs::config_dir().ok_or("No application config directory")?.join("v0id");
-    let path = dir.join("relay.json");
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        if let Ok(saved) = serde_json::from_str::<HashMap<String, String>>(&text) {
-            if let Some(token) = saved.get("token") {
-                if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) { return Ok(token.clone()); }
-            }
-        }
-    }
-    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::fs::write(&path, serde_json::json!({ "token": token }).to_string()).map_err(|e| e.to_string())?;
-    #[cfg(unix)] {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-    }
-    Ok(token)
-}
-
-fn handle(mut request: Request, token: &str) {
+fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
     let origin = header(&request, "origin");
     let allowed_origin = origin.as_deref().filter(|o| ALLOWED_ORIGINS.contains(o));
     let host_ok = header(&request, "host").is_some_and(|h| h == format!("127.0.0.1:{PORT}") || h == format!("localhost:{PORT}"));
     let path = request.url().split('?').next().unwrap_or("/").to_string();
     let method = request.method().clone();
 
-    if !host_ok || (origin.is_some() && allowed_origin.is_none()) {
+    // Only a Noveo page: its browser vouches for the Origin, which a page elsewhere can't forge.
+    if !host_ok || allowed_origin.is_none() {
         return respond(request, 403, "forbidden", None);
     }
+    let target = request.url().to_string();
+    let auth = header(&request, crate::pairing::AUTH_HEADER);
+    let signed = |body: &[u8]| auth.as_deref().is_some_and(|a| pairing.verify(method.as_str(), &target, a, body));
     if method == Method::Options {
         return respond(request, 204, "", allowed_origin);
     }
     if path == "/health" && (method == Method::Get || method == Method::Post) {
-        if header(&request, "x-v0id-relay").as_deref() == Some(token) {
+        if signed(b"") {
             // The Wisp port only to a page that has the token (src/guestWisp.ts).
             // `callbacks`: the sign-in ports /oauth/wait takes (src/relay.ts relayCallbacks).
             let callbacks: Vec<u16> = CALLBACKS.iter().map(|(port, _)| *port).collect();
@@ -142,20 +125,20 @@ fn handle(mut request: Request, token: &str) {
         if method == Method::Get {
             return respond(request, 200, "{\"ready\":true}", allowed_origin);
         }
-        return respond(request, 403, "invalid pairing token", allowed_origin);
+        return respond(request, 403, "invalid signature", allowed_origin);
     }
-    // Pairing without pasting: the token goes only to a Noveo page, which the browser vouches for
-    // with its Origin header (a page can't forge it). Anything else on this machine could already
-    // reach the internet itself; every other route still checks the token.
+    // Pairing without pasting: a key of its own for each Noveo page's browser (the Origin check
+    // above). The key is never sent again; every other route takes only requests it signed.
     if path == "/pair" && method == Method::Get {
-        return match may_pair(origin.as_deref()) {
-            Some(o) => respond_json(request, 200, &serde_json::json!({ "token": token }).to_string(), Some(o)),
-            None => respond(request, 403, "forbidden", None),
+        return match (may_pair(origin.as_deref()), pairing.pair()) {
+            (Some(o), Ok((id, key))) => respond_json(request, 200, &serde_json::json!({ "id": id, "key": key }).to_string(), Some(o)),
+            (Some(o), Err(_)) => respond(request, 500, "couldn't save the pairing", Some(o)),
+            (None, _) => respond(request, 403, "forbidden", None),
         };
     }
     if path == "/oauth/wait" && method == Method::Post {
-        if header(&request, "x-v0id-relay").as_deref() != Some(token) {
-            return respond(request, 403, "invalid pairing token", allowed_origin);
+        if !signed(b"") {
+            return respond(request, 403, "invalid signature", allowed_origin);
         }
         let Some((port, callback_path)) = callback_for(request.url()) else {
             return respond(request, 400, "unknown sign-in port", allowed_origin);
@@ -175,13 +158,12 @@ fn handle(mut request: Request, token: &str) {
     if path != "/fetch" || method != Method::Post {
         return respond(request, 404, "not found", allowed_origin);
     }
-    if header(&request, "x-v0id-relay").as_deref() != Some(token) {
-        return respond(request, 403, "invalid pairing token", allowed_origin);
-    }
-
     let mut body = String::new();
     if request.as_reader().take((MAX_REQUEST_BODY + 1) as u64).read_to_string(&mut body).is_err() || body.len() > MAX_REQUEST_BODY {
         return respond(request, 413, "request too large", allowed_origin);
+    }
+    if !signed(body.as_bytes()) {
+        return respond(request, 403, "invalid signature", allowed_origin);
     }
     let payload = match serde_json::from_str::<FetchRequest>(&body) {
         Ok(p) => p,
@@ -252,7 +234,7 @@ fn fetch_public(payload: FetchRequest) -> Result<(UpstreamResponse, Url), String
 
 fn remove_forbidden_headers(headers: &mut HashMap<String, String>) {
     headers.retain(|name, _| !matches!(name.to_ascii_lowercase().as_str(),
-        "host" | "content-length" | "connection" | "origin" | "referer" | "cookie" | "proxy-authorization" | "x-v0id-relay"));
+        "host" | "content-length" | "connection" | "origin" | "referer" | "cookie" | "proxy-authorization" | "x-v0id-relay" | "x-noveo-relay"));
 }
 fn remove_sensitive_headers(headers: &mut HashMap<String, String>) {
     headers.retain(|name, _| !matches!(name.to_ascii_lowercase().as_str(), "authorization" | "x-api-key" | "cookie" | "proxy-authorization"));
@@ -349,7 +331,7 @@ fn cors_headers(origin: Option<&str>) -> Vec<Header> {
         headers.push(Header::from_bytes("access-control-allow-origin", origin).unwrap());
         headers.push(Header::from_bytes("vary", "origin").unwrap());
         headers.push(Header::from_bytes("access-control-allow-methods", "GET, POST, OPTIONS").unwrap());
-        headers.push(Header::from_bytes("access-control-allow-headers", "content-type,x-v0id-relay").unwrap());
+        headers.push(Header::from_bytes("access-control-allow-headers", "content-type,x-noveo-relay").unwrap());
         // Chrome's Private Network Access check for a public HTTPS page reaching loopback.
         headers.push(Header::from_bytes("access-control-allow-private-network", "true").unwrap());
     }

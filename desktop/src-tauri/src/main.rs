@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod pairing;
 mod relay;
 mod wisp;
 
@@ -13,7 +14,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 #[tauri::command]
 fn relay_status(state: tauri::State<'_, RelayState>) -> serde_json::Value {
-    serde_json::json!({ "running": state.is_running(), "url": format!("http://127.0.0.1:{PORT}"), "token": state.token })
+    serde_json::json!({ "running": state.is_running(), "url": format!("http://127.0.0.1:{PORT}"), "token": state.pairing.master() })
 }
 
 #[tauri::command]
@@ -147,7 +148,7 @@ fn main() {
                     "copy" => {
                         let relay = app.state::<RelayState>();
                         if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                            let _ = clipboard.set_text(relay.token.clone());
+                            let _ = clipboard.set_text(relay.pairing.master());
                         }
                     }
                     "toggle" => {

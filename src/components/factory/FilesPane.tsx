@@ -218,7 +218,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
     );
 
   const switcher = <SideSwitch value={side} onChange={setEditorSide} />;
-  if (side === "versions") return <VersionsPane active={shown} switcher={switcher} />;
+  if (side === "versions") return <VersionsPane active={shown} switcher={switcher} unsaved={dirty.size} />;
 
   const conflict = current ? conflicts[current] : undefined;
   return (

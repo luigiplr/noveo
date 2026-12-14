@@ -11,6 +11,7 @@ import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
+import { SecurityHost } from "../security/SecurityHost";
 
 /** Feeds Keep in sync the state it waits on (src/deploy/sync.ts). Mounted once, with the button. */
 function useDeploySync() {
@@ -147,6 +148,7 @@ export function DeployButton() {
           <DeployDialog open={open} onOpenChange={setOpen} />
         </Suspense>
       )}
+      <SecurityHost />
     </>
   );
 }

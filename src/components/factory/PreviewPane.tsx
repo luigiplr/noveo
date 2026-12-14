@@ -20,6 +20,8 @@ import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
 import { SessionBadge } from "./collab/People";
 import { Spinner } from "@/components/ui/spinner";
+import { CommentsLayer } from "./comments/CommentsLayer";
+import { DesignSlot } from "./design/DesignSlot";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -234,6 +236,8 @@ export function PreviewPane() {
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
+        {/* Pins on the page; only over the app itself, never over a scene. */}
+        <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />
         <SessionBadge />
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
@@ -242,6 +246,7 @@ export function PreviewPane() {
         <PaneScene mode={scene} word={comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
+        {!scene && <DesignSlot />}
         <Toast />
       </div>
     </div>

@@ -31,6 +31,7 @@ import { imageTool } from "./tools/image";
 import { downloadImageTool } from "./tools/downloadImage";
 import { designReviewTool, type Capture } from "./tools/designReview";
 import { auditTool } from "./tools/audit";
+import { securityTool } from "./tools/security";
 import { planGuard } from "./plan";
 import { planTurn } from "./ui/planMode";
 import { currentInstructions } from "./projectInstructions";
@@ -571,7 +572,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     instructions: [cfg.base.trim() || basePrompt(full), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
-      ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? []), ...backend.tools]),
+      ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), ...(user?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, planTurn)), // a plan turn only looks (src/plan.ts)
   });
 

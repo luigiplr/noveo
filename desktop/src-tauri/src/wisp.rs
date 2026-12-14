@@ -7,8 +7,8 @@
 // LGPL-3.0 (awkward in this MIT app, linked statically) and has had no release since 2024.
 // The protocol is four packet types; flow control is one credit window per stream.
 //
-// The same rules as the HTTP relay: loopback only, Noveo's origins only, the pairing token
-// required (in the query: a browser WebSocket can't send headers), and nothing logged about
+// The same rules as the HTTP relay: loopback only, Noveo's origins only, a fresh signature by a
+// paired page required (src/pairing.rs; in the query, since a browser WebSocket can't send headers), and nothing logged about
 // the streams. Like the HTTP relay it reaches private addresses (the visitor's own network
 // and this machine), by the user's choice: Linux in the tab may talk to local services.
 use futures_util::{SinkExt, StreamExt, future};
@@ -49,7 +49,7 @@ const CLOSE_THROTTLED: u8 = 0x49;
 type Streams = Arc<Mutex<HashMap<u32, (mpsc::Sender<Vec<u8>>, AbortHandle)>>>;
 
 /// Binds the server once; it answers only while `running` (the tray's Start and Stop).
-pub fn spawn(token: String, allowed_origins: &'static [&'static str], running: Arc<AtomicBool>) -> Result<(), String> {
+pub fn spawn(pairing: Arc<crate::pairing::Pairing>, allowed_origins: &'static [&'static str], running: Arc<AtomicBool>) -> Result<(), String> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", WISP_PORT)).map_err(|e| e.to_string())?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
@@ -61,8 +61,8 @@ pub fn spawn(token: String, allowed_origins: &'static [&'static str], running: A
                 loop {
                     let Ok((socket, _)) = listener.accept().await else { continue };
                     if !running.load(Ordering::Relaxed) { continue; }
-                    let (token, running) = (token.clone(), running.clone());
-                    tokio::spawn(async move { serve(socket, token, allowed_origins, running).await });
+                    let (pairing, running) = (pairing.clone(), running.clone());
+                    tokio::spawn(async move { serve(socket, pairing, allowed_origins, running).await });
                 }
             });
         })
@@ -70,21 +70,17 @@ pub fn spawn(token: String, allowed_origins: &'static [&'static str], running: A
     Ok(())
 }
 
-/// Whether a WebSocket handshake may open: this machine's address as Host, a Noveo origin (if any), the token.
-fn allowed(request: &Request, token: &str, allowed_origins: &[&str]) -> bool {
+/// Whether a WebSocket handshake may open: this machine's address as Host, a Noveo origin, and
+/// `auth` in the query: a signature of "GET" and the path, used once and only within a minute.
+fn allowed(request: &Request, pairing: &crate::pairing::Pairing, allowed_origins: &[&str]) -> bool {
     let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
     let host_ok = header("host").is_some_and(|h| h == format!("127.0.0.1:{WISP_PORT}") || h == format!("localhost:{WISP_PORT}"));
-    let origin_ok = header("origin").is_none_or(|o| allowed_origins.contains(&o));
-    host_ok && origin_ok && query_token(request.uri().query().unwrap_or("")).is_some_and(|t| same(t.as_bytes(), token.as_bytes()))
+    let origin_ok = header("origin").is_some_and(|o| allowed_origins.contains(&o));
+    host_ok && origin_ok && query_auth(request.uri().query().unwrap_or("")).is_some_and(|a| pairing.verify("GET", request.uri().path(), a, b""))
 }
 
-fn query_token(query: &str) -> Option<&str> {
-    query.split('&').find_map(|pair| pair.strip_prefix("token="))
-}
-
-/// Compares in time that doesn't depend on where the bytes differ.
-fn same(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+fn query_auth(query: &str) -> Option<&str> {
+    query.split('&').find_map(|pair| pair.strip_prefix("auth="))
 }
 
 fn packet(kind: u8, id: u32, payload: &[u8]) -> Vec<u8> {
@@ -105,10 +101,10 @@ fn parse_connect(payload: &[u8]) -> Result<(String, u16), u8> {
     Ok((host.to_string(), port))
 }
 
-async fn serve(socket: TcpStream, token: String, allowed_origins: &'static [&'static str], running: Arc<AtomicBool>) {
+async fn serve(socket: TcpStream, pairing: Arc<crate::pairing::Pairing>, allowed_origins: &'static [&'static str], running: Arc<AtomicBool>) {
     let _ = socket.set_nodelay(true);
     let check = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
-        if allowed(request, &token, allowed_origins) { return Ok(response); }
+        if allowed(request, &pairing, allowed_origins) { return Ok(response); }
         let mut refused = ErrorResponse::new(Some("forbidden".into()));
         *refused.status_mut() = StatusCode::FORBIDDEN;
         Err(refused)
@@ -258,17 +254,9 @@ mod tests {
     }
 
     #[test]
-    fn the_token_is_required_and_compared_whole() {
-        assert_eq!(query_token("token=abc"), Some("abc"));
-        assert_eq!(query_token("x=1&token=abc"), Some("abc"));
-        assert_eq!(query_token("tokens=abc"), None);
-        assert!(same(b"abc", b"abc"));
-        assert!(!same(b"abc", b"abd"));
-        assert!(!same(b"abc", b"abcd"));
-    }
-
-    #[test]
-    fn handshakes_need_host_origin_and_token() {
+    fn handshakes_need_host_origin_and_a_fresh_signature() {
+        use crate::pairing::testing::{pairing, signed_now};
+        let p = pairing();
         let origins: &[&str] = &["https://noveo.dev"];
         let req = |host: &str, origin: Option<&str>, query: &str| {
             let mut b = Request::builder().uri(format!("/?{query}")).header("host", host);
@@ -276,10 +264,13 @@ mod tests {
             b.body(()).unwrap()
         };
         let host = format!("127.0.0.1:{WISP_PORT}");
-        assert!(allowed(&req(&host, Some("https://noveo.dev"), "token=t"), "t", origins));
-        assert!(!allowed(&req(&host, Some("https://evil.dev"), "token=t"), "t", origins));
-        assert!(!allowed(&req(&host, Some("https://noveo.dev"), "token=u"), "t", origins));
-        assert!(!allowed(&req(&host, Some("https://noveo.dev"), ""), "t", origins));
-        assert!(!allowed(&req("evil.dev", Some("https://noveo.dev"), "token=t"), "t", origins));
+        let auth = format!("auth={}", signed_now(&p, "GET", "/"));
+        assert!(!allowed(&req(&host, Some("https://evil.dev"), &auth), &p, origins));
+        assert!(!allowed(&req(&host, None, &auth), &p, origins));
+        assert!(!allowed(&req("evil.dev", Some("https://noveo.dev"), &auth), &p, origins));
+        assert!(allowed(&req(&host, Some("https://noveo.dev"), &auth), &p, origins));
+        assert!(!allowed(&req(&host, Some("https://noveo.dev"), &auth), &p, origins), "replayed");
+        assert!(!allowed(&req(&host, Some("https://noveo.dev"), ""), &p, origins));
+        assert!(!allowed(&req(&host, Some("https://noveo.dev"), &format!("auth={}", signed_now(&p, "GET", "/other"))), &p, origins));
     }
 }

@@ -3,21 +3,27 @@
 // so picking one here marks it in History and the other way round. A version shows the files it
 // changed, or with Since then what differs between it and now; a file shows its diff. Restoring
 // is the banner's, as everywhere. Git's own words (commit, sha, HEAD) stay out of the copy.
+// Above the list, the direction picker (DirectionsMenu): the versions listed are the current
+// direction's, a version can start another one, and Compare puts two directions side by side.
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, Save } from "lucide-react";
+import { ArrowRight, ChevronRight, Save, Split, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Change } from "@/gitHistory";
 import { readFile } from "@/linux";
 import { liveFiles, saveVersion, useFactory, versionFiles, viewVersion } from "@/ui/factory";
 import { setCompare, useCompare, useHistoryRows } from "@/ui/checkpoints";
 import { mapChanges, type HistoryRow } from "@/ui/historyRows";
+import { useDirections } from "@/ui/directions";
 import { cn } from "@/ui/utils";
 import { Thumb, whenOf } from "./HistoryPanel";
 import { Empty as EmptyBox, EmptyDescription } from "@/components/ui/empty";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
+import { DirectionsMenu, switchDirection, tryAnotherWay, useSwitchBlock } from "./DirectionsMenu";
 
 const DiffView = lazy(() => import("./DiffView"));
 
@@ -48,7 +54,8 @@ async function load(row: HistoryRow | null, since: boolean, key: string): Promis
 const base = (p: string) => p.split("/").pop() ?? p;
 const dir = (p: string) => p.split("/").slice(0, -1).join("/");
 
-export function VersionsPane({ active, switcher }: { active: boolean; switcher: ReactNode }) {
+/** `unsaved`: edits in the Files tab not saved yet; a switch of direction waits for them. */
+export function VersionsPane({ active, switcher, unsaved = 0 }: { active: boolean; switcher: ReactNode; unsaved?: number }) {
   const rows = useHistoryRows();
   const all = useFactory((s) => s.versions);
   const filesRev = useFactory((s) => s.filesRev);
@@ -63,6 +70,9 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
   const [file, setFile] = useState<string | null>(null);
   const [sides, setSides] = useState<(Sides & { key: string }) | null>(null);
   const [saving, setSaving] = useState(false);
+  // Two directions side by side, by name: the right pane shows what differs between their newest versions.
+  const [cmp, setCmp] = useState<{ a: string; b: string } | null>(null);
+  const blocked = useSwitchBlock();
 
   // Edits not yet in a version: after every write, when a turn ends, and on opening the panel.
   useEffect(() => {
@@ -108,6 +118,7 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
   }, [sideKey, loaded, change?.binary]);
 
   function pick(r: HistoryRow | null) {
+    setCmp(null);
     setOnPending(!r);
     void viewVersion(!r || r.latest ? null : r.n);
   }
@@ -130,6 +141,7 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
     <div className="flex h-full min-h-0">
       <div className="flex w-56 shrink-0 flex-col border-r">
         <div className="flex h-8 items-center pr-1.5 pl-2">{switcher}</div>
+        <div className="px-1.5 pb-1"><DirectionsMenu unsaved={unsaved} onCompare={(a, b) => setCmp({ a, b })} /></div>
         <div className="min-h-0 flex-1 overflow-y-auto pb-2">
           {pending.length > 0 && (
             <VersionRow on={!row} onClick={() => pick(null)} title="Unsaved changes" sub={`${pending.length} file${pending.length === 1 ? "" : "s"}`} dot>
@@ -145,6 +157,9 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
         </div>
       </div>
 
+      {cmp ? (
+        <CompareView {...cmp} unsaved={unsaved} onChange={setCmp} onClose={() => setCmp(null)} />
+      ) : (
       <div className="flex min-w-0 flex-1 flex-col">
         {(row || pending.length > 0) && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
@@ -161,6 +176,22 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
                 onValueChange={(v) => setCompare(v === "since")}
                 options={[{ value: "changed", label: "What changed" }, { value: "since", label: "Since then" }]}
               />
+            )}
+            {row?.sha && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                    aria-label="Try another way from here"
+                    onClick={() => (blocked ? toast(blocked) : void tryAnotherWay(row.sha!, unsaved))}
+                  >
+                    <Split className="size-3.5" /> <span className="hidden xl:inline">Try another way from here</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Try another way from here</TooltipContent>
+              </Tooltip>
             )}
             {!row && (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={saving || busy} onClick={() => void save()}>
@@ -203,6 +234,7 @@ export function VersionsPane({ active, switcher }: { active: boolean; switcher: 
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -250,6 +282,103 @@ function FileList({ changes, file, onPick }: { changes: Change[]; file: string |
           </span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Two directions' newest versions side by side: the files that differ, and one file's diff. */
+function CompareView({ a, b, unsaved, onChange, onClose }: {
+  a: string; b: string; unsaved: number; onChange: (next: { a: string; b: string }) => void; onClose: () => void;
+}) {
+  const list = useDirections();
+  const da = list.find((d) => d.name === a), db = list.find((d) => d.name === b);
+  const key = da && db ? `${da.tip.sha}:${db.tip.sha}` : null;
+  const [changes, setChanges] = useState<{ key: string; list: Change[] } | null>(null);
+  const [file, setFile] = useState<string | null>(null);
+  const [sides, setSides] = useState<(Sides & { key: string }) | null>(null);
+
+  // A direction removed meanwhile ends the comparison.
+  useEffect(() => { if (list.length && !key) onClose(); }, [list, key]);
+
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    void import("@/ui/history")
+      .then((h) => h.compareDirections(a, b))
+      .then((c) => {
+        if (!live) return;
+        setChanges({ key, list: c });
+        setFile((f) => (f && c.some((x) => x.path === f) ? f : c.find((x) => !x.binary)?.path ?? c[0]?.path ?? null));
+      })
+      .catch(() => live && setChanges({ key, list: [] }));
+    return () => { live = false; };
+  }, [key]);
+
+  const shown = changes?.key === key ? changes.list : null;
+  const change = shown?.find((c) => c.path === file);
+  const sideKey = key && file ? `${key}:${file}` : null;
+  useEffect(() => {
+    if (!sideKey || !file || change?.binary) return;
+    let live = true;
+    void import("@/ui/history")
+      .then((h) => h.sidesBetween(a, b, file))
+      .then((s) => live && setSides({ key: sideKey, ...s }))
+      .catch(() => live && setSides({ key: sideKey, before: null, after: null }));
+    return () => { live = false; };
+  }, [sideKey, change?.binary]);
+
+  const pickSide = (side: "a" | "b") => (
+    <Select value={side === "a" ? a : b} onValueChange={(v) => onChange(side === "a" ? { a: v, b } : { a, b: v })}>
+      <SelectTrigger size="sm" className="h-7 max-w-40 min-w-0 gap-1.5 px-2 text-xs shadow-none" aria-label={side === "a" ? "First direction" : "Second direction"}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {list.map((d) => <SelectItem key={d.name} value={d.name} className="text-ui">{d.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+  const other = [db, da].find((d) => d && !d.current);
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b px-4">
+        {pickSide("a")}
+        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+        {pickSide("b")}
+        <span className="flex-1" />
+        {other && (
+          <Button size="sm" variant="outline" className="h-7 min-w-0 gap-1.5 px-2.5 text-xs" onClick={() => void switchDirection(other, unsaved)}>
+            <span className="truncate">Switch to {other.label}</span>
+          </Button>
+        )}
+        <button onClick={onClose} aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1">
+        {shown && shown.length > 0 && (
+          <div className="w-52 shrink-0 overflow-y-auto border-r pt-1">
+            <FileList changes={shown} file={file} onPick={setFile} />
+          </div>
+        )}
+        <div className="relative min-w-0 flex-1 bg-term">
+          {a === b ? (
+            <Empty>Pick two different directions.</Empty>
+          ) : shown === null ? (
+            <Empty><Spinner /> Loading</Empty>
+          ) : !shown.length ? (
+            <Empty>Both have the same files.</Empty>
+          ) : change?.binary ? (
+            <Empty>{base(change.path)} can't be shown as text.</Empty>
+          ) : sides && sides.key === sideKey && file ? (
+            <Suspense fallback={<Empty><Spinner /> Loading</Empty>}>
+              <DiffView id={`compare-${key}`} path={file} before={sides.before ?? ""} after={sides.after ?? ""} oneSide={change?.status !== "changed"} />
+            </Suspense>
+          ) : (
+            <Empty><Spinner /> Loading</Empty>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

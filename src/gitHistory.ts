@@ -220,3 +220,200 @@ export async function sidesOf(h: GitHost, ref: string | null, path: string): Pro
   const sha = await resolve(h, ref);
   return { before: await blob(await parentOf(h, sha)), after: await blob(sha) };
 }
+
+// --- directions: other ways to take the project, side by side ---------------------------------
+// A direction is a local branch. Its name in the UI is the branch's description
+// (branch.<name>.description), so a rename never moves a ref; the branch name is a slug made
+// once. The main line is `main` (`master` in a project made elsewhere). Switching works like
+// restore: uncommitted work is committed first, then read-tree puts the other tip's files in
+// place, so nothing is ever lost. Turns commit to HEAD, which is the current direction.
+
+export type Direction = { name: string; label: string; current: boolean; main: boolean; tip: Commit };
+
+/** What the main line is called in the UI. */
+export const MAIN_LABEL = "Main";
+
+/** The branch HEAD is on, or null when it is on none. */
+async function currentBranch(h: GitHost): Promise<string | null> {
+  const r = await h.git(["symbolic-ref", "-q", "--short", "HEAD"]);
+  return r.code === 0 ? dec.decode(r.stdout).trim() : null;
+}
+
+async function hasBranch(h: GitHost, name: string): Promise<boolean> {
+  return (await h.git(["show-ref", "-q", "--verify", `refs/heads/${name}`])).code === 0;
+}
+
+/** The main line: main, else master, else the branch HEAD is on. */
+async function mainBranch(h: GitHost): Promise<string> {
+  for (const b of ["main", "master"]) if (await hasBranch(h, b)) return b;
+  return (await currentBranch(h)) ?? "main";
+}
+
+/** Every direction, the main line first, then the newest. */
+export async function directions(h: GitHost): Promise<Direction[]> {
+  const refs = await out(h, ["for-each-ref", "--format=%(refname:short)%1f%(objectname)%1f%(objectname:short)%1f%(committerdate:raw)%1f%(contents:subject)", "refs/heads"]);
+  const desc = await h.git(["config", "--get-regexp", "^branch\\..*\\.description$"]);
+  const cur = await currentBranch(h);
+  const main = await mainBranch(h);
+  const labels = new Map<string, string>();
+  if (desc.code === 0) {
+    for (const line of dec.decode(desc.stdout).split("\n")) {
+      const m = line.match(/^branch\.(.+)\.description (.*)$/);
+      if (m) labels.set(m[1], m[2].trim());
+    }
+  }
+  const list = refs.split("\n").filter(Boolean).map((l): Direction => {
+    const [name, sha, short, time, subject] = l.split("\x1f");
+    const isMain = name === main;
+    return { name, label: isMain ? MAIN_LABEL : labels.get(name) || name, current: name === cur, main: isMain, tip: { sha, short, time: parseInt(time, 10) * 1000, subject } };
+  });
+  return list.sort((a, b) => Number(b.main) - Number(a.main) || b.tip.time - a.tip.time || a.name.localeCompare(b.name));
+}
+
+/** A direction by its branch name or its label (what the agent passes), checked. */
+async function find(h: GitHost, nameOrLabel: string, all?: Direction[]): Promise<Direction> {
+  all ??= await directions(h);
+  const want = nameOrLabel.trim();
+  const d = all.find((x) => x.name === want) ?? all.find((x) => x.label.toLowerCase() === want.toLowerCase());
+  if (!d) throw new Error(`No direction called "${want}".`);
+  return d;
+}
+
+/** A branch name from a label: a slug, unique among the branches. */
+async function slugFor(h: GitHost, label: string): Promise<string> {
+  const base = label.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "direction";
+  for (let i = 1; ; i++) {
+    const name = i === 1 ? base : `${base}-${i}`;
+    if (name !== "main" && name !== "master" && name !== "head" && !(await hasBranch(h, name))) return name;
+  }
+}
+
+/** A label as one short line (no leading dash, which git config would read as an option). */
+const cleanLabel = (label: string) => label.replace(/\s+/g, " ").trim().replace(/^-+\s*/, "").slice(0, 60).trim();
+
+const taken = (all: Direction[], label: string, except?: string) => all.some((d) => d.name !== except && d.label.toLowerCase() === label.toLowerCase());
+
+/** Keeps a commit reachable under refs/noveo/ (no branch lists it), so nothing is ever lost. */
+async function setAside(h: GitHost, name: string, sha: string) {
+  await out(h, ["update-ref", `refs/noveo/set-aside/${name}-${Date.now()}`, sha]);
+}
+
+/** Paths that differ between two commits. */
+async function namesBetween(h: GitHost, a: string, b: string): Promise<string[]> {
+  if (a === b) return [];
+  return (await out(h, ["diff", "--name-only", "--no-renames", a, b])).split("\n").filter(Boolean);
+}
+
+/** The work tree, index and HEAD on `branch`'s tip (after settle left nothing uncommitted). */
+async function moveTo(h: GitHost, branch: string): Promise<string[]> {
+  const from = await resolve(h, "HEAD");
+  const to = await resolve(h, `refs/heads/${branch}`);
+  const changed = await namesBetween(h, from, to);
+  if (from !== to) await out(h, ["read-tree", "-u", "--reset", to]);
+  await out(h, ["symbolic-ref", "HEAD", `refs/heads/${branch}`]);
+  return changed;
+}
+
+/** Uncommitted work into the current direction, and a detached HEAD set aside before leaving it. */
+async function settle(h: GitHost, message: string) {
+  await commitAll(h, message);
+  if (!(await currentBranch(h))) await setAside(h, "detached", await resolve(h, "HEAD"));
+}
+
+/** Switches to a direction (branch name or label). Returns the paths that changed. */
+export async function switchDirection(h: GitHost, nameOrLabel: string): Promise<{ direction: Direction; changed: string[] }> {
+  const d = await find(h, nameOrLabel);
+  if (d.current) return { direction: d, changed: [] };
+  await settle(h, `Before switching to ${d.label}`);
+  const changed = await moveTo(h, d.name);
+  return { direction: { ...d, current: true }, changed };
+}
+
+/** A new direction from any version (`ref`, a commit), switched to. Without a label: "Direction 2"... */
+export async function startDirection(h: GitHost, ref: string, label?: string): Promise<{ direction: Direction; changed: string[] }> {
+  const sha = await resolve(h, ref);
+  const all = await directions(h);
+  let name = cleanLabel(label ?? "");
+  if (!name) for (let i = all.length + 1; !name || taken(all, name); i++) name = `Direction ${i}`;
+  if (taken(all, name)) throw new Error(`There is already a direction called "${name}".`);
+  const branch = await slugFor(h, name);
+  await settle(h, `Before trying ${name}`);
+  await out(h, ["branch", "--no-track", branch, sha]);
+  await out(h, ["config", `branch.${branch}.description`, name]);
+  const changed = await moveTo(h, branch);
+  return { direction: await find(h, branch), changed };
+}
+
+/** A new name for a direction. The main line keeps its own. */
+export async function renameDirection(h: GitHost, nameOrLabel: string, label: string): Promise<Direction> {
+  const all = await directions(h);
+  const d = await find(h, nameOrLabel, all);
+  if (d.main) throw new Error("The main line keeps its name.");
+  const next = cleanLabel(label);
+  if (!next) throw new Error("Give it a name.");
+  if (taken(all, next, d.name)) throw new Error(`There is already a direction called "${next}".`);
+  await out(h, ["config", `branch.${d.name}.description`, next]);
+  return { ...d, label: next };
+}
+
+/** Removes a direction, never the current one or the main line. Its versions stay reachable (setAside). */
+export async function removeDirection(h: GitHost, nameOrLabel: string): Promise<void> {
+  const d = await find(h, nameOrLabel);
+  if (d.current) throw new Error("Switch to another direction first.");
+  if (d.main) throw new Error("The main line can't be removed.");
+  await setAside(h, d.name, d.tip.sha);
+  await out(h, ["branch", "-D", d.name]);
+}
+
+/**
+ * "Keep this one": the direction's files become the main line's, and the main line is current.
+ * Main only ever moves forward: a fast-forward when main hasn't moved since the direction left
+ * it, else a merge commit whose files are exactly the direction's (its tree, with main and the
+ * direction as parents: the `-s theirs` git doesn't have). Pointing main at the direction
+ * instead would rewrite main: a project pushed to GitHub would need a force push, and main's
+ * own versions would hang off no branch. With the merge, every version of both lines stays in
+ * main's history, nothing can conflict, and the direction's branch can go.
+ */
+export async function keepDirection(h: GitHost, nameOrLabel: string): Promise<{ commit: Commit | null; changed: string[] }> {
+  const d = await find(h, nameOrLabel);
+  if (d.main) throw new Error("This is already the main line.");
+  await settle(h, `Before keeping ${d.label}`);
+  const main = await mainBranch(h);
+  const tip = await resolve(h, `refs/heads/${d.name}`);
+  const base = await resolve(h, `refs/heads/${main}`);
+  const ff = (await h.git(["merge-base", "--is-ancestor", base, tip])).code === 0;
+  let commit: Commit | null = null;
+  let next = tip;
+  if (!ff) {
+    const subject = `Kept ${d.label}`;
+    next = (await out(h, [...AS_NOVEO, "commit-tree", `${tip}^{tree}`, "-p", base, "-p", tip, "-F", "-"], subject)).trim();
+    commit = { sha: next, short: next.slice(0, 7), time: Date.now(), subject };
+  }
+  const from = await resolve(h, "HEAD");
+  const changed = await namesBetween(h, from, next);
+  // Main moves only if it is still where it was read (update-ref's old value).
+  await out(h, ["update-ref", "-m", `keep ${d.name}`, `refs/heads/${main}`, next, base]);
+  if (from !== next) await out(h, ["read-tree", "-u", "--reset", next]);
+  await out(h, ["symbolic-ref", "HEAD", `refs/heads/${main}`]);
+  // Its versions are main's now: the branch goes (-d refuses unless main has them all).
+  await out(h, ["branch", "-d", d.name]);
+  return { commit, changed };
+}
+
+/** The files that differ between two directions' newest versions (`a` before, `b` after). */
+export async function compareDirections(h: GitHost, a: string, b: string): Promise<Change[]> {
+  const all = await directions(h);
+  const [x, y] = [await find(h, a, all), await find(h, b, all)];
+  return changesOf(h, [x.tip.sha, y.tip.sha]);
+}
+
+/** One file in two directions' newest versions (null where it doesn't exist). */
+export async function sidesBetween(h: GitHost, a: string, b: string, path: string): Promise<{ before: string | null; after: string | null }> {
+  const all = await directions(h);
+  const [x, y] = [await find(h, a, all), await find(h, b, all)];
+  const blob = async (sha: string) => {
+    const r = await h.git(["cat-file", "blob", `${sha}:${path}`]);
+    return r.code === 0 ? dec.decode(r.stdout) : null;
+  };
+  return { before: await blob(x.tip.sha), after: await blob(y.tip.sha) };
+}
