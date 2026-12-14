@@ -31,8 +31,31 @@ export type Cli = {
   args: (model: string) => string[];
   env?: Record<string, string>;
   models: { id: string; label: string; note: string }[];
+  /** Search tools it would otherwise fetch from GitHub, which the tab can't reach. */
+  tools?: ToolId[];
   line: string;
   terms?: { label: string; url: string };
+};
+
+export type ToolId = "rg" | "fd";
+/**
+ * ripgrep and fd for the CLIs that look for them on PATH (pi, OpenCode), from npm, pinned like
+ * the CLIs and linked into ~/.local/bin. ripgrep is VS Code's static build (MIT); fd is a
+ * repackage of sharkdp's release, checked byte-for-byte against it (MIT/Apache-2.0).
+ */
+export const TOOLS: Record<ToolId, { tarball: string; sha512: string; file: string; download: number }> = {
+  rg: {
+    tarball: "https://registry.npmjs.org/@vscode/ripgrep-linux-arm64/-/ripgrep-linux-arm64-1.18.0.tgz",
+    sha512: "950ff9cd31bef94d04dc8855812e043d34e7fd4e2892771a44c33918e15f398672c12e27b83df51a19076cd6250e4e42b830baf3e858274fde41ec822890c0fa",
+    file: "package/bin/rg",
+    download: 2_095_071,
+  },
+  fd: {
+    tarball: "https://registry.npmjs.org/@gjuoun/fd-linux-arm64-musl/-/fd-linux-arm64-musl-10.4.2.tgz",
+    sha512: "9247d98e791e7c7cbbb498d57a1dfade86355d7a7944604163d658676560ed02596177361510ab688697225cf6907f404005b12acdda425530ed36baf0ad7062",
+    file: "package/bin/fd",
+    download: 1_634_035,
+  },
 };
 
 const OWN_DEFAULT = [{ id: "", label: "Its own default", note: "Change it with /model" }];
@@ -104,6 +127,7 @@ export const CLIS: Record<CliId, Cli> = {
     args: (model) => (model ? ["--model", model] : []),
     env: { OPENCODE_DISABLE_AUTOUPDATE: "1" },
     models: OWN_DEFAULT,
+    tools: ["rg"],
     line: "The open-source CLI from SST.",
   },
   pi: {
@@ -126,6 +150,7 @@ export const CLIS: Record<CliId, Cli> = {
     args: (model) => (model ? ["--model", model] : []),
     env: { PI_SKIP_VERSION_CHECK: "1" },
     models: OWN_DEFAULT,
+    tools: ["rg", "fd"],
     line: "A small open-source coding agent.",
   },
 };

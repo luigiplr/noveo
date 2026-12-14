@@ -10,7 +10,7 @@ import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings"
 import { oauthOf } from "@/ui/oauth";
 import { CLIS, type CliId } from "./catalog";
 import { anthropicBase, gatewayKey, gatewayWith, type Gateway } from "./gateways";
-import { cliBin } from "./install";
+import { cliBin, ensureTools } from "./install";
 import { harnessState, modelFor } from "./state";
 
 const keyOf = (p: PresetId) => (isConfigured(p) ? configFor(p).apiKey.trim() : "");
@@ -115,6 +115,7 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   const r = routeFor(id);
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
   const { args, env } = await launchFor(id, r, startModel(id));
+  await ensureTools(id);
   holdSnapshots();
   return spawnProgram(cliBin(c), args, { ...size, cwd: APP_DIR, env: { ...c.env, ...env } });
 }

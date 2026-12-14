@@ -70,7 +70,7 @@ function Details({ id, installed, busy }: { id: Exclude<HarnessId, "fx">; instal
   return (
     <section aria-label={`${c.name} details`} className="grid grid-cols-[8rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-lg border bg-card px-4 py-3.5 text-ui max-sm:grid-cols-[minmax(0,1fr)_auto]">
       <span className="text-muted-foreground max-sm:hidden">Runs on</span>
-      <span className="flex items-center gap-2"><StatusDot tone={route ? "ok" : "warn"} />{route ? route.label.replace(/^your/, "Your") : `No ${connectName(id)} key or gateway yet`}</span>
+      <span className="flex items-center gap-2"><StatusDot tone={route ? "ok" : "warn"} />{route ? route.label.replace(/^your/, "Your") : (CLIS[id].provider ? `No ${connectName(id)} key or gateway yet` : "No key or gateway yet")}</span>
       <span className="text-xs text-muted-foreground">Set in Models</span>
       <span className="text-muted-foreground max-sm:hidden">Version</span>
       <span className="font-mono text-xs">{c.id} {c.version}</span>

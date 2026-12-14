@@ -197,10 +197,12 @@ export function App() {
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
   };
   // The project's CLI harness has a tab of its own; without one, its tab falls back to the chat.
+  // On a phone the Chat tab shows it instead.
   const cli = useCliHarness(useCallback(() => {
     setView("harness");
+    setMtab("chat");
     try { localStorage.setItem(VIEW_KEY, "harness"); } catch {}
-  }, []));
+  }, [setMtab]));
   const agentView: AgentView = view === "harness" && !cli ? "chat" : view;
   // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
   useEffect(() => onShowChat(() => {
@@ -232,13 +234,16 @@ export function App() {
       <TooltipProvider delayDuration={400}>
         <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
           <MobileTopBar onOpenSettings={openSettings} />
-          <MobileTabs value={mtab} onChange={setMtab} appUp={appUp && !booting} />
+          <MobileTabs value={mtab} onChange={setMtab} appUp={appUp && !booting} chatLabel={cli ? harnessName(cli) : undefined} />
           {mtab === "preview" && <div className="@container flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
           {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
-            <div className="absolute inset-0" hidden={mtab !== "chat"}>
+            <div className="absolute inset-0" hidden={mtab !== "chat" || !!cli}>
               <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={openSettings} />}</Suspense>
             </div>
+            {cli && <div className="absolute inset-0" hidden={mtab !== "chat"}>
+              <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={mtab === "chat"} onOpenSettings={openSettings} /></Suspense>
+            </div>}
             <div className="absolute inset-0" hidden={mtab !== "preview"}><ProjectPreview /></div>
             <div className="absolute inset-0" hidden={mtab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={mtab === "linux"} />}</Suspense></div>
             <div className="absolute inset-0" hidden={mtab !== "files"}><FilesPane active={mtab === "files"} /></div>
@@ -342,9 +347,10 @@ function MobileTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
 }
 
 /** The four views, one at a time: labelled tabs with a line under the open one. A dot on Chat while the agent works elsewhere. */
-function MobileTabs({ value, onChange, appUp }: { value: MobileTab; onChange: (v: MobileTab) => void; appUp: boolean }) {
+function MobileTabs({ value, onChange, appUp, chatLabel }: { value: MobileTab; onChange: (v: MobileTab) => void; appUp: boolean; chatLabel?: string }) {
   const busy = useFactory((s) => s.busy);
-  const tabs: Array<[MobileTab, string, LucideIcon]> = [["chat", "Chat", MessageSquare], ["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]];
+  // A CLI harness takes the Chat tab's place on a phone (its terminal is the chat).
+  const tabs: Array<[MobileTab, string, LucideIcon]> = [["chat", chatLabel ?? "Chat", chatLabel ? SquareTerminal : MessageSquare], ["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml]];
   return (
     <div role="tablist" aria-label="Views" className="grid shrink-0 grid-cols-4 border-b px-1.5">
       {tabs.map(([v, label, Icon]) => {

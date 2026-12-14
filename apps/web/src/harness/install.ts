@@ -7,7 +7,7 @@
 // that looks installed.
 import * as linux from "@/linux";
 import { linuxReady } from "@/ui/factory";
-import { CLIS, type Cli, type CliId } from "./catalog";
+import { CLIS, TOOLS, type Cli, type CliId } from "./catalog";
 import { harnessState, loadHarness, setHarnessState } from "./state";
 import { detectGateways } from "./gateways";
 
@@ -54,6 +54,24 @@ async function checkInstalled() {
   setHarnessState({ installed: Object.fromEntries(entries) });
 }
 
+/** Shell lines that fetch a CLI's search tools once (shared by every CLI) and link them onto PATH. */
+function toolLines(c: Cli): string[] {
+  return (c.tools ?? []).map((t) => {
+    const tool = TOOLS[t];
+    const dir = `${ROOT}/tools/${t}`;
+    const bin = `${dir}/${tool.file}`;
+    return `if ! [ -x ${q(bin)} ]; then rm -rf ${q(dir)} && mkdir -p ${q(dir)} && cd ${q(dir)} && node /tmp/noveo-harness-fetch.mjs ${q(tool.tarball)} t.tgz ${tool.sha512} progress && tar xzf t.tgz ${q(tool.file)} && rm -f t.tgz progress; fi; mkdir -p "$HOME/.local/bin" && ln -sf ${q(bin)} "$HOME/.local/bin/${t}"`;
+  });
+}
+
+/** Before a CLI starts: its search tools, for a copy installed before it had them. Best effort. */
+export async function ensureTools(id: CliId) {
+  const lines = toolLines(CLIS[id]);
+  if (!lines.length) return;
+  await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
+  await linux.exec(["set -e", ...lines].join("\n"), 5 * 60_000).catch(() => {});
+}
+
 let running: AbortController | null = null;
 
 /** Downloads and unpacks a CLI in the background; the composer shows its progress. */
@@ -86,6 +104,7 @@ export async function installCli(id: CliId) {
       // Older versions of this CLI go; the new one appears under its real name in one step.
       `for d in ${q(ROOT)}/${c.id}-*; do [ "$d" = ${q(part)} ] || rm -rf "$d"; done`,
       `mv ${q(part)} ${q(cliDir(c))}`,
+      ...toolLines(c),
     ].join("\n");
     const r = await linux.exec(script, 45 * 60_000, signal);
     if (signal.aborted) throw new Error("cancelled");

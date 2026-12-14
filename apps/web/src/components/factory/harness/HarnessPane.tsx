@@ -10,7 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { StatusDot } from "@/components/ui/status-dot";
 import { useFactory } from "@/ui/factory";
 import { CLIS, isCli, mb, runsOn, type CliId } from "@/harness/catalog";
-import { harnessFor, useHarnessState } from "@/harness/state";
+import { chooseHarness, harnessFor, useHarnessState } from "@/harness/state";
 import { ensureHarness, installCli } from "@/harness/install";
 import { connectName, routeFor, startCli, startModel } from "@/harness/launch";
 import { XTerm } from "../XTerm";
@@ -29,27 +29,32 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
   if (!isCli(id)) return null;
   const c = CLIS[id];
 
+  const useFx = () => chooseHarness(projectId, "fx");
+  const back = <Button size="sm" variant="ghost" onClick={useFx}>Use fx instead</Button>;
   const route = routeFor(id);
   if (!route)
     return (
       <Notice title={`Connect ${connectName(id)} or a gateway to use ${c.name}`} body={`${runsOn(id)} Keys go in when ${c.name} starts and stay off the Linux disk.`}>
-        <Button size="sm" onClick={onOpenSettings}>Open Settings</Button>
+        <div className="flex gap-2"><Button size="sm" onClick={onOpenSettings}>Open Settings</Button>{back}</div>
       </Notice>
     );
   if (s.installed[id] === undefined) return null; // Linux hasn't been asked yet
   if (!s.installed[id])
     return (
       <Notice title={`${c.name} isn’t downloaded yet`} body={`${mb(c.download)}, once per browser. Every project uses the same copy.`}>
-        <Button size="sm" disabled={!!s.download || !linuxReady} onClick={() => void installCli(id)}>
-          {s.download?.id === id ? `Downloading… ${Math.round((s.download.bytes / s.download.total) * 100)}%` : "Download"}
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" disabled={!!s.download || !linuxReady} onClick={() => void installCli(id)}>
+            {s.download?.id === id ? `Downloading… ${Math.round((s.download.bytes / s.download.total) * 100)}%` : "Download"}
+          </Button>
+          {back}
+        </div>
       </Notice>
     );
   if (!seen) return null;
-  return <Session key={`${projectId}:${id}:${startModel(id)}:${route.label}:${run}`} id={id} label={route.label} active={active} onRestart={() => setRun((n) => n + 1)} />;
+  return <Session key={`${projectId}:${id}:${startModel(id)}:${route.label}:${run}`} id={id} label={route.label} active={active} onRestart={() => setRun((n) => n + 1)} onUseFx={useFx} />;
 }
 
-function Session({ id, label, active, onRestart }: { id: CliId; label: string; active: boolean; onRestart: () => void }) {
+function Session({ id, label, active, onRestart, onUseFx }: { id: CliId; label: string; active: boolean; onRestart: () => void; onUseFx: () => void }) {
   const c = CLIS[id];
   const [exit, setExit] = useState<string | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -92,6 +97,7 @@ function Session({ id, label, active, onRestart }: { id: CliId; label: string; a
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3 text-xs text-muted-foreground">
         <StatusDot tone={exit ? "muted" : "ok"} />
         <span className="min-w-0 flex-1 truncate">{c.name} on {label}</span>
+        <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={onUseFx}>Use fx</Button>
         <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={onRestart}><RotateCw /> Restart</Button>
       </div>
       <div className="relative min-h-0 flex-1">
