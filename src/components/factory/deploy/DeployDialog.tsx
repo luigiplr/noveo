@@ -20,6 +20,8 @@ import { RELAY_EVENT } from "@/relay";
 import { cn } from "@/ui/utils";
 import { ConnectedRow, ConnectForm, useCredential } from "./Connect";
 import { LaunchBand } from "./LaunchBand";
+import { FixButton, SecurityLine, SecurityPanel, toFix, useSecurityGate } from "../security/Security";
+import { waiveSecurity } from "@/security/store";
 import { Logo } from "./Logo";
 
 
@@ -99,9 +101,14 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const zipDone = showRun && status === "done" && target === "zip";
   const mode = !showRun || zipDone ? "idle" : running ? "launch" : status === "done" ? "done" : "error";
 
-  const deploy = () => {
-    if (running || !connected || waitingLinux || blocked || checking) return;
+  // The security check runs first (./security): a must fix holds the publish until it's fixed or waived.
+  const security = useSecurityGate(pid, open);
+  const held = security.blocked && target !== "zip" && !showRun;
+  const deploy = async (anyway = false) => {
+    if (running || !connected || waitingLinux || blocked || checking || security.checking) return;
     setName(cleanName);
+    if (anyway) waiveSecurity();
+    else if (target !== "zip" && !fixture && !(await security.pass())) return;
     void runDeploy(target, { projectId: pid, projectName, name: cleanName });
   };
 
@@ -147,7 +154,12 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           {otherRun && <Note>{otherRun} is deploying. This one can go when it's done.</Note>}
 
           {showRun && !zipDone ? (
-            <RunPanel />
+            <>
+              <RunPanel />
+              {status === "done" && <SecurityLine projectId={pid} onSent={() => onOpenChange(false)} />}
+            </>
+          ) : held && security.report ? (
+            <SecurityPanel report={security.report} />
           ) : blocked ? (
             <BridgePanel provider={target} />
           ) : checking ? (
@@ -172,6 +184,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               {connected && target !== "zip" && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
               {connected && target !== "zip" && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} fromSecrets={!!envLine?.includes("DATABASE_URL")} onChange={() => setEnvRev((n) => n + 1)} />}
               {connected && target !== "zip" && envLine && <p className="truncate text-[12px] text-muted-foreground" title={envLine}>{envLine}</p>}
+              {connected && target !== "zip" && <SecurityLine projectId={pid} onSent={() => onOpenChange(false)} />}
               {last && <LastDeploy rec={last} />}
               {zipDone && <p className="text-center text-xs text-muted-foreground">Saved {cleanName}.zip</p>}
             </>
@@ -182,6 +195,11 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{running ? "Hide" : "Close"}</Button>
           {running && showRun ? (
             <Button variant="outline" onClick={cancelDeploy}><Square className="size-3 fill-current" /> Stop</Button>
+          ) : held && security.report ? (
+            <>
+              <Button variant="outline" onClick={() => void deploy(true)}>Deploy anyway</Button>
+              <FixButton findings={toFix(security.report.findings)} onSent={() => onOpenChange(false)} />
+            </>
           ) : blocked ? (
             <Button onClick={() => window.dispatchEvent(new CustomEvent(RELAY_EVENT, { detail: { url: API[target] } }))}>
               <Cable className="size-3.5" /> Set up
@@ -191,9 +209,9 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               {connecting && <Loader2 className="size-3.5 animate-spin" />} Connect
             </Button>
           ) : (
-            <Button onClick={deploy} disabled={!connected || waitingLinux || checking || (running && !showRun)}>
-              {waitingLinux ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
-              {waitingLinux ? "Starting Linux…" : target === "zip" ? "Download" : showRun && status === "error" ? "Try again" : last || (showRun && status === "done") ? "Update" : "Publish"}
+            <Button onClick={() => void deploy()} disabled={!connected || waitingLinux || checking || security.checking || (running && !showRun)}>
+              {waitingLinux || security.checking ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
+              {waitingLinux ? "Starting Linux…" : security.checking ? "Checking…" : target === "zip" ? "Download" : showRun && status === "error" ? "Try again" : last || (showRun && status === "done") ? "Update" : "Publish"}
             </Button>
           )}
         </DialogFooter>
