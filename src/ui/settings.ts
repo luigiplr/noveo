@@ -179,14 +179,24 @@ export function loadSettings(): ModelSettings {
   return defaults();
 }
 
+/** Aperture's OpenAI API is under /v1: an address pasted bare (https://aperture.x.ts.net) gets it added. */
+export function apertureApi(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.hostname && (u.pathname === "" || u.pathname === "/")) return `${u.origin}/v1`;
+  } catch {}
+  return url;
+}
+
 /** The dev proxy follows the page's origin (the port can change); a direct Aperture URL stays as saved. */
 function apertureBase(saved: string) {
   let proxied = true;
   try { const u = new URL(saved); proxied = u.hostname === location.hostname && u.pathname.replace(/\/+$/, "") === "/aperture/v1"; } catch {}
-  return proxied ? presetOf("aperture").baseUrl() : saved;
+  return proxied ? presetOf("aperture").baseUrl() : apertureApi(saved);
 }
 
 export function saveSettings(s: ModelSettings) {
+  if (s.preset === "aperture") s = { ...s, baseUrl: apertureApi(s.baseUrl) };
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {}

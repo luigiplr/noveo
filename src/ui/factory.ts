@@ -13,7 +13,7 @@ import { moveTo, mountPilot, rest, say } from "@/pilot";
 import { watchPreviewFrame } from "./previewDoctor";
 import { loadVersions, saveVersions } from "@/store";
 import * as linux from "@/linux";
-import { ANTHROPIC_BROWSER, headerRecord, loadSettings, modelLabel, presetOf, problems, saveSettings, setRelayUp, type ModelSettings } from "./settings";
+import { ANTHROPIC_BROWSER, apertureApi, headerRecord, loadSettings, modelLabel, presetOf, problems, saveSettings, setRelayUp, type ModelSettings } from "./settings";
 import { viaRelay, viaTunnel } from "./modelNetwork";
 import { newTurn, onModelRetry, retryNote, takeModelTrouble, type ModelTrouble } from "@/modelRetry";
 import { relayAvailable, tunnelFetch } from "@/net";
@@ -749,7 +749,8 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
   if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel, forceRelay } : null;
   // libfx reserves the provider names gateway, google, codex and grok.
   const name = s.preset === "google" ? "gemini" : s.preset;
-  return { kind: "openai", name, baseUrl: s.baseUrl, apiKey: s.apiKey, headers, tunnel, forceRelay };
+  const baseUrl = s.preset === "aperture" ? apertureApi(s.baseUrl) : s.baseUrl;
+  return { kind: "openai", name, baseUrl, apiKey: s.apiKey, headers, tunnel, forceRelay };
 }
 
 // --- chat ------------------------------------------------------------------------------
