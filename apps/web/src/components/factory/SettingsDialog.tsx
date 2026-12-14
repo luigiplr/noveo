@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, ChevronDown, KeyRound, LogIn } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { signedIn as chatgptSignedIn } from "@/ui/chatgpt";
-import { configFor, latestModels, presetOf, problems, saveProviderConfig, type ModelSettings, type PresetId } from "@/ui/settings";
+import { configFor, forgetProviderConfig, fromPreset, isConfigured, latestModels, presetOf, PRESETS, problems, saveProviderConfig, type ModelSettings, type PresetId } from "@/ui/settings";
 import { cn } from "@/ui/utils";
 import { ChatgptAccount } from "./ChatgptAccount";
 import { NotificationSettings } from "./NotificationSettings";
@@ -33,8 +33,9 @@ import { PackagesSettings } from "./packages/PackagesSettings";
 import { relayRequired } from "@/ui/modelNetwork";
 import { onOwnersAi, useCollab } from "@/collab/session";
 import { SetByOwner } from "./collab/SetByOwner";
-import { MobilePicker, Rail, shortLabel, type Section } from "./SettingsNav";
-import { BaseUrl, Callout, ChosenProvider, Headers, ModelField, ProviderGrid, QuickSignIn } from "./ModelSourceFields";
+import { MobilePicker, Rail, type Section } from "./SettingsNav";
+import { BaseUrl, Callout, Headers, ModelField } from "./ModelSourceFields";
+import { ProviderHeader, ProviderList, type WayFilter } from "./ProviderList";
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
 export type SettingsPage = "providers" | "network" | "backend" | "packages" | "account" | "billing" | `signin:${string}`;
@@ -46,8 +47,8 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   const [section, setSection] = useState<Section>("model");
   const [agentTab, setAgentTab] = useState("instructions");
   const [provider, setProvider] = useState<PresetId | null>(null);
-  // Sign in with an account, or use an API key: only the chosen way's options show.
-  const [via, setVia] = useState<"signin" | "key">("signin");
+  // The list's filter: every provider, or those reached one way (sign in, API key, your server).
+  const [filter, setFilter] = useState<WayFilter>("all");
   // A copy-code sign-in chosen from its tile: it begins at once (OAuthAccount autoStart).
   const [autoStart, setAutoStart] = useState<PresetId | null>(null);
   // Opened for a sign-in alone (from the welcome): Settings stays out of sight behind it, and closes with it.
@@ -77,18 +78,16 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
 
   useEffect(() => {
     if (!open) return;
-    // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
-    const s = getState().settings;
     // oxlint-disable-next-line react/set-state-in-effect -- opening sets the form from the settings store as it is now
     if (page === "network" || page === "backend" || page === "packages") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
     if (page === "billing" && PRO_LIVE) { setProvider(null); setSection("billing"); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
-    if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; setVia("signin"); pick(id); setAutoStart(id); return; }
-    setVia(page === "providers" || (!s.unset && presetOf(s.preset).group !== "signin") ? "key" : "signin");
+    if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; pick(id); setAutoStart(id); return; }
+    // The page opens on the list: what's connected, and what's left to add.
+    setFilter(page === "providers" ? "key" : "all");
     setAutoStart(null);
-    if (!s.unset && presetOf(s.preset).group !== "selfhosted") pick(s.preset);
-    else { setProvider(null); setSection("model"); setModels(null); setLoadError(null); setTouched(new Set()); setTried(false); }
+    setProvider(null); setSection("model"); setModels(null); setLoadError(null); setTouched(new Set()); setTried(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -96,8 +95,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   // In someone's session on their AI, only they change it.
   const locked = useCollab(onOwnersAi);
   const preset = presetOf(provider ?? "custom");
-  // A provider whose form belongs to the other way stays chosen but out of sight until it is switched back.
-  const chosen = isProvider && provider !== null && (presetOf(provider).group === "signin") === (via === "signin");
+  const chosen = isProvider && provider !== null;
   const issues = chosen ? problems({ ...draft, unset: false }) : [];
   const blocking = issues.some((p) => p.level === "error");
   const touch = (f: string) => setTouched((t) => (t.has(f) ? t : new Set(t).add(f)));
@@ -136,14 +134,47 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, ready, draft.apiKey, draft.baseUrl, draft.network, provider, models, loadError]);
 
-  function use() {
-    if (!isProvider) return onOpenChange(false);
-    if (!chosen) return;
-    if (blocking) { setTried(true); return; }
-    const next = { ...draft, unset: false, headers: draft.headers.filter((h) => h.key.trim()) };
+  /** New chats use this source (the list's radio, the form's button). */
+  function chooseForNewChats(id: PresetId) {
+    const next = { ...(id === provider ? draft : configFor(id)), unset: false };
     updateSettings(next);
     saveProviderConfig(next);
-    onOpenChange(false);
+  }
+
+  /** Saves the form's source; it's used for new chats when nothing else is, or `use` says so. */
+  function save(use = false) {
+    if (!chosen) return false;
+    if (blocking) { setTried(true); return false; }
+    const next = { ...draft, unset: false, headers: draft.headers.filter((h) => h.key.trim()) };
+    saveProviderConfig(next);
+    if (use || active === null || active === provider) updateSettings(next);
+    return true;
+  }
+
+  /** From the welcome's sign-in: that source in use, and Settings closed. */
+  function use() {
+    if (save(true)) onOpenChange(false);
+  }
+
+  /** Done: a sign-in saves itself; a key or a server is saved here. Then back to the list. */
+  function done() {
+    if (!provider) return;
+    if (signsIn) {
+      if (active === null && isConfigured(provider)) chooseForNewChats(provider);
+      setProvider(null);
+    } else if (save()) setProvider(null);
+  }
+
+  /** Drops a key or server. When it was in use, new chats move to another connected source, if any. */
+  function remove() {
+    if (!provider) return;
+    forgetProviderConfig(provider);
+    if (active === provider) {
+      const other = PRESETS.find((p) => p.id !== provider && (p.available?.() ?? true) && isConfigured(p.id));
+      if (other) chooseForNewChats(other.id);
+      else { updateSettings({ ...fromPreset(provider), unset: true }); forgetProviderConfig(provider); }
+    }
+    setProvider(null);
   }
 
   return (
@@ -180,43 +211,31 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <PackagesSettings />
             ) : (
               <div className="space-y-5">
-                {/* pr-8 keeps the toggle clear of the dialog's close button. */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
-                  <h2 className="text-title font-medium tracking-tight">AI provider</h2>
-                  {/* Sign in with an account, or paste a key: only that way's options show below. */}
-                  <Segmented
-                    size="sm"
-                    aria-label="How to connect"
-                    value={via}
-                    onValueChange={setVia}
-                    options={[
-                      { value: "signin", label: <><LogIn className="size-3.5" /> Sign in</> },
-                      { value: "key", label: <><KeyRound className="size-3.5" /> API key</> },
-                    ]}
-                  />
-                </div>
-
-                {via === "signin" && <QuickSignIn
+                {!chosen && <ProviderList
                   active={active}
-                  onChoose={(id) => { pick(id as PresetId); setAutoStart(id as PresetId); }}
-                  onSignedIn={(id) => {
-                    // Signed in: that provider becomes the source, and its models load.
-                    const next = configFor(id as PresetId);
-                    updateSettings(next);
-                    saveProviderConfig(next);
-                    pick(id as PresetId);
-                  }}
+                  filter={filter}
+                  onFilter={setFilter}
+                  onUse={(id) => chooseForNewChats(id)}
+                  onOpen={(id, auto) => { pick(id); setAutoStart(auto ? id : null); }}
                 />}
 
-                {via === "key" && (chosen
-                  ? <ChosenProvider id={provider} active={active} onChange={() => setProvider(null)} />
-                  : <ProviderGrid active={active} onChange={pick} />)}
+                {chosen && provider && <ProviderHeader
+                  id={provider}
+                  active={active}
+                  onBack={() => setProvider(null)}
+                  onSwitch={(id) => { pick(id); setAutoStart(null); }}
+                  onUse={() => (signsIn ? chooseForNewChats(provider) : save(true))}
+                />}
 
                 {chosen && (<>
                 {provider === "chatgpt" ? (
                   <ChatgptAccount error={errorOf("account")} onChange={() => setTick((t) => t + 1)} />
                 ) : oauth ? (
-                  <OAuthAccount provider={oauth} error={errorOf("account")} autoStart={autoStart === provider} onStarted={() => setAutoStart(null)} onFlowEnd={(ok) => { if (!signInOnly) return; setSignInOnly(false); if (ok) use(); else onOpenChange(false); }} />
+                  <OAuthAccount provider={oauth} error={errorOf("account")} autoStart={autoStart === provider} onStarted={() => setAutoStart(null)} onFlowEnd={(ok) => {
+                    if (signInOnly) { setSignInOnly(false); if (ok) use(); else onOpenChange(false); return; }
+                    // The first source connected is the one new chats use.
+                    if (ok && active === null) chooseForNewChats(oauth.id);
+                  }} />
                 ) : (
                   <>
                     {preset.group === "selfhosted" && (
@@ -295,12 +314,20 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
             </SetByOwner>
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t px-6 py-3">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>{isProvider ? "Cancel" : "Close"}</Button>
-            {isProvider && (
-              <Button onClick={use} disabled={!chosen || locked} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
-                {!chosen ? "Use" : provider === active ? "Save" : `Use ${shortLabel(preset.label)}`}
+          <div className="flex shrink-0 items-center gap-2 border-t px-6 py-3">
+            {/* A key or a server that's saved can be removed; a sign-in signs out in its own card. */}
+            {chosen && provider && !signsIn && isConfigured(provider) && (
+              <Button variant="ghost" className="-ml-3 text-destructive hover:text-destructive" disabled={locked} onClick={remove}>
+                {preset.group === "key" ? "Remove key" : "Remove"}
               </Button>
+            )}
+            <span className="flex-1" />
+            {chosen ? (
+              <Button onClick={done} disabled={locked} aria-disabled={tried && blocking} className={cn(tried && blocking && "opacity-60")}>
+                {signsIn || (provider && isConfigured(provider)) ? "Done" : "Connect"}
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
             )}
           </div>
         </div>

@@ -22,7 +22,7 @@ export function Rail({ section, active, onSelect }: { section: Section; active: 
       <div className="px-4 pt-5 pb-3 text-ui font-medium">Settings</div>
       <TabsPrimitive.Root orientation="vertical" value={section} onValueChange={(v) => onSelect(v as Section)} activationMode="automatic">
         <TabsPrimitive.List aria-label="Settings" className="flex flex-col px-2 pb-3">
-          <RailTab value="model" icon={active && active !== "custom" ? active : "ai"} label="AI provider" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
+          <RailTab value="model" icon={active && active !== "custom" ? active : "ai"} label="AI providers" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
           <RailTab value="general" icon="appearance" label="General" />
           <RailTab value="agent" icon="agent" label="Agent" />
           <RailTab value="linux" icon="linux" label="Linux" />
@@ -67,7 +67,7 @@ export function MobilePicker({ section, active, onSelect }: { section: Section; 
         wrapperClassName="min-w-0 flex-1"
         aria-label="Settings section"
       >
-        <NativeSelectOption value="model">{active ? `AI provider · ${shortLabel(presetOf(active).label)}` : "AI provider"}</NativeSelectOption>
+        <NativeSelectOption value="model">{active ? `AI providers · ${shortLabel(presetOf(active).label)}` : "AI providers"}</NativeSelectOption>
         <NativeSelectOption value="general">General</NativeSelectOption>
         <NativeSelectOption value="agent">Agent</NativeSelectOption>
         <NativeSelectOption value="linux">Linux</NativeSelectOption>

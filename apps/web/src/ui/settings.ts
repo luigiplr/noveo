@@ -50,8 +50,6 @@ export type Preset = {
   keyUrl?: string;
 };
 
-export const GROUPS: Array<[Preset["group"], string]> = [["signin", "Sign in"], ["key", "API key"], ["selfhosted", "Self-hosted"]];
-
 // Each provider's own OpenAI-compatible base URL (checked 2026-12-13: {base}/models answers
 // 401 without a key, Gemini 404) and a current model; "Load models" lists the rest.
 const key = (id: PresetId, label: string, mark: string, baseUrl: string, model: string, keyUrl: string, note: string): Preset => ({
@@ -207,6 +205,11 @@ function configs(): Configs {
 }
 export function saveProviderConfig(s: ModelSettings) {
   try { localStorage.setItem(CONFIGS, JSON.stringify({ ...configs(), [s.preset]: s })); } catch {}
+}
+/** Drops a provider's saved key, URL and headers (Remove on the AI providers page). */
+export function forgetProviderConfig(id: PresetId) {
+  const { [id]: _gone, ...rest } = configs();
+  try { localStorage.setItem(CONFIGS, JSON.stringify(rest)); } catch {}
 }
 /** The provider's saved settings, or its preset's defaults. */
 export function configFor(id: PresetId): ModelSettings {
