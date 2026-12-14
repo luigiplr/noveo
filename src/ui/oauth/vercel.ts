@@ -34,7 +34,7 @@ export const vercel: OAuthProvider = {
   label: "Vercel",
   logo: { path: siVercel.path, title: siVercel.title },
   flow: "popup",
-  note: "AI Gateway, billed to your Vercel team. The same sign-in as fx login.",
+  note: "AI Gateway, billed to your Vercel team.",
   available: () => true,
   status: store.status,
   load: async () => (await store.load(), store.status()),

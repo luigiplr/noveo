@@ -467,7 +467,7 @@ function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId | null
                   <span className="truncate">{p.label}</span>
                   {p.warning && <Badge variant="warn">Unofficial</Badge>}
                 </ItemTitle>
-                <ItemDescription className="truncate">{line}</ItemDescription>
+                <ItemDescription className="truncate text-nowrap">{line}</ItemDescription>
               </ItemContent>
               {busy === p.id ? <Spinner className="text-muted-foreground" />
                 : on ? <Check className="size-4 shrink-0 text-agent" />
@@ -512,7 +512,7 @@ function ProviderGrid({ active, onChange }: { active: PresetId | null; onChange:
                   <ItemMedia variant="icon"><ProviderIcon id={p.id} className="size-4" /></ItemMedia>
                   <ItemContent className="min-w-0 gap-0.5">
                     <ItemTitle className="w-full"><span className="truncate">{shortLabel(p.label)}</span></ItemTitle>
-                    {line && <ItemDescription className="truncate">{line}</ItemDescription>}
+                    {line && <ItemDescription className="truncate text-nowrap">{line}</ItemDescription>}
                   </ItemContent>
                   {on ? <Check className="size-4 shrink-0 text-agent" />
                     : saved ? <StatusDot tone="ok" label="Key saved" />

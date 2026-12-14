@@ -127,7 +127,7 @@ export function NewProjectDialog() {
                     <ItemMedia variant="icon"><s.icon /></ItemMedia>
                     <ItemContent className="min-w-0 gap-0.5">
                       <ItemTitle>{s.label}</ItemTitle>
-                      <ItemDescription className="truncate">{s.hint}</ItemDescription>
+                      <ItemDescription className="truncate text-nowrap">{s.hint}</ItemDescription>
                     </ItemContent>
                     <RadioGroupItem value={s.id} id={`np-${s.id}`} />
                   </label>
