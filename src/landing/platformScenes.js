@@ -123,15 +123,20 @@ const LOGO_VERT = `
     vec2 shape = aShape * vec2(1.05, 1.0);
     vec2 d = shape - aLogo;
     vec2 p = mix(aLogo, shape, m) + vec2(-d.y, d.x) * (fract(seed * 5.7) - 0.5) * sin(m * 3.14159) * 0.7;
-    vec2 sky = (vec2(fract(seed * 91.7), fract(seed * 57.3) * 0.7) - vec2(0.5, 0.6)) * uSize / k;
-    p = mix(sky, p, g);
+    // Where it starts: a soft ring round the logo's place, unseen until it moves, then spiralling
+    // in to its point (a haze condensing, not a box of dots).
+    float a0 = fract(seed * 91.7) * 6.28318;
+    vec2 from = vec2(cos(a0), sin(a0)) * (0.55 + sqrt(fract(seed * 57.3)) * 0.7);
+    vec2 q = mix(from, p, g);
+    float turn = (1.0 - g) * 2.2;
+    p = vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn));
     p += vec2(sin(uTime * 0.7 + seed * 40.0), cos(uTime * 0.6 + seed * 31.0)) * 0.004;
     // A band of light across it every few seconds.
     float band = exp(-pow((p.x + p.y * 0.6 - (fract(uTime * 0.14) * 3.2 - 1.6)) / 0.1, 2.0)) * g;
     vec2 px = c + p * k + uLean * (depth - 0.5) * 26.0;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(px, 0.0, 1.0);
     gl_PointSize = (2.0 + depth * 1.4 + band * 1.4) * uDpr;
-    vAlpha = mix(0.2, 0.8 + depth * 0.2, g) + band * 0.3;
+    vAlpha = smoothstep(0.0, 0.45, g) * (0.8 + depth * 0.2) + band * 0.3;
     vBrand = aInfo.z * (1.0 - m);
     vTint = m * step(0.72, fract(seed * 13.1));
     // A soft glow on every point once gathered, so the shape holds against a bright sky.

@@ -86,7 +86,7 @@ export function PlatformPage({ slug }: { slug: string }) {
         <ul className="p-runs" aria-label="What runs it, in your tab">
           <li><Glyph d={p.icon.path} />{p.name}</li>
           <li><Glyph d={p.runtime.icon.path} />{p.runtime.name}</li>
-          <li>Your browser</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5" /><path d="M2.5 8.5h19" /><circle cx="5.5" cy="6.25" r=".6" fill="currentColor" stroke="none" /><circle cx="7.75" cy="6.25" r=".6" fill="currentColor" stroke="none" /></svg>Your browser</li>
         </ul>
       </header>
 
