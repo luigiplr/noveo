@@ -180,7 +180,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
           if (c.id !== id || c.kind !== "tool") return c;
           const steps = [...(c.steps ?? [])];
           const at = steps.findIndex((x) => x.id === step.id);
-          if (at >= 0) steps[at] = { ...steps[at], state: step.state };
+          if (at >= 0) steps[at] = { ...steps[at]!, state: step.state };
           else steps.push(step);
           return { ...c, steps: steps.slice(-60) };
         }),
@@ -311,8 +311,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
 
 /** The agent's last words in the newest turn (its summary), for the turn's commit. */
 function lastReply(): string {
-  for (let i = getState().chat.length - 1; i >= 0; i--) {
-    const c = getState().chat[i];
+  for (const c of getState().chat.toReversed()) {
     if (c.kind === "user") return "";
     if (c.kind === "agent" && c.text.trim()) return c.text;
   }

@@ -27,7 +27,7 @@ const b64 = (bytes: Uint8Array) => {
 export function toPkcs8(pem: string): string {
   const m = pem.match(/-----BEGIN RSA PRIVATE KEY-----([\s\S]+?)-----END RSA PRIVATE KEY-----/);
   if (!m) return pem.trim();
-  const pkcs1 = Uint8Array.from(atob(m[1].replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const pkcs1 = Uint8Array.from(atob(m[1]!.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
   const body = new Uint8Array([...VERSION, ...RSA, ...der(0x04, pkcs1)]);
   const out = b64(new Uint8Array(der(0x30, body)));
   return `-----BEGIN PRIVATE KEY-----\n${out.match(/.{1,64}/g)!.join("\n")}\n-----END PRIVATE KEY-----\n`;

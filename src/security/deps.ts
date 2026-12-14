@@ -28,12 +28,12 @@ export function parseLockfile(file: string, text: string): Pkg[] {
     } catch {}
   } else if (file === "pnpm-lock.yaml") {
     // v9: "  next@15.1.0:" or "  '@scope/x@1.0.0(react@19.0.0)':" under packages:/snapshots:; v6: "  /next@14.0.0:".
-    for (const m of text.matchAll(/^ {2}['"]?\/?((?:@[^@/\s'"]+\/)?[^@/\s'"]+)[@/](\d[^:'"\s(]*)/gm)) keep(out, m[1], m[2]);
+    for (const m of text.matchAll(/^ {2}['"]?\/?((?:@[^@/\s'"]+\/)?[^@/\s'"]+)[@/](\d[^:'"\s(]*)/gm)) keep(out, m[1]!, m[2]!);
   } else if (file === "bun.lock") {
     // "next": ["next@15.1.0", "", {…}, "sha512-…"]
-    for (const m of text.matchAll(/\[\s*"((?:@[^"@/]+\/)?[^"@]+)@([^"]+)"/g)) keep(out, m[1], m[2]);
+    for (const m of text.matchAll(/\[\s*"((?:@[^"@/]+\/)?[^"@]+)@([^"]+)"/g)) keep(out, m[1]!, m[2]!);
   } else if (file === "yarn.lock") {
-    for (const m of text.matchAll(/^"?((?:@[^@/\s"]+\/)?[^@\s"]+)@[^\n]*:\n\s+version:?\s+"?([^"\n]+)"?/gm)) keep(out, m[1], m[2]);
+    for (const m of text.matchAll(/^"?((?:@[^@/\s"]+\/)?[^@\s"]+)@[^\n]*:\n\s+version:?\s+"?([^"\n]+)"?/gm)) keep(out, m[1]!, m[2]!);
   }
   return [...out.values()];
 }
@@ -54,8 +54,8 @@ export function directDeps(packageJson: string | null): Map<string, number> {
 
 /** -1, 0 or 1. Numeric x.y.z, then a release above its prereleases; enough for "fixed in". */
 export function compareVersions(a: string, b: string): number {
-  const [ma, pa = ""] = a.split("-", 2);
-  const [mb, pb = ""] = b.split("-", 2);
+  const [ma = "", pa = ""] = a.split("-", 2);
+  const [mb = "", pb = ""] = b.split("-", 2);
   const x = ma.split(".").map(Number), y = mb.split(".").map(Number);
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
   if (pa === pb) return 0;

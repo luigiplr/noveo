@@ -17,7 +17,7 @@ const FILE_KINDS: PartKind[] = ["extensions", "prompts", "themes"];
 /** Whether a path inside a part's folder is worth keeping. */
 function keepInPart(rel: string): boolean {
   const segs = rel.split("/");
-  return !segs.slice(0, -1).some((s) => SKIP_DIRS.has(s)) && !SKIP_FILES.has(segs[segs.length - 1]);
+  return !segs.slice(0, -1).some((s) => SKIP_DIRS.has(s)) && !SKIP_FILES.has(segs.at(-1)!);
 }
 
 /** Every file the parts are made of, from the package's file list (sorted, no duplicates). */

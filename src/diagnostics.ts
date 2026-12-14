@@ -38,8 +38,8 @@ export function parseTsc(output: string): Problem[] {
   const out: Problem[] = [];
   for (const raw of output.split("\n")) {
     const m = TSC_LINE.exec(raw.trimEnd());
-    if (m) out.push({ source: "tsc", file: m[1], line: +m[2], col: +m[3], severity: m[4] === "warning" ? "warning" : "error", message: m[5] });
-    else if (out.length && /^\s+\S/.test(raw)) out[out.length - 1].message += "\n" + raw.trim();
+    if (m) out.push({ source: "tsc", file: m[1]!, line: +m[2]!, col: +m[3]!, severity: m[4] === "warning" ? "warning" : "error", message: m[5]! });
+    else if (out.length && /^\s+\S/.test(raw)) out[out.length - 1]!.message += "\n" + raw.trim();
   }
   return out;
 }
@@ -75,7 +75,7 @@ export function parseOxlint(output: string): Problem[] {
   const out: Problem[] = [];
   for (const raw of output.split("\n")) {
     const m = OXLINT_LINE.exec(raw.trimEnd());
-    if (m) out.push({ source: "oxlint", file: m[1].replace(/^\.\//, ""), line: +m[2], col: +m[3], severity: m[5] === "Error" ? "error" : "warning", message: `${m[4]} (${m[6]})` });
+    if (m) out.push({ source: "oxlint", file: m[1]!.replace(/^\.\//, ""), line: +m[2]!, col: +m[3]!, severity: m[5] === "Error" ? "error" : "warning", message: `${m[4]} (${m[6]})` });
   }
   return out;
 }
@@ -90,18 +90,19 @@ const FILE_AT = /(?:^|\s|\.\/)((?:app|src|components|lib|pages|public|styles)\/[
 export function parseNextLog(log: string): Problem[] {
   const lines = log.split("\n");
   let from = 0;
-  for (let i = lines.length - 1; i >= 0; i--) if (/✓ Compiled|✓ Ready/.test(lines[i])) { from = i + 1; break; }
+  for (let i = lines.length - 1; i >= 0; i--) if (/✓ Compiled|✓ Ready/.test(lines[i]!)) { from = i + 1; break; }
   const seen = new Set<string>();
   const out: Problem[] = [];
   for (let i = from; i < lines.length; i++) {
-    if (!ERROR_HEAD.test(lines[i]) || /^\s*(GET|POST|HEAD) /.test(lines[i])) continue;
-    const block = [lines[i]];
-    while (block.length < 12 && i + 1 < lines.length && /^(\s|>|\||\d)/.test(lines[i + 1])) block.push(lines[++i]);
+    const head = lines[i]!;
+    if (!ERROR_HEAD.test(head) || /^\s*(GET|POST|HEAD) /.test(head)) continue;
+    const block = [head];
+    while (block.length < 12 && i + 1 < lines.length && /^(\s|>|\||\d)/.test(lines[i + 1]!)) block.push(lines[++i]!);
     const message = block.join("\n").trim();
     if (seen.has(message)) continue;
     seen.add(message);
     const at = FILE_AT.exec(message);
-    out.push({ source: "next", severity: "error", message, ...(at ? { file: at[1], line: +at[2], ...(at[3] ? { col: +at[3] } : {}) } : {}) });
+    out.push({ source: "next", severity: "error", message, ...(at ? { file: at[1]!, line: +at[2]!, ...(at[3] ? { col: +at[3] } : {}) } : {}) });
   }
   return out;
 }
@@ -114,7 +115,7 @@ export function parseRuntime(errors: string[]): Problem[] {
       source: /hydrat|server rendered (html|text)|didn't match the client/i.test(message) ? ("hydration" as const) : ("runtime" as const),
       severity: "error" as const,
       message: message.slice(0, 1500),
-      ...(at ? { file: at[1], line: +at[2] } : {}),
+      ...(at ? { file: at[1]!, line: +at[2]! } : {}),
     };
   });
 }

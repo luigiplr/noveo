@@ -19,6 +19,7 @@ const HOP = new Set(["content-encoding", "content-length", "transfer-encoding", 
 export function listenForPreview(instant: (path: string) => Answer, preview: (r: PreviewRequest) => Promise<Response>) {
   navigator.serviceWorker.addEventListener("message", async (e: MessageEvent) => {
     const port = e.ports[0];
+    if (!port) return; // every request below comes with the port to answer on
     if (e.data?.type === "instant-request") return port.postMessage(instant(e.data.path));
     if (e.data?.type === "image-proxy-request") return port.postMessage(await proxiedImage(e.data.path));
     if (e.data?.type !== "preview-request") return;

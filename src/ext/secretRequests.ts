@@ -50,8 +50,9 @@ export async function saveSecretRequest(id: number, values: Record<string, strin
   const req = queue.find((r) => r.id === id);
   if (!req) return;
   const { setSecret } = await import("@/secrets");
-  for (const f of req.fields) if (values[f.key]) await setSecret(f.name, values[f.key]);
-  settle(id, { action: "accept", content: Object.fromEntries(req.fields.filter((f) => values[f.key]).map((f) => [f.key, values[f.key]])) });
+  const given = req.fields.flatMap((f) => (values[f.key] ? [[f, values[f.key]!] as const] : []));
+  for (const [f, v] of given) await setSecret(f.name, v);
+  settle(id, { action: "accept", content: Object.fromEntries(given.map(([f, v]) => [f.key, v])) });
 }
 
 export const declineSecretRequest = (id: number) => settle(id, { action: "decline" });

@@ -15,7 +15,7 @@ function colorIndex(name: string): number {
   for (const ch of name.trim().toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193);
   return (h >>> 0) % COLORS.length;
 }
-export const colorFor = (name: string) => COLORS[colorIndex(name)];
+export const colorFor = (name: string) => COLORS[colorIndex(name)]!;
 export const myColor = () => colorFor(savedName() || "Guest");
 
 /** Colours for everyone here: each by name, and when two names land on the same colour, the
@@ -27,7 +27,7 @@ export function colorsFor(people: Array<{ id: number; name: string }>): Map<numb
     let i = colorIndex(p.name);
     for (let k = 0; k < COLORS.length && taken.has(i); k++) i = (i + 1) % COLORS.length;
     taken.add(i);
-    out.set(p.id, COLORS[i]);
+    out.set(p.id, COLORS[i]!);
   }
   return out;
 }

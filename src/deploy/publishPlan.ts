@@ -23,7 +23,7 @@ export function publishPlan(prefs: ProjectDeployPrefs | null, connected: (p: Pro
   if (!prefs || !p || !hosts.includes(p)) return { kind: "pick" };
   const last = prefs.last[p];
   if (!last || !connected(p) || !reachable(p)) return { kind: "pick" };
-  return { kind: "update", provider: p, name: prefs.names[p] ?? last.url.replace(/^https:\/\//, "").split(".")[0], last };
+  return { kind: "update", provider: p, name: prefs.names[p] ?? last.url.replace(/^https:\/\//, "").split(".")[0]!, last };
 }
 
 /**

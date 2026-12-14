@@ -54,9 +54,7 @@ export function findElement(doc: Doc, a: Pick<Anchor, "selector" | "tag" | "text
   if (sameTag && (!a.text || normText(sameTag.textContent) === a.text)) return sameTag;
   if (a.text && /^[a-z][a-z0-9-]*$/.test(a.tag)) {
     let best: El | null = null, bestScore = -1;
-    const all = doc.querySelectorAll(a.tag);
-    for (let i = 0; i < all.length; i++) {
-      const c = all[i];
+    for (const c of Array.from(doc.querySelectorAll(a.tag))) {
       if (normText(c.textContent) !== a.text) continue;
       const score = sharedSteps(selectorOf(c), a.selector);
       if (score > bestScore) { best = c; bestScore = score; }

@@ -27,7 +27,7 @@ const USE_SERVER = /["']use server["']/;
 export function routeOf(path: string): string | null {
   const p = path.replace(/^src\//, "");
   const app = p.match(/^app\/(.*?)\/?route\.(?:m?[jt]sx?)$/);
-  if (app) return "/" + app[1].split("/").filter((s) => s && !/^\(.*\)$/.test(s) && !s.startsWith("@")).join("/");
+  if (app) return "/" + app[1]!.split("/").filter((s) => s && !/^\(.*\)$/.test(s) && !s.startsWith("@")).join("/");
   const api = p.match(/^pages\/(api\/.*?)(?:\/index)?\.(?:m?[jt]sx?)$/);
   return api ? "/" + api[1] : null;
 }

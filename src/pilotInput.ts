@@ -213,7 +213,7 @@ function tabTo(from: Element, back: boolean) {
   const list = [...doc().querySelectorAll(FOCUSABLE)].filter((e) => visible(e)) as HTMLElement[];
   if (!list.length) return;
   const i = list.indexOf(from as HTMLElement);
-  const next = list[(i + (back ? -1 : 1) + list.length) % list.length];
+  const next = list[(i + (back ? -1 : 1) + list.length) % list.length]!;
   next.focus();
 }
 

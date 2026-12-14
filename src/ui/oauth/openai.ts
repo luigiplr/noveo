@@ -59,7 +59,9 @@ function emailOf(idToken: unknown): string | undefined {
   // Display only. The token came from OpenAI over TLS; authorization never relies on this claim.
   if (typeof idToken !== "string") return undefined;
   try {
-    const part = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = idToken.split(".")[1];
+    if (!payload) return undefined;
+    const part = payload.replace(/-/g, "+").replace(/_/g, "/");
     const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))));
     return typeof claims.email === "string" ? claims.email : undefined;
   } catch {

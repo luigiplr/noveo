@@ -117,7 +117,7 @@ function attachLineShell(term: Terminal): Attached {
     } else if (d === "\x0c") {
       term.clear(); redraw();
     } else if (d === "\x1b[A") {
-      if (hi > 0) { line = history[--hi]; cursor = line.length; redraw(); }
+      if (hi > 0) { line = history[--hi]!; cursor = line.length; redraw(); }
     } else if (d === "\x1b[B") {
       if (hi < history.length) { hi++; line = history[hi] ?? ""; cursor = line.length; redraw(); }
     } else if (d === "\x1b[D") {

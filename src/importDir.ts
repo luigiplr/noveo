@@ -22,7 +22,7 @@ export const MAX_BYTES = 400 * 2 ** 20;
 function keep(path: string, picked: Picked): boolean {
   const parts = path.split("/");
   for (let i = 0; i < parts.length - 1; i++) {
-    const dir = parts[i];
+    const dir = parts[i]!;
     if (SKIP_DIRS.has(dir) || SKIP_DIRS.has(parts.slice(i, i + 2).join("/"))) {
       const key = parts.slice(0, i + 1).join("/");
       picked.skipped.set(key, (picked.skipped.get(key) ?? 0) + 1);
@@ -30,7 +30,7 @@ function keep(path: string, picked: Picked): boolean {
     }
     if (dir === ".git") picked.hasGit = true;
   }
-  return !SKIP_FILES.has(parts[parts.length - 1]);
+  return !SKIP_FILES.has(parts.at(-1)!);
 }
 
 /** The folder the user picks with showDirectoryPicker (Chrome, Edge). */
@@ -68,9 +68,10 @@ export function fromFileList(list: FileList | File[]): Picked {
 /** A drop: one folder becomes the project root; loose files (and several folders) keep their names. */
 export async function fromDataTransfer(dt: DataTransfer): Promise<Picked | null> {
   const entries = Array.from(dt.items).map((i) => i.webkitGetAsEntry?.()).filter((e): e is FileSystemEntry => !!e);
-  if (!entries.length) return null;
-  const single = entries.length === 1 && entries[0].isDirectory;
-  const picked: Picked = { name: single ? entries[0].name : "dropped files", files: [], skipped: new Map(), hasGit: false };
+  const [first] = entries;
+  if (!first) return null;
+  const single = entries.length === 1 && first.isDirectory;
+  const picked: Picked = { name: single ? first.name : "dropped files", files: [], skipped: new Map(), hasGit: false };
   const readAll = (d: FileSystemDirectoryEntry) =>
     new Promise<FileSystemEntry[]>((res, rej) => {
       const reader = d.createReader();
@@ -215,7 +216,7 @@ export async function saveToFolder() {
     const parts = path.split("/");
     let dir = root;
     for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p, { create: true });
-    const w = await (await dir.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+    const w = await (await dir.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
     await w.write(data as BlobPart);
     await w.close();
   }

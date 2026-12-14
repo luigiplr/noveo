@@ -141,7 +141,8 @@ export function refuseUrl(raw: string): string | null {
   }
   return null;
 }
-function privateV4([a, b]: number[]) {
+function privateV4(ip: number[]) {
+  const a = ip[0]!, b = ip[1]!; // four parts: the callers matched them
   return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
     || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0);
 }
@@ -371,7 +372,7 @@ async function toText(doc: Document): Promise<string> {
 /** An image result, scaled down to IMAGE_SIDE on its longest side. */
 async function image(f: Fetched, head: string[]): Promise<CallToolResult> {
   if (f.truncated) throw new Error(`${f.url} is an image over ${MAX_BYTES / 2 ** 20} MB`);
-  const type = f.type.split(";")[0].trim().toLowerCase();
+  const type = f.type.split(";")[0]!.trim().toLowerCase();
   if (type !== "image/svg+xml") {
     const s = await scaleImage(f.bytes, type, IMAGE_SIDE).catch(() => { throw new Error(`${f.url}: ${type} could not be decoded as an image`); });
     head.push(`Image: ${s.width}x${s.height}${s.width < s.from[0] ? ` (scaled from ${s.from[0]}x${s.from[1]})` : ""}, ${s.mimeType}`);

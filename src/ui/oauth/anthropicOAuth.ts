@@ -32,7 +32,7 @@ function readCode(input: string, expectedState: string) {
     code = u.searchParams.get("code") ?? "";
     state = u.searchParams.get("state") ?? "";
   } else {
-    [code, state = ""] = value.split("#", 2);
+    [code = "", state = ""] = value.split("#", 2);
   }
   if (!code) throw new Error("Paste the authorization code Anthropic showed.");
   if (state !== expectedState) throw new Error("That code is from a different sign-in. Start again.");

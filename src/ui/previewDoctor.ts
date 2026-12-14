@@ -96,7 +96,7 @@ export function watchPreviewFrame(d: Doctor) {
     if (d.health() !== "up") { nextAt = 0; return; }
     const plan = BACKOFF[t];
     if (tries >= plan.length) return; // the pane's own states take over
-    if (!nextAt) { nextAt = now + plan[tries]; return; }
+    if (!nextAt) { nextAt = now + plan[tries]!; return; }
     if (now < nextAt) return;
     busy = true;
     try {
@@ -106,7 +106,7 @@ export function watchPreviewFrame(d: Doctor) {
       d.log(`preview: ${t === "refused" ? "the frame shows the refused page though next dev answers" : t === "blank" ? "the page stayed blank with nothing loading" : "the frame did not go through the Service Worker"}; reloading it (${tries}/${plan.length})`);
       if (t === "unbridged") await ensureServiceWorker(d.log);
       await d.reload();
-      nextAt = tries < plan.length ? performance.now() + plan[tries] : 0;
+      nextAt = tries < plan.length ? performance.now() + plan[tries]! : 0;
     } finally {
       busy = false;
     }

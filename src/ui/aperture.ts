@@ -38,7 +38,7 @@ export const apertureOrigin = (baseUrl: string) => baseUrl.replace(/\/+$/, "").r
 
 /** "my-tailnet", "my-tailnet.ts.net" or a full Aperture URL -> "my-tailnet.ts.net". */
 export function tailnetName(input: string): string {
-  let s = input.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/:]/)[0];
+  let s = input.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/:]/)[0]!;
   if (s.startsWith("aperture.")) s = s.slice("aperture.".length);
   if (!s) return "";
   return s.endsWith(".ts.net") ? s : `${s.replace(/\.$/, "")}.ts.net`;

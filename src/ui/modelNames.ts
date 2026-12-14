@@ -5,8 +5,8 @@
 function claudeOf(id: string) {
   const m = (id.split("/").pop() ?? id).match(/^claude-(opus|sonnet|haiku|fable)-(\d+)(?:[.-](\d{1,2}))?(?!\d)(-\d{8})?/i);
   if (!m) return null;
-  const family = m[1].toLowerCase();
-  return { family, major: Number(m[2]), minor: Number(m[3] ?? 0), dated: !!m[4], name: `${family[0].toUpperCase()}${family.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` };
+  const family = m[1]!.toLowerCase() as Family; // the pattern's families, any case
+  return { family, major: Number(m[2]), minor: Number(m[3] ?? 0), dated: !!m[4], name: `${family[0]!.toUpperCase()}${family.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` };
 }
 
 /** A short name for the model id, for the top bar. */
@@ -17,7 +17,8 @@ export function modelLabel(id: string) {
 }
 
 /** Each Claude family, most capable first, with a word on what it is for. */
-const FAMILIES: Record<string, { rank: number; hint: string }> = {
+type Family = "fable" | "opus" | "sonnet" | "haiku";
+const FAMILIES: Record<Family, { rank: number; hint: string }> = {
   fable: { rank: 0, hint: "Most capable" },
   opus: { rank: 1, hint: "Powerful" },
   sonnet: { rank: 2, hint: "Balanced" },
@@ -29,7 +30,7 @@ const FAMILIES: Record<string, { rank: number; hint: string }> = {
  * snapshot), most capable first, with a hint; the rest as "older". Other models stay as listed.
  */
 export function latestModels(ids: string[]): { latest: { id: string; hint?: string }[]; older: string[] } {
-  const best = new Map<string, { id: string; v: number; dated: boolean }>();
+  const best = new Map<Family, { id: string; v: number; dated: boolean }>();
   const others: string[] = [];
   for (const id of ids) {
     const c = claudeOf(id);

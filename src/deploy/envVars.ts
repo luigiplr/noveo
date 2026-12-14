@@ -39,6 +39,8 @@ const isPublic = (name: string) => name.startsWith("NEXT_PUBLIC_");
 
 /** The names, sorted, for the UI and the log. */
 export const envNames = (env: Record<string, string>) => Object.keys(env).sort();
+/** Name and value pairs, in envNames' order. */
+const envEntries = (env: Record<string, string>) => Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
 /** "Sends 2 environment variables: A, B", or null when there are none. */
 export function envSummary(names: string[]): string | null {
@@ -48,7 +50,7 @@ export function envSummary(names: string[]): string | null {
 
 /** Vercel: one project env per variable (POST /v10/projects/:id/env, upsert), read by its builds and the live app. */
 export function vercelEnvBodies(env: Record<string, string>) {
-  return envNames(env).map((key) => ({ key, value: env[key], type: "encrypted" as const, target: ["production" as const, "preview" as const] }));
+  return envEntries(env).map(([key, value]) => ({ key, value, type: "encrypted" as const, target: ["production" as const, "preview" as const] }));
 }
 
 /**
@@ -57,20 +59,20 @@ export function vercelEnvBodies(env: Record<string, string>) {
  * compatibility date after 2025-04-01 the Worker reads both from process.env.
  */
 export function cloudflareBindings(env: Record<string, string>) {
-  return envNames(env).map((name) => (isPublic(name) ? { type: "plain_text" as const, name, text: env[name] } : { type: "secret_text" as const, name, text: env[name] }));
+  return envEntries(env).map(([name, text]) => (isPublic(name) ? { type: "plain_text" as const, name, text } : { type: "secret_text" as const, name, text }));
 }
 
 /** Railway: the service's variables (variableCollectionUpsert), which its build and the app both read. */
 export function railwayVariables(env: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(envNames(env).map((k) => [k, env[k]]));
+  return Object.fromEntries(envEntries(env));
 }
 
 /** A build that runs in the guest (Cloudflare): only what `next build` inlines into the bundle. */
 export function buildEnv(env: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(envNames(env).filter(isPublic).map((k) => [k, env[k]]));
+  return Object.fromEntries(envEntries(env).filter(([k]) => isPublic(k)));
 }
 
 /** The build env as a file the build script sources (`set -a; . file`), quoted for sh. */
 export function shellEnv(env: Record<string, string>): string {
-  return envNames(env).map((k) => `${k}='${env[k].replace(/'/g, `'\\''`)}'`).join("\n") + (Object.keys(env).length ? "\n" : "");
+  return envEntries(env).map(([k, v]) => `${k}='${v.replace(/'/g, `'\\''`)}'`).join("\n") + (Object.keys(env).length ? "\n" : "");
 }

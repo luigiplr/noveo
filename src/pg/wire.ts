@@ -21,7 +21,7 @@ const GSS_REQUEST = 80877104;
 const CANCEL_REQUEST = 80877102;
 const NO = new Uint8Array([0x4e]); // "N"
 
-const int32 = (b: Uint8Array, at: number) => ((b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]) >>> 0;
+const int32 = (b: Uint8Array, at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
 
 /** Whose turn it is on the one database session, shared by every connection. */
 export class Turns {

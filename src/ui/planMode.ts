@@ -19,7 +19,7 @@ export function setChatMode(next: ChatMode) {
   for (const l of listeners) l();
 }
 /** The next mode, for the shortcut. */
-export const cycleChatMode = () => setChatMode(MODES[(MODES.indexOf(on) + 1) % MODES.length]);
+export const cycleChatMode = () => setChatMode(MODES[(MODES.indexOf(on) + 1) % MODES.length]!);
 export const useChatMode = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), chatMode);
 
 /** The mode of the turn running now ("build" between turns). */

@@ -43,7 +43,7 @@ export function parsePrompt(text: string, fileName: string): { name: string; des
   let data: Record<string, unknown> = {};
   if (m) {
     try {
-      const d = parseYaml(m[1]);
+      const d = parseYaml(m[1]!);
       if (d && typeof d === "object") data = d as Record<string, unknown>;
     } catch (e) {
       throw new Error(`${fileName}'s frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`, { cause: e });
@@ -51,7 +51,7 @@ export function parsePrompt(text: string, fileName: string): { name: string; des
   }
   const str = (k: string) => (typeof data[k] === "string" ? (data[k]).trim() : "");
   const name = str("name") || fileName.replace(/\.md$/, "");
-  const body = (m ? m[2] : text).trim();
+  const body = (m ? m[2]! : text).trim();
   if (!body) throw new Error(`${fileName} has no prompt in it.`);
   return { name, description: str("description").slice(0, 160), ...(str("argument-hint") ? { argumentHint: str("argument-hint").slice(0, 80) } : {}), body };
 }
@@ -90,7 +90,7 @@ export async function listPrompts(store?: ExtensionStore): Promise<PromptInfo[]>
 /** "/<command> <arguments>" as the prompt's text, or null when the text isn't a package's prompt. */
 export async function expandPromptCommand(text: string, store?: ExtensionStore): Promise<string | null> {
   const m = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/.exec(text.trim());
-  if (!m || RESERVED.has(m[1])) return null;
+  if (!m || RESERVED.has(m[1]!)) return null;
   const p = (await listPrompts(store)).find((x) => x.command === m[1]);
   return p ? expandPrompt(p.body, m[2] ?? "") : null;
 }

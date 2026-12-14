@@ -85,7 +85,7 @@ function convertMessages(raw: Json[], subscription: boolean, systemPrompt: strin
   const out: Json[] = [];
 
   for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
+    const msg = messages[i]!;
     if (msg.role === "user") {
       const content = contentBlocks(msg.content);
       if (typeof content !== "string" || content.trim()) out.push({ role: "user", content });
@@ -107,7 +107,7 @@ function convertMessages(raw: Json[], subscription: boolean, systemPrompt: strin
       const results: Json[] = [];
       let j = i;
       for (; j < messages.length && messages[j]?.role === "tool"; j++) {
-        const result = messages[j];
+        const result = messages[j]!;
         results.push({
           type: "tool_result",
           tool_use_id: toolId(result.tool_call_id),
@@ -177,7 +177,7 @@ export function xxHash64(input: Uint8Array, seed: bigint): bigint {
   h = u64(h + BigInt(len));
   while (p + 8 <= len) { h = u64(rotl(u64(h ^ round(0n, view.getBigUint64(p, true))), 27n) * P1 + P4); p += 8; }
   if (p + 4 <= len) { h = u64(rotl(u64(h ^ u64(BigInt(view.getUint32(p, true)) * P1)), 23n) * P2 + P3); p += 4; }
-  while (p < len) { h = u64(rotl(u64(h ^ u64(BigInt(input[p]) * P5)), 11n) * P1); p++; }
+  while (p < len) { h = u64(rotl(u64(h ^ u64(BigInt(input[p]!) * P5)), 11n) * P1); p++; }
   return avalanche(h);
 }
 

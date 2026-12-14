@@ -169,7 +169,7 @@ export const imageFetch = (net: typeof fetch): typeof fetch => async (input, ini
   msgs.forEach((m, i) => {
     if (m.role !== "tool") return;
     const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
-    for (const [, id] of text.matchAll(/\[(shot-\d+)\]/g)) if (screenshots.has(id)) found.push({ after: i, id });
+    for (const m of text.matchAll(/\[(shot-\d+)\]/g)) if (screenshots.has(m[1]!)) found.push({ after: i, id: m[1]! });
   });
   const keep = new Set(found.slice(-2).map((f) => f.id));
   // Insert after each block of consecutive tool messages, from the end so indexes hold.

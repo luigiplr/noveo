@@ -56,7 +56,7 @@ export function generatePassword(random: (n: number) => Uint8Array = (n) => cryp
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
   const out: string[] = [];
   // Rejection sampling keeps every character equally likely.
-  while (out.length < 24) for (const b of random(32)) if (b < 256 - (256 % chars.length) && out.length < 24) out.push(chars[b % chars.length]);
+  while (out.length < 24) for (const b of random(32)) if (b < 256 - (256 % chars.length) && out.length < 24) out.push(chars[b % chars.length]!);
   return out.join("");
 }
 

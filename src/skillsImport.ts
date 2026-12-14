@@ -25,8 +25,8 @@ const text = new TextDecoder("utf-8", { fatal: true });
 
 function licenseOf(skill: UserSkill, repoLicense?: string | null): Draft["license"] {
   if (skill.license) return { name: skill.license, from: "its SKILL.md" };
-  const file = Object.keys(skill.files).find((p) => !p.includes("/") && LICENSE_FILE.test(p));
-  if (file) return { name: guessSpdx(skill.files[file]) ?? "See its licence file", from: file };
+  const file = Object.entries(skill.files).find(([p]) => !p.includes("/") && LICENSE_FILE.test(p));
+  if (file) return { name: guessSpdx(file[1]) ?? "See its licence file", from: file[0] };
   if (repoLicense) return { name: repoLicense, from: "the repository" };
   return null;
 }
@@ -66,10 +66,10 @@ export function parseSkillUrl(input: string): GhLink | null {
   if (u.hostname === "raw.githubusercontent.com" && parts.length >= 3) {
     const [owner, repo, ...rest] = parts;
     const refLen = rest[0] === "refs" && rest[1] === "heads" ? 3 : 1;
-    return { owner, repo, ref: rest.slice(0, refLen).join("/").replace(/^refs\/heads\//, ""), dir: stripSkill(rest.slice(refLen)) };
+    return { owner: owner!, repo: repo!, ref: rest.slice(0, refLen).join("/").replace(/^refs\/heads\//, ""), dir: stripSkill(rest.slice(refLen)) };
   }
   if ((u.hostname === "github.com" || u.hostname === "www.github.com") && parts.length >= 2) {
-    const [owner, repo, kind, ref, ...rest] = parts;
+    const [owner = "", repo = "", kind, ref, ...rest] = parts;
     if (!kind) return { owner, repo: repo.replace(/\.git$/, ""), dir: "" };
     if ((kind === "tree" || kind === "blob") && ref) return { owner, repo, ref, dir: stripSkill(rest) };
   }
@@ -136,7 +136,7 @@ function rootAtSkill(entries: Array<[string, Uint8Array]>) {
   const usable = entries.filter(([p]) => !p.startsWith("__MACOSX/") && !p.split("/").some((s) => s === ".git") && !SKIP.has(p.split("/").at(-1)!));
   const mains = usable.map(([p]) => p).filter((p) => p.split("/").at(-1)!.toLowerCase() === "skill.md").sort((a, b) => a.split("/").length - b.split("/").length);
   if (!mains.length) throw new Error("There's no SKILL.md in it.");
-  const base = mains[0].split("/").slice(0, -1).join("/");
+  const base = mains[0]!.split("/").slice(0, -1).join("/");
   const prefix = base ? base + "/" : "";
   return usable
     .filter(([p]) => p.startsWith(prefix))
@@ -149,19 +149,20 @@ function rootAtSkill(entries: Array<[string, Uint8Array]>) {
 /** A .zip, a single SKILL.md, or a folder's files (from <input webkitdirectory>). */
 export async function fromFiles(list: FileList | File[]): Promise<Draft> {
   const all = Array.from(list);
-  if (!all.length) throw new Error("Nothing was picked.");
+  const [first] = all;
+  if (!first) throw new Error("Nothing was picked.");
   let entries: Array<[string, Uint8Array]>;
   let label: string;
-  if (all.length === 1 && /\.zip$/i.test(all[0].name)) {
-    label = all[0].name;
-    const z = unzipSync(new Uint8Array(await all[0].arrayBuffer()));
+  if (all.length === 1 && /\.zip$/i.test(first.name)) {
+    label = first.name;
+    const z = unzipSync(new Uint8Array(await first.arrayBuffer()));
     entries = Object.entries(z).filter(([p]) => !p.endsWith("/"));
-  } else if (all.length === 1 && !all[0].webkitRelativePath) {
-    label = all[0].name;
-    if (!/\.md$/i.test(all[0].name)) throw new Error("Pick a SKILL.md, a .zip or a folder.");
-    entries = [["SKILL.md", new Uint8Array(await all[0].arrayBuffer())]];
+  } else if (all.length === 1 && !first.webkitRelativePath) {
+    label = first.name;
+    if (!/\.md$/i.test(first.name)) throw new Error("Pick a SKILL.md, a .zip or a folder.");
+    entries = [["SKILL.md", new Uint8Array(await first.arrayBuffer())]];
   } else {
-    label = all[0].webkitRelativePath.split("/")[0] || "folder";
+    label = first.webkitRelativePath.split("/")[0] || "folder";
     entries = await Promise.all(all.map(async (f): Promise<[string, Uint8Array]> => [f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer())]));
   }
   const { files, skipped } = decodeAll(rootAtSkill(entries));

@@ -102,7 +102,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : v === undefined || v ==
 /** A tool call in a few words, from fx's saved arguments. */
 function argOf(a: Record<string, unknown>): string {
   const v = a.path ?? a.file_path ?? a.command ?? a.cmd ?? a.pattern ?? a.query ?? a.url ?? "";
-  return str(v).split("\n")[0].slice(0, 120);
+  return str(v).split("\n")[0]!.slice(0, 120);
 }
 
 const parse = (json: string | undefined): Record<string, unknown> => {

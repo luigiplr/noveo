@@ -13,7 +13,7 @@ export type RemoteImage = { bytes: Uint8Array; contentType: string; extension: s
 
 /** A local extension from the response's actual type, never from an untrusted file name. */
 export function remoteImageExtension(contentType: string): string | null {
-  const type = contentType.split(";", 1)[0].trim().toLowerCase();
+  const type = contentType.split(";", 1)[0]!.trim().toLowerCase();
   return ({
     "image/png": "png",
     "image/jpeg": "jpg",
@@ -50,7 +50,7 @@ export async function fetchRemoteImage(
     response = await beyond(target.href, init);
   }
   if (!response.ok) throw new Error(`The image host answered HTTP ${response.status}.`);
-  const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
+  const contentType = response.headers.get("content-type")?.split(";", 1)[0]!.trim().toLowerCase() ?? "";
   const extension = remoteImageExtension(contentType);
   if (!extension) {
     await response.body?.cancel().catch(() => {});

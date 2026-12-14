@@ -53,7 +53,7 @@ export function parseSkill(text: string): { name: string; description: string; l
   if (!m) throw new Error("SKILL.md has no frontmatter. It starts with ---, then name and description.");
   let data: unknown;
   try {
-    data = parseYaml(m[1]);
+    data = parseYaml(m[1]!);
   } catch (e) {
     throw new Error(`SKILL.md's frontmatter isn't valid YAML: ${(e as Error).message.split("\n")[0]}`, { cause: e });
   }
@@ -63,7 +63,7 @@ export function parseSkill(text: string): { name: string; description: string; l
   if (!name) throw new Error("SKILL.md's frontmatter needs a name.");
   if (!description) throw new Error("SKILL.md's frontmatter needs a description.");
   const license = typeof d.license === "string" ? d.license.trim() : undefined;
-  return { name, description, license: license || undefined, body: m[2] };
+  return { name, description, license: license || undefined, body: m[2]! };
 }
 
 /** The Agent Skills folder rule: lowercase letters, digits and hyphens, up to 64. */
@@ -72,7 +72,7 @@ export const slug = (name: string) =>
 
 /** The first sentence of a description, cut to about twelve words. */
 export function shortHint(description: string, words = 12): string {
-  const first = description.split(/(?<=[.!?])\s/)[0].trim();
+  const first = description.split(/(?<=[.!?])\s/)[0]!.trim();
   const w = first.split(/\s+/);
   return w.length <= words ? first.replace(/\.$/, "") : w.slice(0, words).join(" ").replace(/[,;:.]$/, "") + "…";
 }
@@ -214,7 +214,7 @@ export async function userSkillFiles(name: string): Promise<Record<string, strin
 export function skillIdOf(rel: string): string | null {
   const parts = rel.split("/").filter(Boolean);
   if (parts[0] === "user") return parts.length >= 3 ? `user/${parts[1]}` : null;
-  return parts.length >= 2 ? parts[0] : null;
+  return parts.length >= 2 ? parts[0]! : null;
 }
 
 export async function isSkillEnabled(id: string) {
@@ -276,7 +276,7 @@ export function prepareSkill(files: Record<string, string>, source: UserSkill["s
   const paths = Object.keys(files);
   if (paths.length > MAX_FILES) throw new Error(`It has ${paths.length} files. The most is ${MAX_FILES}.`);
   if (paths.some((p) => p.split("/").some((s) => s === ".." || s === "") || p.startsWith("/"))) throw new Error("A file in it has a path outside its folder.");
-  const bytes = paths.reduce((n, p) => n + files[p].length, 0);
+  const bytes = Object.values(files).reduce((n, f) => n + f.length, 0);
   if (bytes > MAX_BYTES) throw new Error("It's larger than 2 MB.");
   return { name, description: fm.description, license: fm.license ?? licenseHint, source, files, addedAt: Date.now() };
 }

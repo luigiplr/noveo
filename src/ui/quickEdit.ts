@@ -108,7 +108,7 @@ export function locateAt(code: string, line: number, col: number | undefined, na
   const named = (e: { node: Any }) => !names.length || names.includes(nameOf(e.node.openingElement.name));
   const onLine = all.filter((e) => e.node.loc.start.line === line && named(e));
   if (onLine.length) {
-    if (col === undefined || onLine.length === 1) return onLine[0].node.start;
+    if (col === undefined || onLine.length === 1) return onLine[0]!.node.start;
     const best = onLine.reduce((a, b) => (Math.abs(b.node.loc.start.column - col) < Math.abs(a.node.loc.start.column - col) ? b : a));
     return best.node.start;
   }
@@ -219,9 +219,9 @@ const children = (node: Any) => (node.children as Any[]).filter((c) => !(c.type 
 
 function textSource(node: Any): { source: TextSource; child: Any | null } {
   const kids = children(node);
-  if (!kids.length) return { source: { kind: "none" }, child: null };
+  const [c] = kids;
+  if (!c) return { source: { kind: "none" }, child: null };
   if (kids.length > 1) return { source: { kind: "dynamic" }, child: null };
-  const c = kids[0];
   if (c.type === "JSXText") return { source: { kind: "text", value: squash(c.value) }, child: c };
   if (c.type === "JSXExpressionContainer") {
     const s = staticString(c.expression);
@@ -290,7 +290,7 @@ export function setClasses(code: string, start: number, fn: (current: string) =>
   if (!next && c.kind === "literal") {
     // Nothing left: the attribute goes, with the space before it.
     let from = attr.start;
-    while (from > 0 && /[ \t]/.test(code[from - 1])) from--;
+    while (from > 0 && /[ \t]/.test(code[from - 1]!)) from--;
     if (/\n/.test(code[from - 1] ?? "")) from = attr.start;
     s.remove(from, attr.end);
     return done(s, code, from);
@@ -343,7 +343,7 @@ export function setAttr(code: string, start: number, name: string, value: string
   }
   if (value === null) {
     let from = attr.start;
-    while (from > 0 && /[ \t]/.test(code[from - 1])) from--;
+    while (from > 0 && /[ \t]/.test(code[from - 1]!)) from--;
     s.remove(from, attr.end);
     return done(s, code, from);
   }
