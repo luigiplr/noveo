@@ -2,6 +2,7 @@
 // the page's interactive elements numbered in a snapshot (get_window_state), and the element or
 // point an action targets.
 import { previewQuietMs } from "./bridge";
+import { devKind } from "./linux";
 import { glide, pilotFrame, say } from "./pilot";
 // modern-screenshot loads with the first screenshot (get_window_state), not the page.
 const domToPng = async (node: Node, options?: import("modern-screenshot").Options) => (await import("modern-screenshot")).domToPng(node, options);
@@ -47,7 +48,12 @@ export async function settle(ms = 10_000): Promise<boolean> {
 }
 
 export function ready() {
-  if (!pilotFrame()?.contentDocument?.body) throw new PilotError("no_page", "the preview has no page loaded yet; write the app or call navigate first.");
+  // A WordPress site runs in its own panel on the WordPress host's origin (src/wp/host.ts), out of
+  // this frame's reach: left to look here, the tools would read the unused Next.js frame's blank page.
+  if (devKind() === "wordpress") throw new PilotError("wordpress", "this is a WordPress site, which runs on another origin: it can't be screenshotted or clicked from here. Use check_preview for the page's title and PHP errors, and `wp` in the terminal to read or check what the code does.");
+  const d = pilotFrame()?.contentDocument;
+  // about:blank is the frame between pages (parked while a project's files swap, or before the first load).
+  if (!d?.body || d.location.href === "about:blank") throw new PilotError("no_page", "the preview has no page loaded yet; write the app or call navigate first.");
 }
 
 export const tagOf = (el: Element) => el.tagName.toLowerCase();
@@ -194,6 +200,9 @@ export function after(lead: string) {
 export type WindowStateOptions = { query?: string; include_screenshot?: boolean; max_elements?: number };
 export type WindowState = { snapshot_id: string; route: string; text: string; elements: PilotElement[]; image?: { mimeType: string; data: string } };
 
+/** A computed colour, unless it's transparent (a PNG over it would show as black in the transcript). */
+const opaque = (c: string) => (!c || c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c) ? null : c);
+
 /** cua-driver's get_window_state for the preview: a screenshot of the viewport and its numbered elements. */
 export async function windowState(opts: WindowStateOptions = {}): Promise<WindowState> {
   ready();
@@ -238,7 +247,7 @@ export async function windowState(opts: WindowStateOptions = {}): Promise<Window
       width: vw,
       height: vh,
       scale: 1,
-      backgroundColor: w.getComputedStyle(d.body).backgroundColor || "#fff",
+      backgroundColor: opaque(w.getComputedStyle(d.body).backgroundColor) ?? opaque(w.getComputedStyle(d.documentElement).backgroundColor) ?? "#fff",
       // The visible viewport, like a window screenshot: shift the clone by the scroll offset.
       ...(sx || sy ? { style: { transform: `translate(${-sx}px, ${-sy}px)` } } : {}),
     });
