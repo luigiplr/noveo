@@ -8,14 +8,17 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { extensionPanes, syncContributions, type ExtensionPane as Pane } from "@/ext/contributions";
 import { clearPendingLink, usePendingLink } from "@/ext/deepLink";
-import { openPackages, useHub, useInstalled } from "@/ext/ui";
+import { openPackages, useHub, useInstalled, usePackagesDialog } from "@/ext/ui";
 import { setPaneTitle } from "@/ui/popout";
 import { openWpDialog } from "@/wp/dialogs";
 import { PopoutSlot } from "../PopoutPane";
 import { isFirstVisit, useWelcomePhase } from "../Welcome";
+import { lazyDialog, OnceOpen } from "../lazyDialog";
 import { ExtensionPane } from "./ExtensionPane";
-import { PackagesDialog } from "./PackagesDialog";
-import { UpdateDialog } from "./UpdateDialog";
+
+// The gallery and the update review load the first time one opens (or when the tab is idle).
+const PackagesDialog = lazyDialog(() => import("./PackagesDialog").then((m) => m.PackagesDialog));
+const UpdateDialog = lazyDialog(() => import("./UpdateDialog").then((m) => m.UpdateDialog));
 
 /** The top bar's Packages button: only once there is something to show, installed or on the hub. */
 export function PackagesButton() {
@@ -26,7 +29,7 @@ export function PackagesButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative size-8 text-muted-foreground hover:text-foreground" onClick={() => openPackages(waiting ? { kind: "gallery", shelf: "updates" } : undefined)} aria-label="Packages">
+        <Button variant="ghost" size="icon" className="relative size-8 text-muted-foreground hover:text-foreground" onPointerEnter={PackagesDialog.preload} onFocus={PackagesDialog.preload} onClick={() => openPackages(waiting ? { kind: "gallery", shelf: "updates" } : undefined)} aria-label="Packages">
           <Blocks className="size-4" />
           {waiting && <StatusDot tone="warn" label="An update needs a look" className="absolute top-1.5 right-1.5" />}
         </Button>
@@ -50,10 +53,11 @@ export function PackageDialogs() {
     else openWpDialog({ kind: "new", template: link.slug });
     clearPendingLink();
   }, [link, welcomeTakesStack]);
+  const { open, review } = usePackagesDialog();
   return (
     <>
-      <PackagesDialog />
-      <UpdateDialog />
+      <OnceOpen open={open} preload={PackagesDialog.preload}><PackagesDialog /></OnceOpen>
+      <OnceOpen open={review !== null} preload={UpdateDialog.preload}><UpdateDialog /></OnceOpen>
     </>
   );
 }

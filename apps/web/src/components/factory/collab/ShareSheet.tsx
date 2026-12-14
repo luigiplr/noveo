@@ -20,7 +20,7 @@ import { colorFor } from "@/collab/identity";
 import {
   inviteLink, setName, shareAi, sharesAi, startSharing, stopSharing, useCollab,
 } from "@/collab/session";
-import { openLeave } from "./JoinDialog";
+import { openLeave } from "./joinEvents";
 import { Avatar } from "./Avatar";
 import type { ShareScene, ShareView } from "./shareScene";
 

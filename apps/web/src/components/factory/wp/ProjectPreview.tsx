@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { useFactory } from "@/ui/factory";
 import { startWordPress } from "@/wp/controller";
 import { PreviewPane } from "../PreviewPane";
-import { WordPressPane, WordPressToolbar } from "./WordPressPane";
+import { WordPressPane, WordPressToolbar } from "./lazyWordPress";
 
 /** Whether the open project is a WordPress one. */
 function useIsWordPress() {

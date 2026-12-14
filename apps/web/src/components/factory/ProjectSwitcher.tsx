@@ -6,8 +6,8 @@ import { ProjectExportMenu, ProjectSourcesDialogs } from "./ProjectSources";
 import { AllProjects, openAllProjects } from "./AllProjects";
 import { ProjectInstructionsDialog } from "./ProjectInstructions";
 import { useCollab } from "@/collab/session";
-import { openJoin, openLeave } from "./collab/JoinDialog";
-import { WordPressDialogs } from "./wp/WordPressDialogs";
+import { openJoin, openLeave } from "./collab/joinEvents";
+import { preloadWordPressDialogs, WordPressDialogs } from "./wp/lazyWordPress";
 import { ProjectMark } from "./wp/ProjectMark";
 import { openWpDialog } from "@/wp/dialogs";
 import { Spinner } from "@/components/ui/spinner";
@@ -67,7 +67,7 @@ export function ProjectSwitcher() {
     <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-ui text-foreground hover:bg-accent data-[state=open]:bg-accent">
+        <button type="button" onPointerEnter={preloadWordPressDialogs} className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-ui text-foreground hover:bg-accent data-[state=open]:bg-accent">
           {working ? <Spinner className="text-muted-foreground" /> : current ? <ProjectMark kind={current.kind} className="text-foreground/80" /> : null}
           <span className="truncate">{current?.name ?? "Project"}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -95,7 +95,7 @@ export function ProjectSwitcher() {
           <DropdownMenuShortcut>⌘O</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={busy} onSelect={() => openWpDialog({ kind: "new" })} className="gap-2 text-ui">
+        <DropdownMenuItem disabled={busy} onPointerEnter={preloadWordPressDialogs} onFocus={preloadWordPressDialogs} onSelect={() => openWpDialog({ kind: "new" })} className="gap-2 text-ui">
           <Plus className="size-3.5 text-muted-foreground" /> New project…
         </DropdownMenuItem>
         <DropdownMenuItem disabled={busy} onSelect={() => openJoin()} className="gap-2 text-ui">

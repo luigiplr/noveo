@@ -3,24 +3,26 @@
 // address back; without one the visitor pastes it, as with Anthropic's. Settings shows the
 // warning before every sign-in. Model calls go to Codex (src/ui/chatgpt.ts) through the
 // extension or Relay. (OpenAI's dynamic client, used before, now takes only a loopback
-// redirect_uri, checked 2026-12-14, so it can't come back to noveo.dev.)
+// redirect_uri, checked 2026-12-14, so it can't come back to noveo.dev.) The sign-in
+// (./openaiFlow.ts) loads on first use.
 // simple-icons dropped OpenAI's mark after 10.4.0; providerMarks.ts keeps a vendored copy.
 import { MARKS } from "@/components/factory/providerMarks";
-import { finishSignIn, refreshCredentials, startSignIn } from "libfx/chatgpt";
+import { refreshCredentials } from "libfx/chatgpt";
 import { relayFirstFetch } from "@/net";
-import { relayCallback, relayCallbacks } from "@/relay";
 import { account, codexModels, loadCredentials, onAccountChange, saveCredentials, signOut as codexSignOut } from "../chatgpt";
-import { messageOf } from "./core";
+import { lazyStart } from "./core";
 import type { OAuthProvider, OAuthStatus } from "./types";
 
-const codexNet = { fetch: relayFirstFetch };
+export const codexNet = { fetch: relayFirstFetch };
 
-function codexStatus(c: Awaited<ReturnType<typeof loadCredentials>>): OAuthStatus {
+export function codexStatus(c: Awaited<ReturnType<typeof loadCredentials>>): OAuthStatus {
   if (!c) return { signedIn: false };
   const who = account(c);
   return { signedIn: true, account: who?.email ?? "ChatGPT", detail: who?.plan ? `ChatGPT ${who.plan}` : "Unofficial sign-in" };
 }
 let status: OAuthStatus = { signedIn: false };
+/** Keeps what start() (./openaiFlow.ts) signed in as. */
+export const setStatus = (s: OAuthStatus) => (status = s);
 onAccountChange(() => void loadCredentials().then((c) => { status = codexStatus(c); }));
 
 /** A current Codex access token, refreshed first when it has under a minute left. */
@@ -56,32 +58,7 @@ export const openai: OAuthProvider = {
   status: () => status,
   load: async () => (status = codexStatus(await loadCredentials())),
   onChange: (listener) => onAccountChange(() => void loadCredentials().then((c) => { status = codexStatus(c); listener(); })),
-  async start({ signal, onPaste } = {}) {
-    try {
-      if (!onPaste) throw new Error("This sign-in needs the address prompt.");
-      const signIn = await startSignIn();
-      // A paired Relay answers on localhost:1455 and hands the address back by itself; pasting
-      // stays open alongside, for when there's no Relay or it misses the page.
-      const relayWait = new AbortController();
-      signal?.addEventListener("abort", () => relayWait.abort(), { once: true });
-      const fromRelay = (await relayCallbacks()).includes(1455)
-        ? relayCallback(relayWait.signal).then((url) => url ?? new Promise<string>(() => {}), () => new Promise<string>(() => {}))
-        : new Promise<string>(() => {});
-      const address = await Promise.race([
-        fromRelay,
-        onPaste({
-          url: signIn.url,
-          message: "Sign in at OpenAI. It then opens a page that doesn't load: copy that page's address and paste it here.",
-          placeholder: "http://localhost:1455/auth/callback?code=…",
-        }),
-      ]).finally(() => relayWait.abort());
-      await saveCredentials(await finishSignIn(signIn, address, { ...codexNet, signal }));
-      return (status = codexStatus(await loadCredentials()));
-    } catch (e) {
-      if ((e as Error)?.name === "AbortError") throw e;
-      throw new Error(messageOf(e), { cause: e });
-    }
-  },
+  start: lazyStart(async () => (await import("./openaiFlow")).start),
   signOut: codexSignOut,
   baseUrl: "https://chatgpt.com/backend-api/codex",
   defaultModel: "gpt-6.1-sol",

@@ -2,16 +2,15 @@
 // fetched at most once a day and kept in this browser, with a pinned copy bundled for offline
 // (prices.json, models.dev of 2026-12-12, the providers Noveo offers). Prices are USD per
 // million tokens. An unknown model (a self-hosted server, a custom one) has no price.
-import bundled from "./prices.json";
-
 type Price = { input: number; output: number; cache_read?: number; cache_write?: number };
 type Catalogue = Record<string, Record<string, Price>>;
 
 const KEY = "factory.prices.v1";
 const DAY = 24 * 60 * 60 * 1000;
-const PROVIDERS = Object.keys(bundled);
+// The pinned copy loads with refreshPrices (at boot) rather than in the app's first chunk.
+const loadBundled = () => import("./prices.json").then((m) => m.default as Catalogue);
 
-let catalogue: Catalogue = bundled;
+let catalogue: Catalogue = {};
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { at: number; data: Catalogue } | null;
   if (saved?.data) catalogue = saved.data;
@@ -20,11 +19,13 @@ try {
 /** Refreshes the catalogue from models.dev once a day (only the providers Noveo offers are kept). */
 export async function refreshPrices() {
   try {
+    if (!Object.keys(catalogue).length) catalogue = await loadBundled();
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { at: number } | null;
     if (saved && Date.now() - saved.at < DAY) return;
+    const providers = Object.keys(await loadBundled());
     const all = (await (await fetch("https://models.dev/api.json")).json()) as Record<string, { models?: Record<string, { cost?: Price }> }>;
     const data: Catalogue = {};
-    for (const p of PROVIDERS) {
+    for (const p of providers) {
       const models = all[p]?.models ?? {};
       data[p] = {};
       for (const [id, m] of Object.entries(models)) if (m.cost?.input !== undefined && m.cost.output !== undefined) data[p][id] = m.cost;
@@ -41,7 +42,7 @@ function priceOf(model: string, preset: string): Price | null {
   const id = model.trim().toLowerCase();
   const [vendor, name] = id.includes("/") ? [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)] : ["", id];
   const names = [name, name.replace(/\./g, "-")];
-  const order = [preset === "openrouter" ? "openrouter" : "", preset === "gateway" ? "vercel" : "", vendor, ...PROVIDERS].filter(Boolean);
+  const order = [preset === "openrouter" ? "openrouter" : "", preset === "gateway" ? "vercel" : "", vendor, ...Object.keys(catalogue)].filter(Boolean);
   for (const p of order) {
     const models = catalogue[p];
     if (!models) continue;

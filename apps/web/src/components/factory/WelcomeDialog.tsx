@@ -13,7 +13,7 @@ import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, Tabs as TabsP
 import { acceptTerms, termsAccepted } from "@/legal";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
-import { openJoin } from "./collab/JoinDialog";
+import { openJoin } from "./collab/joinEvents";
 import { updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders, type DeviceCode, type OAuthProvider } from "@/ui/oauth";
 import { useSignIn } from "@/ui/useSignIn";

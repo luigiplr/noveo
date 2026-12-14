@@ -4,7 +4,8 @@
 // deploy). Mounted once in App; it renders notify()'s own sonner stack (sonner pauses its timers while the tab is hidden).
 import { useEffect, useRef } from "react";
 import { Toaster } from "@/components/ui/sonner";
-import { targetOf, useDeployRun } from "@/deploy";
+import { useDeployRun } from "@/deploy/state";
+import { targetOf } from "@/deploy/targets";
 import { getState, useFactory, type ChatItem } from "@/ui/factory";
 import { agentPingedAt, askToNotify, dialogOpen, notify, TOASTER_ID } from "@/ui/notify";
 

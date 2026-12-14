@@ -11,7 +11,7 @@
 import type * as OAuthLib from "oauth4webapi";
 import { netFetch } from "@/net";
 import { kv } from "../kv";
-import type { DeviceCode, OAuthStatus } from "./types";
+import type { DeviceCode, OAuthProvider, OAuthStatus } from "./types";
 
 // public/oauth/callback.html: the Worker's assets serve it here, and so does the dev server (vite.config.ts).
 const CALLBACK_PATH = "/oauth/callback";
@@ -58,7 +58,37 @@ export function popupFlow(go: (w: Window, state: string) => Promise<void>, { sig
  * blocks it. Every OAuth popup goes through here, so they share one window.
  */
 export function openSignInWindow(): Window | null {
+  const w = held;
+  held = null;
+  if (w && !w.closed) return w;
   return window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
+}
+
+/** A window opened inside the click while the flow's code was still loading (lazyStart). */
+let held: Window | null = null;
+
+/**
+ * A provider's start() whose code loads on first use (`load`), so the sign-ins don't load with
+ * the page. A popup flow's window still has to open inside the click: while the code loads, it
+ * opens here and is held, and the flow's own openSignInWindow() takes it.
+ */
+export function lazyStart(load: () => Promise<OAuthProvider["start"]>, popup = false): OAuthProvider["start"] {
+  let start: OAuthProvider["start"] | undefined;
+  return (options) => {
+    if (start) return start(options);
+    const w = popup ? (held = openSignInWindow()) : null;
+    return load()
+      .then((s) => {
+        start = s;
+        // Cancelled while it loaded: stop here (the finally below closes the window).
+        if (options?.signal?.aborted) throw abortError();
+        return s(options);
+      })
+      .finally(() => {
+        // Not taken (the flow failed before it opened one): don't leave it standing.
+        if (w && held === w) { held = null; try { w.close(); } catch {} }
+      });
+  };
 }
 
 /**

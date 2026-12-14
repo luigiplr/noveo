@@ -30,14 +30,12 @@ import { CommentsButton } from "./comments/CommentsToolbar";
 import { DeviceToggle } from "./DeviceToggle";
 import { bringBack, isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
-import { ClearProjectDialog } from "./ClearProjectDialog";
-import { StartProjectDialog } from "./StartProjectDialog";
+import { RareDialogs } from "./RareDialogs";
 import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { OPEN_SETTINGS_EVENT } from "@/backend/command";
 import { ShareButton } from "./collab/People";
 import { FollowButton } from "./collab/Pointers";
-import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
 import { StatusDot } from "@/components/ui/status-dot";
 import { ExtensionPaneSlots, PackageDialogs, PackagesButton, paneTabs, useExtensionPanes } from "./packages/AppParts";
 import { useCliHarness } from "./harness/useCliHarness";
@@ -220,14 +218,11 @@ export function App() {
       <DevtoolsWindow />
       <Suspense fallback={null}>{settingsSeen && <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />}</Suspense>
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
-      <ClearProjectDialog />
-      <StartProjectDialog />
+      <RareDialogs />
       <Toaster position={mobile ? "top-center" : "bottom-center"} />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
       <Invite />
-      <JoinDialog />
-      <LeaveDialog />
       <PackageDialogs />
     </>
   );

@@ -3,18 +3,16 @@
 // Relay catches 127.0.0.1:47836/callback, and the CLI's paste-the-address fallback stays beside
 // it. Token exchange and refresh use the extension or Relay (auth.x.ai allows no browser CORS),
 // and credentials stay in this browser's IndexedDB. Settings shows the CLI sign-in notice first.
+// The sign-in and libfx/grok (./grokFlow.ts) load on first use.
 import type { FxProviderCredentials } from "libfx/browser";
-import { finishSignIn, refreshCredentials, startSignIn } from "libfx/grok";
 import { siX } from "simple-icons";
 import { netFetch, relayFirstFetch } from "@/net";
-import { relayCallback, relayCallbacks } from "@/relay";
 import { kv } from "../kv";
-import { jsonOrThrow, messageOf } from "./core";
+import { jsonOrThrow, lazyStart } from "./core";
 import type { OAuthProvider, OAuthStatus } from "./types";
 
 const KEY = "grok.credentials";
 const API = "https://cli-chat-proxy.grok.com/v1";
-const CALLBACK = "http://127.0.0.1:47836/callback";
 const DEFAULT_MODEL = "grok-build";
 const SKEW_MS = 2 * 60_000;
 
@@ -41,7 +39,7 @@ async function requireCredentials(): Promise<FxProviderCredentials> {
   return credentials;
 }
 
-function status(): OAuthStatus {
+export function status(): OAuthStatus {
   return cached
     ? { signedIn: true, account: cached.account ?? "Grok", detail: "Unofficial sign-in" }
     : { signedIn: false };
@@ -58,7 +56,7 @@ async function freshCredentials(): Promise<FxProviderCredentials> {
   const credentials = await requireCredentials();
   if (!credentials.expiresAt || credentials.expiresAt - SKEW_MS > Date.now()) return credentials;
   if (!credentials.refreshToken) throw new Error("Grok sign-in expired. Sign in again.");
-  refreshing ??= refreshCredentials(credentials, { fetch: relayFirstFetch })
+  refreshing ??= flow().then((m) => m.refreshCredentials(credentials, { fetch: relayFirstFetch }))
     .then(async (next) => { await saveCredentials(next); return next; })
     .catch(async (e) => {
       const status = (e as { status?: unknown })?.status;
@@ -69,20 +67,7 @@ async function freshCredentials(): Promise<FxProviderCredentials> {
   return refreshing;
 }
 
-/** The account name, when xAI's userinfo has one. A missing name doesn't undo a finished sign-in. */
-async function accountName(accessToken: string, signal?: AbortSignal): Promise<string | undefined> {
-  try {
-    const response = await relayFirstFetch("https://auth.x.ai/oauth2/userinfo", {
-      headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" }, signal,
-    });
-    if (!response.ok) return undefined;
-    const body = await response.json() as { email?: unknown; name?: unknown; preferred_username?: unknown };
-    const name = body.email ?? body.preferred_username ?? body.name;
-    return typeof name === "string" && name ? name : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const flow = () => import("./grokFlow");
 
 export const grok: OAuthProvider = {
   id: "oauth-grok",
@@ -106,39 +91,7 @@ export const grok: OAuthProvider = {
   status,
   load: async () => (await loadCredentials(), status()),
   onChange: (listener) => (listeners.add(listener), () => { listeners.delete(listener); }),
-  async start({ signal, onPaste } = {}) {
-    try {
-      if (!onPaste) throw new Error("This sign-in needs the address prompt.");
-      const initial = await startSignIn();
-      // libfx picks a random loopback port. Use the one the paired Relay already listens on;
-      // xAI's loopback redirect is port-agnostic, as it is for Grok CLI itself.
-      const url = new URL(initial.url);
-      url.searchParams.set("redirect_uri", CALLBACK);
-      const signIn = { ...initial, url: url.href, redirectUri: CALLBACK };
-      const relayWait = new AbortController();
-      signal?.addEventListener("abort", () => relayWait.abort(), { once: true });
-      const never = new Promise<string>(() => {});
-      const fromRelay = (await relayCallbacks()).includes(47836)
-        ? relayCallback(relayWait.signal, 47836).then((address) => address ?? never, () => never)
-        : never;
-      const address = await Promise.race([
-        fromRelay,
-        onPaste({
-          url: signIn.url,
-          message: "Sign in at xAI. It then opens a page that doesn't load: copy that page's address and paste it here.",
-          placeholder: "http://127.0.0.1:47836/callback?code=…",
-        }),
-      ]).finally(() => relayWait.abort());
-      const credentials = await finishSignIn(signIn, address, { fetch: relayFirstFetch, signal });
-      await saveCredentials(credentials);
-      const account = await accountName(credentials.accessToken, signal);
-      if (account) await saveCredentials(credentials, account);
-      return status();
-    } catch (e) {
-      if ((e as Error)?.name === "AbortError") throw e;
-      throw new Error(messageOf(e), { cause: e });
-    }
-  },
+  start: lazyStart(async () => (await flow()).start),
   signOut,
   baseUrl: API,
   defaultModel: DEFAULT_MODEL,

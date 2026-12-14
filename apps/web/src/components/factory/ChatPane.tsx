@@ -1,7 +1,7 @@
 // The Chat pane: assistant-ui's thread primitives over the factory's agent (chat/runtime.ts),
 // styled with the app's tokens. Streaming markdown with highlighted code, tool calls as
 // compact rows, copy, retry and edit of the last turn, image attachments, jump to latest.
-import { PickChip, SentPickChip } from "./PickButton";
+import { PickChip, SentPickChip } from "./PickChip";
 import { PICK_FILE, PICK_IMAGE } from "@/ui/selection";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FC, type PropsWithChildren } from "react";
 import {

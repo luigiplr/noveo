@@ -1053,7 +1053,8 @@ const GENERATED = /^(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?
 async function frameworkTouched(kind: keyof typeof FRAMEWORKS): Promise<boolean> {
   const meta = openId ? (await projects.readList()).find((p) => p.id === openId) : undefined;
   if (!meta) return true;
-  const want = FRAMEWORKS[kind].files(meta.name.trim() || "My app");
+  const { STARTERS } = await import("./frameworkFiles");
+  const want = STARTERS[kind](meta.name.trim() || "My app");
   const prune = ["node_modules", ".git", ...FRAMEWORKS[kind].caches].map((c) => `-path ./${c}`).join(" -o ");
   const list = await vm.exec("sh", ["-lc", `cd ${APP_DIR} && find . \\( ${prune} \\) -prune -o -type f -print | sed 's|^\\./||'`]);
   if (list.exitCode !== 0) return true;

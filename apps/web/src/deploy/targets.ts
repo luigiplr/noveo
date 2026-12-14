@@ -7,9 +7,12 @@ import { Registry } from "@/registry";
 import { accountState, PRO_LIVE } from "@/account/session";
 import { getState } from "@/ui/factory/store";
 import { LOGO_PATHS, NOVEO_DOT } from "./logos";
-import { SITES_DOMAIN } from "./noveo";
 import { credentials, type CredentialProvider, type Credentials } from "./store";
 import type { DeployContext, DeployOutcome, DeployRecord, ProviderId } from "./types";
+
+// Noveo hosting's sites (./noveo.ts, loaded only to publish: a static import here would pull
+// fflate and modern-tar into the app's first chunk).
+const SITES_DOMAIN = "noveo.site";
 
 export type DeployTarget = {
   id: ProviderId;

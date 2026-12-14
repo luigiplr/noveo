@@ -1,13 +1,17 @@
 // Opens when the session tries to reach a site that refuses browser tabs and nothing can reach it
 // instead (relay.ts announces it): why, in a sentence, and the two ways to connect, set up right
 // here (NetworkWays.tsx). Once one works it says so, and the agent can try again.
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RELAY_EVENT, relayHealthy } from "@/relay";
 import { extensionPresent } from "@/extension";
-import { NetworkWays } from "./NetworkWays";
+
+// The two ways (NetworkWays.tsx, with its OS logos) load only when the dialog is about to open:
+// it is in the app's first chunk, and most sessions never see it.
+const loadWays = () => import("./NetworkWays");
+const NetworkWays = lazy(() => loadWays().then((m) => ({ default: m.NetworkWays })));
 
 export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [host, setHost] = useState<string | null>(null);
@@ -18,7 +22,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
       const url = (e as CustomEvent<{ url?: string }>).detail?.url;
       // Already connected (the extension answers, or the paired Relay does): the request failed for
       // another reason (a blip, the site itself), so there is nothing to set up and no dialog.
-      const [ext, relay] = await Promise.all([extensionPresent().catch(() => false), relayHealthy().catch(() => false)]);
+      const [ext, relay] = await Promise.all([extensionPresent().catch(() => false), relayHealthy().catch(() => false), loadWays().catch(() => null)]);
       if (ext || relay) return;
       let name = "this site";
       try { if (url) name = new URL(url).host; } catch {}
@@ -46,7 +50,7 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
           </p>
         )}
 
-        {host && <NetworkWays compact wide onReady={() => setReady(true)} />}
+        {host && <Suspense fallback={null}><NetworkWays compact wide onReady={() => setReady(true)} /></Suspense>}
         </DialogBody>
 
         <DialogFooter className="items-center">

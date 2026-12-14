@@ -2,10 +2,13 @@ import { Download, FolderDown, Upload } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 import { canPickDirectory, downloadZip, saveToFolder } from "@/importDir";
 import { useFactory } from "@/ui/factory";
-import { openSource } from "@/ui/sources";
+import { openSource, useSourceDialog } from "@/ui/sources";
 import { GithubMark } from "./GithubAccount";
-import { GithubDialog } from "./GithubDialog";
-import { ImportFolderDialog } from "./ImportFolderDialog";
+import { lazyDialog, OnceOpen } from "./lazyDialog";
+
+// The GitHub and folder dialogs load the first time one opens (or when the tab is idle).
+const GithubDialog = lazyDialog(() => import("./GithubDialog").then((m) => m.GithubDialog));
+const ImportFolderDialog = lazyDialog(() => import("./ImportFolderDialog").then((m) => m.ImportFolderDialog));
 
 const item = "gap-2 text-ui";
 
@@ -19,7 +22,7 @@ export function ProjectExportMenu({ run }: { run: (label: string, fn: () => Prom
         <Upload className="size-3.5 text-muted-foreground" /> Export
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-48">
-        <DropdownMenuItem className={item} onSelect={() => openSource({ kind: "push" })}>
+        <DropdownMenuItem className={item} onPointerEnter={GithubDialog.preload} onFocus={GithubDialog.preload} onSelect={() => openSource({ kind: "push" })}>
           <GithubMark className="size-3.5" /> Push to GitHub…
         </DropdownMenuItem>
         <DropdownMenuItem className={item} onSelect={() => void run("zip", async () => { await downloadZip(name); })}>
@@ -37,10 +40,11 @@ export function ProjectExportMenu({ run }: { run: (label: string, fn: () => Prom
 
 /** The dialogs those items open; mounted once. */
 export function ProjectSourcesDialogs() {
+  const kind = useSourceDialog()?.kind;
   return (
     <>
-      <GithubDialog />
-      <ImportFolderDialog />
+      <OnceOpen open={!!kind && kind !== "folder"} preload={GithubDialog.preload}><GithubDialog /></OnceOpen>
+      <OnceOpen open={kind === "folder"} preload={ImportFolderDialog.preload}><ImportFolderDialog /></OnceOpen>
     </>
   );
 }
