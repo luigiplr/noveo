@@ -1,5 +1,5 @@
 // Between the host page (src/host.ts) and its PHP worker (src/php-worker.ts).
-import type { FileEntry, PhpVersion } from "../../../src/wp/protocol";
+import type { FileEntry, PhpVersion } from "@noveo/wp-protocol";
 
 export type SiteRequest = { url: string; method: string; headers: Record<string, string>; body?: Uint8Array };
 export type SiteResponse = { status: number; headers: Record<string, string[]>; body: Uint8Array; errors: string };

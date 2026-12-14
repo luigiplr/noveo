@@ -1,0 +1,19 @@
+{
+  "name": "@noveo/sites",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "The Worker on *.noveo.site that serves every published Noveo site (routes in infra/hosting.tf).",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@noveo/sites-registry": "workspace:*"
+  },
+  "devDependencies": {
+    "@noveo/config": "workspace:*",
+    "typescript": "5.9.3",
+    "wrangler": "4.169.0"
+  }
+}

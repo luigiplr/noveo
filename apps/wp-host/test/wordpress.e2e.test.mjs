@@ -2,7 +2,7 @@
 // Playground's), with the zip and SQLite driver it serves (public/wp, from `pnpm assets`):
 //   - a new plugin and a new theme (src/wp/starter.ts) boot and render on the oldest, default and
 //     newest PHP Noveo offers;
-//   - Noveo Connect (wordpress/noveo-connect) on a "live" site: pairing, claim, info, both
+//   - Noveo Connect (apps/wp-plugin/noveo-connect) on a "live" site: pairing, claim, info, both
 //     exports, push, backups, rollback, the refusals and unlinking;
 //   - a pull of that site into a second one (src/wp/actions.ts pullLiveSite: the backup reader
 //     and the SQL import).
@@ -19,9 +19,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { unzipSync, zipSync, strToU8 } from "fflate";
 import { bootWordPressAndRequestHandler } from "@wp-playground/wordpress";
-import { starterFiles, activationOf } from "../../../src/wp/starter.ts";
-import { apiUrl, pairUrl, pushBody } from "../../../src/wp/connectCore.ts";
-import { DEFAULT_PHP, PHP_VERSIONS } from "../../../src/wp/protocol.ts";
+import { starterFiles, activationOf } from "../../web/src/wp/starter.ts";
+import { apiUrl, pairUrl, pushBody } from "../../web/src/wp/connectCore.ts";
+import { DEFAULT_PHP, PHP_VERSIONS } from "@noveo/wp-protocol";
 import { readBackup } from "../src/backup/read.ts";
 import { phpRun } from "../src/phpRun.ts";
 import { IMPORT_SQL_PHP } from "../src/backup/import-sql.php.ts";

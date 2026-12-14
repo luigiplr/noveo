@@ -21,9 +21,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # The version is package.json's packageManager.
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -47,15 +46,15 @@ jobs:
           mkdir -p artifacts
           if [ "${{ matrix.name }}" = "macOS" ]; then
             # A zip made by ditto keeps the app's bundle attributes; it is the name the site links to.
-            ditto -c -k --sequesterRsrc --keepParent "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app" "artifacts/noveo-relay-macos.zip"
-            cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz" "artifacts/noveo-relay-macos.app.tar.gz"
-            cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz.sig" "artifacts/noveo-relay-macos.app.tar.gz.sig"
+            ditto -c -k --sequesterRsrc --keepParent "apps/relay/src-tauri/target/release/bundle/macos/Noveo Relay.app" "artifacts/noveo-relay-macos.zip"
+            cp "apps/relay/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz" "artifacts/noveo-relay-macos.app.tar.gz"
+            cp "apps/relay/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz.sig" "artifacts/noveo-relay-macos.app.tar.gz.sig"
           elif [ "${{ matrix.name }}" = "Windows" ]; then
-            cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/noveo-relay-windows.exe"
-            cp desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig "artifacts/noveo-relay-windows.exe.sig"
+            cp apps/relay/src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/noveo-relay-windows.exe"
+            cp apps/relay/src-tauri/target/release/bundle/nsis/*-setup.exe.sig "artifacts/noveo-relay-windows.exe.sig"
           else
-            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage "artifacts/noveo-relay-linux.AppImage"
-            cp desktop/src-tauri/target/release/bundle/appimage/*.AppImage.sig "artifacts/noveo-relay-linux.AppImage.sig"
+            cp apps/relay/src-tauri/target/release/bundle/appimage/*.AppImage "artifacts/noveo-relay-linux.AppImage"
+            cp apps/relay/src-tauri/target/release/bundle/appimage/*.AppImage.sig "artifacts/noveo-relay-linux.AppImage.sig"
           fi
       - uses: actions/upload-artifact@v4
         with:

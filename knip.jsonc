@@ -1,7 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6.49.0/schema-jsonc.json",
   "workspaces": {
-    ".": {
+    // The repo-wide tools at the root (scripts/move-local-state.mjs).
+    ".": { "entry": ["scripts/*.mjs"] },
+    "apps/web": {
       "entry": [
         // The App Router, served by vinext (vite.config.ts). Knip's Next.js plugin stays off because
         // `next` isn't a dependency; these are the files vinext loads by convention.
@@ -10,16 +12,17 @@
         // found through wrangler.jsonc), the package hub, the sandbox and the hosted sites' dispatcher.
         "worker/hub/entry.ts",
         "worker/sandbox/index.ts",
-        "sites/worker.ts",
         // Hand-run tools and `node --test scripts/*.test.mjs`.
         "scripts/*.{mjs,ts}",
+        // The e2e suite (e2e/playwright.config.ts runs it).
+        "e2e/*.spec.ts",
         // The labs (vite.lab.config.ts), loaded from lab/*.html.
         "lab/*.ts",
         "vite.lab.config.ts",
         // vinext reads it as Next.js would.
         "next.config.ts"
       ],
-      "project": ["src/**", "app/**", "worker/**", "sites/**", "scripts/**", "lab/**", "*.ts", "{src,app}/**/*.css"],
+      "project": ["src/**", "app/**", "worker/**", "scripts/**", "lab/**", "e2e/**", "*.ts", "{src,app}/**/*.css"],
       // Browser-side imports in the Playwright scripts (page.evaluate(() => import("/src/x.ts")))
       // load from the dev server's root: map them so their uses count.
       "paths": { "/src/*": ["./src/*"] },
@@ -39,16 +42,21 @@
       // The Service Worker, registered by URL (src/host.ts: navigator.serviceWorker.register("/sw.js")).
       "entry": ["public/sw.js", "scripts/*.mjs", "test/*.mjs"]
     },
-    "packages/protocol": {}
+    // The hosted sites' dispatcher (wrangler.jsonc's main).
+    "apps/sites": { "entry": ["worker.ts"] },
+    "packages/protocol": {},
+    "packages/wp-protocol": {},
+    "packages/sites-registry": {}
   },
-  // The Tauri app is Rust (desktop/src-tauri); its package.json only runs the Tauri CLI.
-  "ignoreWorkspaces": ["desktop"],
+  // The Tauri app is Rust (apps/relay/src-tauri); its package.json only runs the Tauri CLI.
+  // packages/guest is what goes onto the Linux disk, not code this repo imports.
+  "ignoreWorkspaces": ["apps/relay", "packages/guest", "packages/config"],
   // Command-line tools from outside node_modules: portless (mise.toml), php for the wp-host
   // backup test, rsvg-convert and uvx for the icon and OG image scripts.
   "ignoreBinaries": ["portless", "php", "rsvg-convert", "uvx"],
   "ignoreIssues": {
     // shadcn components stay close to upstream (AGENTS.md), which exports every part and variant.
-    "src/components/ui/**": ["exports", "types"],
+    "apps/web/src/components/ui/**": ["exports", "types"],
     "apps/extension/components/ui/**": ["exports", "types"]
   }
 }

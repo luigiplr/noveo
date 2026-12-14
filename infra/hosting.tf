@@ -9,7 +9,7 @@
 #           Platforms permission. sites_platform stays false so Terraform doesn't make a second;
 #           to manage it here, add the permission and `terraform import` it.
 #
-# The dispatch Worker (sites/worker.ts, wrangler deploy -c sites/wrangler.jsonc) answers the
+# The dispatch Worker (apps/sites/worker.ts, wrangler deploy -c apps/sites/wrangler.jsonc) answers the
 # whole domain. The noveo.dev Worker writes to the same KV and R2 (worker/sites/api.ts); for
 # server sites it also needs SITES_API_TOKEN, an API token with Workers Scripts edit on this
 # account (wrangler secret put SITES_API_TOKEN).
@@ -85,6 +85,6 @@ resource "cloudflare_zone_setting" "sites_https_only" {
 }
 
 output "sites_kv_id" {
-  description = "wrangler.jsonc and sites/wrangler.jsonc kv_namespaces (binding SITES_KV)."
+  description = "wrangler.jsonc and apps/sites/wrangler.jsonc kv_namespaces (binding SITES_KV)."
   value       = cloudflare_workers_kv_namespace.sites.id
 }

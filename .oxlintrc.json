@@ -111,35 +111,35 @@
   },
   "overrides": [
     {
-      "files": ["scripts/**", "desktop/scripts/**", "apps/*/scripts/**", "*.config.ts", "*.config.mjs"],
+      "files": ["scripts/**", "apps/*/scripts/**", "packages/*/scripts/**", "**/*.config.ts", "**/*.config.mjs"],
       "env": { "node": true },
       // ui-devtools.mjs rebuilds functions it serialized into the page under test.
       "rules": { "eslint/no-console": "off", "eslint/no-eval": "off", "eslint/no-useless-concat": "off" }
     },
     {
-      "files": ["worker/**", "src/ext/worker/**"],
+      "files": ["apps/web/worker/**", "apps/web/src/ext/worker/**", "apps/sites/**", "packages/sites-registry/**"],
       "env": { "worker": true, "serviceworker": true }
     },
     {
-      "files": ["**/*.test.*", "lab/**"],
+      "files": ["**/*.test.*", "apps/web/lab/**"],
       "rules": { "eslint/no-console": "off", "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off", "typescript/restrict-template-expressions": "off", "typescript/no-floating-promises": "off", "eslint/no-useless-concat": "off", "typescript/no-deprecated": "off" }
     }
   ],
   "ignorePatterns": [
     "**/dist/**",
-    "dist-disk/**",
+    "**/dist-disk/**",
     "**/public/**",
     "**/node_modules/**",
-    ".next/**",
-    ".vinext/**",
-    ".wrangler/**",
-    ".deploy/**",
-    ".output/**",
-    ".wxt/**",
+    "**/.next/**",
+    "**/.vinext/**",
+    "**/.wrangler/**",
+    "**/.deploy/**",
+    "**/.output/**",
+    "**/.wxt/**",
     "**/target/**",
-    "guest/**",
+    "packages/guest/**",
     "packages/noveo-saas-starter/**",
-    "sites/**",
+    "apps/sites/**",
     "apps/extension/safari/**/Resources/**",
     "**/*.d.ts"
   ]

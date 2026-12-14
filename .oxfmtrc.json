@@ -6,12 +6,12 @@
   "trailingComma": "all",
   "objectWrap": "collapse",
   "ignorePatterns": [
-    "guest/**",
-    "sites/**",
+    "packages/guest/**",
+    "apps/sites/**",
     "packages/noveo-saas-starter/**",
     "apps/extension/safari/**",
-    "src/mcp/docs-index.json",
-    "src/ui/prices.json",
+    "apps/web/src/mcp/docs-index.json",
+    "apps/web/src/ui/prices.json",
     "**/*.min.js",
     "pnpm-lock.yaml"
   ]

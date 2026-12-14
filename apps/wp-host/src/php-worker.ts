@@ -9,7 +9,7 @@ import { certificateToPEM, createDirectoryHandleMountHandler, generateCertificat
 import type { PHP, PHPRequestHandler } from "@php-wasm/universal";
 import { bootWordPressAndRequestHandler } from "@wp-playground/wordpress";
 import { zipSync, type Zippable } from "fflate";
-import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "../../../src/wp/protocol";
+import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "@noveo/wp-protocol";
 import { readBackup } from "./backup/read";
 import { phpRun } from "./phpRun";
 import { IMPORT_SQL_PHP } from "./backup/import-sql.php";

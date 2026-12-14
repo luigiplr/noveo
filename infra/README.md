@@ -33,8 +33,8 @@ Free never needs any of this. Pro's pieces, and what each needs before `ACCOUNTS
   `GOOGLE_CLIENT_ID`/`_SECRET` (callback `…/callback/google`), and optionally `EMAIL_FROM`. Stripe's three secrets (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE`) come from `node scripts/stripe-setup.mjs`, which makes the Pro price and the webhook and puts them in with wrangler (run it with `STRIPE_SECRET_KEY=$(pbpaste)` after copying the key, so it's never typed into a log) (the sign-in email goes out through Cloudflare Email Sending, the `EMAIL` binding; noveo.dev is onboarded in the dashboard).
 - **Hosting** (`hosting.tf`, `worker/sites`, `sites/`): KV `noveo-sites`, R2 `noveo-sites`, the
   `sites_domain` zone with its wildcard route to the `noveo-sites` Worker
-  (`wrangler deploy -c sites/wrangler.jsonc`). Server sites need Workers for Platforms on the
-  account: `sites_platform = true`, the `dispatch_namespaces` binding in `sites/wrangler.jsonc`, and
+  (`wrangler deploy -c apps/sites/wrangler.jsonc`). Server sites need Workers for Platforms on the
+  account: `sites_platform = true`, the `dispatch_namespaces` binding in `apps/sites/wrangler.jsonc`, and
   `SITES_API_TOKEN` (Workers Scripts edit) on the noveo Worker. Put the domain on the Public Suffix List.
 - **Credits** (`credits.tf`, `worker/credits`): the `noveo` AI Gateway with zero data retention
   (`zdr`), and logs, Logpush and cache off. ZDR covers only Unified Billing, so no provider keys

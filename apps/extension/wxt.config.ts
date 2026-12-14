@@ -17,7 +17,7 @@ export default defineConfig({
     // hand-installed builds. The Chrome Web Store refuses a `key` and assigns its own ID, so
     // the store zip (`pnpm zip:store`, NOVEO_STORE=1) leaves it out.
     ...(browser === "chrome" && process.env.NOVEO_STORE !== "1" ? { key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzRTvs6DjS/4VbamTTTYbq6Za2XBUQRbvApPL7cHHNOVU5/KLXirOZUFA61ZIl4yvLl9okW4Jmz8scxZhQcjZ8F1ygq5NDjQ2rHXlAc1HLiQP4STREi2avF6DUHuhVHwtqWVFkNcosad67eIZsA7RG1iSCQ97S9+bCa0xRckgEWBU08ldsFR30z5l3nmDNs2VAiVQmw8vDmoHojZM+4hG/zOQf/x7KWklt8nGWt8UhApBmWFgmPPQFm8M781H00T1w8CToe9+qeYGUMNndF7n2QkOO56REBr2pbfPMRF7KnE33s2kg8L7Md/00b3Z0LNdSy5KPr/jqOSbc1bR+38sDQIDAQAB" } : {}),
-    // nativeMessaging: the Relay app's dev.noveo.relay host (desktop/src-tauri/src/relay.rs allows this key's ID).
+    // nativeMessaging: the Relay app's dev.noveo.relay host (apps/relay/src-tauri/src/relay.rs allows this key's ID).
     permissions: browser === "chrome" ? ["storage", "nativeMessaging"] : ["storage"],
     action: { default_title: "Noveo Network" },
     // The Firefox id stays the one it shipped with, so an installed copy keeps updating.

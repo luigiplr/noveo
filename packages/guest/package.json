@@ -1,0 +1,13 @@
+{
+  "name": "@noveo/guest",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What goes onto the Linux disk the tab boots: the starter's files, the guides, the guest's network proxy and the bun wrapper (apps/web/scripts/bake-disk.mjs reads them).",
+  "scripts": {
+    "skills:install": "DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 skills experimental_install --frozen-lockfile -a codex"
+  },
+  "devDependencies": {
+    "skills": "1.9.1"
+  }
+}

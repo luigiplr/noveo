@@ -1,5 +1,4 @@
 packages:
-  - desktop
   - apps/*
   - packages/*
   # A Noveo package published to npm on its own (docs/packages.md), not a workspace member.

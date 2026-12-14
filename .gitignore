@@ -7,7 +7,7 @@ dist
 .smoke-turbo.png
 .pilot-shot.png
 .pilot-cursor.png
-public/unk/
+apps/web/public/unk/
 .ui-profile
 .ui-shots
 .lab-profile
@@ -27,8 +27,8 @@ next-env.d.ts
 .deploy-profile
 .build.lock
 .deploy/
-desktop/src-tauri/target/
-desktop/dist/
+apps/relay/src-tauri/target/
+apps/relay/dist/
 apps/extension/.output/
 apps/extension/.wxt/
 apps/extension/safari/build/
@@ -37,10 +37,11 @@ apps/extension/safari/**/xcuserdata/
 .dev.vars*
 apps/wp-host/public/wp/
 apps/wp-host/dist/
-public/wp/noveo-connect.zip
+apps/web/public/wp/noveo-connect.zip
 .claude/settings.local.json
 .claude/worktrees/
-# Agent skills restored from guest/skills-lock.json (pnpm skills:install)
-guest/.agents/
+# Agent skills restored from packages/guest/skills-lock.json (pnpm skills:install)
+packages/guest/.agents/
 .e2e-profile
 .e2e-results
+.turbo/

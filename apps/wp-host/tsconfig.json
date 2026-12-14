@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "../../src/wp/protocol.ts"]
+  "include": ["src"]
 }

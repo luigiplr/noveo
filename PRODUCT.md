@@ -35,12 +35,12 @@ Everything runs in the tab: the agent, Linux, the app and its preview. There is 
 
 ## Brand Commitments
 
-- Name: Noveo (noveo.dev; vøid.dev and v0id.build redirect to it). The mark is in `public/noveo-mark.svg`.
+- Name: Noveo (noveo.dev; vøid.dev and v0id.build redirect to it). The mark is in `apps/web/public/noveo-mark.svg`.
 - Voice: short and human. Labels are a few words, with no explanations in parentheses or after colons. Every user-facing string goes through the humanizer, with no AI tells.
 
 ## Evidence on Hand
 
-- The README and the landing page (`src/landing`) describe the product.
+- The README and the landing page (`apps/web/src/landing`) describe the product.
 - There are no testimonials, user counts, benchmarks or press: never invent any.
 
 ## Product Principles

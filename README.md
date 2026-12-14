@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://noveo.dev"><img src="public/noveo-mark.png" width="80" height="80" alt="Noveo"></a>
+  <a href="https://noveo.dev"><img src="apps/web/public/noveo-mark.png" width="80" height="80" alt="Noveo"></a>
 </p>
 
 <h1 align="center">Noveo</h1>
@@ -52,6 +52,25 @@ pnpm dev          # https://noveo.localhost
 ```
 
 Use Chrome (Noveo needs WebAssembly JSPI) and add a model in Settings.
+
+## The repository
+
+A pnpm workspace, with [Turborepo](https://turborepo.com) running each package's tasks
+(`pnpm typecheck`, `pnpm test`, cached) and oxlint over the whole tree (`pnpm lint`).
+
+| | |
+|---|---|
+| `apps/web` | Noveo itself: the app (`src`, `app`), its Cloudflare Worker (`worker`), the disk bake and deploy (`scripts`), the e2e suite (`e2e`) and the unkernel lab (`lab`) |
+| `apps/wp-host` | The WordPress host on wp.noveo.dev (GPL, kept out of the app's bundle) |
+| `apps/wp-plugin` | The Noveo Connect WordPress plugin |
+| `apps/sites` | The Worker that serves published sites on *.noveo.site |
+| `apps/relay` | Noveo Relay, the optional desktop companion (Tauri) |
+| `apps/extension` | The CORS extension |
+| `packages/guest` | What goes onto the Linux disk: the starter, the guides, the guest's network proxy |
+| `packages/wp-protocol`, `packages/sites-registry`, `packages/protocol` | Code two apps share |
+| `packages/config` | The shared tsconfig |
+| `packages/noveo-saas-starter` | Published to npm on its own |
+| `infra` | Cloudflare, in Terraform |
 
 ## Learn more
 

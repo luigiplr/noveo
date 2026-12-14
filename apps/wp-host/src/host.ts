@@ -3,7 +3,7 @@
 // It answers only its parent, and only when the parent is one of Noveo's origins. It runs
 // WordPress in a worker (src/php-worker.ts), shows the site in a frame (/site/<id>/…, answered
 // through the Service Worker, public/sw.js), and passes Noveo's calls (src/wp/protocol.ts) on.
-import { NOVEO_ORIGINS, type FromHost, type ToHost } from "../../../src/wp/protocol";
+import { NOVEO_ORIGINS, type FromHost, type ToHost } from "@noveo/wp-protocol";
 import type { SiteRequest, SiteResponse, WorkerCall, WorkerOut } from "./messages";
 
 const VERSION = "1";
