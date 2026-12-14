@@ -367,7 +367,7 @@ export const CSS = `
 .ws-bake { align-items: center; text-align: center; }
 .ws-bake .ws-meta { width: 100%; }
 .ws-loaf { width: 30px; height: 30px; border-radius: 50%; }
-.ws-expo { height: 100%; box-sizing: border-box; padding: 0; display: grid; place-items: center; }
+.ws-expo { position: absolute; inset: 0; padding: 0; display: grid; place-items: center; }
 .ws-phone { position: relative; height: 86%; aspect-ratio: 1 / 2; box-sizing: border-box; border: 6px solid #1d1b19; border-radius: 26px; background: #fbf8f2; padding: 22px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
 .ws-notch { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #1d1b19; }
 .ws-phone .ws-h { margin: 0; font-family: var(--d-serif); font-size: 18px; }
