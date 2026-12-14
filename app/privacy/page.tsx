@@ -50,7 +50,7 @@ export default function Privacy() {
 
       <Section n={7} title="What we see as a website">
         <p>noveo.dev and its package catalog are served by Cloudflare. Like any website, serving them means the host processes standard request data (your IP address, browser, the files requested and when) for delivery and security, under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
-        <p>We don’t use analytics, tracking pixels or advertising, and we don’t set cookies other than the sign-in cookie above. We don’t sell or rent your data, and we share it only with the services that run Noveo for us (Cloudflare, Stripe, and the model providers behind AI credits), to run it.</p>
+        <p>We count page views and how fast pages load with Cloudflare Web Analytics. It sets no cookies and doesn’t follow you across sites. We don’t use tracking pixels or advertising, and we don’t set cookies other than the sign-in cookie above. We don’t sell or rent your data, and we share it only with the services that run Noveo for us (Cloudflare, Stripe, and the model providers behind AI credits), to run it.</p>
       </Section>
 
       <Section n={8} title="The Relay and the extension">

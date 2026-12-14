@@ -17,7 +17,9 @@ export const EXT_SANDBOX_ORIGIN = "https://noveo-ext-sandbox.client-factory-poc.
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+  // static.cloudflareinsights.com: Cloudflare Web Analytics' beacon (infra/analytics.tf). It
+  // sends to /cdn-cgi/rum on this origin, which connect-src allows.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",

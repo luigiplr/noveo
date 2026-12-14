@@ -10,7 +10,16 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || !url.pathname.startsWith(SITE)) return;
+  // A site's images from elsewhere (Gravatar's avatars, a post's pictures): the page is
+  // cross-origin isolated, so an image without a CORP header is refused. Asked for with CORS,
+  // one from a server that allows it (Gravatar does) comes through; any other stays as it was.
+  if (url.origin !== self.location.origin) {
+    if (event.request.destination === "image" && event.request.mode === "no-cors" && /^https?:$/.test(url.protocol)) {
+      event.respondWith(fetch(url.href, { mode: "cors", credentials: "omit" }).catch(() => fetch(event.request)));
+    }
+    return;
+  }
+  if (!url.pathname.startsWith(SITE)) return;
   const project = url.pathname.slice(SITE.length).split("/")[0];
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(project)) return;
   event.respondWith(forward(project, event.request).catch((e) => plain(500, `WordPress couldn't answer this page: ${String(e && e.message || e).replace(/[<&]/g, "")}`)));
