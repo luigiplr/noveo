@@ -1,5 +1,6 @@
 // Each kind of project's target (src/targets.ts): every kind has one, every guide it names
-// exists, and its suggested connections are https.   node --test scripts/targets.test.mjs
+// exists (Noveo's own in guest/skills, published ones pinned in guest/skills-lock.json), and its
+// suggested connections are https.   node --test scripts/targets.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -8,6 +9,8 @@ import { FRAMEWORKS } from "../src/frameworks.ts";
 
 const GUIDES = new URL("../guest/skills/", import.meta.url);
 const guideIds = readdirSync(GUIDES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+const pinned = Object.keys(JSON.parse(readFileSync(new URL("../guest/skills-lock.json", import.meta.url), "utf8")).skills);
+const known = (g) => existsSync(new URL(`${g}/SKILL.md`, GUIDES)) || pinned.includes(g);
 
 test("every kind of project has a target", () => {
   for (const kind of ["next", "wordpress", ...Object.keys(FRAMEWORKS)]) assert.equal(targetOf(kind).kind, kind, kind);
@@ -18,7 +21,7 @@ test("every kind of project has a target", () => {
 for (const t of Object.values(TARGETS)) {
   test(`${t.kind}: guides exist and its own is listed`, () => {
     assert.ok(t.guides.includes(t.guide), `lists its own guide, ${t.guide}`);
-    for (const g of t.guides) assert.ok(existsSync(new URL(`${g}/SKILL.md`, GUIDES)), `guest/skills/${g}/SKILL.md exists`);
+    for (const g of t.guides) assert.ok(known(g), `${g} is in guest/skills or guest/skills-lock.json`);
     // Noveo's own guide is named for its folder (third-party ones keep their upstream names).
     const md = readFileSync(new URL(`${t.guide}/SKILL.md`, GUIDES), "utf8");
     assert.match(md, new RegExp(`^---\\nname: ${t.guide}\\n`), `${t.guide}/SKILL.md names itself ${t.guide}`);
