@@ -1,0 +1,405 @@
+// A Chat turn with the agent: send() runs it (the agent made or kept, the prompt with its
+// attachments and mode, the fix-it pass, and the version it leaves), and retry, stop, a new
+// chat, /btw, and a turn a reload cut short carrying on.
+// The agent (libfx, the MCP SDK, ajv, zod) loads with the first turn, not the page: see send().
+import type { AgentUi } from "@/agent";
+import * as linux from "@/linux";
+import { rest } from "@/pilot";
+import { modelLabel, problems } from "../settings";
+import { newTurn, onModelRetry, retryNote, takeModelTrouble } from "@/modelRetry";
+import { kv } from "../kv";
+import { guidesPrompt } from "@/skillsCatalog";
+import { agentConfigKey } from "@/agentConfig";
+import { costOf, formatUsd } from "../prices";
+import { chatMode, setChatMode, setTurnMode } from "../planMode";
+import { modeCommand, modeNote, parsePlan, type PlanCardState } from "@/plan";
+import { loadInstructions } from "@/projectInstructions";
+import { describePick, pickFileName, takePick } from "../selection";
+import { dropTurn, prepareResume, turnRecorder, whenReady, type GiveUp } from "../reloadResume";
+import { turnModeOf, type Resume } from "../resumeTurn";
+import { answerQuestion, askUser, questionOpen } from "./ask";
+import { chatAgent, chatKey, dropAgent, metaNow, patchItem, push, toTerminal } from "./conversation";
+import { routeOf } from "./modelRoute";
+import { adoptNext, changed, show } from "./preview";
+import { check, diagnose, navigate } from "./previewCheck";
+import { getState, nextId, onFactory, set, type ChatItem, type PromptFile, type PromptImage } from "./store";
+import { BROWSER_TOOLS, browserArg, doing, explain, thumbnail, troubleText } from "./turnText";
+import { takeRestoredNote } from "./versionActions";
+import { snapshot } from "./versions";
+
+/** Browser screenshots' thumbnails, waiting for their tool_end. */
+const shotThumbs: string[] = [];
+let agentFull = false;
+let agentGuides = "";
+let agentServers = "";
+let controller: AbortController | undefined;
+/** A turn a reload cut short, about to carry on (resumeAfterReload), and the cancel of its wait. */
+let pendingResume: Resume | null = null;
+let cancelResume: (() => void) | null = null;
+
+/** libfx's supportsJspi, without loading libfx for it. */
+const jspi = () => {
+  const wasm = WebAssembly as typeof WebAssembly & { Suspending?: unknown; promising?: unknown };
+  return typeof wasm.Suspending === "function" && typeof wasm.promising === "function";
+};
+/** The agent's code, loaded on the first turn (or when the page is idle after boot). */
+export const agentModule = () => import("@/agent");
+
+/** Why a turn can't start now, or null. */
+function cannotSend(): string | null {
+  const s = getState().settings;
+  const blocking = problems(s).find((p) => p.level === "error");
+  if (!routeOf(s)) return "Paste an AI Gateway key in Settings first.";
+  if (blocking) return blocking.text;
+  if (!jspi()) return "This browser lacks WebAssembly JSPI; use a recent Chrome.";
+  if (!getState().linuxReady) return "Linux is still booting; one moment.";
+  if (getState().fxTurn) return "fx is working on a turn. Send once it's done, or stop it in fx.";
+  return null;
+}
+
+/** The plan card's steps as edited, and whether it was built: kept with its reply in the transcript. */
+export function savePlanCard(id: number, card: PlanCardState) {
+  patchItem(id, { card });
+  void kv.set(chatKey("items"), getState().chat).catch(() => {});
+}
+
+/** A plan turn's last reply that parses as a plan becomes the plan card. */
+function markPlan(since: number) {
+  const reply = getState().chat.slice(since).findLast((c) => c.kind === "agent");
+  if (reply?.kind === "agent" && parsePlan(reply.text)) patchItem(reply.id, { plan: true });
+}
+
+/** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
+export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = [], from?: { by: { name: string; color: string }; ai?: string }): Promise<string | null> {
+  // A turn a reload cut short, carrying on (resumeAfterReload): its message is shown already.
+  const resume = pendingResume;
+  pendingResume = null;
+  // A question is open: what they type is the answer (to the first question; the card takes several).
+  const open = getState().question;
+  if (!resume && questionOpen() && open && text.trim()) { void answerQuestion(open.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
+  text = text.trim();
+  // "/plan <ask>" and "/ask <ask>" switch to that mode and ask.
+  const command = resume ? null : modeCommand(text);
+  if (command) { setChatMode(command.mode); text = command.ask; }
+  if (!resume && ((!text && !images.length && !files.length) || getState().busy)) return null;
+  const why = cannotSend();
+  if (why) return why;
+  const s = getState().settings;
+  const route = routeOf(s)!;
+  // Visual edit: the element picked in the preview goes with the message, as text and a crop.
+  const picked = resume ? null : takePick();
+  if (picked) {
+    files = [...files, { name: pickFileName(picked), text: describePick(picked) }];
+    if (picked.image) images = [...images, picked.image];
+  }
+  if (!resume) {
+    chatAgent.beforeCheckpoint = chatAgent.savedCheckpoint;
+    push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...from });
+    // Kept at once: a reload mid-turn still shows what was asked.
+    void kv.set(chatKey("items"), getState().chat).catch(() => {});
+  }
+  // Plan and Ask: the turn looks and answers, with a plan or in words (src/plan.ts); its tools
+  // can't change anything. Kept with the turn's journal, so one carried on after a reload stays read-only.
+  const mode = resume ? turnModeOf(resume.journal) : chatMode();
+  const planning = mode === "plan";
+  // The turn's steps as they happen, so a reload can carry it on (src/ui/reloadResume.ts).
+  const rec = turnRecorder(getState().projectId ?? "default", () => kv.set(chatKey("items"), getState().chat), resume?.journal, resume ? () => set({ turnNote: null }) : undefined, mode);
+  set({ busy: true, activity: "thinking", turnStartedAt: Date.now() });
+  // The agent cursor appears only for actions on the page (pilot.ts); thinking and file
+  // work show in the activity line instead.
+  if (getState().viewing !== null) { set({ viewing: null }); void show(); }
+
+  let reply: number | null = null;
+  let thought: number | null = null;
+  const endThought = () => {
+    if (thought !== null) patchItem(thought, { endedAt: Date.now() });
+    thought = null;
+  };
+  /** Whether the agent wrote a file this turn (the fix-it pass checks only then). */
+  let wrote = false;
+  const tools = new Map<string, number>();
+  const ui: AgentUi = rec.wrap({
+    reasoning(delta) {
+      reply = null;
+      if (thought === null) {
+        thought = nextId();
+        push({ kind: "thought", id: thought, text: delta, startedAt: Date.now() });
+      } else {
+        const id = thought;
+        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "thought" ? { ...c, text: c.text + delta } : c)) }));
+      }
+    },
+    text(delta) {
+      endThought();
+      if (reply === null) {
+        reply = nextId();
+        push({ kind: "agent", id: reply, text: delta });
+      } else {
+        const id = reply;
+        // A plan shows as its card while it streams, once its first step is in.
+        const card = (c: { plan?: boolean }, text: string) => planning && !c.plan && /\[[ xX]\]/.test(text) && !!parsePlan(text);
+        set((st) => ({ chat: st.chat.map((c) => (c.id === id && c.kind === "agent" ? { ...c, text: c.text + delta, ...(card(c, c.text + delta) ? { plan: true } : {}) } : c)) }));
+      }
+    },
+    toolStart(callId, name, input) {
+      reply = null;
+      endThought();
+      const i = (input ?? {}) as Record<string, unknown>;
+      const d = doing(name, i);
+      if (d) {
+        set({ activity: d });
+      } else if (BROWSER_TOOLS.has(name)) {
+        set({ activity: name === "get_window_state" ? "looking at the page" : name.replace(/_/g, " ") });
+      }
+      const arg = BROWSER_TOOLS.has(name) ? browserArg(name, i) : String(i.path ?? i.command ?? "");
+      const id = nextId();
+      tools.set(callId, id);
+      // write_file's content can be long: the transcript keeps a bounded copy of the input.
+      const kept = Object.fromEntries(Object.entries(i).map(([k, v]) => [k, typeof v === "string" && v.length > 6000 ? v.slice(0, 6000) + "\n…" : v]));
+      push({ kind: "tool", id, callId, name, arg, state: "run", input: kept });
+    },
+    toolEnd(callId, name, isError, content) {
+      const id = tools.get(callId);
+      const image = name === "get_window_state" ? shotThumbs.shift() : undefined;
+      if (id) patchItem(id, { state: isError ? "error" : "done", detail: content?.slice(0, 4000), ...(image ? { image } : {}) });
+      // next dev may have come up meanwhile (restart-next after a crash): take it on.
+      if (name === "run" && !getState().turboReady) void adoptNext();
+    },
+    changed() { wrote = true; changed(); },
+    check,
+    navigate,
+    ask: askUser,
+    diagnose: () => diagnose().then(async (d) => (await import("@/diagnostics")).formatDiagnostics(d)),
+    captureViews: async () => (await import("../views")).captureViews(),
+    audit: async () => (await import("../audit")).auditPage(),
+    subagent(callId, step) {
+      const id = tools.get(callId);
+      if (!id) return;
+      set((st) => ({
+        chat: st.chat.map((c) => {
+          if (c.id !== id || c.kind !== "tool") return c;
+          const steps = [...(c.steps ?? [])];
+          const at = steps.findIndex((x) => x.id === step.id);
+          if (at >= 0) steps[at] = { ...steps[at], state: step.state };
+          else steps.push(step);
+          return { ...c, steps: steps.slice(-60) };
+        }),
+      }));
+    },
+    async screenshot(img) {
+      const thumb = await thumbnail(img.data, img.mimeType);
+      if (thumb) shotThumbs.push(thumb);
+    },
+  });
+
+  // The prompt says what the panel runs: all of Next.js once Turbopack is up.
+  if (chatAgent.pair && agentFull !== getState().turboReady) chatAgent.pair = undefined;
+  agentFull = getState().turboReady;
+  // Settings → Agent changed the guides that are on, the prompt, the tools or the MCP servers, or a backend was connected: a new agent gets them (and the conversation).
+  // The project's kind picks the prompt and the guides (src/targets.ts): another kind, another agent.
+  // Before Linux has opened the project, its kind is in the saved list.
+  const kind = getState().linuxReady ? linux.devKind() : ((await import("@/projects").then((m) => m.readList()).catch(() => [])).find((p) => p.id === getState().projectId)?.kind ?? "next");
+  // Its docs servers are connected by default, before the servers' signature below (src/mcp/kindConnections.ts).
+  await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
+  // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
+  void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
+  const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
+  const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
+  if (chatAgent.pair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
+  agentGuides = guides;
+  agentServers = servers;
+  const { makeAgent, runTurn } = await agentModule();
+  // A turn carrying on after a reload starts from the conversation with its steps so far in it.
+  if (resume) dropAgent();
+  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind);
+  // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
+  let pair = chatAgent.pair;
+  controller = new AbortController();
+  shotThumbs.length = 0;
+  newTurn();
+  // The status line: a small model says now and then what the turn is doing (src/ui/turnStatus.ts).
+  const asked = getState().chat.findLastIndex((c) => c.kind === "user");
+  const stopStatus = await import("../turnStatus").then((m) => m.watchTurn(route, s, () => getState().chat.slice(Math.max(0, asked)))).catch(() => () => {});
+  const t0 = performance.now();
+  // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
+  const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
+  // Attached files go along as text, each in its own fenced block.
+  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  const prompt = resume ? resume.prompt : images.length
+    ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
+    : withFiles;
+  const done = (r: Awaited<ReturnType<typeof runTurn>>, since: number) => {
+    endThought();
+    const secs = ((performance.now() - since) / 1000).toFixed(1);
+    const cost = costOf(r.usage, s.model, s.preset) ?? undefined;
+    const usage = cost ? ` · ${formatUsd(cost)}` : "";
+    const err = r.error ? JSON.stringify(r.error) : "";
+    push({ kind: "meta", id: nextId(), text: `${r.stopReason === "end_turn" ? "Done" : r.stopReason} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
+    const trouble = takeModelTrouble();
+    if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
+  };
+  const since = getState().chat.length;
+  try {
+    setTurnMode(mode);
+    let r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+    // libfx refused the saved conversation before doing anything: carry on from its finished
+    // turns, then from none, rather than fail every turn from now on (src/ui/journalRepair.ts).
+    if (r.error && getState().chat.length === since) {
+      const repair = await import("../journalRepair");
+      if (repair.isJournalError(r.error)) {
+        for (const cp of await repair.fallbacks(resume ? resume.checkpoint : chatAgent.savedCheckpoint, metaNow())) {
+          console.warn("[factory] the saved conversation was refused; starting from", cp ? "its finished turns" : "a fresh one");
+          dropAgent();
+          chatAgent.savedCheckpoint = cp;
+          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind);
+          r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+          if (!r.error || !repair.isJournalError(r.error) || getState().chat.length !== since) break;
+        }
+      }
+    }
+    setTurnMode("build");
+    done(r, t0);
+    if (planning) markPlan(since);
+    // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
+    // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
+    const { FIX_ROUNDS, errorsOf, fixPrompt } = await import("@/diagnostics");
+    for (let round = 0; round < FIX_ROUNDS && wrote && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
+      wrote = false;
+      set({ activity: "checking for problems" });
+      const d = await diagnose().catch(() => null);
+      const errors = d ? errorsOf(d).length : 0;
+      if (!d || !errors || controller.signal.aborted) break;
+      push({ kind: "meta", id: nextId(), text: `Found ${errors} problem${errors === 1 ? "" : "s"}. Fixing ${errors === 1 ? "it" : "them"}.`, tone: "muted" });
+      const t1 = performance.now();
+      r = await runTurn(pair.session(), rec.turn(fixPrompt(d)), ui, controller.signal);
+      done(r, t1);
+    }
+  } catch (err) {
+    const trouble = takeModelTrouble();
+    push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
+  } finally {
+    endThought();
+    stopStatus();
+    setTurnMode("build");
+    set({ turnNote: null });
+    try {
+      // Kept in fx's session, the project's conversation (toTerminal below).
+      chatAgent.savedCheckpoint = await pair.session().checkpoint();
+    } catch (e) {
+      console.warn("[factory] could not save the chat session", e);
+    }
+    await rec.end();
+    await toTerminal();
+
+    // The transcript as it renders, with no tool still spinning.
+    void kv.set(chatKey("items"), getState().chat.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" } : c)));
+    set({ busy: false, activity: "", turnStartedAt: null });
+    rest();
+    await show();
+    const commit = await snapshot(text, lastReply());
+    set((st) => ({ filesRev: st.filesRev + 1 }));
+    // A turn that changed files is a checkpoint in the History panel, and its last line in the chat can go back to it.
+    if (commit) {
+      const turn = getState().chat.slice(getState().chat.findLastIndex((c) => c.kind === "user") + 1).reverse();
+      const meta = turn.find((c) => c.kind === "meta" && c.tone !== "error") ?? turn.find((c) => c.kind === "meta");
+      if (meta && meta.kind === "meta") { patchItem(meta.id, { checkpoint: commit.sha }); void kv.set(chatKey("items"), getState().chat).catch(() => {}); }
+      void (await import("../checkpoints")).checkpointTurn(getState().projectId ?? "default", commit.sha, text);
+    }
+  }
+  return null;
+}
+
+/** The agent's last words in the newest turn (its summary), for the turn's commit. */
+function lastReply(): string {
+  for (let i = getState().chat.length - 1; i >= 0; i--) {
+    const c = getState().chat[i];
+    if (c.kind === "user") return "";
+    if (c.kind === "agent" && c.text.trim()) return c.text;
+  }
+  return "";
+}
+
+// A model request waiting to be tried again says so in the turn's status line.
+onModelRetry((w) => set({ turnNote: w ? retryNote(w) : null }));
+
+export const stop = () => { cancelResume?.(); controller?.abort(); };
+
+/** A new conversation in this project: the agent forgets the old one; the app's files stay. */
+export async function newChat() {
+  stop();
+  dropAgent();
+  chatAgent.savedCheckpoint = chatAgent.beforeCheckpoint = undefined;
+  set({ chat: [] });
+  await Promise.all([kv.del(chatKey("items")), kv.del(chatKey("drawn"))]).catch(() => {});
+  await toTerminal();
+}
+
+/**
+ * /btw: a side question about the conversation, answered with no tools by a model call of its
+ * own. It can run while a turn does, and nothing of it joins the conversation or the terminal.
+ */
+export async function askBtw(question: string, onText: (text: string) => void, signal?: AbortSignal): Promise<string> {
+  const why = cannotSend();
+  if (why) throw new Error(why);
+  const s = getState().settings;
+  const working = getState().busy ? [...getState().chat].reverse().find((c) => c.kind === "user") : undefined;
+  const q = working && working.kind === "user" ? `(The agent is working on this right now: "${working.text.slice(0, 500)}")\n\n${question}` : question;
+  const { askAside } = await agentModule();
+  return askAside(routeOf(s)!, s.model.trim(), chatAgent.savedCheckpoint, q, onText, signal);
+}
+
+
+/**
+ * Runs the last turn again from the conversation as it was before it: retry (the same
+ * prompt) or edit-and-resend (`text` and `images` replace it). The app's files stay as the
+ * last turn left them. Returns why it can't, or null.
+ */
+export async function redoLast(text?: string, images?: PromptImage[], files?: PromptFile[]): Promise<string | null> {
+  if (getState().busy) return null;
+  const at = getState().chat.findLastIndex((c) => c.kind === "user");
+  if (at < 0) return null;
+  const why = cannotSend();
+  if (why) return why;
+  const last = getState().chat[at] as Extract<ChatItem, { kind: "user" }>;
+  chatAgent.savedCheckpoint = chatAgent.beforeCheckpoint;
+  dropAgent();
+  set((s) => ({ chat: s.chat.slice(0, at) }));
+  return send(text ?? last.text, images ?? last.images ?? [], files ?? last.files ?? []);
+}
+
+
+/**
+ * A turn a reload cut short carries on from where it was, once this tab has Linux and the
+ * project and a model is ready: its steps so far go back into the conversation, and the agent
+ * is told to continue (src/ui/resumeTurn.ts). It shows as running meanwhile, and Stop stops it.
+ */
+export function resumeAfterReload(project: string, asked: Extract<ChatItem, { kind: "user" }>) {
+  const here = () => (getState().projectId ?? "default") === project;
+  const end = (why: GiveUp | "spent") => {
+    cancelResume = null;
+    pendingResume = null;
+    // Linux failed, or another project opened instead: the turn can still carry on next time.
+    if (why !== "failed") void dropTurn(project);
+    set({ busy: false, activity: "", turnStartedAt: null, turnNote: null });
+    if (!here()) return;
+    push({ kind: "meta", id: nextId(), text: why === "stopped" ? "Stopped." : "Stopped by a reload.", tone: "muted" });
+    void kv.set(chatKey("items"), getState().chat).catch(() => {});
+  };
+  cancelResume?.();
+  set({ busy: true, activity: "", turnStartedAt: Date.now(), turnNote: "Picking up where it left off" });
+  cancelResume = whenReady({
+    project,
+    ready: () => here() && getState().linuxReady,
+    failed: () => !here() || getState().phase === "error",
+    blocked: cannotSend,
+    subscribe: onFactory,
+    giveUp: end,
+    async run() {
+      cancelResume = null;
+      const r = await prepareResume(project, chatAgent.beforeCheckpoint, asked, getState().settings.model.trim()).catch(() => null);
+      if (!r || !here()) return end("spent");
+      pendingResume = r;
+      try { if (await send(asked.text)) end("blocked"); } catch (e) { console.warn("[factory] could not carry the turn on", e); end("failed"); }
+    },
+  });
+}

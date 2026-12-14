@@ -178,8 +178,8 @@ export async function restoreBackup(name: string, data: Uint8Array, skipUploads:
   return r;
 }
 /**
- * Drops a deleted project's site from the host's storage (opens a frame for it if needed).
- * @public Nothing calls it yet: deleting a project should, so its site doesn't stay in the host's OPFS.
+ * Drops a deleted project's site from the host's storage (deleteProject, src/ui/factory/projects.ts).
+ * Only when this tab has the host open; otherwise the site stays in that storage.
  */
 export async function forgetSite(project: string) {
   if (!frame) return; // never opened in this tab: nothing to reach; its storage stays until opened

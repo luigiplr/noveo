@@ -2,8 +2,8 @@
 // src/tools/designReview.ts): 400 px and 1440 px, light and dark. The frame is resized and its
 // colour scheme set for each shot (the iframe element's color-scheme is what the page's
 // prefers-color-scheme sees; a `.dark` class covers apps that switch by class), screenshotted
-// with get_window_state's own capture (src/pilot.ts), then put back as it was.
-import { windowState } from "@/pilot";
+// with get_window_state's own capture (src/pilotPage.ts), then put back as it was.
+import { windowState } from "@/pilotPage";
 import { previewFrame } from "./factory";
 
 export type View = { label: string; width: number; scheme: "light" | "dark"; data: string; mimeType: string; note?: string };

@@ -11,8 +11,9 @@ import { useFactory } from "@/ui/factory";
 import { setupOf } from "@/components/factory/chat/setupCheck";
 import { cn } from "@/ui/utils";
 import {
-  inviteLink, savedName, setName, shareAi, sharesAi, shortCode, startSharing, stopSharing, useCollab, type Peer,
+  inviteLink, setName, shareAi, sharesAi, shortCode, startSharing, stopSharing, useCollab, type Peer,
 } from "@/collab/session";
+import { savedName } from "@/collab/identity";
 import { openLeave } from "./JoinDialog";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";

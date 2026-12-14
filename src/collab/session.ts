@@ -25,6 +25,7 @@ import {
 import { modelLabel, providerLabel } from "@/ui/settings";
 import { chatMode, setChatMode } from "@/ui/planMode";
 import { setupOf } from "@/components/factory/chat/setupCheck";
+import { colorsFor, myColor, saveName, savedName } from "./identity";
 import { codeInHash, deriveKeys, linkOf, newCode, parseCode, shortCode, type RoomKeys } from "./code";
 import { MAX_SHARED_CHARS, looksBinary, shared } from "./paths";
 import { textEdit } from "./textEdit";
@@ -35,38 +36,6 @@ import { EMPTY, enqueue, finish, nextFor, reap, start as startTurn, unqueue, typ
 // The wire (Trystero) loads when someone shares or joins, not with the app.
 let connect: typeof import("./transport").connect;
 const loadTransport = async () => { connect ??= (await import("./transport")).connect; };
-
-// --- who you are ------------------------------------------------------------------------------
-/** Soft pastels, one per person, around the hue circle so neighbours in the list look different.
- *  Dark text (text-black/80) reads on every one of them. */
-export const COLORS = ["#fca5a5", "#fdba74", "#fcd34d", "#bef264", "#86efac", "#5eead4", "#7dd3fc", "#a5b4fc", "#c4b5fd", "#f9a8d4"];
-const NAME_KEY = "noveo.collab.name";
-const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
-/** The name you gave, or null until you've given one (asked once, the first time you share or join). */
-export const savedName = () => read(NAME_KEY);
-/** A name's place in COLORS (FNV-1a over its lowercase form): the same name, the same colour. */
-function colorIndex(name: string): number {
-  let h = 0x811c9dc5;
-  for (const ch of name.trim().toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193);
-  return (h >>> 0) % COLORS.length;
-}
-export const colorFor = (name: string) => COLORS[colorIndex(name)];
-const myColor = () => colorFor(savedName() || "Guest");
-
-/** Colours for everyone here: each by name, and when two names land on the same colour, the
- *  one who came later takes the next free one. Every browser sees the same people in the same
- *  order (by client id), so everyone works out the same colours; nobody's own claim is trusted. */
-function colorsFor(people: Array<{ id: number; name: string }>): Map<number, string> {
-  const taken = new Set<number>(), out = new Map<number, string>();
-  for (const p of [...people].sort((a, b) => a.id - b.id)) {
-    let i = colorIndex(p.name);
-    for (let k = 0; k < COLORS.length && taken.has(i); k++) i = (i + 1) % COLORS.length;
-    taken.add(i);
-    out.set(p.id, COLORS[i]);
-  }
-  return out;
-}
 
 // --- what the views read ----------------------------------------------------------------------
 /** Someone here now, as their presence says. */
@@ -184,7 +153,7 @@ function person(): Person {
 export function setName(name: string) {
   const n = name.trim().slice(0, 40);
   if (!n) return;
-  write(NAME_KEY, n);
+  saveName(n);
   if (s) {
     const me = person();
     s.awareness.setLocalStateField("user", { name: me.name, color: me.color });
