@@ -11,7 +11,7 @@ import { projectKinds, type ProjectKind } from "@/kinds";
 import { isMobileKind } from "@/ui/previewDevice";
 import { ProjectMark } from "./wp/ProjectMark";
 
-type Area = "web" | "mobile" | "wordpress";
+export type Area = "web" | "mobile" | "wordpress";
 
 const AREAS: Array<{ id: Area; label: string; hint: string; icon?: LucideIcon; mark?: ProjectKind }> = [
   { id: "web", label: "Web app", hint: "Sites and apps", icon: AppWindow },
@@ -27,14 +27,18 @@ const labelOf = (kind: ProjectKind) => projectKinds.get(kind)?.label ?? kind;
 
 export type BuildChoiceState = { area: Area; web: ProjectKind; kind: ProjectKind; setArea: (a: Area) => void; setWeb: (k: ProjectKind) => void };
 
+/** The choice that makes a project of `kind` (Next.js for one the choice doesn't offer). */
+export function choiceFor(kind: ProjectKind | null | undefined): { area: Area; web: ProjectKind } {
+  if (!kind || !projectKinds.get(kind)) return { area: "web", web: "next" };
+  if (kind === "wordpress") return { area: "wordpress", web: "next" };
+  if (isMobileKind(kind)) return { area: "mobile", web: "next" };
+  return webKinds().some((k) => k.id === kind) ? { area: "web", web: kind } : { area: "web", web: "next" };
+}
+
 /** Where a /app?stack=<kind> link (a platform page's button) points, as a starting choice. */
 function linked(): { area: Area; web: ProjectKind } {
   const link = pendingLink();
-  const id = link?.kind === "stack" ? link.id : null;
-  if (!id || !projectKinds.get(id)) return { area: "web", web: "next" };
-  if (id === "wordpress") return { area: "wordpress", web: "next" };
-  if (isMobileKind(id)) return { area: "mobile", web: "next" };
-  return webKinds().some((k) => k.id === id) ? { area: "web", web: id } : { area: "web", web: "next" };
+  return choiceFor(link?.kind === "stack" ? link.id : null);
 }
 
 /** The choice so far, kept for this tab so a reload mid-tour (#welcome-build) keeps it. */
@@ -47,6 +51,8 @@ function kept(): { area: Area; web: ProjectKind } | null {
   return null;
 }
 
+export const kindOf = (area: Area, web: ProjectKind): ProjectKind => (area === "web" ? web : area === "mobile" ? "expo" : "wordpress");
+
 export function useBuildChoice(): BuildChoiceState {
   // A link's stack first (it's why they came), then what this tab picked before a reload.
   const [start] = useState(() => (pendingLink()?.kind === "stack" ? linked() : kept() ?? linked()));
@@ -55,8 +61,7 @@ export function useBuildChoice(): BuildChoiceState {
   const [area, setArea] = useState<Area>(start.area);
   const [web, setWeb] = useState<ProjectKind>(start.web);
   useEffect(() => { try { sessionStorage.setItem(KEPT, JSON.stringify({ area, web })); } catch {} }, [area, web]);
-  const kind = area === "web" ? web : area === "mobile" ? "expo" : "wordpress";
-  return { area, web, kind, setArea, setWeb };
+  return { area, web, kind: kindOf(area, web), setArea, setWeb };
 }
 
 /** A card's selected look: a quieter border and tint than New project's, with a check in the corner. */
@@ -73,11 +78,11 @@ const FRAMEWORK_CHIP = cn(
 );
 
 /** The three kinds of project, then a web app's framework. Arrow keys stay in the choice, not the step. */
-export function BuildChoice({ choice }: { choice: BuildChoiceState }) {
+export function BuildChoice({ choice, className }: { choice: Omit<BuildChoiceState, "kind">; className?: string }) {
   const keepArrows = (e: React.KeyboardEvent) => { if (e.key.startsWith("Arrow")) e.stopPropagation(); };
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps the radios' arrow keys from turning the step
-    <div className="mt-6 space-y-5" onKeyDown={keepArrows}>
+    <div className={cn("mt-6 space-y-5", className)} onKeyDown={keepArrows}>
       <RadioGroupPrimitive.Root value={choice.area} onValueChange={(v) => choice.setArea(v as Area)} aria-label="What you're building" className="grid grid-cols-3 gap-2">
         {AREAS.map((a) => (
           <RadioGroupPrimitive.Item key={a.id} value={a.id} className={AREA_CARD}>

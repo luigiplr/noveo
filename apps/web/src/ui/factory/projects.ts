@@ -8,6 +8,8 @@ import { loadChat } from "./chatLoad";
 import { projectName } from "@/projectNames";
 import { adoptNext, parkPreview, refreshTouched, show } from "./preview";
 import { refreshProjects } from "./projectList";
+import { askForProject } from "./startOver";
+import type { ProjectKind } from "@/kinds";
 import { getState, prefs, set, sleep } from "./store";
 import { newChat, stop } from "./turn";
 import { clearVersions, openHistory, snapshot } from "./versions";
@@ -66,19 +68,29 @@ export async function renameProject(id: string, name: string) {
 }
 
 export async function deleteProject(id: string) {
-  // The open one: this tab moves to the latest other project here (or a new one) first.
+  // The open one: this tab moves to the latest other project here first. With none left, it lets
+  // go of this one and Start a project asks for the next one's stack (StartProjectDialog.tsx).
+  let last: ProjectKind | null = null;
   if (id === getState().projectId) {
     const next = [...getState().projects].filter((p) => p.id !== id && !p.elsewhere).sort((a, b) => b.updatedAt - a.updatedAt)[0];
     if (next) await openProject(next.id);
-    else await newProject(projectName(getState().projects.map((p) => p.name)));
+    else {
+      last = getState().projects.find((p) => p.id === id)?.kind ?? "next";
+      stop();
+      parkPreview();
+      await linux.giveProjectAway();
+    }
   }
   await dropProject(id);
   await refreshProjects();
+  if (last) askForProject(last);
 }
 
-/** Several projects, one after another, with one refresh at the end. */
+/** Several projects, one after another, with one refresh at the end; the open one last, as deleteProject does it. */
 export async function deleteProjects(ids: string[]) {
-  try { for (const id of ids) await dropProject(id); } finally { await refreshProjects(); }
+  const open = getState().projectId;
+  try { for (const id of ids) if (id !== open) await dropProject(id); } finally { await refreshProjects(); }
+  if (open && ids.includes(open)) await deleteProject(open);
 }
 
 async function dropProject(id: string) {

@@ -163,9 +163,11 @@ export function createStackLayer(opts: { still: boolean; dark: boolean; fg: stri
   };
 }
 
-export type StackScene = { show(mark: Mark): void; dispose(): void };
+export type StackScene = { show(mark: Mark, place?: Place): void; dispose(): void };
+type Place = { scale: number; center: number };
 
-export function createStackScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; mark: Mark }): StackScene {
+/** `place`: where the logo sits, for a device drawn round it (WelcomeBuild.tsx PLACE). */
+export function createStackScene(container: HTMLElement, opts: { still: boolean; dark: boolean; fg: string; mark: Mark; place?: Place }): StackScene {
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
   renderer.setClearColor(0x000000, 0);
   container.appendChild(renderer.domElement);
@@ -174,6 +176,7 @@ export function createStackScene(container: HTMLElement, opts: { still: boolean;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   renderer.setPixelRatio(dpr);
   const layer = createStackLayer(opts);
+  if (opts.place) layer.setPlace(opts.place.scale, opts.place.center);
 
   let w = 0, h = 0;
   const draw = () => { if (w && h) renderer.render(layer.scene, layer.camera); };
@@ -193,7 +196,8 @@ export function createStackScene(container: HTMLElement, opts: { still: boolean;
   if (opts.still) draw();
 
   return {
-    show(mark) {
+    show(mark, place) {
+      if (place) layer.setPlace(place.scale, place.center);
       layer.show(mark);
       if (opts.still) draw(); else loop.wake();
     },

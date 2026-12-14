@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useState } from "react";
 import { projectName } from "@/projectNames";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
@@ -17,11 +17,10 @@ import { slugOf } from "@/wp/starter";
 import type { ProjectKind } from "@/projects";
 import { projectKinds, type ProjectStart } from "@/kinds";
 import { pickFolder } from "../ImportFolderDialog";
-import { markOf, ProjectMark } from "./ProjectMark";
+import { ProjectMark } from "./ProjectMark";
 import { PhpPicker } from "./PhpPicker";
 import { RestoreFlow } from "./RestoreFlow";
-import type { StackScene } from "../stackScene";
-import { useTheme } from "@/ui/theme";
+import { StackPicture } from "../StackPicture";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 import { createFrameworkProject } from "@/frameworkProject";
 import { Spinner } from "@/components/ui/spinner";
@@ -209,40 +208,5 @@ export function NewProjectDialog() {
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** The chosen stack's logo in points (stackScene.ts), re-forming as the stack changes. Loaded with
- *  the dialog; without WebGL the logo is drawn plainly instead. */
-function StackPicture({ kind, className }: { kind: ProjectKind; className: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const scene = useRef<StackScene | null>(null);
-  const [gl, setGl] = useState<"loading" | "on" | "off">("loading");
-  const { resolved } = useTheme();
-  const markNow = useEffectEvent(() => markOf(kind));
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    let gone = false;
-    void import("../stackScene").then(({ createStackScene }) => {
-      if (gone || !el.isConnected) return;
-      const css = getComputedStyle(document.documentElement);
-      try {
-        scene.current = createStackScene(el, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", fg: css.getPropertyValue("--foreground").trim(), mark: markNow() });
-        setGl("on");
-      } catch (e) { console.warn("[new project] no picture without WebGL", e); setGl("off"); }
-    }, () => setGl("off"));
-    return () => { gone = true; scene.current?.dispose(); scene.current = null; };
-  }, [resolved]);
-  const shown = useRef(kind);
-  useEffect(() => {
-    if (shown.current === kind) return;
-    shown.current = kind;
-    scene.current?.show(markOf(kind));
-  }, [kind]);
-  return (
-    <div ref={box} className={className}>
-      {gl === "off" && <div className="grid size-full place-items-center pb-16"><ProjectMark kind={kind} className="size-20 text-muted-foreground/50" /></div>}
-    </div>
   );
 }

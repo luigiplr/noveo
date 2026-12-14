@@ -5,6 +5,7 @@
 // all shown, Esc to stop. A project can also be dragged onto a folder. The view and the sort are
 // kept in this browser. The items are ProjectTiles.tsx; the folders, src/ui/projectFolders.ts.
 import { useEffect, useMemo, useState } from "react";
+import { useStartOver } from "@/ui/factory/startOver";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, Folder, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -70,6 +71,8 @@ export function AllProjects() {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  // The last project went: Start a project takes over, and this steps aside.
+  const startOver = useStartOver() !== null;
 
   useEffect(() => {
     const show = () => setOpen(true);
@@ -103,8 +106,9 @@ export function AllProjects() {
   }, [folders, sorted, sort]);
   const showFolders = !q && !inFolder && stack === "all" && !selecting;
 
-  // The open project, and one open in another tab, can't be deleted from here.
-  const selectable = (p: ProjectMeta) => p.id !== projectId && !p.elsewhere;
+  // One open in another tab can't be deleted from here. The open one can: it goes last, and with
+  // nothing left Start a project asks for the next (StartProjectDialog.tsx).
+  const selectable = (p: ProjectMeta) => !p.elsewhere;
   const chosen = projects.filter((p) => picked.has(p.id) && selectable(p));
   // Moving doesn't touch a project's files: the open one can move too.
   const movable = projects.filter((p) => picked.has(p.id));
@@ -140,6 +144,7 @@ export function AllProjects() {
     name: f.name, projects: f.projects, onOpen: () => setFolder(f.name), disabled: selecting,
     renaming: renamingFolder === f.name, onRenamed: () => setRenamingFolder(null), onRename: () => setRenamingFolder(f.name),
   });
+  if (startOver && open) close();
   const empty = shown.length === 0 && !(showFolders && folderItems.length);
 
   return (
@@ -149,10 +154,12 @@ export function AllProjects() {
         // Esc stops selecting first, then leaves a folder, and closes the dialog only after that.
         onEscapeKeyDown={(e) => { if (selecting) { e.preventDefault(); stopSelecting(); } else if (inFolder && !renamingFolder) { e.preventDefault(); setFolder(null); } }}
         onKeyDown={(e) => {
-          if (!selecting || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a") return;
+          // ⌘A / Ctrl+A selects every project shown, selecting or not (a text field keeps its own).
+          if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "a") return;
           const t = e.target as HTMLElement;
           if (t.closest("input, textarea, [contenteditable='true']")) return;
           e.preventDefault();
+          setSelecting(true);
           pickAll();
         }}
       >

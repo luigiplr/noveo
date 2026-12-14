@@ -31,6 +31,7 @@ import { DeviceToggle } from "./DeviceToggle";
 import { bringBack, isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
 import { ClearProjectDialog } from "./ClearProjectDialog";
+import { StartProjectDialog } from "./StartProjectDialog";
 import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { OPEN_SETTINGS_EVENT } from "@/backend/command";
@@ -215,6 +216,7 @@ export function App() {
       <Suspense fallback={null}>{settingsSeen && <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />}</Suspense>
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
       <ClearProjectDialog />
+      <StartProjectDialog />
       <Toaster position={mobile ? "top-center" : "bottom-center"} />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />

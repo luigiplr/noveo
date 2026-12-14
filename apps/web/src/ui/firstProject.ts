@@ -3,9 +3,8 @@
 // makes that kind's project once Linux is up and lets the untouched "My app" go, so the visitor
 // starts in what they asked for with nothing left over.
 import type { ProjectKind } from "@/kinds";
-import { projectName } from "@/projectNames";
-import { isFrameworkKind } from "@/frameworks";
-import { deleteProject, getState, linuxReady, newProject, onFactory } from "./factory";
+import { deleteProject, getState, linuxReady, onFactory } from "./factory";
+import { createProjectOfKind } from "./projectOfKind";
 
 /** Resolves once the open project is known to be touched or not (the factory diffs it after boot). */
 function touchedKnown(): Promise<void> {
@@ -22,7 +21,6 @@ function untouched(): boolean {
 }
 
 let started = false;
-const names = () => getState().projects.map((p) => p.name);
 
 /**
  * Opens a new project of `kind` once Linux is up: the welcome always ends in a fresh project of
@@ -39,17 +37,7 @@ export async function startFirstProject(kind: ProjectKind): Promise<void> {
   const unused = untouched();
   const starterKind = getState().projects.find((p) => p.id === starter)?.kind ?? "next";
   if (kind === "next" && unused && starterKind === "next") return;
-  let id: string;
-  if (kind === "next") {
-    await newProject(projectName(names()));
-    id = getState().projectId ?? "";
-  } else if (kind === "wordpress") {
-    const { createWordPressProject } = await import("@/wp/actions");
-    id = await createWordPressProject(projectName(names()), "plugin");
-  } else if (isFrameworkKind(kind)) {
-    const { createFrameworkProject } = await import("@/frameworkProject");
-    id = await createFrameworkProject(projectName(names()), kind);
-  } else return;
+  const id = await createProjectOfKind(kind);
   if (!starter || starter === id) return;
   // Only a starter nobody has used goes; anything else stays in the project list.
   if (unused) await deleteProject(starter).catch((e) => console.warn("[welcome] kept the starter project", e));
