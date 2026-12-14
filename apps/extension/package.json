@@ -1,7 +1,7 @@
 {
   "name": "@noveo/extension",
   "license": "Apache-2.0",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Noveo Network: Noveo's connection to the web, straight from your browser.",
   "private": true,
   "type": "module",
