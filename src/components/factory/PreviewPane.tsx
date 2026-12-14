@@ -22,6 +22,7 @@ import { SessionBadge } from "./collab/People";
 import { Spinner } from "@/components/ui/spinner";
 import { CommentsLayer } from "./comments/CommentsLayer";
 import { DesignSlot } from "./design/DesignSlot";
+import { markOf } from "./wp/ProjectMark";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -62,6 +63,9 @@ export function PreviewPane() {
   const pane = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const phase = useFactory((s) => s.phase);
+  // Once Linux is up, what's starting is the stack itself (its dev server, its first page): its logo
+  // forms in the boot scene in place of the mark.
+  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
   const loaded = useFactory((s) => s.frame.loaded);
   // A page that is still rendering reads as blank for a moment: wait before calling it empty.
   const rawBlank = useFactory((s) => s.frame.blank);
@@ -257,7 +261,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} word={booting || firstLoad ? firstWord : comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} logo={phase === "ready" ? markOf(kind).path : null} word={booting || firstLoad ? firstWord : comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         {!scene && <DesignSlot />}

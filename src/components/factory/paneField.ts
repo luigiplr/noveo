@@ -42,6 +42,9 @@ export type PaneField = {
   setLayout(layout: PaneLayout): void;
   /** Boot progress (0..1) and the word under the mark. */
   setBoot(progress: number, word: string): void;
+  /** While the stack itself starts (its dev server, WordPress): its logo (a 24-unit SVG path) in
+   *  place of the mark; null for the mark. */
+  setLogo(path: string | null): void;
   /** What the agent is doing (the factory's activity): any step quickens the typing. */
   setActivity(activity: string): void;
   /** The file the agent is in, as it really is (paneCode.ts); null leaves the page showing as it is. */
@@ -232,7 +235,7 @@ const editStart = (variant: number) => Math.min(CODE_LINES - 5, 3 + (variant % 8
 const editRemoved = (variant: number) => 1 + (variant % 2);
 
 type Layout =
-  | { kind: "boot"; word: string }
+  | { kind: "boot"; word: string; logo?: string }
   | { kind: "idle"; ui: number }
   // verb: new (typed from the top), edit (the rest there, a few lines typed in as a change), open (all there).
   // rows: the real file's lines (from `first`); without them, a made-up file.
@@ -369,6 +372,26 @@ function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: num
   return out;
 }
 
+/** `n` points inside a 24-unit SVG path (a stack's logo), centred, in units of its size, y down. */
+function logoPoints(path: string, n: number, rand: () => number): Float32Array {
+  const G = 160;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = G;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.scale(G / 24, G / 24);
+  ctx.fill(new Path2D(path));
+  const data = ctx.getImageData(0, 0, G, G).data;
+  const inside: number[] = [];
+  for (let i = 0; i < G * G; i++) if (data[i * 4 + 3] > 128) inside.push(i);
+  const out = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const at = inside.length ? inside[Math.floor(rand() * inside.length)] : 0;
+    out[i * 2] = ((at % G) + rand()) / G - 0.5;
+    out[i * 2 + 1] = (Math.floor(at / G) + rand()) / G - 0.5;
+  }
+  return out;
+}
+
 export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null }): PaneField {
   let alive = true, revoked = false;
   const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); }, "pane");
@@ -496,7 +519,11 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       const [cx, cy, r] = markAt();
       const wb = boxes.word ?? { x: cx - 100, y: cy + r * 1.9, w: 200, h: 34 };
       fillText(textPoints(l.word, { x: wb.x + wb.w / 2, y: wb.y + wb.h / 2, px: wb.px ?? wb.h * 0.7, align: "center" }, NT, rand));
-      fillPic(Array.from({ length: NS }, () => {
+      if (l.logo) {
+        // The stack's logo, over the mark's spot and about its size, a few points glinting.
+        const pts = logoPoints(l.logo, NS, rand), s = r * 2.3;
+        fillPic(Array.from({ length: NS }, (_, i) => [cx + pts[i * 2] * s, cy + pts[i * 2 + 1] * s, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, rand() < 0.05 && jitter === 1 ? 1 : 0]));
+      } else fillPic(Array.from({ length: NS }, () => {
         const [mx, my, dot] = markPoint(rand);
         // On dark a few arch points glint blue too; on light the blue stays on the dot (same rand() calls either way).
         return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04 + (dot ? 2 : 0), MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
@@ -639,6 +666,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   // --- the states -------------------------------------------------------------------------
   let mode: PaneMode | null = null, last: PaneMode | null = null;
   let bootGoal = 0, word = "Starting", fileN = 0, variant = 0, burst = 0;
+  let logo: string | null = null;
+  const bootLayout = (w: string): Layout => (logo ? { kind: "boot", word: w, logo } : { kind: "boot", word: w });
   let pointerGoal = 0;
   const caretAt = (lines: typeof linesA, head: number): [number, number] => {
     if (!lines.length) return [0, 0];
@@ -650,8 +679,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let real: CodePage | null = null;
   const codeLayout = (p: CodePage): Layout => ({ kind: "code", variant: ++variant, file: p.file, verb: p.verb, rows: p.rows, first: p.first });
   function enter(next: PaneMode | null) {
-    if (next === "boot") want({ kind: "boot", word });
-    else if (next === "idle") want(last === "boot" ? { kind: "boot", word: "Ready" } : { kind: "idle", ui: 0 });
+    if (next === "boot") want(bootLayout(word));
+    else if (next === "idle") want(last === "boot" ? bootLayout("Ready") : { kind: "idle", ui: 0 });
     else if (next === "working") want(layoutB?.kind === "code" ? layoutB : real ? codeLayout(real) : { kind: "code", variant, file: FILES[fileN % FILES.length], verb: "new" });
     else if (next === "failed") want({ kind: "failed" });
     else if (next === "reveal") want({ kind: "outline", v: outlineV });
@@ -793,7 +822,14 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     },
     setBoot(p, next) {
       bootGoal = Math.max(bootGoal, Math.min(1, p));
-      if (next !== word) { word = next; if (mode === "boot") want({ kind: "boot", word }); }
+      if (next !== word) { word = next; if (mode === "boot") want(bootLayout(word)); }
+      if (opts.still) wake();
+    },
+    setLogo(path) {
+      const next = path || null;
+      if (next === logo) return;
+      logo = next;
+      if (mode === "boot") want(bootLayout(word));
       if (opts.still) wake();
     },
     setActivity(activity) {

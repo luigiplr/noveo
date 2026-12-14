@@ -12,7 +12,8 @@ import { pullLiveSite, updateWordPressSettings } from "@/wp/actions";
 import { PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
 import { Spinner } from "@/components/ui/spinner";
 import { AddressField } from "../PreviewBar";
-import { ProjectMark } from "./ProjectMark";
+import { PaneScene } from "../PaneScene";
+import { markOf, ProjectMark } from "./ProjectMark";
 
 /** The open WordPress project's site: the WordPress host's frame, and what shows while it starts. */
 export function WordPressPane() {
@@ -23,17 +24,23 @@ export function WordPressPane() {
   const box = useCallback((el: HTMLDivElement | null) => attachHost(el), []);
   const busy = phase === "loading" || phase === "booting";
 
+  // Until the site is ready: the boot scene with WordPress's logo (the rest of the app's projects
+  // show their stack's the same way), over the host's own loading page, and what it's doing under it.
+  const starting = phase === "off" || phase === "loading" || phase === "booting";
   return (
     <div className="absolute inset-0 bg-muted/40">
       <div ref={box} className="absolute inset-0" />
-      {/* The host page shows its own progress once it loads; this covers the moment before. */}
-      {(phase === "off" || phase === "loading") && (
-        <div className="absolute inset-0 grid place-items-center bg-background">
-          <div role="status" aria-live="polite" className="flex w-60 flex-col items-center gap-3">
-            <span className="text-ui text-muted-foreground">{caption || "Loading WordPress"}</span>
-            <span className="h-[3px] w-full overflow-hidden rounded-full bg-muted">
-              <span className="block h-full bg-foreground transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${Math.max(4, fraction * 100)}%` }} />
-            </span>
+      <PaneScene mode={starting ? "boot" : null} logo={markOf("wordpress").path} word="Starting" />
+      {starting && (
+        <div className="absolute inset-0 z-30 grid place-items-center p-6">
+          <div role="status" aria-live="polite" className="flex w-full max-w-md flex-col items-center text-center">
+            <div data-scene-mark className="mb-7 size-36" />
+            <p className="leading-none">
+              <span data-scene-word className="inline-block px-1 text-[30px] leading-[44px] font-medium tracking-[-0.02em] text-transparent select-none">Starting</span>
+            </p>
+            <p data-void-text="tight" className="mt-2.5 min-h-6 text-sm leading-6 tracking-[-0.006em] text-balance text-muted-foreground tabular-nums">
+              {caption || "Loading WordPress"}{fraction > 0 && fraction < 1 ? ` · ${Math.round(fraction * 100)}%` : ""}
+            </p>
           </div>
         </div>
       )}

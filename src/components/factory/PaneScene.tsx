@@ -36,7 +36,8 @@ function holes(texts: HTMLElement[], box: DOMRect): string {
 /** Seconds the scene takes to leave: the ground and the points dissolve together, and the app comes up through them. */
 const LEAVE_MS = 400;
 
-export function PaneScene({ mode, activity = "", word = "Starting", outline = null }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null }) {
+/** logo: while the stack itself starts, its logo (a 24-unit SVG path) forms in place of the mark. */
+export function PaneScene({ mode, activity = "", word = "Starting", outline = null, logo = null }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null; logo?: string | null }) {
   const [mounted, setMounted] = useState(mode !== null);
   const [shown, setShown] = useState<PaneMode | null>(mode);
   const [leaving, setLeaving] = useState(false);
@@ -132,7 +133,9 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   useEffect(() => { if (gl === "ok") scene.current?.setLayout(JSON.parse(layoutKey)); }, [gl, layoutKey]);
   useEffect(() => { if (gl === "ok") scene.current?.setOutline(outline); }, [gl, outline]);
   useEffect(() => { if (gl === "ok" && mode) scene.current?.setMode(mode); }, [gl, mode]);
-  useEffect(() => { if (gl === "ok") scene.current?.setBoot(progress, word); }, [gl, progress, word]);
+  // Linux's progress forms the mark; a stack's logo shows once Linux is up, so it's whole.
+  useEffect(() => { if (gl === "ok") scene.current?.setBoot(logo ? 1 : progress, word); }, [gl, progress, word, logo]);
+  useEffect(() => { if (gl === "ok") scene.current?.setLogo(logo); }, [gl, logo]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);
   // The page is the same while its call is (paneField compares keys).
@@ -146,7 +149,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
     <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")} style={leaving ? { transition: `opacity ${LEAVE_MS}ms cubic-bezier(.4,0,.2,1)` } : undefined}>
       <div className="absolute inset-0 bg-background" />
       <div ref={canvas} className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}>
-        {gl === "none" && <Fallback mode={shown} found={found} word={word} term={term} page={page} />}
+        {gl === "none" && <Fallback mode={shown} found={found} word={word} term={term} page={page} logo={logo} />}
       </div>
     </div>
   );
@@ -160,7 +163,16 @@ function themeScene(scene: PaneField, host: HTMLElement, dark: boolean) {
 }
 
 /** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */
-function Fallback({ mode, found, word, term, page }: { mode: PaneMode | null; found: Found; word: string; term: TermLine[]; page: CodePage | null }) {
+function Fallback({ mode, found, word, term, page, logo }: { mode: PaneMode | null; found: Found; word: string; term: TermLine[]; page: CodePage | null; logo?: string | null }) {
+  if (mode === "boot" && found.mark && logo) {
+    const [x, y, r] = found.mark, s = r * 2.3, wb = found.word;
+    return (
+      <>
+        <svg viewBox="0 0 24 24" className="absolute fill-current text-foreground/40" style={{ left: x - s / 2, top: y - s / 2, width: s, height: s }} aria-hidden><path d={logo} /></svg>
+        {wb && <p className="absolute text-center text-[22px] font-medium tracking-tight" style={{ left: wb.x, top: wb.y, width: wb.w, lineHeight: `${wb.h}px` }}>{word}</p>}
+      </>
+    );
+  }
   // The n (x 28 on the mark's 64 grid) over the spot, as the points are (voidField.ts markPoint): the box moves 4/64 right.
   if (mode === "boot" && found.mark) {
     const [x, y, r] = found.mark, s = r * (64 / 17), wb = found.word;
