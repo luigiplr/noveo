@@ -36,6 +36,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      # With the Apple secrets set, Tauri signs the app with the Developer ID, notarizes and
+      # staples it, and the updater bundle is made from that app. Without them the build is
+      # ad-hoc signed and stays out of the update feed (scripts/relay-update-manifest.mjs).
+      - name: Use the Apple signing secrets
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              echo "$name<<APPLE_EOF" >> "$GITHUB_ENV"; printenv "$name" >> "$GITHUB_ENV"; echo "APPLE_EOF" >> "$GITHUB_ENV"
+            done
+          else
+            echo "::warning::Apple signing secrets are missing: this macOS build is ad-hoc signed and won't be offered as an update."
+          fi
       - name: Build Noveo Relay
         run: pnpm --filter @noveo/relay-desktop build
         env:
@@ -46,6 +67,10 @@ jobs:
         run: |
           mkdir -p artifacts
           if [ "${{ matrix.name }}" = "macOS" ]; then
+            app="desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app"
+            # The update feed offers this build to Macs only if Apple notarized it (a stapled ticket).
+            mkdir -p flags
+            if xcrun stapler validate "$app" && spctl --assess --type execute "$app"; then touch flags/macos-notarized; fi
             # A zip made by ditto keeps the app's bundle attributes; it is the name the site links to.
             ditto -c -k --sequesterRsrc --keepParent "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app" "artifacts/noveo-relay-macos.zip"
             cp "desktop/src-tauri/target/release/bundle/macos/Noveo Relay.app.tar.gz" "artifacts/noveo-relay-macos.app.tar.gz"
@@ -62,6 +87,12 @@ jobs:
           name: noveo-relay-${{ matrix.name }}
           path: artifacts/*
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'macOS'
+        with:
+          name: relay-flags
+          path: flags
+          if-no-files-found: ignore
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
@@ -85,8 +116,15 @@ jobs:
           pattern: noveo-relay-*
           path: artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: relay-flags
+          path: flags
       - name: Write latest.json
-        run: node scripts/relay-update-manifest.mjs artifacts "$TAG"
+        run: |
+          if [ -f flags/macos-notarized ]; then export MACOS_NOTARIZED=1; else echo "::warning::macOS isn't notarized: latest.json leaves Macs out."; fi
+          node scripts/relay-update-manifest.mjs artifacts "$TAG"
         env:
           TAG: ${{ github.ref_name }}
       - name: Upload latest.json

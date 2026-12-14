@@ -6,16 +6,25 @@
 // WebCrypto key: script can sign with it but never read it. Every request is signed, never
 // carrying the key (desktop/src-tauri/src/pairing.rs has the format), and each signature works
 // once, within a minute. A token pasted from the Relay's menu becomes the key for id "main".
+//
+// A Relay from before signed requests (0.1.19 and older) takes its token as a bearer header
+// instead. Its /pair hands out that token, so this page keeps it as it is ("legacy") and sends it
+// the old way; once that Relay updates, the same token signs as "main" and the plain copy is dropped.
+// It goes when no Mac is left on 0.1.19 (Mac updates wait on notarization).
 import { kv } from "@/ui/kv";
 
 export const RELAY_URL = "http://127.0.0.1:47832";
 export const RELAY_EVENT = "v0id:relay-needed";
 const AUTH_HEADER = "x-noveo-relay";
+const LEGACY_HEADER = "x-v0id-relay";
 const KEY_KEY = "network.relayKey";
 /** Where a pasted token was kept before signed requests; moved to KEY_KEY on first use. */
 const LEGACY_TOKEN_KEY = "network.relayToken";
 
-type Credential = { id: string; key: CryptoKey };
+type Signed = { id: string; key: CryptoKey };
+type Legacy = { id: "legacy"; token: string };
+type Credential = Signed | Legacy;
+const isLegacy = (c: Credential): c is Legacy => "token" in c;
 
 export class RelayUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "RelayUnavailable"; }
@@ -29,17 +38,19 @@ const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toStr
 
 async function credential(): Promise<Credential | null> {
   const saved = await kv.get<Credential>(KEY_KEY);
-  if (saved?.id && saved.key) return saved;
-  const legacy = (await kv.get<string>(LEGACY_TOKEN_KEY))?.trim();
-  if (!legacy) return null;
-  const moved = { id: "main", key: await toKey(legacy) };
+  if (saved?.id && ("key" in saved || "token" in saved)) return saved;
+  const token = (await kv.get<string>(LEGACY_TOKEN_KEY))?.trim();
+  if (!token) return null;
+  const moved: Legacy = { id: "legacy", token };
   await kv.set(KEY_KEY, moved);
   await kv.del(LEGACY_TOKEN_KEY);
   return moved;
 }
 
+const save = (cred: Credential) => kv.set(KEY_KEY, cred);
+
 /** The auth value for one request: `<id>.<ms>.<nonce>.<hex HMAC>` over method, path, time, nonce and the body's hash. */
-async function sign(cred: Credential, method: string, path: string, body: Uint8Array<ArrayBuffer> = new Uint8Array()): Promise<string> {
+async function sign(cred: Signed, method: string, path: string, body: Uint8Array<ArrayBuffer> = new Uint8Array()): Promise<string> {
   const ts = String(Date.now());
   const nonce = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
   const bodyHash = hex(await crypto.subtle.digest("SHA-256", body));
@@ -50,39 +61,73 @@ async function sign(cred: Credential, method: string, path: string, body: Uint8A
 /** Whether this browser is paired with a Relay (it may not be running). */
 export async function relayPaired(): Promise<boolean> { return !!(await credential().catch(() => null)); }
 
-/** A signed auth value for the Wisp WebSocket's query (src/guestWisp.ts): "GET" and `path`, good once. */
-export async function relayWispAuth(path = "/"): Promise<string | null> {
+/** The header that authorizes one request. */
+async function authHeader(cred: Credential, method: string, path: string, body?: Uint8Array<ArrayBuffer>): Promise<Record<string, string>> {
+  return isLegacy(cred) ? { [LEGACY_HEADER]: cred.token } : { [AUTH_HEADER]: await sign(cred, method, path, body) };
+}
+
+/** The Wisp WebSocket's query (src/guestWisp.ts): a one-time signature, or an old Relay's token. */
+export async function relayWispQuery(path = "/"): Promise<string | null> {
   const cred = await credential().catch(() => null);
-  return cred ? sign(cred, "GET", path) : null;
+  if (!cred) return null;
+  return isLegacy(cred) ? `token=${encodeURIComponent(cred.token)}` : `auth=${encodeURIComponent(await sign(cred, "GET", path))}`;
 }
 
-/** Pairs by hand with the token from the Relay's menu; an empty value unpairs. */
-export async function saveRelayToken(value: string): Promise<void> {
-  const trimmed = value.trim();
-  await kv.del(LEGACY_TOKEN_KEY);
-  if (trimmed) await kv.set(KEY_KEY, { id: "main", key: await toKey(trimmed) });
-  else await kv.del(KEY_KEY);
-}
+type Health = { wisp?: number; callbacks?: unknown };
 
-/** A paired POST to /health, with what it answers; null when the Relay isn't there or refuses. */
-async function pairedHealth(cred: Credential): Promise<{ wisp?: number; callbacks?: unknown } | null> {
+/** A paired POST to /health: its answer, "refused" when the Relay is up but turns this pairing away, or null when it isn't there. */
+async function pairedHealth(cred: Credential): Promise<Health | "refused" | null> {
   try {
     const r = await fetch(`${RELAY_URL}/health`, {
       method: "POST",
-      headers: { [AUTH_HEADER]: await sign(cred, "POST", "/health") },
+      headers: await authHeader(cred, "POST", "/health"),
       cache: "no-store",
       signal: AbortSignal.timeout(1200),
     });
+    if (r.status === 401 || r.status === 403) return "refused";
     return r.ok ? await r.json() : null;
   } catch {
     return null;
   }
 }
 
-/** The paired Relay's /health answer (wisp port, sign-in ports), or null. */
-export async function relayHealth(): Promise<{ wisp?: number; callbacks?: unknown } | null> {
+/**
+ * A token from the menu: signs as "main" on a current Relay, or is sent as it is to an old one.
+ * Returns the credential that worked (saved), "refused", or null when no Relay answered.
+ */
+async function tryToken(token: string): Promise<Credential | "refused" | null> {
+  const signed: Signed = { id: "main", key: await toKey(token) };
+  const first = await pairedHealth(signed);
+  if (first && first !== "refused") { await save(signed); return signed; }
+  if (!first) return null;
+  const legacy: Legacy = { id: "legacy", token };
+  const old = await pairedHealth(legacy);
+  if (old && old !== "refused") { await save(legacy); return legacy; }
+  return old;
+}
+
+/** Pairs by hand with the token from the Relay's menu; an empty value unpairs. */
+export async function saveRelayToken(value: string): Promise<void> {
+  const trimmed = value.trim();
+  await kv.del(LEGACY_TOKEN_KEY);
+  if (!trimmed) { await kv.del(KEY_KEY); return; }
+  // Kept as a key that can't be read back unless the Relay running now is an old one.
+  if (!(await tryToken(trimmed))) await save({ id: "main", key: await toKey(trimmed) });
+}
+
+/**
+ * The paired Relay's /health answer, or null. A Relay that turns the pairing away (it updated,
+ * or this page's key predates it) is paired again once: an updated Relay keeps its menu token,
+ * which then signs as "main", and /pair covers the rest.
+ */
+export async function relayHealth(): Promise<Health | null> {
   const cred = await credential().catch(() => null);
-  return cred ? pairedHealth(cred) : null;
+  if (!cred) return null;
+  const health = await pairedHealth(cred);
+  if (health !== "refused") return health;
+  const fixed = isLegacy(cred) ? await tryToken(cred.token) : null;
+  if (fixed && fixed !== "refused") return relayHealth();
+  return (await relayPair()) ? relayHealth() : null;
 }
 
 /**
@@ -94,8 +139,11 @@ export async function relayHealth(): Promise<{ wisp?: number; callbacks?: unknow
  */
 export async function relayHealthy(pairing?: string, userAsked = false): Promise<boolean> {
   try {
-    const cred = pairing ? { id: "main", key: await toKey(pairing.trim()) } : await credential();
-    if (cred) return !!(await pairedHealth(cred));
+    if (pairing) {
+      const tried = await tryToken(pairing.trim());
+      return !!tried && tried !== "refused";
+    }
+    if (await credential()) return !!(await relayHealth());
     if (!userAsked) return false;
     const r = await fetch(`${RELAY_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(1200) });
     return r.ok;
@@ -114,19 +162,23 @@ export async function relayCallbacks(): Promise<number[]> {
 
 /**
  * Pairs with a running Relay without pasting: it gives a key of its own to a Noveo page only
- * (its Origin, which a page can't forge). False when no Relay answers, or one from before signed
- * requests, which this page can't use.
+ * (its Origin, which a page can't forge); an old Relay gives its token. False when no Relay
+ * answers, or one from before /pair.
  */
 export async function relayPair(): Promise<boolean> {
   try {
     const r = await fetch(`${RELAY_URL}/pair`, { cache: "no-store", signal: AbortSignal.timeout(1200) });
     if (!r.ok) return false;
-    const { id, key } = await r.json() as { id?: string; key?: string };
-    if (!id || !/^[0-9a-f]{16,32}$/i.test(id) || !key || !/^[0-9a-f]{64}$/i.test(key)) return false;
-    const cred = { id, key: await toKey(key) };
+    const { id, key, token } = await r.json() as { id?: string; key?: string; token?: string };
+    let cred: Credential;
+    if (id && /^[0-9a-f]{16,32}$/i.test(id) && key && /^[0-9a-f]{64}$/i.test(key)) cred = { id, key: await toKey(key) };
+    else if (token && /^[0-9a-f]{64}$/i.test(token)) cred = { id: "legacy", token };
+    else return false;
+    const health = await pairedHealth(cred);
+    if (!health || health === "refused") return false;
     await kv.del(LEGACY_TOKEN_KEY);
-    await kv.set(KEY_KEY, cred);
-    return !!(await pairedHealth(cred));
+    await save(cred);
+    return true;
   } catch {
     return false;
   }
@@ -148,7 +200,7 @@ export async function relayCallback(signal?: AbortSignal, port: 1455 | 8976 = 14
   const cred = await credential();
   if (!cred) return null;
   const path = `/oauth/wait${port === 1455 ? "" : `?port=${port}`}`;
-  const r = await fetch(`${RELAY_URL}${path}`, { method: "POST", headers: { [AUTH_HEADER]: await sign(cred, "POST", path) }, signal });
+  const r = await fetch(`${RELAY_URL}${path}`, { method: "POST", headers: await authHeader(cred, "POST", path), signal });
   if (!r.ok) throw new Error(r.status === 408 ? "The sign-in timed out. Try again." : (await r.text()) || `Noveo Relay answered ${r.status}.`);
   const { url } = (await r.json()) as { url?: string };
   if (!url) throw new Error("Noveo Relay sent no address.");
@@ -174,7 +226,7 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
   try {
     res = await fetch(`${RELAY_URL}/fetch`, {
       method: "POST",
-      headers: { "content-type": "application/json", [AUTH_HEADER]: await sign(cred, "POST", "/fetch", payload) },
+      headers: { "content-type": "application/json", ...(await authHeader(cred, "POST", "/fetch", payload)) },
       body: payload,
       signal: req.signal,
     });
