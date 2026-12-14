@@ -23,7 +23,7 @@ State is local (`terraform.tfstate`, not committed); move it to a remote backend
 
 ## Pro: accounts, hosting and credits
 
-Free never needs any of this. Pro's pieces, and what each needs before `ACCOUNTS_LIVE` in
+Free never needs any of this. Pro's pieces, and what each needs before `ACCOUNTS_LIVE` (sign-in) and `PRO_LIVE` (plan, hosting, credits; also the Worker var `PRO_LIVE`) in
 `src/account/session.ts` turns on:
 
 - **Accounts** (`accounts.tf`, `worker/auth`): D1 `noveo-accounts`, schema in `migrations/`

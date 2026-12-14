@@ -3,10 +3,17 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Accounts are live once D1, the auth secrets and the OAuth apps exist (infra/accounts.tf,
- * worker/auth). Until then Settings shows no Noveo page and nothing here calls the server.
+ * Accounts are live: D1, the auth secrets and the OAuth apps exist (infra/accounts.tf,
+ * worker/auth). Off, Settings shows no Noveo page and nothing here calls the server.
  */
-export const ACCOUNTS_LIVE = false;
+export const ACCOUNTS_LIVE = true;
+
+/**
+ * Pro (hosting on noveo.site, model credits, the plan and its billing) is offered. Off, an account
+ * is only a sign-in: no plan, credits or Noveo hosting show. The Worker has its own switch, the
+ * PRO_LIVE var in wrangler.jsonc, so Stripe can't be reached around the app either.
+ */
+export const PRO_LIVE = false;
 
 export type AccountUser = { id: string; email: string; name: string; image?: string | null };
 export type AccountState = { status: "out" | "loading" | "in"; user: AccountUser | null };

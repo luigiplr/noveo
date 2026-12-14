@@ -4,14 +4,14 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { dollars, getCredits, type Credits } from "@/account/billing";
-import { useAccount } from "@/account/session";
+import { PRO_LIVE, useAccount } from "@/account/session";
 import { signOut } from "@/account/signIn";
 import { AccountAvatar } from "./AccountAvatar";
 import { Badge } from "@/components/ui/badge";
 
 /**
- * The top bar's account menu. It shows only once someone has signed in (for Pro's hosting or
- * credits): a visitor without an account sees nothing new in the top bar.
+ * The top bar's account menu. It shows only once someone has signed in: a visitor without an
+ * account sees nothing new in the top bar. Plan and credits show only while Pro is offered.
  */
 export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") => void }) {
   const user = useAccount((s) => s.user);
@@ -19,7 +19,7 @@ export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") 
   if (!user) return null;
   const total = credits ? credits.monthly + credits.topup : 0;
   return (
-    <DropdownMenu onOpenChange={(open) => { if (open) void getCredits().then(setCredits); }}>
+    <DropdownMenu onOpenChange={(open) => { if (open && PRO_LIVE) void getCredits().then(setCredits); }}>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label="Account" className="ml-1 grid size-8 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
           <AccountAvatar name={user.name} email={user.email} className="size-6.5" />
@@ -47,7 +47,7 @@ export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") 
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onOpen("account")}><UserRound className="size-4 text-muted-foreground" /> Account</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onOpen("billing")}><WalletCards className="size-4 text-muted-foreground" /> Plan and credits</DropdownMenuItem>
+        {PRO_LIVE && <DropdownMenuItem onSelect={() => onOpen("billing")}><WalletCards className="size-4 text-muted-foreground" /> Plan and credits</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void signOut()} className="text-muted-foreground"><LogOut className="size-4" /> Sign out</DropdownMenuItem>
       </DropdownMenuContent>

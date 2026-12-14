@@ -3,7 +3,7 @@
 // extension's deploy targets register beside them (src/ext/). Each target's code loads only
 // when it deploys.
 import { Registry } from "@/registry";
-import { accountState, ACCOUNTS_LIVE } from "@/account/session";
+import { accountState, PRO_LIVE } from "@/account/session";
 import { LOGO_PATHS } from "./logos";
 import { SITES_DOMAIN } from "./noveo";
 import { credentials, type CredentialProvider, type Credentials } from "./store";
@@ -38,7 +38,7 @@ export type DeployTarget = {
    * account, src/account). Truthy when signed in.
    */
   account?: () => unknown;
-  /** Noveo's own hosting: shown above the others in Publish, and only while accounts are live. */
+  /** Noveo's own hosting: shown above the others in Publish, and only while Pro is offered. */
   own?: boolean;
   /** Runs the deploy. `cred` is the saved credential, already renewed, when `needsAccount` (none with `account`). */
   deploy(ctx: DeployContext, cred: unknown): Promise<DeployOutcome>;
@@ -63,8 +63,8 @@ export async function targetConnected(id: ProviderId): Promise<boolean> {
   return !!(await credentials.get(id as CredentialProvider).catch(() => undefined));
 }
 
-/** Whether a target is offered here: Noveo's own hosting only while accounts are live. */
-export const targetOffered = (id: ProviderId) => deployTargets.has(id) && (!targetOf(id).own || ACCOUNTS_LIVE);
+/** Whether a target is offered here: Noveo's own hosting only while Pro is offered. */
+export const targetOffered = (id: ProviderId) => deployTargets.has(id) && (!targetOf(id).own || PRO_LIVE);
 
 /** The targets that serve the app at a link (Publish's hosts), in registry order. */
 export const hostIds = (): ProviderId[] => deployTargets.list().filter((t) => t.host).map((t) => t.id);
