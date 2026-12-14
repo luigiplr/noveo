@@ -188,7 +188,8 @@ export function createMoveScene(container: HTMLElement, opts: { still: boolean; 
     uniforms.uTime.value += dt;
     if (uniforms.uSettle.value !== target) {
       t = Math.min(1, t + dt / span);
-      uniforms.uSettle.value = start + (target - start) * t;
+      // Ease out: quick to set off, slow as it nears the step's mark.
+      uniforms.uSettle.value = start + (target - start) * (1 - (1 - t) * (1 - t));
     }
     draw();
   }, { still: opts.still });

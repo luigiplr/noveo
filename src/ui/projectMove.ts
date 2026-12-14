@@ -9,9 +9,10 @@ import * as projects from "@/projects";
 import { getState, openProject } from "./factory";
 
 type Moving = { id: string; name: string; kind?: string };
+export type MoveStep = "asked" | "opening" | "done";
 export type MoveState = {
   /** Asking to move a project here: the dialog is open; `phase` how far it got. */
-  ask: (Moving & { phase: "confirm" | "moving" | "failed"; note?: string }) | null;
+  ask: (Moving & { phase: "confirm" | "moving" | "failed"; note?: string; /** While moving: "asked" the other tab, "opening" here, "done". The dialog's picture shows it. */ step?: MoveStep }) | null;
   /** The project this tab had open went to another tab. */
   away: Moving | null;
 };
@@ -38,9 +39,10 @@ export const closeAsk = () => set({ ask: null });
 export async function moveHere(id: string) {
   const p = state.ask?.id === id ? state.ask : state.away?.id === id ? { ...state.away, phase: "confirm" as const } : null;
   if (!p) return;
-  set({ ask: { ...p, phase: "moving", note: undefined } });
-  // The dialog stays for the flight across (MoveProjectDialog.tsx), even when the move is quicker.
-  const flight = new Promise((r) => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 300 : 1700));
+  set({ ask: { ...p, phase: "moving", step: "asked", note: undefined } });
+  // The dialog's picture is the progress (MoveProjectDialog.tsx): it stays long enough for the flight, even when the move is quicker.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const flight = new Promise((r) => setTimeout(r, still ? 300 : 1400));
   let busy = false;
   const onBusy = (e: MessageEvent<Message>) => { if (e.data?.type === "move-busy" && e.data.id === id) busy = true; };
   channel?.addEventListener("message", onBusy);
@@ -55,8 +57,12 @@ export async function moveHere(id: string) {
     set({ ask: { ...p, phase: "failed", note: busy ? "The agent is working on it in the other tab. Try again when it's done." : "The other tab didn't let go of it. Close that tab, then try again." } });
     return;
   }
+  set({ ask: { ...p, phase: "moving", step: "opening", note: undefined } });
   try {
     await Promise.all([openProject(id), flight]);
+    // The logo lands in this tab, then the dialog goes.
+    set({ ask: { ...p, phase: "moving", step: "done", note: undefined } });
+    await new Promise((r) => setTimeout(r, still ? 0 : 650));
     set({ ask: null, away: null });
   } catch (e) {
     console.error("[move] open", e);
