@@ -1,0 +1,118 @@
+{
+  "built": "2026-12-14",
+  "base": "https://docs.noveo.dev/",
+  "sources": {
+    "nextjs": {
+      "label": "Next.js",
+      "file": "nextjs.f6f112fdc24f.json.gz",
+      "version": "vercel/next.js@8556743b21",
+      "license": "Next.js documentation, Copyright (c) 2025 Vercel, Inc. MIT License.",
+      "sections": 2768,
+      "bytes": 770968
+    },
+    "react": {
+      "label": "React",
+      "file": "react.4e30e6773b7a.json.gz",
+      "version": "reactjs/react.dev@3d9862bce9",
+      "license": "React documentation (react.dev) by Meta Platforms, Inc. and contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "sections": 1149,
+      "bytes": 344842
+    },
+    "shadcn": {
+      "label": "shadcn/ui",
+      "file": "shadcn.4970e46d5818.json.gz",
+      "version": "shadcn-ui/ui@c666d3cf93",
+      "license": "shadcn/ui documentation, Copyright (c) 2023 shadcn. MIT License.",
+      "sections": 1966,
+      "bytes": 254555
+    },
+    "radix": {
+      "label": "Radix Primitives",
+      "file": "radix.dea5553f1b4f.json.gz",
+      "version": "radix-ui/website@402e749613",
+      "license": "Radix Primitives documentation (radix-ui/website), Copyright (c) 2024 WorkOS. MIT License.",
+      "sections": 603,
+      "bytes": 84948
+    },
+    "drizzle": {
+      "label": "Drizzle ORM",
+      "file": "drizzle.e27952c7920a.json.gz",
+      "version": "drizzle-team/drizzle-orm-docs@c42c074ed6",
+      "license": "Drizzle ORM documentation (drizzle-team/drizzle-orm-docs) by Drizzle Team, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "sections": 399,
+      "bytes": 115509
+    },
+    "supabase": {
+      "label": "Supabase",
+      "file": "supabase.3ab8f3aaf1fc.json.gz",
+      "version": "supabase/supabase@342e6e2af6",
+      "license": "Supabase documentation (supabase/supabase), Copyright Supabase, Inc. Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).",
+      "sections": 766,
+      "bytes": 235166
+    },
+    "tailwind": {
+      "label": "Tailwind CSS v4",
+      "file": "tailwind.e153dcb2f697.json.gz",
+      "version": "tailwindlabs/tailwindcss.com@7f92c22133",
+      "license": "Tailwind CSS documentation is not openly licensed: titles, headings and class names only, with links to tailwindcss.com.",
+      "sections": 1444,
+      "bytes": 24496
+    },
+    "astro": {
+      "label": "Astro",
+      "file": "astro.9d0f1871d664.json.gz",
+      "version": "withastro/docs@8e54a23f42",
+      "license": "Astro documentation (withastro/docs), Copyright (c) 2022 withastro. MIT License.",
+      "sections": 2734,
+      "bytes": 645032
+    },
+    "svelte": {
+      "label": "Svelte",
+      "file": "svelte.48dbde5176b4.json.gz",
+      "version": "sveltejs/svelte@1850784b29",
+      "license": "Svelte documentation (sveltejs/svelte), Copyright (c) 2016-25 these people (github.com/sveltejs/svelte/graphs/contributors). MIT License.",
+      "sections": 734,
+      "bytes": 147835
+    },
+    "sveltekit": {
+      "label": "SvelteKit",
+      "file": "sveltekit.34ec86093814.json.gz",
+      "version": "sveltejs/kit@7fc7ee18c3",
+      "license": "SvelteKit documentation (sveltejs/kit), Copyright (c) 2020 these people (github.com/sveltejs/kit/graphs/contributors). MIT License.",
+      "sections": 591,
+      "bytes": 148903
+    },
+    "nuxt": {
+      "label": "Nuxt",
+      "file": "nuxt.d301c8605837.json.gz",
+      "version": "nuxt/nuxt@9c79a4cc0e",
+      "license": "Nuxt documentation (nuxt/nuxt), Copyright (c) 2016-present Nuxt Team. MIT License.",
+      "sections": 2011,
+      "bytes": 441927
+    },
+    "vite": {
+      "label": "Vite",
+      "file": "vite.71f49e715629.json.gz",
+      "version": "vitejs/vite@b021d811b9",
+      "license": "Vite documentation (vitejs/vite), Copyright (c) 2019-present VoidZero Inc. and Vite contributors. MIT License.",
+      "sections": 450,
+      "bytes": 128125
+    },
+    "react-router": {
+      "label": "React Router",
+      "file": "react-router.fae42b50716f.json.gz",
+      "version": "remix-run/react-router@954972db6b",
+      "license": "React Router documentation (remix-run/react-router), Copyright (c) React Training LLC 2015-2019, Copyright (c) Remix Software Inc. 2020-2021, Copyright (c) Shopify Inc. 2022-2023. MIT License.",
+      "sections": 1269,
+      "bytes": 206986
+    },
+    "expo": {
+      "label": "Expo",
+      "file": "expo.bc48798ba20e.json.gz",
+      "version": "expo/expo@17c607e3e2",
+      "license": "Expo documentation (expo/expo), Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). MIT License.",
+      "sections": 3567,
+      "bytes": 782123
+    }
+  }
+}

@@ -31,6 +31,8 @@ export type Target = {
    * folder each time), and how to use a saved file, with {path} for its path in the app.
    */
   images: { dir: string | null; use: string };
+  /** search_docs's sources for this kind (src/mcp/docs-manifest.json), searched when no source is named. */
+  docs: string[];
   /** This kind's own guide (guest/skills/<guide>): where its docs are, its conventions and traps. */
   guide: string;
   /** Built-in guides (guest/skills/<id>) that fit this kind. Guides the user added always show. */
@@ -44,7 +46,6 @@ const DESIGN = ["design", "frontend-design", "design-taste", "web-design-guideli
 const NODE_CHECK = "call check_preview (pass path for another route). Fix every build or runtime error it reports.";
 
 const SVELTE: SuggestedConnection = { name: "Svelte docs", url: "https://mcp.svelte.dev/mcp", auth: "none", hint: "Svelte and SvelteKit docs, and a code checker" };
-const ASTRO: SuggestedConnection = { name: "Astro docs", url: "https://mcp.docs.astro.build/mcp", auth: "none", hint: "Search the Astro docs" };
 const EXPO: SuggestedConnection = { name: "Expo", url: "https://mcp.expo.dev/mcp", auth: "oauth", hint: "Expo docs and your EAS builds, with your Expo account" };
 
 export const TARGETS: Record<TargetKind, Target> = {
@@ -55,6 +56,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "public/images", use: "import it rather than writing the URL (the preview runs under a base path): import img from \"@/{path}\"; then <Image src={img} alt=\"…\" /> (next/image) or <img src={img.src} alt=\"…\" />." },
+    docs: ["nextjs", "react", "shadcn", "radix", "drizzle", "supabase", "tailwind"],
     guide: "nextjs",
     guides: [...DESIGN, "nextjs", "vercel-react-best-practices", "database"],
     connections: [],
@@ -70,6 +72,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "src/assets/images", use: "import it with a path relative to the file that uses it (import hero from \"./assets/images/…\"), then <img src={hero} alt=\"…\" />. Vite adds the base path." },
+    docs: ["vite", "react", "shadcn", "tailwind"],
     guide: "vite",
     guides: [...DESIGN, "vite", "antfu-vite", "vercel-react-best-practices"],
     connections: [],
@@ -85,6 +88,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "public/images", use: "refer to it relative to the page, without a leading slash: <img src=\"{url}\" alt=\"…\">, so the base path holds." },
+    docs: ["vite", "tailwind"],
     guide: "vite",
     guides: [...DESIGN, "vite", "antfu-vite"],
     connections: [],
@@ -100,9 +104,10 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "src/assets/images", use: "import it with a path relative to the page or component (import hero from \"../assets/images/…\"), then <Image src={hero} alt=\"…\" /> from astro:assets." },
+    docs: ["astro", "tailwind", "drizzle"],
     guide: "astro",
     guides: [...DESIGN, "astro", "database"],
-    connections: [ASTRO],
+    connections: [], // search_docs has Astro's docs; its docs server needs the extension or Relay
   },
   sveltekit: {
     kind: "sveltekit",
@@ -115,6 +120,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "src/lib/images", use: "import it: import hero from \"$lib/images/…\"; then <img src={hero} alt=\"…\" />. Vite adds the base path." },
+    docs: ["svelte", "sveltekit", "tailwind", "drizzle"],
     guide: "sveltekit",
     guides: [...DESIGN, "sveltekit", "svelte-core-bestpractices", "database"],
     connections: [SVELTE],
@@ -129,6 +135,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "app/assets/images", use: "import it in <script setup>: import hero from \"~/assets/images/…\"; then <img :src=\"hero\" alt=\"…\" />." },
+    docs: ["nuxt", "tailwind", "drizzle"],
     guide: "nuxt",
     guides: [...DESIGN, "nuxt", "antfu-nuxt", "vue", "database"],
     connections: [],
@@ -144,6 +151,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "app/assets/images", use: "import it with a path relative to the route (import hero from \"../assets/images/…\"), then <img src={hero} alt=\"…\" />. Vite adds the base path." },
+    docs: ["react-router", "react", "shadcn", "tailwind", "drizzle"],
     guide: "react-router",
     guides: [...DESIGN, "react-router", "vercel-react-best-practices", "database"],
     connections: [],
@@ -160,6 +168,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: NODE_CHECK,
     browse: true,
     images: { dir: "assets/images", use: "load it with require and a path relative to the screen: <Image source={require(\"../assets/images/…\")} style={{ width, height }} /> from react-native." },
+    docs: ["expo", "react"],
     guide: "expo",
     guides: ["frontend-design", "expo", "expo-overview", "expo-router", "expo-native-ui", "vercel-react-native-skills"],
     connections: [EXPO],
@@ -176,11 +185,15 @@ export const TARGETS: Record<TargetKind, Target> = {
     check: "call check_preview with the page's path (/, /wp-admin/…): it opens it in the panel and lists the PHP errors since your change. Fix them, then `wp eval` to confirm the code does what it should (an option set, a post type registered, a shortcode's output). The panel is on another origin: the clicking tools and design_review can't see it.",
     browse: false,
     images: { dir: null, use: "refer to it from PHP with plugins_url( \"<path inside the plugin>\", __FILE__ ) in a plugin, or get_theme_file_uri( \"<path inside the theme>\" ) in a theme, escaped with esc_url." },
+    docs: [],
     guide: "wordpress",
     guides: ["frontend-design", "web-design-guidelines", "wordpress"],
     connections: [],
   },
 };
+
+/** search_docs's sources before a project is open: Next.js's, the default kind. */
+export const DEFAULT_DOCS: readonly string[] = ["nextjs", "react", "shadcn", "radix", "drizzle", "supabase", "tailwind"];
 
 /** A project's target: its kind's, or Next.js for one without a known kind (an extension's, say). */
 export const targetOf = (kind: string | undefined): Target => TARGETS[(kind ?? "next") as TargetKind] ?? TARGETS.next;

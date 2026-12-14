@@ -27,6 +27,8 @@ The preview reaches the dev server at `/preview` on port 3000. `vite.config.js` 
 
 ## Checking an API
 
+`search_docs` searches this framework's docs, indexed in the tab: start there. Then:
+
 1. The types that ship with this exact version: `node_modules/vite/dist/node/index.d.ts` (grep for the option, then read its comment).
 2. Online: `https://vite.dev/llms.txt` lists the docs; `https://vite.dev/config/` has every option. These may need the visitor's extension or Relay.
 

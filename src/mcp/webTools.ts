@@ -61,13 +61,13 @@ export const WEB_TOOLS: Tool[] = [
   },
   {
     name: "search_docs",
-    description: "Search the bundled docs, offline: Next.js App Router, React (react.dev), shadcn/ui, Radix Primitives, Drizzle ORM (Postgres), Supabase (database and auth) and Tailwind CSS v4. Returns the best sections with their URLs and text (Tailwind: titles and links only; web_fetch the URL to read it). Use it first for how-to and API questions about these.",
+    description: "Search framework and library docs, indexed in the tab. Without source it searches the ones for this project's kind (the prompt lists them); source picks any one. Returns the best sections with their URLs and text (Tailwind: titles and links only; web_fetch the URL to read it). Use it first for how-to and API questions about these.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
         query: { type: "string", description: "What to look up, e.g. \"server actions revalidatePath\" or \"container queries\"." },
-        source: { type: "string", enum: ["nextjs", "react", "shadcn", "radix", "drizzle", "supabase", "tailwind"], description: "Only this library's docs. Default: all." },
+        source: { type: "string", enum: ["nextjs", "react", "shadcn", "radix", "drizzle", "supabase", "tailwind", "astro", "svelte", "sveltekit", "nuxt", "vite", "react-router", "expo"], description: "Only this library's docs. Default: the ones for this project's kind." },
         limit: { type: "integer", minimum: 1, maximum: 10, description: "Sections to return. Default 5." },
       },
       required: ["query"],
@@ -76,7 +76,7 @@ export const WEB_TOOLS: Tool[] = [
   },
   {
     name: "web_search",
-    description: "Search the web; returns title, url and an excerpt per result. Use it when you need a page and have no URL (search_docs is quicker for Next.js, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind). Several queries at once go in queries. include_content also reads the top results' pages and keeps them (ids for get_web_content), so you needn't web_fetch them one by one.",
+    description: "Search the web; returns title, url and an excerpt per result. Use it when you need a page and have no URL (search_docs is quicker for the frameworks and libraries it covers). Several queries at once go in queries. include_content also reads the top results' pages and keeps them (ids for get_web_content), so you needn't web_fetch them one by one.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

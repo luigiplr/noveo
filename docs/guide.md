@@ -11,7 +11,7 @@ The details behind the [README](../README.md): what's in the app, running it loc
 | **Comments** | Press C on the preview and click a spot to pin a note there, like Figma's comments. Reply, resolve, or hand one (or every open one on the page) to the agent. Kept per project in this browser; in a shared session everyone sees them live |
 | **Linux** | A shell in the guest |
 | **Files** | A Monaco editor over the project |
-| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `generate_image` (with your own OpenAI or xAI key), `download_image` (preferred for images up to 20 MiB: saves locally, with extension/Relay fallback for hotlink blocks), `/preview-image?url=…` (a session-only same-origin proxy for massive images, up to 100 MiB), `design_review` (a reviewer with vision looks at the page at 400 and 1440 px, light and dark), `audit_page` (axe-core accessibility checks and timing numbers), `web_fetch`, `web_search`, and `search_docs` (bundled Next.js, React, shadcn/ui, Radix, Drizzle, Supabase and Tailwind docs) |
+| **Agent tools** | Files, a guest shell, a browser driver with a visible cursor (screenshots, clicks, typing), `check_preview`, `diagnostics` (tsc, ESLint, next dev and console errors, with a bounded fix-it pass after each turn), `diff_since`, `restore`, `get_selection`, `db_schema`, `db_query` and `migrate` (a local Postgres, PGlite with Drizzle, installed on first use), `generate_image` (with your own OpenAI or xAI key), `download_image` (preferred for images up to 20 MiB: saves locally, with extension/Relay fallback for hotlink blocks), `/preview-image?url=…` (a session-only same-origin proxy for massive images, up to 100 MiB), `design_review` (a reviewer with vision looks at the page at 400 and 1440 px, light and dark), `audit_page` (axe-core accessibility checks and timing numbers), `web_fetch`, `web_search`, and `search_docs` (the docs for the project's framework and libraries, from Next.js and React to Astro, SvelteKit, Nuxt, React Router, Vite and Expo, searched in the tab) |
 | **History** | Each project is a git repository: every agent turn is a commit, and the agent can diff and restore |
 | **Secrets** | When the app needs an API key, the agent asks for it in a masked field. It's kept per project in this browser and given to the app as `.env.local` only while it runs: never in the project's files, commits or downloads, and never shown to the model |
 | **Connections** | Add your own MCP servers in Settings (an address, plus a token or a sign-in) and the agent can use their tools. The tab calls them directly; the list and tokens stay in this browser |
@@ -110,12 +110,13 @@ Contributors and coding agents: read [`AGENTS.md`](../AGENTS.md) first.
 
 ## Third-party licences
 
-The bundled docs keep their own licences, and each search result names its source:
+The docs `search_docs` searches are static files on docs.noveo.dev, fetched once per framework and searched in the tab, so a search's words never leave it. They keep their own licences, and each search result names its source:
 
 - Next.js (vercel/next.js) and shadcn/ui (shadcn-ui/ui): MIT.
 - Radix Primitives (radix-ui/website): MIT, © 2024 WorkOS.
 - React (reactjs/react.dev) and Drizzle ORM (drizzle-team/drizzle-orm-docs): CC BY 4.0.
 - Supabase (supabase/supabase, the database and auth guides): Apache-2.0, © Supabase, Inc.
+- Astro (withastro/docs), Svelte (sveltejs/svelte), SvelteKit (sveltejs/kit), Nuxt (nuxt/nuxt), Vite (vitejs/vite), React Router (remix-run/react-router) and Expo (expo/expo): MIT.
 - Tailwind CSS (tailwindlabs/tailwindcss.com) is not openly licensed, so only its titles, headings and class names are indexed, with links.
 
 The agent's tools use bippy (MIT) to locate picked elements and axe-core (MPL-2.0) for accessibility checks, both unmodified npm packages.

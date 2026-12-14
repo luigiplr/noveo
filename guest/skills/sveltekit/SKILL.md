@@ -31,6 +31,8 @@ Import from `src/lib/images/` (`import hero from "$lib/images/hero.jpg"`). Files
 
 ## Checking an API
 
+`search_docs` searches this framework's docs, indexed in the tab: start there. Then:
+
 1. The "Svelte docs" connection (Settings → Connections) searches the docs and checks a component for mistakes; use it when it's there.
 2. Each docs topic has an llms.txt: `https://svelte.dev/docs/kit/llms.txt`, `https://svelte.dev/docs/svelte/llms.txt`, or one page's, e.g. `https://svelte.dev/docs/kit/routing/llms.txt`. A smaller digest of everything: `https://svelte.dev/llms-small.txt`.
 3. The types that ship with this version: `node_modules/@sveltejs/kit/types/index.d.ts` and `node_modules/svelte/types/index.d.ts`.

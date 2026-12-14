@@ -30,6 +30,8 @@ Import from `app/assets/images/` with a relative path (`import hero from "../ass
 
 ## Checking an API
 
+`search_docs` searches this framework's docs, indexed in the tab: start there. Then:
+
 1. The types that ship with this version: `grep -rl "<name>" node_modules/react-router/dist --include=*.d.ts | head`.
 2. Online, as Markdown: append `.md` to a docs page, e.g. `https://reactrouter.com/start/framework/routing.md`, `https://reactrouter.com/start/framework/data-loading.md` (may need the visitor's extension or Relay).
 3. React itself: `search_docs`.
