@@ -4,26 +4,18 @@ import { createContext, useContext, useMemo, useState, type PropsWithChildren } 
 import { projectName } from "@/projectNames";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
 import {
-  Check, CircleHelp, ListChecks, MessagesSquare, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, Users, X, type LucideIcon,
+  Check, CircleHelp, ListChecks, MessagesSquare, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getState, newProject, newProjectCommand, openProject, requestClear, updateSettings, useFactory } from "@/ui/factory";
-import { configFor, isConfigured, latestModels, modelLabel, presetOf, providerLabel, PRESETS, saveProviderConfig, type ModelSettings } from "@/ui/settings";
-import { useModelList } from "@/ui/modelList";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
+import { newProject, newProjectCommand, openProject, requestClear, useFactory } from "@/ui/factory";
+import { ModelMenu } from "./ModelPicker";
 import { formatUsd } from "@/ui/prices";
-import { setupOf } from "./Setup";
 import { cn } from "@/ui/utils";
-import { APERTURE_CLAUDE } from "../SettingsDialog";
 import { chatMode, setChatMode } from "@/ui/planMode";
 import { useRegisteredCommands, type CommandContext, type SlashCommand } from "./commands";
 import { setHistoryOpen } from "@/ui/checkpoints";
-import { onOwnersAi, useCollab, chooseOwnerAi } from "@/collab/session";
-import { OwnersModel } from "../collab/ChatBits";
-import { StatusDot } from "@/components/ui/status-dot";
 import { Button } from "@/components/ui/button";
 
 const BUILTIN: SlashCommand[] = [
@@ -115,126 +107,12 @@ export function SlashMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
-/**
- * The models a source offers: its own list (src/ui/modelList.ts, shared with Settings), or its
- * current and default model until that loads or when it can't. Aperture lists hundreds, so it keeps its Claude set.
- */
-function useModels(source: ModelSettings): string[] {
-  const fetched = useModelList(source, source.preset !== "aperture");
-  return useMemo(() => {
-    if (source.preset === "aperture") return [...new Set([source.model, ...APERTURE_CLAUDE.map(([, id]) => id)].filter(Boolean))];
-    if (fetched?.length)
-      return fetched.includes(source.model) || !source.model ? fetched : [source.model, ...fetched];
-    return [...new Set([source.model, presetOf(source.preset).model].filter(Boolean))];
-  }, [source.preset, source.model, fetched]);
-}
-
-/** Every source set up in this browser (signed in, or a key saved), the one in use first. */
-function readySources(current: ModelSettings): ModelSettings[] {
-  const others = PRESETS.filter((p) => p.id !== current.preset && (p.available?.() ?? true) && isConfigured(p.id)).map((p) => configFor(p.id));
-  return current.unset ? others : [current, ...others];
-}
-
 const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
 
-/**
- * One source's models in the menu: the newest of each family, then (for the source in use) the
- * older ones. With several sources each is its own group, named for its provider.
- */
-function SourceModels({ source, heading, withOlder, current, onChoose }: {
-  source: ModelSettings; heading: string; withOlder: boolean; current: ModelSettings; onChoose: (source: ModelSettings, m: string) => void;
-}) {
-  const models = useModels(source);
-  const { latest, older } = useMemo(() => latestModels(models), [models]);
-  const label = presetOf(source.preset).label;
-  const on = (m: string) => !current.unset && current.preset === source.preset && current.model === m;
-  const row = (m: string, hint?: string) => (
-    // Values are unique per source: two providers can list the same model id.
-    <CommandItem key={m} value={`${source.preset} ${m}`} keywords={[modelLabel(m), m, label]} title={m} onSelect={() => onChoose(source, m)}>
-      <span className="min-w-0 flex-1 truncate">{modelLabel(m)}</span>
-      {hint && <span className="text-2xs text-muted-foreground">{hint}</span>}
-      <Check className={cn("size-3.5", !on(m) && "invisible")} />
-    </CommandItem>
-  );
-  return (
-    <>
-      <CommandGroup heading={heading}>{latest.map(({ id, hint }) => row(id, hint))}</CommandGroup>
-      {withOlder && older.length > 0 && <CommandGroup heading={heading === "Models" ? "Older" : `Older ${label}`}>{older.map((m) => row(m))}</CommandGroup>}
-    </>
-  );
-}
-
-/**
- * The composer's model label and the place the model is chosen (also /model): every model the
- * provider lists, searchable (cmdk), newest first with older ones after; any typed id can be used.
- */
+/** The composer's model label and menu (also /model): chat/ModelPicker.tsx. */
 export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { picker, setPicker } = useSlash();
-  const settings = useFactory((s) => s.settings);
-  const [q, setQ] = useState("");
-  const typed = q.trim();
-  const open = picker === "model";
-  // Read while the menu is open: sign-ins and saved keys change in Settings, which is closed by then.
-  const sources = open ? readySources(settings) : [];
-  const close = () => { setPicker(null); focusComposer(); };
-  // A model from another source switches to that source, as Settings would.
-  const choose = (source: ModelSettings, m: string) => {
-    const cur = getState().settings;
-    const next = source.preset === cur.preset && !cur.unset ? { ...cur, model: m } : { ...source, model: m, unset: false };
-    updateSettings(next);
-    if (next.preset !== cur.preset) saveProviderConfig(next);
-    close();
-  };
-  const setup = setupOf(settings);
-  // A string from the store, so the selector's result stays the same between renders.
-  const total = useFactory((s) => {
-    const costs = s.chat.flatMap((c) => (c.kind === "meta" && c.cost ? [c.cost] : []));
-    return costs.length ? formatUsd({ usd: costs.reduce((n, c) => n + c.usd, 0), approx: costs.some((c) => c.approx), detail: "" }) : "";
-  });
-  // In someone's session on their AI: their model, which only they can change.
-  const ownersAi = useCollab(onOwnersAi);
-  const sharedBy = useCollab((s) => (s.role === "guest" && s.ownerAi?.sharing ? s.owner?.name ?? null : null));
-  if (ownersAi) return <OwnersModel hasOwn={!setup} />;
-  return (
-    <Popover open={open} onOpenChange={(o) => { setPicker(o ? "model" : null); if (o) setQ(""); }}>
-      <PopoverTrigger asChild>
-        <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent">
-          {setup ? (
-            <span className="flex items-center gap-1.5"><StatusDot tone="warn" />Choose a model</span>
-          ) : (
-            <>{modelLabel(settings.model)} · {providerLabel(settings)}</>
-          )}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-72 p-0" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
-        <Command>
-          <CommandInput value={q} onValueChange={setQ} placeholder={sources.length > 1 ? "Search models" : `Search ${providerLabel(settings)} models`} className="text-ui" />
-          <CommandList className="max-h-80">
-            {typed && !settings.unset && (
-              <CommandGroup>
-                <CommandItem value={`__use ${typed}`} onSelect={() => choose(settings, typed)} className="font-mono text-xs">Use {typed}</CommandItem>
-              </CommandGroup>
-            )}
-            {sources.map((source, i) => (
-              <SourceModels key={source.preset} source={source} heading={sources.length > 1 ? presetOf(source.preset).label : "Models"} withOlder={i === 0} current={settings} onChoose={choose} />
-            ))}
-            <CommandEmpty>No match. Type the model's id to use it.</CommandEmpty>
-            <CommandSeparator />
-            <CommandGroup>
-              {sharedBy && (
-                <CommandItem value="__owners" onSelect={() => { chooseOwnerAi(true); close(); }}>
-                  <Users className="size-3.5" /> Use {sharedBy}'s AI
-                </CommandItem>
-              )}
-              <CommandItem value="__provider" onSelect={() => { setPicker(null); onOpenSettings(); }}>
-                <KeyRound className="size-3.5" /> Change AI provider
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
+  return <ModelMenu open={picker === "model"} onOpenChange={(o) => setPicker(o ? "model" : null)} onOpenSettings={onOpenSettings} />;
 }
 
 /** /project: the projects on the guest's disk. Anchored at the composer's left edge. */

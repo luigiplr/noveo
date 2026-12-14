@@ -1,7 +1,10 @@
 // The model sources' marks, monochrome. Logos come from simple-icons (CC0 1.0; the marks
 // themselves are their owners' trademarks); providers it doesn't carry get a neutral glyph.
-import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMistralai, siMoonshotai, siNeon, siOpenrouter, siSupabase, siTailscale, siVercel } from "simple-icons";
-import { Bell, Blocks, BookOpen, Bot, Cpu, Database, Globe, KeyRound, MessageCircle, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
+// OpenAI's mark is providerMarks.ts's vendored copy (simple-icons dropped it). The model menu also
+// passes a lab (src/ui/modelLabs.ts): meta, qwen, perplexity, nvidia. xAI has no mark here.
+import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMeta, siMistralai, siMoonshotai, siNeon, siNvidia, siOpenrouter, siPerplexity, siQwen, siSupabase, siTailscale, siVercel } from "simple-icons";
+import { MARKS } from "./providerMarks";
+import { Bell, Blocks, BookOpen, Bot, Cpu, Database, Globe, KeyRound, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { oauthOf } from "@/ui/oauth";
 
@@ -9,6 +12,12 @@ type SimpleIcon = { path: string; title: string };
 
 const LOGOS: Record<string, SimpleIcon> = {
   anthropic: siAnthropic,
+  openai: { path: MARKS.openai, title: "OpenAI" },
+  chatgpt: { path: MARKS.openai, title: "ChatGPT" },
+  meta: siMeta,
+  qwen: siQwen,
+  perplexity: siPerplexity,
+  nvidia: siNvidia,
   moonshot: siMoonshotai,
   deepseek: siDeepseek,
   google: siGooglegemini,
@@ -22,9 +31,8 @@ const LOGOS: Record<string, SimpleIcon> = {
 };
 
 const GLYPHS: Record<string, LucideIcon> = {
-  chatgpt: MessageCircle,
-  openai: Sparkles,
   xai: Orbit,
+  other: Sparkles,
   groq: Zap,
   litellm: Server,
   custom: SlidersHorizontal,

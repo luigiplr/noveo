@@ -54,18 +54,13 @@ function ensure(s: ModelSettings) {
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
-/**
- * The models the source offers, or null until a list has loaded (or when it can't).
- * Only asks when the source is ready to answer (signed in, key set), so no request goes out half-configured.
- */
-export function useModelList(s: ModelSettings, enabled = true): string[] | null {
-  const key = keyOf(s);
-  const ids = useSyncExternalStore(subscribe, () => lists[key] ?? null);
-  const ready = enabled && !s.unset && !problems(s).some((p) => p.level === "error");
+/** Several sources' lists at once (the model menu's), each loading once it can answer. Aperture's hundreds are left out. */
+export function useModelLists(sources: ModelSettings[]): (string[] | null)[] {
+  const all = useSyncExternalStore(subscribe, () => lists);
+  const keys = sources.map(keyOf).join("\n");
   useEffect(() => {
-    // `ready` is worked out on each render, so a sign-in that finishes later still triggers the load.
-    if (ready) ensure(s);
+    for (const s of sources) if (s.preset !== "aperture" && !s.unset && !problems(s).some((p) => p.level === "error")) ensure(s);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, key]);
-  return ids;
+  }, [keys]);
+  return sources.map((s) => all[keyOf(s)] ?? null);
 }
