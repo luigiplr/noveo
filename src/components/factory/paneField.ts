@@ -392,9 +392,10 @@ function logoPoints(path: string, n: number, rand: () => number): Float32Array {
   return out;
 }
 
-export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null }): PaneField {
+/** onRevoke: another pane's scene took the renderer (paneGl.ts); this one draws no more and should be made again when it shows. */
+export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null; onRevoke?: () => void }): PaneField {
   let alive = true, revoked = false;
-  const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); }, "pane");
+  const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); opts.onRevoke?.(); }, "pane");
   const renderer = lease.renderer;
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -10, 10);
