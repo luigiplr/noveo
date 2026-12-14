@@ -224,6 +224,15 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
               {i === TERMS && <Agree agreed={agreed} onChange={agree} />}
               {i === BUILD && <BuildChoice choice={build} />}
               {i === CONNECT && <Connect needsModel={needsModel} onConnected={onConnected} onUseKey={useKey} onSettingsSignIn={(id) => enter(() => onOpenSettings(`signin:${id}`))} />}
+              {/* Another way in, not a step: under the choices, apart from the navigation below. */}
+              {i === CONNECT && (
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Have a session link?{" "}
+                  <Button type="button" variant="link" size="inline" onClick={() => { closeWelcome(); openJoin(); }} className="text-xs text-foreground underline decoration-foreground/35 underline-offset-2 hover:decoration-foreground">
+                    Join a session
+                  </Button>
+                </p>
+              )}
             </div>
 
             <div className={cn("flex items-center gap-3", i >= GATE ? "mt-7" : "mt-10")}>
@@ -248,28 +257,6 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                 ))}
               </TabsPrimitive.List>
               </TabsPrimitive.Root>
-              {i === CONNECT && needsModel && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => enter()}
-                  className="ml-1 text-ui font-normal text-muted-foreground hover:text-foreground"
-                >
-                  Skip for now
-                </Button>
-              )}
-              {i === CONNECT && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => { closeWelcome(); openJoin(); }}
-                  className="text-ui font-normal text-muted-foreground hover:text-foreground"
-                >
-                  Join a session
-                </Button>
-              )}
               <div className="ml-auto flex items-center gap-2">
                 {i > 0 && (
                   <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground" onClick={() => go(i - 1)} aria-label="Back">
@@ -277,7 +264,12 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
                   </Button>
                 )}
                 {last ? (
-                  !needsModel && (
+                  needsModel ? (
+                    // No model yet: the sign-ins above are the way on; this leaves without one.
+                    <Button variant="outline" className="h-10 px-5" onClick={() => enter()}>
+                      Skip for now
+                    </Button>
+                  ) : (
                     <Button ref={primary} className="h-10 px-5" onClick={finish}>
                       Start building
                     </Button>
