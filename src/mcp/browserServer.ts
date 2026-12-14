@@ -8,7 +8,9 @@
 // SDK's in-memory transport pair (connectBrowserMcp).
 import { InMemoryTransport, Server, type CallToolResult, type Tool } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { click, moveCursor, pressKey, say, scroll, setValue, typeText, windowState } from "@/pilot";
+import { say } from "@/pilot";
+import { click, moveCursor, pressKey, scroll, setValue, typeText } from "@/pilotInput";
+import { windowState } from "@/pilotPage";
 import { callWebTool, WEB_TOOLS } from "./webTools";
 
 /** What the page provides that the pilot can't: opening a route, and the build/runtime report. */

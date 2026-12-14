@@ -90,9 +90,9 @@ export async function navigate(path: string): Promise<string> {
   if (linux.devKind() === "wordpress") return (await import("@/wp/check")).openPage(path);
   if (getState().viewing !== null) set({ viewing: null });
   await show(path || "/", true);
-  // The page as it paints, not as it starts loading (src/pilot.ts settle).
+  // The page as it paints, not as it starts loading (src/pilotPage.ts settle).
   await sleep(150);
-  await import("@/pilot").then((m) => m.settle()).catch(() => {});
+  await import("@/pilotPage").then((m) => m.settle()).catch(() => {});
   let t = "";
   try { t = frameDocument()?.body?.innerText ?? ""; } catch {}
   return `Opened ${path || "/"}. Page text:\n${t.slice(0, 800)}`;
