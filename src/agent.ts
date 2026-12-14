@@ -556,9 +556,11 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
   const off = cfg.off.length ? `The user turned these tools off; don't ask for them: ${cfg.off.join(", ")}.` : "";
   const extra = cfg.extra.trim() ? `From the user, for every chat\n${cfg.extra.trim()}` : "";
   // The visitor's own MCP servers (Settings → Connections), connected beside the browser's.
-  const [loaded, user, backend] = await Promise.all([
+  const [loaded, user, exts, backend] = await Promise.all([
     browserTools(route, ui),
     import("./mcp/userServers").then((m) => m.userMcpTools()).catch((e) => { console.warn("[mcp]", e); return null; }),
+    // Installed extensions, each in its sandbox (src/ext/agentTools.ts).
+    import("./ext/agentTools").then((m) => m.extensionMcpTools()).catch((e) => { console.warn("[ext]", e); return null; }),
     // Settings → Backend: the connected Supabase or Neon project's line and run_sql (src/backend/connect.ts).
     import("./backend/connect").then(async (m) => ({ line: await m.backendPrompt(), tools: await m.backendTools((p) => ui.changed(p)) })).catch(() => ({ line: "", tools: [] })),
   ]);
@@ -571,10 +573,10 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     model,
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [cfg.base.trim() || basePrompt(full), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", off].filter(Boolean).join("\n\n"),
+    instructions: [cfg.base.trim() || basePrompt(full), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui), spawnAgent(route, model, browser.tools, ui, full), ...(ui.ask ? [askUser(ui)] : []),
-      ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? []), ...backend.tools]),
+      ...withRedaction([downloadImageTool((p) => ui.changed(p)), imageTool(route, (p) => ui.changed(p)), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, planTurn)), // a plan turn only looks (src/plan.ts)
   });
 
@@ -586,6 +588,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
       await agent.close();
       await browser.close();
       await user?.close();
+      await exts?.close();
     },
   };
 }

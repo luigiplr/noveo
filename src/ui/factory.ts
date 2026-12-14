@@ -945,7 +945,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   agentFull = state.turboReady;
   // Settings → Agent changed the guides that are on, the prompt, the tools or the MCP servers, or a backend was connected: a new agent gets them (and the conversation).
   const guides = `${await guidesPrompt()}\0${await agentConfigKey()}\0${await loadInstructions(state.projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
-  const servers = await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "");
+  const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
   agentServers = servers;
