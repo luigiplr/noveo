@@ -320,6 +320,7 @@ diskChannel?.addEventListener("message", async (e: MessageEvent) => {
   diskGone = true;
   setHealth("down", "Linux moved to another tab");
   clearInterval(beatTimer); // the other tab beats for this disk from now on
+  clearTimeout(saveTimer);
   const release = releaseLock;
   releaseLock = null;
   release();
@@ -521,6 +522,7 @@ function abs(path: string) {
 // at once when the tab is hidden or closed.
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
 function syncSoon(ms = 250) {
+  saveSoon();
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => void vm?.exec("sync").catch(() => {}), ms);
 }
@@ -822,6 +824,10 @@ let downRounds = 0, retryAt = Infinity;
 /** Bare packages whose "Module not found" already led to an install, so one failure installs once. */
 const installedFor = new Set<string>();
 let logSeen = 0;
+// Ticks in a row with the port answering and nothing new in the log. Past CALM_TICKS the watchdog
+// looks every 10 s instead of 3; a file change (nudgePreview) or any trouble brings it back.
+const CALM_TICKS = 10;
+let calm = 0;
 
 function watchNext() {
   if (watching) return;
@@ -829,6 +835,7 @@ function watchNext() {
   // refused: connects refused in a row. lastAnswer: when next dev last answered an HTTP ping.
   let refused = 0, lastPing = 0, lastAnswer = performance.now(), failedPings = 0;
   let lastListening: "ok" | "refused" | "slow" = "ok";
+  calm = 0;
   const tick = async () => {
     if (diskGone) return;
     try {
@@ -841,9 +848,15 @@ function watchNext() {
           // Restarted only for what says it is broken, never for slowness: a process that is gone
           // (looked at twice, 2 s apart), a port refused 3 times in a row, or a server that hasn't
           // answered a ping for 3 minutes. A busy guest (a cold compile) answers late, not never.
-          let gone = !(await nextProcessAlive());
-          if (gone) { await new Promise((r) => setTimeout(r, 2000)); gone = !(await nextProcessAlive()); }
-          const listening = gone ? "refused" : await nextListening();
+          // The port answering says the process is there; only a port that doesn't costs a pgrep
+          // (each one a process on the emulated CPU).
+          let listening = await nextListening();
+          let gone = false;
+          if (listening !== "ok") {
+            gone = !(await nextProcessAlive());
+            if (gone) { await new Promise((r) => setTimeout(r, 2000)); gone = !(await nextProcessAlive()); }
+            if (gone) listening = "refused";
+          }
           if (listening !== lastListening) bootNote(`watchdog: next dev's port is ${lastListening = listening}${gone ? " (its process is gone)" : ""}`);
           refused = gone ? 3 : listening === "refused" ? refused + 1 : 0;
           if (listening === "ok" && performance.now() - lastPing > 20_000) {
@@ -859,14 +872,15 @@ function watchNext() {
             bootNote(`next dev is ${why}; restarting it${trap ? ` (${trap.replace(/\s+/g, " ").slice(0, 300)})` : ""}`);
             await restartPreview({ auto: true }).catch(() => {});
           } else if (listening === "ok") {
-            await watchForMissingPackages();
+            if (await watchForMissingPackages()) calm = 0; else calm++;
           }
+          if (listening !== "ok") calm = 0;
         }
       }
     } catch (e) {
       bootNote(`watchdog: ${(e as Error).message}`);
     }
-    setTimeout(() => void tick(), 3000);
+    setTimeout(() => void tick(), calm > CALM_TICKS ? 10_000 : 3000);
   };
   setTimeout(() => void tick(), 3000);
 }
@@ -876,27 +890,31 @@ function watchNext() {
  * imported or switched in, a `pnpm add` cut short): next dev logs "Module not found: Can't
  * resolve 'x'". The watchdog installs it, then restarts next dev so Turbopack resolves again.
  */
-async function watchForMissingPackages() {
-  const r = await vm.exec("sh", ["-lc", `s=$(wc -c < /tmp/next.log); echo $s; [ "$s" -gt ${logSeen} ] 2>/dev/null && tail -c +$(( ${logSeen} + 1 )) /tmp/next.log | grep -o "Can't resolve '[^']*'" | tail -20`]);
+/** Looks at what next dev logged since the last look; whether it logged anything. */
+async function watchForMissingPackages(): Promise<boolean> {
+  const r = await vm.exec("sh", ["-c", `s=$(wc -c < /tmp/next.log); echo $s; [ "$s" -gt ${logSeen} ] 2>/dev/null && tail -c +$(( ${logSeen} + 1 )) /tmp/next.log | grep -o "Can't resolve '[^']*'" | tail -20`]);
   const [size, ...hits] = r.stdout.trim().split("\n");
   const n = Number(size);
-  if (!Number.isFinite(n)) return;
+  if (!Number.isFinite(n)) return false;
+  const grew = n !== logSeen;
   logSeen = n < logSeen ? 0 : n; // a restart empties the log
   const bare = new Set(hits.map((h) => /resolve '([^']+)'/.exec(h)?.[1] ?? "").filter((s) => s && !/^[./~#]|^@\//.test(s)).map((s) => s.split("/").slice(0, s.startsWith("@") ? 2 : 1).join("/")));
   const fresh = [...bare].filter((p) => !installedFor.has(p));
-  if (!fresh.length) return;
+  if (!fresh.length) return grew;
   const missing = new Set(await missingDeps());
   const wanted = fresh.filter((p) => missing.has(p));
   for (const p of fresh) installedFor.add(p);
-  if (!wanted.length) return; // not in package.json: the agent's to add
+  if (!wanted.length) return grew; // not in package.json: the agent's to add
   setHealth("restarting", "Installing missing packages");
   const ok = await installPackages(`missing ${wanted.join(", ")}`);
-  if (!ok) { setHealth("up"); return; }
+  if (!ok) { setHealth("up"); return true; }
   await restartPreview({ auto: true, note: "Restarting the preview" }).catch(() => {});
+  return true;
 }
 
 /** After a file changes: a preview that gave up tries again (the change may be the fix). */
 export function nudgePreview() {
+  calm = 0;
   if (health === "down" && !restarting) retryAt = Math.min(retryAt, performance.now() + 2000);
 }
 
@@ -1005,7 +1023,7 @@ export async function spawnShell({ cols = 100, rows = 30, cwd = APP_DIR }: { col
     output: pty.output,
     /** The shell's working directory now (the Linux tab keeps it for the next visit). */
     cwd: () => vm.exec("readlink", [`/proc/${pty.pid}/cwd`]).then((r) => r.stdout.trim() || null, () => null),
-    write: (data: string | Uint8Array) => void pty.write(data),
+    write: (data: string | Uint8Array) => { saveSoon(); void pty.write(data); },
     resize: (c: number, r: number) => pty.resize(c, r),
     close: () => void pty.close(),
     ended: pty.ended,
@@ -1155,15 +1173,36 @@ async function changedSinceSave() {
   const r = await vm.exec("sh", ["-c", `cd ${APP_DIR} && find . \\( -path ./node_modules -o -path ./.next \\) -prune -o -newer ~/.factory/saved -print 2>/dev/null | head -1`]);
   return r.stdout.trim() !== "";
 }
-let saveTimer: ReturnType<typeof setInterval> | undefined;
+// Each look is a process on the emulated CPU, so a quiet project is looked at less often: every
+// 3 s after something wrote (syncSoon, a key in a terminal), easing to every 15 s.
+const SAVE_EVERY = [3000, 3000, 6000, 10_000, 15_000];
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let saveCalm = 0;
+let saveLoop: (() => void) | null = null;
+/** Something may have written to the project: look again soon. */
+function saveSoon() {
+  if (saveCalm === 0) return;
+  saveCalm = 0;
+  if (saveLoop) { clearTimeout(saveTimer); saveTimer = setTimeout(saveLoop, SAVE_EVERY[0]); }
+}
 /** Saves the open project whenever its files changed: every few seconds (a quick `find`), and as the tab is hidden or closed. */
 function keepSaving() {
-  clearInterval(saveTimer);
-  const check = () => { if (openId && !diskGone && !saving) void changedSinceSave().then((c) => (c ? saveOpen() : undefined)).catch(() => {}); };
-  saveTimer = setInterval(check, 3000);
+  clearTimeout(saveTimer);
+  const check = async () => {
+    if (!openId || diskGone || saving) return;
+    const changed = await changedSinceSave().catch(() => false);
+    saveCalm = changed ? 0 : saveCalm + 1;
+    if (changed) await saveOpen().catch(() => {});
+  };
+  saveLoop = () => void check().finally(() => {
+    if (diskGone) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveLoop!, SAVE_EVERY[Math.min(saveCalm, SAVE_EVERY.length - 1)]);
+  });
+  saveTimer = setTimeout(saveLoop, SAVE_EVERY[0]);
   // Closing a tab hides it first: a save started then usually finishes (a project's files are small).
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") check(); });
-  addEventListener("pagehide", check);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void check(); });
+  addEventListener("pagehide", () => void check());
 }
 
 /** Puts project `id`'s files on this disk, first saving the disk's own project if it has edits the saved files don't. */
@@ -1334,6 +1373,12 @@ export async function giveProjectAway(): Promise<string | null> {
   await saveOpen();
   openId = null;
   projects.release();
+  // Nothing is open here now: stop next dev, so it doesn't keep compiling the copy left behind.
+  // The next project opened here starts it again (applyKind).
+  if (!nextPaused) {
+    nextPaused = true;
+    await vm.exec("sh", ["-lc", NEXT_STOP]).catch(() => {});
+  }
   return id;
 }
 

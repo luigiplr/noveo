@@ -748,7 +748,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     // popped-out pane's times count from another origin: its first step after a move is clamped.
     timer.update(now);
     acc += Math.min(0.1, Math.max(0, timer.getDelta()));
-    if (acc < 1 / 62) return;
+    // The idle reel runs for as long as the pane is open: 30 fps there is plenty and half the work.
+    if (acc < (mode === "idle" ? 1 / 31 : 1 / 62)) return;
     const step = acc; acc = 0;
     if (!w || !h) return;
     let moving = false;
