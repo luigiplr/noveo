@@ -12,6 +12,9 @@
 // the old way; once that Relay updates, the same token signs as "main" and the plain copy is dropped.
 // It goes when no Mac is left on 0.1.19 (Mac updates wait on notarization).
 import { kv } from "@/ui/kv";
+// Every answer from the Relay (or the lack of one) updates whether it counts as connected, so a
+// Relay started, paired or stopped after load is seen without a reload (routing, Aperture, fx).
+import { setRelayUp } from "@/ui/modelNetwork";
 
 /**
  * Safari and other WebKit browsers block http://127.0.0.1 from an https page as mixed content.
@@ -106,11 +109,11 @@ async function pairedHealth(cred: Credential): Promise<Health | "refused" | null
 async function tryToken(token: string): Promise<Credential | "refused" | null> {
   const signed: Signed = { id: "main", key: await toKey(token) };
   const first = await pairedHealth(signed);
-  if (first && first !== "refused") { await save(signed); return signed; }
+  if (first && first !== "refused") { await save(signed); setRelayUp(true); return signed; }
   if (!first) return null;
   const legacy: Legacy = { id: "legacy", token };
   const old = await pairedHealth(legacy);
-  if (old && old !== "refused") { await save(legacy); return legacy; }
+  if (old && old !== "refused") { await save(legacy); setRelayUp(true); return legacy; }
   return old;
 }
 
@@ -118,7 +121,7 @@ async function tryToken(token: string): Promise<Credential | "refused" | null> {
 export async function saveRelayToken(value: string): Promise<void> {
   const trimmed = value.trim();
   await kv.del(LEGACY_TOKEN_KEY);
-  if (!trimmed) { await kv.del(KEY_KEY); return; }
+  if (!trimmed) { await kv.del(KEY_KEY); setRelayUp(false); return; }
   // Kept as a key that can't be read back unless the Relay running now is an old one.
   if (!(await tryToken(trimmed))) await save({ id: "main", key: await toKey(trimmed) });
 }
@@ -132,10 +135,12 @@ export async function relayHealth(): Promise<Health | null> {
   const cred = await credential().catch(() => null);
   if (!cred) return null;
   const health = await pairedHealth(cred);
-  if (health !== "refused") return health;
+  if (health !== "refused") { setRelayUp(!!health); return health; }
   const fixed = isLegacy(cred) ? await tryToken(cred.token) : null;
   if (fixed && fixed !== "refused") return relayHealth();
-  return (await relayPair()) ? relayHealth() : null;
+  if (await relayPair()) return relayHealth();
+  setRelayUp(false);
+  return null;
 }
 
 /**
@@ -186,6 +191,7 @@ export async function relayPair(): Promise<boolean> {
     if (!health || health === "refused") return false;
     await kv.del(LEGACY_TOKEN_KEY);
     await save(cred);
+    setRelayUp(true);
     return true;
   } catch {
     return false;
@@ -241,11 +247,13 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
   } catch (e) {
     // A stopped turn (Stop, a timeout) is not a missing Relay.
     if ((e as Error)?.name === "AbortError" || req.signal.aborted) throw e;
+    setRelayUp(false);
     announce(req.url);
     throw new RelayUnavailable("Noveo Relay isn't running. Start it, or check its pairing token in Settings.");
   }
   // The Relay's own 401/403 (no target address on it) is the pairing; the provider's is its own.
   if ((res.status === 401 || res.status === 403) && !res.headers.has("x-v0id-final-url")) {
+    setRelayUp(false);
     announce(req.url);
     throw new RelayUnavailable("Noveo Relay rejected the pairing. Connect it again in Settings.");
   }
@@ -256,6 +264,7 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
     announce(req.url);
     throw new RelayUnavailable(`Noveo Relay refused the request (HTTP ${res.status}${why ? `: ${why}` : ""}).`);
   }
+  setRelayUp(true);
   // The companion streams upstream bytes through. Never carry its connection headers or cookies back.
   const outHeaders = new Headers(res.headers);
   outHeaders.set("x-noveo-via", "relay");

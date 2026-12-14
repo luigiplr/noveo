@@ -7,6 +7,7 @@ import { packagesKept, rememberPackages } from "@/early";
 import { bootLinux, fetchApp } from "@/linux";
 import * as linux from "@/linux";
 import { setRelayUp } from "../settings";
+import { onRelayUp } from "../modelNetwork";
 import { relayAvailable } from "@/net";
 import { syncUserSkills } from "@/skillsCatalog";
 import { refreshPrices } from "../prices";
@@ -54,11 +55,13 @@ export async function start() {
   // model picker look again once they're read; until then a reload showed "Sign in".
   void Promise.all([loadCredentials().catch(() => null), loadSignIns()])
     .then(() => set((s) => ({ settings: { ...s.settings } })));
-  void relayAvailable().then((up) => {
-    setRelayUp(up);
+  // The store follows the Relay as it comes and goes, not only as it was at load.
+  onRelayUp((up) => {
     chatAgent.pair = undefined; // the next turn picks the route again
     set({ relay: up });
   });
+  // Settings may have set the flag already, which fires nothing: the store takes the answer too.
+  void relayAvailable().then((up) => { setRelayUp(up); set({ relay: up }); });
   const t00 = performance.now();
   try {
     step("sw", { state: "active" });

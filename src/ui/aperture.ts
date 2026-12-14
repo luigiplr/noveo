@@ -97,10 +97,20 @@ async function viaRelay(url: string, timeoutMs: number): Promise<Probe | null> {
   }
 }
 
+/**
+ * Whether to go through the Relay. A paired Relay that isn't known to be up yet (started since
+ * load, say) is asked here; a health check updates the flag. Unpaired, nothing calls loopback.
+ */
+async function relayReady(): Promise<boolean> {
+  if (relayIsUp()) return true;
+  const { relayPaired, relayHealthy } = await import("@/relay");
+  return (await relayPaired()) && (await relayHealthy());
+}
+
 /** One cheap GET of `{url}/v1/models`, through the Relay when one is connected. */
 export async function probeAperture(url: string, timeoutMs = 4000): Promise<Probe> {
   url = apertureOrigin(url);
-  if (relayIsUp()) {
+  if (await relayReady()) {
     const relayed = await viaRelay(url, timeoutMs);
     if (relayed) return relayed;
   }
@@ -129,7 +139,7 @@ const RANK: ProbeResult[] = ["works", "noaccess", "blocked"];
 /** Probes every candidate at once; the pick is the best answer, in candidate order. */
 export async function findAperture(tailnet: string): Promise<{ tried: Probe[]; pick: Probe | null }> {
   // While Chrome's local-network prompt is up, the request waits for the visitor's answer.
-  const wait = !relayIsUp() && (await localNetwork()) === "prompt" ? 30_000 : 4000;
+  const wait = !(await relayReady()) && (await localNetwork()) === "prompt" ? 30_000 : 4000;
   const tried = await Promise.all(apertureCandidates(tailnet).map((u) => probeAperture(u, wait)));
   for (const r of RANK) {
     const hit = tried.find((p) => p.result === r);

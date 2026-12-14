@@ -5,8 +5,15 @@
 // the extension (wayPreference).
 
 let relayUp: boolean | null = null;
-/** Set after a paired health check. Null is unknown; only true makes Relay the default. */
-export function setRelayUp(next: boolean | null): void { relayUp = next; }
+const relayListeners = new Set<(up: boolean | null) => void>();
+/** Set by every paired Relay answer (src/relay.ts). Null is unknown; only true makes Relay the default. */
+export function setRelayUp(next: boolean | null): void {
+  if (next === relayUp) return;
+  relayUp = next;
+  for (const l of relayListeners) l(next);
+}
+/** Called when the Relay comes up or goes away. */
+export const onRelayUp = (l: (up: boolean | null) => void) => { relayListeners.add(l); return () => relayListeners.delete(l); };
 /** A connected Relay, rather than an unchecked or unavailable one. */
 export function relayIsUp(): boolean { return relayUp === true; }
 
