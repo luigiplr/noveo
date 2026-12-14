@@ -7,6 +7,7 @@
 //   /unk/<data|distro|snapshot>  stitched from the disk's pieces (worker/disk.ts), for a page
 //                                the Service Worker does not control yet
 //   /turn                        short-lived TURN credentials for a shared session (worker/turn.ts)
+//   /mcp/skills                  the built-in guides over MCP, public and read-only (worker/mcpSkills.ts)
 //   /api/auth/*                  Noveo accounts, for Pro's hosting and credits (worker/auth)
 //   /api/sites/*                 publishing to name.noveo.site (worker/sites)
 //   /api/ai/v1/*, /api/credits   models paid with Noveo credits, and the balance (worker/credits)
@@ -23,6 +24,10 @@ import { serveSites } from "./sites/api";
 import { serveAi, type CreditsEnv } from "./credits/proxy";
 import { serveCredits } from "./credits/api";
 import { dropIdleAnonymous } from "./auth/cleanup";
+import { createSkillsMcp } from "./mcpSkills";
+import { allBuiltinSkills } from "../src/skillFiles";
+
+const skillsMcp = createSkillsMcp(allBuiltinSkills);
 
 type Env = TurnEnv & AccountsEnv & CreditsEnv & {
   ASSETS: { fetch(request: Request | string): Promise<Response> };
@@ -65,6 +70,13 @@ export default {
     } catch (e) {
       console.error("[worker] auth", e);
       return secured(new Response(JSON.stringify({ error: "Sign-in failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+    }
+    try {
+      const skills = await skillsMcp.serve(request);
+      if (skills) return skillsMcp.cors(secured(skills), request);
+    } catch (e) {
+      console.error("[worker] mcp/skills", e);
+      return skillsMcp.cors(secured(new Response(JSON.stringify({ error: "Skills failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } })), request);
     }
     try {
       const turn = await serveTurn(request, env);

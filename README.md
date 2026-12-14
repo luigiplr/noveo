@@ -44,6 +44,8 @@
 | **Publish** | To Vercel, Cloudflare, Railway, GitHub or your WordPress site, or download a .zip |
 | **Build together** | Share a session, end-to-end encrypted |
 
+Noveo's built-in skills are also an MCP server for agents outside the browser: `claude mcp add --transport http noveo https://noveo.dev/mcp/skills`.
+
 ## How it works
 
 The page is the computer. Everything in the box runs in your browser tab; the only
