@@ -2,24 +2,50 @@
 // from the hub index at build (src/landing/hub/data.ts); PackagesBrowser applies the URL's
 // ?q=&type=&sort=&page= in the browser and refreshes from hub.noveo.dev.
 import { hubEntries } from "@/landing/hub/data";
-import { HubShell } from "@/landing/hub/HubShell";
-import { PackagesBrowser } from "@/landing/hub/PackagesBrowser";
+import { GUIDE, HubShell, Sky } from "@/landing/hub/HubShell";
+import { CatalogControls, PackagesBrowser } from "@/landing/hub/PackagesBrowser";
 
 export const metadata = {
   title: "Packages for Noveo",
-  description: "Extensions, skills, templates, prompts and themes for Noveo, listed by their authors. Install one with a link.",
+  description: "Templates, extensions, skills, prompts and themes for Noveo, listed by their authors. Install one with a link.",
   alternates: { canonical: "/packages" },
 };
+
+const STARTER = "https://github.com/luigiplr/noveo/tree/main/packages/noveo-saas-starter";
 
 export default async function Packages() {
   const all = await hubEntries();
   return (
     <HubShell>
-      <section>
-        <h1>Packages</h1>
-        <p className="lede">Extensions, skills, templates, prompts and themes for Noveo. Each is made by its author and installs with a link. Noveo asks you before it reaches anything.</p>
-      </section>
-      <PackagesBrowser initial={all} />
+      <Sky kind="catalog">
+        <div className="hub-wrap hub-hero">
+          <h1 className="serif">Start from more, add what you need</h1>
+          <p>Templates, extensions, skills and themes for Noveo, made by people who build with it. Each one asks before it reaches anything.</p>
+          <CatalogControls />
+        </div>
+      </Sky>
+
+      <main id="main" className="hub-wrap hub-main">
+        <PackagesBrowser initial={all} />
+
+        <section className="hub-card hub-publish" aria-labelledby="publish">
+          <div>
+            <h2 id="publish" className="serif">Publish yours</h2>
+            <p>Put templates, skills, prompts, themes or extensions in folders of those names, add the keyword noveo-package and publish to npm. It shows up here about half an hour later.</p>
+            <div className="hub-btns">
+              <a className="d-btn" href={GUIDE}>Read the guide</a>
+              <a className="d-btn ghost" href={STARTER}>See the starter&apos;s source</a>
+            </div>
+          </div>
+          <pre aria-label="A package's folders">{`my-package/
+  package.json   "keywords": ["noveo-package"]
+  templates/
+  skills/
+  prompts/
+  themes/
+  extensions/`}</pre>
+        </section>
+      </main>
     </HubShell>
   );
 }

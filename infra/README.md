@@ -30,7 +30,7 @@ Free never needs any of this. Pro's pieces, and what each needs before `ACCOUNTS
   (`node scripts/auth-schema.mjs migrations/000N_….sql` writes Better Auth's next diff;
   `wrangler d1 migrations apply noveo-accounts --remote`). Worker secrets: `BETTER_AUTH_SECRET`,
   `GITHUB_CLIENT_ID`/`_SECRET` (callback `https://noveo.dev/api/auth/callback/github`),
-  `GOOGLE_CLIENT_ID`/`_SECRET` (callback `…/callback/google`), and optionally `EMAIL_FROM` (the sign-in email goes out through Cloudflare Email Sending, the `EMAIL` binding; noveo.dev is onboarded in the dashboard).
+  `GOOGLE_CLIENT_ID`/`_SECRET` (callback `…/callback/google`), and optionally `EMAIL_FROM`. Stripe's three secrets (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE`) come from `node scripts/stripe-setup.mjs`, which makes the Pro price and the webhook and puts them in with wrangler (run it with `STRIPE_SECRET_KEY=$(pbpaste)` after copying the key, so it's never typed into a log) (the sign-in email goes out through Cloudflare Email Sending, the `EMAIL` binding; noveo.dev is onboarded in the dashboard).
 - **Hosting** (`hosting.tf`, `worker/sites`, `sites/`): KV `noveo-sites`, R2 `noveo-sites`, the
   `sites_domain` zone with its wildcard route to the `noveo-sites` Worker
   (`wrangler deploy -c sites/wrangler.jsonc`). Server sites need Workers for Platforms on the

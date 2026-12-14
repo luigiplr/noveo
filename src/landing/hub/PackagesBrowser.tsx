@@ -1,14 +1,15 @@
 "use client";
-// The /packages list. The site is a static export (next.config output "export"), so the page is
-// prerendered with the index as it was at build, and this applies the URL's ?q=&type=&sort=&page=
-// in the browser, then swaps in the hub's current index (hub.noveo.dev allows noveo.dev's
-// origin). Every filter is still a plain link or a GET form, so each view has its own URL.
+// The /packages catalog's moving parts. The site is a static export (next.config output
+// "export"), so the page is prerendered with the index as it was at build, and these apply the
+// URL's ?q=&type=&sort=&page= in the browser, then swap in the hub's current index
+// (hub.noveo.dev allows noveo.dev's origin). Every filter is still a plain link or a GET form,
+// so each view has its own URL.
 import { useEffect, useState } from "react";
-import { HUB, loadIndex, queryFrom, queryIndex, recentlyPublished, SORTS, type IndexEntry, type Query } from "@/ext/hubIndex";
+import { HUB, loadIndex, queryFrom, queryIndex, SORTS, type IndexEntry, type Query } from "@/ext/hubIndex";
 import { PART_KINDS } from "@/ext/manifest";
-import { kindLabel, PackageCard } from "./HubShell";
+import { allTemplates, kindLabel, PackageCard, TemplateCard, variantOf } from "./cards";
 
-const SORT_LABEL: Record<(typeof SORTS)[number], string> = { downloads: "Most downloads", recent: "Recently published", az: "A–Z" };
+const SORT_LABEL: Record<(typeof SORTS)[number], string> = { downloads: "Popular", recent: "New", az: "A–Z" };
 
 function href(q: Query, patch: Partial<Query>) {
   const next = { ...q, ...patch };
@@ -21,53 +22,90 @@ function href(q: Query, patch: Partial<Query>) {
   return `/packages${s ? `?${s}` : ""}`;
 }
 
-export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
-  const [all, setAll] = useState(initial);
+/** The query in the address, read once the page is in the browser (the prerender has none). */
+function useUrlQuery() {
   const [q, setQ] = useState<Query>({});
+  useEffect(() => setQ(queryFrom(new URLSearchParams(location.search))), []);
+  return q;
+}
+
+/** The search box and the kind pills, on the sky. */
+export function CatalogControls() {
+  const q = useUrlQuery();
+  return (
+    <>
+      <form className="hub-search" method="get" action="/packages" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+        <input key={q.q ?? ""} type="search" name="q" defaultValue={q.q ?? ""} placeholder="Search packages" aria-label="Search packages" enterKeyHint="search" />
+        {q.type && <input type="hidden" name="type" value={q.type} />}
+        {q.sort && q.sort !== "downloads" && <input type="hidden" name="sort" value={q.sort} />}
+      </form>
+      <nav className="hub-kinds" aria-label="Kinds">
+        <a className="hub-pill" href={href(q, { type: undefined, page: 1 })} aria-current={!q.type ? "page" : undefined}>All</a>
+        {PART_KINDS.map((k) => <a key={k} className="hub-pill" href={href(q, { type: k, page: 1 })} aria-current={q.type === k ? "page" : undefined}>{kindLabel(k)}</a>)}
+      </nav>
+    </>
+  );
+}
+
+export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
+  const q = useUrlQuery();
+  const [all, setAll] = useState(initial);
 
   useEffect(() => {
-    setQ(queryFrom(new URLSearchParams(location.search)));
     const ctl = new AbortController();
     loadIndex({ base: HUB, signal: ctl.signal }).then((r) => setAll(r.entries), () => {});
     return () => ctl.abort();
   }, []);
 
+  if (!all.length) {
+    return (
+      <section className="hub-card hub-empty" aria-labelledby="none">
+        <h2 id="none" className="serif">No packages yet</h2>
+        <p>Packages show up here once their authors publish them. Yours could be the first.</p>
+      </section>
+    );
+  }
+
   const res = queryIndex(all, q);
-  const recent = q.q || q.type || (q.page ?? 1) > 1 ? [] : recentlyPublished(all, 8);
+  const filtered = Boolean(q.q || q.type || (q.page ?? 1) > 1);
+  const templates = filtered ? [] : allTemplates(all).slice(0, 6);
 
   return (
     <>
-      {recent.length > 0 && (
-        <section aria-labelledby="recent">
-          <h2 id="recent">Recently published</h2>
-          <div className="strip" style={{ marginTop: 16 }}>{recent.map((e) => <PackageCard key={e.id} e={e} />)}</div>
+      {templates.length > 0 && (
+        <section className="hub-sec" aria-labelledby="feat">
+          <header>
+            <h2 id="feat" className="serif">Templates to start from</h2>
+            <a href={href(q, { type: "templates", page: 1 })}>All templates →</a>
+          </header>
+          <div className="hub-tpls">{templates.map((t) => <TemplateCard key={t.template.slug} item={t} variant={variantOf(t.template.slug)} />)}</div>
         </section>
       )}
 
-      <section aria-labelledby="all">
-        <h2 id="all">All packages <span className="note mono">{res.total.toLocaleString("en")}</span></h2>
-        <form className="search" method="get" action="/packages" role="search" style={{ marginTop: 16 }}>
-          <input key={q.q ?? ""} type="search" name="q" defaultValue={q.q ?? ""} placeholder="Search by name, description or author" aria-label="Search packages" />
-          <select key={q.sort ?? "downloads"} name="sort" defaultValue={q.sort ?? "downloads"} aria-label="Sort">
-            {SORTS.map((s) => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
-          </select>
-          {q.type && <input type="hidden" name="type" value={q.type} />}
-          <button className="d-btn" type="submit">Search</button>
-        </form>
-        <nav className="pills" aria-label="Type" style={{ marginTop: 14 }}>
-          <a className="pill" href={href(q, { type: undefined, page: 1 })} aria-current={!q.type ? "page" : undefined}>All</a>
-          {PART_KINDS.map((k) => <a key={k} className="pill" href={href(q, { type: k, page: 1 })} aria-current={q.type === k ? "page" : undefined}>{kindLabel(k)}</a>)}
-        </nav>
+      <section className="hub-sec" aria-labelledby="all">
+        <header>
+          <h2 id="all" className="serif" style={{ flex: 1 }}>
+            {q.type ? kindLabel(q.type) : "Every package"}
+            {filtered && <span className="hub-count muted"> · {res.total.toLocaleString("en")}</span>}
+          </h2>
+          <nav className="hub-pills" aria-label="Sort">
+            {SORTS.map((s) => <a key={s} className="hub-pill" href={href(q, { sort: s, page: 1 })} aria-current={(q.sort ?? "downloads") === s ? "page" : undefined}>{SORT_LABEL[s]}</a>)}
+          </nav>
+        </header>
         {res.entries.length ? (
-          <div className="grid" style={{ marginTop: 20 }}>{res.entries.map((e) => <PackageCard key={e.id} e={e} />)}</div>
+          <div className="hub-pkgs">{res.entries.map((e) => <PackageCard key={e.id} e={e} />)}</div>
         ) : (
-          <p className="note" style={{ marginTop: 20 }}>{all.length ? "Nothing matches that." : "No packages yet. Publish one with the noveo-package keyword or GitHub topic."}</p>
+          <div className="hub-card hub-empty">
+            <p>Nothing matches that.</p>
+            <a className="d-btn ghost" href="/packages">Show every package</a>
+          </div>
         )}
         {res.pages > 1 && (
-          <nav className="pages" aria-label="Pages" style={{ marginTop: 24 }}>
-            {res.page > 1 && <a className="pill" rel="prev" href={href(q, { page: res.page - 1 })}>Previous</a>}
+          <nav className="hub-pages" aria-label="Pages">
+            {res.page > 1 && <a className="hub-pill" rel="prev" href={href(q, { page: res.page - 1 })}>Previous</a>}
             <span>Page {res.page} of {res.pages}</span>
-            {res.page < res.pages && <a className="pill" rel="next" href={href(q, { page: res.page + 1 })}>Next</a>}
+            {res.page < res.pages && <a className="hub-pill" rel="next" href={href(q, { page: res.page + 1 })}>Next</a>}
           </nav>
         )}
       </section>

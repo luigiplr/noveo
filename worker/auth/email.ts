@@ -21,7 +21,9 @@ export async function sendCode(env: EmailEnv, to: string, code: string): Promise
     return;
   }
   try {
-    await env.EMAIL.send({ to, from: { email: env.EMAIL_FROM ?? "hello@noveo.dev", name: "Noveo" }, subject, text });
+    const sent = await env.EMAIL.send({ to, from: { email: env.EMAIL_FROM ?? "hello@noveo.dev", name: "Noveo" }, subject, text });
+    // The id Email Sending's activity log shows, so a code that never arrives can be traced (no address, no code).
+    console.log(`[auth] sign-in email accepted: ${sent?.messageId ?? "no id"}`);
   } catch (e) {
     // Email Sending's errors carry a code (E_RECIPIENT_PLAN_RESTRICTED, E_RATE_LIMIT_EXCEEDED...).
     const why = (e as { code?: string }).code ?? (e as Error).message;
