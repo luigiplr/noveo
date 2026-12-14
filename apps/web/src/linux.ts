@@ -1122,7 +1122,9 @@ export async function spawnProgram(file: string, args: string[], { cols = 100, r
   const pty = await vm.spawn("sh", ["-lc", 'exec "$0" "$@"', file, ...args], { cols, rows, cwd, env });
   return {
     output: pty.output,
-    write: (data: string | Uint8Array) => { saveSoon(); void thaw(); void pty.write(data); },
+    // Keys don't hurry the save loop (saveSoon): that would run its `find` every 3 s while
+    // someone types, on the CPU the program needs. Files the program writes are found anyway.
+    write: (data: string | Uint8Array) => { void thaw(); void pty.write(data); },
     resize: (c: number, r: number) => pty.resize(c, r),
     close: () => void pty.close(),
     ended: pty.ended,

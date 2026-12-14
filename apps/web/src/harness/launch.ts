@@ -135,6 +135,7 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   await prepareCli(id);
   holdSnapshots();
   const bin = cliBin(c);
-  const options = { ...size, cwd: APP_DIR, env: { ...c.env, ...env } };
+  // The tab's xterm draws 24-bit colour; without COLORTERM a CLI rounds its theme to 256 colours.
+  const options = { ...size, cwd: APP_DIR, env: { COLORTERM: "truecolor", ...c.env, ...env } };
   return c.runtime ? spawnProgram(c.runtime, [bin, ...args], options) : spawnProgram(bin, args, options);
 }

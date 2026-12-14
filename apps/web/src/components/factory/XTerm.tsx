@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { useTheme, useXtermTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { watchLayout } from "@/ui/popout";
 
-/** An xterm.js terminal that fills its box and follows the theme. `onReady` runs once. */
-export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal) => void | (() => void); onResize?: (t: Terminal) => void; className?: string }) {
+/**
+ * An xterm.js terminal that fills its box and follows the theme. `onReady` runs once.
+ * `trueColors` leaves a program's colours as it drew them; otherwise faint ones are lifted to
+ * readable contrast (right for our own output, wrong for a CLI with a theme of its own).
+ */
+export function XTerm({ onReady, onResize, className, trueColors = false }: { onReady: (t: Terminal) => void | (() => void); onResize?: (t: Terminal) => void; className?: string; trueColors?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const ready = useRef(onReady);
   const resized = useEffectEvent((t: Terminal) => onResize?.(t));
   const { resolved } = useTheme();
   const mode = useRef(resolved);
+  const lift = useRef(!trueColors);
 
   useEffect(() => {
     const el = host.current!;
@@ -41,6 +47,7 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
       void fonts.then(() => {
         if (disposed) return;
         term.open(el);
+        drawWithGpu(term);
         try { fit.fit(); } catch {}
         cleanup = ready.current(term);
       });
@@ -69,8 +76,8 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
     const t = termRef.current;
     if (!t) return;
     t.options.theme = theme;
-    // Any colour a program picks (truecolor included) is lifted to readable contrast.
-    t.options.minimumContrastRatio = dark ? 3 : 4.5;
+    // Unless trueColors, any colour a program picks (truecolor included) is lifted to readable contrast.
+    t.options.minimumContrastRatio = lift.current ? (dark ? 3 : 4.5) : 1;
   }, []));
 
   // Tell a program that asked (mode 2031, as fx does) that the colour scheme changed.
@@ -83,6 +90,19 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
   }, [resolved]);
 
   return <div ref={host} className={cn("xterm-host h-full w-full overflow-hidden", className)} />;
+}
+
+/**
+ * Draws with WebGL: full redraws (a CLI's UI repainting on each key) cost far less than the DOM
+ * renderer's, and box and block characters join up. A lost context (the browser keeps only so
+ * many) drops back to the DOM renderer.
+ */
+function drawWithGpu(term: Terminal) {
+  try {
+    const gl = new WebglAddon();
+    gl.onContextLoss(() => gl.dispose());
+    term.loadAddon(gl);
+  } catch {} // no WebGL2: the DOM renderer stays
 }
 
 /** Any CSS colour as an X11 "rgb:rrrr/gggg/bbbb" (drawn on a canvas, so oklch works too). */
