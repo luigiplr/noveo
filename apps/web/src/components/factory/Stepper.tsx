@@ -4,7 +4,8 @@
 // pass Body={DialogBody} and Nav={DialogFooter} so the steps scroll and the buttons sit in the footer.
 // layout "rail" is for a wide dialog: the steps listed down the left, each step's picture across
 // the top of the right, and Back with the action pinned to the bottom at one height, so moving
-// between steps doesn't resize it. On a narrow screen it falls back to the bar.
+// between steps doesn't resize it. On a narrow screen it falls back to the bar. A rail's `picture`
+// stays across every step (one scene that changes with them); a step's own picture replaces it.
 import { ArrowLeft, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/ui/utils";
@@ -49,17 +50,19 @@ function Bar({ steps, i }: { steps: Step[]; i: number }) {
   );
 }
 
-export function Stepper({ layout = "bar", heading, Body = "div", Nav = "div", ...props }: Props & {
+export function Stepper({ layout = "bar", heading, picture, Body = "div", Nav = "div", ...props }: Props & {
   layout?: "bar" | "rail";
   /** Over the rail's step list. */
   heading?: React.ReactNode;
+  /** The rail's picture across the top of every step (one that changes with them, not remade per step). */
+  picture?: React.ReactNode;
   /** Where the progress and the step go, and where its buttons go (a dialog's body and footer). */
   Body?: Wrapper; Nav?: Wrapper;
 }) {
-  return layout === "rail" ? <Rail heading={heading} {...props} /> : <Stacked Body={Body} Nav={Nav} {...props} />;
+  return layout === "rail" ? <Rail heading={heading} picture={picture} {...props} /> : <Stacked Body={Body} Nav={Nav} {...props} />;
 }
 
-function Rail({ steps, at, onAt, onCancel, className, heading }: Props & { heading?: React.ReactNode }) {
+function Rail({ steps, at, onAt, onCancel, className, heading, picture }: Props & { heading?: React.ReactNode; picture?: React.ReactNode }) {
   const i = Math.min(Math.max(0, at), steps.length - 1);
   const step = steps[i]!;
   return (
@@ -86,6 +89,7 @@ function Rail({ steps, at, onAt, onCancel, className, heading }: Props & { headi
         </ol>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-col">
+        {picture && !step.picture && <div aria-hidden className="relative h-40 shrink-0 overflow-hidden border-b bg-surface/40 sm:h-48">{picture}</div>}
         <div key={step.id} className="min-h-0 flex-1 overflow-y-auto animate-in fade-in duration-300">
           {step.picture && <div aria-hidden className="relative h-40 overflow-hidden border-b bg-surface/40 sm:h-48">{step.picture}</div>}
           <div className="space-y-3 px-6 py-5">

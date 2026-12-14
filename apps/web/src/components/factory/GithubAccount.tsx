@@ -80,7 +80,7 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-ui font-medium">{who.name ?? who.login}</p>
             <p className="truncate text-xs text-muted-foreground">
-              @{who.login} · {waiting ? "pick repositories to finish" : app ? "through your Noveo app" : "import and push use this account"}
+              @{who.login} · {waiting ? "choose repositories to finish" : app ? "through your Noveo app" : "import and push use this account"}
             </p>
           </div>
           {app?.installationId && (
@@ -97,8 +97,8 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
             <Button size="sm" className="h-8 gap-1.5" disabled={!!busy} onClick={() => void run("install", () => installApp())}>
               {busy === "install" ? <Spinner /> : <GithubMark className="size-3.5" />} Choose repositories
             </Button>
-            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" disabled={!!busy} onClick={() => void run("find", async () => { if (!(await findAppInstall())) throw new Error("Not installed yet. Choose repositories on GitHub first."); })}>
-              {busy === "find" && <Spinner />} I already did
+            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" disabled={!!busy} onClick={() => void run("find", async () => { if (!(await findAppInstall())) throw new Error("Noveo can't see any yet. Choose repositories on GitHub first."); })}>
+              {busy === "find" && <Spinner />} Done, check again
             </Button>
           </div>
         )}

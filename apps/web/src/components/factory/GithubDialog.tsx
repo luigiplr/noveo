@@ -1,21 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { TextLink } from "@/components/ui/text-link";
-import { BehindError, createRepo, getLink, getRepo, listRepos, parseRepo, pushFiles, setLink, statusOf, type Link, type Repo } from "@/github";
-import { filesToPush, importRepo, slug } from "@/importDir";
-import { getState, useFactory } from "@/ui/factory";
-import { dialogOpen, notifyAfter } from "@/ui/notify";
+import { getRepo, listRepos, parseRepo, statusOf, type Repo } from "@/github";
+import { importRepo } from "@/importDir";
 import { openSource, useSourceDialog } from "@/ui/sources";
 import { cn } from "@/ui/utils";
-import { Avatar, GithubAccount, useGithub } from "./GithubAccount";
+import { GithubAccount, useGithub } from "./GithubAccount";
+import { PushWizard } from "./GithubPush";
 import { installationSettingsUrl } from "@/githubApp";
 import { Spinner } from "@/components/ui/spinner";
-import { Segmented } from "@/components/ui/segmented";
-import { Checkbox } from "@/components/ui/checkbox";
 
 /** Lines of a running import or push. */
 export function useLog() {
@@ -33,18 +29,23 @@ export function LogView({ lines, error }: { lines: string[]; error?: string | nu
   );
 }
 
-/** GitHub: the account, "New from GitHub repo" and "Push to GitHub". */
+/** GitHub: the account, "New from GitHub repo" and "Save to GitHub" (GithubPush.tsx). */
 export function GithubDialog() {
   const d = useSourceDialog();
   const kind = d?.kind === "github" || d?.kind === "import-github" || d?.kind === "push" ? d.kind : null;
   const [working, setWorking] = useState(false);
   return (
     <Dialog open={!!kind} onOpenChange={(o) => { if (!o && !working) openSource(null); }}>
-      <DialogContent size="lg">
-        {kind === "github" && <AccountPane />}
-        {kind === "import-github" && <ImportPane setWorking={setWorking} />}
-        {kind === "push" && <PushPane setWorking={setWorking} />}
-      </DialogContent>
+      {kind === "push" ? (
+        <DialogContent className="sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <PushWizard setWorking={setWorking} />
+        </DialogContent>
+      ) : (
+        <DialogContent size="lg">
+          {kind === "github" && <AccountPane />}
+          {kind === "import-github" && <ImportPane setWorking={setWorking} />}
+        </DialogContent>
+      )}
     </Dialog>
   );
 }
@@ -164,152 +165,6 @@ function ImportPane({ setWorking }: { setWorking: (b: boolean) => void }) {
         <Button disabled={busy || (!picked && !pasted)} onClick={() => void go()}>
           {busy && <Spinner />} {picked ? `Import ${picked.label}` : pasted ? `Import ${pasted.owner}/${pasted.name}` : "Import"}
         </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
-  const gh = useGithub();
-  const who = gh === undefined ? undefined : gh?.account ?? null;
-  const app = gh?.mode?.kind === "app" ? gh.mode : null;
-  const projectId = useFactory((s) => s.projectId);
-  const project = useFactory((s) => s.projects.find((p) => p.id === s.projectId));
-  const [link, setLinkState] = useState<Link | null | undefined>(undefined);
-  const [mode, setMode] = useState<"new" | "existing">("new");
-  // The app can't create repositories in a personal account: it pushes to one made on GitHub.
-  const viaApp = !!app;
-  const [wasApp, setWasApp] = useState(false);
-  if (wasApp !== viaApp) {
-    setWasApp(viaApp);
-    if (viaApp) setMode("existing");
-  }
-  const [name, setName] = useState(() => slug(project?.name ?? "app"));
-  const [existing, setExisting] = useState("");
-  const [priv, setPriv] = useState(true);
-  const [branch, setBranch] = useState("main");
-  const [message, setMessage] = useState("Built with Noveo");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [behind, setBehind] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-  const { lines, log } = useLog();
-
-  // A project imported from GitHub (or pushed before) goes back to that repository and branch.
-  useEffect(() => {
-    if (!projectId) return;
-    void getLink(projectId).then((l) => {
-      setLinkState(l ?? null);
-      if (l) { setMode("existing"); setExisting(`${l.owner}/${l.name}`); setBranch(l.branch); }
-    });
-  }, [projectId]);
-
-  async function go(anyway = false) {
-    if (!who || !projectId) return;
-    setBusy(true); setWorking(true); setError(null); setBehind(false);
-    try {
-      let repo: Repo;
-      if (mode === "new") {
-        log(`Creating ${who.login}/${name} (${priv ? "private" : "public"})…`);
-        repo = await createRepo(name, priv, `${project?.name ?? "An app"}, made with Noveo`);
-      } else {
-        const p = parseRepo(existing);
-        if (!p) throw new Error("Enter owner/name or the repository's URL.");
-        repo = await getRepo(p.owner, p.name);
-      }
-      const b = branch.trim() || repo.defaultBranch;
-      const files = await filesToPush();
-      const same = link && link.owner === repo.owner && link.name === repo.name && link.branch === b;
-      const push = pushFiles({ owner: repo.owner, name: repo.name, branch: b, files, message: message.trim() || "Update", base: same ? link.sha : undefined, anyway, log });
-      // A branch that moved on is the dialog's to explain (Push anyway), not a notification's.
-      const r = await notifyAfter(
-        push.catch((e) => { throw e instanceof BehindError ? Object.assign(e, { quiet: true }) : e; }),
-        { title: "Pushed to GitHub", body: `${repo.fullName} · ${b}`, tag: "github", action: { url: `https://github.com/${repo.owner}/${repo.name}/tree/${encodeURIComponent(b)}` }, watching: dialogOpen },
-        (e) => (e as { quiet?: boolean }).quiet
-          ? { title: "Push waiting", body: "The branch has newer commits: see the push dialog.", tag: "github", whenVisible: "skip", watching: () => true }
-          : { title: "Push failed", body: (e instanceof Error ? e.message : String(e)).split("\n").pop(), tag: "github", watching: dialogOpen },
-      );
-      await setLink(projectId, { owner: repo.owner, name: repo.name, branch: b, sha: r.sha });
-      setDone(r.url);
-    } catch (e) {
-      if (e instanceof BehindError) setBehind(true);
-      setError(e instanceof BehindError ? `${e.message} Someone pushed to it since you imported. Import it again to get their changes, or push anyway (their files are replaced by yours; their commits stay in the history).` : (e as Error).message);
-    } finally {
-      setBusy(false); setWorking(false);
-    }
-  }
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Push to GitHub</DialogTitle>
-        <DialogDescription>One commit with “{project?.name ?? "this project"}”'s files (less .gitignore's, node_modules and .next), through GitHub's API.</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        {who === null || (app && !app.installationId) ? (
-          <GithubAccount compact />
-        ) : who ? (
-          <>
-            {!app && <Segmented
-              aria-label="Repository"
-              disabled={busy}
-              value={mode}
-              onValueChange={setMode}
-              options={[{ value: "new", label: "New repository" }, { value: "existing", label: "Existing repository" }]}
-            />}
-            {mode === "new" ? (
-              <Field>
-                <FieldLabel htmlFor="gh-name">Repository</FieldLabel>
-                <div className="flex items-center gap-2">
-                  <span className="flex shrink-0 items-center gap-1.5 text-ui text-muted-foreground"><Avatar account={who} className="size-5" />{who.login} /</span>
-                  <Input id="gh-name" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} spellCheck={false} className="h-8 flex-1 font-mono text-xs" />
-                </div>
-                <label className="flex items-center gap-2 pt-1 text-ui">
-                  <Checkbox checked={priv} onCheckedChange={(v) => setPriv(v === true)} disabled={busy} /> Private
-                </label>
-              </Field>
-            ) : (
-              <Field>
-                <FieldLabel htmlFor="gh-existing">Repository</FieldLabel>
-                <Input id="gh-existing" value={existing} onChange={(e) => setExisting(e.target.value)} disabled={busy} placeholder="owner/name or https://github.com/owner/name" spellCheck={false} className="h-8 font-mono text-xs" />
-                <p className="text-2xs text-muted-foreground">{link ? `Imported from ${link.owner}/${link.name} at ${link.sha.slice(0, 7)}.` : "The branch's files become this project's; its history stays."}</p>
-                {app?.installationId && !link && (
-                  <p className="text-2xs text-muted-foreground">
-                    For a new one, <TextLink href="https://github.com/new" target="_blank" rel="noopener">make it on GitHub</TextLink>, then{" "}
-                    <TextLink href={installationSettingsUrl(app.installationId)} target="_blank" rel="noopener">add it to your Noveo app</TextLink>.
-                  </p>
-                )}
-              </Field>
-            )}
-            <div className="grid grid-cols-[1fr_2fr] gap-2">
-              <Field>
-                <FieldLabel htmlFor="gh-branch">Branch</FieldLabel>
-                <Input id="gh-branch" value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} spellCheck={false} className="h-8 font-mono text-xs" />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="gh-msg">Commit message</FieldLabel>
-                <Input id="gh-msg" value={message} onChange={(e) => setMessage(e.target.value)} disabled={busy} className="h-8 text-ui" />
-              </Field>
-            </div>
-          </>
-        ) : null}
-        <LogView lines={lines} error={error} />
-        {done && (
-          <TextLink href={done} target="_blank" rel="noopener" className="flex items-center gap-1.5 text-ui">
-            Pushed: open it on GitHub <ExternalLink className="size-3" />
-          </TextLink>
-        )}
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="ghost" disabled={busy} onClick={() => openSource(null)}>{done ? "Close" : "Cancel"}</Button>
-        {!done && (
-          <>
-            {behind && <Button variant="outline" disabled={busy} onClick={() => void go(true)}>Push anyway</Button>}
-            <Button disabled={busy || !who || getState().busy || link === undefined || (mode === "new" ? !name.trim() : !existing.trim())} onClick={() => void go()}>
-              {busy && <Spinner />} {mode === "new" ? "Create and push" : "Push"}
-            </Button>
-          </>
-        )}
       </DialogFooter>
     </>
   );
