@@ -57,7 +57,7 @@ export const CSS = `
   background: linear-gradient(180deg, #2f4056 0%, #4a5c73 50%, #7a8494 64%, #c9a68d 74%, #0a0b0c 100%); }
 .d-ridges, .ws-ridges { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* The close's ridges stay in its lower third, under the buttons. */
-.d-close svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30%; }
+.d-close > svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30%; }
 .d-sky { opacity: 0; transition: opacity 1.2s ease; }
 .landing[data-points="on"] .d-sky { opacity: 1; }
 .d-stars { pointer-events: none; }
