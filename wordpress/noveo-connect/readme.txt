@@ -4,7 +4,7 @@ Tags: development, deployment, backup, export, editor
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,6 +45,10 @@ Only https://noveo.dev and Noveo's local development server, and only with a key
 In `wp-content/noveo-backups`, with an index.php and an .htaccess that denies web access. On servers that ignore .htaccess, such as nginx, deny that folder in your server configuration. Backup names carry a random part so they can't be guessed.
 
 == Changelog ==
+
+= 1.0.1 =
+* Pulling a copy of the site works again: the files export loads what it needs from wp-admin.
+* Backup names carry a longer random part.
 
 = 1.0.0 =
 * First release.

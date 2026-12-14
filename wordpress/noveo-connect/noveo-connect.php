@@ -3,7 +3,7 @@
  * Plugin Name:       Noveo Connect
  * Plugin URI:        https://noveo.dev
  * Description:       Lets Noveo, running in your browser, copy this site and send back the plugins and themes you change there.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Noveo
@@ -36,12 +36,14 @@ const NOVEO_CONNECT_OPTION  = 'noveo_connect_links';
 const NOVEO_CONNECT_ORIGINS = array(
 	'https://noveo.dev',
 	'https://www.noveo.dev',
+	'https://noveo.localhost',
 	'http://localhost:5173',
 	'http://127.0.0.1:5173',
 );
 /** Top-level wp-content folders an export leaves out. */
 const NOVEO_CONNECT_SKIP      = array( 'cache', 'upgrade', 'noveo-backups', 'database' );
-const NOVEO_CONNECT_BACKUP_RE = '/^[A-Za-z0-9][A-Za-z0-9._-]*-\d{8}T\d{6}Z-[0-9a-f]{8}\.zip$/';
+/** A backup's name. 16 hex digits (8 in 1.0.0's) keep it unguessable where .htaccess isn't read (nginx). */
+const NOVEO_CONNECT_BACKUP_RE = '/^[A-Za-z0-9][A-Za-z0-9._-]*-\d{8}T\d{6}Z-(?:[0-9a-f]{8}){1,2}\.zip$/';
 const NOVEO_CONNECT_HEX64     = '/^[0-9a-f]{64}$/';
 
 // --- Linked browsers --------------------------------------------------------------------
@@ -224,7 +226,8 @@ function noveo_connect_export_files( WP_REST_Request $request ) {
 	}
 	// List first, then make the temp file: it may land in wp-content itself.
 	$files = noveo_connect_files( $root, $skip );
-	$zip   = wp_tempnam( 'noveo-export.zip' );
+	require_once ABSPATH . 'wp-admin/includes/file.php'; // wp_tempnam(), which REST requests don't load.
+	$zip = wp_tempnam( 'noveo-export.zip' );
 	register_shutdown_function( 'noveo_connect_unlink', $zip );
 	$made = noveo_connect_zip( $root, $files, $zip );
 	if ( is_wp_error( $made ) ) {
@@ -701,7 +704,7 @@ function noveo_connect_backup( $folder ) {
 	if ( is_wp_error( $dir ) ) {
 		return $dir;
 	}
-	$name = sprintf( '%s-%s-%s.zip', basename( $folder ), gmdate( 'Ymd\THis\Z' ), bin2hex( random_bytes( 4 ) ) );
+	$name = sprintf( '%s-%s-%s.zip', basename( $folder ), gmdate( 'Ymd\THis\Z' ), bin2hex( random_bytes( 8 ) ) );
 	$made = noveo_connect_zip( $root, $files, "$dir/$name" );
 	return is_wp_error( $made ) ? $made : $name;
 }

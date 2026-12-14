@@ -12,6 +12,7 @@ import { zipSync, type Zippable } from "fflate";
 import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "../../../src/wp/protocol";
 import { readBackup } from "./backup/read";
 import { IMPORT_SQL_PHP } from "./backup/import-sql.php";
+import { NOVEO_CRON, NOVEO_MU_PLUGIN } from "./mu-plugin";
 import type { WorkerCall, WorkerOut, SiteRequest, SiteResponse } from "./messages";
 
 const DOC = "/wordpress";
@@ -93,6 +94,8 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
       WP_DEBUG_LOG: false,
       WP_DEBUG_DISPLAY: true,
       AUTOMATIC_UPDATER_DISABLED: true,
+      // Cron runs in this worker between requests (cronSoon), not as a loopback request.
+      DISABLE_WP_CRON: true,
     },
     phpIniEntries: {
       "openssl.cafile": "/internal/shared/ca-bundle.crt",
@@ -103,11 +106,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     createFiles: {
       "/internal/shared/ca-bundle.crt": certificateToPEM(CAroot.certificate),
       // Noveo pins the WordPress release it serves, so "please update" can't be acted on here.
-      "/internal/shared/mu-plugins/noveo.php": `<?php
-add_filter('pre_site_transient_update_core', function () {
-  return (object) array('last_checked' => time(), 'version_checked' => $GLOBALS['wp_version'], 'updates' => array());
-});
-`,
+      "/internal/shared/mu-plugins/noveo.php": NOVEO_MU_PLUGIN,
     },
     hooks: {
       beforeWordPressFiles: async (p) => {
@@ -270,7 +269,20 @@ async function answer(req: SiteRequest): Promise<SiteResponse> {
   if (booting) await booting;
   if (!handler) throw new Error("WordPress isn't running");
   const r = await handler.request({ url: req.url, method: req.method as never, headers: req.headers, body: req.body });
+  cronSoon();
   return { status: r.httpStatusCode, headers: r.headers, body: r.bytes, errors: r.errors };
+}
+
+// WP-Cron, run here once the site has been quiet for a moment, at most once a minute.
+let cronTimer: ReturnType<typeof setTimeout> | undefined;
+let cronLast = 0;
+function cronSoon() {
+  clearTimeout(cronTimer);
+  cronTimer = setTimeout(() => {
+    if (!php || Date.now() - cronLast < 60_000) return;
+    cronLast = Date.now();
+    php.run({ code: NOVEO_CRON }).catch((e) => console.warn("[wp] cron", e));
+  }, 3000);
 }
 
 self.addEventListener("message", async (e: MessageEvent<WorkerCall>) => {
