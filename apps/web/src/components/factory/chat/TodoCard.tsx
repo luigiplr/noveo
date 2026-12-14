@@ -7,11 +7,8 @@ import { Check, ChevronRight, Circle, ListChecks } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { useFactory } from "@/ui/factory";
-import { useTodos } from "@/ui/todos";
+import { todoRows, useTodos } from "@/ui/todos";
 import { cn } from "@/ui/utils";
-
-/** From this many steps, the finished ones fold into one row. */
-const FOLD_DONE_FROM = 6;
 
 export function TodoCard({ running, className }: { running: boolean; className?: string }) {
   const project = useFactory((s) => s.projectId);
@@ -26,8 +23,7 @@ export function TodoCard({ running, className }: { running: boolean; className?:
   // The step it's on stays in view as the list moves on.
   useEffect(() => { activeRow.current?.scrollIntoView({ block: "nearest" }); }, [activeAt, open]);
   if (!todos.length || (!running && done === todos.length)) return null;
-  const foldDone = todos.length >= FOLD_DONE_FROM && done > 1 && !showDone;
-  const rows = todos.map((t, i) => ({ ...t, i })).filter((t) => !foldDone || t.status !== "done");
+  const { folded, rows } = todoRows(todos, showDone);
   return (
     <div className={cn("mb-2 rounded-xl border bg-surface px-3 py-2 text-ui animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none", className)}>
       <button
@@ -45,7 +41,7 @@ export function TodoCard({ running, className }: { running: boolean; className?:
       {open && (
         <ScrollArea className="mt-1.5 [&>[data-slot=scroll-area-viewport]]:max-h-52">
           <ul id={listId} className="flex flex-col gap-1 pr-2" aria-label="The agent's steps">
-            {foldDone && (
+            {folded > 0 && (
               <li>
                 <button
                   type="button"

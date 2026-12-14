@@ -208,6 +208,12 @@ test("fx's `todos` and `integrate` commands answer in the page", async ({ app })
     // The same checklist the chat agent's update_todos shows.
     await expect(app.getByRole("button", { name: /1 of 3 done/ })).toBeVisible();
     expect((await run("todos maybe=x")).code).toBe(2);
+    // A long list folds its finished steps into one row, which opens them again.
+    expect((await run(`todos done=A done=B done=C active=D pending=E pending=F pending=G`)).output).toBe("3 of 7 done.");
+    const steps = app.getByRole("list", { name: "The agent's steps" });
+    await expect(steps.getByRole("listitem")).toHaveCount(5);
+    await steps.getByRole("button", { name: "3 done" }).click();
+    await expect(steps.getByRole("listitem")).toHaveText(["A", "B", "C", "D", "E", "F", "G"]);
     expect((await run("integrate nope")).output).toMatch(/no integration "nope"/);
     expect((await run("integrate")).output).toContain("resend (Resend)");
   } finally {
@@ -233,8 +239,13 @@ test.describe("the agent's own tools, through a scripted turn", () => {
       expect(byName.reply).toContain("lib/e2e-search.ts");
       const none = await scripted(app, [["search_code", { pattern: "e2e-nothing-matches-this" }]]);
       expect(none.reply).toContain("No matches");
+      // A key file holding the same text stays out, with the guest's own find and grep (busybox).
+      await app.evaluate(([t]) => window.factory.writeFile(".env.e2e-search.local", `E2E_KEY=${t}\n`), [token] as const);
+      const secret = await scripted(app, [["search_code", { pattern: token }]]);
+      expect(secret.reply).toContain("lib/e2e-search.ts");
+      expect(secret.reply).not.toContain(".env");
     } finally {
-      await app.evaluate(() => window.factory.exec("rm -f lib/e2e-search.ts; rmdir lib 2>/dev/null; true"));
+      await app.evaluate(() => window.factory.exec("rm -f lib/e2e-search.ts .env.e2e-search.local; rmdir lib 2>/dev/null; true"));
     }
   });
 
@@ -286,6 +297,35 @@ test.describe("the agent's own tools, through a scripted turn", () => {
       await app.evaluate(() => window.factory.exec("bun remove resend >/dev/null 2>&1; true"));
     }
   });
+});
+
+test("every sign-in popup: its callback answers it, and coming back or aborting cancels it", async ({ app }) => {
+  // src/ui/oauth/core.ts popupFlow, which every OAuth sign-in goes through (GitHub's included).
+  try {
+    const r = await app.evaluate(async () => {
+      const url = "/src/ui/oauth/core.ts";
+      type Flow = (go: (w: Window, state: string) => Promise<void>, o?: { signal?: AbortSignal }) => Promise<URLSearchParams>;
+      const { popupFlow } = (await import(/* @vite-ignore */ url)) as { popupFlow: Flow };
+      const outcome = (p: Promise<URLSearchParams>) => p.then((q) => `code ${q.get("code")}`, (e: Error) => e.name);
+      // The callback page's reply, as /oauth/callback posts it; another sign-in's state is ignored.
+      const answered = await outcome(popupFlow(async (_w, state) => {
+        const ch = new BroadcastChannel("v0id-oauth");
+        ch.postMessage({ state: "someone-else", code: "wrong" });
+        ch.postMessage({ state, code: "right" });
+        ch.close();
+      }));
+      // Closed or left behind: the tab getting focus back settles it.
+      const left = outcome(popupFlow(async () => {}));
+      window.dispatchEvent(new FocusEvent("focus"));
+      const ac = new AbortController();
+      const aborted = outcome(popupFlow(async () => {}, { signal: ac.signal }));
+      ac.abort();
+      return { answered, left: await left, aborted: await aborted };
+    });
+    expect(r).toEqual({ answered: "code right", left: "AbortError", aborted: "AbortError" });
+  } finally {
+    for (const p of app.context().pages()) if (p !== app && p.url() === "about:blank") await p.close();
+  }
 });
 
 test("closing a sign-in popup early lets the button work again", async ({ app }) => {

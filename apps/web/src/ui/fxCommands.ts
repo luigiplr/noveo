@@ -9,27 +9,18 @@ import { addIntegrationTool } from "@/tools/integrations";
 import { askUser } from "./factory/ask";
 import { getState } from "./factory/store";
 import { showChat } from "./agentView";
-import { words } from "./fxBrowser";
-import { clearTodos, setTodos, type Todo, type TodoStatus } from "./todos";
+import { todosOf, words } from "./shellArgs";
+import { clearTodos, setTodos } from "./todos";
 
 const COMMANDS = /^\s*(todos|integrate)(\s|$)/;
 export const isPageCommand = (command: string) => COMMANDS.test(command);
 
-const STATUSES = new Set<string>(["done", "active", "pending"]);
-
 function todos(args: string[]): { code: number; output: string } {
   if (args[0] === "clear") { clearTodos(); return { code: 0, output: "Cleared." }; }
-  const list: Todo[] = [];
-  for (const a of args) {
-    const at = a.indexOf("=");
-    const status = a.slice(0, at);
-    if (at < 1 || !STATUSES.has(status)) return { code: 2, output: `todos: "${a}" isn't done=, active= or pending= followed by the step.` };
-    const text = a.slice(at + 1).trim().slice(0, 120);
-    if (text) list.push({ text, status: status as TodoStatus });
-  }
-  if (!list.length) return { code: 2, output: 'todos done="…" active="…" pending="…" (the whole list, in order), or todos clear.' };
-  setTodos(getState().projectId, list.slice(0, 12));
-  return { code: 0, output: `${list.filter((t) => t.status === "done").length} of ${list.length} done.` };
+  const r = todosOf(args);
+  if ("error" in r) return { code: 2, output: r.error };
+  setTodos(getState().projectId, r.todos);
+  return { code: 0, output: `${r.todos.filter((t) => t.status === "done").length} of ${r.todos.length} done.` };
 }
 
 /** The chat's question card, with a toast pointing to it: fx's terminal view hides the chat. */

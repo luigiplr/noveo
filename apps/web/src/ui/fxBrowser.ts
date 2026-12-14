@@ -11,6 +11,7 @@
 import type { BrowserMcp } from "@/mcp/browserServer";
 import { guestExec } from "@/linux";
 import { check, navigate } from "./factory/previewCheck";
+import { argsOf, words } from "./shellArgs";
 
 const NAME = "browser";
 const SHOTS = "/tmp/browser";
@@ -20,48 +21,6 @@ export const isBrowserCommand = (command: string) => new RegExp(`^\\s*${NAME}(\\
 
 let mcp: Promise<BrowserMcp> | undefined;
 const client = () => (mcp ??= import("@/mcp/browserServer").then((m) => m.connectBrowserMcp({ navigate, checkPreview: check }, "fx"))).then((c) => c.client);
-
-/** Shell words, with '…' and "…" quoting; null when the line has a pipe, `;`, `&&`, `>` or the like outside quotes. */
-export function words(line: string): string[] | null {
-  const out: string[] = [];
-  let cur = "", has = false, q: "'" | '"' | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
-    if (q === "'") { if (c === "'") q = null; else cur += c; continue; }
-    if (q === '"') {
-      if (c === '"') q = null;
-      else if (c === "\\" && i + 1 < line.length && '"\\$`'.includes(line[i + 1]!)) cur += line[++i];
-      else cur += c;
-      continue;
-    }
-    if (c === "'" || c === '"') { q = c; has = true; continue; }
-    if (c === "\\" && i + 1 < line.length) { cur += line[++i]; has = true; continue; }
-    if (/\s/.test(c)) { if (has) out.push(cur); cur = ""; has = false; continue; }
-    if ("|;&<>`$()".includes(c)) return null;
-    cur += c; has = true;
-  }
-  if (q) return null;
-  if (has) out.push(cur);
-  return out;
-}
-
-/** `{"a":1}` or `a=1 b=text`: values are JSON when they parse, text otherwise. */
-function argsOf(rest: string[]): Record<string, unknown> {
-  if (!rest.length) return {};
-  if (rest.length === 1 && rest[0]!.trim().startsWith("{")) {
-    const v: unknown = JSON.parse(rest[0]!);
-    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("arguments must be a JSON object");
-    return v as Record<string, unknown>;
-  }
-  const a: Record<string, unknown> = {};
-  for (const w of rest) {
-    const at = w.indexOf("=");
-    if (at < 1) throw new Error(`"${w}" isn't name=value or a JSON object`);
-    const raw = w.slice(at + 1);
-    try { a[w.slice(0, at)] = JSON.parse(raw); } catch { a[w.slice(0, at)] = raw; }
-  }
-  return a;
-}
 
 type Schema = { properties?: Record<string, { type?: string | string[]; enum?: unknown[]; description?: string }>; required?: string[] };
 
@@ -97,10 +56,8 @@ export async function runBrowserCommand(command: string): Promise<{ code: number
       return h ? { code: 0, output: h } : { code: 2, output: `${NAME}: no tool "${tool}". Run ${NAME} for the list.` };
     }
     const c = await client();
-    const args = argsOf(rest);
-    // name=value parses as JSON: a string argument (text=123) stays the text it was typed as.
     const props = ((await c.listTools()).tools.find((t) => t.name === tool)?.inputSchema as Schema | undefined)?.properties ?? {};
-    for (const [k, v] of Object.entries(args)) if (props[k]?.type === "string" && typeof v !== "string") args[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
+    const args = argsOf(rest, props);
     const r = await c.callTool({ name: tool, arguments: args });
     const parts: string[] = [];
     for (const c of r.content as { type: string; text?: string; data?: string; mimeType?: string }[]) {
