@@ -350,7 +350,7 @@ export const CSS = `
 .wd-build:not([data-on]) { visibility: hidden; }
 .wd-build canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wd-build span { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #7d858e; }
-.wd-preview { position: relative; opacity: 0; transition: opacity .7s ease; }
+.wd-preview { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity .7s ease; }
 .wd-preview[data-on] { opacity: 1; }
 /* Each new app: the conversation swaps in softly. */
 .wd-swap { animation: wd-swap .6s cubic-bezier(.2, .7, .2, 1) both; }
