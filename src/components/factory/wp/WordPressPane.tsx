@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, Database, Download, FolderDown, LayoutGrid, Link2, Pencil, SlidersHorizontal, Unlink, Upload } from "lucide-react";
+import { ChevronDown, Database, Globe, Download, FolderDown, Link2, Pencil, SlidersHorizontal, Unlink, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,6 +12,7 @@ import { pullLiveSite, updateWordPressSettings } from "@/wp/actions";
 import { PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
 import { Spinner } from "@/components/ui/spinner";
 import { AddressField } from "../PreviewBar";
+import { ProjectMark } from "./ProjectMark";
 
 /** The open WordPress project's site: the WordPress host's frame, and what shows while it starts. */
 export function WordPressPane() {
@@ -50,25 +51,6 @@ export function WordPressPane() {
   );
 }
 
-/** The admin screens people go to most, one click from anywhere in the site. */
-const ADMIN_PAGES: { label: string; path: string }[][] = [
-  [{ label: "Dashboard", path: "/wp-admin/" }],
-  [
-    { label: "Posts", path: "/wp-admin/edit.php" },
-    { label: "Pages", path: "/wp-admin/edit.php?post_type=page" },
-    { label: "Media", path: "/wp-admin/upload.php" },
-  ],
-  [
-    { label: "Site editor", path: "/wp-admin/site-editor.php" },
-    { label: "Themes", path: "/wp-admin/themes.php" },
-    { label: "Plugins", path: "/wp-admin/plugins.php" },
-  ],
-  [
-    { label: "Users", path: "/wp-admin/users.php" },
-    { label: "Settings", path: "/wp-admin/options-general.php" },
-    { label: "Permalinks", path: "/wp-admin/options-permalink.php" },
-  ],
-];
 /** Adminer on the site's SQLite database (apps/wp-host/src/adminer.ts). */
 const DATABASE = "/wp-admin/noveo-database.php";
 
@@ -92,6 +74,44 @@ echo $id ? '/wp-admin/post.php?post=' . $id . '&action=edit' : '';`);
   return out.startsWith("/wp-admin/") ? out : null;
 }
 
+/**
+ * The site's own favicon (its Site Icon, at 32 px) as a data: URL, or null when it has none. Read
+ * through PHP: the site's URLs only resolve inside the WordPress host's frame, not from this page.
+ */
+async function siteIcon(): Promise<string | null> {
+  const r = await runPhp(`$id = (int) get_option('site_icon');
+$f = '';
+if ($id) {
+  $m = image_get_intermediate_size($id, 'site_icon-32');
+  $f = $m ? path_join(wp_upload_dir()['basedir'], $m['path']) : get_attached_file($id);
+}
+if ($f && is_readable($f) && filesize($f) < 262144) echo 'data:' . (wp_check_filetype($f)['type'] ?: 'image/png') . ';base64,' . base64_encode(file_get_contents($f));`);
+  const out = r.text.trim().split("\n").pop() ?? "";
+  return out.startsWith("data:image/") ? out : null;
+}
+
+/** The site's favicon, read again when the site changes (a restore, a pull) and when the menu opens. */
+function useSiteIcon(on: boolean, projectId: string | undefined): [string | null, () => void] {
+  const rev = useHost((s) => s.rev);
+  const [icon, setIcon] = useState<string | null>(null);
+  const [ask, setAsk] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    let gone = false;
+    void siteIcon().then((i) => { if (!gone) setIcon(i); }, () => {});
+    return () => { gone = true; };
+  }, [on, projectId, rev, ask]);
+  useEffect(() => setIcon(null), [projectId]);
+  return [icon, () => setAsk((n) => n + 1)];
+}
+
+/** Site's mark: the site's favicon, or a globe when it has none. */
+function SiteMark({ icon, className }: { icon: string | null; className?: string }) {
+  return icon
+    ? <img src={icon} alt="" className={cn("size-3.5 shrink-0 rounded-[3px] object-contain", className)} />
+    : <Globe className={cn("size-3.5 shrink-0 text-muted-foreground", className)} strokeWidth={1.75} />;
+}
+
 /** The page's address with Site/Admin in front of it and reload at its end, then PHP and the linked live site in one menu. */
 export function WordPressToolbar() {
   const phase = useHost((s) => s.phase);
@@ -104,6 +124,7 @@ export function WordPressToolbar() {
   const go = (p: string) => void navigate(p).catch(() => {});
   const host = wp?.site ? new URL(wp.site).hostname : null;
   const projectId = project?.id;
+  const [icon, refreshIcon] = useSiteIcon(ready, projectId);
   useEffect(() => {
     if (projectId && ready && path && !path.startsWith("/wp-login")) rememberPath(projectId, admin ? "admin" : "site", path);
   }, [projectId, ready, path, admin]);
@@ -136,17 +157,18 @@ export function WordPressToolbar() {
   }
 
   const view = (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={(o) => { if (o) refreshIcon(); }}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="flex h-[22px] shrink-0 items-center gap-1 rounded-[5px] bg-muted px-2 text-2xs font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50" aria-label={`View: ${admin ? "Admin" : "Site"}`}>
+        <button type="button" className="flex h-[22px] shrink-0 items-center gap-1.5 rounded-[5px] bg-muted pr-1.5 pl-1.5 text-2xs font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50" aria-label={`View: ${admin ? "Admin" : "Site"}`}>
+          {admin ? <ProjectMark kind="wordpress" className="size-3 opacity-80" /> : <SiteMark icon={icon} className="size-3" />}
           {admin ? "Admin" : "Site"}
           <ChevronDown className="size-3 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
         <DropdownMenuRadioGroup value={admin ? "admin" : "site"} onValueChange={(v) => side(v as "site" | "admin")}>
-          <DropdownMenuRadioItem value="site" className="text-ui">Site<DropdownMenuShortcut className="font-mono">/</DropdownMenuShortcut></DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="admin" className="text-ui">Admin<DropdownMenuShortcut className="font-mono">/wp-admin/</DropdownMenuShortcut></DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="site" className="gap-2 text-ui"><SiteMark icon={icon} />Site<DropdownMenuShortcut className="font-mono">/</DropdownMenuShortcut></DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="admin" className="gap-2 text-ui"><ProjectMark kind="wordpress" className="text-muted-foreground" />Admin<DropdownMenuShortcut className="font-mono">/wp-admin/</DropdownMenuShortcut></DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -154,30 +176,6 @@ export function WordPressToolbar() {
 
   return (
     <div className={cn("flex min-w-0 flex-1 items-center gap-1 pl-2", !ready && "pointer-events-none opacity-60")}>
-      <DropdownMenu modal={false}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Admin pages">
-                <LayoutGrid className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent>Admin pages</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="start" className="w-44">
-          {ADMIN_PAGES.map((group, i) => (
-            <div key={i}>
-              {i > 0 && <DropdownMenuSeparator />}
-              {group.map((pg) => (
-                <DropdownMenuItem key={pg.path} className="text-ui" onSelect={() => go(pg.path)}>{pg.label}</DropdownMenuItem>
-              ))}
-            </div>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="gap-2 text-ui" onSelect={() => go(DATABASE)}><Database className="size-3.5" /> Database</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
       {!admin && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -218,6 +216,7 @@ export function WordPressToolbar() {
             <DropdownMenuItem className="gap-2 text-ui" onSelect={() => openWpDialog({ kind: "connect", newProject: false })}><Link2 className="size-3.5" /> Link a live site…</DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
+          <DropdownMenuItem className="gap-2 text-ui" onSelect={() => go(DATABASE)}><Database className="size-3.5" /> Database</DropdownMenuItem>
           <DropdownMenuItem className="gap-2 text-ui" onSelect={() => void download()}><FolderDown className="size-3.5" /> Download wp-content</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
