@@ -107,7 +107,7 @@ test("DESIGN.md covers every component and color token", () => {
   }
   const css = readFileSync(join(src, "style.css"), "utf8");
   for (const [, token] of css.matchAll(/--color-([a-z0-9-]+):/g)) {
-    // A family is documented once by its prefix, e.g. `tmux-*`.
+    // A family is documented once by its prefix, e.g. `chart-*`.
     const family = token.split("-")[0];
     if (!doc.includes(`\`${token}\``) && !doc.includes(`\`${family}-*\``)) missing.push(`token ${token}`);
   }

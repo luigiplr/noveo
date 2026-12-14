@@ -1,5 +1,4 @@
-// The Linux tab's tmux ways: its keys (the ⌘ shortcuts and Ctrl-b, the prefix), the actions
-// they take, and tmux's green for the status line and the active pane.
+// The Linux tab's keys: the ⌘ shortcuts, Ctrl-b (tmux's prefix) and the actions they take.
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 // Keys the browser lets a page have (it keeps ⌘T, ⌘W and ⌘N). Option-arrows stay with the
@@ -27,15 +26,6 @@ export function keyAction(e: KeyboardEvent): Action | `focus-${Arrow}` | null {
   return null;
 }
 export const isPrefix = (e: KeyboardEvent) => e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b";
-/** What the status line shows instead of the windows: a y/n question or the rename prompt, as tmux does. */
+/** What the tab bar shows: a y/n question in its place, or a tab's name being edited. */
 export type Prompt = { kind: "confirm"; text: string; yes: () => void } | { kind: "rename"; tabId: string };
 
-// tmux's green, softened for the app: one hue for the bar, the current window and the active
-// pane's border, in light and dark.
-export const TMUX = {
-  bar: "bg-tmux-bar text-tmux-bar-text",
-  on: "bg-tmux text-tmux-on",
-  hover: "hover:bg-tmux/10 active:bg-tmux/18 dark:hover:bg-tmux/12 dark:active:bg-tmux/20",
-  focus: "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tmux",
-  border: "border-tmux-border",
-};

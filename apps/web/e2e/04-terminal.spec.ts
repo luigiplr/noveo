@@ -4,7 +4,7 @@ import { test, expect, rightTab } from "./fixtures";
 test("a command typed in the terminal runs in Linux", async ({ app }) => {
   await rightTab(app, "Terminal").click();
   const pane = app.locator('[data-pane="right"]');
-  await pane.getByRole("tab", { name: /shell/ }).first().click();
+  await pane.getByRole("tab", { name: /^Shell/ }).first().click();
   const term = pane.locator("[data-tab]:visible .xterm-screen").first();
   await expect(term).toBeVisible();
   await term.click();

@@ -7,7 +7,7 @@ import type * as T from "@/ui/termLayout";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/ui/utils";
-import { KEYS, TMUX, type Action } from "./linuxTmux";
+import { KEYS, type Action } from "./linuxTmux";
 
 /** A window's panes: groups of panels, nested; a leaf is the slot its content is moved into. */
 export function SplitView({ node, narrow, focus, zoomed, host, onSizes }: {
@@ -47,7 +47,7 @@ export function SplitView({ node, narrow, focus, zoomed, host, onSizes }: {
 
 /**
  * Where a pane shows: its host element is moved in here (`claim`). The focused pane's borders
- * are drawn in the accent colour on the sides it shares with other panes, as tmux does.
+ * are drawn a shade stronger on the sides it shares with other panes.
  */
 export function Slot({ id, host, focused, claim }: { id: string; host: HTMLDivElement; focused: boolean; claim: boolean }) {
   const el = useRef<HTMLDivElement>(null);
@@ -73,7 +73,7 @@ export function Slot({ id, host, focused, claim }: { id: string; host: HTMLDivEl
       {focused && (
         <div
           className={cn(
-            cn("pointer-events-none absolute inset-0 z-10", TMUX.border),
+            "pointer-events-none absolute inset-0 z-10 border-muted-foreground/60",
             edges.l && "border-l", edges.r && "border-r", edges.t && "border-t", edges.b && "border-b",
           )}
         />

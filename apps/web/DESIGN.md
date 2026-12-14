@@ -88,7 +88,6 @@ All color comes from tokens in `src/style.css`, defined for light and dark (the 
 | `ok`, `warn`, `destructive` | State fills: dots, badges, tints (`bg-warn/10`) |
 | `ok-text`, `warn-text` | State as text. The fills are too light to read as text on white |
 | `term` | Terminal and code backgrounds |
-| `tmux-*` | The Linux pane's status line only |
 
 ## Typography
 

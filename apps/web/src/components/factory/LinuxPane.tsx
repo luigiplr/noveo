@@ -13,17 +13,16 @@ import { DevServerView } from "./DevServerPane";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { isPrefix, keyAction, type Action, type Arrow, type Prompt } from "./linuxTmux";
-import { StatusLine } from "./LinuxStatusLine";
+import { TabBar } from "./LinuxTabBar";
 import { PaneMenu, Slot, SplitView } from "./LinuxSplits";
 
-// The Linux tab as a terminal multiplexer, laid out and driven like tmux: windows (shells, the
-// dev server, the boot log) in a status line at the bottom, each window split into panes, and
-// tmux's Ctrl-b prefix keys. The ⌘ shortcuts below work too.
+// The Linux tab's terminals: tabs across the top (shells, the dev server, the boot log), each
+// tab split into panes. The ⌘ shortcuts work, and so do tmux's Ctrl-b prefix keys.
 
 type Live = { term: Terminal; shell?: Attached };
 
 /**
- * The Linux tab: tmux-style windows (shells, the dev server, the boot log) split into panes
+ * The Linux tab: tabs (shells, the dev server, the boot log) split into panes
  * (react-resizable-panels). Every shell pane is its own shell in the guest. Mounted on first
  * view and kept alive.
  */
@@ -147,14 +146,30 @@ export function LinuxPane({ active }: { active: boolean }) {
     if (to && to !== t.focus) { setLayout(T.focusLeaf(l, t.id, to)); focusTerm(to); }
   }, [focusTerm, zoom]);
 
-  const confirmClose = useCallback((what: "pane" | "window") => {
+  const confirmClose = useCallback((what: "pane" | "tab") => {
     const l = current.current;
     const t = l.tabs.find((x) => x.id === l.active);
     if (!t) return;
-    const index = l.tabs.indexOf(t);
-    if (what === "window") setPrompt({ kind: "confirm", text: `kill-window ${t.title}? (y/n)`, yes: () => setLayout((x) => T.closeTab(x, t.id)) });
-    else setPrompt({ kind: "confirm", text: `kill-pane ${index}.${T.leaves(t.root).findIndex((x) => x.id === t.focus)}? (y/n)`, yes: () => act("close") });
+    if (what === "tab" || T.leaves(t.root).length < 2) setPrompt({ kind: "confirm", text: `Close ${t.title}?`, yes: () => setLayout((x) => T.closeTab(x, t.id)) });
+    else setPrompt({ kind: "confirm", text: "Close this pane?", yes: () => act("close") });
   }, [act]);
+
+  const closeTab = useCallback((tabId: string) => {
+    const next = T.closeTab(current.current, tabId);
+    setLayout(next);
+    const t = next.tabs.find((x) => x.id === next.active);
+    if (t) focusTerm(t.focus);
+  }, [focusTerm]);
+
+  /** The dev server's or the boot log's tab, opened again if it was closed. */
+  const openView = useCallback((view: T.View) => {
+    const l = current.current;
+    const t = l.tabs.find((x) => T.leaves(x.root).some((y) => y.view === view));
+    if (t) return selectTab(t.id);
+    const next = T.addTab(l, undefined, view);
+    setLayout(next);
+    focusTerm(next.tabs.at(-1)!.focus);
+  }, [focusTerm, selectTab]);
 
   /** The key after Ctrl-b, as tmux's default bindings have it. */
   const prefixKey = useCallback((e: KeyboardEvent) => {
@@ -171,7 +186,7 @@ export function LinuxPane({ active }: { active: boolean }) {
     else if (k.startsWith("Arrow")) moveFocus(k.slice(5).toLowerCase() as Arrow);
     else if (k === "o") moveFocus("next");
     else if (k === "x") confirmClose("pane");
-    else if (k === "&") confirmClose("window");
+    else if (k === "&") confirmClose("tab");
     else if ((k === "n" || k === "p") && l.tabs.length) selectTab(l.tabs[(i + (k === "n" ? 1 : l.tabs.length - 1)) % l.tabs.length]!.id);
     else if (/^[0-9]$/.test(k) && l.tabs[+k]) selectTab(l.tabs[+k]!.id);
     else if (k === "," && l.active) setPrompt({ kind: "rename", tabId: l.active });
@@ -266,6 +281,24 @@ export function LinuxPane({ active }: { active: boolean }) {
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col bg-term">
+      <TabBar
+        layout={layout}
+        armed={armed}
+        prompt={prompt}
+        lineMode={lineMode}
+        onSelect={selectTab}
+        onClose={closeTab}
+        onOpen={openView}
+        onDone={() => { const t = current.current.tabs.find((x) => x.id === current.current.active); if (t) focusTerm(t.focus); }}
+        onRename={(tabId) => setPrompt({ kind: "rename", tabId })}
+        onRenamed={(tabId, title) => {
+          setPrompt(null);
+          if (title !== null) setLayout((l) => T.renameTab(l, tabId, title));
+          const t = current.current.tabs.find((x) => x.id === current.current.active);
+          if (t) focusTerm(t.focus);
+        }}
+        act={act}
+      />
       <div className="relative min-h-0 flex-1">
         {/* oxlint-disable-next-line react/refs -- hostFor's detached nodes keep each terminal alive as panes move: a cache, not state */}
         {layout.tabs.map((t) => {
@@ -291,23 +324,6 @@ export function LinuxPane({ active }: { active: boolean }) {
           </div>
         )}
       </div>
-      <StatusLine
-        layout={layout}
-        zoomed={(id) => !!zoom[id]}
-        armed={armed}
-        prompt={prompt}
-        lineMode={lineMode}
-        onSelect={selectTab}
-        onDone={() => { const t = current.current.tabs.find((x) => x.id === current.current.active); if (t) focusTerm(t.focus); }}
-        onRename={(tabId) => setPrompt({ kind: "rename", tabId })}
-        onRenamed={(tabId, title) => {
-          setPrompt(null);
-          if (title !== null) setLayout((l) => T.renameTab(l, tabId, title));
-          const t = current.current.tabs.find((x) => x.id === current.current.active);
-          if (t) focusTerm(t.focus);
-        }}
-        act={act}
-      />
       {/* oxlint-disable-next-line react/refs -- hostFor, as above */}
       {all.map(({ leaf, tab: tabId }) => createPortal(
         <PaneMenu

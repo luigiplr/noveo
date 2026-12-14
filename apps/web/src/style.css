@@ -35,12 +35,6 @@
   --warn-text: oklch(0.52 0.13 65);
   --surface: oklch(0.978 0.002 260);
   --term-bg: oklch(0.99 0 0);
-  /* The Linux pane's status line: tmux's green, softened (LinuxPane.tsx). */
-  --tmux: oklch(0.5 0.1 155);
-  --tmux-on: oklch(1 0 0);
-  --tmux-bar: oklch(0.94 0.03 155);
-  --tmux-bar-text: oklch(0.33 0.06 155);
-  --tmux-border: oklch(0.55 0.1 155);
   color-scheme: light;
 }
 
@@ -71,11 +65,6 @@
   --warn-text: var(--warn);
   --surface: oklch(0.185 0.004 260);
   --term-bg: oklch(0.145 0.004 260);
-  --tmux: oklch(0.74 0.1 155);
-  --tmux-on: oklch(0.2 0.03 155);
-  --tmux-bar: oklch(0.25 0.03 155);
-  --tmux-bar-text: oklch(0.86 0.045 155);
-  --tmux-border: oklch(0.7 0.1 155);
   color-scheme: dark;
 }
 
@@ -118,11 +107,6 @@
   --color-warn-text: var(--warn-text);
   --color-surface: var(--surface);
   --color-term: var(--term-bg);
-  --color-tmux: var(--tmux);
-  --color-tmux-on: var(--tmux-on);
-  --color-tmux-bar: var(--tmux-bar);
-  --color-tmux-bar-text: var(--tmux-bar-text);
-  --color-tmux-border: var(--tmux-border);
 }
 
 @layer base {

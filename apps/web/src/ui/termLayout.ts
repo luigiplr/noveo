@@ -11,7 +11,7 @@ export type Leaf = { kind: "leaf"; id: string; cwd?: string; view?: View };
 type Split = { kind: "split"; id: string; dir: Dir; children: Node[]; sizes: number[] };
 export type Node = Leaf | Split;
 type Tab = { id: string; title: string; root: Node; focus: string };
-/** Tabs are tmux windows; `v` marks the layout's shape (older ones start over). */
+/** The terminal's tabs (tmux's windows, for the Ctrl-b keys); `v` marks the layout's shape (older ones start over). */
 export type Layout = { v?: 2; tabs: Tab[]; active: string | null };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -27,12 +27,26 @@ function newLayout(): Layout {
   return { ...l, active: l.tabs[0]!.id };
 }
 
-/** A new window (tmux's `c`), named as tmux would: after what runs in it. */
+const NAMES: Record<View, string> = { dev: "Dev server", boot: "Boot log" };
+
+/** The first free shell name: Shell, then Shell 2, Shell 3… */
+function shellName(tabs: Tab[]): string {
+  const taken = new Set(tabs.map((t) => t.title));
+  if (!taken.has("Shell")) return "Shell";
+  let n = 2;
+  while (taken.has(`Shell ${n}`)) n++;
+  return `Shell ${n}`;
+}
+
+/** A new tab, named after what runs in it. */
 export function addTab(l: Layout, cwd?: string, view?: View): Layout {
   const root = leaf(cwd, view);
-  const tab: Tab = { id: uid(), title: view ?? "shell", root, focus: root.id };
+  const tab: Tab = { id: uid(), title: view ? NAMES[view] : shellName(l.tabs), root, focus: root.id };
   return { ...l, tabs: [...l.tabs, tab], active: tab.id };
 }
+
+// Names saved before the tabs moved to the top were tmux's: shell, dev, boot.
+const OLD_NAMES: Record<string, string> = { shell: "Shell", dev: NAMES.dev, boot: NAMES.boot };
 
 export function closeTab(l: Layout, tabId: string): Layout {
   const i = l.tabs.findIndex((t) => t.id === tabId);
@@ -122,7 +136,11 @@ export function loadLayout(projectId: string): Layout {
   const l = prefs.get<Layout | null>(key(projectId), null);
   const tabs = (l?.tabs ?? []).filter((t) => t && typeof t.id === "string" && typeof t.title === "string" && valid(t.root));
   if (!l || l.v !== 2 || !tabs.length) return newLayout();
-  for (const t of tabs) if (!leaves(t.root).some((x) => x.id === t.focus)) t.focus = leaves(t.root)[0]!.id;
+  for (const t of tabs) {
+    if (!leaves(t.root).some((x) => x.id === t.focus)) t.focus = leaves(t.root)[0]!.id;
+    const renamed = OLD_NAMES[t.title];
+    if (renamed) t.title = t.title === "shell" ? shellName(tabs.filter((x) => x !== t)) : renamed;
+  }
   return { v: 2, tabs, active: tabs.some((t) => t.id === l.active) ? l.active : tabs[0]!.id };
 }
 
