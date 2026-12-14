@@ -1,7 +1,8 @@
 // The agent's tools, with no tokens spent: the preview's tools called straight through
 // v0id-browser (window.factory.mcp), and the agent's own tools through a chat turn the scripted
 // model drives (e2e/mockModel.ts: "[e2e] call <tool> <json>" lines in the message). Also fx's
-// `browser` command, the step checklist above the chat box, and a sign-in popup closed early.
+// `browser` command, a WordPress site seen from the host's side, the step checklist above the chat
+// box, and a sign-in popup closed early.
 import type { Page, TestInfo } from "@playwright/test";
 import { test, expect, preview, allowIssue } from "./fixtures";
 
@@ -133,6 +134,37 @@ test.describe("v0id-browser", () => {
     // The app's own server isn't "another site".
     expect((await tool(app, "screenshot_site", { url: "http://localhost:3000/" })).text).toMatch(/private, loopback/);
   });
+});
+
+// A WordPress project's site runs on the WordPress host's origin (apps/wp-host): its dev server
+// must be up too (`pnpm --filter @noveo/wp-host dev:port`, port 5280), or this skips.
+test("sees a WordPress site, and says it can't click there", async ({ app }) => {
+  const origin = await app.evaluate(async () => {
+    const url = "/src/wp/protocol.ts";
+    return ((await import(/* @vite-ignore */ url)) as { hostOrigin(): string }).hostOrigin();
+  });
+  const up = await fetch(origin).then((r) => r.ok, () => false);
+  test.skip(!up, `the WordPress host isn't running at ${origin}`);
+  const back = await app.evaluate(() => window.factory.state.projectId);
+  const id = await app.evaluate(async () => {
+    const actions = "/src/wp/actions.ts";
+    const m = (await import(/* @vite-ignore */ actions)) as { createWordPressProject(n: string, s: string): Promise<string>; siteReady(ms?: number): Promise<void> };
+    const id = await m.createWordPressProject("E2E site", "empty");
+    await m.siteReady(240_000);
+    return id;
+  });
+  try {
+    const state = await tool(app, "get_window_state", {});
+    expect(state.isError, state.text).toBe(false);
+    expect(state.image).toBe(true);
+    expect(state.text).toContain("A WordPress site: look, don't act.");
+    const click = await tool(app, "click", { element_index: 0 });
+    expect(click.isError, click.text).toBe(true);
+    expect(click.text).toMatch(/WordPress/);
+  } finally {
+    if (back) await app.evaluate((p) => window.factory.projects.open(p), back);
+    await app.evaluate((p) => window.factory.projects.remove(p), id);
+  }
 });
 
 test("fx's `browser` command answers in the page", async ({ app }) => {
