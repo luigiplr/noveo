@@ -5,13 +5,13 @@ description: A real Postgres for the app, running locally (PGlite) with Drizzle,
 
 # A database for the app
 
-When the app needs data that outlives a reload of next dev (accounts, posts, orders), use Postgres. In this environment it is **PGlite**: Postgres compiled to WebAssembly, served on `127.0.0.1:5432` in this Linux by `pglite-server`. Its files stay on this browser's Linux disk, outside the project, so they aren't in commits or downloads, and resetting Linux clears them. The app talks to it like any Postgres, so a deploy only swaps the connection string.
+When the app needs data that outlives a reload of next dev (accounts, posts, orders), use Postgres. In this environment it is **PGlite**: Postgres compiled to WebAssembly, running in the browser tab beside this Linux and reached at `127.0.0.1:5432`. Its data stays in this browser, outside the project, so it isn't in commits or downloads, and resetting Linux keeps it. `pg '<sql>'` in the terminal runs SQL on it. The app talks to it like any Postgres, so a deploy only swaps the connection string.
 
 Small, throwaway state (a theme, a draft) still belongs in React state or localStorage.
 
 ## Tools
 
-- `db_schema`: the tables, columns and keys. **The first database call sets everything up**: it installs `@electric-sql/pglite`, `@electric-sql/pglite-socket`, `drizzle-orm` and `postgres` (a minute or two), writes `lib/db.js` and `db/schema.js` if they are missing, and starts the server. Call it first.
+- `db_schema`: the tables, columns and keys. **The first database call sets everything up**: it installs `drizzle-orm` and `postgres` for the app, writes `lib/db.js` and `db/schema.js` if they are missing, and opens the database. Call it first.
 - `migrate` with `name` and `sql`: writes `db/migrations/<timestamp>_<name>.sql` and applies it. Without arguments it applies whatever is pending. Each file runs once, in a transaction.
 - `db_query`: runs SQL and shows rows. Read-only unless `write: true`; use writes for seed data or a fix the user asked for, and change tables only with `migrate`.
 

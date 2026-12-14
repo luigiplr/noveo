@@ -1,44 +1,87 @@
-// NOT STARTED (2026-12-13): the app's database already exists as PGlite inside Linux on the same
-// port (src/db/guestDb.ts, with the agent's db_* tools and Drizzle). Starting this beside it made
-// the two fight over 127.0.0.1:5432. Kept to replace guestDb's in-guest server with this
-// in-page one (faster: PGlite runs at full speed in the page, not on the emulated CPU), keeping
-// guestDb's tools, scaffolding and data; until then nothing calls startPostgres().
+// The app's Postgres, in the tab: PGlite (Postgres compiled to WebAssembly) runs in this page at
+// full speed, one database per project, kept in this browser's IndexedDB. Apps in Linux reach it
+// as ordinary Postgres at 127.0.0.1:5432 (DATABASE_URL): a small forwarder there (BRIDGE) runs
+// the host command `noveo-pg` for each connection, which this page answers over the wire
+// protocol (src/pg/wire.ts). `pg '<sql>'` in Linux runs SQL on it directly, and the agent's tools
+// (src/pg/tools.ts) query it here, without a process in Linux.
 //
-// Postgres in the tab: PGlite (Postgres compiled to WebAssembly) runs in the page, one database per
-// project, kept in this browser's IndexedDB. Apps on Linux reach it as ordinary Postgres at
-// 127.0.0.1:5432 (DATABASE_URL): a small forwarder there (BRIDGE) runs the host command
-// `noveo-pg` for each connection, which this page answers over the wire protocol (src/pg/wire.ts).
-// `pg '<sql>'` in Linux runs SQL on it directly, for fx and the terminal.
+// It replaced pglite-server inside Linux, which ran the same PGlite on the emulated CPU. A
+// project that had a database there gets its data copied over once (legacyData); the old
+// folder stays on the Linux disk.
 //
 // Nothing leaves the browser: the database never touches a network, and the forwarder listens on
 // loopback only.
 import type { PGlite } from "@electric-sql/pglite";
-import { addHostCommand, exec, guestExec } from "@/linux";
+import { addHostCommand, guestExec } from "@/linux";
 import { getState, onFactory } from "@/ui/factory";
+import { kv } from "@/ui/kv";
 import { Turns, WireSession } from "./wire";
+import type { ToolDb } from "./tools";
 
-export const DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5432/postgres";
+export const DB_PORT = 5432;
+export const DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`;
 
 // --- the database ---------------------------------------------------------------------------
+/** Projects whose database exists in this browser (so an old in-Linux one isn't copied twice). */
+const MADE = "pg.made";
+/** Where pglite-server kept a project's data on the Linux disk, before this. */
+const LEGACY_DIR = `"$HOME/.factory/db/$(cat ~/.factory/current 2>/dev/null || echo default)"`;
+
 let open: { project: string; db: Promise<PGlite>; turns: Turns } | null = null;
+
+/**
+ * The open project's data folder from the old in-Linux server, as a .tar.gz PGlite can load, or
+ * undefined when there is none. The old server is stopped first so the files are whole.
+ */
+async function legacyData(): Promise<Blob | undefined> {
+  const r = await guestExec("sh", ["-lc", `d=${LEGACY_DIR}; [ -f "$d/PG_VERSION" ] || exit 3; pkill -f '[p]glite-server'; sleep 1; tar czf - -C "$d" .`], { timeoutMs: 120_000 });
+  if (r.exitCode === 3) return undefined;
+  if (r.exitCode !== 0) throw new Error(`Couldn't read the project's older database: ${new TextDecoder().decode(r.stderr).slice(-300)}`);
+  return new Blob([r.stdout as BlobPart], { type: "application/gzip" });
+}
 
 /** The open project's database (made on first use, then kept in IndexedDB). */
 function database(): { db: Promise<PGlite>; turns: Turns } {
   const project = getState().projectId ?? "default";
   if (open?.project === project) return open;
   const before = open;
-  open = {
+  const next = {
     project,
     turns: new Turns(),
     db: (async () => {
-      if (before) await (await before.db).close().catch(() => {});
+      if (before) await (await before.db.catch(() => null))?.close().catch(() => {});
+      const made = (await kv.get<string[]>(MADE)) ?? [];
+      const first = !made.includes(project);
+      const loadDataDir = first ? await legacyData() : undefined;
       const { PGlite } = await import("@electric-sql/pglite");
-      const db = new PGlite(`idb://noveo-pg-${project}`, { relaxedDurability: true });
-      await db.waitReady;
+      const db = await PGlite.create(`idb://noveo-pg-${project}`, { relaxedDurability: true, loadDataDir });
+      if (first) await kv.set(MADE, [...made, project]);
       return db;
     })(),
   };
-  return open;
+  // A failed open (Linux not up yet, say) is tried again on the next use.
+  next.db.catch(() => { if (open === next) open = null; });
+  open = next;
+  return next;
+}
+
+let calls = 0;
+/** Runs `fn` on the database in its own turn, as one more connection would. */
+export async function withDb<T>(fn: (db: ToolDb) => Promise<T>): Promise<T> {
+  const { db, turns } = database();
+  const pg = await db;
+  const who = -(++calls);
+  let out!: T;
+  try {
+    await turns.run(who, pg, async () => { out = await fn(pg as unknown as ToolDb); });
+  } finally {
+    // A tool never leaves a transaction open, but if it threw inside one, the turn still passes on.
+    if (turns.holds(who)) {
+      if (pg.isInTransaction()) await pg.exec("ROLLBACK").catch(() => {});
+      turns.end(who);
+    }
+  }
+  return out;
 }
 
 // --- host commands -----------------------------------------------------------------------------
@@ -84,15 +127,13 @@ async function shell(ctx: Ctx): Promise<number> {
   const sql = ctx.args.length ? ctx.args.join(" ") : await readAll(ctx.stdin);
   if (!sql.trim()) { await write(ctx.stderr, HELP); return 1; }
   void ensureBridge(); // the app will want it too
-  const { db, turns } = database();
-  const pg = await db;
   try {
     let text = "";
-    await turns.run(-1, pg, async () => {
-      for (const r of await pg.exec(sql)) {
+    await withDb(async (db) => {
+      for (const r of await db.exec(sql)) {
         if (r.fields.length) {
           text += r.fields.map((f) => f.name).join("\t") + "\n";
-          for (const row of r.rows as Record<string, unknown>[]) text += r.fields.map((f) => fmt(row[f.name])).join("\t") + "\n";
+          for (const row of r.rows) text += r.fields.map((f) => fmt(row[f.name])).join("\t") + "\n";
           text += `(${r.rows.length} row${r.rows.length === 1 ? "" : "s"})\n`;
         } else if (r.affectedRows !== undefined) text += `OK, ${r.affectedRows} row${r.affectedRows === 1 ? "" : "s"}\n`;
       }
@@ -123,47 +164,43 @@ net.createServer((sock) => {
   sock.on("close", () => p.kill());
   p.on("exit", () => sock.destroy());
   p.stdin.on("error", end);
-}).listen(5432, "127.0.0.1");
+}).listen(${DB_PORT}, "127.0.0.1");
 `;
 const PROFILE = `# This project's Postgres, in the browser tab (written by Noveo: src/pg/index.ts).
 [ -n "$DATABASE_URL" ] || export DATABASE_URL=${DATABASE_URL}
 `;
+// The old in-Linux server (pglite-server) holds the port on disks that ran it: it stops first.
 const START = `set -e; d=${DIR}; mkdir -p "$d"; printf '%s' "$1" > "$d/bridge.mjs"
 printf '%s' "$2" | sudo -n tee /etc/profile.d/noveo-pg.sh > /dev/null 2>&1 || true
+pkill -f '[p]glite-server' || true
 pgrep -f 'noveo-pg/bridg[e]' >/dev/null || (setsid nohup node "$d/bridge.mjs" > /tmp/noveo-pg.log 2>&1 &)`;
 
 let commands: Promise<void> | null = null;
 let bridgeUp: Promise<void> | null = null;
 
-/** The forwarder in Linux, started once per boot. */
-export function ensureBridge(): Promise<void> {
-  return (bridgeUp ??= guestExec("sh", ["-lc", START, "sh", BRIDGE, PROFILE]).then((r) => {
-    if (r.exitCode !== 0) throw new Error(new TextDecoder().decode(r.stderr));
-  }).catch((e) => { bridgeUp = null; console.warn("[pg] the forwarder didn't start", e); }));
+/** Linux's `noveo-pg` and `pg` host commands, once per boot. */
+export function ensureCommands(): Promise<void> {
+  return (commands ??= Promise.all([addHostCommand("noveo-pg", bridge), addHostCommand("pg", shell)]).then(() => {}).catch((e) => { commands = null; throw e; }));
 }
 
-/** Postgres clients a package.json can list: an app with one of these gets the forwarder at once. */
-const CLIENTS = /"(pg|postgres|@prisma\/client|drizzle-orm|kysely|@neondatabase\/serverless|sequelize|typeorm|knex|@electric-sql\/pglite|@vercel\/postgres|slonik)"\s*:/;
-
-async function wantsPostgres(): Promise<boolean> {
-  const r = await exec("cat package.json 2>/dev/null", 10_000).catch(() => null);
-  return !!r && CLIENTS.test(r.output);
+/** The forwarder in Linux, started once per boot. */
+export function ensureBridge(): Promise<void> {
+  return (bridgeUp ??= ensureCommands()
+    .then(() => guestExec("sh", ["-lc", START, "sh", BRIDGE, PROFILE]))
+    .then((r) => { if (r.exitCode !== 0) throw new Error(new TextDecoder().decode(r.stderr)); })
+    .catch((e) => { bridgeUp = null; throw e; }));
 }
 
 let started = false;
-let lastProject: string | null = null;
-/** Gives Linux `pg` and `noveo-pg`, and starts the forwarder for a project that uses Postgres. */
+let linuxWas = false;
+/** A new Linux boot forgets the commands and the forwarder: they're made again when next needed. */
 export function startPostgres() {
   if (started) return;
   started = true;
   const tick = () => {
-    const s = getState();
-    if (!s.linuxReady) return;
-    commands ??= Promise.all([addHostCommand("noveo-pg", bridge), addHostCommand("pg", shell)]).then(() => {}).catch((e) => { commands = null; console.warn("[pg] host commands", e); });
-    if (s.projectId !== lastProject) {
-      lastProject = s.projectId;
-      void wantsPostgres().then((yes) => (yes ? ensureBridge() : undefined));
-    }
+    const up = getState().linuxReady;
+    if (up && !linuxWas) { commands = null; bridgeUp = null; }
+    linuxWas = up;
   };
   onFactory(tick);
   tick();
