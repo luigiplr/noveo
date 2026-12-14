@@ -299,7 +299,7 @@ export function mountPlatformScenes(root, opts) {
       u.uSize.value.set(w, h);
     } else if (b.spec.run) {
       // It opens the first time it's seen, then breathes, turning slowly and leaning with the pointer.
-      u.uOpen.value = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.4) / 1.8)) ** 0.7;
+      u.uOpen.value = 1; // the stack is open from the first frame, not unfolding out of nothing
       const yaw = -0.6 + (reduced ? 0 : Math.sin(t * 0.18) * 0.3) + v.lean[0] * 0.3;
       const pitch = 0.42 + v.lean[1] * 0.12, dist = w < 560 ? 12.5 : 10.5;
       b.camera.aspect = w / h;
