@@ -108,7 +108,7 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
             <ListChecks className="size-4" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-ui font-medium">{plan.title}</span>
+            <span className="line-clamp-2 text-ui leading-5 font-medium">{plan.title}</span>
             <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
               {drafting && <Spinner className="size-3" />}
               {drafting ? `Writing the plan · ${plural(card.steps.length, "step")}` : count}
@@ -167,8 +167,14 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
   const ids = useId();
   const [editing, setEditing] = useState<number | null>(null);
   const [request, setRequest] = useState("");
-  const canRevise = canBuild && request.trim().length > 0;
-  const sendRevision = () => { if (canRevise) { revise(request); setRequest(""); } };
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Revise with nothing typed yet goes to the box (it may be scrolled out of view).
+  const sendRevision = () => {
+    if (!canBuild) return;
+    if (!request.trim()) { box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); box.current?.focus(); return; }
+    revise(request);
+    setRequest("");
+  };
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = field.current;
@@ -297,6 +303,7 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
             <div className="flex flex-col gap-1.5 border-t pt-4">
               <label htmlFor={`${ids}-revise`} className="text-2xs font-medium text-muted-foreground">Ask for changes</label>
               <Textarea
+                ref={box}
                 id={`${ids}-revise`}
                 value={request}
                 onChange={(e) => setRequest(e.target.value)}
@@ -313,7 +320,7 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
         </DialogBody>
         {!card.built && !card.revised && (
           <DialogFooter>
-            <Button variant="outline" onClick={sendRevision} disabled={!canRevise}>
+            <Button variant="outline" onClick={sendRevision} disabled={!canBuild}>
               <PencilLine className="size-3.5" /> Revise
             </Button>
             <Button onClick={build} disabled={!canBuild}>

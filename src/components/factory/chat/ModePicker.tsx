@@ -56,7 +56,7 @@ export function ModePicker() {
           <ChevronDown className="size-3 opacity-60" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-64" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
+      <DropdownMenuContent side="top" align="start" className="w-72" onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
         <DropdownMenuLabel className="flex items-center justify-between text-2xs font-normal text-muted-foreground">
           Mode <Kbd>{MOD}.</Kbd>
         </DropdownMenuLabel>
