@@ -105,24 +105,53 @@ export const CODE_LINES = LINES.length;
 /** Where the code sits in the box: the file's name above it, then the lines. */
 export const CODE = { top: 118, step: 31, left: 70, char: 13.5, bar: 12, nameY: 50 };
 
-/** A file's worth of code bars (variant: which file; the widths shift a little): the SVG, each token's extent, and each line's for the caret. */
-export function code(variant: number) {
+/** The columns a line holds in the box (the rest runs off its edge, as in an editor that doesn't wrap). */
+const COLS = Math.floor((1000 - CODE.left - 24) / CODE.char);
+/** Words that take the accent, as an editor colours keywords. */
+const KEYWORDS = new Set(["import", "export", "from", "default", "const", "let", "var", "function", "return", "if", "else", "for", "while", "async", "await", "class", "new", "type", "interface", "extends", "true", "false", "null", "undefined", "@import", "@tailwind", "@theme", "@layer", "@media", "<?php", "def", "fn", "pub", "use"]);
+
+/** Bars for real lines of text: one per word, at its own column, as wide as it is. */
+function realTokens(rows: string[]): [number, number, number, boolean][][] {
+  return rows.map((text) => {
+    const line = text.replace(/\t/g, "  ");
+    return [...line.matchAll(/\S+/g)].filter((m) => m.index < COLS).map((m) => {
+      const w = Math.min(m[0].length, COLS - m.index);
+      return [m.index, w, 0, KEYWORDS.has(m[0].replace(/[({:;,]+$/, "")) || /^["'`]/.test(m[0])] as [number, number, number, boolean];
+    });
+  });
+}
+
+/**
+ * A file's worth of code bars: the SVG, each token's extent, and each line's for the caret. With
+ * `rows`, the bars are those lines' words; without, a made-up file (variant: which one; the widths
+ * shift a little).
+ */
+export function code(variant: number, rows?: string[]) {
   const lines: { y: number; x0: number; x1: number }[] = [];
   const tokens: { line: number; y: number; x0: number; x1: number; accent: boolean }[] = [];
   const rects: string[] = [];
-  LINES.forEach(([indent, toks], i) => {
+  const toks: [number, number, number, boolean][][] = rows
+    ? realTokens(rows.slice(0, CODE_LINES))
+    : LINES.map(([indent, ws], i) => {
+        let col = indent * 4;
+        return ws.map((w0, j) => {
+          const w = Math.max(1, w0 + (((i * 7 + j * 3 + variant * 5) % 5) - 2));
+          // Keywords and strings: the accent.
+          const accent = (j === 0 && (i + variant) % 3 === 0) || (w > 8 && (i + j + variant) % 4 === 0);
+          const t: [number, number, number, boolean] = [col, w, j, accent];
+          col += w + 1;
+          return t;
+        });
+      });
+  toks.forEach((line, i) => {
     const y = CODE.top + i * CODE.step;
-    let x = CODE.left + indent * 4 * CODE.char;
-    const x0 = x;
-    toks.forEach((w0, j) => {
-      const w = Math.max(1, w0 + (((i * 7 + j * 3 + variant * 5) % 5) - 2));
-      // Keywords and strings: the accent.
-      const accent = (j === 0 && (i + variant) % 3 === 0) || (w > 8 && (i + j + variant) % 4 === 0);
+    for (const [col, w, , accent] of line) {
+      const x = CODE.left + col * CODE.char;
       rects.push(`<rect x="${x}" y="${y - CODE.bar / 2}" width="${w * CODE.char}" height="${CODE.bar}" rx="${CODE.bar / 2}"${acc(accent)} />`);
       tokens.push({ line: i, y, x0: x, x1: x + w * CODE.char, accent });
-      x += (w + 1) * CODE.char;
-    });
-    lines.push({ y, x0, x1: toks.length ? x - CODE.char : x0 });
+    }
+    const first = line[0], last = line.at(-1);
+    lines.push({ y, x0: CODE.left + (first ? first[0] : 0) * CODE.char, x1: last ? CODE.left + (last[0] + last[1]) * CODE.char : CODE.left });
   });
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" fill="currentColor" stroke="none">${rects.join("")}</svg>`, lines, tokens };
 }
