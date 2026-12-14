@@ -43,7 +43,7 @@ export function HubShell({ children }: { children: ReactNode }) {
       </nav>
       {children}
       <footer className="d-foot">
-        <span>Packages are made by their authors. Noveo reviews only the ones marked Reviewed. · Proudly built in Canada <svg className="d-leaf" viewBox="0 0 24 24" role="img" aria-label="maple leaf"><path d="M12 2 10.4 5.6 8.7 4.8l.4 4.6-2.6-2.2-.6 1.8-2.6-.4.9 2.7-1.6.8 4.3 3.5-.7 1.9 4-.7v4.6h1.6v-4.6l4 .7-.7-1.9 4.3-3.5-1.6-.8.9-2.7-2.6.4-.6-1.8-2.6 2.2.4-4.6-1.7.8Z" /></svg></span>
+        <span>Packages are made by their authors. Noveo reviews only the ones marked Reviewed. · <span className="hub-ca">Proudly built in Canada <svg className="d-leaf" viewBox="0 0 24 24" role="img" aria-label="maple leaf"><path d="M12 2 10.4 5.6 8.7 4.8l.4 4.6-2.6-2.2-.6 1.8-2.6-.4.9 2.7-1.6.8 4.3 3.5-.7 1.9 4-.7v4.6h1.6v-4.6l4 .7-.7-1.9 4.3-3.5-1.6-.8.9-2.7-2.6.4-.6-1.8-2.6 2.2.4-4.6-1.7.8Z" /></svg></span></span>
         <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
       </footer>
     </div>
@@ -67,7 +67,7 @@ const STARS: Record<"catalog" | "detail", Array<[string, number, number]>> = {
 export function Sky({ kind, children }: { kind: "catalog" | "detail"; children: ReactNode }) {
   return (
     <header className={`hub-sky ${kind}`}>
-      <svg className="hub-ridges" viewBox="0 600 1440 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <svg className="hub-ridges" viewBox="0 500 1440 400" preserveAspectRatio="none" aria-hidden="true">
         {RIDGES.slice(kind === "detail" ? 1 : 0).map(([d, fill]) => <path key={fill} d={d} fill={fill} />)}
       </svg>
       {STARS[kind].map(([left, top, opacity]) => <span key={left} className="hub-star" style={{ left, top, opacity }} aria-hidden="true" />)}
@@ -128,8 +128,8 @@ export function PartsList({ e, skipTemplate }: { e: IndexEntry; skipTemplate?: s
         <div><b>{n === 1 ? `1 ${kindOne(k)}` : `${n} ${kindLabel(k).toLowerCase()}`}</b><p>{KIND_SAYS[k]}</p></div></div>,
     );
   }
-  if (!rows.length) return <div className="card"><div className="hub-part"><p>Nothing Noveo can use yet.</p></div></div>;
-  return <div className="card">{rows}</div>;
+  if (!rows.length) return <div className="hub-card"><div className="hub-part"><p>Nothing Noveo can use yet.</p></div></div>;
+  return <div className="hub-card">{rows}</div>;
 }
 
 /** What a package may do, in plain words. Without extensions it runs no code at all. */

@@ -56,7 +56,7 @@ export default async function TemplatePage({ params }: { params: Params }) {
 
       <main id="main" className="hub-wrap hub-detail">
         <article>
-          <div className="card hub-shot">
+          <div className="hub-card hub-shot">
             <TemplatePreview image={templateImage(found)} variant={variantOf(template.slug)} large label={templateImage(found) ? template.name : "A drawing of a page"} />
           </div>
           {others && (
@@ -68,12 +68,12 @@ export default async function TemplatePage({ params }: { params: Params }) {
         </article>
 
         <aside>
-          <section className="card hub-box" aria-labelledby="start">
+          <section className="hub-card hub-box" aria-labelledby="start">
             <h2 id="start">Start with it</h2>
             <CopyLink href={`https://noveo.dev${use}`} label="the template link" />
             <p>Opens New project with this template picked. Nothing happens until you say so.</p>
           </section>
-          <section className="card hub-box" aria-labelledby="can">
+          <section className="hub-card hub-box" aria-labelledby="can">
             <h2 id="can">What its package can do</h2>
             <Permissions e={entry} />
           </section>

@@ -13,7 +13,8 @@ export const HUB_CSS = `
 .hub .d-btn.big { height: 50px; padding: 0 24px; }
 /* The homepage's footer, with a line between it and the page. */
 .hub .d-foot { border-top: 1px solid var(--l-line); padding-top: 16px; }
-.hub .d-leaf { width: 1em; height: 1em; vertical-align: -0.15em; fill: currentColor; }
+.hub .d-leaf { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; fill: currentColor; }
+.hub .hub-ca { white-space: nowrap; }
 
 /* The sky: the homepage's dusk, its colour stops held at the same distance from the foot whatever
    the height, so the warm band always sits on the ridges and every line of text is on blue. */
@@ -56,7 +57,7 @@ export const HUB_CSS = `
 .hub-sec > header > a:hover { color: var(--l-ink); }
 .hub-count { font-size: 14px; }
 
-.hub .card { background: var(--l-panel); border: 1px solid var(--l-line); border-radius: 16px; min-width: 0; }
+.hub .hub-card { background: var(--l-panel); border: 1px solid var(--l-line); border-radius: 16px; min-width: 0; }
 .hub-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--l-line); font-size: 11.5px; color: var(--l-muted); white-space: nowrap; }
 .hub-tag.warm { color: var(--d-warm); border-color: color-mix(in oklch, var(--d-warm) 35%, transparent); }
 .hub-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--l-panel2); border: 1px solid var(--l-line); flex-shrink: 0; color: #fff; }

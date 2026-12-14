@@ -26,7 +26,7 @@ export function KindTile({ kind, small }: { kind: PartKind | null; small?: boole
 export function PackageCard({ e }: { e: IndexEntry }) {
   const src = parseSource(e.id);
   return (
-    <article className="card hub-pkg">
+    <article className="hub-card hub-pkg">
       <KindTile kind={mainKind(e)} />
       <div>
         <div>
@@ -94,7 +94,7 @@ export const templateImage = ({ entry }: TemplateItem) => (entry.templates.lengt
 export function TemplateCard({ item, variant }: { item: TemplateItem; variant: number }) {
   const { entry, template } = item;
   return (
-    <a className="card hub-tpl" href={`/templates/${template.slug}`}>
+    <a className="hub-card hub-tpl" href={`/templates/${template.slug}`}>
       <div><TemplatePreview image={templateImage(item)} variant={variant} /></div>
       <div>
         <h3><span>{template.name}</span>{entry.reviewed && <span className="hub-tag warm">Reviewed</span>}</h3>

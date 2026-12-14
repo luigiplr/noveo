@@ -28,7 +28,7 @@ export default async function Packages() {
       <main id="main" className="hub-wrap hub-main">
         <PackagesBrowser initial={all} />
 
-        <section className="card hub-publish" aria-labelledby="publish">
+        <section className="hub-card hub-publish" aria-labelledby="publish">
           <div>
             <h2 id="publish" className="serif">Publish yours</h2>
             <p>Put templates, skills, prompts, themes or extensions in folders of those names, add the keyword noveo-package and publish to npm. It shows up here about half an hour later.</p>

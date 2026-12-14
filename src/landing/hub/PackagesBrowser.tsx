@@ -60,7 +60,7 @@ export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
 
   if (!all.length) {
     return (
-      <section className="card hub-empty" aria-labelledby="none">
+      <section className="hub-card hub-empty" aria-labelledby="none">
         <h2 id="none" className="serif">No packages yet</h2>
         <p>Packages show up here once their authors publish them. Yours could be the first.</p>
       </section>
@@ -96,7 +96,7 @@ export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
         {res.entries.length ? (
           <div className="hub-pkgs">{res.entries.map((e) => <PackageCard key={e.id} e={e} />)}</div>
         ) : (
-          <div className="card hub-empty">
+          <div className="hub-card hub-empty">
             <p>Nothing matches that.</p>
             <a className="d-btn ghost" href="/packages">Show every package</a>
           </div>

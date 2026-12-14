@@ -79,7 +79,7 @@ export default async function PackagePage({ params }: { params: Params }) {
 
       <main id="main" className="hub-wrap hub-detail">
         <article>
-          {preview && <div className="card hub-shot">{preview}</div>}
+          {preview && <div className="hub-card hub-shot">{preview}</div>}
           <section className="hub-sec" aria-labelledby="inside">
             <h2 id="inside" className="serif">What&apos;s inside</h2>
             <PartsList e={e} />
@@ -87,12 +87,12 @@ export default async function PackagePage({ params }: { params: Params }) {
         </article>
 
         <aside>
-          <section className="card hub-box" aria-labelledby="install">
+          <section className="hub-card hub-box" aria-labelledby="install">
             <h2 id="install">Install</h2>
             <CopyLink href={link} label="the install link" />
             <p>Noveo shows what it can do and asks before installing.</p>
           </section>
-          <section className="card hub-box" aria-labelledby="can">
+          <section className="hub-card hub-box" aria-labelledby="can">
             <h2 id="can">What it can do</h2>
             <Permissions e={e} />
           </section>
