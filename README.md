@@ -80,7 +80,7 @@ curl -fsSL https://noveo.dev/extension/install.sh | sh              # Chrome, Ed
 curl -fsSL https://noveo.dev/extension/install.sh | sh -s -- firefox
 ```
 
-The script (`apps/extension/install.sh`) unpacks the build to `~/.noveo/network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
+The script (`apps/extension/install.sh`) unpacks the build to `~/Downloads/noveo-network-extension`, copies the folder's path and opens the browser's extensions page. Browsers never let a script add an extension on its own, so you still click Load unpacked. Run it again to update.
 
 To try a local build, open `chrome://extensions`, turn on Developer mode and load `apps/extension/.output/chrome-mv3`.
 

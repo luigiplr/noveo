@@ -44,7 +44,7 @@ export function aiPrompt(firefox: boolean) {
   return [
     "Help me install the Noveo Network browser extension by hand (it isn't in the stores yet).",
     `1. Read this script, then run it: ${installCommand(firefox)}`,
-    "   It downloads the extension, unpacks it under ~/.noveo/network-extension, copies the folder's path and opens my browser's extensions page.",
+    "   It downloads the extension, unpacks it under ~/Downloads/noveo-network-extension, copies the folder's path and opens my browser's extensions page.",
     firefox
       ? "2. Walk me through Load Temporary Add-on in about:debugging, picking the manifest.json it printed."
       : "2. Walk me through turning on Developer mode and choosing Load unpacked with the folder it printed.",

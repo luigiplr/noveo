@@ -2,14 +2,14 @@
 # Installs the Noveo Network extension by hand, for power users, until it's in the stores:
 #   curl -fsSL https://noveo.dev/extension/install.sh | sh
 #   curl -fsSL https://noveo.dev/extension/install.sh | sh -s -- firefox
-# It downloads the extension for your browser, unpacks it to ~/.noveo/network-extension/<browser>,
+# It downloads the extension for your browser, unpacks it to ~/Downloads/noveo-network-extension/<browser>,
 # copies that folder's path, and opens your browser's extensions page. Browsers never let a script
 # add an extension on its own, so the last step is yours: Load unpacked (or Load Temporary Add-on).
 # Run it again to update; then press the extension's reload button.
 set -eu
 
 SITE="${NOVEO_SITE:-https://noveo.dev}"
-DIR="${NOVEO_EXTENSION_DIR:-$HOME/.noveo/network-extension}"
+DIR="${NOVEO_EXTENSION_DIR:-$HOME/Downloads/noveo-network-extension}"
 want="${1:-}"
 
 say() { printf '%s\n' "$*"; }
