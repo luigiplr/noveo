@@ -615,17 +615,16 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     const mat = material(MARK_VERT, tone, {});
     const points = new THREE.Points(geo, mat); points.frustumCulled = false;
     const scene = new THREE.Scene(); scene.add(points);
-    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { mark: true }, w, h };
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { mark: true, fps: 30 }, w, h }; // its drift is a fraction of a pixel: 30 fps reads the same
   }
   function makeDeploy(w, h, tone) {
     seed = 777;
     const sample = (d, keep) => pathPoints(d, 0, 0, 1, keep);
     const pts = deployPoints(logos.targets, sample, onRoundRect, rand), n = pts.length;
-    const pos = new Float32Array(n * 3), from = new Float32Array(n * 3), cube = new Float32Array(n * 3), info = new Float32Array(n * 4);
-    pts.forEach((p, i) => { pos.set(p.p, i * 3); from.set(p.from, i * 3); cube.set(p.cube, i * 3); info.set(p.info, i * 4); });
+    const pos = new Float32Array(n * 3), cube = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => { pos.set(p.p, i * 3); cube.set(p.cube, i * 3); info.set(p.info, i * 4); });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("aFrom", new THREE.BufferAttribute(from, 3));
     geo.setAttribute("aCube", new THREE.BufferAttribute(cube, 3));
     geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
     const mat = material(DEPLOY_VERT, tone, { uActive: { value: 0 } });
@@ -667,25 +666,125 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
   }
 
 
+  // The workspace demo's preview while the agent builds (WorkspaceDemo.tsx): points that take the
+  // outline of the app being made (a Next.js site, a WordPress site, an Expo app on a phone), each
+  // build moving them from the last app's outline into the next one's. The page says which app and
+  // how far along (v.form, v.from: 0-2, or 3 for a loose cloud; v.prog 0-1); the real page fades in
+  // over the finished outline.
+  const FORM_VERT = `
+    uniform float uTime, uDpr, uFrom, uTo, uProg;
+    uniform vec2 uSize;
+    attribute vec2 aS, aL0, aL1, aL2;
+    attribute vec4 aAcc;
+    attribute vec2 aInfo2;
+    varying float vAlpha, vTint, vGlow, vDanger;
+    vec2 at(float i) { return i < 0.5 ? aL0 : i < 1.5 ? aL1 : i < 2.5 ? aL2 : aS; }
+    float accAt(float i) { return i < 0.5 ? aAcc.x : i < 1.5 ? aAcc.y : i < 2.5 ? aAcc.z : aAcc.w; }
+    void main() {
+      float delay = aInfo2.x, ph = aInfo2.y;
+      float k = clamp(uProg * 1.4 - delay * 0.4, 0.0, 1.0);
+      k = k * k * (3.0 - 2.0 * k);
+      vec2 a = at(uFrom) * uSize, b = at(uTo) * uSize;
+      // Each point travels on its own bend, so the outline unravels and gathers rather than slides.
+      vec2 mid = mix(a, b, 0.5) + vec2(sin(ph * 6.2832 + uTime * 0.7), cos(ph * 6.2832 + uTime * 0.6)) * uSize.y * 0.14;
+      vec2 p = mix(mix(a, mid, k), mix(mid, b, k), k);
+      p += vec2(sin(uTime * 0.9 + ph * 20.0), cos(uTime * 0.8 + ph * 17.0)) * 0.7;
+      float acc = mix(accAt(uFrom), accAt(uTo), k);
+      float moving = 4.0 * k * (1.0 - k);
+      vAlpha = 0.5 + 0.3 * acc + 0.25 * moving; vTint = acc; vGlow = max(moving * 0.7, acc * 0.35); vDanger = 0.0;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
+      gl_PointSize = (1.6 + 0.6 * acc + moving * 0.9) * uDpr;
+    }`;
+  /** One app's outline, as `n` points in 0-1 of the pane: [x, y, accent]. */
+  function formLayout(kind, w, h, n) {
+    const pad = 20, B = [];
+    // Blocks in CSS px: line/fill (filled), box (outline), ring (circle outline); acc: drawn in the accent.
+    const add = (type, x, y, bw, bh, acc = 0, wt = 1) => B.push({ type, x, y, w: bw, h: bh, acc, wt });
+    const nav = (title) => { add("fill", pad, pad + 2, title, 9, 0, 0.5); [0.55, 0.64, 0.73].forEach((f) => add("fill", w * f, pad + 4, w * 0.06, 5, 0, 0.25)); add("box", w - pad - 56, pad - 3, 56, 20, 1, 0.5); };
+    if (kind === 0) {
+      nav(w * 0.18);
+      add("fill", pad, h * 0.3, w * 0.4, 12, 0, 0.9); add("fill", pad, h * 0.38, w * 0.33, 6, 0, 0.5); add("fill", pad, h * 0.45, w * 0.14, 16, 0, 0.5);
+      add("box", w * 0.53, h * 0.17, w * 0.47 - pad, h * 0.42, 0, 1.1); add("ring", w * 0.86, h * 0.27, h * 0.05, 0, 1, 0.3);
+      [0, 1, 2].forEach((i) => { const cw = (w - pad * 2 - 20) / 3; add("box", pad + i * (cw + 10), h * 0.66, cw, h * 0.22, i === 2 ? 1 : 0, 0.9); });
+    } else if (kind === 1) {
+      nav(w * 0.2);
+      add("box", pad, h * 0.15, w - pad * 2, h * 0.36, 0, 1.4); add("fill", w * 0.3, h * 0.28, w * 0.4, 12, 1, 0.8); add("fill", w * 0.36, h * 0.37, w * 0.28, 6, 0, 0.4);
+      [0, 1, 2].forEach((i) => { const cw = (w - pad * 2 - 20) / 3, x = pad + i * (cw + 10); add("box", x, h * 0.58, cw, h * 0.32, 0, 0.8); add("ring", x + cw / 2, h * 0.69, Math.min(cw, h) * 0.12, 0, i === 0 ? 1 : 0, 0.35); add("fill", x + cw * 0.2, h * 0.81, cw * 0.6, 5, 0, 0.2); });
+    } else {
+      const ph = h * 0.86, pw = ph * 0.5, x = (w - pw) / 2, y = (h - ph) / 2;
+      add("box", x, y, pw, ph, 0, 1.6); add("fill", x + pw * 0.38, y + 10, pw * 0.24, 4, 0, 0.15);
+      add("fill", x + 16, y + ph * 0.1, pw * 0.45, 8, 0, 0.3); add("ring", x + pw / 2, y + ph * 0.32, pw * 0.25, 1, 1.4);
+      [0, 1, 2, 3].forEach((i) => { const ry = y + ph * (0.56 + i * 0.1); add("box", x + 12, ry, pw - 24, ph * 0.075, 0, 0.45); add("ring", x + 26, ry + ph * 0.0375, 5, i < 2 ? 1 : 0, 0.12); });
+    }
+    const sum = B.reduce((a, b) => a + b.wt, 0), out = [];
+    for (const b of B) {
+      const k = Math.round((b.wt / sum) * n);
+      for (let i = 0; i < k; i++) {
+        let px, py;
+        if (b.type === "fill") { px = b.x + rand() * b.w; py = b.y + rand() * b.h; }
+        else if (b.type === "ring") { const a = rand() * Math.PI * 2; px = b.x + Math.cos(a) * b.w; py = b.y + Math.sin(a) * b.w; }
+        else [px, py] = onRoundRect(b.x, b.y, b.w, b.h, Math.min(10, b.h / 2), rand());
+        out.push([px / w, py / h, b.acc]);
+      }
+    }
+    while (out.length < n) out.push(out[Math.floor(rand() * out.length)].slice());
+    out.length = n;
+    // Sorted alike, so a point keeps its place in the order from one outline to the next.
+    return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  }
+  function makeForm(w, h, tone) {
+    seed = 2024;
+    const n = 1300, L = [0, 1, 2].map((k) => formLayout(k, w, h, n));
+    const S = new Float32Array(n * 2), A = [0, 1, 2].map(() => new Float32Array(n * 2)), acc = new Float32Array(n * 4), info = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const g = () => (rand() + rand() + rand() - 1.5) / 1.5;
+      S.set([0.5 + g() * 0.32, 0.5 + g() * 0.3], i * 2);
+      L.forEach((l, k) => A[k].set([l[i][0], l[i][1]], i * 2));
+      acc.set([L[0][i][2], L[1][i][2], L[2][i][2], 0], i * 4);
+      info.set([rand(), rand()], i * 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    geo.setAttribute("aS", new THREE.BufferAttribute(S, 2));
+    A.forEach((a, k) => geo.setAttribute(`aL${k}`, new THREE.BufferAttribute(a, 2)));
+    geo.setAttribute("aAcc", new THREE.BufferAttribute(acc, 4));
+    geo.setAttribute("aInfo2", new THREE.BufferAttribute(info, 2));
+    const mat = material(FORM_VERT, tone, { uFrom: { value: 3 }, uTo: { value: 0 }, uProg: { value: 0 }, uSize: { value: new THREE.Vector2(w, h) } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { form: true }, w, h };
+  }
+
   function build(v, w, h) {
     const tone = TONES[v.tone] ?? TONES.dark, n = v.name;
-    return n === "bRidge" ? makeRidge(w, h) : n === "bDeploy" ? makeDeploy(w, h, tone) : n === "bMark" ? makeMark(w, h, tone) : n === "bStars" ? makeStars(w, h, dpr) : n === "bNav" ? makeNav(w, h, tone) : n === "bBand" ? makeBand(w, h, tone) : n === "aStack" || n === "bStack" ? make3D(w, h, tone) : make2D(n, w, h, tone, v);
+    return n === "bRidge" ? makeRidge(w, h) : n === "bDeploy" ? makeDeploy(w, h, tone) : n === "bMark" ? makeMark(w, h, tone) : n === "bStars" ? makeStars(w, h, dpr) : n === "bNav" ? makeNav(w, h, tone) : n === "bBand" ? makeBand(w, h, tone) : n === "bForm" ? makeForm(w, h, tone) : n === "aStack" || n === "bStack" ? make3D(w, h, tone) : make2D(n, w, h, tone, v);
   }
   const v3 = new THREE.Vector3();
+  /** Eases v.lean toward the pointer by `k` a 60th of a second, so it moves alike at any frame rate (spec.fps). */
+  function leanTo(v, t, k) {
+    const dt = v.tLast === undefined ? 1 / 60 : Math.min(0.25, Math.max(0, t - v.tLast)), f = 1 - Math.pow(1 - k, dt * 60);
+    v.tLast = t;
+    v.lean[0] += (v.pointer[0] - v.lean[0]) * f; v.lean[1] += (v.pointer[1] - v.lean[1]) * f;
+  }
   function update(v, b, t) {
     const u = b.u, w = b.w, h = b.h;
     if (b.spec.ridge) {
-      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.04; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.04;
+      leanTo(v, t, 0.04);
       u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
     } else if (b.spec.nav) {
       // Glide the pill to the link for the section in view (v.navRect, measured by the page);
       // fade it when there is none.
       const want = v.navRect;
-      if (want) b.rect = b.rect ? b.rect.map((x, i) => x + (want[i] - x) * (reduced ? 1 : 0.16)) : want.slice();
+      // Eased in place: this runs every frame the nav is on screen.
+      if (want) {
+        if (!b.rect) b.rect = want.slice();
+        else for (let i = 0; i < 4; i++) b.rect[i] += (want[i] - b.rect[i]) * (reduced ? 1 : 0.16);
+      }
       b.on = (b.on ?? 0) + ((want ? 1 : 0) - (b.on ?? 0)) * (reduced ? 1 : 0.12);
-      u.uRect.value.set(...(b.rect ?? [0, 0, 0, 0])); u.uOn.value = b.on;
+      if (b.rect) u.uRect.value.fromArray(b.rect); else u.uRect.value.set(0, 0, 0, 0);
+      u.uOn.value = b.on;
     } else if (b.spec.stars) {
-      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.03; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.03;
+      leanTo(v, t, 0.03);
       u.uLean.value.set(-v.lean[0], -v.lean[1]);
     } else if (b.spec.deploy) {
       // Reduced motion: one still frame with the app built and the first host lit.
@@ -693,12 +792,18 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       emit(`cycle:${v.name}`, act);
       emit("stage", DEPLOY_STAGES.reduce((s, at, i) => (c >= at ? i : s), 0));
       u.uTime.value = tt; u.uActive.value = act;
-      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
+      leanTo(v, t, 0.05);
       const dist = 11.5 * Math.max(1, 1.6 / (w / h));
       b.camera.aspect = w / h;
       b.camera.position.set(0.4 + v.lean[0] * 0.9, 1.0 - v.lean[1] * 0.4, dist);
       b.camera.lookAt(0.4, 0, 0);
       b.camera.updateProjectionMatrix();
+    } else if (b.spec.form) {
+      // Which outline it's leaving and making, and how far: eased toward the page's numbers.
+      u.uFrom.value = v.from ?? 3; u.uTo.value = v.form ?? 0;
+      const want = v.prog ?? 0;
+      b.prog = reduced || b.prog === undefined || Math.abs(want - b.prog) > 0.5 ? want : b.prog + (want - b.prog) * 0.12;
+      u.uProg.value = b.prog;
     } else if (b.spec.band) {
       // One stack after another, or the one whose tile the pointer is on (v.hold); each swap a dissolve.
       u.uIn.value = reduced ? 1 : Math.min(1, t / 1.6);
@@ -711,7 +816,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     } else if (b.spec.three) {
       const narrow = w < 560, inHero = v.name === "aStack";
       u.uOpen.value = 1; // open from the first frame, labels and all
-      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
+      leanTo(v, t, 0.05);
       const yaw = (narrow ? -0.25 : -0.62) + (reduced ? 0 : Math.sin(t * 0.16) * 0.22) + v.lean[0] * 0.25;
       const pitch = (narrow ? 0.22 : 0.36) + v.lean[1] * 0.12;
       const dist = inHero ? (w < 720 ? 12.5 : 10.5) : 10.6;

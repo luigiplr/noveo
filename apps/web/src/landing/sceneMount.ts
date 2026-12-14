@@ -41,6 +41,7 @@ function mount(root: HTMLElement, what: Kind, leanHost: string) {
   const cycleEls = new Map(canvases.map((c) => [nameOf(c), [...root.querySelectorAll<HTMLElement>(`[data-cycle="${nameOf(c)}"] > *`)]]));
   const stageEls = [...root.querySelectorAll<HTMLElement>("[data-stage] span")];
   const labelEls = new Map<string, HTMLElement[]>();
+  const labelPlaced = new WeakMap<HTMLElement, [string, string]>();
 
   // What the scenes send back: a lit tile in a list under a scene, the stage a scene is at, and the
   // 3D stack's labels, placed where its layers are.
@@ -51,18 +52,31 @@ function mount(root: HTMLElement, what: Kind, leanHost: string) {
     else if (kind === "cycle") cycleEls.get(name)?.forEach((el, i) => el.classList.toggle("on", i === value));
     else if (kind === "labels") placeLabels(name, value as { texts: string[]; at: [number, number, number][] });
   };
+  // These arrive every frame while the 3D stack turns: placed by transform, which moves them
+  // without a layout, and only what changed is written.
   function placeLabels(name: string, { texts, at }: { texts: string[]; at: [number, number, number][] }) {
-    const box = root.querySelector<HTMLElement>(`[data-labels="${name}"]`);
-    if (!box) return;
     let els = labelEls.get(name);
     if (!els) {
-      els = texts.map((_, i) => { const s = document.createElement("span"); s.className = "lab" + (i === 1 || i === 5 ? " lit" : ""); box.appendChild(s); return s; });
+      const box = root.querySelector<HTMLElement>(`[data-labels="${name}"]`);
+      if (!box) return;
+      els = texts.map((_, i) => {
+        const s = document.createElement("span"); s.className = "lab" + (i === 1 || i === 5 ? " lit" : "");
+        s.style.left = s.style.top = "0";
+        box.appendChild(s); return s;
+      });
       labelEls.set(name, els);
     }
     els.forEach((el, i) => {
       const t = texts[i], p = at[i];
       if (t !== undefined && el.textContent !== t) el.textContent = t;
-      if (p) { el.style.left = `${p[0]}px`; el.style.top = `${p[1]}px`; el.style.opacity = String(p[2]); }
+      if (!p) return;
+      // translateY(-50%) is the stylesheet's own (.lab), kept after the move.
+      const tf = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translateY(-50%)`, op = p[2].toFixed(3);
+      // Compared with what was written, not read back: the style serialises numbers its own way.
+      let was = labelPlaced.get(el);
+      if (!was) labelPlaced.set(el, (was = ["", ""]));
+      if (was[0] !== tf) { el.style.transform = tf; was[0] = tf; }
+      if (was[1] !== op) { el.style.opacity = op; was[1] = op; }
     });
   }
 
@@ -85,12 +99,18 @@ function mount(root: HTMLElement, what: Kind, leanHost: string) {
       }];
     });
   }
+  const closeKey = new WeakMap<HTMLCanvasElement, string>();
   /** Size, and what depends on layout, for one canvas. */
   function measure(c: HTMLCanvasElement): ViewPatch {
     const r = c.getBoundingClientRect(), name = nameOf(c);
     const p: ViewPatch = { w: Math.round(r.width), h: Math.round(r.height) };
     if (name === "bNav") p.navRect = navRect(c);
-    if (name === "bClose") { p.words = closeWords(c); p.rebuild = true; }
+    if (name === "bClose") {
+      // Rebuilt (its text rasterised again) only when the words moved: a ResizeObserver's first
+      // call, and fonts.ready on a page whose fonts were already in, measure the same.
+      const words = closeWords(c), key = JSON.stringify(words);
+      if (key !== closeKey.get(c)) { closeKey.set(c, key); p.words = words; p.rebuild = true; }
+    }
     return p;
   }
 
@@ -117,6 +137,10 @@ function mount(root: HTMLElement, what: Kind, leanHost: string) {
         host.addEventListener("pointermove", move); host.addEventListener("pointerleave", leave);
         off.push(() => { host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", leave); });
       }
+      // An island that drives its scene (the workspace demo's build) sends it values as a "scene-set" event.
+      const onSet = (e: Event) => p.set(id, (e as CustomEvent<ViewPatch>).detail);
+      c.addEventListener("scene-set", onSet);
+      off.push(() => c.removeEventListener("scene-set", onSet));
       // The band's tiles: the pointer on one holds its stack in the window.
       if (name === "bBand") {
         let hold: number | null = null;

@@ -6,6 +6,8 @@ export type CloseWord = { text: string; x: number; y: number; right: number; fs:
 export type ViewPatch = {
   w?: number; h?: number; visible?: boolean; pointer?: [number, number]; tone?: string;
   hold?: number | null; navRect?: [number, number, number, number] | null; words?: CloseWord[]; labels?: boolean; rebuild?: boolean;
+  /** The workspace demo's build (bForm): the outline it makes and the one it leaves (0-2, 3 a loose cloud), and how far (0-1). */
+  form?: number; from?: number; prog?: number;
 };
 export type SceneEnv = {
   dpr: number; reduced: boolean;
