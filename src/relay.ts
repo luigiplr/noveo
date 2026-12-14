@@ -13,7 +13,15 @@
 // It goes when no Mac is left on 0.1.19 (Mac updates wait on notarization).
 import { kv } from "@/ui/kv";
 
-export const RELAY_URL = "http://127.0.0.1:47832";
+/**
+ * Safari and other WebKit browsers block http://127.0.0.1 from an https page as mixed content.
+ * The Relay answers them over HTTPS too, with this Mac's own certificate, once the visitor
+ * chooses "Set up Safari" in its menu (desktop/src-tauri/src/local_tls.rs). Chromium (it has
+ * userAgentData) and Firefox allow plain loopback, so they keep it.
+ */
+export const RELAY_NEEDS_TLS = typeof navigator !== "undefined" && typeof location !== "undefined" && location.protocol === "https:"
+  && /AppleWebKit/.test(navigator.userAgent) && !("userAgentData" in navigator) && !/Firefox|FxiOS/.test(navigator.userAgent);
+export const RELAY_URL = RELAY_NEEDS_TLS ? "https://127.0.0.1:47834" : "http://127.0.0.1:47832";
 export const RELAY_EVENT = "v0id:relay-needed";
 const AUTH_HEADER = "x-noveo-relay";
 const LEGACY_HEADER = "x-v0id-relay";
@@ -73,7 +81,7 @@ export async function relayWispQuery(path = "/"): Promise<string | null> {
   return isLegacy(cred) ? `token=${encodeURIComponent(cred.token)}` : `auth=${encodeURIComponent(await sign(cred, "GET", path))}`;
 }
 
-type Health = { wisp?: number; callbacks?: unknown };
+type Health = { wisp?: number; wispTls?: number; callbacks?: unknown };
 
 /** A paired POST to /health: its answer, "refused" when the Relay is up but turns this pairing away, or null when it isn't there. */
 async function pairedHealth(cred: Credential): Promise<Health | "refused" | null> {

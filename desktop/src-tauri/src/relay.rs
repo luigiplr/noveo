@@ -21,6 +21,8 @@ const CALLBACK_WAIT: Duration = Duration::from_secs(300);
 static WAIT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 // Whether the Wisp server (wisp.rs) is listening: /health offers it to a paired page only then.
 static WISP_UP: AtomicBool = AtomicBool::new(false);
+/// Whether the TLS ports for Safari are up (local_tls.rs).
+static TLS_UP: AtomicBool = AtomicBool::new(false);
 const MAX_REQUEST_BODY: usize = 8 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 // noveo.dev, and the old domains that now redirect to it (vøid.dev in punycode, v0id.build).
@@ -81,6 +83,7 @@ impl RelayState {
         self.wisp.call_once(|| {
             if crate::wisp::spawn(self.pairing.clone(), ALLOWED_ORIGINS, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
         });
+        self.start_tls();
         let running = self.running.clone();
         let pairing = self.pairing.clone();
         std::thread::spawn(move || {
@@ -96,12 +99,21 @@ impl RelayState {
     }
 
     pub fn stop(&self) { self.running.store(false, Ordering::SeqCst); }
+
+    /// The TLS ports for Safari (local_tls.rs), once this Mac has its certificate. They bind once
+    /// and follow `running`, like Wisp.
+    pub fn start_tls(&self) {
+        if !crate::local_tls::is_set_up() { return; }
+        if TLS_UP.swap(true, Ordering::SeqCst) { let _ = crate::local_tls::reload(); return; }
+        if crate::local_tls::spawn(self.running.clone()).is_err() { TLS_UP.store(false, Ordering::SeqCst); }
+    }
 }
 
 fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
     let origin = header(&request, "origin");
     let allowed_origin = origin.as_deref().filter(|o| ALLOWED_ORIGINS.contains(o));
-    let host_ok = header(&request, "host").is_some_and(|h| h == format!("127.0.0.1:{PORT}") || h == format!("localhost:{PORT}"));
+    // The plain port, or the TLS one in front of it (local_tls.rs), which passes requests on as they are.
+    let host_ok = header(&request, "host").is_some_and(|h| [PORT, crate::local_tls::RELAY_TLS_PORT].iter().any(|p| h == format!("127.0.0.1:{p}") || h == format!("localhost:{p}")));
     let path = request.url().split('?').next().unwrap_or("/").to_string();
     let method = request.method().clone();
 
@@ -120,7 +132,10 @@ fn handle(mut request: Request, pairing: &crate::pairing::Pairing) {
             // The Wisp port only to a page that has the token (src/guestWisp.ts).
             // `callbacks`: the sign-in ports /oauth/wait takes (src/relay.ts relayCallbacks).
             let callbacks: Vec<u16> = CALLBACKS.iter().map(|(port, _)| *port).collect();
-            let body = if WISP_UP.load(Ordering::SeqCst) { serde_json::json!({ "ready": true, "wisp": crate::wisp::WISP_PORT, "callbacks": callbacks }) } else { serde_json::json!({ "ready": true, "callbacks": callbacks }) };
+            // `wispTls`: the same Wisp server over TLS, for Safari (local_tls.rs).
+            let mut body = serde_json::json!({ "ready": true, "callbacks": callbacks });
+            if WISP_UP.load(Ordering::SeqCst) { body["wisp"] = crate::wisp::WISP_PORT.into(); }
+            if WISP_UP.load(Ordering::SeqCst) && TLS_UP.load(Ordering::SeqCst) { body["wispTls"] = crate::local_tls::WISP_TLS_PORT.into(); }
             return respond_json(request, 200, &body.to_string(), allowed_origin);
         }
         if method == Method::Get {

@@ -74,7 +74,8 @@ pub fn spawn(pairing: Arc<crate::pairing::Pairing>, allowed_origins: &'static [&
 /// `auth` in the query: a signature of "GET" and the path, used once and only within a minute.
 fn allowed(request: &Request, pairing: &crate::pairing::Pairing, allowed_origins: &[&str]) -> bool {
     let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
-    let host_ok = header("host").is_some_and(|h| h == format!("127.0.0.1:{WISP_PORT}") || h == format!("localhost:{WISP_PORT}"));
+    // The plain port, or the TLS one in front of it (local_tls.rs).
+    let host_ok = header("host").is_some_and(|h| [WISP_PORT, crate::local_tls::WISP_TLS_PORT].iter().any(|p| h == format!("127.0.0.1:{p}") || h == format!("localhost:{p}")));
     let origin_ok = header("origin").is_some_and(|o| allowed_origins.contains(&o));
     host_ok && origin_ok && query_auth(request.uri().query().unwrap_or("")).is_some_and(|a| pairing.verify("GET", request.uri().path(), a, b""))
 }

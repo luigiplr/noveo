@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod local_tls;
 mod pairing;
 mod relay;
 mod wisp;
@@ -28,8 +29,28 @@ struct TrayMenu {
     status: MenuItem<Wry>,
     toggle: MenuItem<Wry>,
     update: MenuItem<Wry>,
+    safari: MenuItem<Wry>,
     tray: tauri::tray::TrayIcon<Wry>,
     checking: AtomicBool,
+}
+
+const SAFARI_SET_UP: &str = "Safari is set up";
+const SET_UP_SAFARI: &str = "Set up Safari…";
+
+/// Safari won't call http://127.0.0.1 from noveo.dev, so the Relay can answer over HTTPS with this
+/// Mac's own certificate (local_tls.rs). macOS asks for the password to trust it; that wait runs
+/// off the main thread.
+fn set_up_safari(app: AppHandle) {
+    let Some(menu) = app.try_state::<TrayMenu>() else { return };
+    let _ = menu.safari.set_text("Setting up Safari…");
+    let _ = menu.safari.set_enabled(false);
+    std::thread::spawn(move || {
+        let result = local_tls::set_up();
+        if result.is_ok() { app.state::<RelayState>().start_tls(); }
+        let Some(menu) = app.try_state::<TrayMenu>() else { return };
+        let _ = menu.safari.set_text(if result.is_ok() { SAFARI_SET_UP } else { "Couldn't set up Safari. Try again" });
+        let _ = menu.safari.set_enabled(true);
+    });
 }
 
 fn tray_icon(running: bool) -> tauri::image::Image<'static> {
@@ -136,11 +157,17 @@ fn main() {
             let copy = MenuItemBuilder::with_id("copy", "Copy pairing token").build(app)?;
             let toggle = MenuItemBuilder::with_id("toggle", "Stop relay").build(app)?;
             let update = MenuItemBuilder::with_id("update", "Check for updates…").build(app)?;
+            let safari = MenuItemBuilder::with_id("safari", if local_tls::is_set_up() { SAFARI_SET_UP } else { SET_UP_SAFARI }).build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit Noveo Relay").build(app)?;
             // The release version (tauri.conf.json), not Cargo's.
             let version = MenuItemBuilder::with_id("version", format!("Version {}", app.package_info().version)).enabled(false).build(app)?;
+            // Only Safari on a Mac needs local HTTPS (local_tls.rs).
+            #[cfg(target_os = "macos")]
+            let items: &[&dyn tauri::menu::IsMenuItem<Wry>] = &[&status, &toggle, &copy, &safari, &update];
+            #[cfg(not(target_os = "macos"))]
+            let items: &[&dyn tauri::menu::IsMenuItem<Wry>] = &[&status, &toggle, &copy, &update];
             let menu = MenuBuilder::new(app)
-                .items(&[&status, &toggle, &copy, &update])
+                .items(items)
                 .separator()
                 .items(&[&version, &quit])
                 .build()?;
@@ -159,11 +186,12 @@ fn main() {
                         refresh_relay_menu(app);
                     }
                     "update" => check_for_updates(app.clone(), true),
+                    "safari" => set_up_safari(app.clone()),
                     "quit" => app.exit(0),
                     _ => {}
                 }
             });
-            app.manage(TrayMenu { status, toggle, update, tray, checking: AtomicBool::new(false) });
+            app.manage(TrayMenu { status, toggle, update, safari, tray, checking: AtomicBool::new(false) });
             refresh_relay_menu(app.handle());
             // Check shortly after launch, then every six hours while the Relay stays in the tray.
             let handle = app.handle().clone();

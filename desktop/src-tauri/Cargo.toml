@@ -28,6 +28,12 @@ tokio-tungstenite = { version = "=0.30.0", default-features = false, features = 
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 url = "=2.5.7"
 uuid = { version = "=1.19.0", features = ["v4"] }
+# Local HTTPS on loopback for Safari (src/local_tls.rs): rustls and tokio-rustls are already in the
+# tree through reqwest; ring, as reqwest uses, not aws-lc. rcgen makes this Mac's certificate.
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+time = { version = "=0.3.45", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.52.0"
