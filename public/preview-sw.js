@@ -27,6 +27,10 @@ const INSTANT = "/instant"; // the page's own in-tab build
 const IMAGE_PROXY = "/preview-image"; // a third-party image through the page's extension/Relay
 const HOP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
 const IMAGES = "linux-images-v1";
+// Metro (an Expo project's dev server) serves its bundles, assets and dev endpoints from the
+// root, whatever experiments.baseUrl says. Asked for by the preview, these paths go to the guest
+// too; nothing of Noveo's own lives there. The same pattern is in src/guestws.ts, for /hot.
+const METRO_ROOT = /^\/(node_modules|assets|_expo|\.expo)\/|^\/(symbolicate|hot|message|events|logs|open-stack-frame|status)$|\.(bundle|map)$/;
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
@@ -35,9 +39,18 @@ self.addEventListener("fetch", (event) => {
   if (under(PREFIX)) event.respondWith(viaPage(event.request, url, "preview-request"));
   else if (under(INSTANT)) event.respondWith(viaPage(event.request, url, "instant-request"));
   else if (url.pathname === IMAGE_PROXY && event.request.method === "GET") event.respondWith(viaPage(event.request, url, "image-proxy-request"));
+  else if (event.clientId && event.request.mode !== "navigate" && METRO_ROOT.test(url.pathname)) event.respondWith(rootOfPreview(event, url));
   else if (url.pathname.startsWith("/unk/") && (event.request.method === "GET" || event.request.method === "HEAD")) event.respondWith(self.diskFetch(event.request, url));
   else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event.request, url));
 });
+
+/** A root path the preview asked for goes to its dev server; anyone else's goes to the network. */
+async function rootOfPreview(event, url) {
+  const client = await self.clients.get(event.clientId);
+  const from = client && new URL(client.url);
+  const preview = from && from.origin === self.location.origin && (from.pathname === PREFIX || from.pathname.startsWith(PREFIX + "/"));
+  return preview ? viaPage(event.request, url, "preview-request") : fetch(event.request);
+}
 
 function isImage(url) {
   return /\/unkernel\.wasm$|\/fx-(core|term)\.wasm$/.test(url.pathname);

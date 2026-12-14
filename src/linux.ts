@@ -5,7 +5,7 @@
 // kept in IndexedDB, so the app survives a reload. Nothing here uses the network:
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
 import type { createKernel } from "unkernel/web";
-import { guestWebSocket } from "./guestws";
+import { METRO_ROOT, guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
 import { DAMAGE_PROBE, HANDOFF_GRACE_MS, diskDamage, handoffWaitMs, mayAutoRepair, type RepairMark } from "./diskHealth";
 import { currentSlot, dataUrl, dropSnapshot, findRestore, keepSnapshotFresh, loadUnkernel, saveSnapshot, setSlot, storeName, type DiskManifest, type Restore } from "./snapshot";
@@ -493,7 +493,7 @@ export async function bootLinux(status: Status) {
   if ((await readFile("next.config.mjs")) !== NEXT_CONFIG) await writeFile("next.config.mjs", NEXT_CONFIG);
   // The panel's pages take their WebSocket from here (the bridge injects the shim that
   // asks for it): Next's dev client needs one to the guest, for HMR and to hydrate.
-  Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview") });
+  Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview", METRO_ROOT) });
   const st = vm.stats?.() as { cpus?: number } | undefined;
   setRunning({ cpus: st?.cpus ?? cpus, memoryMiB: vm.memoryMiB ?? cfg.memoryMiB });
   // The guest's network (src/guestNet.ts): set up beside the first prompt, not in front of it.
@@ -780,8 +780,12 @@ async function missingDeps(): Promise<string[]> {
   return r?.exitCode === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
 }
 
-/** Installs what package.json lists: bun on a disk that has it (scripts/bake-disk.mjs), pnpm on an older one. */
-export const INSTALL_COMMAND = "if command -v bun >/dev/null 2>&1; then bun install; else pnpm install --config.node-linker=hoisted --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only; fi";
+/**
+ * Installs what package.json lists: bun on a disk that has it (scripts/bake-disk.mjs puts it in
+ * ~/.local/bin), pnpm on an older one. `command -v bun` can't tell them apart: unkernel's kw layer
+ * puts a bun shim last on PATH that downloads bun on first use, which fails with the guest offline.
+ */
+export const INSTALL_COMMAND = "if [ -x \"$HOME/.local/bin/bun\" ] || ! command -v pnpm >/dev/null 2>&1; then bun install; else pnpm install --config.node-linker=hoisted --no-frozen-lockfile --prefer-offline --config.confirmModulesPurge=false --reporter=append-only; fi";
 
 /**
  * Installs in the app: puts back what package.json lists and node_modules lacks. The registry is

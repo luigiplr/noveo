@@ -1,4 +1,4 @@
-import { siAstro, siHtml5, siNextdotjs, siNuxt, siReactrouter, siSvelte, siVite, siWordpress, type SimpleIcon } from "simple-icons";
+import { siAstro, siExpo, siHtml5, siNextdotjs, siNuxt, siReactrouter, siSvelte, siVite, siWordpress, type SimpleIcon } from "simple-icons";
 import { cn } from "@/ui/utils";
 import type { ProjectKind } from "@/projects";
 
@@ -11,6 +11,7 @@ const MARKS: Record<ProjectKind, SimpleIcon> = {
   sveltekit: siSvelte,
   nuxt: siNuxt,
   "react-router": siReactrouter,
+  expo: siExpo,
 };
 
 /** A project kind's mark (simple-icons), in the text color. */

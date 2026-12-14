@@ -13,6 +13,7 @@ import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "../../../s
 import { readBackup } from "./backup/read";
 import { IMPORT_SQL_PHP } from "./backup/import-sql.php";
 import { NOVEO_CRON, NOVEO_MU_PLUGIN } from "./mu-plugin";
+import { ADMINER_PATH, LOADER, LOADER_PATH } from "./adminer";
 import type { WorkerCall, WorkerOut, SiteRequest, SiteResponse } from "./messages";
 
 const DOC = "/wordpress";
@@ -121,6 +122,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     await php.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "memfs-to-opfs" } }));
     await writeMeta(dir, { user: "admin" });
   }
+  php.writeFile(LOADER_PATH, LOADER); // the database viewer's door, rewritten each boot (src/adminer.ts)
   if (activate?.plugin || activate?.theme) await activateCode(activate);
   progress("Ready", 1);
 }
@@ -268,9 +270,22 @@ async function forget(project: string) {
 async function answer(req: SiteRequest): Promise<SiteResponse> {
   if (booting) await booting;
   if (!handler) throw new Error("WordPress isn't running");
+  if (req.url.includes("/wp-admin/noveo-database.php")) await adminer();
   const r = await handler.request({ url: req.url, method: req.method as never, headers: req.headers, body: req.body });
   cronSoon();
   return { status: r.httpStatusCode, headers: r.headers, body: r.bytes, errors: r.errors };
+}
+
+/** Adminer, fetched from the host's assets the first time the database viewer opens. */
+let adminerLoad: Promise<void> | null = null;
+function adminer(): Promise<void> {
+  if (php?.fileExists(ADMINER_PATH)) return Promise.resolve();
+  return (adminerLoad ??= (async () => {
+    const r = await fetch("/wp/adminer.php");
+    if (!r.ok) throw new Error(`The database viewer didn't download (${r.status})`);
+    php!.mkdirTree(ADMINER_PATH.slice(0, ADMINER_PATH.lastIndexOf("/")));
+    php!.writeFile(ADMINER_PATH, new Uint8Array(await r.arrayBuffer()));
+  })().finally(() => { adminerLoad = null; }));
 }
 
 // WP-Cron, run here once the site has been quiet for a moment, at most once a minute.

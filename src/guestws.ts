@@ -24,7 +24,13 @@ function frame(opcode: number, payload: Uint8Array): Uint8Array {
   return out;
 }
 
-export function guestWebSocket(connect: Connect, port: number, base: string) {
+/**
+ * Paths Metro (an Expo project's dev server) answers at the root rather than under the base
+ * path: its HMR socket is /hot. public/preview-sw.js routes the same pattern for HTTP.
+ */
+export const METRO_ROOT = /^\/(node_modules|assets|_expo|\.expo)\/|^\/(symbolicate|hot|message|events|logs|open-stack-frame|status)$|\.(bundle|map)$/;
+
+export function guestWebSocket(connect: Connect, port: number, base: string, root?: RegExp) {
   // `W` is the panel page's window: data and events must be its own (Next checks
   // `data instanceof ArrayBuffer` against the page's ArrayBuffer).
   return (Native: typeof WebSocket, W: Window & typeof globalThis = window) =>
@@ -49,7 +55,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string) {
         super();
         const u = new URL(String(url), W.location.href);
         this.url = u.href;
-        if (u.host !== W.location.host || !u.pathname.startsWith(base)) {
+        if (u.host !== W.location.host || !(u.pathname.startsWith(base) || root?.test(u.pathname))) {
           // Not the guest's: hand it to the browser.
           const ws = new Native(url, protocols);
           this.#native = ws;

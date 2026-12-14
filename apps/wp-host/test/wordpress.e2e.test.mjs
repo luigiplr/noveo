@@ -25,6 +25,7 @@ import { DEFAULT_PHP, PHP_VERSIONS } from "../../../src/wp/protocol.ts";
 import { readBackup } from "../src/backup/read.ts";
 import { IMPORT_SQL_PHP } from "../src/backup/import-sql.php.ts";
 import { NOVEO_MU_PLUGIN } from "../src/mu-plugin.ts";
+import { ADMINER_PATH, LOADER, LOADER_PATH } from "../src/adminer.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PUB = join(here, "../public/wp");
@@ -128,6 +129,40 @@ for (const php of [...new Set([oldest, DEFAULT_PHP, newest])]) {
     }
   });
 }
+
+// Playground signs every cookieless request in as the site's admin (the visitor owns the site), so
+// the loader's administrator check can't be seen failing here; it guards a copy run elsewhere.
+test("Database opens Adminer on the site's SQLite file and no other", { skip: skip || (!existsSync(join(PUB, "adminer.php")) && "no public/wp/adminer.php") }, async () => {
+  const site = await boot(DEFAULT_PHP, "https://wp.noveo.dev/site/db");
+  try {
+    // As the worker does: the loader at boot, Adminer when the page is first asked for.
+    site.php.writeFile(LOADER_PATH, LOADER);
+    site.php.mkdirTree(ADMINER_PATH.slice(0, ADMINER_PATH.lastIndexOf("/")));
+    site.php.writeFile(ADMINER_PATH, readFileSync(join(PUB, "adminer.php")));
+    const first = await site.get("/wp-admin/noveo-database.php");
+    assert.equal(first.httpStatusCode, 302);
+    const at = first.headers.location[0];
+    assert.match(at, /noveo-database\.php\?sqlite=&username=&db=/);
+    const home = await page(site, at);
+    assert.match(home, /<title>Database: /);
+    assert.match(home, /wp_posts/);
+    const db = new URL(at).searchParams.get("db");
+    const rows = await page(site, `/wp-admin/noveo-database.php?sqlite=&username=&db=${encodeURIComponent(db)}&select=wp_options`);
+    assert.match(rows, /siteurl/);
+    const files = [...new Set([...home.matchAll(/\?file=([a-z]+\.(?:css|js|svg))/g)].map((m) => m[1]))];
+    assert.ok(files.length >= 2, `Adminer's assets: ${files}`);
+    for (const file of files.map((f) => [null, f])) {
+      const r = await site.get(`/wp-admin/noveo-database.php?file=${file[1]}&version=6.3.1`);
+      assert.equal(r.httpStatusCode, 200, `Adminer's ${file[1]}`);
+    }
+    // Only the site's own database: any other file goes back to it.
+    const other = await site.get(`/wp-admin/noveo-database.php?sqlite=&username=&db=${encodeURIComponent("/etc/passwd")}`);
+    assert.equal(other.httpStatusCode, 302);
+    assert.equal(other.headers.location[0], at);
+  } finally {
+    site.php.exit();
+  }
+});
 
 // --- Noveo Connect ------------------------------------------------------------------------------
 

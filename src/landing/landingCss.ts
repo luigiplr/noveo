@@ -31,18 +31,25 @@ export const CSS = `
 .d-btn.ghost { background: none; color: var(--l-ink) !important; border: 1px solid color-mix(in oklch, var(--l-ink) 45%, transparent); }
 .d-btn.ghost:hover { background: color-mix(in oklch, var(--l-ink) 8%, transparent); }
 .d-btn svg { width: 15px; height: 15px; transition: transform .15s; }
-/* Start building: a warm shine sweeps across as the pointer arrives, a soft warm glow lifts
-   under it, and its arrow slides out to the right while the next slides in from the left. */
-.d-btn.fun { position: relative; overflow: hidden; isolation: isolate; transition: transform .15s ease, background-color .15s, box-shadow .3s; }
-.d-btn.fun:hover { box-shadow: 0 8px 28px -6px color-mix(in oklch, var(--d-warm) 55%, transparent); }
-.d-btn.fun::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, color-mix(in oklch, var(--d-warm) 70%, transparent) 50%, transparent 70%); transform: translateX(-120%); }
-.d-btn.fun:hover::before { animation: d-shine .8s cubic-bezier(.3, .7, .3, 1); }
+/* Start building: a slanted glint (a white core with warm edges) sweeps across once as the
+   pointer arrives, a warm rim and a layered glow lift under it, and its arrow slides out to the
+   right while the next slides in from the left. The face stays cream on hover so the white core
+   reads against it. */
+.d-btn.fun { position: relative; overflow: hidden; isolation: isolate; transition: transform .2s cubic-bezier(.3, .7, .3, 1), box-shadow .4s ease; }
+.d-btn.fun:hover { background: var(--l-ink); transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--d-warm) 45%, transparent), 0 0 0 4px color-mix(in oklch, var(--d-warm) 14%, transparent),
+    0 10px 32px -8px color-mix(in oklch, var(--d-warm) 70%, transparent), 0 2px 8px -2px color-mix(in oklch, var(--d-warm) 40%, transparent); }
+.d-btn.fun:active { transform: translateY(0) scale(.98); }
+.d-btn.fun::before { content: ""; position: absolute; top: -10%; bottom: -10%; left: 0; width: 45%; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--d-warm) 55%, transparent) 30%, #fff 48%, #fff 52%, color-mix(in oklch, var(--d-warm) 55%, transparent) 70%, transparent);
+  transform: translateX(-160%) skewX(-22deg); }
+.d-btn.fun:hover::before { animation: d-shine .9s cubic-bezier(.25, .6, .25, 1) .05s both; }
 .d-btn .arr { position: relative; display: inline-flex; width: 15px; height: 15px; overflow: hidden; margin-right: -4px; }
 .d-btn .arr svg { position: absolute; inset: 0; width: 15px; height: 15px; transition: transform .35s cubic-bezier(.5, 0, .2, 1); }
 .d-btn .arr svg + svg { transform: translateX(-140%); }
 .d-btn:hover .arr svg { transform: translateX(140%); }
 .d-btn:hover .arr svg + svg { transform: translateX(0); }
-@keyframes d-shine { to { transform: translateX(120%); } }
+@keyframes d-shine { to { transform: translateX(340%) skewX(-22deg); } }
 .d-btn:hover > svg { transform: translateX(2px); }
 .d-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; justify-content: center; }
 .d-src { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 15px; color: color-mix(in oklch, #fff 80%, transparent) !important; transition: color .15s; }

@@ -14,7 +14,7 @@ const ROOT = "/app";
 const MAX_BYTES = 160 * 2 ** 20;
 const BATCH = 400;
 
-const SKIP = ["./.git", "./.next", "./.svelte-kit", "./.nuxt", "./.output", "./.astro", "./.react-router", "./dist", "./build", "./node_modules/.cache", "./node_modules/.vite"];
+const SKIP = ["./.git", "./.next", "./.svelte-kit", "./.nuxt", "./.output", "./.astro", "./.expo", "./.react-router", "./dist", "./build", "./node_modules/.cache", "./node_modules/.vite"];
 const SOURCE = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "json", "svelte", "vue"].map((e) => `-name '*.${e}'`).join(" -o ");
 const TYPES = ["d.ts", "d.mts", "d.cts"].map((e) => `-name '*.${e}'`).join(" -o ") + " -o -name package.json";
 // One find: the project's own sources, and only declarations and package.json in node_modules.

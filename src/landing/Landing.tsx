@@ -63,6 +63,7 @@ const LOGOS = {
     { name: "SvelteKit on Node", mark: pathOf(svelte), runtime: pathOf(nodejs) },
     { name: "Nuxt on Node", mark: pathOf(nuxt), runtime: pathOf(nodejs) },
     { name: "React Router on Node", mark: pathOf(reactrouter), runtime: pathOf(nodejs) },
+    { name: "Expo on Node", mark: pathOf(expo), runtime: pathOf(nodejs) },
     { name: "Plain HTML", mark: pathOf(html5) },
   ],
 };
@@ -106,7 +107,8 @@ const BUILT_ON: Array<[string, string, React.ReactNode]> = [
 /** The stacks a project can be, as in New project (src/kinds.ts). */
 const STACKS: Array<[string, string]> = [
   ["Next.js", pathOf(nextjs)], ["WordPress", pathOf(wordpress)], ["Vite + React", pathOf(vite)], ["Astro", pathOf(astro)],
-  ["SvelteKit", pathOf(svelte)], ["Nuxt", pathOf(nuxt)], ["React Router", pathOf(reactrouter)], ["HTML", pathOf(html5)],
+  ["SvelteKit", pathOf(svelte)], ["Nuxt", pathOf(nuxt)], ["React Router", pathOf(reactrouter)], ["Expo", pathOf(expo)],
+  ["HTML", pathOf(html5)],
 ];
 
 /** Providers with a mark we can show, in one quiet row; the rest are named in the line under it. */

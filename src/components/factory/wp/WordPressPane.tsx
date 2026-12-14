@@ -1,11 +1,12 @@
-import { useCallback, useState } from "react";
-import { ChevronDown, Download, FolderDown, LayoutGrid, Link2, SlidersHorizontal, Unlink, Upload } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, Database, Download, FolderDown, LayoutGrid, Link2, Pencil, SlidersHorizontal, Unlink, Upload } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
-import { attachHost, exportSite, navigate, reloadSite, useHost } from "@/wp/host";
+import { attachHost, exportSite, navigate, reloadSite, runPhp, useHost } from "@/wp/host";
 import { openWpDialog } from "@/wp/dialogs";
 import { pullLiveSite, updateWordPressSettings } from "@/wp/actions";
 import { PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
@@ -68,6 +69,28 @@ const ADMIN_PAGES: { label: string; path: string }[][] = [
     { label: "Permalinks", path: "/wp-admin/options-permalink.php" },
   ],
 ];
+/** Adminer on the site's SQLite database (apps/wp-host/src/adminer.ts). */
+const DATABASE = "/wp-admin/noveo-database.php";
+
+// The last page seen on each side, per project, so Site and Admin go back to it. Kept in this
+// browser only; storage can be off (a private window), and then they go to the start.
+const LAST = "noveo.wp.last";
+function lastPaths(): Record<string, { site?: string; admin?: string }> {
+  try { return JSON.parse(localStorage.getItem(LAST) ?? "{}"); } catch { return {}; }
+}
+function rememberPath(project: string, side: "site" | "admin", path: string) {
+  try { const all = lastPaths(); all[project] = { ...all[project], [side]: path }; localStorage.setItem(LAST, JSON.stringify(all)); } catch {}
+}
+
+/** The editor for the post or page at `path`, or null when it isn't one (an archive, a search). */
+async function editorFor(path: string): Promise<string | null> {
+  const r = await runPhp(`$url = home_url(${JSON.stringify(path)});
+$id = url_to_postid($url);
+if (!$id && untrailingslashit(wp_parse_url($url, PHP_URL_PATH) ?? '') === untrailingslashit(wp_parse_url(home_url('/'), PHP_URL_PATH) ?? '') && get_option('show_on_front') === 'page') $id = (int) get_option('page_on_front');
+echo $id ? '/wp-admin/post.php?post=' . $id . '&action=edit' : '';`);
+  const out = r.text.trim().split("\n").pop() ?? "";
+  return out.startsWith("/wp-admin/") ? out : null;
+}
 
 /** The page's address with Site/Admin in front of it and reload at its end, then PHP and the linked live site in one menu. */
 export function WordPressToolbar() {
@@ -80,6 +103,24 @@ export function WordPressToolbar() {
   const admin = path.startsWith("/wp-admin") || path.startsWith("/wp-login");
   const go = (p: string) => void navigate(p).catch(() => {});
   const host = wp?.site ? new URL(wp.site).hostname : null;
+  const projectId = project?.id;
+  useEffect(() => {
+    if (projectId && ready && path && !path.startsWith("/wp-login")) rememberPath(projectId, admin ? "admin" : "site", path);
+  }, [projectId, ready, path, admin]);
+  const side = (v: "site" | "admin") => go((projectId && lastPaths()[projectId]?.[v]) || (v === "admin" ? "/wp-admin/" : "/"));
+  const [finding, setFinding] = useState(false);
+  async function editThis() {
+    setFinding(true);
+    try {
+      const to = await editorFor(path);
+      if (to) go(to);
+      else toast("There's no post or page to edit here.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setFinding(false);
+    }
+  }
 
   async function download() {
     const zip = await exportSite();
@@ -103,7 +144,7 @@ export function WordPressToolbar() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuRadioGroup value={admin ? "admin" : "site"} onValueChange={(v) => go(v === "admin" ? "/wp-admin/" : "/")}>
+        <DropdownMenuRadioGroup value={admin ? "admin" : "site"} onValueChange={(v) => side(v as "site" | "admin")}>
           <DropdownMenuRadioItem value="site" className="text-ui">Site<DropdownMenuShortcut className="font-mono">/</DropdownMenuShortcut></DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="admin" className="text-ui">Admin<DropdownMenuShortcut className="font-mono">/wp-admin/</DropdownMenuShortcut></DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
@@ -133,8 +174,20 @@ export function WordPressToolbar() {
               ))}
             </div>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="gap-2 text-ui" onSelect={() => go(DATABASE)}><Database className="size-3.5" /> Database</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {!admin && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Edit this page" disabled={finding} onClick={() => void editThis()}>
+              {finding ? <Spinner className="size-3.5" /> : <Pencil className="size-3.5" />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Edit this page</TooltipContent>
+        </Tooltip>
+      )}
       <AddressField id="wp-path" value={path} onGo={go} onReload={() => void reloadSite().catch(() => {})} prefix={view} />
       <DropdownMenu modal={false}>
         <Tooltip>

@@ -6,6 +6,8 @@
 //     Cloudflare serves files up to 25 MiB: a bigger zip is cut into parts (wordpress.json lists
 //     them) and the worker joins them.
 //   - sqlite-database-integration.zip: the database driver, pinned too.
+//   - adminer.php: Adminer, the database viewer (src/adminer.ts), checked against the SHA-256
+//     GitHub publishes for the release.
 // Already there at the pinned versions: nothing is fetched.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
@@ -17,6 +19,9 @@ import { unzipSync, zipSync } from "fflate";
 // SQLite driver 3.1.3 on 2026-11-03.
 const WORDPRESS = "7.1.5";
 const SQLITE = "3.1.3";
+// Adminer 6.3.1 came out 2026-11-20.
+const ADMINER = "6.3.1";
+const ADMINER_SHA256 = "edf3afcf58db7d8b41edff76ec1664de7a20fa1878cab3d05357724283bf6216";
 const KEEP_THEME = "twentytwentyfive";
 const PART = 24 * 2 ** 20;
 
@@ -33,14 +38,14 @@ async function get(url) {
 function current() {
   try {
     const m = JSON.parse(readFileSync(manifestPath, "utf8"));
-    return m.wordpress === WORDPRESS && m.sqlite === SQLITE && m.parts.every((p) => existsSync(join(out, p))) && existsSync(join(out, "sqlite-database-integration.zip"));
+    return m.wordpress === WORDPRESS && m.sqlite === SQLITE && m.adminer === ADMINER && m.parts.every((p) => existsSync(join(out, p))) && existsSync(join(out, "sqlite-database-integration.zip")) && existsSync(join(out, "adminer.php"));
   } catch {
     return false;
   }
 }
 
 if (current()) {
-  console.log(`wp assets: WordPress ${WORDPRESS} and SQLite ${SQLITE} already in public/wp`);
+  console.log(`wp assets: WordPress ${WORDPRESS}, SQLite ${SQLITE} and Adminer ${ADMINER} already in public/wp`);
   process.exit(0);
 }
 
@@ -71,5 +76,11 @@ for (let i = 0, n = 0; i < slim.length; i += PART, n++) {
 console.log(`wp assets: fetching the SQLite driver ${SQLITE}`);
 writeFileSync(join(out, "sqlite-database-integration.zip"), await get(`https://downloads.wordpress.org/plugin/sqlite-database-integration.${SQLITE}.zip`));
 
-writeFileSync(manifestPath, JSON.stringify({ wordpress: WORDPRESS, sqlite: SQLITE, files: Object.keys(kept).length, bytes: slim.length, parts }, null, 2) + "\n");
+console.log(`wp assets: fetching Adminer ${ADMINER}`);
+const adminer = await get(`https://github.com/vrana/adminer/releases/download/v${ADMINER}/adminer-${ADMINER}-en.php`);
+const adminerSha = createHash("sha256").update(adminer).digest("hex");
+if (adminerSha !== ADMINER_SHA256) throw new Error(`Adminer ${ADMINER}: SHA-256 ${adminerSha}, expected ${ADMINER_SHA256}`);
+writeFileSync(join(out, "adminer.php"), adminer);
+
+writeFileSync(manifestPath, JSON.stringify({ wordpress: WORDPRESS, sqlite: SQLITE, adminer: ADMINER, files: Object.keys(kept).length, bytes: slim.length, parts }, null, 2) + "\n");
 console.log(`wp assets: WordPress ${(slim.length / 2 ** 20).toFixed(1)} MiB in ${parts.length} part(s), ${Object.keys(kept).length} files`);

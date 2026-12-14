@@ -3,7 +3,7 @@
 // are New project's, the runtime is what runs it on Linux in the tab, and "ship" lists only
 // what works for it. Data only, so the route can prerender every page.
 import {
-  siAstro, siHtml5, siNextdotjs, siNodedotjs, siNuxt, siPhp, siReactrouter, siSvelte, siVite, siWordpress,
+  siAstro, siExpo, siHtml5, siNextdotjs, siNodedotjs, siNuxt, siPhp, siReactrouter, siSvelte, siVite, siWordpress,
   type SimpleIcon,
 } from "simple-icons";
 
@@ -100,6 +100,16 @@ export const PLATFORMS: Platform[] = [
     lede: "Apps in React Router's framework mode, which used to be Remix, built by an agent in your tab.",
     what: ["Data per route", "Each route loads its own data and handles its own forms."],
   }),
+  {
+    ...framework({
+      slug: "expo", kind: "expo", name: "Expo", icon: siExpo, shape: "app",
+      title: "Build Expo mobile apps with AI, in your browser",
+      lede: "React Native apps with Expo Router. An agent builds them in your tab, and you watch the web version as it goes.",
+      what: ["One app, every screen", "The same code runs on iPhone, Android and the web."],
+      server: "Metro",
+    }),
+    note: "The preview shows the web version of the app. The first Expo project installs its packages from npm, which takes a few minutes.",
+  },
   framework({
     slug: "html", kind: "static", name: "HTML", icon: siHtml5, shape: "site",
     title: "Build plain HTML sites with AI, in your browser",

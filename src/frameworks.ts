@@ -8,7 +8,7 @@
 //
 // Pure data: no imports, so scripts/frameworks.test.mjs can write each starter out and run it.
 
-export type NodeKind = "next" | "vite" | "static" | "astro" | "sveltekit" | "nuxt" | "react-router";
+export type NodeKind = "next" | "vite" | "static" | "astro" | "sveltekit" | "nuxt" | "react-router" | "expo";
 
 export type Framework = {
   kind: NodeKind;
@@ -43,6 +43,18 @@ const V = {
   vueRouter: "5.5.3",
   reactRouter: "8.5.3",
   isbot: "5.2.4",
+  // Expo SDK 58: the versions expo@58.1.0's bundledNativeModules.json asks for.
+  expo: "58.1.0",
+  expoRouter: "58.0.33",
+  expoReact: "19.3.0",
+  reactNative: "0.88.1",
+  reactNativeWeb: "0.21.4",
+  metroRuntime: "58.0.17",
+  safeArea: "5.11.1",
+  screens: "4.30.1",
+  expoLinking: "58.0.17",
+  expoConstants: "58.0.16",
+  expoStatusBar: "58.0.5",
 };
 
 const slug = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
@@ -417,6 +429,106 @@ export default function Home() {
         "app/app.css": TW_CSS,
         ".gitignore": GITIGNORE([".react-router/", "build/"]),
         "AGENTS.md": agentsMd(name, "a React Router app in framework mode (server rendering, loaders and actions)", ["Routes are listed in `app/routes.js` and live in `app/routes/`; `app/root.jsx` is the document.", "Use `<Link>` from react-router so links keep the `/preview` basename.", "Styling is Tailwind CSS 4 (`app/app.css`)."]),
+      };
+    },
+  },
+  expo: {
+    kind: "expo",
+    label: "Expo",
+    hint: "Mobile apps",
+    // Metro serves the web build (react-native-web); its bundles and /hot are at the root, which
+    // the preview routes too (METRO_ROOT, src/guestws.ts). --localhost binds 127.0.0.1, EXPO_OFFLINE
+    // keeps Expo CLI off expo.dev, and two workers suit the guest's few CPUs. CI=1 is left out:
+    // it would turn off watching, and with it live reload.
+    dev: `env EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1 node_modules/.bin/expo start --localhost --port ${PORT} --max-workers 2`,
+    process: "bin/exp[o] start",
+    caches: [".expo", "dist", "web-build"],
+    files: (name) => {
+      const h = HERO(name);
+      return {
+        "package.json": JSON.stringify({
+          name: slug(name), private: true, main: "expo-router/entry",
+          scripts: { dev: "expo start", web: "expo start --web", build: "expo export --platform web" },
+          dependencies: {
+            expo: V.expo, "expo-router": V.expoRouter, "expo-linking": V.expoLinking, "expo-constants": V.expoConstants, "expo-status-bar": V.expoStatusBar,
+            react: V.expoReact, "react-dom": V.expoReact, "react-native": V.reactNative, "react-native-web": V.reactNativeWeb,
+            "@expo/metro-runtime": V.metroRuntime, "react-native-safe-area-context": V.safeArea, "react-native-screens": V.screens,
+          },
+        }, null, 2) + "\n",
+        "app.json": JSON.stringify({
+          expo: {
+            name, slug: slug(name), scheme: slug(name), version: "1.0.0", orientation: "portrait", userInterfaceStyle: "automatic",
+            web: { bundler: "metro", output: "single" },
+            plugins: ["expo-router"],
+            // Noveo's preview reaches Metro at /preview on port 3000: keep baseUrl as it is.
+            experiments: { baseUrl: "/preview", typedRoutes: false },
+          },
+        }, null, 2) + "\n",
+        // Expo Router strips experiments.baseUrl from the URL (and adds it to links) only in
+        // production builds; in development it expects the app at the root. The preview serves it
+        // at /preview, so this turns those two guards on in development too. If a later Expo
+        // renames them, the replacement finds nothing and the app is as Expo ships it.
+        "metro.config.js": `const { getDefaultConfig } = require("expo/metro-config");
+
+const config = getDefaultConfig(__dirname);
+// Noveo's preview serves the app at /preview: see metro.transformer.js.
+process.env.NOVEO_UPSTREAM_TRANSFORMER = config.transformer.babelTransformerPath;
+config.transformer.babelTransformerPath = require.resolve("./metro.transformer.js");
+
+module.exports = config;
+`,
+        "metro.transformer.js": `// Noveo's preview serves this app at /preview. Expo Router strips that base path from the URL,
+// and adds it to links, only in production builds; this turns the same two guards on in
+// development. Anything else goes to Expo's own transformer untouched.
+const upstream = require(process.env.NOVEO_UPSTREAM_TRANSFORMER || "@expo/metro-config/babel-transformer");
+const BASE_URL_GUARD = /process\\.env\\.NODE_ENV !== 'development'(\\)\\s*\\{\\s*if \\(baseUrl\\))/g;
+
+module.exports = {
+  ...upstream,
+  transform(args) {
+    if (/expo-router[\\\\/]build[\\\\/]fork[\\\\/]/.test(args.filename)) args = { ...args, src: args.src.replace(BASE_URL_GUARD, "true$1") };
+    return upstream.transform(args);
+  },
+};
+`,
+        "app/_layout.jsx": `import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+
+export default function RootLayout() {
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar style="auto" />
+    </>
+  );
+}
+`,
+        "app/index.jsx": `import { StyleSheet, Text, View, useColorScheme } from "react-native";
+
+export default function Home() {
+  const dark = useColorScheme() === "dark";
+  return (
+    <View style={[styles.wrap, { backgroundColor: dark ? "#09090b" : "#ffffff" }]}>
+      <Text style={[styles.title, { color: dark ? "#f4f4f5" : "#18181b" }]}>{${JSON.stringify(name)}}</Text>
+      <Text style={styles.line}>${h.line}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  title: { fontSize: 30, fontWeight: "600", letterSpacing: -0.5, textAlign: "center" },
+  line: { marginTop: 8, color: "#71717a", textAlign: "center" },
+});
+`,
+        ".gitignore": GITIGNORE([".expo/", "web-build/", "ios/", "android/"]),
+        "AGENTS.md": agentsMd(name, "an Expo app (React Native, Expo Router), previewed here as its web build", [
+          "Screens are files in `app/` (Expo Router); `app/_layout.jsx` wraps them.",
+          "Build UI from React Native components (`View`, `Text`, `Pressable`) and `StyleSheet`, never HTML tags, so it also runs on phones.",
+          "Navigate with `<Link>` or `router` from expo-router so links keep `/preview`.",
+          "Add Expo packages at the version Expo SDK 58 lists for them; native-only modules show nothing in the web preview.",
+          "Builds for the App Store and Google Play run on EAS Build (`eas build`), from the user's own Expo account.",
+        ]),
       };
     },
   },
