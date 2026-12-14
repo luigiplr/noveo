@@ -63,10 +63,10 @@ function sample(path: string, rand: () => number): Float32Array {
   ctx.fill(new Path2D(path));
   const data = ctx.getImageData(0, 0, GRID, GRID).data;
   const inside: number[] = [];
-  for (let i = 0; i < GRID * GRID; i++) if (data[i * 4 + 3] > 128) inside.push(i);
+  for (let i = 0; i < GRID * GRID; i++) if (data[i * 4 + 3]! > 128) inside.push(i);
   const out = new Float32Array(N * 2);
   for (let i = 0; i < N; i++) {
-    const at = inside.length ? inside[Math.floor(rand() * inside.length)] : 0;
+    const at = inside.length ? inside[Math.floor(rand() * inside.length)]! : 0;
     out[i * 2] = ((at % GRID) + rand()) / GRID - 0.5;
     out[i * 2 + 1] = (Math.floor(at / GRID) + rand()) / GRID - 0.5;
   }

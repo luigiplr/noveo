@@ -80,11 +80,11 @@ void main() {
 
 /** `n` points along a closed polyline, with a little spread across it. */
 function along(pts: [number, number][], n: number, rand: () => number, spread: number, kind: number, out: number[]) {
-  const segs = pts.slice(1).map((q, i) => [pts[i], q, Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])] as const);
+  const segs = pts.slice(1).map((q, i) => { const p = pts[i]!; return [p, q, Math.hypot(q[0] - p[0], q[1] - p[1])] as const; });
   const total = segs.reduce((a, s) => a + s[2], 0);
   for (let i = 0; i < n; i++) {
     let d = rand() * total;
-    const s = segs.find((x) => (d -= x[2]) <= 0) ?? segs[segs.length - 1];
+    const s = segs.find((x) => (d -= x[2]) <= 0) ?? segs[segs.length - 1]!;
     const f = 1 + d / s[2];
     out.push(s[0][0] + (s[1][0] - s[0][0]) * f + (rand() - 0.5) * spread, s[0][1] + (s[1][1] - s[0][1]) * f + (rand() - 0.5) * spread, kind, rand());
   }
@@ -95,7 +95,7 @@ function tab(kind: number, rand: () => number, out: number[]) {
   const w = 0.5, h = 0.36, r = 0.05;
   const arc = (cx: number, cy: number, a0: number) => Array.from({ length: 5 }, (_, i) => [cx + Math.cos(a0 + (i / 4) * Math.PI / 2) * r, cy + Math.sin(a0 + (i / 4) * Math.PI / 2) * r] as [number, number]);
   const frame: [number, number][] = [...arc(w - r, -h + r, -Math.PI / 2), ...arc(w - r, h - r, 0), ...arc(-w + r, h - r, Math.PI / 2), ...arc(-w + r, -h + r, Math.PI)];
-  frame.push(frame[0]);
+  frame.push(frame[0]!);
   along(frame, 560, rand, 0.01, kind, out);
   // The tab strip's bottom edge, and the open tab rising from it.
   along([[-w, -h + 0.13], [-w + 0.2, -h + 0.13], [-w + 0.22, -h + 0.04], [-w + 0.5, -h + 0.04], [-w + 0.52, -h + 0.13], [w, -h + 0.13]], 200, rand, 0.008, kind, out);
@@ -114,7 +114,7 @@ function logo(path: string, n: number, rand: () => number, out: number[]) {
   g.scale(S / 24, S / 24);
   g.fill(new Path2D(path));
   const px = g.getImageData(0, 0, S, S).data;
-  const filled = (x: number, y: number) => x >= 0 && y >= 0 && x < S && y < S && px[(y * S + x) * 4 + 3] > 127;
+  const filled = (x: number, y: number) => x >= 0 && y >= 0 && x < S && y < S && px[(y * S + x) * 4 + 3]! > 127;
   // Mostly the outline, so the shape reads; a sparser fill inside it.
   const edge: number[] = [], inside: number[] = [];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -123,7 +123,7 @@ function logo(path: string, n: number, rand: () => number, out: number[]) {
   }
   const pick = (from: number[], count: number, kind: number) => {
     for (let i = 0; i < count && from.length; i++) {
-      const at = from[Math.floor(rand() * from.length)];
+      const at = from[Math.floor(rand() * from.length)]!;
       out.push((at % S) / S - 0.5 + (rand() - 0.5) / S, Math.floor(at / S) / S - 0.5 + (rand() - 0.5) / S, kind, rand());
     }
   };

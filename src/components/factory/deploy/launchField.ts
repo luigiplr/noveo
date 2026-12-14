@@ -95,7 +95,8 @@ function cssColor(css: string, exact = false): Color {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = css;
   c.fillRect(0, 0, 1, 1);
-  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  const px = c.getImageData(0, 0, 1, 1).data;
+  const r = px[0]!, g = px[1]!, b = px[2]!;
   return exact ? new Color(r / 255, g / 255, b / 255) : new Color().setRGB(r / 255, g / 255, b / 255, "srgb");
 }
 
@@ -127,7 +128,7 @@ function sample(path: string, n: number, rand: () => number, opts: { stroke?: nu
   const hits: number[] = [];
   let minX = R, maxX = 0, minY = R, maxY = 0;
   for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) {
-    if (data[(y * R + x) * 4 + 3] > 128) {
+    if (data[(y * R + x) * 4 + 3]! > 128) {
       hits.push(x, y);
       minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
     }
@@ -136,8 +137,8 @@ function sample(path: string, n: number, rand: () => number, opts: { stroke?: nu
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, half = R / 2;
   for (let i = 0; i < n; i++) {
     const j = Math.floor(rand() * (hits.length / 2)) * 2;
-    out[i * 2] = (hits[j] - cx + rand() - 0.5) / half;
-    out[i * 2 + 1] = (hits[j + 1] - cy + rand() - 0.5) / half;
+    out[i * 2] = (hits[j]! - cx + rand() - 0.5) / half;
+    out[i * 2 + 1] = (hits[j + 1]! - cy + rand() - 0.5) / half;
   }
   return out;
 }
@@ -246,9 +247,9 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
       shapeKey = key;
       // Start from where the points are now, so a change mid-way stays continuous.
       const m = uniforms.uMix.value;
-      for (let i = 0; i < count * 2; i++) from[i] = first ? 0 : from[i] + (to[i] - from[i]) * m;
+      for (let i = 0; i < count * 2; i++) from[i] = first ? 0 : from[i]! + (to[i]! - from[i]!) * m;
       to.set(sample(path, count, mulberry(0x51 + path.length), o));
-      if (first) for (let i = 0; i < count * 2; i++) from[i] = to[i] * 0.15; // the first shape grows out of its centre
+      if (first) for (let i = 0; i < count * 2; i++) from[i] = to[i]! * 0.15; // the first shape grows out of its centre
       aFrom.needsUpdate = aTo.needsUpdate = true;
       uniforms.uMix.value = 0;
       settle();

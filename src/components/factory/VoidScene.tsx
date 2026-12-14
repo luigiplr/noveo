@@ -107,7 +107,7 @@ export function VoidScene({ active }: { active: boolean }) {
       if (!r.width) return;
       // The mark's unit (17 on its 64 grid): the mark reaches ~1.5 of them from the centre, so it fits the box.
       const next: [number, number, number] = [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2, (r.width / 2) * 0.7];
-      setAnchor((a) => (a && a.every((v, i) => Math.abs(v - next[i]) < 0.5) ? a : next));
+      setAnchor((a) => (a && a.every((v, i) => Math.abs(v - next[i]!) < 0.5) ? a : next));
       // Keep the drifting points off the boot text: a soft hole in the scene behind it.
       const text = host.current?.parentElement?.querySelector<HTMLElement>("[data-void-text]")?.getBoundingClientRect();
       const hole = text && text.width ? (() => {

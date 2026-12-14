@@ -214,14 +214,14 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       if (l.logo) {
         // The stack's logo, over the mark's spot and about its size, a few points glinting.
         const pts = logoPoints(l.logo, NS, rand), s = r * 2.3;
-        fillPic(Array.from({ length: NS }, (_, i) => [cx + pts[i * 2] * s, cy + pts[i * 2 + 1] * s, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, rand() < 0.05 && jitter === 1 ? 1 : 0]));
+        fillPic(Array.from({ length: NS }, (_, i) => [cx + pts[i * 2]! * s, cy + pts[i * 2 + 1]! * s, Math.pow(rand(), 0.85) * 0.92 + 0.04, MARK, rand() < 0.05 && jitter === 1 ? 1 : 0]));
       } else fillPic(Array.from({ length: NS }, () => {
         const [mx, my, dot] = markPoint(rand);
         // On dark a few arch points glint blue too; on light the blue stays on the dot (same rand() calls either way).
         return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04 + (dot ? 2 : 0), MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
       }));
     } else if (l.kind === "idle") {
-      const b = pic(), set = uiSet(), ui = set.uis[l.ui % set.uis.length];
+      const b = pic(), set = uiSet(), ui = set.uis[l.ui % set.uis.length]!;
       // Named in points under it when the DOM leaves a caption box; otherwise the DOM names it (onIdle) and the words' points join the field.
       const cb = boxes.caption;
       if (cb) fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
@@ -239,9 +239,9 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // With nothing typed in, the caret rests after the last change (or at the end).
       let diff: (line: number) => number, a0 = 0, a1 = 0, rest = all.length - 1;
       if (rows) {
-        diff = (line) => [0, ADDED, REMOVED][rows[line]?.diff ?? 0];
+        diff = (line) => ([0, ADDED, REMOVED] as const)[rows[line]?.diff ?? 0];
         const added = rows.flatMap((row, i) => (row.diff === 1 ? [i] : []));
-        if (added.length) { a0 = added[0]; a1 = added[added.length - 1] + 1; }
+        if (added.length) { a0 = added[0]!; a1 = added[added.length - 1]! + 1; }
         const cut = rows.findLastIndex((row) => row.diff === 2);
         if (cut >= 0) rest = cut;
       } else {
@@ -274,7 +274,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         { pts: [[l0, barY], [tl, barY], ...arc(tl + rt, tabTop + rt, Math.PI), ...arc(tr - rt, tabTop + rt, -Math.PI / 2), [tr, barY], [rEnd, barY]], accent: 0, inner: true },
         { pts: [px(58, 96), px(58, 600)], accent: 0 },
       ];
-      const chromeLen = paths.reduce((a, p) => a + p.pts.slice(1).reduce((q, v, i) => q + Math.hypot(v[0] - p.pts[i][0], v[1] - p.pts[i][1]), 0), 0);
+      const chromeLen = paths.reduce((a, p) => a + p.pts.slice(1).reduce((q, v, i) => { const u = p.pts[i]!; return q + Math.hypot(v[0] - u[0], v[1] - u[1]); }, 0), 0);
       // The chrome takes the words' spare points, then the picture's from its end, so from one file to the next each keeps its place.
       const NC = 12, textFree = NT - t;
       const fromPic = Math.max(0, Math.min(Math.round(NS * 0.5), Math.ceil(chromeLen / 2.6) - textFree));
@@ -299,7 +299,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         : [dot, Math.min(0.86, 0.42 / over), Math.min(0.9, 0.8 / over)];
       let c = NT;
       for (const k of toks) {
-        const len = Math.max(0, k.x1 - k.x0 - dot), steps = Math.max(0, Math.round(len / gap)), ln = all[k.line];
+        const len = Math.max(0, k.x1 - k.x0 - dot), steps = Math.max(0, Math.round(len / gap)), ln = all[k.line]!;
         for (let i = 0; i <= steps && c < NT + room; i++) {
           const x = k.x0 + dot / 2 + (steps ? (len * i) / steps : len / 2);
           const f = ln.x1 > ln.x0 ? Math.min(1, Math.max(0, (x - ln.x0) / (ln.x1 - ln.x0))) : 0;
@@ -308,7 +308,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         }
       }
       for (const i of stubs) {
-        const [sx, sy] = px(64, page.lines[i].y), h = (CODE.step / 620) * b.h * 0.7;
+        const [sx, sy] = px(64, page.lines[i]!.y), h = (CODE.step / 620) * b.h * 0.7;
         for (let j = 0; j < STUB; j++) put(c++, sx, sy + (j / (STUB - 1) - 0.5) * h, typedAt(i, 0), DIFFMARK, diff(i));
       }
       // The caret: a short upright line of dots.
@@ -367,17 +367,17 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let pointerGoal = 0;
   const caretAt = (lines: typeof linesA, head: number): [number, number] => {
     if (!lines.length) return [0, 0];
-    const p = Math.min(0.9999, head) * lines.length, i = Math.floor(p), ln = lines[i];
+    const p = Math.min(0.9999, head) * lines.length, i = Math.floor(p), ln = lines[i]!;
     return [ln.x0 + (p - i) * (ln.x1 - ln.x0) + 3, ln.y];
   };
-  const nextFile = () => FILES[++fileN % FILES.length];
+  const nextFile = () => FILES[++fileN % FILES.length]!;
   /** The agent's file, as it really is (setCode). */
   let real: CodePage | null = null;
   const codeLayout = (p: CodePage): Layout => ({ kind: "code", variant: ++variant, file: p.file, verb: p.verb, rows: p.rows, first: p.first });
   function enter(next: PaneMode | null) {
     if (next === "boot") want(bootLayout(word));
     else if (next === "idle") want(last === "boot" ? bootLayout("Ready") : { kind: "idle", ui: 0 });
-    else if (next === "working") want(layoutB?.kind === "code" ? layoutB : real ? codeLayout(real) : { kind: "code", variant, file: FILES[fileN % FILES.length], verb: "new" });
+    else if (next === "working") want(layoutB?.kind === "code" ? layoutB : real ? codeLayout(real) : { kind: "code", variant, file: FILES[fileN % FILES.length]!, verb: "new" });
     else if (next === "failed") want({ kind: "failed" });
     else if (next === "reveal") want({ kind: "outline", v: outlineV });
   }

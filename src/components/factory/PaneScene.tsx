@@ -213,17 +213,17 @@ function Fallback({ mode, found, word, term, page, logo }: { mode: PaneMode | nu
   }
   const b = found.box;
   if ((mode === "idle" || mode === "working") && b) {
-    const c = found.caption, set = UI_SETS[found.uis ?? "web"];
+    const c = found.caption, set = UI_SETS[found.uis ?? "web"], first = set.uis[0]!; // every set has its UIs
     return (
       <>
         <div
           className={cn("pane-scene-dots absolute text-foreground/45", mode === "working" && "pane-scene-code")}
           style={{ left: b.x, top: b.y, width: b.w, height: b.w * (mode === "idle" ? set.aspect : ASPECT) }}
           // Our own static markup (paneShapes.ts).
-          dangerouslySetInnerHTML={{ __html: mode === "idle" ? set.uis[0].svg : code(0, page?.rows.map((row) => row.text)).svg }}
+          dangerouslySetInnerHTML={{ __html: mode === "idle" ? first.svg : code(0, page?.rows.map((row) => row.text)).svg }}
         />
         {mode === "working" && found.term && <TermText lines={term} style={{ left: found.term.x, top: found.term.y, width: found.term.w, height: found.term.h }} />}
-        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{set.uis[0].name}</p>}
+        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{first.name}</p>}
       </>
     );
   }
