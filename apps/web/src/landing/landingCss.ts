@@ -76,8 +76,9 @@ export const CSS = `
 @supports (animation-timeline: scroll()) {
   .d-nav { animation: d-nav-bg linear both; animation-timeline: scroll(root); animation-range: 40vh 80vh; }
 }
-/* Near opaque and desaturated: the hero's warm sky and the scenes behind can't tint it brown. */
-@keyframes d-nav-bg { to { background: color-mix(in oklch, #0a0d12 97%, transparent); backdrop-filter: blur(16px) saturate(0.2); border-bottom-color: color-mix(in oklch, #5b6f8a 22%, transparent); } }
+/* Near opaque and desaturated: the hero's warm sky and the scenes behind can't tint it brown. Plain rgb, not
+   color-mix(in oklch, …, transparent): animated from transparent, that lost its hue and came out red-brown. */
+@keyframes d-nav-bg { to { background: rgb(10 12 16 / 0.97); backdrop-filter: blur(16px) saturate(0.2); border-bottom-color: rgb(91 111 138 / 0.22); } }
 .d-logo { justify-self: start; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: #fff; display: flex; align-items: center; gap: 9px; min-height: 44px; }
 .d-logo b { color: var(--l-accent); font-weight: 700; }
 .d-mark { position: relative; width: 24px; height: 24px; flex: none; }
@@ -332,7 +333,7 @@ export const CSS = `
 .ws-nav b { font-family: var(--d-serif); font-weight: 400; font-size: 16px; color: #1f1b16; margin-right: auto; }
 .ws-nav i { font-style: normal; background: #b5532f; color: #fff; border-radius: 999px; padding: 4px 12px; }
 .ws-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: center; }
-.ws-hero h4 { margin: 0; font-family: var(--d-serif); font-weight: 400; font-size: clamp(20px, 2vw, 28px); line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
+.ws-hero .ws-h { margin: 0; font-family: var(--d-serif); font-weight: 400; font-size: clamp(20px, 2vw, 28px); line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
 .ws-hero p { margin: 8px 0 12px; font-size: 11.5px; line-height: 1.5; color: #5b554c; }
 .ws-cta { display: inline-block; background: #1f1b16; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 11.5px; }
 .ws-hero svg { width: 100%; height: auto; display: block; border-radius: 10px; }
