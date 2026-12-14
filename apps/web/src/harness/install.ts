@@ -1,0 +1,109 @@
+// Downloads a CLI into the guest, once per browser: every project uses the same copy, under
+// ~/.local/share/noveo/harness on the Linux disk (outside the project folder, so it is never
+// part of a project's files, versions or exports). The guest fetches it itself, with the
+// disk's Node through the page's network proxy (src/guestNet.ts), so a few hundred MB never
+// pass through the page's memory. The download is checked against npm's SHA-512 before
+// anything is unpacked, and lands under a temporary name, so a cut download leaves nothing
+// that looks installed.
+import * as linux from "@/linux";
+import { linuxReady } from "@/ui/factory";
+import { CLIS, type Cli, type CliId } from "./catalog";
+import { harnessState, loadHarness, setHarnessState } from "./state";
+
+let started = false;
+/** Loads the saved choices and, once Linux is up, asks it what is installed. Once per page. */
+export function ensureHarness() {
+  if (started) return;
+  started = true;
+  void loadHarness();
+  void checkInstalled().catch(() => {});
+}
+
+const ROOT = "/home/user/.local/share/noveo/harness";
+const cliDir = (c: Cli) => `${ROOT}/${c.id}-${c.version}`;
+export const cliBin = (c: Cli) => `${cliDir(c)}/${c.bin}`;
+
+const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
+
+// Node, not wget: Node follows the proxy and trusts its CA in every login shell, and streams
+// the hash as it writes. Progress goes to a file the page reads every second.
+const FETCH = `import { createWriteStream, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+const [url, out, sum, progress] = process.argv.slice(2);
+const res = await fetch(url);
+if (!res.ok || !res.body) { console.error("download failed: HTTP " + res.status); process.exit(2); }
+const hash = createHash("sha512"); const file = createWriteStream(out);
+let n = 0, last = 0;
+for await (const chunk of res.body) {
+  hash.update(chunk); n += chunk.length;
+  if (!file.write(chunk)) await new Promise((r) => file.once("drain", r));
+  if (Date.now() - last > 500) { last = Date.now(); writeFileSync(progress, String(n)); }
+}
+await new Promise((r, j) => file.end((e) => (e ? j(e) : r())));
+writeFileSync(progress, String(n));
+if (hash.digest("hex") !== sum) { console.error("the download didn't match npm's checksum"); process.exit(3); }
+`;
+
+/** Asks the guest which CLIs are installed. */
+async function checkInstalled() {
+  await linuxReady;
+  const entries = await Promise.all(Object.values(CLIS).map(async (c) =>
+    [c.id, (await linux.exec(`test -x ${q(cliBin(c))}`, 15_000)).code === 0] as const));
+  setHarnessState({ installed: Object.fromEntries(entries) });
+}
+
+let running: AbortController | null = null;
+
+/** Downloads and unpacks a CLI in the background; the composer shows its progress. */
+export async function installCli(id: CliId) {
+  if (running) return;
+  const c = CLIS[id];
+  running = new AbortController();
+  const signal = running.signal;
+  setHarnessState({ download: { id, bytes: 0, total: c.download }, error: null, ready: null });
+  const part = `${cliDir(c)}.part`;
+  const progress = `${part}/progress`;
+  const poll = setInterval(() => {
+    void linux.exec(`cat ${q(progress)} 2>/dev/null`, 5_000).then((r) => {
+      const bytes = Number(r.output.trim());
+      if (Number.isFinite(bytes) && bytes > 0 && harnessState().download?.id === id) setHarnessState({ download: { id, bytes, total: c.download } });
+    });
+  }, 1000);
+  try {
+    await linuxReady;
+    await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
+    const script = [
+      "set -e",
+      // Room for the download and what it unpacks to, with some to spare.
+      `need=$(( (${c.download} + ${c.installed}) / 1024 + 65536 )); mkdir -p ${q(ROOT)}`,
+      `free=$(df -Pk ${q(ROOT)} | awk 'NR==2 {print $4}'); if [ "$free" -lt "$need" ]; then echo "Linux needs $(( need / 1024 )) MB free for this and has $(( free / 1024 )) MB." >&2; exit 4; fi`,
+      `rm -rf ${q(part)} && mkdir -p ${q(part)} && cd ${q(part)}`,
+      `node /tmp/noveo-harness-fetch.mjs ${q(c.tarball)} pkg.tgz ${c.sha512} progress`,
+      `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`,
+      `chmod 755 ${q(c.bin)}`,
+      // Older versions of this CLI go; the new one appears under its real name in one step.
+      `for d in ${q(ROOT)}/${c.id}-*; do [ "$d" = ${q(part)} ] || rm -rf "$d"; done`,
+      `mv ${q(part)} ${q(cliDir(c))}`,
+    ].join("\n");
+    const r = await linux.exec(script, 45 * 60_000, signal);
+    if (signal.aborted) throw new Error("cancelled");
+    if (r.code !== 0) throw new Error(r.output.trim().split("\n").at(-1) || "The download stopped.");
+    setHarnessState({ installed: { ...harnessState().installed, [id]: true }, download: null, ready: id });
+  } catch (e) {
+    const cancelled = signal.aborted;
+    void linux.exec(`rm -rf ${q(part)}`, 30_000);
+    setHarnessState({ download: null, error: cancelled ? null : { id, text: String((e as Error)?.message ?? e) } });
+  } finally {
+    clearInterval(poll);
+    running = null;
+  }
+}
+
+export const cancelInstall = () => running?.abort();
+
+/** Frees the disk space a CLI takes. */
+export async function removeCli(id: CliId) {
+  const c = CLIS[id];
+  await linux.exec(`rm -rf ${q(ROOT)}/${c.id}-*`, 60_000);
+  setHarnessState({ installed: { ...harnessState().installed, [id]: false } });
+}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { onShowChat } from "@/ui/agentView";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
@@ -39,6 +39,8 @@ import { FollowButton } from "./collab/Pointers";
 import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
 import { StatusDot } from "@/components/ui/status-dot";
 import { ExtensionPaneSlots, PackageDialogs, PackagesButton, paneTabs, useExtensionPanes } from "./packages/AppParts";
+import { useCliHarness } from "./harness/useCliHarness";
+import { harnessName } from "@/harness/catalog";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -47,11 +49,13 @@ const loadLinux = () => import("./LinuxPane");
 const ChatPane = lazy(() => loadChat().then((m) => ({ default: m.ChatPane })));
 const FxTerminalPane = lazy(() => import("./FxTerminalPane").then((m) => ({ default: m.FxTerminalPane })));
 const LinuxPane = lazy(() => loadLinux().then((m) => ({ default: m.LinuxPane })));
+// A CLI harness (Claude Code, Codex, OpenCode, pi) in the left pane, when one is chosen.
+const HarnessPane = lazy(() => import("./harness/HarnessPane").then((m) => ({ default: m.HarnessPane })));
 // Settings (its pages, sign-ins and forms) loads the first time it opens, fetched at idle too.
 const loadSettings = () => import("./SettingsDialog");
 const SettingsDialog = lazy(() => loadSettings().then((m) => ({ default: m.SettingsDialog })));
 
-type AgentView = "terminal" | "chat";
+type AgentView = "terminal" | "chat" | "harness";
 type Side = "left" | "right";
 type SideTab = "preview" | "linux" | "files" | `ext:${string}`;
 const VIEW_KEY = "factory.agentView";
@@ -181,7 +185,7 @@ export function App() {
   }, []);
   if (!settingsSeen && settingsOpen) setSettingsSeen(true);
   if (!linuxSeen && (tab === "linux" || pops.has("linux") || (mobile && mtab === "linux"))) setLinuxSeen(true);
-  if (!chatSeen && (view === "chat" || (mobile && mtab === "chat"))) setChatSeen(true);
+  if (!chatSeen && (view === "chat" || view === "harness" || (mobile && mtab === "chat"))) setChatSeen(true);
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000));
     idle(() => { void loadChat(); void loadLinux(); void loadSettings(); }, { timeout: 15_000 });
@@ -191,6 +195,12 @@ export function App() {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
   };
+  // The project's CLI harness has a tab of its own; without one, its tab falls back to the chat.
+  const cli = useCliHarness(useCallback(() => {
+    setView("harness");
+    try { localStorage.setItem(VIEW_KEY, "harness"); } catch {}
+  }, []));
+  const agentView: AgentView = view === "harness" && !cli ? "chat" : view;
   // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
   useEffect(() => onShowChat(() => {
     setView("chat");
@@ -253,19 +263,22 @@ export function App() {
           <ResizablePanel id="left" defaultSize="40%" minSize="26%" data-pane="left" data-pane-state={max === "right" && !rightOut ? "hidden" : max === "left" || rightOut ? "full" : undefined} className="flex min-w-0 flex-col">
             <PaneHeader>
               <HeaderTabs
-                value={view}
+                value={agentView}
                 onChange={pickView}
-                options={[["terminal", "fx", null], ["chat", "Chat", MessageSquare]]}
+                options={[["terminal", "fx", null], ["chat", "Chat", MessageSquare], ...(cli ? [["harness", harnessName(cli), null] as [AgentView, string, null]] : [])]}
               />
               <span className="flex-1" />
               <HistoryButton />
               <MaxButton on={max === "left"} onClick={() => toggleMax("left")} />
             </PaneHeader>
             <div className="relative min-h-0 flex-1">
-              <div className="absolute inset-0" hidden={view !== "terminal"}>
-                <Suspense fallback={<TerminalSkeleton />}><FxTerminalPane active={view === "terminal"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
+              <div className="absolute inset-0" hidden={agentView !== "terminal"}>
+                <Suspense fallback={<TerminalSkeleton />}><FxTerminalPane active={agentView === "terminal"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
               </div>
-              <div className="absolute inset-0" hidden={view !== "chat"}>
+              {cli && <div className="absolute inset-0" hidden={agentView !== "harness"}>
+                <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={agentView === "harness"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
+              </div>}
+              <div className="absolute inset-0" hidden={agentView !== "chat"}>
                 <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
               </div>
               <HistoryPanel onView={() => setTab("preview")} />

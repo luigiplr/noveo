@@ -17,6 +17,7 @@ export default function Privacy() {
         <p>Everything below goes from your browser, or from your own computer through the optional Relay app or Network extension, straight to the service named. None of it passes through us, except your account and the Pro services in sections 3 to 6.</p>
         <ul>
           <li><strong>Your AI provider</strong> receives your prompts, the files and context the agent sends, and its tool calls, when you connect your own account or key. Web searches the agent runs go through that provider too.</li>
+          <li><strong>Claude Code, Codex, OpenCode and pi</strong>, if you switch the agent to one, download from the npm registry and run in this browser’s Linux. They send your prompts and project files to the providers whose keys you gave them, and may report usage and errors to their makers under those makers’ terms.</li>
           <li><strong>Sites the agent reaches</strong> for you (a page it fetches, the npm registry for packages) see an ordinary request from you. So do the places packages are published, when you browse or install one.</li>
           <li><strong>Packages you install</strong> get only the access you allow when you install them, and handle what they receive under their authors’ terms.</li>
           <li><strong>Services you connect</strong> (Vercel, Cloudflare, Railway, GitHub, your database) receive what you send them, such as your app’s code on deploy.</li>

@@ -1100,6 +1100,22 @@ export async function spawnShell({ cols = 100, rows = 30, cwd = APP_DIR }: { col
 }
 
 /**
+ * One program on its own pty, through a login shell (so it gets the guest's proxy and CA), with
+ * extra environment that is never written to the disk (src/harness/launch.ts).
+ */
+export async function spawnProgram(file: string, args: string[], { cols = 100, rows = 30, cwd = APP_DIR, env }: { cols?: number; rows?: number; cwd?: string; env?: Record<string, string> } = {}) {
+  await thaw();
+  const pty = await vm.spawn("sh", ["-lc", 'exec "$0" "$@"', file, ...args], { cols, rows, cwd, env });
+  return {
+    output: pty.output,
+    write: (data: string | Uint8Array) => { saveSoon(); void thaw(); void pty.write(data); },
+    resize: (c: number, r: number) => pty.resize(c, r),
+    close: () => void pty.close(),
+    ended: pty.ended,
+  };
+}
+
+/**
  * next dev's log as it grows (`tail -F` on a pty), for the Linux tab's Dev server pane: the
  * last 2000 lines first, then each line as it is written. The file is made first if next dev
  * hasn't started yet, so tail follows it from its first byte (a file that appears later is

@@ -1,0 +1,143 @@
+// The harnesses the chat can run: fx (built in, the default) and four coding CLIs, unmodified,
+// in the project's Linux. Each CLI is its publisher's own npm package (the registry answers the
+// tab; GitHub's release downloads don't): the linux-arm64 musl builds of Claude Code, Codex and
+// OpenCode, and pi's self-contained JavaScript bundle, which runs on the disk's Node. Each is
+// pinned by version and SHA-512 (npm's `dist.integrity`, as hex). Claude Code is proprietary:
+// Noveo never hosts or changes it, the guest downloads it from npm, and each person signs in
+// with their own key (https://code.claude.com/docs/en/legal-and-compliance). Codex is
+// Apache-2.0; OpenCode and pi are MIT.
+import type { PresetId } from "@/ui/settings";
+
+export type HarnessId = "fx" | "claude" | "codex" | "opencode" | "pi";
+export type CliId = Exclude<HarnessId, "fx">;
+
+export type Cli = {
+  id: CliId;
+  name: string;
+  /** The one provider it works with; null: any provider with a key saved here. */
+  provider: "anthropic" | "openai" | null;
+  /** Each provider's key, and the variable it goes in at launch (never onto the disk). */
+  keys: Partial<Record<PresetId, string>>;
+  version: string;
+  tarball: string;
+  sha512: string;
+  /** Download and installed sizes, in bytes. */
+  download: number;
+  installed: number;
+  /** What is taken from the tarball (paths inside it), and the file that runs. */
+  files: string[];
+  bin: string;
+  /** Arguments for a session in the project. */
+  args: (model: string) => string[];
+  env?: Record<string, string>;
+  models: { id: string; label: string; note: string }[];
+  line: string;
+  terms?: { label: string; url: string };
+};
+
+const OWN_DEFAULT = [{ id: "", label: "Its own default", note: "Change it with /model" }];
+
+export const CLIS: Record<CliId, Cli> = {
+  claude: {
+    id: "claude",
+    name: "Claude Code",
+    provider: "anthropic",
+    // Not ANTHROPIC_API_KEY: Claude Code asks to approve that one and keeps part of it in
+    // ~/.claude.json. A key helper that prints this variable keeps the key off the disk.
+    keys: { anthropic: "NOVEO_ANTHROPIC_KEY" },
+    version: "2.1.332",
+    tarball: "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64-musl/-/claude-code-linux-arm64-musl-2.1.332.tgz",
+    sha512: "8dd8e49092df010f4cd476d3d39b591d0a463595043d479b6305bfc6988cca965d741d253651e507d9977ce555fd450f3b42428218f5352423c618497382f808",
+    download: 175_579_523,
+    installed: 373_170_864,
+    files: ["package/claude", "package/LICENSE.md"],
+    bin: "package/claude",
+    args: (model) => ["--settings", JSON.stringify({ apiKeyHelper: 'printf %s "$NOVEO_ANTHROPIC_KEY"' }), "--model", model],
+    env: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1" },
+    models: [
+      { id: "claude-opus-5-5", label: "Opus 5.5", note: "Most capable" },
+      { id: "claude-sonnet-5-5", label: "Sonnet 5.5", note: "Faster" },
+      { id: "claude-haiku-5-5", label: "Haiku 5.5", note: "Quickest" },
+    ],
+    line: "Anthropic’s CLI, unmodified.",
+    terms: { label: "Anthropic’s Commercial Terms", url: "https://www.anthropic.com/legal/commercial-terms" },
+  },
+  codex: {
+    id: "codex",
+    name: "Codex",
+    provider: "openai",
+    keys: { openai: "OPENAI_API_KEY" },
+    version: "0.172.0",
+    tarball: "https://registry.npmjs.org/@openai/codex/-/codex-0.172.0-linux-arm64.tgz",
+    sha512: "a8b1f955d79390f9649d680a914d7522518ccb2c4a5e9f6f723eb99626d3dd9a783f72adee011b2b86035e50c1a96b40d3df9f1a7214a56111b3a05a368f3a0c",
+    download: 178_904_250,
+    installed: 390_189_928,
+    // Not the voice host and its libraries (most of the tarball): a tab has no audio for it.
+    files: ["package/vendor/aarch64-unknown-linux-musl/bin/codex", "package/vendor/aarch64-unknown-linux-musl/bin/codex-code-mode-host", "package/vendor/aarch64-unknown-linux-musl/codex-path/rg"],
+    bin: "package/vendor/aarch64-unknown-linux-musl/bin/codex",
+    // The key is read from the environment by a provider set on the command line, so Codex
+    // never writes it to ~/.codex/auth.json (`codex login` would).
+    args: (model) => [
+      "-c", 'model_providers.noveo={name="OpenAI",base_url="https://api.openai.com/v1",env_key="OPENAI_API_KEY",wire_api="responses"}',
+      "-c", "model_provider=noveo",
+      ...(model ? ["--model", model] : []),
+    ],
+    models: OWN_DEFAULT,
+    line: "OpenAI’s CLI.",
+  },
+  opencode: {
+    id: "opencode",
+    name: "OpenCode",
+    provider: null,
+    keys: {
+      anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", google: "GOOGLE_GENERATIVE_AI_API_KEY", openrouter: "OPENROUTER_API_KEY",
+      deepseek: "DEEPSEEK_API_KEY", xai: "XAI_API_KEY", groq: "GROQ_API_KEY", mistral: "MISTRAL_API_KEY", moonshot: "MOONSHOT_API_KEY",
+      gateway: "AI_GATEWAY_API_KEY",
+    },
+    version: "1.19.6",
+    tarball: "https://registry.npmjs.org/opencode-linux-arm64-musl/-/opencode-linux-arm64-musl-1.19.6.tgz",
+    sha512: "98429aa446b3de66178f6edbdaa5d04f475aef085500caf48688ccd443bb3b8c28eb75e22674d4567323e82dc1eaf87cca8e58ece345c2916aff6eb8fb8142c9",
+    download: 77_882_144,
+    installed: 218_963_048,
+    files: ["package/bin/opencode"],
+    bin: "package/bin/opencode",
+    args: (model) => (model ? ["--model", model] : []),
+    env: { OPENCODE_DISABLE_AUTOUPDATE: "1" },
+    models: OWN_DEFAULT,
+    line: "The open-source CLI from SST.",
+  },
+  pi: {
+    id: "pi",
+    name: "pi",
+    provider: null,
+    keys: {
+      anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", google: "GEMINI_API_KEY", openrouter: "OPENROUTER_API_KEY",
+      deepseek: "DEEPSEEK_API_KEY", xai: "XAI_API_KEY", groq: "GROQ_API_KEY", mistral: "MISTRAL_API_KEY", moonshot: "MOONSHOT_API_KEY",
+      gateway: "AI_GATEWAY_API_KEY",
+    },
+    version: "1.7.0",
+    tarball: "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.7.0.tgz",
+    sha512: "a2945e940d68a95fe8f9c07220231853cee8887b8809e0a48211ccaac66c0f00f3f45eaaa3c1c58681f827fc1992bead05e168afbaf2392c049a966cbac62b6c",
+    download: 8_016_090,
+    installed: 28_311_552,
+    // The bundle needs no node_modules; it runs on the disk's Node.
+    files: ["package"],
+    bin: "package/dist/bundle/cli.js",
+    args: (model) => (model ? ["--model", model] : []),
+    env: { PI_SKIP_VERSION_CHECK: "1" },
+    models: OWN_DEFAULT,
+    line: "A small open-source coding agent.",
+  },
+};
+
+export const HARNESSES: HarnessId[] = ["fx", "claude", "codex", "opencode", "pi"];
+export const harnessName = (id: HarnessId) => (id === "fx" ? "fx" : CLIS[id].name);
+export const isCli = (id: HarnessId): id is CliId => id !== "fx";
+export const PROVIDER_NAME = { anthropic: "Anthropic", openai: "OpenAI" } as const;
+/** "Anthropic only", "Any provider" */
+export const providerNote = (id: HarnessId) => {
+  const p = id === "fx" ? null : CLIS[id].provider;
+  return p ? `${PROVIDER_NAME[p]} only` : "Any provider";
+};
+/** "176 MB" */
+export const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
