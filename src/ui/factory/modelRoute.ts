@@ -1,0 +1,49 @@
+// The model settings: saving them, and the route a turn takes to the model they name (a
+// sign-in, a key, AI Gateway, through the relay or the tunnel).
+import type { ModelRoute } from "@/agent";
+import { repairBaseUrl } from "../baseUrl";
+import { ANTHROPIC_BROWSER, headerRecord, saveSettings, type ModelSettings } from "../settings";
+import { viaRelay, viaTunnel } from "../modelNetwork";
+import { loadCredentials, saveCredentials } from "../chatgpt";
+import { oauthOf } from "../oauth";
+import { openAICredentials } from "../oauth/openai";
+import { chatAgent } from "./conversation";
+import { set } from "./store";
+
+export function updateSettings(next: ModelSettings) {
+  saveSettings(next);
+  chatAgent.pair = undefined; // the next turn starts an agent on the new provider
+  set({ settings: next });
+}
+
+export function routeOf(s: ModelSettings): ModelRoute | null {
+  const headers = { ...headerRecord(s), ...(s.preset === "anthropic" ? ANTHROPIC_BROWSER : {}) };
+  if (s.preset === "chatgpt") {
+    return {
+      kind: "codex",
+      async credentials() {
+        const c = await loadCredentials();
+        if (!c) throw new Error("Sign in with ChatGPT in Settings first.");
+        return c;
+      },
+      onCredentials: saveCredentials,
+    };
+  }
+  // OpenAI's account token uses Responses, not the Chat Completions route below.
+  if (s.preset === "oauth-openai") return { kind: "openai-responses", credentials: openAICredentials };
+  // Sign in with Vercel: AI Gateway, as fx login uses it, with the login's token for a key (AI Gateway allows CORS: no tunnel).
+  if (s.preset === "oauth-vercel") {
+    const v = oauthOf("oauth-vercel")!;
+    return { kind: "gateway", token: () => v.token(), headers, forceRelay: viaRelay(s) };
+  }
+  // Every signed-in or keyed source uses the same saved transport choice (modelNetwork.ts).
+  const signIn = oauthOf(s.preset);
+  if (signIn) {
+    return { kind: "openai", name: signIn.id, baseUrl: signIn.baseUrl, token: () => signIn.token(), headers: { ...signIn.headers(), ...headers }, tunnel: true, forceRelay: viaRelay(s) };
+  }
+  const tunnel = viaTunnel(s), forceRelay = viaRelay(s);
+  if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel, forceRelay } : null;
+  // libfx reserves the provider names gateway, google, codex and grok.
+  const name = s.preset === "google" ? "gemini" : s.preset;
+  return { kind: "openai", name, baseUrl: repairBaseUrl(s.baseUrl), apiKey: s.apiKey, headers, tunnel, forceRelay };
+}
