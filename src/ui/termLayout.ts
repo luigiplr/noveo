@@ -24,7 +24,7 @@ export function leaves(n: Node): Leaf[] {
 /** A shell, the dev server and the boot log, the shell open. */
 function newLayout(): Layout {
   const l = addTab(addTab(addTab({ v: 2, tabs: [], active: null }), undefined, "dev"), undefined, "boot");
-  return { ...l, active: l.tabs[0].id };
+  return { ...l, active: l.tabs[0]!.id };
 }
 
 /** A new window (tmux's `c`), named as tmux would: after what runs in it. */
@@ -56,7 +56,7 @@ export function splitLeaf(l: Layout, tabId: string, leafId: string, dir: Dir, cw
     const i = n.children.findIndex((c) => c.kind === "leaf" && c.id === leafId);
     if (i >= 0 && n.dir === dir) {
       // Same direction: a sibling, sharing the space the split shell had.
-      const half = n.sizes[i] / 2;
+      const half = n.sizes[i]! / 2;
       return { ...n, children: n.children.toSpliced(i + 1, 0, fresh), sizes: n.sizes.toSpliced(i, 1, half, half) };
     }
     return { ...n, children: n.children.map(go) };
@@ -76,17 +76,18 @@ export function closeLeaf(l: Layout, tabId: string, leafId: string): Layout {
     const sizes: number[] = [];
     n.children.forEach((c, i) => {
       const r = go(c);
-      if (r) { kept.push(r); sizes.push(n.sizes[i]); }
-      else if (sizes.length) sizes[sizes.length - 1] += n.sizes[i];
-      else if (i + 1 < n.sizes.length) n.sizes[i + 1] += n.sizes[i];
+      const size = n.sizes[i]!; // valid() keeps sizes as long as children
+      if (r) { kept.push(r); sizes.push(size); }
+      else if (sizes.length) sizes[sizes.length - 1]! += size;
+      else if (i + 1 < n.sizes.length) n.sizes[i + 1]! += size;
     });
     if (!kept.length) return null;
-    if (kept.length === 1) return kept[0];
+    if (kept.length === 1) return kept[0]!;
     return { ...n, children: kept, sizes: normalize(sizes) };
   };
   const at = all.findIndex((x) => x.id === leafId);
   const root = go(structuredClone(tab.root))!;
-  const focus = tab.focus === leafId ? all[at > 0 ? at - 1 : 1].id : tab.focus;
+  const focus = tab.focus === leafId ? all[at > 0 ? at - 1 : 1]!.id : tab.focus;
   return mapTab(l, tabId, (t) => ({ ...t, root, focus }));
 }
 
@@ -121,8 +122,8 @@ export function loadLayout(projectId: string): Layout {
   const l = prefs.get<Layout | null>(key(projectId), null);
   const tabs = (l?.tabs ?? []).filter((t) => t && typeof t.id === "string" && typeof t.title === "string" && valid(t.root));
   if (!l || l.v !== 2 || !tabs.length) return newLayout();
-  for (const t of tabs) if (!leaves(t.root).some((x) => x.id === t.focus)) t.focus = leaves(t.root)[0].id;
-  return { v: 2, tabs, active: tabs.some((t) => t.id === l.active) ? l.active : tabs[0].id };
+  for (const t of tabs) if (!leaves(t.root).some((x) => x.id === t.focus)) t.focus = leaves(t.root)[0]!.id;
+  return { v: 2, tabs, active: tabs.some((t) => t.id === l.active) ? l.active : tabs[0]!.id };
 }
 
 export const saveLayout = (projectId: string, l: Layout) => prefs.set(key(projectId), l);

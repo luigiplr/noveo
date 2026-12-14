@@ -171,7 +171,7 @@ export async function getRepo(owner: string, name: string): Promise<Repo> {
 export function parseRepo(input: string): { owner: string; name: string } | null {
   const s = input.trim().replace(/\.git$/, "").replace(/\/+$/, "");
   const m = s.match(/^(?:https?:\/\/(?:www\.)?github\.com\/|git@github\.com:|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:\/.*)?$/);
-  return m ? { owner: m[1], name: m[2] } : null;
+  return m ? { owner: m[1]!, name: m[2]! } : null;
 }
 
 /** A new repository for the user, with a first commit (the git data API can't write to an empty one). */
@@ -192,7 +192,7 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
   const out: R[] = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-    while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i]!); }
   }));
   return out;
 }

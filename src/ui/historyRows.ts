@@ -29,8 +29,9 @@ export function versionTitle(v: VersionLike, cps: Map<string, Checkpoint>): stri
   // Restores made before restores had titles of their own: "Restore <sha>: <subject>".
   const m = l.match(/^Restore ([0-9a-f]{7,}): (.*)$/);
   if (m) {
-    const was = [...cps.values()].find((c) => c.sha.startsWith(m[1]));
-    return `Restored ${was?.title ?? versionTitle({ n: 0, label: m[2] }, cps)}`;
+    const sha = m[1]!, subject = m[2]!;
+    const was = [...cps.values()].find((c) => c.sha.startsWith(sha));
+    return `Restored ${was?.title ?? versionTitle({ n: 0, label: subject }, cps)}`;
   }
   if (l.startsWith("Before restoring ")) return "Before a restore";
   // Work kept before a switch of direction (src/gitHistory.ts).

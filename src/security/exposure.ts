@@ -93,10 +93,11 @@ function envEntries(text: string): { name: string; value: string; line: number }
   text.split(/\r?\n/).forEach((l, i) => {
     const m = l.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
     if (!m) return;
-    let v = m[2].trim();
-    if (/^["']/.test(v)) v = v.slice(1, v.indexOf(v[0], 1) > 0 ? v.indexOf(v[0], 1) : undefined);
+    let v = m[2]!.trim();
+    const q = v[0];
+    if (q === '"' || q === "'") v = v.slice(1, v.indexOf(q, 1) > 0 ? v.indexOf(q, 1) : undefined);
     else v = v.replace(/\s+#.*$/, "");
-    out.push({ name: m[1], value: v, line: i + 1 });
+    out.push({ name: m[1]!, value: v, line: i + 1 });
   });
   return out;
 }

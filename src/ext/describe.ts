@@ -47,7 +47,7 @@ export function contributionLines(c: Contributes): string[] {
   for (const b of c.backends) out.push(`${b.label} as a backend`);
   for (const p of c.providers) out.push(`${p.label} as a model source`);
   for (const p of c.panes) out.push(`${p.title} beside the preview`);
-  if (c.commands.length) out.push(c.commands.length === 1 ? `/${c.commands[0].id} in chat` : `${c.commands.length} chat commands`);
+  if (c.commands.length) out.push(c.commands.length === 1 ? `/${c.commands[0]!.id} in chat` : `${c.commands.length} chat commands`);
   return out;
 }
 

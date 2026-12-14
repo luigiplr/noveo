@@ -49,17 +49,17 @@ export function parsePlan(text: string): Plan | null {
     if (!line.trim()) continue;
     const head = HEADING.exec(line) ?? BOLD_LINE.exec(line);
     if (head) {
-      const h = clean(head[1]);
+      const h = clean(head[1]!);
       if (QUESTIONS.test(h)) inQuestions = true;
       else if (!title && !steps.length) title = h;
       else inQuestions = false;
       continue;
     }
     const check = CHECK.exec(line);
-    if (check && !inQuestions) { steps.push(check[1]); continue; }
+    if (check && !inQuestions) { steps.push(check[1]!); continue; }
     if (inQuestions) {
       const item = ITEM.exec(line);
-      questions.push(clean(item ? item[1] : line));
+      questions.push(clean(item ? item[1]! : line));
     } else if (title && !steps.length && !summary && !ITEM.test(line)) summary = line.trim();
   }
   if (!steps.length) return null;
@@ -79,8 +79,8 @@ export const planCard = (plan: Plan | null, saved?: PlanCardState): PlanCardStat
 /** A question's text and the answers the plan offers for it ("Which layout? Options: Grid | List"). */
 export function questionOptions(q: string): { text: string; options: string[] } {
   const m = /^(.*?)\s*[([]?\s*options?\s*:\s*(.+?)\s*[)\]]?\s*$/i.exec(q);
-  const options = m ? m[2].split("|").map((o) => o.trim()).filter(Boolean) : [];
-  return m && m[1].trim() && options.length >= 2 ? { text: m[1].trim(), options } : { text: q, options: [] };
+  const options = m ? m[2]!.split("|").map((o) => o.trim()).filter(Boolean) : [];
+  return m && m[1]!.trim() && options.length >= 2 ? { text: m[1]!.trim(), options } : { text: q, options: [] };
 }
 
 const answeredLines = (questions: string[], answers: string[]) =>
@@ -143,7 +143,7 @@ export function isReadOnlyCommand(command: string): boolean {
     if (cmd === "git") return GIT_READS.has(sub ?? "") && !words.includes("--output");
     if (cmd === "find") return !words.some((w) => /^-(delete|exec|execdir|ok|okdir|fprint\w*|fls)$/.test(w));
     if (cmd === "sort") return !words.some((w) => w === "-o" || w.startsWith("--output"));
-    return READERS.has(cmd);
+    return READERS.has(cmd!);
   });
 }
 

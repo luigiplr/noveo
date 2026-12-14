@@ -75,7 +75,7 @@ export async function webSearches(queries: string[], o: Options): Promise<string
   if (o.content) {
     const read = o.content;
     // Each query's top three result URLs, from its results (not the bundled-docs footer).
-    const urls = out.flatMap((r) => [...new Set([...r.split("\n\nAlso in the bundled docs")[0].matchAll(/https?:\/\/[^\s)>\]"'|]+/g)].map((m) => m[0].replace(/[.,;:]+$/, "")))].slice(0, 3));
+    const urls = out.flatMap((r) => [...new Set([...r.split("\n\nAlso in the bundled docs")[0]!.matchAll(/https?:\/\/[^\s)>\]"'|]+/g)].map((m) => m[0].replace(/[.,;:]+$/, "")))].slice(0, 3));
     const unique = [...new Set(urls)];
     const pages = await pool(unique, 3, async (u) => {
       try {
@@ -94,7 +94,7 @@ async function pool<T, R>(items: T[], n: number, run: (t: T) => Promise<R>): Pro
   const out = new Array<R>(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-    for (let i = next++; i < items.length; i = next++) out[i] = await run(items[i]);
+    for (let i = next++; i < items.length; i = next++) out[i] = await run(items[i]!);
   }));
   return out;
 }

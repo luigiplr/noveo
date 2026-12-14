@@ -38,6 +38,7 @@ export function account(c: FxProviderCredentials | null | undefined): { email?: 
   if (!c) return null;
   try {
     const body = c.accessToken.split(".")[1];
+    if (!body) return {};
     const claims = JSON.parse(atob(body.replace(/-/g, "+").replace(/_/g, "/")));
     const auth = claims["https://api.openai.com/auth"] ?? {};
     const profile = claims["https://api.openai.com/profile"] ?? {};

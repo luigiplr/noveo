@@ -91,5 +91,5 @@ export function explain(err: string, s: ModelSettings): string {
   }
   let msg: unknown = err;
   try { const j = JSON.parse(err); msg = j?.message ?? j?.error?.message ?? err; } catch {}
-  return String(msg).split("\n")[0].slice(0, 300);
+  return String(msg).split("\n")[0]!.slice(0, 300);
 }

@@ -20,7 +20,7 @@ function frame(opcode: number, payload: Uint8Array): Uint8Array {
   else { out[1] = 0x80 | 127; new DataView(out.buffer).setBigUint64(2, BigInt(len)); }
   const mask = crypto.getRandomValues(new Uint8Array(4));
   out.set(mask, head);
-  for (let i = 0; i < len; i++) out[head + 4 + i] = payload[i] ^ mask[i & 3];
+  for (let i = 0; i < len; i++) out[head + 4 + i] = payload[i]! ^ mask[i & 3]!;
   return out;
 }
 
@@ -110,15 +110,15 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
           let partOp = 0;
           for (;;) {
             while (buf.length < 2) if (!(await more())) return this.#closed(1006, "");
-            let len = buf[1] & 127, off = 2;
-            if (len === 126) { while (buf.length < 4) if (!(await more())) return this.#closed(1006, ""); len = (buf[2] << 8) | buf[3]; off = 4; }
+            let len = buf[1]! & 127, off = 2;
+            if (len === 126) { while (buf.length < 4) if (!(await more())) return this.#closed(1006, ""); len = (buf[2]! << 8) | buf[3]!; off = 4; }
             else if (len === 127) { while (buf.length < 10) if (!(await more())) return this.#closed(1006, ""); len = Number(new DataView(buf.buffer, buf.byteOffset).getBigUint64(2)); off = 10; }
             while (buf.length < off + len) if (!(await more())) return this.#closed(1006, "");
-            const fin = (buf[0] & 0x80) !== 0, op = buf[0] & 15;
+            const fin = (buf[0]! & 0x80) !== 0, op = buf[0]! & 15;
             const payload = buf.slice(off, off + len);
             buf = buf.slice(off + len);
             if (op === 8) {
-              const code = payload.length >= 2 ? (payload[0] << 8) | payload[1] : 1005;
+              const code = payload.length >= 2 ? (payload[0]! << 8) | payload[1]! : 1005;
               return this.#closed(code, dec.decode(payload.slice(2)), true);
             }
             if (op === 9) { await this.#writer.write(frame(10, payload)); continue; }

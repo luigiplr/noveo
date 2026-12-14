@@ -74,7 +74,7 @@ function lines(text: string, found: Array<{ url: string; title?: string }>): Hit
   const seen = new Set<string>();
   for (const line of text.split("\n")) {
     const [url, title, ...rest] = line.replace(/^[-*\d.\s]+/, "").split(" | ").map((x) => x.trim());
-    if (!/^https?:\/\//.test(url ?? "") || seen.has(url)) continue;
+    if (!url || !/^https?:\/\//.test(url) || seen.has(url)) continue;
     seen.add(url);
     out.push({ url, title: title || found.find((f) => f.url === url)?.title || url, snippet: rest.join(" | ") });
   }

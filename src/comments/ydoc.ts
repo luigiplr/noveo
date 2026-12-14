@@ -54,7 +54,10 @@ export function putThread(map: CommentsMap, th: Thread) {
   const keep = new Set(th.replies.map((x) => x.id));
   // Removed ones go (from the end, so the indexes hold), new ones are appended.
   const have = arr.toArray();
-  for (let i = have.length - 1; i >= 0; i--) if (!keep.has(have[i]?.id)) arr.delete(i, 1);
+  for (let i = have.length - 1; i >= 0; i--) {
+    const id = have[i]?.id;
+    if (id === undefined || !keep.has(id)) arr.delete(i, 1);
+  }
   const known = new Set(have.map((x) => x?.id));
   const add = th.replies.filter((x) => !known.has(x.id));
   if (add.length) arr.push(add.map(plain));

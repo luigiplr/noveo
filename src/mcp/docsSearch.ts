@@ -39,6 +39,7 @@ function load(id: string): Promise<void> {
   if (!p) {
     p = (async () => {
       const meta = SOURCES[id];
+      if (!meta) throw new Error(`there are no ${id} docs`);
       const [{ db: d, orama }, res] = await Promise.all([db(), fetch(manifest.base + meta.file)]);
       if (!res.ok || !res.body) throw new Error(`the ${meta.label} docs did not load (${res.status})`);
       const file = (await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json()) as SourceFile;
@@ -100,6 +101,6 @@ export async function searchDocs(query: string, source?: string, limit = 5): Pro
     const body = d.text.length > room ? `${d.text.slice(0, room)}\n…(web_fetch the url for the rest)` : d.text;
     return `${head}\n\n${body}`;
   });
-  const notes = [...used].map((s) => `${label(s)}: ${SOURCES[s].license} (${SOURCES[s].version})`);
+  const notes = [...used].map((s) => `${label(s)}: ${SOURCES[s]!.license} (${SOURCES[s]!.version})`);
   return `${out.join("\n\n---\n\n")}\n\nSources, as of ${manifest.built}: ${notes.join("; ")}`;
 }

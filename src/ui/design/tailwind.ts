@@ -72,16 +72,18 @@ export function classFor(prop: Prop, value: string): string {
   return `${prefix}-${value}`;
 }
 
-export type Sides = { t: string | null; r: string | null; b: string | null; l: string | null };
+type Side = string | null;
+export type Sides = { t: Side; r: Side; b: Side; l: Side };
 
 /** The class names a project's theme adds, by namespace: `--text-display` is `text-display`. */
 export function themeNames(css: string, ns: string): string[] {
   const out = new Set<string>();
   for (const block of themeBlocks(css)) {
     for (const m of block.matchAll(new RegExp(`--${ns}-([\\w.-]+?)\\s*:\\s*([^;]+);`, "g"))) {
-      if (m[1].includes("--") || m[1] === "*") continue; // --text-lg--line-height is part of text-lg
-      if (m[2].trim() === "initial") out.delete(m[1]);
-      else out.add(m[1]);
+      const name = m[1]!;
+      if (name.includes("--") || name === "*") continue; // --text-lg--line-height is part of text-lg
+      if (m[2]!.trim() === "initial") out.delete(name);
+      else out.add(name);
     }
   }
   return [...out];
@@ -113,10 +115,10 @@ export function themeColors(css: string): { tokens: ColorToken[]; clearsDefaults
   let clearsDefaults = false;
   for (const block of themeBlocks(css)) {
     for (const m of block.matchAll(/--color-([\w.*-]+)\s*:\s*([^;]+);/g)) {
-      const v = m[2].trim();
-      if (m[1] === "*") { if (v === "initial") { clearsDefaults = true; map.clear(); } continue; }
-      if (v === "initial") map.delete(m[1]);
-      else map.set(m[1], v);
+      const name = m[1]!, v = m[2]!.trim();
+      if (name === "*") { if (v === "initial") { clearsDefaults = true; map.clear(); } continue; }
+      if (v === "initial") map.delete(name);
+      else map.set(name, v);
     }
   }
   return { tokens: [...map].map(([name, value]) => ({ name, value })), clearsDefaults };
@@ -128,7 +130,7 @@ export function paletteRows(tokens: ColorToken[]): { hues: { hue: string; shades
   const plain: ColorToken[] = [];
   for (const t of tokens) {
     const m = t.name.match(/^([a-z]+)-(\d{2,3})$/);
-    if (m) (hues.get(m[1]) ?? hues.set(m[1], []).get(m[1])!).push(t);
+    if (m) (hues.get(m[1]!) ?? hues.set(m[1]!, []).get(m[1]!)!).push(t);
     else plain.push(t);
   }
   return { hues: [...hues].map(([hue, shades]) => ({ hue, shades })), plain };
@@ -170,12 +172,12 @@ export function nudge(scale: string[], from: string | null, dir: 1 | -1, by = 1)
   // In steps of 4px: `px` is a quarter step, `13px` or `[13px]` is 3.25.
   const num = (s: string) => (s === "px" ? 0.25 : /px\]?$/.test(s) ? parseFloat(s.replace("[", "")) / 4 : parseFloat(s));
   const cur = from === null || from === "" ? 0 : num(from);
-  if (!Number.isFinite(cur)) return scale[0];
+  if (!Number.isFinite(cur)) return scale[0]!;
   const sorted = scale.filter((s) => Number.isFinite(num(s)));
   let i = dir > 0 ? sorted.findIndex((s) => num(s) > cur) : sorted.findLastIndex((s) => num(s) < cur);
-  if (i < 0) return dir > 0 ? sorted.at(-1)! : sorted[0];
+  if (i < 0) return dir > 0 ? sorted.at(-1)! : sorted[0]!;
   i = Math.max(0, Math.min(sorted.length - 1, i + dir * (by - 1)));
-  return sorted[i];
+  return sorted[i]!;
 }
 
 /** A colour typed by hand as a value: `[#ff0000]` from `#f00`, `ff0000` or an `oklch(…)`. */
@@ -235,7 +237,7 @@ export function classTools(themeCss = "") {
 
   /** Padding or margin per side, as Tailwind applies it: a side's own class, else its axis, else all four. */
   const sides = (classes: string, kind: "p" | "m"): Sides => {
-    const [all, x, y, t, r, b, l] = groups(kind).map((p) => read(classes, p));
+    const [all, x, y, t, r, b, l] = groups(kind).map((p) => read(classes, p)) as [Side, Side, Side, Side, Side, Side, Side];
     return { t: t ?? y ?? all, r: r ?? x ?? all, b: b ?? y ?? all, l: l ?? x ?? all };
   };
 

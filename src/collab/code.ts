@@ -25,7 +25,8 @@ function randomBelow(n: number): number {
   const buf = new Uint16Array(1);
   for (;;) {
     crypto.getRandomValues(buf);
-    if (buf[0] < limit) return buf[0] % n;
+    const r = buf[0]!;
+    if (r < limit) return r % n;
   }
 }
 
@@ -48,8 +49,8 @@ export function parseCode(input: string): string | null {
   if (at >= 0) s = s.slice(at + 5);
   s = decodeURIComponent(s.replace(/[&?#].*$/, "")).replace(/[^a-z0-9]+/g, " ").trim();
   const parts = s.split(" ").filter(Boolean);
-  if (parts.length !== 4) return null;
-  const [a, digits, b, c] = parts;
+  const [a, digits, b, c, ...more] = parts;
+  if (!a || !digits || !b || !c || more.length) return null;
   if (!/^\d{3}$/.test(digits) || ![a, b, c].every((x) => WORDS.has(x))) return null;
   return `${a}-${digits}-${b}-${c}`;
 }
@@ -60,7 +61,7 @@ export const linkOf = (code: string, origin = "https://noveo.dev") => `${origin}
 /** The code in a URL's fragment (#join=...), or null. */
 export function codeInHash(hash: string): string | null {
   const m = /(?:^#|&)join=([^&]+)/.exec(hash);
-  return m ? parseCode(m[1]) : null;
+  return m ? parseCode(m[1]!) : null;
 }
 
 export type RoomKeys = {

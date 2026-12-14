@@ -43,7 +43,7 @@ function jwtRole(payload: string): string | undefined {
 /** The Supabase cases secretlint leaves out. */
 function supabaseSecrets(f: SourceText): SecretHit[] {
   const out: SecretHit[] = [];
-  for (const m of f.text.matchAll(JWT)) if (jwtRole(m[1]) === "service_role") out.push({ path: f.path, line: lineAt(f.text, m.index), kind: "Supabase service role key" });
+  for (const m of f.text.matchAll(JWT)) if (jwtRole(m[1]!) === "service_role") out.push({ path: f.path, line: lineAt(f.text, m.index), kind: "Supabase service role key" });
   for (const m of f.text.matchAll(SB_SECRET)) if (!PLACEHOLDER.test(m[0])) out.push({ path: f.path, line: lineAt(f.text, m.index), kind: "Supabase secret key" });
   return out;
 }

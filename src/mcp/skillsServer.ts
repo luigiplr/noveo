@@ -31,7 +31,7 @@ async function filesOf(s: Skill): Promise<Record<string, string> | null> {
   const main = files["SKILL.md"];
   const m = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$)[\s\S]*)$/.exec(main);
   if (!m) return null;
-  const doc = parseDocument(m[2]);
+  const doc = parseDocument(m[2]!);
   if (doc.get("name") === folder) return files;
   if (!NAME.test(folder)) return null;
   doc.set("name", folder);

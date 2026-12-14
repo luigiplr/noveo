@@ -86,7 +86,7 @@ export async function log(h: GitHost, n = 50): Promise<Commit[]> {
   const r = await h.git(["log", `-n${n}`, "--format=%H%x1f%h%x1f%ct%x1f%s"]);
   if (r.code !== 0) return []; // no commits yet
   return dec.decode(r.stdout).split("\n").filter(Boolean).map((l) => {
-    const [sha, short, time, subject] = l.split("\x1f");
+    const [sha, short, time, subject] = l.split("\x1f") as [string, string, string, string]; // the four fields --format asks for
     return { sha, short, time: Number(time) * 1000, subject };
   });
 }
@@ -200,7 +200,7 @@ async function changesOf(h: GitHost, range: string[]): Promise<Change[]> {
   ]);
   const status = new Map<string, Change["status"]>();
   const n = names.split("\0");
-  for (let i = 0; i + 1 < n.length; i += 2) status.set(n[i + 1], n[i] === "A" ? "added" : n[i] === "D" ? "removed" : "changed");
+  for (let i = 0; i + 1 < n.length; i += 2) status.set(n[i + 1]!, n[i] === "A" ? "added" : n[i] === "D" ? "removed" : "changed");
   return num.split("\0").filter(Boolean).map((line) => {
     const [a, r, ...rest] = line.split("\t");
     const path = rest.join("\t");
@@ -259,11 +259,11 @@ export async function directions(h: GitHost): Promise<Direction[]> {
   if (desc.code === 0) {
     for (const line of dec.decode(desc.stdout).split("\n")) {
       const m = line.match(/^branch\.(.+)\.description (.*)$/);
-      if (m) labels.set(m[1], m[2].trim());
+      if (m) labels.set(m[1]!, m[2]!.trim());
     }
   }
   const list = refs.split("\n").filter(Boolean).map((l): Direction => {
-    const [name, sha, short, time, subject] = l.split("\x1f");
+    const [name, sha, short, time, subject] = l.split("\x1f") as [string, string, string, string, string]; // the five fields --format asks for
     const isMain = name === main;
     return { name, label: isMain ? MAIN_LABEL : labels.get(name) || name, current: name === cur, main: isMain, tip: { sha, short, time: parseInt(time, 10) * 1000, subject } };
   });

@@ -11,14 +11,14 @@ const enc = new TextEncoder();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const SOURCE: SourceFile[] = [
+const SOURCE: SourceFile[] = ([
   ["package.json", `{"name":"app","private":true,"scripts":{"dev":"next dev --turbopack -p 5173"},"dependencies":{"next":"16.4.6","react":"19.2.9","react-dom":"19.2.9"}}`],
   ["next.config.mjs", `export default { basePath: "/preview", devIndicators: false };`],
   ["app/layout.jsx", `export default function RootLayout({ children }) { return <html lang="en"><body>{children}</body></html>; }`],
   ["app/page.jsx", `export default function Page() { return <main>Hello</main>; }`],
   ["app/globals.css", `@import "tailwindcss";`],
   ["pnpm-lock.yaml", `lockfileVersion: '9.0'`],
-].map(([path, text]) => ({ path, bytes: enc.encode(text) }));
+] satisfies [string, string][]).map(([path, text]) => ({ path, bytes: enc.encode(text) }));
 
 const BUILD_LOG = [
   "$ node_modules/.bin/vinext build",

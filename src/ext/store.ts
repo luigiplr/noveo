@@ -186,7 +186,7 @@ export function createExtensionStore(kv: KV, now: () => number = Date.now) {
       const e = await find(id);
       if (!e) return {};
       const all = (await kv.get<Record<string, Uint8Array>>(bundlesKey(e.source))) ?? {};
-      return Object.fromEntries(store.activeParts(e).extensions.filter((p) => all[p]).map((p) => [p, all[p]]));
+      return Object.fromEntries(store.activeParts(e).extensions.filter((p) => all[p]).map((p) => [p, all[p]!]));
     },
 
     /** The installed version's verified files for every part that is on, by path. */

@@ -8,7 +8,8 @@ export function askUser(questions: import("@/agent").AskQuestion[], signal?: Abo
   asking?.reject(new DOMException("Replaced by newer questions", "AbortError"));
   const id = nextId();
   set({ question: { id, questions }, activity: "waiting for your answer" });
-  if (document.visibilityState === "hidden") void import("../notify").then((n) => n.agentPing(questions[0].question.slice(0, 200), "question")).catch(() => {});
+  const first = questions[0];
+  if (first && document.visibilityState === "hidden") void import("../notify").then((n) => n.agentPing(first.question.slice(0, 200), "question")).catch(() => {});
   return new Promise<string[]>((resolve, reject) => {
     const done = () => { if (asking?.id === id) asking = null; if (getState().question?.id === id) set({ question: null }); };
     asking = { id, resolve: (a) => { done(); resolve(a); }, reject: (e) => { done(); reject(e); } };

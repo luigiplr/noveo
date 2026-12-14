@@ -26,11 +26,11 @@ export function parseEnv(text: string): Record<string, string> {
   for (const line of text.split(/\r?\n/)) {
     const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]{0,63})\s*=\s*(.*?)\s*$/.exec(line);
     if (!m) continue;
-    let v = m[2];
+    let v = m[2]!;
     if (/^'.*'$/.test(v)) v = v.slice(1, -1);
     else if (/^".*"$/.test(v)) v = v.slice(1, -1).replace(/\\n/g, "\n");
     else v = v.replace(/\s+#.*$/, "");
-    out[m[1]] = v.replace(/\\\$/g, "$");
+    out[m[1]!] = v.replace(/\\\$/g, "$");
   }
   return out;
 }

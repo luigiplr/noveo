@@ -45,7 +45,7 @@ function manifest(name: string) {
 }
 
 /** App names are unique across GitHub: a short random tail keeps one from clashing. */
-const appName = () => `Noveo ${crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5)}`;
+const appName = () => `Noveo ${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36).slice(0, 5)}`;
 
 let OctokitClass: Promise<typeof Octokit> | undefined;
 const loadOctokit = () => (OctokitClass ??= import("@octokit/rest").then((m) => m.Octokit));

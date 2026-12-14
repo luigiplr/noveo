@@ -83,7 +83,9 @@ const CSS_END = "/* noveo-theme:end */";
 const MD_START = "<!-- noveo-theme:start -->";
 const MD_END = "<!-- noveo-theme:end -->";
 
-const fontStack = (pkg: string) => `"${THEME_FONTS[pkg].family}", ${THEME_FONTS[pkg].fallback}`;
+/** A font package's face; ThemeSchema only lets THEME_FONTS' packages through. */
+const fontOf = (pkg: string) => THEME_FONTS[pkg]!;
+const fontStack = (pkg: string) => `"${fontOf(pkg).family}", ${fontOf(pkg).fallback}`;
 const fontsOf = (t: Theme) => [...new Set(Object.values(t.fonts).filter((f): f is string => !!f))];
 
 /** The theme as CSS: an @theme block and, if it has one, its dark set. */
@@ -127,7 +129,7 @@ export function applyToLayout(src: string, t: Theme): string {
   if (!missing.length) return src;
   const lines = src.split("\n");
   let at = 0;
-  for (let i = 0; i < lines.length; i++) if (/^\s*import\s/.test(lines[i])) at = i + 1;
+  for (let i = 0; i < lines.length; i++) if (/^\s*import\s/.test(lines[i]!)) at = i + 1;
   return [...lines.slice(0, at), ...missing.map((p) => `import "${p}";`), ...lines.slice(at)].join("\n");
 }
 
@@ -137,14 +139,14 @@ function applyToPackageJson(text: string, t: Theme): string | null {
   try { pkg = JSON.parse(text); } catch { return null; }
   const missing = fontsOf(t).filter((p) => !pkg.dependencies?.[p] && !pkg.devDependencies?.[p] && WARM_PACKAGES[p]);
   if (!missing.length) return null;
-  pkg.dependencies = { ...pkg.dependencies, ...Object.fromEntries(missing.map((p) => [p, WARM_PACKAGES[p]])) };
+  pkg.dependencies = { ...pkg.dependencies, ...Object.fromEntries(missing.map((p) => [p, WARM_PACKAGES[p]!])) };
   return JSON.stringify(pkg, null, 2) + "\n";
 }
 
 /** The theme as a DESIGN.md section: in place of an earlier one, or before the Colour section (or at the end). */
 export function applyToDesign(md: string, t: Theme): string {
   const tokens = Object.entries(t.colors).map(([k, v]) => `\`${k}\` ${v}${t.dark?.[k] ? ` (dark ${t.dark[k]})` : ""}`);
-  const fonts = Object.entries(t.fonts).filter(([, p]) => p).map(([role, p]) => `${role}: ${THEME_FONTS[p].family} (\`font-${role}\`)`);
+  const fonts = Object.entries(t.fonts).filter(([, p]) => p).map(([role, p]) => `${role}: ${fontOf(p).family} (\`font-${role}\`)`);
   const block = [
     MD_START,
     `## Theme: ${t.name}`,

@@ -82,7 +82,7 @@ export async function buildInstant(src: Source): Promise<BuildResult> {
   }
   async function resolveBare(spec: string, importerDir: string) {
     const parts = spec.split("/");
-    const name = spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+    const name = spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]!;
     const sub = spec.slice(name.length + 1);
     // Walk up from the importer, as Node does, then fall back to the app's node_modules.
     const dirs: string[] = [];
@@ -121,7 +121,7 @@ export async function buildInstant(src: Source): Promise<BuildResult> {
       b.onLoad({ filter: /.*/, namespace: "empty-css" }, () => ({ contents: "", loader: "css" }));
       b.onResolve({ filter: /.*/ }, async (a) => {
         const spec = a.path.replace(/^node:/, "");
-        if (BUILTINS.has(spec.split("/")[0])) return { path: spec, namespace: "empty" };
+        if (BUILTINS.has(spec.split("/")[0]!)) return { path: spec, namespace: "empty" };
         const dir = a.resolveDir.replace(/^\/+/, "");
         let path: string | null;
         if (spec.startsWith("@/")) path = await resolveFile(join(spec.slice(2)));

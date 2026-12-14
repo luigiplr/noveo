@@ -29,7 +29,7 @@ function describeThread(th: Thread, nameOf: (id: string, name: string) => string
 export function agentMessage(threads: Thread[], nameOf: (id: string, name: string) => string = (_, n) => n || "Someone") {
   const one = threads.length === 1;
   const text = one
-    ? `Fix this comment on ${threads[0].anchor.route}: ${quote(threads[0].text)}`
+    ? `Fix this comment on ${threads[0]!.anchor.route}: ${quote(threads[0]!.text)}`
     : `Fix these ${threads.length} comments on ${threads[0]?.anchor.route ?? "/"}. Each one's note says where it is.`;
   const files = threads.map((th, i) => ({
     name: `${CHIP}${one ? "Comment" : `Comment ${i + 1}`} on ${chipFor(th.anchor)}`,

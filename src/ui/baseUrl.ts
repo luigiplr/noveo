@@ -13,7 +13,7 @@ export function repairBaseUrl(input: string): string {
   const typed = input.trim().replace(/^["'<]+|["'>]+$/g, "").trim();
   if (!typed) return input;
   // A scheme-less address: http only for this machine (an https page may call that), else https.
-  const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(typed) ? typed : `${LOCAL.test(typed.split("/")[0]) ? "http" : "https"}://${typed}`;
+  const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(typed) ? typed : `${LOCAL.test(typed.split("/")[0]!) ? "http" : "https"}://${typed}`;
   let u: URL;
   try { u = new URL(withScheme); } catch { return input; }
   if (!/^https?:$/.test(u.protocol) || !u.hostname) return input;

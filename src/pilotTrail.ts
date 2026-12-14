@@ -47,6 +47,8 @@ void main() {
   gl_FragColor = vec4(mix(uColor, mix(vec3(1.0), uColor, 0.35 + 0.65 * vK), uGlow), a);
 }`;
 
+type Uniforms = { uTime: { value: number }; uDpr: { value: number }; uColor: { value: Color }; uAlpha: { value: number }; uGlow: { value: number } };
+
 const reduced = (w: Window) => w.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /** null when the trail shouldn't run (reduced motion, no WebGL). */
@@ -59,7 +61,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
   let next = 0, lastX = NaN, lastY = NaN, latest = -1e3, carry = 0;
   const clock = () => performance.now() / 1000;
 
-  let gl: { renderer: WebGLRenderer; scene: Scene; camera: OrthographicCamera; points: Points; mat: ShaderMaterial; geo: BufferGeometry; attrs: BufferAttribute[]; ro: ResizeObserver } | null = null;
+  let gl: { renderer: WebGLRenderer; scene: Scene; camera: OrthographicCamera; points: Points; mat: ShaderMaterial; u: Uniforms; geo: BufferGeometry; attrs: BufferAttribute[]; ro: ResizeObserver } | null = null;
   let raf = 0, idleSince = 0, failed = false;
 
   function build() {
@@ -73,14 +75,17 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
       const camera = new OrthographicCamera(0, 1, 0, 1, -1, 1);
       const geo = new BufferGeometry();
       const attrs = [new BufferAttribute(origin, 2), new BufferAttribute(vel, 2), new BufferAttribute(life, 3)];
-      geo.setAttribute("aOrigin", attrs[0]);
-      geo.setAttribute("aVel", attrs[1]);
-      geo.setAttribute("aLife", attrs[2]);
+      const [aOrigin, aVel, aLife] = attrs as [BufferAttribute, BufferAttribute, BufferAttribute];
+      geo.setAttribute("aOrigin", aOrigin);
+      geo.setAttribute("aVel", aVel);
+      geo.setAttribute("aLife", aLife);
       geo.setAttribute("position", new BufferAttribute(new Float32Array(N * 3), 3));
       geo.boundingSphere = null;
+      // Kept typed beside the material, which holds this same object.
+      const u: Uniforms = { uTime: { value: 0 }, uDpr: { value: 1 }, uColor: { value: new Color() }, uAlpha: { value: 0.5 }, uGlow: { value: 0 } };
       const mat = new ShaderMaterial({
         vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthTest: false, depthWrite: false,
-        uniforms: { uTime: { value: 0 }, uDpr: { value: 1 }, uColor: { value: new Color() }, uAlpha: { value: 0.5 }, uGlow: { value: 0 } },
+        uniforms: u,
       });
       const points = new Points(geo, mat);
       points.frustumCulled = false;
@@ -88,7 +93,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
       scene.add(points);
       const ro = new ResizeObserver(() => size());
       ro.observe(pane);
-      gl = { renderer, scene, camera, points, mat, geo, attrs, ro };
+      gl = { renderer, scene, camera, points, mat, u, geo, attrs, ro };
       size();
       colors();
       return gl;
@@ -105,7 +110,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
     gl.renderer.setSize(w, h, false);
     gl.camera.right = w; gl.camera.bottom = h;
     gl.camera.updateProjectionMatrix();
-    gl.mat.uniforms.uDpr.value = dpr;
+    gl.u.uDpr.value = dpr;
   }
 
   /** The agent's colour, and how it blends: added light on dark, plain over light. */
@@ -116,13 +121,13 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
     if (c) {
       c.fillStyle = css;
       c.fillRect(0, 0, 1, 1);
-      const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-      gl.mat.uniforms.uColor.value.setRGB(r / 255, g / 255, b / 255, "srgb");
+      const [r, g, b] = c.getImageData(0, 0, 1, 1).data; // one pixel: four bytes
+      gl.u.uColor.value.setRGB(r! / 255, g! / 255, b! / 255, "srgb");
     }
     const dark = pane.ownerDocument.documentElement.classList.contains("dark");
     gl.mat.blending = dark ? AdditiveBlending : NormalBlending;
-    gl.mat.uniforms.uAlpha.value = dark ? 0.3 : 0.25;
-    gl.mat.uniforms.uGlow.value = dark ? 1 : 0;
+    gl.u.uAlpha.value = dark ? 0.3 : 0.25;
+    gl.u.uGlow.value = dark ? 1 : 0;
     gl.mat.needsUpdate = true;
   }
 
@@ -140,7 +145,7 @@ export function createPilotTrail(pane: HTMLElement): PilotTrail | null {
     raf = 0;
     if (!gl) return;
     const t = clock();
-    gl.mat.uniforms.uTime.value = t;
+    gl.u.uTime.value = t;
     for (const a of gl.attrs) a.needsUpdate = true;
     gl.renderer.render(gl.scene, gl.camera);
     if (t < latest + 0.05) { raf = win.requestAnimationFrame(frame); return; }

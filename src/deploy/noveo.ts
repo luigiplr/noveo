@@ -40,7 +40,7 @@ async function api<T>(ctx: DeployContext, path: string, init: RequestInit = {}):
 async function pool<T>(items: T[], size: number, fn: (item: T, i: number) => Promise<void>) {
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
-    while (next < items.length) { const i = next++; await fn(items[i], i); }
+    while (next < items.length) { const i = next++; await fn(items[i]!, i); }
   }));
 }
 

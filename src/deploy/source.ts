@@ -26,7 +26,7 @@ async function sizes(paths: string[]): Promise<Map<string, number>> {
     const r = await exec(`stat -c '%s %n' -- ${batch.map(q).join(" ")}`, 60_000);
     for (const line of r.output.split("\n")) {
       const m = line.match(/^(\d+) (.+)$/);
-      if (m) out.set(m[2], Number(m[1]));
+      if (m) out.set(m[2]!, Number(m[1]));
     }
   }
   return out;

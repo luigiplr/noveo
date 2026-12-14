@@ -11,7 +11,7 @@ export function parseIntegrity(sri: string): { algorithm: Algorithm; digest: str
   const found = new Map<Algorithm, string>();
   for (const part of sri.trim().split(/\s+/)) {
     const m = /^(sha512|sha384|sha256)-([A-Za-z0-9+/]+={0,2})(?:\?.*)?$/.exec(part);
-    if (m && !found.has(m[1] as Algorithm)) found.set(m[1] as Algorithm, m[2]);
+    if (m && !found.has(m[1] as Algorithm)) found.set(m[1] as Algorithm, m[2]!);
   }
   for (const a of STRENGTH) if (found.has(a)) return { algorithm: a, digest: found.get(a)! };
   return null;

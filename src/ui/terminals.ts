@@ -19,7 +19,7 @@ export function terminalText(lines: number): string {
     const buf = term.buffer.active;
     const rows: string[] = [];
     for (let i = 0; i < buf.length; i++) rows.push(buf.getLine(i)?.translateToString(true) ?? "");
-    while (rows.length && !rows[rows.length - 1].trim()) rows.pop();
+    while (rows.length && !rows[rows.length - 1]!.trim()) rows.pop();
     out.push(`--- ${label} ---\n${rows.slice(-lines).join("\n") || "(empty)"}`);
   }
   return out.join("\n\n");

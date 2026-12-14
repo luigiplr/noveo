@@ -141,7 +141,7 @@ export const PRESETS: Preset[] = [
   })),
 ];
 
-export const presetOf = (id: PresetId) => PRESETS.find((p) => p.id === id) ?? PRESETS[PRESETS.length - 1];
+export const presetOf = (id: PresetId) => PRESETS.find((p) => p.id === id) ?? PRESETS.at(-1)!;
 
 export function fromPreset(id: PresetId, keep?: Partial<ModelSettings>): ModelSettings {
   const p = presetOf(id);

@@ -10,9 +10,10 @@ import { getState, set, sleep } from "./store";
 function errorBlocks(lines: string[]): string[] {
   const errors: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (!/error|⨯|failed|cannot|unexpected|not defined|module not found/i.test(lines[i]) || /^ (GET|POST) /.test(lines[i])) continue;
-    const block = [lines[i]];
-    while (block.length < 10 && i + 1 < lines.length && /^(\s|>|\||\d)/.test(lines[i + 1])) block.push(lines[++i]);
+    const head = lines[i]!;
+    if (!/error|⨯|failed|cannot|unexpected|not defined|module not found/i.test(head) || /^ (GET|POST) /.test(head)) continue;
+    const block = [head];
+    while (block.length < 10 && i + 1 < lines.length && /^(\s|>|\||\d)/.test(lines[i + 1]!)) block.push(lines[++i]!);
     const text = block.join("\n");
     if (!errors.includes(text)) errors.push(text);
   }

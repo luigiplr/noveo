@@ -101,7 +101,7 @@ export async function runSecurityCheck(opts: { signal?: AbortSignal } = {}): Pro
   const findings = dedupe([
     ...secretFindings(hits, client),
     ...inCode,
-    ...(await publicEnvFindings(env, secretKind, new Set(inCode.map((f) => f.title.split(" ")[0])))),
+    ...(await publicEnvFindings(env, secretKind, new Set(inCode.map((f) => f.title.split(" ")[0]!)))),
     ...(await envFileFindings(files, gitignore, secretKind)),
     ...gitignoreFindings(gitignore),
     ...codeFindings(files),

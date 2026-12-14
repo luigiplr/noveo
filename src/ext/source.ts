@@ -31,7 +31,7 @@ export function parseSource(spec: string, opts: { pinned?: boolean } = {}): Sour
   if (s.startsWith("git:github.com/")) {
     const m = /^git:github\.com\/([^/@]+)\/([^/@]+)(?:@([^/]+))?(?:\/(.+))?$/.exec(s);
     if (!m) return null;
-    const [, owner, repo, ref, subdir] = m;
+    const owner = m[1]!, repo = m[2]!, ref = m[3], subdir = m[4];
     if (!GH_NAME.test(owner) || !GH_REPO.test(repo) || repo === "." || repo === "..") return null;
     if (ref !== undefined && !SHA.test(ref)) return null;
     if (subdir !== undefined && !SUBDIR.test(subdir)) return null;

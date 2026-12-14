@@ -72,7 +72,7 @@ async function api(path: string): Promise<unknown> {
   if (!res.ok) {
     const left = res.headers.get("x-ratelimit-remaining");
     if ((res.status === 403 || res.status === 429) && left === "0") throw new Error(`GitHub's rate limit is used up${token ? "" : " (60 an hour without an account: connect GitHub in Settings for 5,000)"}.`);
-    if (res.status === 404) throw new Error(`GitHub has no ${path.split("?")[0].replace(/^\/repos\//, "")}${token ? "" : " (or it is private: connect GitHub in Settings)"}.`);
+    if (res.status === 404) throw new Error(`GitHub has no ${path.split("?")[0]!.replace(/^\/repos\//, "")}${token ? "" : " (or it is private: connect GitHub in Settings)"}.`);
     throw new Error(`GitHub answered ${res.status} for ${path}`);
   }
   return res.json() as Promise<unknown>;
@@ -203,7 +203,7 @@ async function copyInto(name: string, ref: string, dir: string, isPrivate: boole
   // A few at a time: raw.githubusercontent.com for public repos (no rate limit), the blob API for private ones.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let i = next++; i < take.length; i = next++) {
-      const b = take[i];
+      const b = take[i]!;
       try {
         if (isPrivate) {
           const j = await api(`/repos/${name}/git/blobs/${b.sha}`) as GhBlob;
