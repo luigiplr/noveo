@@ -754,10 +754,13 @@ export function onPreviewHealth(listener: (h: PreviewHealth, detail?: string) =>
 async function nextAnswers(timeoutMs = 8000, method: "HEAD" | "GET" = "HEAD"): Promise<boolean> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  // Nuxt answers with its own "Starting Nuxt" page while it builds, which doesn't reload itself
+  // under the preview's path: not up until the app's page answers.
+  const nuxt = openKind === "nuxt";
   try {
-    const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview`, { method, signal: ctl.signal });
-    await r.arrayBuffer().catch(() => {});
-    return true;
+    const r = await vm.fetch(`http://localhost:${NEXT_PORT}/preview${nuxt ? "/" : ""}`, { method: nuxt ? "GET" : method, signal: ctl.signal });
+    const body = await r.text().catch(() => "");
+    return !(nuxt && body.includes("<title>Starting Nuxt"));
   } catch {
     return false;
   } finally {
