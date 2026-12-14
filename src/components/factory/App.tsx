@@ -3,12 +3,12 @@ import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
-import { CodeXml, Eye, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
+import { CodeXml, Eye, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RefreshCcw, Settings2, SlidersHorizontal, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { prefs, reload, setLane, start, useFactory, type Lane } from "@/ui/factory";
+import { openRoute, prefs, reload, restartPreview, setLane, start, useFactory, type Lane } from "@/ui/factory";
 import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
@@ -19,12 +19,15 @@ import { AccountMenu } from "./account/AccountMenu";
 import { SettingsDialog, type SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
 import { AboutButton, Invite, Welcome } from "./Welcome";
-import { PopoutButton, PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
-import { DevtoolsButton, DevtoolsWindow } from "./DevtoolsPane";
+import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
+import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { setDeviceView, useDeviceView, type Device } from "@/ui/previewDevice";
+import { DevtoolsWindow } from "./DevtoolsPane";
 import { PickButton } from "./PickButton";
 import { CommentsButtons } from "./comments/CommentsToolbar";
 import { DeviceToggle } from "./DeviceToggle";
-import { isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
+import { bringBack, isPopped, popOut, usePopouts, type PaneId } from "@/ui/popout";
 import { useSeconds } from "./useElapsed";
 import { NetworkRelayDialog } from "./NetworkRelayDialog";
 import { ClearProjectDialog } from "./ClearProjectDialog";
@@ -204,7 +207,7 @@ export function App() {
         <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
           <MobileTopBar onOpenSettings={openSettings} />
           <MobileTabs value={mtab} onChange={setMtab} appUp={appUp} />
-          {mtab === "preview" && <div className="flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
+          {mtab === "preview" && <div className="@container flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
           {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
             <div className="absolute inset-0" hidden={mtab !== "chat"}>
@@ -259,21 +262,22 @@ export function App() {
             <PaneHeader>
               {/* Nothing to switch between until Linux is up and the app has shown once: the
                   header keeps its height (no jump) and its controls fade in then. */}
-              <div className={cn("flex min-w-0 flex-1 items-center transition-opacity duration-300", !appUp && "pointer-events-none opacity-0")} aria-hidden={!appUp}>
+              <div className={cn("@container flex min-w-0 flex-1 items-center transition-opacity duration-300", !appUp && "pointer-events-none opacity-0")} aria-hidden={!appUp}>
                 <HeaderTabs
                   value={tab}
                   onChange={setTab}
                   options={[["preview", "Preview", Eye], ["linux", "Terminal", SquareTerminal], ["files", "Editor", CodeXml], ...paneTabs(panes)]}
                   popped={pops.has}
+                  compact
                 />
                 {tab === "preview" ? <ProjectToolbar next={<PreviewToolbar />} /> : <span className="flex-1" />}
-                <PopoutButton id={pops.has(tab) ? null : tab} onPop={popTab} />
-                <MaxButton on={max === "right"} onClick={() => toggleMax("right")} />
+                <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+                <WindowMenu maxed={max === "right"} onMax={() => toggleMax("right")} canPop={!pops.has(tab)} onPop={popTab} preview={tab === "preview"} />
               </div>
             </PaneHeader>
             <ViewingBanner />
             <div className="relative min-h-0 flex-1">
-              <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<ProjectToolbar next={<PreviewToolbar />} />}><ProjectPreview /></PopoutSlot>
+              <PopoutSlot id="preview" className="absolute inset-0" hidden={tab !== "preview"} chrome={<><ProjectToolbar next={<PreviewToolbar />} /><FullscreenButton /></>}><ProjectPreview /></PopoutSlot>
               <PopoutSlot id="linux" className="absolute inset-0" hidden={tab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={tab === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
               <PopoutSlot id="files" className="absolute inset-0" hidden={tab !== "files"}><FilesPane active={tab === "files" || pops.has("files")} /></PopoutSlot>
               <ExtensionPaneSlots panes={panes} tab={tab} popped={pops.has} />
@@ -446,23 +450,30 @@ function useAppUp() {
   return seen.current;
 }
 
+/**
+ * A Next.js (or other framework) project's page controls: its address with rebuild at the end,
+ * then the tools used while working on it. DevTools, restarting the dev server and the preview
+ * size live in one menu; the size toggle also shows in the bar unless the pane is narrow.
+ */
 function PreviewToolbar() {
   const viewing = useFactory((s) => s.viewing);
   const turboReady = useFactory((s) => s.turboReady);
   const linuxReady = useFactory((s) => s.linuxReady);
+  const path = useFactory((s) => s.framePath);
   const startedAt = useFactory((s) => (s.turboReady ? null : s.turboStartedAt));
   const warmSecs = useSeconds(startedAt);
 
   return (
-    <div className="flex min-w-0 flex-1 items-center justify-end">
+    <div className="flex min-w-0 flex-1 items-center gap-1 pl-2">
+      <AddressField id="preview-path" value={path} onGo={openRoute} onReload={reload} reloadLabel="Rebuild the preview" disabled={!linuxReady} />
       <div className="flex shrink-0 items-center gap-1">
         {/* Only while the app's server starts: a quick preview shows meanwhile, then it switches by itself. */}
         {linuxReady && !turboReady && startedAt !== null && viewing === null && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="mr-1 flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground">
+              <span className="flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground">
                 <LaneDot warming ready={false} />
-                <span className="text-shimmer">Starting</span>
+                <span className="text-shimmer @max-[640px]:hidden">Starting</span>
                 <span className="text-muted-foreground/70 tabular-nums">{Math.floor(warmSecs)}s</span>
               </span>
             </TooltipTrigger>
@@ -470,33 +481,47 @@ function PreviewToolbar() {
           </Tooltip>
         )}
         <FollowButton />
-        <DeviceToggle />
+        <div className="@max-[640px]:hidden"><DeviceToggle /></div>
         <PickButton />
         <CommentsButtons />
-        <DevtoolsButton />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" onClick={reload} aria-label="Reload preview">
-              <RotateCw className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Rebuild the preview</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-muted-foreground hover:text-foreground"
-              onClick={(e) => void e.currentTarget.ownerDocument.getElementById("preview-pane")?.requestFullscreen?.()}
-              aria-label="Full screen preview"
-            >
-              <Fullscreen className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Full screen</TooltipContent>
-        </Tooltip>
+        <PreviewMenu />
       </div>
     </div>
+  );
+}
+
+/** The preview's less used tools: DevTools, restarting the dev server, and the preview size. */
+function PreviewMenu() {
+  const devtools = usePopouts().has("devtools");
+  const linuxReady = useFactory((s) => s.linuxReady);
+  const { device } = useDeviceView();
+  return (
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className={cn("size-7 hover:text-foreground", devtools ? "text-foreground" : "text-muted-foreground")} aria-label="Preview settings">
+              <SlidersHorizontal className="size-3.5" strokeWidth={1.75} />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Preview settings</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">Preview size</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={device} onValueChange={(v) => setDeviceView({ device: v as Device })}>
+          <DropdownMenuRadioItem value="desktop" className="text-ui">Desktop</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="tablet" className="text-ui">Tablet</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="phone" className="text-ui">Phone</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem className="text-ui" checked={devtools} onCheckedChange={(on) => (on ? void popOut("devtools") : bringBack("devtools"))}>
+          DevTools
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuItem className="gap-2 text-ui" disabled={!linuxReady} onSelect={() => void restartPreview().catch((e) => console.warn("[preview] restart", e))}>
+          <RefreshCcw className="size-3.5" /> Restart the dev server
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

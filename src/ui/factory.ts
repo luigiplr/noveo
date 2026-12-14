@@ -98,6 +98,8 @@ export type State = {
   /** What the preview shows: "instant · 140 ms", "next dev --turbopack · 80 ms"... */
   location: string;
   route: string;
+  /** The page the preview frame is on now, without the lane's prefix: follows its own links and history too. */
+  framePath: string;
   buildError: string | null;
   frame: { loaded: boolean; blank: boolean };
   /** The preview showed the project from its saved files before Linux was up (src/early.ts). */
@@ -158,6 +160,7 @@ let state: State = {
   viewing: null,
   location: "",
   route: "/",
+  framePath: "/",
   buildError: null,
   frame: { loaded: false, blank: true },
   early: false,
@@ -224,7 +227,7 @@ export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
     log: (l) => console.info("[recover]", l),
   });
   iframe.addEventListener("load", () => {
-    set({ frame: { loaded: true, blank: isBlank() } });
+    set({ frame: { loaded: true, blank: isBlank() }, framePath: currentRoute() });
     watchFrame();
   });
   // A React page renders after its load event, and the agent's writes change it: look again.
@@ -275,6 +278,13 @@ function watchFrame() {
     const w = iframe.contentWindow as (Window & typeof globalThis) | null;
     if (!w || (w as any).__factoryWatched) return;
     (w as any).__factoryWatched = true;
+    // The address field (App.tsx PreviewToolbar) follows the app's own navigation, not only loads.
+    const sync = () => { const p = currentRoute(); if (p !== state.framePath) set({ framePath: p }); };
+    for (const k of ["pushState", "replaceState"] as const) {
+      const f = w.history[k];
+      w.history[k] = function (this: History, ...a: Parameters<History["pushState"]>) { f.apply(this, a); sync(); };
+    }
+    w.addEventListener("popstate", sync);
     w.addEventListener("error", (e) => recordError(`error: ${(e.error && e.error.stack) || e.message}`));
     w.addEventListener("unhandledrejection", (e) => recordError(`unhandledrejection: ${(e.reason && e.reason.stack) || e.reason}`));
     const ce = w.console.error;
@@ -1590,6 +1600,8 @@ export async function openSharedProject(id: string) {
 
 /** Reloads the preview as it is (the user's rebuild). */
 export const reload = () => void show(undefined, true);
+/** Opens a page of the app in the preview, from the address field. */
+export const openRoute = (path: string) => void show("/" + path.trim().replace(/^\/+/, ""));
 
 // For the scripts in scripts/ and the console.
 Object.assign(window, {
