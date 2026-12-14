@@ -21,3 +21,13 @@ overrides:
   "ws@>=8 <8.23.1": 8.23.1
   # satori's fflate: unzipSync loops forever on a bad ZIP64 archive.
   "fflate@>=0.7.0 <0.7.5": 0.7.5
+
+# Install scripts that stay off, as they always were here: esbuild and workerd ship prebuilt
+# binaries as optional dependencies, and the others are fallbacks nothing in the repo needs.
+# pnpm 12 fails an install whose builds are neither allowed nor denied.
+allowBuilds:
+  bufferutil: false
+  core-js: false
+  esbuild: false
+  fs-ext-extra-prebuilt: false
+  workerd: false
