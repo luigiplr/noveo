@@ -2,24 +2,26 @@
 // .env.local through the project's secrets (src/secrets.ts: IndexedDB, and a file in guest
 // memory that .env.local links to, so nothing lands in the project's files or commits), sets up
 // the Supabase packages and client files, and gives the agent its line and run_sql.
-// Tokens are this browser's (IndexedDB), like GitHub's; the link is per project.
+// Tokens are this browser's (IndexedDB, ./credential.ts), pasted or from a sign-in (./oauth.ts);
+// the link is per project.
 import { kv } from "@/ui/kv";
 import { exec, openProjectId, readFile, writeFile } from "@/linux";
 import { setSecret } from "@/secrets";
 import type { HostTool } from "@/tools/types";
 import { backends } from "./registry";
+import { freshToken, storeCredential } from "./credential";
 import { ENV_NAMES, envFor, migrationPath, rowsText, SUPABASE_FILES, SUPABASE_PACKAGES, type BackendLink, type BackendProvider } from "./format";
 
 export const BACKEND_EVENT = "noveo:backend";
-const tokenKey = (p: BackendProvider) => `backend.token.${p}`;
 const linkKey = (project: string) => `backend.link.${project}`;
 const project = () => openProjectId() ?? "default";
 const changed = () => window.dispatchEvent(new Event(BACKEND_EVENT));
 
-export const savedToken = (p: BackendProvider) => kv.get<string>(tokenKey(p)).then((t) => t ?? "").catch(() => "");
+/** The provider's token ("" without one): a sign-in's renewed first (./credential.ts). Never throws. */
+export const savedToken = (p: BackendProvider) => freshToken(p).catch(() => "");
+/** Keeps a pasted token; an empty one forgets the token or sign-in. */
 export async function saveToken(p: BackendProvider, token: string) {
-  if (token.trim()) await kv.set(tokenKey(p), token.trim());
-  else await kv.del(tokenKey(p));
+  await storeCredential(p, token);
   changed();
 }
 

@@ -39,7 +39,7 @@ export type NetworkSettings = { preset: string; baseUrl: string; network?: Saved
 
 /** Providers whose OAuth/API setup must use the extension or paired app, with no direct mode. */
 export function relayRequired(s: Pick<NetworkSettings, "preset">): boolean {
-  return s.preset === "chatgpt" || s.preset === "oauth-openai" || s.preset === "oauth-anthropic";
+  return s.preset === "chatgpt" || s.preset === "oauth-openai" || s.preset === "oauth-anthropic" || s.preset === "oauth-kimi";
 }
 
 /** Settings alone send every model request through the extension or paired Relay app. */

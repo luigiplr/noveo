@@ -3,7 +3,8 @@ import { CircleAlert, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import type { OAuthWarning } from "@/ui/oauth";
 import { deployNet } from "@/deploy";
 import { credentials, onCredentialsChange, type Choice, type CredentialProvider, type Credentials } from "@/deploy/store";
 import { DeployError } from "@/deploy/types";
@@ -29,14 +30,15 @@ export function useCredential<P extends CredentialProvider>(p: P): Credentials[P
 // Token pages. Cloudflare's link pre-fills Workers Scripts: Edit and Account Settings: Read.
 const CF_PERMISSIONS = encodeURIComponent(JSON.stringify([{ key: "workers_scripts", type: "edit" }, { key: "account_settings", type: "read" }]));
 const HELP: Record<CredentialProvider, { url: string; link: string; tip: string; placeholder: string }> = {
-  vercel: { url: "https://vercel.com/account/settings/tokens", link: "Create a Vercel token", placeholder: "Vercel token", tip: "Scope: the team you deploy to, or Full Account." },
-  cloudflare: { url: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${CF_PERMISSIONS}&accountId=*&zoneId=all&name=Noveo%20deploy`, link: "Create a Cloudflare token", placeholder: "Cloudflare API token", tip: "The link fills in Workers Scripts: Edit and Account Settings: Read." },
-  railway: { url: "https://railway.com/account/tokens", link: "Create a Railway token", placeholder: "Railway token", tip: "Workspace: No workspace, for an account token." },
+  vercel: { url: "https://vercel.com/account/settings/tokens", link: "Create one", placeholder: "Vercel token", tip: "Scope: the team you deploy to, or Full Account." },
+  cloudflare: { url: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${CF_PERMISSIONS}&accountId=*&zoneId=all&name=Noveo%20deploy`, link: "Create one", placeholder: "Cloudflare API token", tip: "The link fills in Workers Scripts: Edit and Account Settings: Read." },
+  railway: { url: "https://railway.com/account/tokens", link: "Create one", placeholder: "Railway token", tip: "Workspace: No workspace, for an account token." },
 };
 
 /** Paste a token, check it against the provider, keep it in this browser. The dialog's footer
  *  button submits it (`<Button form={id}>`), so Connect and Deploy share one place. */
-export function ConnectForm({ provider, id, onBusyChange }: { provider: CredentialProvider; id: string; onBusyChange?: (busy: boolean) => void }) {
+export function ConnectForm({ provider, id, onBusyChange, onNotice }: { provider: CredentialProvider; id: string; onBusyChange?: (busy: boolean) => void; onNotice?: (warning: OAuthWarning, go: () => void) => void }) {
+  const [withAccount, setWithAccount] = useState(false);
   const [token, setToken] = useState("");
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,7 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
   const help = HELP[provider];
   // Another provider starts with an empty form.
   const [formFor, setFormFor] = useState(provider);
-  if (formFor !== provider) { setFormFor(provider); setToken(""); setAccountId(""); setError(null); }
+  if (formFor !== provider) { setFormFor(provider); setToken(""); setAccountId(""); setError(null); setWithAccount(false); }
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
@@ -81,36 +83,42 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
 
   return (
     <form id={id} className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-      <DeploySignIn provider={provider} place="top" />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium underline-offset-2 hover:underline">
-            {help.link} <ExternalLink className="size-3 text-muted-foreground" />
+      <DeploySignIn provider={provider} onNotice={onNotice} />
+      <Field className="gap-1.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <FieldLabel htmlFor={`${id}-token`}>API token</FieldLabel>
+          <a href={help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+            {help.link} <ExternalLink className="size-3" />
           </a>
-        </TooltipTrigger>
-        <TooltipContent>{help.tip}</TooltipContent>
-      </Tooltip>
-      <SecretInput
-        key={provider}
-        noun="token"
-        aria-label={help.placeholder}
-        value={token}
-        onChange={(e) => setToken(e.target.value)}
-        placeholder={help.placeholder}
-        autoFocus
-      />
-      {provider === "cloudflare" && (
-        <Input
-          aria-label="Cloudflare account id"
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value.trim())}
-          placeholder="Account id (optional)"
-          spellCheck={false}
-          className="font-mono text-xs"
+        </div>
+        <SecretInput
+          key={provider}
+          id={`${id}-token`}
+          noun="token"
+          aria-label={help.placeholder}
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="Paste your token"
         />
-      )}
+        <FieldDescription className="text-xs">{help.tip}</FieldDescription>
+      </Field>
+      {provider === "cloudflare" && (withAccount ? (
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={`${id}-account`}>Account id</FieldLabel>
+          <Input
+            id={`${id}-account`}
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value.trim())}
+            placeholder="32 hex characters"
+            spellCheck={false}
+            autoFocus
+            className="font-mono text-xs"
+          />
+        </Field>
+      ) : (
+        <Button type="button" variant="quiet" size="inline" className="text-xs" onClick={() => setWithAccount(true)}>Choose an account by id</Button>
+      ))}
       {provider === "vercel" && <VercelSignIn />}
-      <DeploySignIn provider={provider} place="below" />
       {error && (
         <p className="flex items-start gap-1.5 text-xs text-destructive">
           <CircleAlert className="mt-0.5 size-3 shrink-0" />

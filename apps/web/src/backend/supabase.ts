@@ -1,6 +1,5 @@
-// Supabase's Management API (https://api.supabase.com/api/v1) with a personal access token.
-// Supabase's OAuth for third-party apps needs a client secret at the token exchange, which a
-// page can't keep, so the card takes a pasted token the way GitHub's does. api.supabase.com
+// Supabase's Management API (https://api.supabase.com/api/v1) with a sign-in's token (./oauth.ts)
+// or a pasted personal access token; both are bearer tokens here. api.supabase.com
 // doesn't allow noveo.dev's origin, so netFetch carries it through the Network extension or a
 // paired Relay; without either, the blocked-site dialog opens on its own (src/relay.ts).
 import { withDefaults } from "@/headers";
@@ -25,7 +24,7 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   });
   const text = await res.text();
   if (!res.ok) {
-    if (res.status === 401) throw new Error("Supabase didn't accept that token.");
+    if (res.status === 401) throw new Error("Supabase didn't accept the token. Sign in again or paste a new one.");
     let message = text;
     try { message = (JSON.parse(text) as { message?: string }).message ?? text; } catch {}
     throw new Error(message.slice(0, 300) || `Supabase answered ${res.status}.`);

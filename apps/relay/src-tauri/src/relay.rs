@@ -12,10 +12,12 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use url::Url;
 
 pub const PORT: u16 = 47832;
-// The loopback ports and paths a sign-in returns to: ChatGPT (Codex) on 1455 by default, and
-// wrangler's Cloudflare sign-in on 8976 (`/oauth/wait?port=8976`). /oauth/wait listens there for
-// one sign-in at a time and hands the address to the paired page, so nobody pastes it. Only these.
-const CALLBACKS: &[(u16, &str)] = &[(1455, "/auth/callback"), (8976, "/oauth/callback")];
+// The loopback ports and paths a sign-in returns to: ChatGPT (Codex) on 1455 by default,
+// wrangler's Cloudflare sign-in on 8976 (`/oauth/wait?port=8976`), and neonctl's Neon sign-in on
+// 47836 (Neon takes that client's return on any 127.0.0.1 port, but only at /callback).
+// /oauth/wait listens there for one sign-in at a time and hands the address to the paired page,
+// so nobody pastes it. Only these.
+const CALLBACKS: &[(u16, &str)] = &[(1455, "/auth/callback"), (8976, "/oauth/callback"), (47836, "/callback")];
 const CALLBACK_WAIT: Duration = Duration::from_secs(300);
 // The latest wait: a new sign-in replaces one the page gave up on (it can't tell the Relay it left).
 static WAIT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -300,7 +302,7 @@ fn wait_for_callback(port: u16, callback_path: &str, wait: Duration, id: u64) ->
         if let Ok(s) = Server::http(("127.0.0.1", port)) { server = Some(s); break; }
         std::thread::sleep(Duration::from_millis(250));
     }
-    let server = server.ok_or_else(|| (409, format!("port {port} is in use (is Codex or wrangler signing in?)")))?;
+    let server = server.ok_or_else(|| (409, format!("port {port} is in use (is another sign-in running?)")))?;
     let deadline = std::time::Instant::now() + wait;
     while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
         if WAIT_ID.load(Ordering::SeqCst) != id { return Err((409, "a newer sign-in started".into())); }
@@ -400,6 +402,7 @@ mod tests {
     fn waits_only_on_known_sign_in_ports() {
         assert_eq!(callback_for("/oauth/wait"), Some((1455, "/auth/callback")));
         assert_eq!(callback_for("/oauth/wait?port=8976"), Some((8976, "/oauth/callback")));
+        assert_eq!(callback_for("/oauth/wait?port=47836"), Some((47836, "/callback")));
         for url in ["/oauth/wait?port=22", "/oauth/wait?port=47832", "/oauth/wait?port=abc", "/oauth/wait?port="] {
             assert_eq!(callback_for(url), None, "accepted {url}");
         }

@@ -1,7 +1,7 @@
-// Neon's API (https://console.neon.tech/api/v2) with a pasted API key. Its console API doesn't
-// allow a browser origin, so netFetch carries it through the Network extension or a paired
-// Relay. The SQL itself goes to Neon's HTTP endpoint, which does allow browsers, through
-// @neondatabase/serverless.
+// Neon's API (https://console.neon.tech/api/v2) with a sign-in's token (./oauth.ts) or a pasted
+// API key. Its console API doesn't allow a browser origin, so netFetch carries it through the
+// Network extension or a paired Relay. The SQL itself goes to Neon's HTTP endpoint, which does
+// allow browsers, through @neondatabase/serverless.
 import { withDefaults } from "@/headers";
 import { netFetch } from "@/net";
 
@@ -17,7 +17,7 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   });
   const text = await res.text();
   if (!res.ok) {
-    if (res.status === 401) throw new Error("Neon didn't accept that key.");
+    if (res.status === 401) throw new Error("Neon didn't accept the key. Sign in again or paste a new one.");
     let message = text;
     try { message = (JSON.parse(text) as { message?: string }).message ?? text; } catch {}
     throw new Error(message.slice(0, 300) || `Neon answered ${res.status}.`);

@@ -81,7 +81,7 @@ function tokensOf(id: string) {
     s = tokenStore(`mcp.${id}`, async (t: Tokens) => {
       const server = (await loadServers()).find((x) => x.id === id);
       if (!server?.oauth) throw new Error("not signed in");
-      return publicClient(server.oauth.as, () => server.oauth!.clientId).refresh(t);
+      return mcpRefresh(server.oauth.as, server.oauth.clientId, server.url, t);
     });
     stores.set(id, s);
   }
@@ -118,12 +118,24 @@ async function discover(url: string): Promise<{ as: OAuthLib.AuthorizationServer
 export async function signIn(id: string, signal?: AbortSignal): Promise<void> {
   const server = (await loadServers()).find((s) => s.id === id);
   if (!server) throw new Error("That server is gone.");
+  const known = server.oauth ? { issuer: server.oauth.as.issuer, clientId: server.oauth.clientId } : undefined;
+  const { as, clientId, scope, tokens } = await mcpSignIn(server.url, known, signal);
+  await updateServer(id, { auth: "oauth", oauth: { as, clientId, scope } });
+  await tokensOf(id).save({ ...tokens, account: new URL(server.url).hostname });
+}
+
+/**
+ * An MCP server's OAuth sign-in (call from a click: the popup opens first): discovery, a public
+ * client registered once (RFC 7591; `known` reuses one from the same issuer), PKCE, and the code
+ * grant, with the token bound to `url` (RFC 8707). Saves nothing: the caller keeps what it returns.
+ */
+export async function mcpSignIn(url: string, known?: { issuer: string; clientId: string }, signal?: AbortSignal) {
   let found: { as: OAuthLib.AuthorizationServer; scope: string; clientId: string } | null = null;
   let verifier = "", sent = "";
   const back = await popupSignIn(async (state) => {
     const o = await lib();
-    const { as, scope } = await discover(server.url);
-    let clientId = server.oauth?.as.issuer === as.issuer ? server.oauth.clientId : "";
+    const { as, scope } = await discover(url);
+    let clientId = known?.issuer === as.issuer ? known.clientId : "";
     if (!clientId) {
       if (!as.registration_endpoint) throw new Error("This server needs an app registered by hand. Try a token instead.");
       const r = await o.dynamicClientRegistrationRequest(as, {
@@ -139,16 +151,34 @@ export async function signIn(id: string, signal?: AbortSignal): Promise<void> {
     sent = state;
     verifier = o.generateRandomCodeVerifier();
     // RFC 8707: the token is for this server only.
-    return publicClient(as, () => clientId).authorizeUrl(state, verifier, scope, { resource: server.url });
+    return publicClient(as, () => clientId).authorizeUrl(state, verifier, scope, { resource: url });
   }, { signal });
   if (!found) throw new Error("Sign-in didn't start.");
   const f = found as { as: OAuthLib.AuthorizationServer; scope: string; clientId: string };
   const o = await lib();
-  const params = o.validateAuthResponse(f.as, { client_id: f.clientId }, back, sent);
-  const { tokens } = await publicClient(f.as, () => f.clientId).exchange(params, verifier, signal);
-  await updateServer(id, { auth: "oauth", oauth: { as: f.as, clientId: f.clientId, scope: f.scope } });
-  await tokensOf(id).save({ ...tokens, account: new URL(server.url).hostname });
+  const client = { client_id: f.clientId };
+  const params = o.validateAuthResponse(f.as, client, back, sent);
+  // The code grant with `resource` too, as the MCP spec asks (publicClient's exchange has no room for it).
+  const r = await o.authorizationCodeGrantRequest(f.as, client, o.None(), params, redirectUri(), verifier, { [o.customFetch]: netFetch, signal, additionalParameters: { resource: url } });
+  return { ...f, tokens: tokensFrom(await o.processAuthorizationCodeResponse(f.as, client, r)) };
 }
+
+/** The refresh grant for an MCP server's token, bound to `url` like the sign-in. */
+export async function mcpRefresh(as: OAuthLib.AuthorizationServer, clientId: string, url: string, t: Tokens): Promise<Tokens> {
+  if (!t.refreshToken) throw new Error("not signed in");
+  const o = await lib();
+  const client = { client_id: clientId };
+  const r = await o.refreshTokenGrantRequest(as, client, o.None(), t.refreshToken, { [o.customFetch]: netFetch, additionalParameters: { resource: url } });
+  return tokensFrom(await o.processRefreshTokenResponse(as, client, r), t);
+}
+
+const tokensFrom = (r: OAuthLib.TokenEndpointResponse, keep?: Tokens): Tokens => ({
+  accessToken: r.access_token,
+  refreshToken: r.refresh_token ?? keep?.refreshToken,
+  ...(typeof r.expires_in === "number" ? { expiresAt: Date.now() + r.expires_in * 1000 } : {}),
+  account: keep?.account,
+  detail: keep?.detail,
+});
 
 export const signOut = (id: string) => tokensOf(id).clear();
 

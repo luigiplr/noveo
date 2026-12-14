@@ -8,6 +8,7 @@ import { connectApp, disconnect, findAppInstall, githubMode, installApp, loadGit
 import { installationSettingsUrl } from "@/githubApp";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GithubSignInStatus, useGithubSignIn } from "./GithubSignIn";
 
 /** The account and how it is connected (the app, and whether it has repositories), live. */
 export function useGithub(): { account: Account; mode: GithubMode } | null | undefined {
@@ -27,16 +28,21 @@ export function Avatar({ account, className = "size-7" }: { account: Account; cl
 /** A fine-grained token with these permissions does everything here. */
 const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
 
+/** GitHub's page of the OAuth apps a user has signed in to, to revoke one. */
+const APPLICATIONS_URL = "https://github.com/settings/applications";
+
 /**
  * Connect GitHub: the visitor's own GitHub App, made from a manifest and installed on the
- * repositories they pick (src/githubApp.ts), or a pasted fine-grained token. GitHub's OAuth
- * sign-in pages don't allow requests from a browser tab, and Noveo has no server to do it.
+ * repositories they pick (src/githubApp.ts), or a pasted fine-grained token. With the Noveo
+ * Network extension or a paired Relay, also GitHub's device code sign-in (GithubSignIn.tsx):
+ * GitHub's sign-in requests don't allow a browser tab, and Noveo has no server to make them.
  */
 export function GithubAccount({ compact }: { compact?: boolean }) {
   const gh = useGithub();
   const [busy, setBusy] = useState<"create" | "install" | "find" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [useTokenForm, setUseTokenForm] = useState(false);
+  const signIn = useGithubSignIn(gh === null && !useTokenForm);
 
   async function run(step: "create" | "install" | "find", fn: () => Promise<unknown>) {
     setBusy(step);
@@ -61,6 +67,10 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
       if (app) toast("GitHub disconnected", {
         description: "Your Noveo app is still on GitHub. Delete it there if you don't need it.",
         action: { label: "Open", onClick: () => window.open(`${app.app.htmlUrl.replace("/apps/", "/settings/apps/")}/advanced`, "_blank", "noopener") },
+      });
+      else if (mode?.kind === "token" && mode.signedIn) toast("GitHub disconnected", {
+        description: "The sign-in still works on GitHub. Revoke it there if you don't need it.",
+        action: { label: "Open", onClick: () => window.open(APPLICATIONS_URL, "_blank", "noopener") },
       });
     }
     return (
@@ -101,15 +111,30 @@ export function GithubAccount({ compact }: { compact?: boolean }) {
 
   return (
     <div className="space-y-2">
-      <Button size="sm" className="h-8 gap-1.5" disabled={!!busy} onClick={() => void run("create", () => connectApp())}>
-        {busy === "create" ? <Spinner /> : <GithubMark className="size-3.5" />} Connect GitHub
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Noveo's own sign-in leads; gh's follows the app, opt-in. */}
+        {signIn.available && signIn.official && <SignInButton signIn={signIn} primary disabled={!!busy} />}
+        <Button size="sm" variant={signIn.available && signIn.official ? "outline" : "default"} className="h-8 gap-1.5" disabled={!!busy || signIn.busy} onClick={() => void run("create", () => connectApp())}>
+          {busy === "create" ? <Spinner /> : <GithubMark className="size-3.5" />} {signIn.available && signIn.official ? "Make a Noveo app" : "Connect GitHub"}
+        </Button>
+        {signIn.available && !signIn.official && <SignInButton signIn={signIn} disabled={!!busy} />}
+      </div>
+      <GithubSignInStatus busy={signIn.busy} code={signIn.code} error={signIn.error} cancel={signIn.cancel} />
+      {signIn.notice}
       {error && <p className="text-xs text-destructive">{error}</p>}
       <p className="text-2xs leading-relaxed text-muted-foreground">
         GitHub makes a private Noveo app in your account, and you choose which repositories it can use. Its key stays in this browser.{" "}
         <Button size="inline" variant="link" className="text-2xs text-foreground underline underline-offset-2" onClick={() => setUseTokenForm(true)}>Use a token instead</Button>
       </p>
     </div>
+  );
+}
+
+function SignInButton({ signIn, primary, disabled }: { signIn: ReturnType<typeof useGithubSignIn>; primary?: boolean; disabled: boolean }) {
+  return (
+    <Button size="sm" variant={primary ? "default" : "outline"} className="h-8 gap-1.5" disabled={disabled || signIn.busy} onClick={signIn.start}>
+      {signIn.busy ? <Spinner /> : primary && <GithubMark className="size-3.5" />} Sign in with GitHub
+    </Button>
   );
 }
 

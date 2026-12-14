@@ -1,7 +1,11 @@
 // The Deploy dialog's band: points in the boot scene's language (voidField.ts) that form
 // the chosen provider's mark, stream up and away while a deploy runs, settle into a check
-// when it's live, and scatter red when it fails. One THREE.Points draw; motion is in the
-// vertex shader. Loaded on first open (it pulls in three) and disposed on close.
+// when it's live, and scatter red when it fails. For a provider that refuses browser tabs
+// ("bridge"), three marks (this tab, your computer, the provider) with a stream that goes
+// through the computer, and a direct one that breaks up halfway. For an unofficial sign-in's
+// notice ("signin"), you, Noveo acting for you (as the CLI whose sign-in it uses) and
+// the provider, with the stream running through Noveo. The marks come from ./trio.ts. One THREE.Points draw;
+// motion is in the vertex shader. Loaded on first open (it pulls in three) and disposed on close.
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -14,11 +18,16 @@ import {
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
+import type { TrioMark } from "./trio";
 
-export type LaunchMode = "idle" | "launch" | "done" | "error";
+export type LaunchMode = "idle" | "launch" | "done" | "error" | "bridge" | "signin";
 export type LaunchScene = {
   /** The shape the points form: SVG path data in a 24×24 box, filled or stroked. */
-  setShape(path: string, opts?: { stroke?: number; evenodd?: boolean }): void;
+  /** `accent`: the part drawn in the accent colour (the Noveo mark's dot). */
+  setShape(path: string, opts?: { stroke?: number; evenodd?: boolean; accent?: string }): void;
+  /** Bridge mode's three marks: this tab, your computer, and the provider's (SVG path data). */
+  /** Bridge and sign-in modes: three marks across the band, left to right (./trio.ts). */
+  setTrio(marks: TrioMark[]): void;
   setMode(mode: LaunchMode): void;
   setColors(c: { fg: string; accent: string; ok: string; bad: string; dark: boolean }): void;
   dispose(): void;
@@ -33,16 +42,28 @@ uniform float uDpr;
 uniform vec2 uCenter;
 uniform float uScale;
 uniform vec2 uSize;
+uniform float uBridge;
+uniform float uBroken;
+uniform vec2 uNodeL;
+uniform vec2 uNodeM;
+uniform vec2 uNodeR;
 attribute vec2 aFrom;
 attribute vec2 aTo;
 attribute vec4 aSeed;   // x: order, y: phase, z: speed, w: size
 attribute float aDust;  // 1: a background mote, never part of the shape
+attribute float aAccent; // 1: on the mark's accent part (the Noveo mark's dot)
+attribute float aRole;  // bridge mode: 0 a mark, 1 the stream through your computer, 2 the direct one that breaks up
 varying float vAlpha;
 varying float vDust;
+varying float vRole;
+varying float vAccent;
+
+vec2 bez(vec2 a, vec2 c, vec2 b, float t) { return mix(mix(a, c, t), mix(c, b, t), t); }
 
 void main() {
   vec2 shape = mix(aFrom, aTo, smoothstep(aSeed.x * 0.45, aSeed.x * 0.45 + 0.55, uMix));
-  vec2 home = uCenter + shape * uScale
+  vec2 center = uCenter - vec2(0.0, uBridge * uSize.y * 0.08);
+  vec2 home = center + shape * uScale
     + vec2(sin(uTime * 1.2 + aSeed.y * 7.0), cos(uTime * 1.05 + aSeed.y * 5.0)) * 0.7;
 
   // Motes drift slowly across the band.
@@ -61,15 +82,38 @@ void main() {
   float ang = aSeed.y;
   vec2 thrown = home + vec2(cos(ang), sin(ang)) * uScatter * (30.0 + 90.0 * aSeed.z) + vec2(0.0, uScatter * uScatter * 18.0);
 
+  // Bridge: the stream dips from this tab into your computer and on to the provider; the
+  // direct arc climbs toward the provider and breaks up at its top.
+  float f = fract(aSeed.y * 0.159 + uTime * (0.16 + 0.12 * aSeed.z));
+  float wob = sin(aSeed.y * 13.0 + uTime * 2.0) * 2.0;
+  float seg = step(0.5, f);
+  float t = fract(f * 2.0);
+  vec2 dip = vec2(0.0, uSize.y * 0.16);
+  vec2 relay = seg < 0.5 ? bez(uNodeL, (uNodeL + uNodeM) * 0.5 + dip, uNodeM, t) : bez(uNodeM, (uNodeM + uNodeR) * 0.5 + dip, uNodeR, t);
+  relay.y += wob;
+  float ends = smoothstep(0.12, 0.3, t) * (1.0 - smoothstep(0.7, 0.88, t));
+  float d = f * 0.5;
+  vec2 apex = vec2((uNodeL.x + uNodeR.x) * 0.5, uNodeL.y - uSize.y * 0.62);
+  vec2 direct = bez(uNodeL, apex, uNodeR, d) + vec2(0.0, wob);
+  float burst = smoothstep(0.4, 0.5, d);
+  direct += vec2(cos(aSeed.y * 3.0), sin(aSeed.y * 5.0)) * burst * (8.0 + 16.0 * aSeed.z);
+  float broken = step(1.5, aRole) * uBroken;
+  vec2 flow = mix(relay, direct, broken);
+  float flowing = uBridge * step(0.5, aRole) * (1.0 - aDust);
+
   vec2 pos = mix(home, plume, stream);
   pos = mix(pos, thrown, uScatter * (1.0 - aDust));
+  pos = mix(pos, flow, flowing);
   pos = mix(pos, dust, aDust);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
   float size = mix(1.6 + 1.2 * aSeed.w, 1.0 + 0.9 * aSeed.w, aDust);
   gl_PointSize = size * uDpr;
   float fade = 1.0 - stream * smoothstep(0.35, 1.0, k);
-  vAlpha = mix(0.9 * fade * (1.0 - 0.55 * uScatter), 0.10 + 0.14 * aSeed.w, aDust);
+  float flowAlpha = mix(0.85 * ends, 0.75 * smoothstep(0.0, 0.08, d) * (1.0 - burst), broken);
+  vAlpha = mix(mix(0.9 * fade * (1.0 - 0.55 * uScatter), flowAlpha, flowing), 0.10 + 0.14 * aSeed.w, aDust);
   vDust = aDust;
+  vRole = (step(0.5, aRole) + broken) * flowing;
+  vAccent = aAccent * (1.0 - flowing) * (1.0 - aDust);
 }`;
 
 const FRAG = /* glsl */ `
@@ -77,14 +121,22 @@ uniform vec3 uColor;
 uniform vec3 uTint;
 uniform float uTintMix;
 uniform float uOpacity;
+uniform vec3 uAccent;
+uniform vec3 uBad;
 varying float vAlpha;
 varying float vDust;
+varying float vRole;
+varying float vAccent;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
   float alpha = (1.0 - smoothstep(0.12, 0.5, d)) * vAlpha * uOpacity; // edges in order: reversed ones are undefined in GLSL
-  gl_FragColor = vec4(mix(uColor, uTint, uTintMix * (1.0 - vDust)), alpha);
+  vec3 col = mix(uColor, uTint, uTintMix * (1.0 - vDust));
+  col = mix(col, uAccent, max(clamp(vRole, 0.0, 1.0), vAccent));
+  col = mix(col, uBad, clamp(vRole - 1.0, 0.0, 1.0));
+  gl_FragColor = vec4(col, alpha);
 }`;
+
 
 /**
  * A CSS colour as a three.js Color. `exact` keeps its sRGB values as they are: this raw shader
@@ -109,8 +161,11 @@ function mulberry(seed: number) {
   };
 }
 
-/** `n` points inside (or along) an SVG path, centred, in units where the 24-box spans -1..1. */
-function sample(path: string, n: number, rand: () => number, opts: { stroke?: number; evenodd?: boolean }): Float32Array {
+/**
+ * `n` points inside (or along) an SVG path, centred, in units where the 24-box spans -1..1, and
+ * which of them fall on `opts.accent` (a part of the path, like the Noveo mark's dot).
+ */
+function sample(path: string, n: number, rand: () => number, opts: { stroke?: number; evenodd?: boolean; accent?: string }): { pts: Float32Array; accent: Uint8Array } {
   const R = 160;
   const cv = document.createElement("canvas");
   cv.width = cv.height = R;
@@ -134,13 +189,18 @@ function sample(path: string, n: number, rand: () => number, opts: { stroke?: nu
     }
   }
   const out = new Float32Array(n * 2);
+  const accent = new Uint8Array(n);
+  const part = opts.accent ? new Path2D(opts.accent) : null;
+  if (part) g.lineWidth = 1.2; // a little past the part's edge, where the fill's anti-aliasing lands
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, half = R / 2;
   for (let i = 0; i < n; i++) {
     const j = Math.floor(rand() * (hits.length / 2)) * 2;
-    out[i * 2] = (hits[j]! - cx + rand() - 0.5) / half;
-    out[i * 2 + 1] = (hits[j + 1]! - cy + rand() - 0.5) / half;
+    const hx = hits[j]!, hy = hits[j + 1]!;
+    out[i * 2] = (hx - cx + rand() - 0.5) / half;
+    out[i * 2 + 1] = (hy - cy + rand() - 0.5) / half;
+    if (part && (g.isPointInPath(part, hx + 0.5, hy + 0.5) || g.isPointInStroke(part, hx + 0.5, hy + 0.5))) accent[i] = 1;
   }
-  return out;
+  return { pts: out, accent };
 }
 
 export function createLaunchScene(container: HTMLElement, opts: { still?: boolean; onLost?: () => void } = {}): LaunchScene {
@@ -159,9 +219,17 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
   const to = new Float32Array(count * 2);
   const seed = new Float32Array(count * 4);
   const dust = new Float32Array(count);
+  const role = new Float32Array(count);
+  /** Bridge mode: which mark a point forms (0 tab, 1 computer, 2 provider), when it isn't in a stream. */
+  const node = new Uint8Array(count);
+
   for (let i = 0; i < count; i++) {
     seed.set([rand(), rand() * 6.2832, rand(), rand()], i * 4);
     dust[i] = rand() < 0.16 ? 1 : 0;
+    const r = rand();
+    role[i] = r < 0.17 ? 1 : r < 0.25 ? 2 : 0;
+    const n = rand();
+    node[i] = n < 0.27 ? 0 : n < 0.57 ? 1 : 2;
   }
   const geometry = new BufferGeometry();
   const aFrom = new BufferAttribute(from, 2);
@@ -170,6 +238,10 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
   geometry.setAttribute("aTo", aTo);
   geometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
   geometry.setAttribute("aDust", new BufferAttribute(dust, 1));
+  geometry.setAttribute("aRole", new BufferAttribute(role, 1));
+  const accentOf = new Float32Array(count);
+  const aAccent = new BufferAttribute(accentOf, 1);
+  geometry.setAttribute("aAccent", aAccent);
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(count * 3), 3));
   geometry.boundingSphere = null;
 
@@ -177,6 +249,8 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
     uTime: { value: 0 }, uMix: { value: 1 }, uLaunch: { value: 0 }, uScatter: { value: 0 }, uDpr: { value: 1 },
     uCenter: { value: [0, 0] as [number, number] }, uScale: { value: 40 }, uSize: { value: [1, 1] as [number, number] },
     uColor: { value: new Color(0x222222) }, uTint: { value: new Color(0x3b6ff5) }, uTintMix: { value: 0 }, uOpacity: { value: opts.still ? 1 : 0 },
+    uBridge: { value: 0 }, uBroken: { value: 0 }, uNodeL: { value: [0, 0] as [number, number] }, uNodeM: { value: [0, 0] as [number, number] }, uNodeR: { value: [0, 0] as [number, number] },
+    uAccent: { value: new Color(0x3b6ff5) }, uBad: { value: new Color(0xe5484d) },
   };
   const material = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: NormalBlending });
   const points = new Points(geometry, material);
@@ -185,7 +259,9 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
 
   // Goals the uniforms ease toward.
   let mode: LaunchMode = "idle";
-  const goal = { launch: 0, scatter: 0, tint: 0 };
+  const goal = { launch: 0, scatter: 0, tint: 0, bridge: 0 };
+  /** Bridge mode's marks, sampled once per provider: tab, computer, provider. */
+  let bridge: { samples: { pts: Float32Array; accent: Uint8Array }[] } | null = null;
   const tints = { accent: new Color(), ok: new Color(), bad: new Color() };
   let w = 0, h = 0;
   const resize = () => {
@@ -201,6 +277,12 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
     uniforms.uSize.value = [w, h];
     uniforms.uCenter.value = [w / 2, h * 0.54];
     uniforms.uScale.value = Math.min(h * 0.32, 52);
+    // Bridge mode's marks: spread across the band (LaunchBand's labels sit under the same spots).
+    const spread = Math.min(w * 0.32, 200), y = h * 0.46;
+    uniforms.uNodeL.value = [w / 2 - spread, y];
+    uniforms.uNodeM.value = [w / 2, y];
+    uniforms.uNodeR.value = [w / 2 + spread, y];
+    if (bridge) layoutBridge(false);
     if (opts.still) draw();
   };
   const draw = () => { if (w && h) renderer.render(scene, camera); };
@@ -217,6 +299,7 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
     uniforms.uScatter.value += (goal.scatter - uniforms.uScatter.value) * e(3.2);
     uniforms.uTintMix.value += (goal.tint - uniforms.uTintMix.value) * e(3);
     uniforms.uOpacity.value += (1 - uniforms.uOpacity.value) * e(3);
+    uniforms.uBridge.value += (goal.bridge - uniforms.uBridge.value) * e(2.4);
     draw();
   };
   const run = () => { if (alive && !raf && !opts.still && document.visibilityState === "visible") { last = performance.now(); raf = requestAnimationFrame(frame); } };
@@ -235,30 +318,64 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
     uniforms.uLaunch.value = 0; // a still frame shows the shape, not a plume
     uniforms.uScatter.value = goal.scatter * 0.35;
     uniforms.uTintMix.value = goal.tint;
+    uniforms.uBridge.value = goal.bridge;
     draw();
   };
 
   let shapeKey = "";
+
+  /** Points onto the three marks, in shape units around the centre. `ease`: from where they are now. */
+  const layoutBridge = (ease: boolean) => {
+    if (!bridge || !w) return;
+    const m = uniforms.uMix.value;
+    if (ease) for (let i = 0; i < count * 2; i++) from[i] = from[i]! + (to[i]! - from[i]!) * m;
+    const unit = uniforms.uScale.value, spread = Math.min(w * 0.32, 200) / unit;
+    const at = [-spread, 0, spread], size = [0.5, 0.55, 0.68];
+    for (let i = 0; i < count; i++) {
+      const k = node[i]!, s = bridge.samples[k]!;
+      to[i * 2] = at[k]! + s.pts[i * 2]! * size[k]!;
+      to[i * 2 + 1] = s.pts[i * 2 + 1]! * size[k]!;
+      accentOf[i] = s.accent[i]!;
+    }
+    aFrom.needsUpdate = aTo.needsUpdate = aAccent.needsUpdate = true;
+    if (ease) uniforms.uMix.value = 0;
+  };
   return {
     setShape(path, o = {}) {
-      const key = `${path}|${o.stroke ?? ""}`;
+      const key = `${path}|${o.stroke ?? ""}|${o.accent ?? ""}`;
       if (key === shapeKey) return;
       const first = !shapeKey;
       shapeKey = key;
+      bridge = null;
       // Start from where the points are now, so a change mid-way stays continuous.
       const m = uniforms.uMix.value;
       for (let i = 0; i < count * 2; i++) from[i] = first ? 0 : from[i]! + (to[i]! - from[i]!) * m;
-      to.set(sample(path, count, mulberry(0x51 + path.length), o));
+      const s = sample(path, count, mulberry(0x51 + path.length), o);
+      to.set(s.pts);
+      accentOf.set(s.accent);
       if (first) for (let i = 0; i < count * 2; i++) from[i] = to[i]! * 0.15; // the first shape grows out of its centre
-      aFrom.needsUpdate = aTo.needsUpdate = true;
+      aFrom.needsUpdate = aTo.needsUpdate = aAccent.needsUpdate = true;
       uniforms.uMix.value = 0;
+      settle();
+    },
+    setTrio(marks) {
+      const key = JSON.stringify(marks);
+      if (key === shapeKey) return;
+      const first = !shapeKey;
+      shapeKey = key;
+      const r = mulberry(0x77 + key.length);
+      bridge = { samples: marks.map((m) => sample(m.path, count, r, { stroke: m.stroke, evenodd: m.evenodd, accent: m.accent })) };
+      if (first) from.fill(0);
+      layoutBridge(true);
       settle();
     },
     setMode(next) {
       mode = next;
       goal.launch = mode === "launch" ? 1 : 0;
       goal.scatter = mode === "error" ? 1 : 0;
-      goal.tint = mode === "idle" ? 0 : 1;
+      goal.tint = mode === "idle" || mode === "bridge" || mode === "signin" ? 0 : 1;
+      goal.bridge = mode === "bridge" || mode === "signin" ? 1 : 0;
+      uniforms.uBroken.value = mode === "bridge" ? 1 : 0;
       uniforms.uTint.value.copy(mode === "done" ? tints.ok : mode === "error" ? tints.bad : tints.accent);
       settle();
     },
@@ -268,6 +385,8 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
       tints.accent.copy(cssColor(c.accent, x));
       tints.ok.copy(cssColor(c.ok, x));
       tints.bad.copy(cssColor(c.bad, x));
+      uniforms.uAccent.value.copy(tints.accent);
+      uniforms.uBad.value.copy(tints.bad);
       uniforms.uTint.value.copy(mode === "done" ? tints.ok : mode === "error" ? tints.bad : tints.accent);
       material.blending = c.dark ? AdditiveBlending : NormalBlending;
       material.needsUpdate = true;

@@ -5,6 +5,8 @@
 import { anthropic } from "./anthropicOAuth";
 import { eurouter } from "./eurouter";
 import { huggingface } from "./huggingface";
+import { kimi } from "./kimi";
+import { mistral } from "./mistral";
 import { openai } from "./openai";
 import { openrouter } from "./openrouter";
 import { pollinations } from "./pollinations";
@@ -14,7 +16,7 @@ import type { OAuthProvider } from "./types";
 export type { DeviceCode, OAuthProvider, OAuthStatus, OAuthWarning, PasteRequest } from "./types";
 
 /** Every provider this build knows, in display order (including unavailable ones). */
-export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [vercel, openai, anthropic, openrouter, huggingface, pollinations, eurouter];
+export const OAUTH_PROVIDERS: readonly OAuthProvider[] = [vercel, openai, anthropic, mistral, kimi, openrouter, huggingface, pollinations, eurouter];
 
 export type OAuthId = OAuthProvider["id"];
 

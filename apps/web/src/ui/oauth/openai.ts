@@ -50,6 +50,7 @@ export const openai: OAuthProvider = {
     ],
     acknowledge: "I understand, and I take responsibility and liability for it.",
     confirm: "Continue to OpenAI",
+    picture: { provider: "OpenAI", providerMark: MARKS.openai, cli: "Codex CLI" },
   },
   available: () => true,
   status: () => status,

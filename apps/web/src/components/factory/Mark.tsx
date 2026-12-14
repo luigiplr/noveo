@@ -7,7 +7,7 @@ const ARCH_DOT = { cx: 52, cy: 16, r: 5 } as const;
 type Props = {
   className?: string;
   style?: CSSProperties;
-  /** The dot in the accent blue. Off: everything in currentColor. */
+  /** The dot in the accent blue, as the mark always has it. Off only where one colour is a must. */
   color?: boolean;
   strokeWidth?: number;
   /** Extra props for the stroke (a draw animation, a dash pattern). */
@@ -16,7 +16,7 @@ type Props = {
   dot?: SVGProps<SVGCircleElement>;
 };
 
-export function Mark({ className, style, color = false, strokeWidth = 6, stroke, dot }: Props) {
+export function Mark({ className, style, color = true, strokeWidth = 6, stroke, dot }: Props) {
   return (
     <svg viewBox="0 0 64 64" className={className} style={style} aria-hidden fill="none">
       <path d={ARCH_PATH} stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" {...stroke} />

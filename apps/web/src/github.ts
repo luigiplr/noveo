@@ -3,8 +3,9 @@
 //
 // - Connect: the visitor's own GitHub App (src/githubApp.ts: made from a manifest, installed on
 //   the repositories they pick), or a pasted fine-grained token checked against /user. Either
-//   is kept in this browser (IndexedDB) only. GitHub's OAuth device flow (github.com/login/*)
-//   has no CORS, so there is no plain "sign in with GitHub".
+//   is kept in this browser (IndexedDB) only. With the Noveo Network extension or a paired
+//   Noveo Relay, also GitHub's device code sign-in (src/githubSignIn.ts): github.com/login/*
+//   has no CORS, so those two requests go through them; its token is kept like a pasted one.
 // - The API is Octokit (@octokit/rest) on api.github.com, which allows CORS.
 // - Import: the git tree API lists a commit's files; each file comes from the blobs API (with
 //   a token) or raw.githubusercontent.com (a public repository, no token, no API quota).
@@ -16,11 +17,12 @@
 import type { Octokit } from "@octokit/rest";
 import { kv } from "@/ui/kv";
 import type { GithubApp } from "@/githubApp";
+import type { SignInTab } from "@/ui/signInTab";
 
 export type GithubAccount = { login: string; name: string | null; avatarUrl: string; id: number };
 /** A pasted token, or the visitor's GitHub App and (once they've picked repositories) its installation. */
 type Saved =
-  | { token: string; account: GithubAccount; scopes?: string; app?: undefined }
+  | { token: string; account: GithubAccount; scopes?: string; app?: undefined; signedIn?: boolean }
   | { app: GithubApp; installationId: number | null; account: GithubAccount; token?: undefined };
 
 const KEY = "github.credentials";
@@ -36,9 +38,9 @@ export async function loadGithub(): Promise<Saved | null> {
 }
 
 /** How GitHub is connected: the visitor's app (and whether it has repositories yet), a token, or not at all. */
-export type GithubMode = { kind: "app"; app: GithubApp; installationId: number | null } | { kind: "token" } | null;
+export type GithubMode = { kind: "app"; app: GithubApp; installationId: number | null } | { kind: "token"; signedIn: boolean } | null;
 export const githubMode = (): GithubMode =>
-  cached?.app ? { kind: "app", app: cached.app, installationId: cached.installationId } : cached ? { kind: "token" } : null;
+  cached?.app ? { kind: "app", app: cached.app, installationId: cached.installationId } : cached ? { kind: "token", signedIn: !!cached.signedIn } : null;
 
 /**
  * An Octokit with the saved token or the app's installation (null: anonymous; with neither: public data only, 60
@@ -69,6 +71,19 @@ export const statusOf = (e: unknown) => {
 export async function signInWithToken(t: string): Promise<GithubAccount> {
   t = t.trim();
   if (!/^(github_pat_|ghp_|gho_|ghu_)[A-Za-z0-9_]+$/.test(t)) throw new Error("That doesn't look like a GitHub token (github_pat_…, ghp_…).");
+  return saveToken(t, false);
+}
+
+/**
+ * GitHub's device code sign-in (src/githubSignIn.ts), inside the click: `tab` goes to GitHub's
+ * code page, `onCode` shows the code. Needs the extension or a paired Relay.
+ */
+export async function signInWithDevice(tab: SignInTab, signal: AbortSignal, onCode: (code: string) => void): Promise<GithubAccount> {
+  const { githubDeviceToken } = await import("@/githubSignIn");
+  return saveToken(await githubDeviceToken(tab, signal, onCode), true);
+}
+
+async function saveToken(t: string, signedIn: boolean): Promise<GithubAccount> {
   let r;
   try {
     r = await (await octokit(t)).rest.users.getAuthenticated();
@@ -76,7 +91,7 @@ export async function signInWithToken(t: string): Promise<GithubAccount> {
     throw statusOf(e) === 401 ? new Error("GitHub did not accept that token.") : e;
   }
   const u = r.data;
-  cached = { token: t, account: { login: u.login, name: u.name ?? null, avatarUrl: u.avatar_url, id: u.id }, scopes: r.headers["x-oauth-scopes"] };
+  cached = { token: t, account: { login: u.login, name: u.name ?? null, avatarUrl: u.avatar_url, id: u.id }, scopes: r.headers["x-oauth-scopes"], ...(signedIn ? { signedIn } : {}) };
   await kv.set(KEY, cached);
   changed();
   return cached.account;

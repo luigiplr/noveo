@@ -20,6 +20,8 @@ import type { DeployRecord, LogLine, ProjectDeployPrefs } from "@/deploy/types";
 import { useFactory } from "@/ui/factory";
 import { openWpDialog } from "@/wp/dialogs";
 import { AgentHandoff } from "./AgentHandoff";
+import { noticeTrio, SignInNoticePage } from "../SignInNotice";
+import type { OAuthWarning } from "@/ui/oauth";
 import { useCodeFolders, WpLivePanel } from "./WpLivePanel";
 import { exec } from "@/linux";
 import { RELAY_EVENT } from "@/relay";
@@ -64,6 +66,8 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const ids = targetsFor(kind).filter((p) => !targetOf(p).own);
   const firstTarget = ids.includes("vercel") ? "vercel" : ids[0] ?? "zip";
   const [handoff, setHandoff] = useState(false);
+  // An unofficial sign-in's notice, as a step of this dialog (SignInNotice.tsx); `go` starts it.
+  const [notice, setNotice] = useState<{ warning: OAuthWarning; go: () => void } | null>(null);
 
   const status = useDeployRun((s) => s.status);
   const runProvider = useDeployRun((s) => s.provider);
@@ -80,7 +84,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [pickedFor, setPickedFor] = useState<string | null>(null);
   if (pickKey !== pickedFor) {
     setPickedFor(pickKey);
-    if (!open) setHandoff(false);
+    if (!open) { setHandoff(false); setNotice(null); }
     if (open && prefs) {
       if (status === "running" && runProvider) setTarget(runProvider);
       else {
@@ -94,6 +98,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const choose = (t: ProviderId) => {
     if (status === "running") return;
     setTarget(t);
+    setNotice(null);
     setName(prefs?.names[t] ?? nameFor(t, projectName));
     if (status !== "idle") resetDeploy();
   };
@@ -133,7 +138,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const running = status === "running";
   const waitingLinux = !fixture && !linuxReady;
   const zipDone = showRun && status === "done" && !t.host;
-  const mode = !showRun || zipDone ? "idle" : running ? "launch" : status === "done" ? "done" : "error";
+  const mode = blocked && !showRun ? "bridge" : !showRun || zipDone ? "idle" : running ? "launch" : status === "done" ? "done" : "error";
 
   // The security check runs first (./security): a must fix holds the publish until it's fixed or waived.
   const security = useSecurityGate(pid, open && hosting);
@@ -151,8 +156,11 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
-        {open && <LaunchBand provider={target} mode={mode} className="h-32 sm:h-40" />}
+        {open && <LaunchBand provider={target} mode={notice ? "signin" : mode} trio={notice ? noticeTrio(notice.warning) : undefined} className="h-32 sm:h-40" />}
 
+        {notice && <SignInNoticePage warning={notice.warning} backLabel="Back" onBack={() => setNotice(null)} onContinue={() => { notice.go(); setNotice(null); }} />}
+
+        <div className="contents" hidden={!!notice}>
         {handoff ? (
           <AgentHandoff
             handoff={{ kind, projectName, file: `${slug(projectName)}.zip`, site, folders: kind === "wordpress" ? (pick.length ? pick : folders ?? []) : undefined }}
@@ -216,7 +224,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <>
               {target === "noveo" && (account ? <NoveoAccountRow email={account.email} name={account.name} /> : <SignInPanel title="Sign in to host on Noveo" line="Your code, chats and keys stay in this browser. We keep your email and the sites you publish." />)}
               {t.liveSite && <WpLivePanel site={site} folders={folders} pick={pick} onPick={setPick} />}
-              {tokenTarget && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
+              {tokenTarget && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} onNotice={(warning, go) => setNotice({ warning, go })} />)}
               {connected && !t.liveSite && (
                 <div className="flex h-9 items-center rounded-md border bg-background pr-3 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
                   <Input
@@ -273,6 +281,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           )}
         </DialogFooter>
         </>)}
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -409,13 +418,27 @@ function DatabaseRow({ projectId, linuxReady, fromSecrets, onChange }: { project
   );
 }
 
-/** A target whose API answers servers only, before the extension or a Relay is there to call it. */
+/**
+ * A target whose API answers servers only, before the extension or a Relay is there to call it.
+ * The band above draws the route (launchField.ts "bridge"); this says it in words, and that a
+ * running Relay is picked up on its own (useReachBlocked pairs it).
+ */
 function BridgePanel({ provider }: { provider: ProviderId }) {
+  const label = targetOf(provider).label;
   return (
-    <div className="space-y-1 rounded-lg border px-3.5 py-3">
-      <p className="text-ui font-medium">{targetOf(provider).label} doesn't take deploys from a browser tab</p>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {EXTENSION_OFFERED ? "Add the Noveo Network extension or Noveo Relay to send it from your own browser or computer." : "Add Noveo Relay, the menu bar app, to send it from your own computer."}
+    <div className="space-y-2.5 rounded-lg border px-3.5 py-3">
+      <div className="space-y-1">
+        <p className="text-ui font-medium">Send it through your computer</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {label}'s API doesn't answer browser tabs.{" "}
+          {EXTENSION_OFFERED
+            ? "Noveo Relay, a small menu bar app, or the Noveo Network extension sends the deploy from your own computer instead."
+            : "Noveo Relay, a small menu bar app, sends the deploy from your own computer instead."}{" "}
+          Nothing goes through our servers.
+        </p>
+      </div>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Spinner className="size-3" /> {EXTENSION_OFFERED ? "Looking for either one" : "Looking for Noveo Relay"}. It connects as soon as it's running.
       </p>
     </div>
   );

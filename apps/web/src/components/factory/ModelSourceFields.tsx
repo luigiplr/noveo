@@ -39,8 +39,8 @@ export function QuickSignIn({ active, onChoose, onSignedIn }: { active: PresetId
   // start() runs inside the click itself, so the browser lets its pop-up open.
   function signIn(p: OAuthProvider) {
     if (p.status().signedIn) return onSignedIn(p.id);
-    // Copy-code sign-ins need the form below; its button shows the consent warning.
-    if (p.flow === "paste") return onChoose(p.id);
+    // Copy-code sign-ins need the form below, and an unofficial one shows its notice first: both start there.
+    if (p.flow === "paste" || p.warning) return onChoose(p.id);
     start(p);
   }
 

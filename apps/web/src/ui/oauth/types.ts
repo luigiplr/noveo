@@ -17,8 +17,16 @@ export type OAuthStatus = {
 export type DeviceCode = { userCode: string; verificationUrl: string; expiresAt: number };
 /** A provider's copy-code page and the input it needs back. */
 export type PasteRequest = { url: string; message: string; placeholder?: string };
-/** An experimental provider's warning. Settings shows it before every sign-in. */
-export type OAuthWarning = { title: string; points: string[]; acknowledge: string; confirm: string };
+/**
+ * An experimental provider's warning. Settings shows it before every sign-in. `notice`: a calmer
+ * one for a sign-in that works like the provider's own CLI (no warning sign, no checkbox; the
+ * acknowledgement is the line above Continue).
+ */
+export type OAuthWarning = {
+  title: string; points: string[]; acknowledge: string; confirm: string; notice?: boolean;
+  /** Its picture (SignInNotice's band): you, Noveo acting for you as `cli`, and the provider. Without one, the warning sign. */
+  picture?: { provider: string; providerMark: string; providerEvenOdd?: boolean; cli: string; cliMark?: string };
+};
 
 type StartOptions = {
   signal?: AbortSignal;

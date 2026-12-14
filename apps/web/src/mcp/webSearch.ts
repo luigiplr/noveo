@@ -2,7 +2,9 @@
 // ships the same two), then the model provider's own search, then open sources.
 //
 // In order, the first that answers wins (all allow browser requests, checked 2026-12-12):
-// 1. A key the user added (Settings → Web search): Exa (raises its limit) or Tavily.
+// 1. The service the user chose (Settings → Web search), signed in or with a pasted key: Exa
+//    (raises its limit) or Tavily. Signed in, Tavily is reached through its MCP server, which
+//    blocks browser requests, so that one needs the extension or Relay (searchSignIn.ts).
 // 2. Exa's hosted MCP, mcp.exa.ai: whole-web search, no key at a free rate limit.
 // 3. Parallel's hosted MCP, search.parallel.ai: whole-web search, no key.
 // 4. The model provider's own web search (providerSearch.ts), billed to the user's provider.
@@ -21,8 +23,8 @@ export type SearchProvider = "builtin" | "exa" | "tavily";
 export type SearchSettings = { provider: SearchProvider; apiKey: string };
 export const SEARCH_PROVIDERS: Array<{ id: SearchProvider; label: string; keyUrl?: string; note: string }> = [
   { id: "builtin", label: "Built in", note: "No key. Exa and Parallel's free search, your model provider's own search, and the bundled docs, GitHub, npm, Stack Overflow and Wikipedia." },
-  { id: "exa", label: "Exa key", keyUrl: "https://dashboard.exa.ai/api-keys", note: "The same Exa search with your own key, for more searches." },
-  { id: "tavily", label: "Tavily key", keyUrl: "https://app.tavily.com/home", note: "Tavily's search with your key." },
+  { id: "exa", label: "Exa", keyUrl: "https://dashboard.exa.ai/api-keys", note: "The same Exa search on your own account, for more searches." },
+  { id: "tavily", label: "Tavily", keyUrl: "https://app.tavily.com/home", note: "Tavily's search on your own account." },
 ];
 const KEY = "factory.webSearch.v1";
 
@@ -107,8 +109,13 @@ async function webSearch(query: string, limit: number, f: SearchFilters = {}): P
   const q = withOperators(query, f);
   const s = loadSearchSettings();
   const key = s.apiKey.trim();
-  const docs = docsBlock(query);
   const failed: string[] = [];
+  // A sign-in comes before a pasted key. One that has lapsed is noted and the key, if any, used.
+  const signedIn = s.provider === "builtin" ? null : await import("./searchSignIn").then((m) => m.searchToken(s.provider as "exa" | "tavily")).catch((err: unknown) => {
+    failed.push(`${s.provider === "exa" ? "Exa" : "Tavily"}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 160));
+    return null;
+  });
+  const docs = docsBlock(query);
   const attempt = async (name: string, run: () => Promise<string | null>) => {
     try {
       const out = await run();
@@ -120,8 +127,8 @@ async function webSearch(query: string, limit: number, f: SearchFilters = {}): P
   };
 
   let body =
-    (s.provider === "tavily" && key ? await attempt("Tavily", async () => list("Tavily", filterHits(await tavily(query, limit, key, f), f))) : null)
-    ?? (await attempt("Exa", () => exaMcp(q, limit, s.provider === "exa" ? key : "")))
+    (s.provider === "tavily" && (signedIn || key) ? await attempt("Tavily", () => tavily(query, limit, signedIn ? { token: signedIn } : { key }, f)) : null)
+    ?? (await attempt("Exa", () => exaMcp(q, limit, s.provider !== "exa" ? {} : signedIn ? { authorization: `Bearer ${signedIn}` } : key ? { "x-api-key": key } : {})))
     ?? (await attempt("Parallel", () => parallelMcp(q, limit, f)))
     ?? (await attempt("provider", async () => {
       const { providerSearch } = await import("./providerSearch");
@@ -175,8 +182,8 @@ async function mcpCall(url: string, tool: string, args: unknown, headers: Record
 const cut = (t: string) => (t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)}\n…(cut; web_fetch a URL above for the whole page)` : t);
 
 // https://docs.exa.ai/reference/exa-mcp: "No API key is needed to try search and fetch, at a free rate limit."
-async function exaMcp(q: string, n: number, key: string): Promise<string | null> {
-  const text = await mcpCall("https://mcp.exa.ai/mcp", "web_search_exa", { query: q, numResults: n }, key ? { "x-api-key": key } : {});
+async function exaMcp(q: string, n: number, auth: Record<string, string>): Promise<string | null> {
+  const text = await mcpCall("https://mcp.exa.ai/mcp", "web_search_exa", { query: q, numResults: n }, auth);
   return text.trim() ? `Results from Exa:\n\n${cut(text)}` : null;
 }
 
@@ -188,16 +195,24 @@ async function parallelMcp(q: string, n: number, f: SearchFilters = {}): Promise
   return hits.length ? cut(list("Parallel", hits)) : null;
 }
 
-// https://docs.tavily.com/documentation/api-reference/endpoint/search
-async function tavily(q: string, n: number, key: string, f: SearchFilters = {}): Promise<Hit[]> {
+// https://docs.tavily.com/documentation/api-reference/endpoint/search. A pasted key calls the API;
+// a sign-in's token works only on Tavily's MCP server, whose tavily_search takes the same fields.
+async function tavily(q: string, n: number, auth: { key: string } | { token: string }, f: SearchFilters = {}): Promise<string | null> {
   const inc = (f.domains ?? []).filter((d) => !d.trim().startsWith("-")).map(host).filter(Boolean);
   const exc = (f.domains ?? []).filter((d) => d.trim().startsWith("-")).map(host).filter(Boolean);
-  const j = await (await http("https://api.tavily.com/search", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({ query: q, max_results: n, ...(inc.length ? { include_domains: inc } : {}), ...(exc.length ? { exclude_domains: exc } : {}), ...(f.recency ? { time_range: f.recency } : {}) }),
-  })).json();
-  return (j.results ?? []).map((r: { title?: string; url: string; content?: string }) => ({ title: r.title ?? r.url, url: r.url, snippet: strip(r.content ?? "").slice(0, 400) }));
+  const args = { query: q, max_results: n, ...(inc.length ? { include_domains: inc } : {}), ...(exc.length ? { exclude_domains: exc } : {}), ...(f.recency ? { time_range: f.recency } : {}) };
+  let j: { results?: Array<{ title?: string; url: string; content?: string }> };
+  if ("token" in auth) {
+    const text = await mcpCall("https://mcp.tavily.com/mcp", "tavily_search", args, { authorization: `Bearer ${auth.token}` });
+    try { j = JSON.parse(text); } catch { return text.trim() ? `Results from Tavily:\n\n${cut(text)}` : null; }
+  } else {
+    j = await (await http("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${auth.key}` },
+      body: JSON.stringify(args),
+    })).json();
+  }
+  return list("Tavily", filterHits((j.results ?? []).map((r) => ({ title: r.title ?? r.url, url: r.url, snippet: strip(r.content ?? "").slice(0, 400) })), f));
 }
 
 // --- Open sources, merged -------------------------------------------------------------------

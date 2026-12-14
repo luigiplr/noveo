@@ -6,7 +6,7 @@
 import { Registry } from "@/registry";
 import { accountState, PRO_LIVE } from "@/account/session";
 import { getState } from "@/ui/factory/store";
-import { LOGO_PATHS } from "./logos";
+import { LOGO_PATHS, NOVEO_DOT } from "./logos";
 import { SITES_DOMAIN } from "./noveo";
 import { credentials, type CredentialProvider, type Credentials } from "./store";
 import type { DeployContext, DeployOutcome, DeployRecord, ProviderId } from "./types";
@@ -32,6 +32,8 @@ export type DeployTarget = {
   nameMax: number;
   /** Its mark: SVG path data in a 24×24 box. */
   logo: string;
+  /** The part of the mark drawn in the accent (the Noveo mark's dot). */
+  logoAccent?: string;
   logoEvenOdd?: boolean;
   /** Where a deploy under `name` ends up, as shown before it runs. */
   hostname(name: string, last?: DeployRecord): string;
@@ -98,7 +100,7 @@ export const hostIds = (): ProviderId[] => deployTargets.list().filter((t) => t.
 
 // Pro: hosted by us on noveo.site (./noveo). The account is Noveo's own (src/account), not a token.
 deployTargets.register({
-  id: "noveo", label: "Noveo", blurb: "Hosted by us, with Pro", needsAccount: true, host: true, nameMax: 40, logo: LOGO_PATHS.noveo, own: true, kinds: ["next"],
+  id: "noveo", label: "Noveo", blurb: "Hosted by us, with Pro", needsAccount: true, host: true, nameMax: 40, logo: LOGO_PATHS.noveo, logoAccent: NOVEO_DOT, own: true, kinds: ["next"],
   account: () => accountState().user,
   hostname: (name) => `${name}.${SITES_DOMAIN}`,
   deploy: async (ctx) => (await import("./noveo")).deployNoveo(ctx),

@@ -30,10 +30,11 @@ test("an older saved tunnel choice is automatic, so it never needs a relay the v
   assert.equal(viaRelay(source("custom", "tunnel")), false);
 });
 
-test("OpenAI and Anthropic OAuth always require the relay", () => {
-  for (const preset of ["chatgpt", "oauth-openai", "oauth-anthropic"]) {
+test("OpenAI, Anthropic and Kimi OAuth always require the relay", () => {
+  for (const preset of ["chatgpt", "oauth-openai", "oauth-anthropic", "oauth-kimi"]) {
     assert.equal(relayRequired(source(preset)), true, preset);
     assert.equal(viaRelay(source(preset, "direct")), true, preset);
   }
-  assert.equal(relayRequired(source("oauth-openrouter")), false);
+  // Mistral's sign-in needs it, but its model API allows browser requests.
+  for (const preset of ["oauth-openrouter", "oauth-mistral"]) assert.equal(relayRequired(source(preset)), false, preset);
 });

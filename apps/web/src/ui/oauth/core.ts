@@ -138,6 +138,8 @@ export type Tokens = {
   clientId?: string;
   account?: string;
   detail?: string;
+  /** Headers this sign-in's API calls need besides the token (Mistral's workspace). */
+  headers?: Record<string, string>;
 };
 
 const SKEW_MS = 2 * 60_000;
@@ -159,6 +161,8 @@ export function tokenStore(id: string, refresh?: (t: Tokens) => Promise<Tokens>)
       return cached;
     },
     status: (): OAuthStatus => (cached ? { signedIn: true, account: cached.account, detail: cached.detail } : { signedIn: false }),
+    /** What load() read, without waiting: null before it or when signed out. */
+    current: (): Tokens | null => cached ?? null,
     async save(t: Tokens) {
       cached = t;
       await kv.set(KEY, t);
@@ -204,6 +208,7 @@ const tokensOf = (r: OAuthLib.TokenEndpointResponse, keep?: Partial<Tokens>): To
   ...(typeof r.expires_in === "number" ? { expiresAt: Date.now() + r.expires_in * 1000 } : {}),
   account: keep?.account,
   detail: keep?.detail,
+  headers: keep?.headers,
 });
 
 /** A public client (no secret) of one authorization server. `redirect`: where its sign-in returns (this page's callback by default). */
@@ -213,6 +218,14 @@ export function publicClient(as: OAuthServer, clientId: () => string, { fetch: s
   const setup = async () => {
     const oauth = await oauthLib();
     return { oauth, auth: oauth.None(), net: { [oauth.customFetch]: send ?? netFetch } as const };
+  };
+
+  /** The refresh grant's whole answer, for a provider that keeps more than an access token (Mistral's ID token). */
+  const refreshGrant = async (refreshToken: string) => {
+    const { oauth, auth, net } = await setup();
+    const r = await oauth.refreshTokenGrantRequest(as, client(), auth, refreshToken, net);
+    const t = await oauth.processRefreshTokenResponse(as, client(), r);
+    return { response: t, claims: oauth.getValidatedIdTokenClaims(t) };
   };
 
   return {
@@ -254,10 +267,10 @@ export function publicClient(as: OAuthServer, clientId: () => string, { fetch: s
       return { tokens: tokensOf(t), claims: oauth.getValidatedIdTokenClaims(t) };
     },
 
-    /** RFC 8628: shows the code through onDeviceCode, then polls until the user enters it. */
-    async device(scope: string, { signal, onDeviceCode }: { signal?: AbortSignal; onDeviceCode?: (c: DeviceCode) => void } = {}) {
+    /** RFC 8628: shows the code through onDeviceCode, then polls until the user enters it. `params`: more fields for the first request (an audience). */
+    async device(scope: string, { signal, onDeviceCode, params }: { signal?: AbortSignal; onDeviceCode?: (c: DeviceCode) => void; params?: Record<string, string> } = {}) {
       const { oauth, auth, net } = await setup();
-      const r = await oauth.deviceAuthorizationRequest(as, client(), auth, { scope }, { ...net, signal });
+      const r = await oauth.deviceAuthorizationRequest(as, client(), auth, { scope, ...params }, { ...net, signal });
       const d = await oauth.processDeviceAuthorizationResponse(as, client(), r);
       const expiresAt = Date.now() + d.expires_in * 1000;
       onDeviceCode?.({ userCode: d.user_code, verificationUrl: d.verification_uri_complete ?? d.verification_uri, expiresAt });
@@ -268,7 +281,7 @@ export function publicClient(as: OAuthServer, clientId: () => string, { fetch: s
         try {
           const g = await oauth.deviceCodeGrantRequest(as, client(), auth, d.device_code, { ...net, signal });
           const t = await oauth.processDeviceCodeResponse(as, client(), g);
-          return { tokens: tokensOf(t), claims: oauth.getValidatedIdTokenClaims(t) };
+          return { tokens: tokensOf(t), claims: oauth.getValidatedIdTokenClaims(t), response: t };
         } catch (e) {
           if (oauthError(e)?.error === "authorization_pending") continue;
           if (oauthError(e)?.error === "slow_down") { interval += 5000; continue; }
@@ -279,14 +292,15 @@ export function publicClient(as: OAuthServer, clientId: () => string, { fetch: s
 
     /** The refresh grant, for tokenStore. */
     async refresh(t: Tokens): Promise<Tokens> {
-      const { oauth, auth, net } = await setup();
-      const r = await oauth.refreshTokenGrantRequest(as, client(), auth, t.refreshToken!, net);
-      return tokensOf(await oauth.processRefreshTokenResponse(as, client(), r), t);
+      return tokensOf((await refreshGrant(t.refreshToken!)).response, t);
     },
+
+    refreshGrant,
   };
 }
 
-async function sleep(ms: number, signal?: AbortSignal) {
+/** Waits `ms`, or rejects with an AbortError when `signal` aborts. */
+export async function sleep(ms: number, signal?: AbortSignal) {
   if (signal?.aborted) throw abortError();
   await new Promise<void>((resolve, reject) => {
     const t = setTimeout(resolve, ms);

@@ -9,14 +9,18 @@
 //   Relay: the Relay catches the 8976 callback (desktop relay.rs /oauth/wait?port=8976) and makes
 //   the token requests (relayFirstFetch).
 // Railway: Noveo's own OAuth app ("Login with Railway", a native/public client with PKCE), from
-//   VITE_RAILWAY_CLIENT_ID; hidden without one. Its token endpoint allows CORS from noveo.dev, so
-//   it runs in the tab with the usual popup and callback page (src/ui/oauth/core.ts).
+//   VITE_RAILWAY_CLIENT_ID. Its OAuth endpoints allow CORS from noveo.dev, so it runs in the tab
+//   with the usual popup and callback page (src/ui/oauth/core.ts). Without that app, the Railway
+//   CLI's own client and its device-code sign-in (railwayapp/cli src/oauth.rs), opt-in behind
+//   RAILWAY_WARNING like Cloudflare's: the visitor confirms a code at Railway, nothing comes back
+//   to localhost, so it needs no Relay.
 import { netFetch, relayFirstFetch } from "@/net";
 import { relayCallback, relayCallbacks } from "@/relay";
 import { messageOf, publicClient, randomSecret, type Tokens } from "@/ui/oauth/core";
 import type { OAuthWarning } from "@/ui/oauth/types";
 import type { SignInTab } from "@/ui/signInTab";
 import { credentials, type CredentialProvider, type Credentials, type Renewal } from "./store";
+import { LOGO_PATHS, WORKERS_PATH } from "./logos";
 import { DeployError } from "./types";
 
 // --- Cloudflare, through wrangler's client ------------------------------------------------
@@ -36,15 +40,16 @@ const cloudflare = publicClient(
 );
 
 export const CLOUDFLARE_WARNING: OAuthWarning = {
-  title: "This Cloudflare sign-in is unofficial",
+  title: "Sign in the way wrangler does",
   points: [
-    "It signs in through the OAuth client of wrangler, Cloudflare's command-line tool. Cloudflare didn't give Noveo one.",
-    "Cloudflare can revoke the token, or limit or suspend your account, even if signing in works.",
-    "The token can change Workers on every account you allow. It stays in this browser.",
-    "You take responsibility and liability for using it, including if you lose access.",
+    "It uses the sign-in of wrangler, Cloudflare's command-line tool, and the same API. Cloudflare hasn't given Noveo a sign-in of its own.",
+    "Cloudflare could revoke the token at any time. A pasted API token avoids that.",
+    "The token can change Workers on the accounts you allow. It stays in this browser.",
   ],
-  acknowledge: "I understand, and I take responsibility and liability for it.",
+  acknowledge: "By continuing, you take responsibility and liability for using it.",
   confirm: "Continue to Cloudflare",
+  notice: true,
+  picture: { provider: "Cloudflare", providerMark: LOGO_PATHS.cloudflare, cli: "wrangler", cliMark: WORKERS_PATH },
 };
 
 /** Whether a paired, running Relay can catch wrangler's callback. Remembered, so the button doesn't pop in each time. */
@@ -93,7 +98,50 @@ const railway = publicClient(
   { fetch: netFetch },
 );
 
-export const railwaySignInAvailable = () => !!RAILWAY_CLIENT_ID;
+// The Railway CLI's client and the scopes it asks for, less ssh_keys (railwayapp/cli src/oauth.rs).
+const RAILWAY_CLI_CLIENT_ID = "rlwy_oaci_onEklvmksh1hRUiCo7E2zX12";
+const RAILWAY_CLI_SCOPE = "openid email profile offline_access workspace:admin project:admin";
+const railwayCli = publicClient(
+  {
+    issuer: "https://backboard.railway.com",
+    authorization_endpoint: "https://backboard.railway.com/oauth/auth",
+    token_endpoint: "https://backboard.railway.com/oauth/token",
+    device_authorization_endpoint: "https://backboard.railway.com/oauth/device/auth",
+    authorization_response_iss_parameter_supported: true,
+    id_token_signing_alg_values_supported: ["ES256"],
+  },
+  () => RAILWAY_CLI_CLIENT_ID,
+  { fetch: netFetch },
+);
+
+export const RAILWAY_WARNING: OAuthWarning = {
+  title: "Sign in the way the Railway CLI does",
+  points: [
+    "It uses the sign-in of the Railway CLI and the same API. Railway hasn't given Noveo a sign-in of its own.",
+    "Railway could revoke the token at any time. A pasted token avoids that.",
+    "The token can manage the projects and workspaces you allow. It stays in this browser.",
+  ],
+  acknowledge: "By continuing, you take responsibility and liability for using it.",
+  confirm: "Continue to Railway",
+  notice: true,
+  picture: { provider: "Railway", providerMark: LOGO_PATHS.railway, cli: "the Railway CLI", cliMark: LOGO_PATHS.railway },
+};
+
+export const railwaySignInAvailable = () => true;
+/** Without Noveo's own Railway app, the sign-in is the CLI's (behind RAILWAY_WARNING). */
+export const railwayUsesCli = () => !RAILWAY_CLIENT_ID;
+
+/**
+ * The Railway CLI's device-code sign-in: `tab` (reserved inside the click) goes to Railway's page
+ * with the code filled in, `onCode` shows it here too, and this waits until it's confirmed.
+ */
+export async function railwayCliSignIn(net: typeof fetch, tab: SignInTab, signal: AbortSignal, onCode: (code: string) => void): Promise<void> {
+  const { tokens } = await railwayCli.device(RAILWAY_CLI_SCOPE, { signal, onDeviceCode: (c) => { tab.go(c.verificationUrl); onCode(c.userCode); } }).catch(oauthFailure);
+  const { railwayConnect } = await import("./railway");
+  const { user, workspaces } = await railwayConnect(net, tokens.accessToken);
+  const first = workspaces[0];
+  await credentials.set("railway", { token: tokens.accessToken, ...renewal(tokens), cli: true, user, workspaceId: first?.id, workspaceName: first?.name, choices: workspaces });
+}
 
 /** The popup opens at once, so call this inside the click, before any await. */
 export function railwaySignIn(net: typeof fetch, signal?: AbortSignal): Promise<void> {
@@ -137,7 +185,9 @@ export async function freshCredential<P extends CredentialProvider>(p: P, cred: 
     const label = provider === "cloudflare" ? "Cloudflare" : "Railway";
     let next: Tokens;
     try {
-      next = await clients[provider].refresh({ accessToken: now.token, refreshToken: now.refreshToken, expiresAt: now.expiresAt });
+      // A sign-in through the Railway CLI's client renews with that client.
+      const client = provider === "railway" && (now as Credentials["railway"]).cli ? railwayCli : clients[provider];
+      next = await client.refresh({ accessToken: now.token, refreshToken: now.refreshToken, expiresAt: now.expiresAt });
     } catch (e) {
       // invalid_grant: the refresh token is spent or revoked, so Connect asks again.
       if ((e as { error?: string })?.error === "invalid_grant") {

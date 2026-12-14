@@ -3,9 +3,10 @@ import { CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { deployNet } from "@/deploy";
 import {
-  CLOUDFLARE_WARNING, cloudflareSignIn, cloudflareSignInKnown, cloudflareSignInReady, railwaySignIn, railwaySignInAvailable,
+  CLOUDFLARE_WARNING, cloudflareSignIn, cloudflareSignInKnown, cloudflareSignInReady, RAILWAY_WARNING, railwayCliSignIn, railwaySignIn, railwaySignInAvailable, railwayUsesCli,
 } from "@/deploy/signIn";
 import type { CredentialProvider } from "@/deploy/store";
+import type { OAuthWarning } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";
 import { OAuthWarningDialog } from "../OAuthWarningDialog";
 import { Spinner } from "@/components/ui/spinner";
@@ -22,23 +23,28 @@ function useAvailable(provider: CredentialProvider): boolean {
   return provider === "railway" ? railwaySignInAvailable() : provider === "cloudflare" && cf;
 }
 
-/** "Sign in with …" above the token field (ConnectForm). Nothing when the provider can't. */
 /**
- * `top`: Noveo's own sign-in (Railway), above the token field. `below`: an unofficial one
- * (Cloudflare, wrangler's client), after the token field, so the token stays the default.
+ * "Sign in with …" above the token field (ConnectForm), the first way offered; pasting a token
+ * is the second. Nothing when the provider can't. Cloudflare's goes through wrangler's client,
+ * so it starts only after its notice (CLOUDFLARE_WARNING): opt-in, never on its own.
  */
-export function DeploySignIn({ provider, place }: { provider: CredentialProvider; place: "top" | "below" }) {
+/** `onNotice`: show the notice as a page of the surrounding dialog (Publish); `go` starts the sign-in from its Continue click. Without it, a dialog of its own. */
+export function DeploySignIn({ provider, onNotice }: { provider: CredentialProvider; onNotice?: (warning: OAuthWarning, go: () => void) => void }) {
   const available = useAvailable(provider);
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState(false);
   const [error, setError] = useState<{ message: string; hint?: string } | null>(null);
+  /** The Railway CLI's device code, shown while the visitor confirms it at Railway. */
+  const [code, setCode] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const [shownFor, setShownFor] = useState(provider);
-  if (shownFor !== provider) { setShownFor(provider); setError(null); setWarning(false); }
+  if (shownFor !== provider) { setShownFor(provider); setError(null); setWarning(false); setCode(null); }
   useEffect(() => () => abort.current?.abort(), [provider]);
 
-  if (!available || place !== (provider === "cloudflare" ? "below" : "top")) return null;
+  if (!available) return null;
   const label = provider === "cloudflare" ? "Cloudflare" : "Railway";
+  // An unofficial sign-in (a CLI's client) starts only after its notice.
+  const notice = provider === "cloudflare" ? CLOUDFLARE_WARNING : provider === "railway" && railwayUsesCli() ? RAILWAY_WARNING : null;
 
   // Runs inside the click: the sign-in page opens before any await, or it is blocked as a pop-up.
   function begin() {
@@ -48,16 +54,20 @@ export function DeploySignIn({ provider, place }: { provider: CredentialProvider
     const ctl = (abort.current = new AbortController());
     const net = deployNet();
     let run: Promise<void>;
+    setCode(null);
     if (provider === "cloudflare") {
       const tab = reserveTab();
       run = cloudflareSignIn(net, tab, ctl.signal).catch((e) => { tab.drop(); throw e; });
+    } else if (railwayUsesCli()) {
+      const tab = reserveTab();
+      run = railwayCliSignIn(net, tab, ctl.signal, setCode).catch((e) => { tab.drop(); throw e; });
     } else {
       run = railwaySignIn(net, ctl.signal);
     }
     run.catch((e) => {
       if ((e as Error)?.name === "AbortError" || ctl.signal.aborted) return;
       setError({ message: (e as Error).message, hint: (e as { hint?: string }).hint });
-    }).finally(() => { if (abort.current === ctl) { abort.current = null; setBusy(false); } });
+    }).finally(() => { if (abort.current === ctl) { abort.current = null; setBusy(false); setCode(null); } });
   }
 
   function cancel() {
@@ -68,13 +78,12 @@ export function DeploySignIn({ provider, place }: { provider: CredentialProvider
 
   return (
     <div className="space-y-2">
-      {place === "below" && <Divider>or</Divider>}
-      <Button type="button" variant="outline" size={place === "below" ? "sm" : "default"} className="w-full gap-2" disabled={busy} onClick={() => (provider === "cloudflare" ? setWarning(true) : begin())}>
+      <Button type="button" variant="outline" className="w-full gap-2" disabled={busy} onClick={() => (!notice ? begin() : onNotice ? onNotice(notice, begin) : setWarning(true))}>
         {busy && <Spinner />} Sign in with {label}
       </Button>
       {busy && (
         <p className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Finish signing in at {label}.</span>
+          <span>{code ? <>Confirm the code <span className="font-mono text-foreground">{code}</span> at {label}.</> : `Finish signing in at ${label}.`}</span>
           <Button size="inline" type="button" variant="quiet" onClick={cancel}>Cancel</Button>
         </p>
       )}
@@ -84,8 +93,8 @@ export function DeploySignIn({ provider, place }: { provider: CredentialProvider
           <span>{error.message}{error.hint && <span className="block text-muted-foreground">{error.hint}</span>}</span>
         </p>
       )}
-      {place === "top" && <Divider>or paste a token</Divider>}
-      {warning && <OAuthWarningDialog warning={CLOUDFLARE_WARNING} onCancel={() => setWarning(false)} onAccept={begin} />}
+      <Divider>or paste a token</Divider>
+      {warning && notice && <OAuthWarningDialog warning={notice} onCancel={() => setWarning(false)} onAccept={begin} />}
     </div>
   );
 }
