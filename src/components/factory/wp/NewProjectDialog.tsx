@@ -23,8 +23,6 @@ import { useTheme } from "@/ui/theme";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 import { createFrameworkProject } from "@/frameworkProject";
 import { Spinner } from "@/components/ui/spinner";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Item } from "@/components/ui/item";
 
 // The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
 type Start = ProjectStart & { icon: LucideIcon };
@@ -32,6 +30,13 @@ const ICONS: Record<string, LucideIcon> = { starter: Sparkles, github: GitBranch
 const STARTER: Start[] = [{ id: "starter", label: "Starter app", hint: "A small page to build on", icon: Sparkles, cta: "Create" }];
 const startsOf = (kind: ProjectKind): Start[] | undefined => projectKinds.get(kind)?.starts.map((s) => ({ ...s, icon: ICONS[s.id] ?? Sparkles }));
 const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKind, label: k.label, hint: k.hint }));
+
+/** A whole-card radio, shared by the stack and start pickers so they read as one control. */
+const CARD = cn(
+  "rounded-lg border bg-background text-left outline-none transition-[border-color,box-shadow,background-color] duration-150",
+  "hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60",
+  "data-[state=checked]:border-foreground data-[state=checked]:bg-accent/60 data-[state=checked]:shadow-[0_0_0_1px_var(--color-foreground)]",
+);
 
 /** New project: its name, its kind, and where it starts from. */
 export function NewProjectDialog() {
@@ -111,11 +116,7 @@ export function NewProjectDialog() {
                     key={t.kind}
                     value={t.kind}
                     title={t.hint}
-                    className={cn(
-                      "flex h-10 min-w-0 items-center gap-2 rounded-lg border bg-background px-3 text-left outline-none transition-[border-color,box-shadow,background-color] duration-150",
-                      "hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/50",
-                      "data-[state=checked]:border-foreground data-[state=checked]:bg-accent/60 data-[state=checked]:shadow-[0_0_0_1px_var(--color-foreground)]",
-                    )}
+                    className={cn(CARD, "flex h-10 min-w-0 items-center gap-2 px-3")}
                   >
                     <ProjectMark kind={t.kind} className="size-3.5" />
                     <span className="truncate text-ui font-medium">{t.label}</span>
@@ -128,26 +129,21 @@ export function NewProjectDialog() {
 
             <div className="flex flex-col gap-1.5">
               <span id="np-start" className="text-ui font-medium">Start from</span>
-              <RadioGroup
+              <RadioGroupPrimitive.Root
                 value={current.id}
                 onValueChange={(v) => setStart((s) => ({ ...s, [kind]: v }))}
                 aria-labelledby="np-start"
-                className="-mx-2 gap-0.5"
+                className="grid grid-cols-1 gap-1.5 min-[480px]:grid-cols-2 sm:grid-cols-3"
                 disabled={busy}
               >
                 {list.map((s) => (
-                  <Item key={s.id} asChild size="sm" className="h-10 cursor-pointer flex-nowrap gap-3 px-2 py-0 hover:bg-accent has-data-[state=checked]:bg-accent">
-                    <label htmlFor={`np-${s.id}`}>
-                      <s.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="shrink-0 text-ui font-medium">{s.label}</span>
-                        <span className="truncate text-xs text-muted-foreground">{s.hint}</span>
-                      </span>
-                      <RadioGroupItem value={s.id} id={`np-${s.id}`} />
-                    </label>
-                  </Item>
+                  <RadioGroupPrimitive.Item key={s.id} value={s.id} className={cn(CARD, "group flex min-w-0 flex-col items-start gap-1 p-3")}>
+                    <s.icon className="mb-1 size-4 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
+                    <span className="text-ui font-medium">{s.label}</span>
+                    <span className="text-xs leading-snug text-muted-foreground">{s.hint}</span>
+                  </RadioGroupPrimitive.Item>
                 ))}
-              </RadioGroup>
+              </RadioGroupPrimitive.Root>
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">

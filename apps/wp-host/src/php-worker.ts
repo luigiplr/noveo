@@ -201,6 +201,16 @@ function exportSite(): Uint8Array {
 // page caches that write their own config. Restored, they stay where they are; Noveo says so.
 const NEEDS_SERVER = /^(redis-cache|wp-redis|object-cache-pro|memcached|w3-total-cache|wp-rocket|litespeed-cache|wp-super-cache|imagify|ewww-image-optimizer|shortpixel-image-optimiser|smush|wordfence|jetpack|updraftplus|all-in-one-wp-migration)\//;
 
+// Page builders that keep their CSS as generated files under uploads: a backup without uploads
+// (or one made before the last edit) would load none of them. Bricks only links files that exist,
+// so they're written again; Elementor's cache is cleared and it rebuilds each file on first view.
+const REBUILD_CSS = String.raw`if (class_exists('\Bricks\Assets_Files') && class_exists('\Bricks\Database') && \Bricks\Database::get_setting('cssLoading') === 'file') {
+  \Bricks\Assets_Files::regenerate_css_files();
+}
+if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) {
+  \Elementor\Plugin::$instance->files_manager->clear_cache();
+}`;
+
 async function restore(project: string, name: string, data: Uint8Array, skipUploads: boolean): Promise<RestoreResult> {
   progress("Reading the backup", 0.05);
   const backup = await readBackup(name, data, { skipUploads });
@@ -236,6 +246,8 @@ echo json_encode(['tables' => count($GLOBALS['wpdb']->get_col('SHOW TABLES'))]);
   const code: FileEntry[] = [...backup.code].map(([path, d]) => ({ path, data: d }));
   writeUnder(CONTENT, code);
   writeUnder(CONTENT, [...backup.uploads].map(([path, d]) => ({ path, data: d })));
+  progress("Rebuilding styles", 0.9);
+  await runPhp(REBUILD_CSS).catch(() => {});
   const active = backup.activePlugins ?? [];
   progress("Ready", 1);
   return {
