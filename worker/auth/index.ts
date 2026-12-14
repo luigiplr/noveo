@@ -21,7 +21,7 @@ function originOf(url: URL, env: AccountsEnv): string | null {
   return null;
 }
 
-function authFor(request: Request, env: AccountsEnv): Auth | null {
+export function authFor(request: Request, env: AccountsEnv): Auth | null {
   if (!env.DB || !env.BETTER_AUTH_SECRET) return null;
   const origin = originOf(new URL(request.url), env);
   if (!origin) return null;
