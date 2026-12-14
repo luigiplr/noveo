@@ -117,5 +117,7 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   const { args, env } = await launchFor(id, r, startModel(id));
   await ensureTools(id);
   holdSnapshots();
-  return spawnProgram(cliBin(c), args, { ...size, cwd: APP_DIR, env: { ...c.env, ...env } });
+  const bin = cliBin(c);
+  const options = { ...size, cwd: APP_DIR, env: { ...c.env, ...env } };
+  return c.runtime ? spawnProgram(c.runtime, [bin, ...args], options) : spawnProgram(bin, args, options);
 }
