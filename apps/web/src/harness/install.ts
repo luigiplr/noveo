@@ -114,6 +114,8 @@ fs.writeFileSync(f, JSON.stringify(c, null, 2));`;
 
 /** Before a CLI starts: answers its first-run questions, so it doesn't ask them. */
 export async function prepareCli(id: CliId) {
+  // The machine's guide (how small it is, what not to run) as the CLI's user-level instructions.
+  await import("@/ui/fxEnvironment").then((m) => m.installCliGuide(id)).catch(() => {});
   if (id !== "claude") return;
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
   await linux.guestExec("sh", ["-lc", 'exec node -e "$0" "$1" "$2"', CLAUDE_FIRST_RUN, linux.APP_DIR, theme]).catch(() => {});

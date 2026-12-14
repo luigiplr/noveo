@@ -1,8 +1,8 @@
-// The composer's harness picker, beside the model menu: fx by default, or Claude Code, Codex,
-// OpenCode or pi in this project's Linux. Each row says whether that harness can run now; one
-// that needs a download or a key offers it in place, and a download shows its progress there
-// (and in the pill above the composer, HarnessDownload, once this closes). With a CLI picked,
-// the model menu (chat/ModelPicker.tsx) lists that CLI's models (CliModels).
+// The harness picker, on the left pane's first tab (App.tsx): fx by default, or Claude Code,
+// Codex, OpenCode or pi in this project's Linux, swapped from outside the chat as well. Each row
+// says whether that harness can run now; one that needs a download or a key offers it in place,
+// and a download shows its progress there (the chevron shimmers while it runs). With a CLI
+// picked, the composer's model menu (chat/ModelPicker.tsx) lists that CLI's models (CliModels).
 import { useEffect, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
@@ -11,13 +11,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
 import { CLIS, HARNESSES, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
-import { chooseHarness, chooseModel, downloadSize, harnessFor, showHarness, useHarnessState } from "@/harness/state";
+import { chooseModel, downloadSize, harnessFor, harnessState, preferHarness, showHarness, useHarnessState } from "@/harness/state";
 import { cancelInstall, ensureHarness, installCli } from "@/harness/install";
 import { connectName, modelsFor, routeFor, startModel } from "@/harness/launch";
 import { detectGateways } from "@/harness/gateways";
 import { HarnessMark } from "./HarnessMark";
-
-const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(), 0);
 
 /** The open project's harness, and switching it (with a toast to undo). */
 export function useHarness() {
@@ -29,8 +27,9 @@ export function useHarness() {
   const select = (id: HarnessId) => {
     if (id !== current) {
       const from = current;
-      chooseHarness(projectId, id);
-      toast(`Switched to ${harnessName(id)} for this project`, { action: { label: "Undo", onClick: () => chooseHarness(projectId, from) } });
+      const before = harnessState().all;
+      preferHarness(projectId, id);
+      toast(`Switched to ${harnessName(id)}`, { description: "New projects start with it too.", action: { label: "Undo", onClick: () => preferHarness(projectId, from, before) } });
     }
     if (isCli(id)) showHarness();
   };
@@ -44,14 +43,15 @@ export function cliModelLabel(id: CliId, model: string) {
 
 const row = "flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1.5";
 
-/** The composer's harness button and its list. */
-/** `place`: the composer's half pill (its mark only), or the pane header's labelled dropdown. */
-export function HarnessPicker({ onOpenSettings, place = "composer" }: { onOpenSettings: () => void; place?: "composer" | "header" }) {
-  const composer = place === "composer";
+/**
+ * The harness button and its list. `place`: "tab", a chevron inside the pane's first tab (whose
+ * label already names the harness); "row", the harness's mark and name, for the phone's row.
+ */
+export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSettings: () => void; place?: "tab" | "row" }) {
   const { s, current, select } = useHarness();
   const [open, setOpen] = useState(false);
   useEffect(() => { if (open) void detectGateways(); }, [open]); // a gateway connected since shows here
-  const close = () => { setOpen(false); if (composer) focusComposer(); };
+  const close = () => setOpen(false);
   // A download in the background: the button shimmers, and says how far it is.
   const busy = s.download ? `Downloading ${CLIS[s.download.id].name}, ${Math.min(100, Math.round((s.download.bytes / s.download.total) * 100))}%` : null;
 
@@ -111,19 +111,23 @@ export function HarnessPicker({ onOpenSettings, place = "composer" }: { onOpenSe
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {!composer ? (
-          <Button size="xs" variant="ghost" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? undefined} className={cn("group gap-1.5 text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground", busy && "shimmer")}>
+        {place === "tab" ? (
+          <button type="button" aria-label={`Switch harness${busy ? `. ${busy}` : ""}`} title={busy ?? "Switch harness"} className={cn("grid h-6 w-5 shrink-0 place-items-center rounded-r-md text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:text-foreground", busy && "shimmer")}>
+            <ChevronDown className="size-3" />
+          </button>
+        ) : (
+          <Button size="sm" variant="outline" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? undefined} className={cn("h-8 gap-2 px-2.5", busy && "shimmer")}>
             <HarnessMark id={current} size="sm" on className="bg-transparent" />
             {harnessName(current)}
             <ChevronDown className="size-3 opacity-60" />
           </Button>
-        ) : (
-        <button type="button" aria-label={`Harness: ${harnessName(current)}${busy ? `. ${busy}` : ""}`} title={busy ?? harnessName(current)} className={cn("group grid h-6 w-7 shrink-0 place-items-center rounded-l-md rounded-r-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent data-[state=open]:text-foreground", busy && "shimmer")}>
-          <HarnessMark id={current} size="sm" on className="bg-transparent" />
-        </button>
         )}
       </PopoverTrigger>
-      <PopoverContent side={composer ? "top" : "bottom"} align={composer ? "start" : "end"} className="w-[min(20rem,calc(100vw-1.5rem))] p-1" onCloseAutoFocus={composer ? (e) => { e.preventDefault(); focusComposer(); } : undefined}>
+      <PopoverContent side="bottom" align="start" className="w-[min(20rem,calc(100vw-1.5rem))] p-1">
+        <div className="flex items-center justify-between px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">
+          <span>Harness for this project</span>
+          <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => { setOpen(false); onOpenSettings(); }}>Settings</button>
+        </div>
         <div role="group" aria-label="Harness" className="flex flex-col gap-0.5">
           {HARNESSES.map((id) => isCli(id) ? cliRow(id) : (
             <button key={id} type="button" onClick={() => { select(id); close(); }} className={cn(row, "group w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50", current === id ? "bg-accent" : "hover:bg-accent/60")}>

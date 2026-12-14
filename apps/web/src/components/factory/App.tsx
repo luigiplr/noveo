@@ -42,6 +42,7 @@ import { useCliHarness } from "./harness/useCliHarness";
 import { harnessName } from "@/harness/catalog";
 import { HarnessMark } from "./harness/HarnessMark";
 import { HarnessActions } from "./harness/HarnessActions";
+import { HarnessPicker } from "./harness/HarnessMenu";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -234,7 +235,13 @@ export function App() {
           <MobileTopBar onOpenSettings={openSettings} />
           <MobileTabs value={mtab} onChange={setMtab} appUp={appUp && !booting} chatLabel={cli ? harnessName(cli) : undefined} />
           {mtab === "preview" && <div className="@container flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
-          {mtab === "chat" && cli && <div className="flex h-10 shrink-0 items-center justify-end border-b px-2"><HarnessActions id={cli} /></div>}
+          {mtab === "chat" && (
+            <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
+              <HarnessPicker place="row" onOpenSettings={openSettings} />
+              <span className="flex-1" />
+              {cli && <HarnessActions id={cli} />}
+            </div>
+          )}
           {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
             <div className="absolute inset-0" hidden={mtab !== "chat" || !!cli}>
@@ -275,6 +282,8 @@ export function App() {
                   cli ? ["harness", harnessName(cli), null, <HarnessMark key="m" id={cli} size="sm" on className="bg-transparent" />] : ["terminal", "fx", null],
                   ["chat", "Chat", MessageSquare],
                 ]}
+                // The first tab is the harness (fx, or the CLI in its place): its chevron swaps it.
+                trailing={{ [cli ? "harness" : "terminal"]: <HarnessPicker onOpenSettings={() => setSettingsOpen(true)} /> }}
               />
               <span className="flex-1" />
               {cli && agentView === "harness" && <HarnessActions id={cli} />}

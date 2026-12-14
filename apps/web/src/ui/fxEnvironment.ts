@@ -1,5 +1,6 @@
 // What fx (the terminal agent) knows about where it runs: its user-level guide, a real
-// ~/.fx/AGENTS.md on the guest (outside the project), the way a developer's own machine has one. The project's
+// ~/.fx/AGENTS.md on the guest (outside the project), the way a developer's own machine has one.
+// The CLI harnesses get the same guide at their own user-level paths (installCliGuide). The project's
 // AGENTS.md stays about the project (src/projectGuide.ts). The chat agent gets the same facts
 // in its system prompt (src/agent.ts).
 import { APP_DIR, NEXT_PORT, guestExec } from "@/linux";
@@ -13,6 +14,7 @@ const FX_ENVIRONMENT = `# This machine
 - \`curl -s localhost:${NEXT_PORT}/preview\` (or /preview/<route>) shows what a page renders.
 - ${LOGS_GUIDE}
 - The network works as usual: \`bun add <pkg>\` (bun is the package manager; \`npm\`, \`pnpm\` and \`yarn\` map onto it; JSR as \`bun add @jsr/<scope>__<name>\`), \`curl\`, \`git\` and Node's \`fetch()\` take ordinary https:// addresses. Prefer what is installed. A site that blocks browser requests fails with one line saying so; don't retry it.
+- This Linux is small: emulated in a browser tab, with a few CPUs and about 2 GB of memory shared with the dev server, no GPU and no display (\`nproc\`, \`free -m\`). Don't run browsers or browser automation (Playwright, Puppeteer, Chromium), Docker, emulators or a production build (\`next build\`) to check your work: they don't fit, or take many minutes. Check with the preview (curl it), the logs and a type check of what you changed, one command at a time, and never start a second dev server.
 - Prefer local images over third-party hotlinks. Download ordinary images (up to 20 MiB) into the project (public/images/ in Next.js; the kind's guide says where elsewhere) and use the local file; this keeps working after deployment. A paired Noveo Relay routes that download through the visitor's computer, which also avoids Referer-based hotlink blocks. For a massive image over 20 MiB, /preview-image?url=... is a session-only proxy fallback for a plain <img>, up to 100 MiB.
 
 ## Guides (~/.factory/skills)
@@ -44,6 +46,21 @@ export async function installGuides() {
   const mine = await cat(FX_GUIDE);
   if (mine !== FX_ENVIRONMENT && (mine === null || mine.startsWith("# This machine\n"))) await put(FX_GUIDE, FX_ENVIRONMENT);
   await migrateGuide(cat, put);
+}
+
+/** Each CLI harness's user-level instructions file, where it reads the guide above. */
+const CLI_GUIDES = {
+  claude: "/home/user/.claude/CLAUDE.md",
+  codex: "/home/user/.codex/AGENTS.md",
+  opencode: "/home/user/.config/opencode/AGENTS.md",
+  pi: "/home/user/.pi/agent/AGENTS.md",
+} as const;
+
+/** Before a CLI starts: the machine's guide as its user-level instructions (when missing or ours). */
+export async function installCliGuide(id: keyof typeof CLI_GUIDES) {
+  const path = CLI_GUIDES[id];
+  const mine = await cat(path);
+  if (mine !== FX_ENVIRONMENT && (mine === null || mine.startsWith("# This machine\n"))) await put(path, FX_ENVIRONMENT);
 }
 
 /**

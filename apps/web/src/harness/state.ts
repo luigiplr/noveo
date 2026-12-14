@@ -47,6 +47,15 @@ const save = () => kv.set(KEY, { all: state.all, byProject: state.byProject, mod
 export const harnessFor = (s: HarnessState, projectId: string | null): HarnessId =>
   (projectId && s.byProject[projectId]) || s.all;
 
+/**
+ * A pick from the harness menu: this project's harness, and the one new projects start with, so a
+ * person who prefers Claude Code doesn't pick it again each time. Other projects keep their own.
+ */
+export function preferHarness(projectId: string | null, id: HarnessId, all: HarnessId = id) {
+  setHarnessState({ all, byProject: projectId ? { ...state.byProject, [projectId]: id } : state.byProject });
+  void save();
+}
+
 /** Picks a harness for this project, or for every project (which clears each project's own pick). */
 export function chooseHarness(projectId: string | null, id: HarnessId, scope: "project" | "all" = "project") {
   if (scope === "all" || !projectId) setHarnessState({ all: id, byProject: {} });

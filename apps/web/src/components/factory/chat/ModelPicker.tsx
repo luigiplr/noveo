@@ -200,7 +200,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   return (
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger asChild>
-        <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="flex h-6 min-w-0 items-center gap-1.5 rounded-l-sm rounded-r-md px-1.5 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent data-[state=open]:text-foreground">
+        <button type="button" title={total ? `This chat so far: ${total}` : undefined} className="flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent data-[state=open]:text-foreground">
           {isCli(harness.current) ? (
             <span className="truncate">{cliModelLabel(harness.current, harness.model ?? "")}</span>
           ) : setup ? (
