@@ -91,6 +91,8 @@ function describeProgress(p: Progress): string | null {
   if ("loaded" in p && "total" in p) {
     // A line per quarter of each download, not one per chunk.
     const what = String(p.what ?? "download");
+    // No length known (a compressed or cached response): only the end, with what came.
+    if (!(p.total > 0)) return p.done ? `${what}: done, ${(p.loaded / 2 ** 20).toFixed(1)} MiB` : null;
     const q = p.done ? 4 : Math.floor((4 * p.loaded) / Math.max(1, p.total));
     if ((downloadMark.get(what) ?? -1) >= q) return null;
     downloadMark.set(what, q);
@@ -664,6 +666,7 @@ async function firstStart(onLog?: (line: string) => void) {
   if (running) await vm.exec("sh", ["-c", `pkill -CONT -f '${DEV_PROCESSES}'; true`]).catch(() => {});
   // Already listening (the agent ran restart-next): take it on rather than start a second one.
   if (!running) running = !restored && (await nextListening(3000)) === "ok";
+  if (!running && (await noModules())) await installPackages("this project's first start");
   if (!running) await vm.exec("sh", ["-lc", devStart()]);
   bootNote(running ? "the dev server is running (restored)" : "starting the dev server");
   const t0 = performance.now();
@@ -817,6 +820,11 @@ async function nextProcessAlive(): Promise<boolean> {
 /** Packages in the app's package.json that node_modules doesn't have (run with node in the guest). */
 const MISSING_DEPS = `const p = require("./package.json"), fs = require("fs");
 for (const n of Object.keys({ ...p.dependencies, ...p.devDependencies })) if (!fs.existsSync("node_modules/" + n + "/package.json")) console.log(n);`;
+/** node_modules missing or empty: a kind's first project (swapModules gives it none), installed before its dev server starts. */
+async function noModules(): Promise<boolean> {
+  const r = await vm.exec("sh", ["-c", `[ -n "$(ls -A ${APP_DIR}/node_modules 2>/dev/null)" ]`]).catch(() => null);
+  return r?.exitCode === 1;
+}
 async function missingDeps(): Promise<string[]> {
   // Through a login shell: node is on its PATH (~/.local/bin), not on exec's own.
   const r = await vm.exec("sh", ["-lc", 'node -e "$1"', "sh", MISSING_DEPS], { cwd: APP_DIR }).catch(() => null);
@@ -965,7 +973,7 @@ export function restartPreview(opts: { auto?: boolean; note?: string } = {}): Pr
   return (restarting ??= (async () => {
     const t0 = performance.now();
     for (const attempt of [1, 2, 3] as const) {
-      const missing = attempt === 1 ? [] : await missingDeps();
+      const missing = attempt === 1 && !(await noModules()) ? [] : await missingDeps();
       const note = missing.length ? "Installing missing packages" : attempt === 1 ? opts.note ?? "Restarting the preview" : attempt === 2 ? "Clearing the build cache" : "Repairing the app's packages";
       setHealth("restarting", note);
       if (attempt > 1) await new Promise((r) => setTimeout(r, attempt === 2 ? 1000 : 3000));

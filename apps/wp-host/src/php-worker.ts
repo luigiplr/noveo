@@ -24,7 +24,7 @@ const META = ".noveo.json";
 
 let handler: PHPRequestHandler | null = null;
 let php: PHP | null = null;
-let booting: Promise<void> | null = null;
+let booting: Promise<boolean> | null = null;
 let siteUrl = "";
 
 const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
@@ -63,7 +63,8 @@ async function sqliteZip(): Promise<File> {
   return new File([await r.blob()], "sqlite-database-integration.zip", { type: "application/zip" });
 }
 
-async function boot(project: string, version: PhpVersion, origin: string, activate?: { plugin?: string; theme?: string }) {
+/** Boots the project's site; true when it was installed just now (not opened from this browser's storage). */
+async function boot(project: string, version: PhpVersion, origin: string, activate?: { plugin?: string; theme?: string }): Promise<boolean> {
   siteUrl = `${origin}/site/${project}`;
   const dir = await siteDir(project, true);
   if (!dir) throw new Error("This browser's storage isn't available");
@@ -126,6 +127,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
   php.writeFile(LOADER_PATH, LOADER); // the database viewer's door, rewritten each boot (src/adminer.ts)
   if (activate?.plugin || activate?.theme) await activateCode(activate);
   progress("Ready", 1);
+  return !existing;
 }
 
 /** Playground's boot captions, in a few plain words. */
@@ -309,7 +311,7 @@ self.addEventListener("message", async (e: MessageEvent<WorkerCall>) => {
     switch (m.type) {
       case "boot":
         booting = boot(m.project, m.php, m.origin, m.activate);
-        try { await booting; } finally { booting = null; }
+        try { value = await booting; } finally { booting = null; }
         break;
       case "request": {
         const r = await answer(m.req);

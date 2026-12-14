@@ -69,9 +69,19 @@ async function bootSite(args: Omit<Extract<WorkerCall, { type: "boot" }>, "id">,
   cover.hidden = false;
   bar.hidden = false;
   caption.textContent = "Starting WordPress";
-  ready = call(args);
-  await ready;
+  const booted = call<boolean>(args);
+  ready = booted.then(() => {});
+  const fresh = await booted;
   bootArgs = { ...args, id: 0 };
+  // A site installed just now is saved to this browser's storage on the PHP that installed it,
+  // and that PHP's first page never answered: open it again from storage, as a reload does.
+  if (fresh) {
+    caption.textContent = "Opening your site";
+    worker.terminate();
+    startWorker();
+    ready = call<boolean>({ ...args, activate: undefined }).then(() => {});
+    await ready;
+  }
   show(path);
   cover.hidden = true;
 }
