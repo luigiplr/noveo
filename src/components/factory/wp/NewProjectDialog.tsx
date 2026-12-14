@@ -15,6 +15,7 @@ import { openWpDialog, useWpDialog } from "@/wp/dialogs";
 import { DEFAULT_PHP, PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
 import { slugOf } from "@/wp/starter";
 import type { ProjectKind } from "@/projects";
+import { projectKinds, type ProjectStart } from "@/kinds";
 import { pickFolder } from "../ImportFolderDialog";
 import { ProjectMark } from "./ProjectMark";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
@@ -23,28 +24,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 
-type Start = { id: string; label: string; hint: string; icon: LucideIcon; cta: string };
+// The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
+type Start = ProjectStart & { icon: LucideIcon };
+const ICONS: Record<string, LucideIcon> = { starter: Sparkles, github: GitBranch, folder: FolderInput, plugin: Plug, theme: LayoutTemplate, empty: Globe, live: Link2, backup: Archive };
 const STARTER: Start[] = [{ id: "starter", label: "Starter app", hint: "A small page to build on", icon: Sparkles, cta: "Create" }];
-const STARTS: Partial<Record<ProjectKind, Start[]>> = {
-  next: [
-    { id: "starter", label: "Starter app", hint: "A small app to build on", icon: Sparkles, cta: "Create" },
-    { id: "github", label: "GitHub repo", hint: "One of yours or any public repo", icon: GitBranch, cta: "Choose repo" },
-    { id: "folder", label: "Folder", hint: "A project from this computer", icon: FolderInput, cta: "Choose folder" },
-  ],
-  wordpress: [
-    { id: "plugin", label: "New plugin", hint: "A plugin with a test site around it", icon: Plug, cta: "Create" },
-    { id: "theme", label: "New theme", hint: "A block theme, active from the start", icon: LayoutTemplate, cta: "Create" },
-    { id: "empty", label: "Empty site", hint: "A fresh install to try things on", icon: Globe, cta: "Create" },
-    { id: "live", label: "Your live site", hint: "Pull a copy, push changes back", icon: Link2, cta: "Connect site" },
-    { id: "backup", label: "Backup file", hint: "A .zip, .wpress or .sql file", icon: Archive, cta: "Choose backup" },
-  ],
-};
-
-const TYPES: { kind: ProjectKind; label: string; hint: string }[] = [
-  { kind: "next", label: "Next.js", hint: "Full-stack React" },
-  { kind: "wordpress", label: "WordPress", hint: "Plugins, themes" },
-  ...Object.values(FRAMEWORKS).map((f) => ({ kind: f.kind, label: f.label, hint: f.hint })),
-];
+const startsOf = (kind: ProjectKind): Start[] | undefined => projectKinds.get(kind)?.starts.map((s) => ({ ...s, icon: ICONS[s.id] ?? Sparkles }));
+const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKind, label: k.label, hint: k.hint }));
 
 /** New project: its name, its kind, and where it starts from. */
 export function NewProjectDialog() {
@@ -62,7 +47,7 @@ export function NewProjectDialog() {
     if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); }
   }, [open]);
 
-  const list = STARTS[kind] ?? STARTER;
+  const list = startsOf(kind) ?? STARTER;
   const current = list.find((s) => s.id === start[kind]) ?? list[0];
   const wp = kind === "wordpress";
   const showVersions = wp && (current.id === "plugin" || current.id === "theme" || current.id === "empty");
@@ -104,7 +89,7 @@ export function NewProjectDialog() {
           </Field>
 
           <RadioGroupPrimitive.Root value={kind} onValueChange={(v) => setKind(v as ProjectKind)} aria-label="Type" className="grid grid-cols-4 gap-2 max-sm:grid-cols-2" disabled={busy}>
-            {TYPES.map((t) => (
+            {typesOf().map((t) => (
               <RadioGroupPrimitive.Item
                 key={t.kind}
                 value={t.kind}

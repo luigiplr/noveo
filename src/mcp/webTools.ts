@@ -13,7 +13,7 @@
 //   id, and get_web_content reads on or finds text in it.
 //
 // Only public hosts: the guest's own server is reached by check_preview and the browser tools.
-import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, Tool } from "@modelcontextprotocol/server";
 import { BlockedByBrowser, blockedLine, netFetch } from "@/net";
 import { findIn, store, stored, storedList } from "./webStore";
 import { isPdf, pdfText, scaleImage } from "./webWorker";

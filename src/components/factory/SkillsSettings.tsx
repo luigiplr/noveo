@@ -1,7 +1,7 @@
 // Settings → Skills: the guides the agent can read (src/skillsCatalog.ts). Each one has a
 // switch; added ones can be removed. More come from a GitHub link, a folder or .zip, or a
 // small form (src/skillsImport.ts), with a look at the licence before they're added.
-import { lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronDown, FileArchive, FilePen, FileText, FolderUp, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,8 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
   const q = query.trim().toLowerCase();
   const skills = q ? all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)) : all;
   const builtIn = skills.filter((s) => s.builtIn);
-  const added = skills.filter((s) => !s.builtIn);
+  const added = skills.filter((s) => !s.builtIn && s.source.kind !== "mcp");
+  const served = skills.filter((s) => s.source.kind === "mcp");
   const on = all.filter((s) => s.enabled).length;
 
   async function upload(folder: boolean) {
@@ -130,6 +131,7 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
           <Empty className="border"><EmptyDescription>None yet. Add one from GitHub, upload one, or write your own.</EmptyDescription></Empty>
         </div>
       )}
+      {served.length > 0 && <Group label="From connections and extensions" skills={served} onRead={(id) => onView({ kind: "read", id })} />}
     </div>
   );
 }
@@ -151,6 +153,7 @@ function sourceOf(s: Skill): { label: string; url?: string } {
     case "github": return { label: s.source.repo, url: s.source.url };
     case "upload": return { label: s.source.file };
     case "made": return { label: "Written here" };
+    case "mcp": return { label: s.source.label };
   }
 }
 
@@ -188,7 +191,7 @@ function Row({ skill: s, onRead }: { skill: Skill; onRead: () => void }) {
             <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onRead} aria-label={`Read ${s.name}`}>
               <FileText className="size-3.5" />
             </Button>
-            {!s.builtIn && (
+            {!s.builtIn && s.source.kind !== "mcp" && (
               <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={() => setConfirm(true)} aria-label={`Remove ${s.name}`}>
                 <Trash2 className="size-3.5" />
               </Button>
@@ -204,12 +207,23 @@ function Row({ skill: s, onRead }: { skill: Skill; onRead: () => void }) {
 // --- reading one -------------------------------------------------------------------------------
 function Reader({ id, onBack }: { id: string; onBack: () => void }) {
   const s = listSkills().find((x) => x.id === id);
-  const text = skillText(id) ?? "";
+  // A server's skill is read through its server (src/mcp/skillHub.ts); Noveo's are at hand.
+  const served = s?.source.kind === "mcp";
+  const [fetched, setFetched] = useState<string | null>(null);
+  useEffect(() => {
+    if (!served || !s) return;
+    let live = true;
+    void import("@/mcp/skillHub").then((m) => m.readSkill(s.uri)).then((t) => live && setFetched(t), (e: Error) => live && setFetched(e.message));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  const text = served ? fetched : (skillText(id) ?? "");
+  const spinner = <div className="grid h-full place-items-center"><Spinner className="size-4 text-muted-foreground" /></div>;
   return (
     <div className="space-y-3">
-      <Title onBack={onBack} note={`~/.factory/skills/${id}/SKILL.md`}>{s?.name ?? id}</Title>
+      <Title onBack={onBack} note={served ? s.uri : `~/.factory/skills/${id}/SKILL.md`}>{s?.name ?? id}</Title>
       <div className="h-[min(460px,62vh)] overflow-hidden rounded-lg border">
-        <Suspense fallback={<div className="grid h-full place-items-center"><Spinner className="size-4 text-muted-foreground" /></div>}>
+        {text === null ? spinner : <Suspense fallback={spinner}>
           <CodeEditor
             path={`.factory-skills/${id}/SKILL.md`}
             text={text}
@@ -218,7 +232,7 @@ function Reader({ id, onBack }: { id: string; onBack: () => void }) {
             onSave={() => {}}
             onReady={(api) => api.setText(`.factory-skills/${id}/SKILL.md`, text)}
           />
-        </Suspense>
+        </Suspense>}
       </div>
     </div>
   );
