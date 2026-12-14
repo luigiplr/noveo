@@ -24,6 +24,9 @@ function remember(key: string, ids: string[]) {
   for (const l of listeners) l();
 }
 
+/** The source's model ids as last loaded, or null when none has loaded yet. */
+export const knownModels = (s: Pick<ModelSettings, "preset" | "baseUrl">): string[] | null => lists[keyOf(s)] ?? null;
+
 /** The source's model ids from its own API. Anthropic keys go through the key check, which names what is wrong. */
 export async function listModels(s: ModelSettings): Promise<string[]> {
   let ids: string[];

@@ -166,10 +166,11 @@ export function PreviewPane() {
   // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
   const touchedKnown = useFactory((s) => s.touchedKnown);
   const untouched = touchedKnown && !touched && viewing === null;
-  // Next's own 404 mid-turn: the route's page isn't written yet (or the agent is moving it). The
-  // building scene, not a 404; after the turn a 404 is real and shows as the page.
-  const notFound = useNotFound(frame, loaded && !booting);
-  const blank = settled || starter || untouched || (notFound && busy);
+  // An error page mid-turn (a 4xx or 5xx: a page not written yet, a build that's half done): the
+  // building scene, not the error; after the turn it is real and shows as the page. A page that
+  // answers 2xx and paints shows straight away, mid-turn too.
+  const errorPage = useErrorPage(frame, loaded && !booting);
+  const blank = settled || starter || untouched || (errorPage && busy);
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
@@ -220,8 +221,11 @@ export function PreviewPane() {
   const broken = down !== null || ((stopped || blankHeld) && !busy);
   // next dev on its way (starting, restarting, or up with the refused page not yet reloaded): loading, not stopped.
   const comingBack = broken && (health === "starting" || restarting || recovering);
+  // The preview crashed or stopped while the agent works: most likely its own doing (a restart, a
+  // half-written config), so the building scene, not the stopped card. After the turn it is real.
+  const crashedMidTurn = busy && (broken || health === "down" || health === "restarting");
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
-  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : started ? "idle" : "boot") : null;
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError || crashedMidTurn ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : started ? "idle" : "boot") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
   // Once the page has painted it lets go, and `was` keeps what it held for the outline below.
@@ -259,6 +263,7 @@ export function PreviewPane() {
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
+  else if (crashedMidTurn) [overlay, scene] = [<Working />, "working"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
   else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} stack={stack} />, "boot"];
   else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" stack={stack} />, "boot"];
@@ -662,15 +667,30 @@ function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
   return error;
 }
 
-/** Whether the preview shows Next's built-in 404 page (its `.next-error-h1` heading), looked at every 300 ms. */
-function useNotFound(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+/** The page's HTTP status (its navigation entry), or 0 when the browser doesn't say. */
+function statusOf(w: Window | null | undefined): number {
+  const nav = w?.performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined;
+  return nav?.responseStatus ?? 0;
+}
+
+/**
+ * Whether the preview shows an error instead of the app: a 4xx or 5xx answer (a build error, a
+ * page not written yet), Next's built-in 404 (its `.next-error-h1` heading) or Vite's error
+ * overlay. A 2xx page is the app. Looked at every 300 ms.
+ */
+function useErrorPage(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
   const [hit, setHit] = useState(false);
   if (!on && hit) setHit(false);
   useEffect(() => {
     if (!on) return;
     const look = () => {
       let v = false;
-      try { v = frame.current?.contentDocument?.querySelector(".next-error-h1")?.textContent?.trim() === "404"; } catch {}
+      try {
+        const doc = frame.current?.contentDocument;
+        v = statusOf(frame.current?.contentWindow) >= 400
+          || doc?.querySelector(".next-error-h1")?.textContent?.trim() === "404"
+          || !!doc?.querySelector("vite-error-overlay");
+      } catch {}
       setHit(v);
     };
     look();

@@ -42,6 +42,8 @@ import { BtwAsides, useBtw } from "./chat/Btw";
 import { EditQueued, QueuedMessages } from "./chat/Queued";
 import { PlanCard } from "./chat/PlanCard";
 import { Thought } from "./chat/Thought";
+import { Particles } from "./chat/Particles";
+import { useTurnStatus } from "@/ui/turnStatus";
 import { MODE, ModePicker } from "./chat/ModePicker";
 import { useChatMode } from "@/ui/planMode";
 import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
@@ -54,7 +56,6 @@ import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
 import { ExampleCards } from "./chat/ExampleCards";
 import { restoreCheckpoint } from "./HistoryPanel";
 import { StatusDot } from "@/components/ui/status-dot";
-import { Spinner } from "@/components/ui/spinner";
 
 const Settings = createContext<() => void>(() => {});
 const Hint = createContext<string | null>(null);
@@ -481,7 +482,7 @@ function AssistantMessage() {
             }
           }}
         </MessagePrimitive.GroupedParts>
-        {(phase === "tool" || phase === "thinking") && <Step tool={phase === "tool"} />}
+        {phase && <Step phase={phase} />}
       </div>
       <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="-ml-1.5 flex gap-0.5 text-muted-foreground">
         <CopyButton />
@@ -497,18 +498,22 @@ function AssistantMessage() {
   );
 }
 
-/** The running turn's current step, in the reply's place: "Thinking", then each tool as it runs. */
-function Step({ tool }: { tool: boolean }) {
+/**
+ * The running turn's status line, under the reply for the whole turn: a small model's few words on
+ * what it's doing (src/ui/turnStatus.ts), else the step that runs now, and how long the turn has run.
+ */
+function Step({ phase }: { phase: "text" | "reasoning" | "tool" | "thinking" }) {
   const activity = useFactory((s) => s.activity);
   const started = useFactory((s) => s.turnStartedAt);
   // A model request waiting to be tried again (src/modelRetry.ts) says so instead.
   const note = useFactory((s) => s.turnNote);
+  const summary = useTurnStatus();
   const secs = useSeconds(started);
-  const thinking = !note && (!tool || !activity || activity === "thinking");
-  const label = note ?? (thinking ? "Thinking" : activity[0].toUpperCase() + activity.slice(1));
+  const step = phase === "text" ? "Writing" : phase === "tool" && activity && activity !== "thinking" ? activity[0].toUpperCase() + activity.slice(1) : "Thinking";
+  const label = note ?? summary ?? step;
   return (
     <div className="flex h-6 min-w-0 items-center gap-2 text-ui" role="status" aria-live="polite">
-      {!thinking && <Spinner className="text-agent motion-reduce:animate-none" />}
+      <Particles />
       <span className="text-shimmer min-w-0 truncate">{label}</span>
       {secs >= 5 && <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{Math.floor(secs)} s</span>}
     </div>

@@ -590,6 +590,27 @@ export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentU
   return turn.result;
 }
 
+/**
+ * One tool-less answer from a small model on the same route (the chat's status line,
+ * src/ui/turnStatus.ts), at low effort where the model offers effort levels.
+ */
+export async function askSmall(route: ModelRoute, model: string, instructions: string, prompt: string, signal?: AbortSignal): Promise<string> {
+  const ask = async (effort: boolean) => {
+    const agent = createFxAgent({ name: `small-${++agentSeq}`, ...providerOptions(route, model), ...(effort ? { model: { id: model, effort: "low" as const } } : { model }), instructions, tools: [] });
+    let text = "";
+    try {
+      const turn = agent.session().prompt(prompt, { signal });
+      for await (const ev of turn) if (ev.type === "text_delta") text += ev.delta;
+      await turn.result;
+      return withoutModelEcho(text).trim();
+    } finally {
+      void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
+    }
+  };
+  // A model without effort levels refuses one when the agent is made: it is asked plainly.
+  try { return await ask(true); } catch (e) { if (signal?.aborted) throw e; return ask(false); }
+}
+
 /** One tool-less turn of a child agent on the same model (design_review's reviewer): its text. */
 async function askOnce(route: ModelRoute, model: string, instructions: string, prompt: TurnPrompt, signal?: AbortSignal): Promise<string> {
   const agent = createFxAgent({ name: `review-${++agentSeq}`, ...providerOptions(route, model), model, instructions, tools: [] });

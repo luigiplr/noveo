@@ -796,7 +796,9 @@ async function navigate(path: string): Promise<string> {
   if (linux.devKind() === "wordpress") return (await import("@/wp/check")).openPage(path);
   if (state.viewing !== null) set({ viewing: null });
   await show(path || "/", true);
-  await sleep(600);
+  // The page as it paints, not as it starts loading (src/pilot.ts settle).
+  await sleep(150);
+  await import("@/pilot").then((m) => m.settle()).catch(() => {});
   let t = "";
   try { t = iframe.contentDocument?.body?.innerText ?? ""; } catch {}
   return `Opened ${path || "/"}. Page text:\n${t.slice(0, 800)}`;
@@ -1024,10 +1026,13 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (resume) dropAgent();
   agentPair ??= await makeAgent(route, s.model.trim(), ui, state.turboReady, resume ? resume.checkpoint : savedCheckpoint, kind);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
-  const pair = agentPair;
+  let pair = agentPair;
   controller = new AbortController();
   shotThumbs.length = 0;
   newTurn();
+  // The status line: a small model says now and then what the turn is doing (src/ui/turnStatus.ts).
+  const asked = state.chat.findLastIndex((c) => c.kind === "user");
+  const stopStatus = await import("./turnStatus").then((m) => m.watchTurn(route, s, () => state.chat.slice(Math.max(0, asked)))).catch(() => () => {});
   const t0 = performance.now();
   // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
   const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
@@ -1051,6 +1056,21 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   try {
     setTurnMode(mode);
     let r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+    // libfx refused the saved conversation before doing anything: carry on from its finished
+    // turns, then from none, rather than fail every turn from now on (src/ui/journalRepair.ts).
+    if (r.error && state.chat.length === since) {
+      const repair = await import("./journalRepair");
+      if (repair.isJournalError(r.error)) {
+        for (const cp of await repair.fallbacks(resume ? resume.checkpoint : savedCheckpoint, metaNow())) {
+          console.warn("[factory] the saved conversation was refused; starting from", cp ? "its finished turns" : "a fresh one");
+          dropAgent();
+          savedCheckpoint = cp;
+          agentPair = pair = await makeAgent(route, s.model.trim(), ui, state.turboReady, cp, kind);
+          r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
+          if (!r.error || !repair.isJournalError(r.error) || state.chat.length !== since) break;
+        }
+      }
+    }
     setTurnMode("build");
     done(r, t0);
     if (planning) markPlan(since);
@@ -1073,6 +1093,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err instanceof Error ? err.message : String(err), s), tone: "error" });
   } finally {
     endThought();
+    stopStatus();
     setTurnMode("build");
     set({ turnNote: null });
     try {

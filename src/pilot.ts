@@ -8,6 +8,7 @@
 // an element_index (or element_token "<snapshot_id>:<index>") from the latest snapshot, or
 // x,y in screenshot pixels (= the preview's viewport CSS pixels).
 import { frameScale } from "./ui/previewDevice";
+import { previewQuietMs } from "./bridge";
 // modern-screenshot loads with the first screenshot (get_window_state), not the page.
 const domToPng = async (node: Node, options?: import("modern-screenshot").Options) => (await import("modern-screenshot")).domToPng(node, options);
 
@@ -187,6 +188,35 @@ export class PilotError extends Error {
   }
 }
 
+/**
+ * Waits (up to `ms`) until the preview shows a page worth looking at: its document loaded, no
+ * preview request in flight for a moment, something painted, fonts in, and two frames drawn.
+ * The bridge's page for a dev server that refused counts as settled: that is the state to report.
+ * Resolves false when it ran out of time (the page still loading).
+ */
+export async function settle(ms = 10_000): Promise<boolean> {
+  const until = performance.now() + ms;
+  const painted = () => {
+    try {
+      const d = frame?.contentDocument;
+      if (!d?.body || d.readyState !== "complete") return false;
+      if (d.documentElement.hasAttribute("data-v0id-preview-down")) return true;
+      const shown = d.body.innerText.trim() !== "" || !!d.body.querySelector("img, canvas, svg, video");
+      return shown && previewQuietMs() >= 300;
+    } catch {
+      return false;
+    }
+  };
+  while (!painted()) {
+    if (performance.now() > until) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  try { await Promise.race([frame.contentDocument?.fonts.ready, new Promise((r) => setTimeout(r, 1000))]); } catch {}
+  const w = frame.contentWindow;
+  if (w) await new Promise((r) => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+  return true;
+}
+
 function ready() {
   if (!frame?.contentDocument?.body) throw new PilotError("no_page", "the preview has no page loaded yet; write the app or call navigate first.");
 }
@@ -340,6 +370,9 @@ export async function windowState(opts: WindowStateOptions = {}): Promise<Window
   ready();
   // Looking moves nothing: the cursor stays where it last acted.
   say("looking");
+  // A page still loading (just navigated, compiling) would be a blank shot: wait for it to paint.
+  const settled = await settle();
+  ready();
   const d = doc(), w = win();
   const vw = w.innerWidth, vh = w.innerHeight;
   const els: Element[] = [];
@@ -388,6 +421,7 @@ export async function windowState(opts: WindowStateOptions = {}): Promise<Window
     `${image ? "Screenshot: the visible viewport, 1 px = 1 CSS px. " : ""}Frames are (x, y, width x height) in those pixels.`,
     terms?.length ? `${matching.length} of ${all.length} elements match "${opts.query}".` : `${all.length} elements${listed.length < all.length ? `, first ${listed.length} shown (raise max_elements or use query)` : ""}.`,
     `Act with element_index (valid for this snapshot only) or x,y.`,
+    ...(settled ? [] : ["The page was still loading after 10 s: this shows it mid-load. Call check_preview, or get_window_state again."]),
   ].join("\n");
   const text = `${head}\n\n${listed.map(row).join("\n") || "(no interactive elements)"}\n\nPage text:\n${pageText()}`;
   return { snapshot_id: id, route: snap.route, text, elements: listed, image };
