@@ -73,7 +73,8 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
   const skills = q ? all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)) : all;
   const builtIn = skills.filter((s) => s.builtIn);
   const added = skills.filter((s) => !s.builtIn && s.source.kind !== "mcp");
-  const served = skills.filter((s) => s.source.kind === "mcp");
+  const fromPackages = skills.filter((s) => s.source.kind === "mcp" && s.source.via === "extension");
+  const fromConnections = skills.filter((s) => s.source.kind === "mcp" && s.source.via !== "extension");
   const on = all.filter((s) => s.enabled).length;
 
   async function upload(folder: boolean) {
@@ -131,7 +132,8 @@ function List({ onView, embedded }: { onView: (v: View) => void; embedded: boole
           <Empty className="border"><EmptyDescription>None yet. Add one from GitHub, upload one, or write your own.</EmptyDescription></Empty>
         </div>
       )}
-      {served.length > 0 && <Group label="From connections and extensions" skills={served} onRead={(id) => onView({ kind: "read", id })} />}
+      {fromPackages.length > 0 && <Group label="From packages" skills={fromPackages} onRead={(id) => onView({ kind: "read", id })} />}
+      {fromConnections.length > 0 && <Group label="From connections" skills={fromConnections} onRead={(id) => onView({ kind: "read", id })} />}
     </div>
   );
 }

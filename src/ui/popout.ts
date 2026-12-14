@@ -6,7 +6,8 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
-export type PaneId = "preview" | "linux" | "files" | "devtools";
+/** A built-in pane, or a package's (`ext:<package id>#<pane id>`, src/ext/contributions.ts). */
+export type PaneId = "preview" | "linux" | "files" | "devtools" | `ext:${string}`;
 export type PopKind = "window" | "pip";
 
 export const PANE_TITLES: Record<PaneId, string> = {
@@ -15,6 +16,8 @@ export const PANE_TITLES: Record<PaneId, string> = {
   files: "Editor",
   devtools: "DevTools",
 };
+/** A package's pane names itself when its tab first shows. */
+export const setPaneTitle = (id: `ext:${string}`, title: string) => { PANE_TITLES[id] = title; };
 
 type Popped = { win: Window; kind: PopKind; header: HTMLElement; body: HTMLElement; stop: () => void };
 type Slot = { host: HTMLElement };

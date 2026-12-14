@@ -1,7 +1,7 @@
 // The model sources' marks, monochrome. Logos come from simple-icons (CC0 1.0; the marks
 // themselves are their owners' trademarks); providers it doesn't carry get a neutral glyph.
 import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMistralai, siMoonshotai, siNeon, siOpenrouter, siSupabase, siTailscale, siVercel } from "simple-icons";
-import { Bell, BookOpen, Bot, Cpu, Database, Globe, KeyRound, MessageCircle, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
+import { Bell, Blocks, BookOpen, Bot, Cpu, Database, Globe, KeyRound, MessageCircle, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { oauthOf } from "@/ui/oauth";
 
@@ -39,6 +39,7 @@ const GLYPHS: Record<string, LucideIcon> = {
   linux: Cpu,
   network: Network,
   backend: Database,
+  packages: Blocks,
   noveo: UserRound,
   billing: WalletCards,
 };
