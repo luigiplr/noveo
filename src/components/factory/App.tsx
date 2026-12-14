@@ -3,14 +3,13 @@ import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
-import { CodeXml, Eye, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RefreshCcw, Settings2, SlidersHorizontal, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
+import { CodeXml, Eye, Maximize2, MessageSquare, Minimize2, RefreshCcw, Settings2, SlidersHorizontal, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
 import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
-import { setThemeMode, useTheme, type ThemeMode } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
 import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
@@ -19,7 +18,7 @@ import { DeployButton } from "./deploy/DeployButton";
 import { AccountMenu } from "./account/AccountMenu";
 import { SettingsDialog, type SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
-import { AboutButton, Invite, Welcome } from "./Welcome";
+import { Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
 import { StartingStatus, useBootStepLabel } from "./BootStage";
@@ -34,7 +33,7 @@ import { ClearProjectDialog } from "./ClearProjectDialog";
 import { HistoryButton, HistoryPanel, ViewingBanner } from "./HistoryPanel";
 import { setHistoryOpen } from "@/ui/checkpoints";
 import { OPEN_SETTINGS_EVENT } from "@/backend/command";
-import { LiveBar, ShareButton } from "./collab/People";
+import { ShareButton } from "./collab/People";
 import { FollowButton } from "./collab/Pointers";
 import { JoinDialog, LeaveDialog } from "./collab/JoinDialog";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -375,18 +374,17 @@ function TopBar({ onOpenSettings, onOpenAccount }: { onOpenSettings: () => void;
       <DeployButton />
       <Status />
       <div className="ml-auto flex items-center gap-0.5">
-        <div className="mr-2 flex items-center gap-2.5"><LiveBar /><ShareButton /></div>
-        <AboutButton />
+        <ShareButton />
         <PackagesButton />
-        <ThemeToggle />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={onOpenSettings} aria-label="Settings">
               <Settings2 className="size-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Model source</TooltipContent>
+          <TooltipContent>Settings</TooltipContent>
         </Tooltip>
+        <span aria-hidden className="mx-1.5 h-4.5 w-px bg-border" />
         <AccountMenu onOpen={onOpenAccount} />
       </div>
     </header>
@@ -402,22 +400,6 @@ function Status() {
       <StatusDot tone="error" />
       <span className="shrink-0 font-medium">Couldn't start</span>
     </div>
-  );
-}
-
-function ThemeToggle() {
-  const { mode } = useTheme();
-  const next: Record<ThemeMode, ThemeMode> = { system: "light", light: "dark", dark: "system" };
-  const Icon = mode === "system" ? Monitor : mode === "light" ? Sun : Moon;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={() => setThemeMode(next[mode])} aria-label={`Theme: ${mode}`}>
-          <Icon className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Theme: {mode}</TooltipContent>
-    </Tooltip>
   );
 }
 

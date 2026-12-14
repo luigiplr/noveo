@@ -22,6 +22,7 @@ import { serveAuth, type AccountsEnv } from "./auth";
 import { serveSites } from "./sites/api";
 import { serveAi, type CreditsEnv } from "./credits/proxy";
 import { serveCredits } from "./credits/api";
+import { dropIdleAnonymous } from "./auth/cleanup";
 
 type Env = TurnEnv & AccountsEnv & CreditsEnv & {
   ASSETS: { fetch(request: Request | string): Promise<Response> };
@@ -50,6 +51,10 @@ function secured(res: Response): Response {
 }
 
 export default {
+  /** The hourly cron (infra/accounts.tf): anonymous accounts nobody uses any more go. */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(dropIdleAnonymous(env).then((n) => { if (n) console.info(`[worker] dropped ${n} idle anonymous accounts`); }, (e) => console.error("[worker] anonymous cleanup", e)));
+  },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const moved = toPrimary(url, env.PRIMARY_HOST);

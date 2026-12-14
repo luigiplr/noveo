@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Check, ChevronsUpDown, LayoutGrid, LogIn, NotebookPen, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { openProject, refreshProjects, useFactory } from "@/ui/factory";
-import { cn } from "@/ui/utils";
 import { ProjectExportMenu, ProjectSourcesDialogs } from "./ProjectSources";
 import { AllProjects, openAllProjects } from "./AllProjects";
 import { ProjectInstructionsDialog } from "./ProjectInstructions";
@@ -14,6 +13,7 @@ import { openWpDialog } from "@/wp/dialogs";
 import { Spinner } from "@/components/ui/spinner";
 import { askToMove } from "@/ui/projectMove";
 import { MoveProjectDialogs } from "./MoveProjectDialog";
+import { RecentRow } from "./RecentRow";
 
 /** When it was last edited, as briefly as a menu row allows: "now", "5 min", "7 h", "3 d". */
 function short(ms: number) {
@@ -48,7 +48,6 @@ export function ProjectSwitcher() {
     void refreshProjects();
   }, [open]);
 
-  if (!projects.length) return <><ProjectSourcesDialogs /><WordPressDialogs /><AllProjects /><MoveProjectDialogs /></>;
   // In someone's session: their project, which only they can rename or delete.
   if (guest) return <SharedProject owner={sharedOwner} name={sharedName} />;
 
@@ -77,18 +76,16 @@ export function ProjectSwitcher() {
           : !ready && <p className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Linux is starting. You can switch in a moment.</p>}
         <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Recent</div>
         {recent.map((p) => (
-          <DropdownMenuItem
+          <RecentRow
             key={p.id}
+            p={p}
+            current={p.id === projectId}
+            disabled={busy || !ready}
+            when={short(p.updatedAt)}
             // Open in another tab: browsers won't switch to it, so the project can move here instead.
             // The dialog opens once the menu has closed, or the focus the menu hands back would close it.
-            onSelect={() => { if (p.id === projectId || busy || !ready) return; if (p.elsewhere) setTimeout(() => askToMove(p)); else void run("open", () => openProject(p.id)); }}
-            disabled={(busy || !ready) && p.id !== projectId}
-            className="gap-2 text-ui"
-          >
-            <ProjectMark kind={p.kind} className={cn("size-3.5", p.id === projectId ? "text-foreground" : "text-muted-foreground")} />
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            {p.id === projectId ? <Check className="size-3.5 shrink-0" /> : <span className="shrink-0 text-2xs text-muted-foreground">{p.elsewhere ? "other tab" : short(p.updatedAt)}</span>}
-          </DropdownMenuItem>
+            onOpen={() => { if (p.id === projectId || busy || !ready) return; if (p.elsewhere) setTimeout(() => askToMove(p)); else void run("open", () => openProject(p.id)); }}
+          />
         ))}
         <DropdownMenuItem onSelect={() => openAllProjects()} className="gap-2 text-ui">
           <LayoutGrid className="size-3.5 text-muted-foreground" />

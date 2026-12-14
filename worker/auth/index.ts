@@ -37,7 +37,9 @@ export function authFor(request: Request, env: AccountsEnv): Auth | null {
 export async function sessionOf(request: Request, env: AccountsEnv) {
   const auth = authFor(request, env);
   if (!auth) return null;
-  return auth.api.getSession({ headers: request.headers }).catch(() => null);
+  const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
+  // An anonymous account (./options.ts) is nobody yet: no hosting, no credits.
+  return (session?.user as { isAnonymous?: boolean } | undefined)?.isAnonymous ? null : session;
 }
 
 export async function serveAuth(request: Request, env: AccountsEnv): Promise<Response | null> {

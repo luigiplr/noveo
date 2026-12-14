@@ -48,8 +48,10 @@ export const chatgpt = (opts: { redirectUri: string }) =>
         const c = claimsOf(tokens.id_token);
         if (!c?.sub || typeof c.email !== "string" || !c.email) throw new APIError("BAD_REQUEST", { message: "OpenAI sent no email for this account." });
 
-        // Signed in already: this adds ChatGPT to that account (Settings › Noveo › Connect).
-        const current = await getSessionFromCtx(ctx).catch(() => null);
+        // Signed in already: this adds ChatGPT to that account (Settings › Noveo › Connect). An
+        // anonymous session isn't one: this signs in for real, and the anonymous plugin drops it.
+        const session = await getSessionFromCtx(ctx).catch(() => null);
+        const current = (session?.user as { isAnonymous?: boolean } | undefined)?.isAnonymous ? null : session;
         const result = await handleOAuthUserInfo(ctx, {
           userInfo: {
             id: c.sub,

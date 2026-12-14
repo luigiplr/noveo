@@ -10,7 +10,7 @@ export default function Terms() {
       </p>
 
       <Section n={1} title="What Noveo is">
-        <p>Noveo is open-source software that runs in your browser. An AI agent writes and runs apps on a Linux system inside the tab, using a model account you connect or Noveo’s AI credits. Without an account we host only the site’s files, and no server of ours sees your code, chats or keys. Pro adds services we run for you, in sections 4 to 6.</p>
+        <p>Noveo is open-source software that runs in your browser. An AI agent writes and runs apps on a Linux system inside the tab, using a model account you connect or Noveo’s AI credits. Without signing in we host only the site’s files and your anonymous account, and no server of ours sees your code, chats or keys. Pro adds services we run for you, in sections 4 to 6.</p>
         <p>The source code is available under the Apache License 2.0 at <a href="https://github.com/luigiplr/noveo">github.com/luigiplr/noveo</a>. That license governs the code. These terms govern your use of the service we host.</p>
       </Section>
 
@@ -25,7 +25,7 @@ export default function Terms() {
       </Section>
 
       <Section n={4} title="Noveo accounts and Pro">
-        <p>Everything that works without an account stays free and never asks you to sign up. An account is only for Pro. Keep your sign-in methods safe: you’re responsible for what happens under your account. Give us an email address that works, since sign-in codes and billing notices go there.</p>
+        <p>Everything that works without signing in stays free and never asks you to sign up. Agreeing to these terms gives your browser an anonymous account, described in the Privacy Policy. Signing in is only for Pro. Keep your sign-in methods safe: you’re responsible for what happens under your account. Give us an email address that works, since sign-in codes and billing notices go there.</p>
         <p>Pro costs <strong>$20 (US) a month</strong>, plus any taxes, billed by Stripe in advance each month until you cancel. It includes hosting on noveo.site and $20 of AI credits each month. You can cancel any time in Settings › Plan and credits; Pro then lasts to the end of the month you paid for. Payments aren’t refunded for part of a month, except where the law requires. If the price changes, we’ll tell you by email at least 30 days before it applies to you, and you can cancel before then.</p>
       </Section>
 

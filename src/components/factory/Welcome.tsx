@@ -9,8 +9,6 @@
 import type { SettingsPage } from "./SettingsDialog";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { CircleHelp } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { kv } from "@/ui/kv";
 import { codeInHash } from "@/collab/code";
 import { registerSlashCommand } from "./chat/commands";
@@ -157,16 +155,3 @@ export function Invite() {
   );
 }
 
-/** The top bar's "?". */
-export function AboutButton() {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={openWelcome} aria-label="About Noveo">
-          <CircleHelp className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>About Noveo</TooltipContent>
-    </Tooltip>
-  );
-}

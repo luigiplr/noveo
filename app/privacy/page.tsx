@@ -6,7 +6,7 @@ export default function Privacy() {
   return (
     <LegalShell title="Privacy Policy" other={{ href: "/terms", label: "Terms of Use" }}>
       <p className="mb-8 text-[15px] leading-relaxed text-pretty text-muted-foreground">
-        Noveo works without an account, and then nothing of yours reaches us. If you sign up for Pro, we keep what an account, hosting, AI credits and billing need, and nothing more. This page says what stays in your browser, what leaves it, and what we keep.
+        Noveo works without signing up. When you agree to these terms, we give your browser an anonymous account: a random id and a session, with nothing that names you. If you sign up for Pro, we keep what an account, hosting, AI credits and billing need, and nothing more. This page says what stays in your browser, what leaves it, and what we keep.
       </p>
 
       <Section n={1} title="What stays in your browser">
@@ -14,7 +14,7 @@ export default function Privacy() {
       </Section>
 
       <Section n={2} title="What leaves it, and where it goes">
-        <p>Everything below goes from your browser, or from your own computer through the optional Relay app or Network extension, straight to the service named. None of it passes through us, except the Pro services in sections 3 to 6.</p>
+        <p>Everything below goes from your browser, or from your own computer through the optional Relay app or Network extension, straight to the service named. None of it passes through us, except your account and the Pro services in sections 3 to 6.</p>
         <ul>
           <li><strong>Your AI provider</strong> receives your prompts, the files and context the agent sends, and its tool calls, when you connect your own account or key. Web searches the agent runs go through that provider too.</li>
           <li><strong>Sites the agent reaches</strong> for you (a page it fetches, the npm registry for packages) see an ordinary request from you. So do the places packages are published, when you browse or install one.</li>
@@ -24,8 +24,9 @@ export default function Privacy() {
         <p>Each of those services handles your data under its own privacy policy.</p>
       </Section>
 
-      <Section n={3} title="A Noveo account (optional)">
-        <p>You only need an account for Pro: hosting on noveo.site and AI credits. When you have one, we keep:</p>
+      <Section n={3} title="Your Noveo account">
+        <p>When you agree to these terms, Noveo creates an anonymous account for your browser. It has a random id, the name “Anonymous” and a placeholder address, and a session with the IP address and browser it started from. It holds none of your projects, chats or keys. If you sign in later, your browser moves to that account and the anonymous one is deleted.</p>
+        <p>You only need to sign in for Pro: hosting on noveo.site and AI credits. When you do, we keep:</p>
         <ul>
           <li>your email address, and the name and picture your sign-in provider shares (GitHub, Google or OpenAI), if you sign in with one;</li>
           <li>for a sign-in provider, its account id and the tokens it gives us, used only to sign you in;</li>
@@ -33,7 +34,7 @@ export default function Privacy() {
           <li>your sign-in sessions, each with the IP address and browser it started from, to keep your account secure;</li>
           <li>short-lived sign-in codes, and per-address counters that limit how often codes can be asked for.</li>
         </ul>
-        <p>Signing in sets one cookie on noveo.dev that keeps you signed in. Sign-in codes are emailed through Cloudflare Email Sending. Account data is stored in Cloudflare D1, a database run by Cloudflare.</p>
+        <p>Your session, anonymous or signed in, is kept in a cookie on noveo.dev. Sign-in codes are emailed through Cloudflare Email Sending. Account data is stored in Cloudflare D1, a database run by Cloudflare.</p>
       </Section>
 
       <Section n={4} title="Hosting on noveo.site">
@@ -50,7 +51,7 @@ export default function Privacy() {
 
       <Section n={7} title="What we see as a website">
         <p>noveo.dev and its package catalog are served by Cloudflare. Like any website, serving them means the host processes standard request data (your IP address, browser, the files requested and when) for delivery and security, under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
-        <p>We count page views and how fast pages load with Cloudflare Web Analytics. It sets no cookies and doesn’t follow you across sites. We don’t use tracking pixels or advertising, and we don’t set cookies other than the sign-in cookie above. We don’t sell or rent your data, and we share it only with the services that run Noveo for us (Cloudflare, Stripe, and the model providers behind AI credits), to run it.</p>
+        <p>We count page views and how fast pages load with Cloudflare Web Analytics. It sets no cookies and doesn’t follow you across sites. We don’t use tracking pixels or advertising, and we don’t set cookies other than the session cookie above. We don’t sell or rent your data, and we share it only with the services that run Noveo for us (Cloudflare, Stripe, and the model providers behind AI credits), to run it.</p>
       </Section>
 
       <Section n={8} title="The Relay and the extension">
@@ -58,7 +59,7 @@ export default function Privacy() {
       </Section>
 
       <Section n={9} title="Keeping and deleting">
-        <p>We keep account data while you have an account. Deleting your account in Settings › Noveo removes it at once, with your sessions, linked sign-ins, passkeys, published sites and credit balance. Cancel Pro first in Settings › Plan and credits; Stripe keeps payment records as tax and accounting law requires. Without an account, clearing this site’s data in your browser removes everything, including your projects, so download or push anything you want to keep first.</p>
+        <p>We keep account data while you have an account. Deleting your account in Settings › Noveo removes it at once, with your sessions, linked sign-ins, passkeys, published sites and credit balance. Cancel Pro first in Settings › Plan and credits; Stripe keeps payment records as tax and accounting law requires. An anonymous account is deleted once it goes unused for about a week, with its sessions. Clearing this site’s data in your browser removes everything kept there, including your projects, so download or push anything you want to keep first.</p>
       </Section>
 
       <Section n={10} title="Your rights, and where data is">

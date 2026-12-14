@@ -5,7 +5,15 @@
 // Sign-ins: ChatGPT (./chatgpt.ts: our Worker trades the code, so a code made for our callback
 // is the only one that signs anyone in), GitHub and Google (popups through Better Auth's own
 // OAuth), a 6-digit email code, and passkeys. Accounts with the same verified email link.
+//
+// Anonymous: agreeing to the terms gives the browser an anonymous account (a random id, no
+// email of its own), so each visitor has an id from the start without signing up. Signing in
+// later moves the browser to the real account and deletes the anonymous one (Better Auth's
+// anonymous plugin). An anonymous account can't buy Pro, host or link sign-ins, and one
+// left unused is deleted (./cleanup.ts).
 import type { BetterAuthOptions } from "better-auth";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { anonymous } from "better-auth/plugins/anonymous";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { passkey } from "@better-auth/passkey";
 import { chatgpt } from "./chatgpt";
@@ -19,6 +27,9 @@ export type AuthEnv = EmailEnv & BillingEnv & {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 };
+
+/** Paths an anonymous account is refused (options.hooks below). */
+const ANON_BLOCKED = ["/subscription", "/link-social", "/passkey/generate-register-options", "/passkey/verify-registration", "/change-email", "/update-user"];
 
 /** Where the auth API is mounted (worker/index.ts routes it before vinext). */
 export const AUTH_PATH = "/api/auth";
@@ -49,10 +60,17 @@ export function authOptions(env: AuthEnv, origin: string, database: BetterAuthOp
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     // Workers keep no memory between requests: counts go to D1 (the rateLimit table).
-    rateLimit: { enabled: true, storage: "database", customRules: { "/email-otp/send-verification-otp": { window: 60, max: 3 } } },
+    rateLimit: { enabled: true, storage: "database", customRules: { "/email-otp/send-verification-otp": { window: 60, max: 3 }, "/sign-in/anonymous": { window: 60, max: 5 } } },
+    // What only a real account may do: buy Pro, link another sign-in, add a passkey.
+    hooks: { before: createAuthMiddleware(async (ctx) => {
+      if (!ANON_BLOCKED.some((p) => ctx.path.startsWith(p))) return;
+      const session = await getSessionFromCtx(ctx).catch(() => null);
+      if ((session?.user as { isAnonymous?: boolean } | undefined)?.isAnonymous) throw new APIError("FORBIDDEN", { message: "Sign in first." });
+    }) },
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     telemetry: { enabled: false },
     plugins: [
+      anonymous({ emailDomainName: "anonymous.noveo.invalid" }),
       emailOTP({
         otpLength: 6,
         expiresIn: 10 * 60,

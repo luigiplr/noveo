@@ -1,6 +1,9 @@
-// The Noveo account in this tab (worker/auth). Free never needs one, so a browser that has never
-// signed in never asks the server: a hint in localStorage says whether there may be a session.
+// The Noveo account in this tab (worker/auth). Free never needs one: agreeing to the terms gives
+// the browser an anonymous account (an id, nothing that names anyone), and signing in is only for
+// Pro. Views see `user` for a real account only; an anonymous one is `guest`. A browser that has
+// no session never asks the server: a hint in localStorage says whether there may be one.
 import { useSyncExternalStore } from "react";
+import { termsAccepted } from "@/legal";
 
 /**
  * Accounts are live: D1, the auth secrets and the OAuth apps exist (infra/accounts.tf,
@@ -15,14 +18,15 @@ export const ACCOUNTS_LIVE = true;
  */
 export const PRO_LIVE = false;
 
-export type AccountUser = { id: string; email: string; name: string; image?: string | null };
-export type AccountState = { status: "out" | "loading" | "in"; user: AccountUser | null };
+export type AccountUser = { id: string; email: string; name: string; image?: string | null; isAnonymous?: boolean | null };
+/** `user`: a real account (signed in). `guest`: this browser's anonymous account's id. */
+export type AccountState = { status: "out" | "loading" | "in"; user: AccountUser | null; guest: string | null };
 
 const HINT = "noveo.account";
 const hint = () => { try { return localStorage.getItem(HINT) === "1"; } catch { return false; } };
 const setHint = (on: boolean) => { try { if (on) localStorage.setItem(HINT, "1"); else localStorage.removeItem(HINT); } catch { /* private window: the session still works this visit */ } };
 
-let state: AccountState = { status: "out", user: null };
+let state: AccountState = { status: "out", user: null, guest: null };
 let started = false;
 const listeners = new Set<() => void>();
 const set = (next: AccountState) => { state = next; listeners.forEach((l) => l()); };
@@ -32,30 +36,53 @@ export async function refreshSession(): Promise<AccountUser | null> {
   try {
     const r = await fetch("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" });
     const body = r.ok ? ((await r.json()) as { user?: AccountUser } | null) : null;
-    const user = body?.user ?? null;
-    setHint(!!user);
-    set({ status: user ? "in" : "out", user });
+    const any = body?.user ?? null;
+    const user = any && !any.isAnonymous ? any : null;
+    setHint(!!any);
+    set({ status: user ? "in" : "out", user, guest: any?.isAnonymous ? any.id : null });
     return user;
   } catch {
     // Offline or not set up here: keep the hint, show signed out for now.
-    set({ status: "out", user: null });
+    set({ status: "out", user: null, guest: null });
     return null;
   }
+}
+
+/**
+ * Once the terms are agreed to, this browser has an account from then on: an anonymous one until
+ * someone signs in (worker/auth/options.ts). Starts it when there is no session; safe to call often.
+ */
+let starting: Promise<void> | null = null;
+export function ensureGuest(): Promise<void> {
+  if (!ACCOUNTS_LIVE || !termsAccepted() || state.user || state.guest) return Promise.resolve();
+  return (starting ??= (async () => {
+    try {
+      const r = await fetch("/api/auth/sign-in/anonymous", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" });
+      if (r.ok) await signedIn();
+    } catch {
+      /* offline, or accounts aren't set up here: tried again next load */
+    } finally {
+      starting = null;
+    }
+  })());
 }
 
 /** After a sign-in: the session is set; read it back. */
 export const signedIn = () => { setHint(true); return refreshSession(); };
 
+/** Signed out (or the account deleted): back to an anonymous account, as after agreeing. */
 export function clearSession() {
   setHint(false);
-  set({ status: "out", user: null });
+  set({ status: "out", user: null, guest: null });
+  void ensureGuest();
 }
 
 function subscribe(l: () => void) {
   listeners.add(l);
   if (!started) {
     started = true;
-    if (ACCOUNTS_LIVE && hint()) { set({ status: "loading", user: null }); void refreshSession(); }
+    if (ACCOUNTS_LIVE && hint()) { set({ status: "loading", user: null, guest: null }); void refreshSession().then(() => ensureGuest()); }
+    else void ensureGuest();
   }
   return () => listeners.delete(l);
 }
