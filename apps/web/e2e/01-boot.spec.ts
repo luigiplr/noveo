@@ -17,3 +17,9 @@ test("the dev server answers inside Linux", async ({ app }) => {
   const r = await app.evaluate(() => window.factory.exec(`node -e "fetch('http://localhost:3000/preview').then((r) => console.log(r.status))"`));
   expect(r.output.trim()).toBe("200");
 });
+
+test("every model call in a run is Haiku at low effort", async ({ app }) => {
+  const s = await app.evaluate(() => (window.factory.state as unknown as { settings: { model: string; effort?: string } }).settings);
+  expect(s.model).toMatch(/claude-haiku/);
+  expect(s.effort).toBe("low");
+});

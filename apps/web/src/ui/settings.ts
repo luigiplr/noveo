@@ -28,6 +28,8 @@ export type ModelSettings = {
   unset?: boolean;
   /** Automatic/direct-first, or always through the extension or paired Relay app. */
   network?: SavedModelNetwork;
+  /** The chat agent's reasoning effort, where the model has levels; unset is the model's own default. No UI sets it: the e2e suite pins Haiku at "low". */
+  effort?: "low" | "medium" | "high";
 };
 
 export type Preset = {

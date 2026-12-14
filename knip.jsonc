@@ -42,8 +42,8 @@
       // The Service Worker, registered by URL (src/host.ts: navigator.serviceWorker.register("/sw.js")).
       "entry": ["public/sw.js", "scripts/*.mjs", "test/*.mjs"]
     },
-    // The hosted sites' dispatcher (wrangler.jsonc's main).
-    "apps/sites": { "entry": ["worker.ts"] },
+    // The hosted sites' dispatcher: its wrangler.jsonc's main, which knip finds itself.
+    "apps/sites": {},
     "packages/protocol": {},
     "packages/wp-protocol": {},
     "packages/sites-registry": {}

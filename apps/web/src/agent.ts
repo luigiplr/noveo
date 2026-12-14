@@ -518,7 +518,7 @@ export { basePrompt };
 
 let agentSeq = 0;
 /** `kind`: the open project's (src/targets.ts), which picks the prompt, the guides and where images go. */
-export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next"): Promise<AgentPair> {
+export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next", effort?: "low" | "medium" | "high"): Promise<AgentPair> {
   const images = targetOf(kind).images;
   // Settings → Agent: the person's instructions, their rewrite of the prompt, the tools they turned off.
   const cfg = await loadAgentConfig();
@@ -541,7 +541,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     // A new agent per provider, model or prompt: agents sharing a name must share a configuration.
     name: `chat-${++agentSeq}`,
     ...providerOptions(route, model),
-    model,
+    ...(effort ? { model: { id: model, effort } } : { model }),
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
     instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [

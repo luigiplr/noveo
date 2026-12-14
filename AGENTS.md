@@ -52,6 +52,6 @@ Local dev servers are named `<name>.noveo.localhost` by portless, never a new po
 that the page, the WordPress host, the Relay or the extension must trust goes in their allowlists
 next to `https://noveo.localhost`.
 
-Use a cheap model (Haiku) for real agent turns in checks.
+Use a cheap model (Haiku, at low effort) for real agent turns in checks: the e2e fixture (`apps/web/e2e/fixtures.ts`) pins it for every model call a run makes.
 
 **Build and deploy only through `pnpm build` and `pnpm deploy`** (`apps/web/scripts/deploy.mjs`), never `vite build` or `wrangler deploy` directly. Agents share `apps/web/dist/`, and a second build empties it under a running build or upload. The script holds `.build.lock` while it builds (another build waits for it), then deploys from a private copy of `dist/`. Deploying needs Cloudflare credentials for account `265acb62…` (its id is in `apps/web/wrangler.jsonc`): `CLOUDFLARE_API_TOKEN` in the environment, or a Wrangler login that reaches it. On Luigi's Mac that login is kept apart from the default one (which is another account's): deploy with `XDG_CONFIG_HOME=~/.config/wrangler-v0id pnpm deploy`.

@@ -211,7 +211,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const { makeAgent, runTurn } = await agentModule();
   // A turn carrying on after a reload starts from the conversation with its steps so far in it.
   if (resume) dropAgent();
-  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind);
+  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, s.effort);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
   let pair = chatAgent.pair;
   controller = new AbortController();
@@ -251,7 +251,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
           console.warn("[factory] the saved conversation was refused; starting from", cp ? "its finished turns" : "a fresh one");
           dropAgent();
           chatAgent.savedCheckpoint = cp;
-          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind);
+          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind, s.effort);
           r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
           if (!r.error || !repair.isJournalError(r.error) || getState().chat.length !== since) break;
         }

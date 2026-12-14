@@ -8,7 +8,7 @@ import { NEXT_ERRORS, OVERLAY, issuesSince, mark, watch } from "./guard";
 
 export { allowIssue } from "./guard";
 
-export const BASE = (process.env.E2E_URL ?? "http://localhost:5173").replace(/\/$/, "");
+const BASE = (process.env.E2E_URL ?? "http://localhost:5173").replace(/\/$/, "");
 const PROFILE = fileURLToPath(new URL("../.e2e-profile", import.meta.url));
 
 /** The factory's state and test hooks (src/ui/factory.ts, the window.factory block). */
@@ -58,7 +58,7 @@ export async function openApp(ctx: BrowserContext, path = "/app") {
 }
 
 /** A first-run dialog that would sit over the app: the Relay offer when a host refuses the page. */
-export async function dismissDialogs(page: Page) {
+async function dismissDialogs(page: Page) {
   const relay = page.getByRole("dialog").filter({ hasText: /^Connect your session to/ });
   if (await relay.count()) await relay.getByRole("button", { name: "Not now" }).click().catch(() => {});
 }
@@ -110,6 +110,12 @@ export const test = base.extend<{ home: void }, { ctx: BrowserContext; app: Page
         localStorage.setItem("factory.theme", "light");
         localStorage.setItem("factory.agentView", "chat");
         localStorage.setItem("factory.ui.tab", JSON.stringify("preview"));
+        // Every model call the app makes in a run (a turn's status line, a chat turn) is Haiku at
+        // low effort, through the dev server's Aperture (APERTURE_URL): cheap, and the same each run.
+        localStorage.setItem("factory.modelSettings.v1", JSON.stringify({
+          preset: "aperture", baseUrl: `${location.origin}/aperture/v1`, apiKey: "", headers: [],
+          model: "anthropic/claude-haiku-5.5", effort: "low",
+        }));
       } catch {}
     });
     for (const p of ctx.pages()) await p.close();

@@ -60,6 +60,8 @@ async function serveStatic(request: Request, env: Env, site: Extract<SitePointer
     status = 404;
   }
   const file = manifest.files[path];
+  // resolve() and the 404 check above only hand back paths the manifest has.
+  if (!file) return page(404, "Not found", "There's nothing at this address.");
   const etag = `"${file.hash}"`;
   const headers = new Headers({ "content-type": file.type, "cache-control": cacheControl(path), etag, "x-content-type-options": "nosniff" });
   if (status === 200 && request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
