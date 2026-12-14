@@ -3,9 +3,10 @@
 // extension (src/extension.ts) and the Noveo Relay app (src/relay.ts), side by side, each with its
 // state and its setup in place. The points picture above them (networkScene.ts) shows the wall and
 // the way each one goes around it, the one in use brightest; pointing at a card lights its way.
-// A paired desktop Relay is the session's default network. Without one, the extension handles
-// requests the browser blocks.
-import { useEffect, useRef, useState } from "react";
+// The person picks which one carries requests (Automatic, the default, is the menu bar app
+// whenever it's open, being the more capable: any site plus databases and other servers; else the
+// extension). src/ui/modelNetwork.ts keeps the choice; src/net.ts follows it.
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Monitor, PlugZap, Puzzle, RefreshCw, RotateCw, Sparkles } from "lucide-react";
 // simple-icons has no Windows logo (Microsoft asked for it to be removed), so all three come from Phosphor, in one style.
 import { AppleLogo, LinuxLogo, WindowsLogo } from "@phosphor-icons/react";
@@ -17,6 +18,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { extensionPresent, extensionUpdate, extensionVersion } from "@/extension";
 import { RELAY_URL, relayHealthy, relayPair, relayPaired, saveRelayToken } from "@/relay";
 import { setRelayUp } from "@/ui/settings";
+import { onWayPreference, setWayPreference, wayPreference, type WayPreference } from "@/ui/modelNetwork";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { NET_LAYOUT } from "./netLayout";
@@ -80,7 +83,11 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
     });
   }, []);
 
-  const using: Way | null = relay ? "relay" : ext ? "extension" : null;
+  const pref = useSyncExternalStore(onWayPreference, wayPreference, wayPreference);
+  const using: Way | null =
+    pref === "extension" ? (ext ? "extension" : null) :
+    pref === "relay" ? (relay ? "relay" : null) :
+    relay ? "relay" : ext ? "extension" : null;
   // How strongly each way runs: in use or pointed at, bright; set up but second, faint; not set up, a trace.
   const over = hover === "extension" || (!hover && using === "extension") ? 1 : hover ? 0.1 : ext ? 0.5 : 0.15;
   const under = hover === "relay" || (!hover && using === "relay") ? 1 : hover ? 0.1 : relay ? 0.45 : 0.15;
@@ -100,14 +107,34 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
         <PictureLabel x={0.66} y={NET_LAYOUT.underY - 0.08} lit={under >= 0.45} chip={<Monitor className="size-3" />}>Menu bar app</PictureLabel>
       </NetworkPicture>
 
+      {ext && relay && <WayPicker value={pref} />}
       <div className={cn("grid gap-3", (!compact || wide) && "sm:grid-cols-2")}>
-        <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />
+        <ExtensionCard compact={compact} found={ext} inUse={using === "extension"} backup={!!ext && using === "relay"} onCheck={findExtension} onHover={(on) => setHover(on ? "extension" : null)} />
         <RelayCard
           up={relay} inUse={using === "relay"} onHover={(on) => setHover(on ? "relay" : null)}
           onUp={(up) => { setRelay(up); setRelayUp(up); if (up) onReady?.("relay"); }}
         />
       </div>
-      <p className="text-2xs text-muted-foreground">Either relay works, and you can have both. Nothing goes through our servers.</p>
+      <p className="text-2xs text-muted-foreground">The menu bar app is the most powerful: it reaches databases and other servers too. With both, Noveo uses the app when it's open. Nothing goes through our servers.</p>
+    </div>
+  );
+}
+
+const WAYS: { value: WayPreference; label: string; hint: string }[] = [
+  { value: "auto", label: "Automatic", hint: "The menu bar app when it's open, the extension otherwise." },
+  { value: "relay", label: "Menu bar app", hint: "Only the menu bar app." },
+  { value: "extension", label: "Extension", hint: "Only the extension, even with the app open." },
+];
+
+/** Which one carries requests, when both are set up. */
+function WayPicker({ value }: { value: WayPreference }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span id="net-way" className="text-ui font-medium">Use</span>
+      <ToggleGroup type="single" variant="outline" size="sm" value={value} onValueChange={(v) => { if (v) setWayPreference(v as WayPreference); }} aria-labelledby="net-way">
+        {WAYS.map((w) => <ToggleGroupItem key={w.value} value={w.value} className="h-7 px-2.5 text-xs">{w.label}</ToggleGroupItem>)}
+      </ToggleGroup>
+      <span className="text-xs text-muted-foreground">{WAYS.find((w) => w.value === value)?.hint}</span>
     </div>
   );
 }
@@ -131,7 +158,7 @@ function PictureLabel({ x, y, lit, above, chip, children }: { x: number; y: numb
   );
 }
 
-function Card({ icon, title, badge, on = false, onHover, children }: { icon: React.ReactNode; title: string; badge: React.ReactNode; on?: boolean; onHover: (on: boolean) => void; children: React.ReactNode }) {
+function Card({ icon, title, tag, badge, on = false, onHover, children }: { icon: React.ReactNode; title: string; tag?: React.ReactNode; badge: React.ReactNode; on?: boolean; onHover: (on: boolean) => void; children: React.ReactNode }) {
   return (
     <section
       onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}
@@ -140,7 +167,7 @@ function Card({ icon, title, badge, on = false, onHover, children }: { icon: Rea
     >
       <div className="flex items-center gap-2">
         <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", on ? "bg-ok/15 text-ok" : "bg-muted text-foreground")}>{icon}</span>
-        <p className="min-w-0 flex-1 truncate text-ui font-medium">{title}</p>
+        <p className="flex min-w-0 flex-1 items-center gap-1.5 text-ui font-medium"><span className="truncate">{title}</span>{tag}</p>
         {badge}
       </div>
       {children}
@@ -170,7 +197,7 @@ function Connected({ line, detail, gives, children }: { line: string; detail?: s
   );
 }
 
-function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: boolean; found: boolean | null; inUse: boolean; onCheck: () => void; onHover: (on: boolean) => void }) {
+function ExtensionCard({ compact, found, inUse, backup, onCheck, onHover }: { compact: boolean; found: boolean | null; inUse: boolean; backup: boolean; onCheck: () => void; onHover: (on: boolean) => void }) {
   const [steps, setSteps] = useState(false);
   const [update, setUpdate] = useState<string | null>(null);
   useEffect(() => { if (found) void extensionUpdate().then(setUpdate); }, [found]);
@@ -180,7 +207,7 @@ function ExtensionCard({ compact, found, inUse, onCheck, onHover }: { compact: b
     </Button>
   );
   const firefox = /Firefox\//.test(navigator.userAgent);
-  const badge = found === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : update ? <Badge variant="agent">Update</Badge> : found ? <Badge variant="agent">Installed</Badge> : <Badge variant="muted">Not installed</Badge>;
+  const badge = found === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : update ? <Badge variant="agent">Update</Badge> : backup ? <Badge variant="muted">Backup</Badge> : found ? <Badge variant="agent">Installed</Badge> : <Badge variant="muted">Not installed</Badge>;
   return (
     <Card icon={<Puzzle className="size-3.5" />} title="Browser extension" badge={badge} on={!!found} onHover={onHover}>
       {!found && <p className="text-xs leading-relaxed text-muted-foreground">Lets your session reach any website, from this browser. For Chrome, Edge, Brave, Arc and Firefox. It isn't in the stores yet, so you add it by hand.</p>}
@@ -274,7 +301,7 @@ function RelayCard({ up, inUse, onUp, onHover }: { up: boolean | null; inUse: bo
   const badge = up === null ? <Spinner className="text-muted-foreground" /> : inUse ? <Badge variant="ok">In use</Badge> : up ? <Badge variant="agent">Connected</Badge> : <Badge variant="muted">Not connected</Badge>;
   const step = "flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground";
   return (
-    <Card icon={<Monitor className="size-3.5" />} title="Menu bar app" badge={badge} on={!!up} onHover={onHover}>
+    <Card icon={<Monitor className="size-3.5" />} title="Menu bar app" tag={<Badge variant="outline" className="shrink-0 max-[420px]:hidden">Most powerful</Badge>} badge={badge} on={!!up} onHover={onHover}>
       {!up && <p className="text-xs leading-relaxed text-muted-foreground">Gives your session the full internet from this computer: any website, plus databases and other servers.</p>}
       {up ? (
         <Connected line="Connected to this computer" detail={RELAY_URL} gives={["All session network", "Linux sockets after restart"]}>

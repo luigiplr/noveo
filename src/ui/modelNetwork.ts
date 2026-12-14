@@ -1,13 +1,33 @@
 // How a model source reaches its API. Automatic is the browser first, with the extension or
 // paired Relay as a CORS fallback. Relay skips the browser attempt and works for any public
 // provider, including a custom OpenAI-compatible server. A few sign-ins always require it.
-// Once the desktop Relay is paired it is the default for every source.
+// Once the desktop Relay is paired it is the default for every source, unless the person chose
+// the extension (wayPreference).
 
 let relayUp: boolean | null = null;
 /** Set after a paired health check. Null is unknown; only true makes Relay the default. */
 export function setRelayUp(next: boolean | null): void { relayUp = next; }
 /** A connected Relay, rather than an unchecked or unavailable one. */
 export function relayIsUp(): boolean { return relayUp === true; }
+
+// Which of the two ways around a blocked request this browser uses (Settings → Network).
+// "auto": the menu bar app whenever it is open (it reaches more: any site, plus databases and
+// other servers), else the extension. "relay" or "extension": only that one.
+export type WayPreference = "auto" | "relay" | "extension";
+const WAY_KEY = "noveo.network.way";
+const wayListeners = new Set<() => void>();
+let way: WayPreference = (() => {
+  try { const v = localStorage.getItem(WAY_KEY); return v === "relay" || v === "extension" ? v : "auto"; } catch { return "auto"; }
+})();
+export const wayPreference = (): WayPreference => way;
+export function setWayPreference(next: WayPreference) {
+  way = next;
+  try { localStorage.setItem(WAY_KEY, next); } catch {}
+  for (const l of wayListeners) l();
+}
+export const onWayPreference = (l: () => void) => { wayListeners.add(l); return () => wayListeners.delete(l); };
+/** The menu bar app carries requests: it is up, and the person hasn't chosen the extension. */
+export const relayPreferred = (): boolean => relayIsUp() && way !== "extension";
 
 export type ModelNetwork = "direct" | "relay";
 /** "tunnel": an older saved choice, from when a hosted tunnel was used only while it was up. It means Automatic now (the browser first, the relay as a fallback), so a visitor without the extension or Relay keeps working. */
@@ -21,7 +41,7 @@ export function relayRequired(s: Pick<NetworkSettings, "preset">): boolean {
 
 /** Whether every model request uses the extension or paired Relay app. */
 export function viaRelay(s: NetworkSettings): boolean {
-  return relayRequired(s) || s.network === "relay" || relayIsUp();
+  return relayRequired(s) || s.network === "relay" || relayPreferred();
 }
 
 export function isCrossOrigin(s: NetworkSettings): boolean {

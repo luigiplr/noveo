@@ -3,7 +3,7 @@
 // (src/extension.ts, apps/extension) makes it when it is installed; otherwise the optional Rust
 // companion (src/relay.ts, desktop/) retries it over a paired loopback socket. Either way it
 // goes from the visitor's own browser or machine. Nothing goes through Noveo's infrastructure.
-import { relayIsUp } from "./ui/modelNetwork";
+import { relayIsUp, relayPreferred, wayPreference } from "./ui/modelNetwork";
 
 /** A fetch that failed because the site doesn't allow browser requests (or is unreachable). */
 export class BlockedByBrowser extends Error {
@@ -18,7 +18,7 @@ export class BlockedByBrowser extends Error {
  * `BlockedByBrowser` naming the host, so callers can say plainly what can't be reached.
  */
 export const netFetch: typeof fetch = async (input, init) => {
-  if (relayIsUp()) return relayedFetch(input, init);
+  if (relayPreferred()) return relayedFetch(input, init);
   try {
     return await fetch(input, init);
   } catch (err) {
@@ -31,6 +31,15 @@ export const netFetch: typeof fetch = async (input, init) => {
 export const beyondBrowser: typeof fetch = async (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   const ext = await import("./extension");
+  // The menu bar app first when it's open, unless the person chose the extension; only it when they chose it.
+  const pref = wayPreference();
+  if (pref === "relay" || (pref === "auto" && relayIsUp())) {
+    try {
+      return await (await import("./relay")).relayFetch(input, init);
+    } catch (relayError) {
+      if (pref === "relay" || (relayError as Error)?.name === "AbortError" || !(await ext.extensionPresent())) throw new BlockedByBrowser(url, relayError);
+    }
+  }
   if (await ext.extensionPresent()) {
     try {
       return await ext.extensionFetch(input, init);
@@ -67,9 +76,11 @@ export function blockedLine(url: string, err: unknown): string {
  */
 export const relayedFetch: typeof fetch = async (input, init) => {
   const relay = await import("./relay");
-  if (relayIsUp() && await relay.relayPaired()) return relay.relayFetch(input, init).catch((e) => viaExtension(e, input, init));
   const ext = await import("./extension");
-  if (await ext.extensionPresent()) return ext.extensionFetch(input, init);
+  const pref = wayPreference();
+  if (pref === "extension" && await ext.extensionPresent()) return ext.extensionFetch(input, init);
+  if ((pref === "relay" || relayIsUp()) && await relay.relayPaired()) return relay.relayFetch(input, init).catch((e) => (pref === "relay" ? Promise.reject(e) : viaExtension(e, input, init)));
+  if (pref !== "relay" && await ext.extensionPresent()) return ext.extensionFetch(input, init);
   return relay.relayFetch(input, init);
 };
 
@@ -89,7 +100,7 @@ async function viaExtension(e: unknown, input: RequestInfo | URL, init?: Request
  */
 export const relayFirstFetch: typeof fetch = async (input, init) => {
   const relay = await import("./relay");
-  return (await relay.relayPaired()) ? relay.relayFetch(input, init).catch((e) => viaExtension(e, input, init)) : netFetch(input, init);
+  return wayPreference() !== "extension" && (await relay.relayPaired()) ? relay.relayFetch(input, init).catch((e) => viaExtension(e, input, init)) : netFetch(input, init);
 };
 
 /** @deprecated The relay is gone; this is `netFetch`. Kept so older imports still work. */
