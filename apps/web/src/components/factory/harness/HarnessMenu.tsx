@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
 import { CLIS, HARNESSES, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
-import { chooseHarness, chooseModel, harnessFor, showHarness, useHarnessState } from "@/harness/state";
+import { chooseHarness, chooseModel, downloadSize, harnessFor, showHarness, useHarnessState } from "@/harness/state";
 import { cancelInstall, ensureHarness, installCli } from "@/harness/install";
 import { connectName, modelsFor, routeFor, startModel } from "@/harness/launch";
 import { detectGateways } from "@/harness/gateways";
@@ -78,7 +78,7 @@ export function HarnessPicker({ onOpenSettings, place = "composer" }: { onOpenSe
     }
     const ready = !!route && installed;
     const failed = s.error?.id === id;
-    const note = !route ? `Needs ${connectName(id)} or a gateway` : !installed ? (failed ? "Didn’t download" : mb(c.download)) : `Ready · ${route.label}`;
+    const note = !route ? `Needs ${connectName(id)} or a gateway` : !installed ? (failed ? "Didn’t download" : mb(downloadSize(id))) : `Ready · ${route.label}`;
     const body = (
       <>
         <HarnessMark id={id} on={on} />

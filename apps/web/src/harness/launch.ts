@@ -88,6 +88,8 @@ const CODEX_DEFAULTS = [
   "-c", `projects."${APP_DIR}".trust_level="trusted"`,
   "-c", "check_for_update_on_startup=false",
   "-c", "notice.hide_full_access_warning=true",
+  // Its host binary isn't installed (catalog.ts): off, so Codex doesn't warn about it.
+  "-c", "features.code_mode=false",
 ];
 const codexProvider = (name: string, base: string) => [
   "-c", `model_providers.noveo={name=${JSON.stringify(name)},base_url=${JSON.stringify(base)},env_key="OPENAI_API_KEY",wire_api="responses"}`,

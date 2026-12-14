@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { useFactory } from "@/ui/factory";
 import { CLIS, isCli, mb, runsOn, type CliId } from "@/harness/catalog";
-import { chooseHarness, harnessFor, restartCli, useHarnessState } from "@/harness/state";
+import { chooseHarness, downloadSize, harnessFor, restartCli, useHarnessState } from "@/harness/state";
 import { ensureHarness, installCli } from "@/harness/install";
 import { connectName, routeFor, startCli, startModel } from "@/harness/launch";
 import { XTerm } from "../XTerm";
@@ -39,7 +39,7 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
   if (s.installed[id] === undefined) return null; // Linux hasn't been asked yet
   if (!s.installed[id])
     return (
-      <Notice title={`${c.name} isn’t downloaded yet`} body={`${mb(c.download)}, once per browser. Every project uses the same copy.`}>
+      <Notice title={`${c.name} isn’t downloaded yet`} body={`${mb(downloadSize(id))}, once per browser. Every project uses the same copy.`}>
         <div className="flex gap-2">
           <Button size="sm" disabled={!!s.download || !linuxReady} onClick={() => void installCli(id)}>
             {s.download?.id === id ? `Downloading… ${Math.round((s.download.bytes / s.download.total) * 100)}%` : "Download"}

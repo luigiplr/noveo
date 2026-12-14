@@ -27,6 +27,11 @@ export type Cli = {
   /** What is taken from the tarball (paths inside it), and the file that runs. */
   files: string[];
   bin: string;
+  /**
+   * Open source, so Noveo serves `files` itself, zstd-compressed, from its own static assets
+   * (scripts/pack-harness.mjs, /harness/index.json); the npm tarball is the fallback (pnpm dev).
+   */
+  pack?: boolean;
   /** Arguments for a session in the project. */
   args: (model: string) => string[];
   env?: Record<string, string>;
@@ -96,8 +101,11 @@ export const CLIS: Record<CliId, Cli> = {
     sha512: "a8b1f955d79390f9649d680a914d7522518ccb2c4a5e9f6f723eb99626d3dd9a783f72adee011b2b86035e50c1a96b40d3df9f1a7214a56111b3a05a368f3a0c",
     download: 178_904_250,
     installed: 390_189_928,
-    // Not the voice host and its libraries (most of the tarball): a tab has no audio for it.
-    files: ["package/vendor/aarch64-unknown-linux-musl/bin/codex", "package/vendor/aarch64-unknown-linux-musl/bin/codex-code-mode-host", "package/vendor/aarch64-unknown-linux-musl/codex-path/rg"],
+    // Codex alone: not the voice host and its libraries (a tab has no audio), not the code-mode
+    // host (that feature is off, src/harness/launch.ts), not its ripgrep (the shared one is on PATH).
+    files: ["package/vendor/aarch64-unknown-linux-musl/bin/codex"],
+    pack: true,
+    tools: ["rg"],
     bin: "package/vendor/aarch64-unknown-linux-musl/bin/codex",
     // The provider (its key read from the environment, so Codex never writes auth.json) and
     // the first-run answers are added at launch (src/harness/launch.ts).
@@ -120,6 +128,7 @@ export const CLIS: Record<CliId, Cli> = {
     download: 77_882_144,
     installed: 218_963_048,
     files: ["package/bin/opencode"],
+    pack: true,
     bin: "package/bin/opencode",
     args: (model) => (model ? ["--model", model] : []),
     env: { OPENCODE_DISABLE_AUTOUPDATE: "1" },
@@ -141,8 +150,10 @@ export const CLIS: Record<CliId, Cli> = {
     sha512: "a2945e940d68a95fe8f9c07220231853cee8887b8809e0a48211ccaac66c0f00f3f45eaaa3c1c58681f827fc1992bead05e168afbaf2392c049a966cbac62b6c",
     download: 8_016_090,
     installed: 28_311_552,
-    // The bundle needs no node_modules; it runs on the disk's Node.
-    files: ["package"],
+    // The bundle needs no node_modules; it runs on the disk's Node. It reads its README,
+    // changelog, docs and examples to explain itself; the rest of dist/ repeats the bundle.
+    files: ["package/package.json", "package/README.md", "package/CHANGELOG.md", "package/docs", "package/examples", "package/schemas", "package/dist/bundle"],
+    pack: true,
     bin: "package/dist/bundle/cli.js",
     args: (model) => (model ? ["--model", model] : []),
     env: { PI_SKIP_VERSION_CHECK: "1" },

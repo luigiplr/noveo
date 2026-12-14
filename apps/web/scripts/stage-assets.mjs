@@ -6,6 +6,9 @@
 // - dist-disk/<version>/ (scripts/split-disk.mjs) → dist/client/unk/<version>/, for the
 //   newest KEEP versions: the current one, and the previous one so a tab opened before the
 //   deploy can still read the disk it booted. /unk/disk.json is the newest one's manifest.
+// - dist-harness/<id>-<version>/ (scripts/pack-harness.mjs, run here when a version is missing)
+//   → dist/client/harness/, with /harness/index.json listing them: the open-source CLI
+//   harnesses, packed small, for the guest to download (src/harness/install.ts).
 // - `_headers`: the security headers on every asset and the cache policy by path
 //   (worker/headers.ts), after vinext's own rules.
 //
@@ -15,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CACHE_RULES, SECURITY_HEADERS } from "../worker/headers.ts";
+import { CLIS } from "../src/harness/catalog.ts";
 
 const KEEP = 2;
 const root = fileURLToPath(new URL("..", import.meta.url)); // apps/web
@@ -47,6 +51,26 @@ for (const v of keep) {
   files += ix.blocks.length + ix.parts + 3;
 }
 cpSync(join(disks, keep.at(-1), "disk.json"), join(unk, "disk.json"));
+
+// 1b. The packed CLI harnesses: the catalog's versions only.
+{
+  const packs = join(root, "dist-harness");
+  const want = Object.values(CLIS).filter((c) => c.pack).map((c) => `${c.id}-${c.version}`);
+  if (want.some((n) => !existsSync(join(packs, n, "index.json")))) {
+    const r = spawnSync("node", ["scripts/pack-harness.mjs"], { cwd: root, stdio: "inherit" });
+    if (r.status !== 0) throw new Error("scripts/pack-harness.mjs failed");
+  }
+  const out = join(client, "harness");
+  rmSync(out, { recursive: true, force: true });
+  const index = {};
+  for (const n of want) {
+    place(join(packs, n), join(out, n));
+    const ix = JSON.parse(readFileSync(join(packs, n, "index.json"), "utf8"));
+    index[ix.id] = { version: ix.version, base: `/harness/${n}/`, size: ix.size, sha512: ix.sha512, parts: ix.parts, windowLog: ix.windowLog };
+  }
+  writeFileSync(join(out, "index.json"), JSON.stringify(index));
+  console.log(`staged the packed harnesses (${want.join(", ")}) into dist/client/harness`);
+}
 
 // 2. _headers (Workers Static Assets: https://developers.cloudflare.com/workers/static-assets/headers/).
 // A header set by two matching rules is joined with a comma, so each Cache-Control rule
