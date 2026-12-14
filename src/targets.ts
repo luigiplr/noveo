@@ -161,7 +161,8 @@ export const TARGETS: Record<TargetKind, Target> = {
     intro: "You build an Expo app (React Native) for the person in this chat. The panel shows its web build; the same code runs on phones.",
     env: [
       "Project: /home/user/app, Expo SDK 58 with Expo Router and React Native 0.88, JavaScript (.jsx). Screens are files in app/; app/_layout.jsx wraps them. Tool paths are relative to it.",
-      "Build UI from React Native components (View, Text, Pressable, ScrollView, Image) styled with StyleSheet, never HTML tags or CSS files. Navigate with Link or router from expo-router.",
+      "Use native UI, never look-alikes: Stack header titles (not a title Text), NativeTabs from expo-router/unstable-native-tabs (not a hand-made tab bar), and @expo/ui's universal components inside <Host> for sheets, switches, pickers, sliders and settings rows (BottomSheet, Switch, Picker, Slider, List). They are SwiftUI on iOS and Compose on Android; the panel shows their web versions.",
+      "Everything else is React Native (View, Text, Pressable, ScrollView, TextInput), never HTML tags or CSS files. Icons: SymbolView from expo-symbols; a NativeTabs icon takes sf and md. Navigate with Link or router from expo-router.",
       "Add Expo packages at the version SDK 58 lists for them. Native-only modules (camera, sensors) show nothing in the web panel: guard them with Platform.OS and say so.",
       "Metro bundles the app; its first bundle after a start takes a while.",
     ],
@@ -170,7 +171,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     images: { dir: "assets/images", use: "load it with require and a path relative to the screen: <Image source={require(\"../assets/images/…\")} style={{ width, height }} /> from react-native." },
     docs: ["expo", "react"],
     guide: "expo",
-    guides: ["frontend-design", "expo", "expo-overview", "expo-router", "expo-native-ui", "vercel-react-native-skills"],
+    guides: ["frontend-design", "expo", "expo-overview", "expo-router", "expo-native-ui", "expo-ui", "expo-animation", "vercel-react-native-skills"],
     connections: [EXPO],
   },
   wordpress: {

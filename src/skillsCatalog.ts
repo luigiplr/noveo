@@ -103,6 +103,8 @@ const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; 
   "expo-overview": { hint: "Expo's own map of its skills: read first for any Expo task", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
   "expo-router": { hint: "Expo's guide to Expo Router: layouts, links, tabs, stacks", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
   "expo-native-ui": { hint: "Expo's guide to native-feeling UI in React Native", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
+  "expo-ui": { hint: "Expo's guide to @expo/ui: SwiftUI and Compose sheets and controls", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
+  "expo-animation": { hint: "Expo's guide to motion: Reanimated, gestures, springs, haptics", label: "Expo", url: "https://github.com/expo/skills", license: "MIT" },
   "svelte-core-bestpractices": { hint: "Svelte's own rules for Svelte 5: runes, events, styling", label: "Svelte", url: "https://github.com/sveltejs/ai-tools", license: "MIT" },
   "antfu-vite": { hint: "Vite config, plugins and SSR, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
   "antfu-nuxt": { hint: "Nuxt routing, data fetching and modules, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
@@ -114,7 +116,7 @@ const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; 
   sveltekit: { hint: "SvelteKit and Svelte 5 runes here: routes, load, actions, docs", label: "Noveo", license: "Apache-2.0" },
   nuxt: { hint: "Nuxt 4 here: app/ layout, data fetching, server routes, docs", label: "Noveo", license: "Apache-2.0" },
   "react-router": { hint: "React Router 8 framework mode: routes, loaders, actions, docs", label: "Noveo", license: "Apache-2.0" },
-  expo: { hint: "Expo SDK 58 here: screens, React Native UI, the web preview, EAS", label: "Noveo", license: "Apache-2.0" },
+  expo: { hint: "Expo SDK 58 here: screens, native UI, the web preview, EAS", label: "Noveo", license: "Apache-2.0" },
   wordpress: { hint: "WordPress here: plugins, block themes, wp eval, standards, docs", label: "Noveo", license: "Apache-2.0" },
 };
 

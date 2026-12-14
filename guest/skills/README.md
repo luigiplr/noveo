@@ -18,7 +18,7 @@ The rest come from their publishers, pinned by commit and content hash in `guest
 |---|---|---|
 | `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills) | Apache-2.0, its `LICENSE.txt` |
 | `vercel-react-best-practices`, `web-design-guidelines`, `vercel-react-native-skills` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | MIT |
-| `expo-overview`, `expo-router`, `expo-native-ui` | [expo/skills](https://github.com/expo/skills) | MIT |
+| `expo-overview`, `expo-router`, `expo-native-ui`, `expo-ui`, `expo-animation` | [expo/skills](https://github.com/expo/skills) | MIT |
 | `svelte-core-bestpractices` | [sveltejs/ai-tools](https://github.com/sveltejs/ai-tools) | MIT |
 | `antfu-vite`, `antfu-nuxt` (renamed from `vite`, `nuxt`, so they sit beside ours), `vue` | [antfu/skills](https://github.com/antfu/skills) | MIT |
 | `wordpress-router`, `wp-plugin-development`, `wp-block-development`, `wp-block-themes`, `wp-rest-api` | [WordPress/agent-skills](https://github.com/WordPress/agent-skills) | GPL-2.0-or-later. On the disk only: Settings bundles the others' SKILL.md into the app, and GPL code stays out of Noveo's bundle |

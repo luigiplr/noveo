@@ -55,6 +55,8 @@ const V = {
   expoLinking: "58.0.17",
   expoConstants: "58.0.16",
   expoStatusBar: "58.0.5",
+  expoUi: "58.0.30",
+  expoSymbols: "58.0.5",
 };
 
 const slug = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
@@ -85,6 +87,132 @@ ${notes.map((n) => `- ${n}`).join("\n")}
 }
 
 const GITIGNORE = (extra: string[]) => ["node_modules/", "dist/", ".env*.local", ...extra].join("\n") + "\n";
+
+// The Expo starter's web tab bar. On the web, Expo Router 58 draws NativeTabs
+// as a pill at the top of the page; on iOS it is the tab bar at the bottom. Noveo's preview shows
+// the web build in a phone, so the starter's metro.config.js swaps in this file for the web build
+// only, and the app's own code stays plain Expo. No library draws NativeTabs' web view, so it is
+// written here against Expo Router 58's NativeTabsView props (types.d.ts: tabs, focusedIndex,
+// onTabChange). If a later Expo renames those modules, the swap finds nothing and Expo's own web
+// tabs show.
+
+/** Written to `noveo/native-tabs.web.jsx` in a new Expo project. */
+const EXPO_WEB_TABS = `// Noveo's preview shows this app's web build in a phone frame. On the web, Expo Router draws
+// NativeTabs as a pill at the top of the page; this draws the tab bar iOS shows at the bottom
+// instead. metro.config.js uses it for the web build only: iOS and Android keep their own native
+// tab bar. Keep this file; nothing in app/ imports it.
+import { useEffect, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { SymbolView } from "expo-symbols";
+
+const upstream = require("expo-router/build/native-tabs/utils/optionsIconConverter");
+
+// On the web, Expo Router keeps only an icon's src. Keep its md (Material Symbols) name too, so the
+// bar can draw it: <NativeTabs.Trigger.Icon sf="house.fill" md="home" />.
+export function appendIconOptions(options, props) {
+  upstream.appendIconOptions(options, props);
+  if (!props.md) return;
+  const md = typeof props.md === "object" ? props.md : { default: props.md };
+  options.webSymbol = md.default ?? md.selected;
+  options.selectedWebSymbol = md.selected ?? md.default;
+}
+
+export const convertOptionsIconToScreensPropsIcon = upstream.convertOptionsIconToScreensPropsIcon;
+
+// iOS's own colours: system blue, system gray, the bar's material and its top hairline.
+const TINT = { light: "#007AFF", dark: "#0A84FF" };
+const GRAY = "#8E8E93";
+const BAR = { light: "#F9F9F9", dark: "#161616" };
+const EDGE = { light: "rgba(0, 0, 0, 0.3)", dark: "rgba(255, 255, 255, 0.15)" };
+
+export function NativeTabsView({ tabs, focusedIndex, onTabChange, tintColor }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const current = tabs[focusedIndex]?.options ?? {};
+  return (
+    <View style={styles.root}>
+      <View style={styles.content}>
+        {tabs.map((tab, i) => (
+          <View key={tab.routeKey ?? tab.name} aria-hidden={i !== focusedIndex} style={[StyleSheet.absoluteFill, i !== focusedIndex && styles.hidden]}>
+            {tab.contentRenderer()}
+          </View>
+        ))}
+      </View>
+      <View role="tablist" style={[styles.bar, { backgroundColor: current.backgroundColor ?? BAR[scheme], borderTopColor: current.shadowColor ?? EDGE[scheme] }]}>
+        {tabs.map((tab, i) => (
+          <Tab
+            key={tab.routeKey ?? tab.name}
+            tab={tab}
+            selected={i === focusedIndex}
+            tint={tab.options.tintColor ?? tintColor ?? TINT[scheme]}
+            onPress={() => onTabChange({ selectedKey: tab.name, provenance: 0, isNativeAction: true })}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Tab({ tab, selected, tint, onPress }) {
+  const o = tab.options;
+  const color = selected ? (o.selectedIconColor ?? tint) : (o.iconColor ?? GRAY);
+  const icon = (selected && o.selectedIcon) || o.icon;
+  const source = useSource(icon?.src);
+  const symbol = selected ? o.selectedWebSymbol : o.webSymbol;
+  const label = selected ? [o.labelStyle, o.selectedLabelStyle] : o.labelStyle;
+  return (
+    <Pressable
+      role="tab"
+      aria-selected={selected}
+      aria-label={o.tabBarItemAccessibilityLabel}
+      testID={o.tabBarItemTestID}
+      disabled={o.disabled}
+      onPress={onPress}
+      style={[styles.tab, o.disabled && styles.disabled]}
+    >
+      <View style={styles.icon}>
+        {symbol ? (
+          <SymbolView name={{ web: symbol }} size={26} tintColor={color} />
+        ) : source ? (
+          <Image source={source} style={[styles.image, icon.renderingMode !== "original" && { tintColor: color }]} />
+        ) : null}
+        {o.badgeValue ? (
+          <View style={[styles.badge, o.badgeValue === " " && styles.dot, { backgroundColor: (selected && o.selectedBadgeBackgroundColor) || o.badgeBackgroundColor || "#FF3B30" }]}>
+            {o.badgeValue === " " ? null : <Text style={[styles.badgeText, o.badgeTextColor && { color: o.badgeTextColor }]}>{o.badgeValue}</Text>}
+          </View>
+        ) : null}
+      </View>
+      <Text numberOfLines={1} style={[styles.label, { color }, label]}>{o.title ?? tab.name}</Text>
+    </Pressable>
+  );
+}
+
+// A vector icon's src arrives as a promise.
+function useSource(src) {
+  const [resolved, setResolved] = useState(null);
+  useEffect(() => {
+    if (!(src instanceof Promise)) return;
+    let live = true;
+    src.then((s) => live && setResolved(s), () => {});
+    return () => { live = false; };
+  }, [src]);
+  return src instanceof Promise ? resolved : src;
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { flex: 1 },
+  hidden: { display: "none" },
+  bar: { flexDirection: "row", height: 49, borderTopWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, alignItems: "center", paddingTop: 5, gap: 2, cursor: "pointer" },
+  disabled: { opacity: 0.4 },
+  icon: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
+  image: { width: 26, height: 26, resizeMode: "contain" },
+  label: { fontSize: 10, fontWeight: "500", letterSpacing: 0.1 },
+  badge: { position: "absolute", top: -2, left: 20, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
+  dot: { minWidth: 8, width: 8, height: 8, borderRadius: 4, paddingHorizontal: 0, top: 0, left: 24 },
+  badgeText: { color: "#FFFFFF", fontSize: 13, fontWeight: "500" },
+});
+`;
 
 export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
   vite: {
@@ -455,6 +583,7 @@ export default function Home() {
             expo: V.expo, "expo-router": V.expoRouter, "expo-linking": V.expoLinking, "expo-constants": V.expoConstants, "expo-status-bar": V.expoStatusBar,
             react: V.expoReact, "react-dom": V.expoReact, "react-native": V.reactNative, "react-native-web": V.reactNativeWeb,
             "@expo/metro-runtime": V.metroRuntime, "react-native-safe-area-context": V.safeArea, "react-native-screens": V.screens,
+            "@expo/ui": V.expoUi, "expo-symbols": V.expoSymbols,
           },
         }, null, 2) + "\n",
         "app.json": JSON.stringify({
@@ -470,15 +599,30 @@ export default function Home() {
         // production builds; in development it expects the app at the root. The preview serves it
         // at /preview, so this turns those two guards on in development too. If a later Expo
         // renames them, the replacement finds nothing and the app is as Expo ships it.
-        "metro.config.js": `const { getDefaultConfig } = require("expo/metro-config");
+        // The web build also draws NativeTabs as iOS's bottom tab bar (EXPO_WEB_TABS), so
+        // the phone-framed preview matches the phone. iOS and Android resolve as Expo ships them.
+        "metro.config.js": `const path = require("path");
+const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
 // Noveo's preview serves the app at /preview: see metro.transformer.js.
 process.env.NOVEO_UPSTREAM_TRANSFORMER = config.transformer.babelTransformerPath;
 config.transformer.babelTransformerPath = require.resolve("./metro.transformer.js");
 
+// On the web, NativeTabs is drawn as the tab bar iOS shows: see noveo/native-tabs.web.jsx.
+const NATIVE_TABS = /expo-router[\\\\/]build[\\\\/]native-tabs[\\\\/]/;
+const WEB_TABS = new Set(["./NativeTabsView", "./utils/optionsIconConverter"]);
+const resolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === "web" && WEB_TABS.has(moduleName) && NATIVE_TABS.test(context.originModulePath)) {
+    return { type: "sourceFile", filePath: path.join(__dirname, "noveo", "native-tabs.web.jsx") };
+  }
+  return (resolveRequest ?? context.resolveRequest)(context, moduleName, platform);
+};
+
 module.exports = config;
 `,
+        "noveo/native-tabs.web.jsx": EXPO_WEB_TABS,
         "metro.transformer.js": `// Noveo's preview serves this app at /preview. Expo Router strips that base path from the URL,
 // and adds it to links, only in production builds; this turns the same two guards on in
 // development. Anything else goes to Expo's own transformer untouched.
@@ -499,7 +643,9 @@ import { StatusBar } from "expo-status-bar";
 export default function RootLayout() {
   return (
     <>
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+      </Stack>
       <StatusBar style="auto" />
     </>
   );
@@ -526,7 +672,9 @@ const styles = StyleSheet.create({
         ".gitignore": GITIGNORE([".expo/", "web-build/", "ios/", "android/"]),
         "AGENTS.md": agentsMd(name, "an Expo app (React Native, Expo Router), previewed here as its web build", [
           "Screens are files in `app/` (Expo Router); `app/_layout.jsx` wraps them.",
-          "Build UI from React Native components (`View`, `Text`, `Pressable`) and `StyleSheet`, never HTML tags, so it also runs on phones.",
+          "Use native UI: Stack headers for titles, `NativeTabs` (`expo-router/unstable-native-tabs`) for tabs, and `@expo/ui` (inside `<Host>`) for sheets, switches, pickers, sliders and settings rows. They are SwiftUI on iOS and Compose on Android; the preview shows their web versions.",
+          "Everything else is React Native (`View`, `Text`, `Pressable`, `ScrollView`), never HTML tags. Icons are `SymbolView` from expo-symbols.",
+          "`noveo/native-tabs.web.jsx` draws the tab bar in the web preview; leave it and `metro.config.js` as they are.",
           "Navigate with `<Link>` or `router` from expo-router so links keep `/preview`.",
           "Add Expo packages at the version Expo SDK 58 lists for them; native-only modules show nothing in the web preview.",
           "Builds for the App Store and Google Play run on EAS Build (`eas build`), from the user's own Expo account.",
