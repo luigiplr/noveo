@@ -45,6 +45,10 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "press_key", label: "Press a key" },
       { name: "scroll", label: "Scroll" },
       { name: "move_cursor", label: "Move the cursor" },
+      { name: "console_messages", label: "Read the console" },
+      { name: "network_requests", label: "List requests" },
+      { name: "evaluate", label: "Run JavaScript" },
+      { name: "wait_for", label: "Wait for the page" },
     ],
   },
   {

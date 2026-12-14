@@ -3,13 +3,15 @@
 // cua-driver's agent tools (get_window_state, click, type_text, set_value, press_key,
 // scroll, move_cursor), cut down to one web page: no pid/window_id, and an element is an
 // element_index from the latest get_window_state (or cua-driver's element_token form).
-// navigate and check_preview are Noveo's own; web_fetch and web_search (webTools.ts) read the
+// navigate and check_preview are Noveo's own, and so are the DevTools ones (console_messages,
+// network_requests, evaluate, wait_for: src/pilotDevtools.ts); web_fetch and web_search (webTools.ts) read the
 // public web with the tab's own fetch. A client reaches it over the
 // SDK's in-memory transport pair (connectBrowserMcp).
 import { InMemoryTransport, Server, type CallToolResult, type Tool } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
 import { say } from "@/pilot";
 import { click, moveCursor, pressKey, scroll, setValue, typeText } from "@/pilotInput";
+import { consoleMessages, evaluate, networkRequests, waitFor } from "@/pilotDevtools";
 import { windowState } from "@/pilotPage";
 import { callWebTool, WEB_TOOLS } from "./webTools";
 
@@ -28,6 +30,7 @@ const GUIDE = `v0id-browser drives the app in the side panel like a person, with
 - type_text inserts text into the field (focus it with element_index); press_key sends Return, Escape, Tab, arrows, with modifiers.
 - Action results say the route, the focused element and the page text; read again with get_window_state to see the new layout.
 - navigate opens a route in the panel; check_preview reports server/build/runtime errors and the rendered text.
+- Like DevTools: console_messages reads the page's console, network_requests its requests (status, time, size), evaluate runs JavaScript in the page and returns the result, wait_for waits for text or a selector.
 - search_docs looks things up in the docs for this project's framework and libraries; web_fetch reads a public URL that allows browser requests (a page as markdown, JSON, a PDF's text, or an image to look at; a GitHub repo is copied into ~/repos); web_search finds pages when you have no URL; get_web_content reads on in a page either kept.`;
 
 // Argument shapes copied from cua-driver's tools (cua-driver describe <tool>, 0.73.7), minus the desktop parts.
@@ -168,6 +171,56 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: { path: { type: "string", description: "Route to check. Default: the current one." } } },
     annotations: { title: "Check the preview", readOnlyHint: true },
   },
+  {
+    name: "console_messages",
+    description: "The page's console (log, info, warn, error, debug, uncaught errors) since it last loaded, oldest first.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        level: { type: "string", enum: ["all", "error", "warn", "info", "log", "debug"], description: "Only this level (warn includes errors). Default all." },
+        all: { type: "boolean", description: "Include earlier page loads too. Default false." },
+        limit: { type: "integer", minimum: 1, maximum: 300, description: "Newest N. Default 100." },
+        clear: { type: "boolean", description: "Empty the log after reading." },
+      },
+    },
+    annotations: { title: "Read the console", readOnlyHint: true },
+  },
+  {
+    name: "network_requests",
+    description: "The requests the page made since it loaded (the document, scripts, fetch/XHR, images…): type, status, duration, size and address. No headers or bodies; use evaluate to fetch one again.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        filter: { type: "string", description: "Case-insensitive substring of the address; `a|b` matches either." },
+        failed: { type: "boolean", description: "Only failed requests (status 400+ or no response)." },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Newest N. Default 60." },
+      },
+    },
+    annotations: { title: "List requests", readOnlyHint: true },
+  },
+  {
+    name: "evaluate",
+    description: "Run JavaScript in the page, like the DevTools console: an expression (`document.title`), or a function body with `return`. Promises are awaited (15 s limit). Returns the value as JSON, or what it threw. For reading state the screenshot doesn't show: computed styles, localStorage, a fetch's response.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { expression: { type: "string", description: "An expression, or statements ending in `return …`." } }, required: ["expression"] },
+    annotations: { title: "Run JavaScript", readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: "wait_for",
+    description: "Wait until text or a CSS selector appears in the page (or, with gone, disappears), e.g. after a click that loads data. Returns how long it took, or that it timed out.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        text: { type: "string", description: "Text to find in the page." },
+        selector: { type: "string", description: "CSS selector to find." },
+        gone: { type: "boolean", description: "Wait for it to disappear instead." },
+        timeout_ms: { type: "integer", minimum: 100, maximum: 60000, description: "Default 10000." },
+      },
+    },
+    annotations: { title: "Wait for the page", readOnlyHint: true },
+  },
 ];
 
 const text = (t: string): CallToolResult => ({ content: [{ type: "text", text: t }] });
@@ -210,6 +263,10 @@ function createBrowserServer(host: BrowserHost): Server {
           say(`open ${String(a.path ?? "/")}`);
           return text(await host.navigate(String(a.path ?? "/")));
         case "check_preview": return text(await host.checkPreview(a.path as string | undefined));
+        case "console_messages": return text(consoleMessages(a));
+        case "network_requests": return text(networkRequests(a));
+        case "evaluate": return text(await evaluate(a as Parameters<typeof evaluate>[0]));
+        case "wait_for": return text(await waitFor(a));
         case "web_fetch":
         case "get_web_content":
         case "web_search":

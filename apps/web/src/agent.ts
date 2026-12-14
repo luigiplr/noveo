@@ -78,7 +78,7 @@ export type AskQuestion = {
 };
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
-const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "web_fetch", "get_web_content", "web_search", "search_docs"]);
+const READ_ONLY_TOOLS = new Set(["get_window_state", "check_preview", "console_messages", "network_requests", "wait_for", "web_fetch", "get_web_content", "web_search", "search_docs"]);
 
 
 

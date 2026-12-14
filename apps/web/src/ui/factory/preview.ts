@@ -7,6 +7,7 @@ import { earlySource, rememberPackages } from "@/early";
 import { fetchApp, startNext } from "@/linux";
 import * as linux from "@/linux";
 import { mountPilot } from "@/pilot";
+import { watchConsole } from "@/pilotDevtools";
 import { watchPreviewFrame } from "../previewDoctor";
 import { refreshProjects } from "./projectList";
 import { getState, prefs, set, sleep, step, type Lane } from "./store";
@@ -84,6 +85,7 @@ function watchFrame() {
     const w = iframe.contentWindow as (Window & typeof globalThis & { __factoryWatched?: boolean }) | null;
     if (!w || w.__factoryWatched) return;
     w.__factoryWatched = true;
+    watchConsole(w);
     // The address field (App.tsx PreviewToolbar) follows the app's own navigation, not only loads.
     const sync = () => { const p = currentRoute(); if (p !== getState().framePath) set({ framePath: p }); };
     for (const k of ["pushState", "replaceState"] as const) {

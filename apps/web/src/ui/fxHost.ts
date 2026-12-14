@@ -6,6 +6,7 @@ import type { Terminal } from "@xterm/xterm";
 import { APP_DIR, exec, readFile } from "@/linux";
 import { LOGS, refreshLogs } from "./guestLogs";
 import { isDevCommand, runDevCommand } from "./devCommand";
+import { BROWSER_GUIDE, isBrowserCommand, runBrowserCommand } from "./fxBrowser";
 import { getState, linuxReady } from "./factory";
 import { kv } from "./kv";
 import type { ModelSettings } from "./settings";
@@ -25,6 +26,8 @@ const workspace: FxWorkspace = {
     // The Linux tab's shells and the boot log live in the page: a command that reads them gets fresh copies first.
     await refreshLogs(command);
     if (isDevCommand(command)) { const d = await runDevCommand(); return { exitCode: d.code, stdout: d.output, stderr: "" }; }
+    // The preview's tools, answered here in the page (fxBrowser.ts).
+    if (isBrowserCommand(command)) { const b = await runBrowserCommand(command); return { exitCode: b.code, stdout: b.output.slice(0, outputLimitBytes), stderr: "" }; }
     // Ctrl+C or Esc in fx aborts the signal, which kills the program in the guest.
     const r = await exec(command, timeoutMs, signal);
     let out = r.output;
@@ -37,6 +40,8 @@ const workspace: FxWorkspace = {
     else if (path.startsWith(APP_DIR + "/")) return readFile(path.slice(APP_DIR.length + 1));
     // Outside the app: cat it in the guest.
     const r = await exec(`cat '${path.replace(/'/g, "'\\''")}' 2>/dev/null || exit 3`, 10_000);
+    // fx's global instructions: whatever the disk has, then how to drive the preview.
+    if (path === `${HOME}/.fx/AGENTS.md`) return `${r.code === 0 ? r.output : ""}${BROWSER_GUIDE}`;
     return r.code === 0 ? r.output : null;
   },
 };
