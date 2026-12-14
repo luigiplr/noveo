@@ -48,13 +48,9 @@ function Glyph({ d, label }: { d: string; label?: string }) {
     ? <svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={label}><path d={d} /></svg>
     : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>;
 }
-/** A four-point star, the sky's glint, for the Start building buttons. */
-const Spark = () => (
-  <svg className="spark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1C8.4 5 11 7.6 15 8 11 8.4 8.4 11 8 15 7.6 11 5 8.4 1 8 5 7.6 7.6 5 8 1Z" fill="currentColor" /></svg>
-);
-const Arrow = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>
-);
+const ARROW = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>;
+/** Start building's arrow: on hover it slides out to the right as the next one slides in. */
+const Arrow = () => <span className="arr" aria-hidden="true">{ARROW}{ARROW}</span>;
 const CHIP = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" /></svg>
 );
@@ -132,11 +128,12 @@ export function Landing() {
           <span aria-hidden="true">noveo<b>.</b>dev</span>
         </a>
         <div className="d-links">
+          <canvas className="l-scene d-pill" data-scene="bNav" aria-hidden="true" />
           {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={at === id ? "true" : undefined}>{label}</a>)}
         </div>
         <div className="d-actions">
           <a className="d-gh" href={GITHUB} target="_blank" rel="noopener" aria-label="Noveo on GitHub"><Glyph d={pathOf(github)} /></a>
-          <a className="d-btn fun" href="/app"><Spark />Start building</a>
+          <a className="d-btn fun" href="/app">Start building<Arrow /></a>
         </div>
       </nav>
 
@@ -153,7 +150,7 @@ export function Landing() {
         <div className="d-hero-copy">
           <h1>A private AI app builder that runs in your browser</h1>
           <p>Describe an app and an agent builds it, a real Next.js project running in this tab. Your code stays in your browser.</p>
-          <a className="d-btn big fun" href="/app"><Spark />Start building<Arrow /></a>
+          <a className="d-btn big fun" href="/app">Start building<Arrow /></a>
           <p className="d-note">Free and open source. No sign-up.</p>
         </div>
         <ul className="d-built" aria-label="Built on">
@@ -244,7 +241,7 @@ export function Landing() {
           <h2 id="close-title"><span data-close-word="">Build in</span> <span data-close-word="lit">private.</span></h2>
           <p>Describe your first app. It takes a minute.</p>
           <div className="d-btns">
-            <a className="d-btn big fun" href="/app"><Spark />Start building<Arrow /></a>
+            <a className="d-btn big fun" href="/app">Start building<Arrow /></a>
             <a className="d-src" href={GITHUB} target="_blank" rel="noopener"><Glyph d={pathOf(github)} />Read the source on GitHub</a>
           </div>
         </section>

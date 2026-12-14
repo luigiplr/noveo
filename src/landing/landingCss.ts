@@ -31,18 +31,19 @@ export const CSS = `
 .d-btn.ghost { background: none; color: var(--l-ink) !important; border: 1px solid color-mix(in oklch, var(--l-ink) 45%, transparent); }
 .d-btn.ghost:hover { background: color-mix(in oklch, var(--l-ink) 8%, transparent); }
 .d-btn svg { width: 15px; height: 15px; transition: transform .15s; }
-/* Start building: a little star that twinkles once on load and spins on hover, and a warm shine
-   sweeping across the button as the pointer arrives. */
-.d-btn.fun { position: relative; overflow: hidden; isolation: isolate; }
+/* Start building: a warm shine sweeps across as the pointer arrives, a soft warm glow lifts
+   under it, and its arrow slides out to the right while the next slides in from the left. */
+.d-btn.fun { position: relative; overflow: hidden; isolation: isolate; transition: transform .15s ease, background-color .15s, box-shadow .3s; }
+.d-btn.fun:hover { box-shadow: 0 8px 28px -6px color-mix(in oklch, var(--d-warm) 55%, transparent); }
 .d-btn.fun::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, color-mix(in oklch, var(--d-warm) 70%, transparent) 50%, transparent 70%); transform: translateX(-120%); }
 .d-btn.fun:hover::before { animation: d-shine .8s cubic-bezier(.3, .7, .3, 1); }
-.d-btn.fun .spark { width: 13px; height: 13px; color: #c06e44; transition: transform .55s cubic-bezier(.3, 1.7, .5, 1); animation: d-twinkle 1.1s ease-out 1.2s 1 both; }
-.d-btn.fun:hover .spark { transform: rotate(90deg) scale(1.3); }
-.d-btn.fun:hover svg:not(.spark) { transform: translateX(2px); }
-.d-btn:hover svg.spark { transform: rotate(90deg) scale(1.3); }
+.d-btn .arr { position: relative; display: inline-flex; width: 15px; height: 15px; overflow: hidden; margin-right: -4px; }
+.d-btn .arr svg { position: absolute; inset: 0; width: 15px; height: 15px; transition: transform .35s cubic-bezier(.5, 0, .2, 1); }
+.d-btn .arr svg + svg { transform: translateX(-140%); }
+.d-btn:hover .arr svg { transform: translateX(140%); }
+.d-btn:hover .arr svg + svg { transform: translateX(0); }
 @keyframes d-shine { to { transform: translateX(120%); } }
-@keyframes d-twinkle { 0% { transform: scale(1); } 35% { transform: scale(1.6) rotate(45deg); } 100% { transform: scale(1) rotate(90deg); } }
-.d-btn:hover svg { transform: translateX(2px); }
+.d-btn:hover > svg { transform: translateX(2px); }
 .d-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; justify-content: center; }
 .d-src { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 15px; color: color-mix(in oklch, #fff 80%, transparent) !important; transition: color .15s; }
 .d-src:hover { color: #fff !important; }
@@ -82,6 +83,11 @@ export const CSS = `
 .d-links a:hover { color: #fff; background: color-mix(in oklch, #6d82a0 18%, transparent); }
 .d-links a[aria-current="true"] { color: #fff; background: color-mix(in oklch, #4a5c73 55%, transparent); }
 .d-links a[aria-current="true"]::before { margin-left: 0; opacity: 1; transform: scale(1); }
+/* With WebGL the points draw the active pill (scenes.js bNav); its fill goes faint under them. */
+.d-links { position: relative; }
+.d-links a { position: relative; z-index: 1; }
+.d-pill { pointer-events: none; border-radius: 999px; }
+.landing[data-points="on"] .d-links a[aria-current="true"] { background: color-mix(in oklch, #4a5c73 22%, transparent); }
 .d-actions { justify-self: end; display: flex; align-items: center; gap: 6px; }
 .d-gh { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: color-mix(in oklch, #fff 80%, transparent); transition: color .15s, background-color .15s; }
 .d-gh:hover { color: #fff; background: color-mix(in oklch, #6d82a0 18%, transparent); }
@@ -350,7 +356,7 @@ export const CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .d-btn, .d-btn svg, .d-sky, .row, .ws-steps button { transition: none; }
-  .d-btn.fun .spark { animation: none; transition: none; }
+  .d-btn .arr svg { transition: none; }
   .d-btn.fun:hover::before { animation: none; }
   .win-stage b::after { animation: none; }
   .win-body, .ws-steps button i { animation: none; transition: none; }

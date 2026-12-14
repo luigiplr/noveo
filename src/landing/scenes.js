@@ -11,6 +11,7 @@
 //   bDeploy  your app built, bundled into a package and shipped to each host in turn (deploy3d.js)
 //   bClose   "Build in private." in points over the page's own heading, a padlock beside it
 //   bMark    the mark in the nav, in points (mark.js)
+//   bNav     the nav's active pill in points, gliding to the section in view (navpill.js)
 //   bStars   faint twinkling stars over the hero's sky (stars.js)
 //   bRidge   the hero's ridges at dusk, a shader rather than points (ridge.js)
 import * as THREE from "three";
@@ -18,6 +19,7 @@ import { makeRidge } from "./ridge.js";
 import { DEPLOY_VERT, DEPLOY_PERIOD, DEPLOY_STAGES, deployPoints } from "./deploy3d.js";
 import { MARK_VERT, markPoints } from "./mark.js";
 import { makeStars } from "./stars.js";
+import { NAV_VERT, navPoints } from "./navpill.js";
 
 /**
  * Mounts every scene under `root`. `logos`: the six providers' paths (24-unit icons) as
@@ -578,6 +580,19 @@ export function mountScenes(root, logos) {
     const caret = spec.caret ? spec.caret.slice().sort((a, b) => a.ord - b.ord) : null;
     return { scene, camera, u: mat.uniforms, geo, mat, spec, caret, w, h };
   }
+  function makeNav(w, h, tone) {
+    seed = 55;
+    const pts = navPoints(rand), n = pts.length;
+    const pos = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => info.set(p, i * 4));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(NAV_VERT, tone, { uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uOn: { value: 0 } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { nav: true }, w, h };
+  }
   function makeMark(w, h, tone) {
     seed = 99;
     const pts = markPoints(w, h, rand), n = pts.length;
@@ -638,7 +653,7 @@ export function mountScenes(root, logos) {
     if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); }
     v.canvas.width = Math.round(w * dpr); v.canvas.height = Math.round(h * dpr);
     const keep = v.built ? v.t0 : performance.now();
-    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bDeploy" ? makeDeploy(w, h, tone) : v.name === "bMark" ? makeMark(w, h, tone) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
+    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bDeploy" ? makeDeploy(w, h, tone) : v.name === "bMark" ? makeMark(w, h, tone) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "bNav" ? makeNav(w, h, tone) : v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
     v.built.tone = tone;
     v.t0 = keep;
     if (v.labels && v.built.spec.three && !v.labelEls) {
@@ -658,6 +673,17 @@ export function mountScenes(root, logos) {
     if (b.spec.ridge) {
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.04; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.04;
       u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
+    } else if (b.spec.nav) {
+      // Glide the pill to the link for the section in view; fade it when there is none.
+      const link = v.canvas.parentElement.querySelector('a[aria-current="true"]');
+      const to = b.rect ?? [0, 0, 0, 0];
+      if (link) {
+        const c = v.canvas.getBoundingClientRect(), r = link.getBoundingClientRect();
+        const want = [r.left - c.left, r.top - c.top, r.width, r.height];
+        b.rect = b.rect ? b.rect.map((x, i) => x + (want[i] - x) * (reduced ? 1 : 0.16)) : want;
+      }
+      b.on = (b.on ?? 0) + ((link ? 1 : 0) - (b.on ?? 0)) * (reduced ? 1 : 0.12);
+      u.uRect.value.set(...(b.rect ?? to)); u.uOn.value = b.on;
     } else if (b.spec.stars) {
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.03; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.03;
       u.uLean.value.set(-v.lean[0], -v.lean[1]);
