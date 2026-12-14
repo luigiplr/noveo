@@ -4,11 +4,11 @@
 // runs (a 3D stack of points), where a project starts, and the other stacks. Its pictures share
 // one three.js renderer (platformScenes.js), loaded after the page has painted; without WebGL the
 // page reads the same, the logo drawn plainly. "Start" opens the app with the stack picked.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@fontsource/spectral/300.css";
 import "@fontsource/spectral/400.css";
 import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, Upload, type LucideIcon } from "lucide-react";
-import { siGithub } from "simple-icons";
+import { siBrave, siDuckduckgo, siFirefoxbrowser, siGithub, siGooglechrome, siOpera, siSafari, siVivaldi } from "simple-icons";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";
 import { PLATFORM_CSS } from "./platformCss";
@@ -39,6 +39,39 @@ const RIDGES = (
 
 /** By slug, not the platform itself: the route would otherwise send every icon's whole SVG to
  *  the page as a prop. The route has already checked the slug. */
+const WINDOW = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5" /><path d="M2.5 8.5h19" /><circle cx="5.5" cy="6.25" r=".6" fill="currentColor" stroke="none" /><circle cx="7.75" cy="6.25" r=".6" fill="currentColor" stroke="none" /></svg>
+);
+
+/** The browser this page is open in, by name with its logo; a window and "Your browser" until
+ *  it's known (the page is prerendered) or when it isn't one we have a logo for. Edge has no
+ *  logo in simple-icons, so it gets the window and its name; Arc reads as Chrome. */
+function useBrowser(): { name: string; path?: string } | null {
+  const [b, setB] = useState<{ name: string; path?: string } | null>(null);
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    const nav = navigator as Navigator & { brave?: { isBrave(): Promise<boolean> } };
+    const pick = (): { name: string; path?: string } | null =>
+      /Edg(A|iOS)?\//.test(ua) ? { name: "Edge" }
+      : /OPR\/|Opera/.test(ua) ? { name: "Opera", path: siOpera.path }
+      : /Vivaldi/.test(ua) ? { name: "Vivaldi", path: siVivaldi.path }
+      : /Ddg\//.test(ua) ? { name: "DuckDuckGo", path: siDuckduckgo.path }
+      : /Firefox\/|FxiOS/.test(ua) ? { name: "Firefox", path: siFirefoxbrowser.path }
+      : /Chrome\/|CriOS/.test(ua) ? { name: "Chrome", path: siGooglechrome.path }
+      : /Safari\//.test(ua) ? { name: "Safari", path: siSafari.path }
+      : null;
+    setB(pick());
+    // Brave says it's Chrome in its user agent; it answers this instead.
+    void nav.brave?.isBrave().then((yes) => { if (yes) setB({ name: "Brave", path: siBrave.path }); }).catch(() => {});
+  }, []);
+  return b;
+}
+
+function BrowserMark() {
+  const b = useBrowser();
+  return <>{b?.path ? <Glyph d={b.path} /> : WINDOW}{b?.name ?? "Your browser"}</>;
+}
+
 export function PlatformPage({ slug }: { slug: string }) {
   const p = platformBySlug(slug) ?? PLATFORMS[0];
   const root = useRef<HTMLDivElement>(null);
@@ -58,7 +91,7 @@ export function PlatformPage({ slug }: { slug: string }) {
       <style dangerouslySetInnerHTML={{ __html: CSS + PLATFORM_CSS }} />
       <a className="skip" href="#main">Skip to content</a>
 
-      <nav className="d-nav" aria-label="Main">
+      <nav className="d-nav p-nav" aria-label="Main">
         <a className="d-logo" href="/" aria-label="noveo.dev home">
           <span className="d-mark" aria-hidden="true"><Mark className="d-mark-svg" color /></span>
           <span aria-hidden="true">noveo<b>.</b>dev</span>
@@ -93,7 +126,7 @@ export function PlatformPage({ slug }: { slug: string }) {
         <ul className="p-runs" aria-label="What runs it, in your tab">
           <li><Glyph d={p.icon.path} />{p.name}</li>
           <li><Glyph d={p.runtime.icon.path} />{p.runtime.name}</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5" /><path d="M2.5 8.5h19" /><circle cx="5.5" cy="6.25" r=".6" fill="currentColor" stroke="none" /><circle cx="7.75" cy="6.25" r=".6" fill="currentColor" stroke="none" /></svg>Your browser</li>
+          <li><BrowserMark /></li>
         </ul>
       </header>
 

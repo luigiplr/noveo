@@ -35,6 +35,8 @@ export const PLATFORM_CSS = `
 .p-stacks li[aria-current="page"] { border-color: color-mix(in oklch, var(--l-accent) 55%, transparent); color: #fff; }
 .p-stacks a { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .p-stacks svg { width: 16px; height: 16px; flex: none; }
+/* The homepage draws its mark in the nav in points and hides the drawing; these pages don't. */
+.landing[data-points="on"] .p-nav .d-mark .d-mark-svg { opacity: 1; }
 /* The homepage draws its closing heading in points and hides the text; these pages don't. */
 .landing[data-points="on"] .p-close h2 { color: #fff; }
 /* The stars here sit behind the logo in points: fainter than the homepage's, so it reads. */
