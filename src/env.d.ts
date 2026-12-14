@@ -5,6 +5,3 @@ declare const __DEV_PORT__: string;
 declare const __APERTURE__: boolean;
 /** Under `pnpm dev` with APERTURE_URL, its host (aperture.<tailnet>.ts.net); empty otherwise. */
 declare const __APERTURE_HOST__: string;
-
-declare module "libcurl.js";
-declare module "libcurl.js/libcurl.wasm?url" { const url: string; export default url; }

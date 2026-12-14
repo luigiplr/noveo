@@ -60,7 +60,6 @@
     "@tanstack/react-virtual": "3.14.28",
     "@tsrs/wasm": "7.1.0-rc.4",
     "@vercel/sdk": "1.28.69",
-    "@vinext/cloudflare": "1.5.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "axe-core": "4.14.1",
@@ -79,7 +78,6 @@
     "graphql-request": "7.4.0",
     "ignore": "7.0.17",
     "lib0": "0.2.120",
-    "libcurl.js": "0.7.5",
     "libfx": "0.0.20",
     "lucide-react": "1.83.0",
     "magic-string": "1.4.5",
@@ -117,7 +115,6 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.70.2",
-    "@mercuryworkshop/wisp-js": "0.5.3",
     "@resvg/resvg-wasm": "2.4.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/qrcode": "1.5.5",

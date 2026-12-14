@@ -102,9 +102,6 @@ importers:
       '@vercel/sdk':
         specifier: 1.28.69
         version: 1.28.69
-      '@vinext/cloudflare':
-        specifier: 1.5.0
-        version: 1.5.0(d2064587862c211f77c75b1b0bb5e32e)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -159,9 +156,6 @@ importers:
       lib0:
         specifier: 0.2.120
         version: 0.2.120
-      libcurl.js:
-        specifier: 0.7.5
-        version: 0.7.5
       libfx:
         specifier: 0.0.20
         version: 0.0.20
@@ -268,9 +262,6 @@ importers:
       '@cloudflare/vite-plugin':
         specifier: 1.70.2
         version: 1.70.2(@types/node@26.6.12)(bufferutil@4.2.0)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))(workerd@1.20261127.1)(wrangler@4.169.0(@types/node@26.6.12)(bufferutil@4.2.0))
-      '@mercuryworkshop/wisp-js':
-        specifier: 0.5.3
-        version: 0.5.3
       '@resvg/resvg-wasm':
         specifier: 2.4.1
         version: 2.4.1
@@ -713,10 +704,6 @@ packages:
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
-
-  '@cloudflare/workers-response-store@1.2.1':
-    resolution: {integrity: sha512-fJ1oqoMXb0N+WygOd1+lzIEJFHkXqnzmNW+VRVuXYePJLdUuc0NOpgR1YwuVIjF1L6mibWBbOKT8Kytbn/QWqg==}
-    engines: {node: '>=22'}
 
   '@cloudflare/workers-utils@0.58.0':
     resolution: {integrity: sha512-Mib8I2ijrBIm7mEykEYq369kOHtJvHIwhUh4n6w+RSuOL8LeXCHRXTKt8luE8irRM9d35kYlG+crDKjE7PQj6g==}
@@ -1314,10 +1301,6 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [glibc]
-
-  '@mercuryworkshop/wisp-js@0.5.3':
-    resolution: {integrity: sha512-kEvnBt57x0g39HPatsYWXXboDYx79/eQxuGD2Ym9c5+LFGbKZa2Hbv6neBhwhlS23u73Y6ZTFqb2VVJNUoejGg==}
-    hasBin: true
 
   '@mixmark-io/domino@2.3.0':
     resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
@@ -3581,20 +3564,6 @@ packages:
   '@vercel/sdk@1.28.69':
     resolution: {integrity: sha512-yTyx1o6i+F0nHGctTWenpi/VZn+9BW4jjZKLBGS4ceGpaToLD2iWk886E1ZJmTnHpJ1pNGxsI0aj9mtiX3LCtA==}
 
-  '@vinext/cloudflare@1.5.0':
-    resolution: {integrity: sha512-g82x/iNlKTEpm+uRUg6aU82odFSyx94ZgOFug8wbdjrDlNETdEvEVxZvHW3ipGBFX+pC8EVxUllHNtqgYs8ROQ==}
-    engines: {node: '>=22'}
-    hasBin: true
-    peerDependencies:
-      '@cloudflare/vite-plugin': '*'
-      cf: '*'
-      vinext: ^1.4.7
-    peerDependenciesMeta:
-      '@cloudflare/vite-plugin':
-        optional: true
-      cf:
-        optional: true
-
   '@vinext/types@1.0.2':
     resolution: {integrity: sha512-ORcuy4DNiT2EFsLsCh2FtZz1I7Q3HGf1PSu80ALqwlq+en7UJeLKQE7FmKgvW0cJL79GvZuZe4jddzGpqDMw/Q==}
     engines: {node: '>=22'}
@@ -4145,10 +4114,6 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
-
-  commander@15.1.0:
-    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
-    engines: {node: '>=22.12.0'}
 
   commander@2.20.3:
     resolution: {integrity: sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ==}
@@ -4961,9 +4926,6 @@ packages:
     resolution: {integrity: sha512-/a2eRImR8sZbmMVKe2we1/KukDQkuPyPf8yol6epvCu2PH6hurjcRI3mdGFFAi0uGoRJGyns99JquZgxwW1tQg==}
     engines: {node: '>=16'}
     hasBin: true
-
-  libcurl.js@0.7.5:
-    resolution: {integrity: sha512-O7OizjbbSYvAGFkbat3gwih2PXpI4jKTk25SD2tPJnMsmKTU5UIK7x8exbD9DCBFPkL3FEcqYJAvqlELESBmYA==}
 
   libfx@0.0.20:
     resolution: {integrity: sha512-Rf7+IfMQBGULjZgUakK7bUGZcj20QCWadZgIH8V9iS6d8Rl4LomtaaFKOMHDPx5LkG90SVa0DBHeuDYhsWGo1Q==}
@@ -6969,8 +6931,6 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261127.1':
     optional: true
 
-  '@cloudflare/workers-response-store@1.2.1': {}
-
   '@cloudflare/workers-utils@0.58.0':
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
@@ -7391,15 +7351,6 @@ snapshots:
 
   '@libfx/libfx-linux-x64-gnu@0.0.20':
     optional: true
-
-  '@mercuryworkshop/wisp-js@0.5.3':
-    dependencies:
-      bufferutil: 4.2.0
-      commander: 15.1.0
-      ipaddr.js: 2.5.0
-      ws: 8.23.1(bufferutil@4.2.0)
-    transitivePeerDependencies:
-      - utf-8-validate
 
   '@mixmark-io/domino@2.3.0': {}
 
@@ -9484,13 +9435,6 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@vinext/cloudflare@1.5.0(d2064587862c211f77c75b1b0bb5e32e)':
-    dependencies:
-      '@cloudflare/workers-response-store': 1.2.1
-      vinext: 1.4.7(@types/node@26.6.12)(@vitejs/plugin-react@6.3.0(oxc-transform-react@0.156.0)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4)))(@vitejs/plugin-rsc@0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))(uglify-js@3.19.3)))(react@19.3.1)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4)))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))(uglify-js@3.19.3)))(react@19.3.1)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))
-    optionalDependencies:
-      '@cloudflare/vite-plugin': 1.70.2(@types/node@26.6.12)(bufferutil@4.2.0)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))(workerd@1.20261127.1)(wrangler@4.169.0(@types/node@26.6.12)(bufferutil@4.2.0))
-
   '@vinext/types@1.0.2': {}
 
   '@vitejs/plugin-react@6.3.0(oxc-transform-react@0.156.0)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))':
@@ -9848,6 +9792,7 @@ snapshots:
   bufferutil@4.2.0:
     dependencies:
       node-gyp-build: 4.8.4
+    optional: true
 
   bytes@3.1.2: {}
 
@@ -10016,8 +9961,6 @@ snapshots:
   comlink@4.4.2: {}
 
   comma-separated-tokens@2.0.3: {}
-
-  commander@15.1.0: {}
 
   commander@2.20.3: {}
 
@@ -10855,8 +10798,6 @@ snapshots:
     dependencies:
       isomorphic.js: 0.2.5
 
-  libcurl.js@0.7.5: {}
-
   libfx@0.0.20:
     optionalDependencies:
       '@libfx/libfx-darwin-arm64': 0.0.20
@@ -11458,7 +11399,8 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-gyp-build@4.8.4: {}
+  node-gyp-build@4.8.4:
+    optional: true
 
   node-releases@2.0.69: {}
 

@@ -1,4 +1,4 @@
-// Lab: fetch an API with no CORS headers, through libcurl + the Wisp relay; stream a body.
+// Lab: fetch an API with no CORS headers, through netFetch's fallback (the extension or the paired Relay); stream a body.
 import { netFetch, relayAvailable } from "../src/net";
 const r: Record<string, unknown> = {};
 (window as any).net = r;
