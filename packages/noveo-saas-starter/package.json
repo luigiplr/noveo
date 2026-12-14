@@ -1,6 +1,6 @@
 {
   "name": "noveo-saas-starter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A SaaS app to start from in Noveo: landing page, pricing and a dashboard, with a theme, a copy guide and a pricing prompt.",
   "license": "MIT",
   "keywords": ["noveo-package", "nextjs", "saas", "template", "tailwind"],
@@ -13,9 +13,10 @@
   "engines": {
     "noveo": "^1.0.0"
   },
-  "files": ["templates", "skills", "prompts", "themes", "README.md", "LICENSE"],
+  "files": ["templates", "skills", "prompts", "themes", "preview.jpg", "README.md", "LICENSE"],
   "noveo": {
     "displayName": "SaaS starter",
+    "image": "preview.jpg",
     "categories": ["templates", "design"],
     "extensions": [],
     "templates": ["templates/*"],
