@@ -4,7 +4,7 @@
   // (pnpm deploy) never touches it. Its Cron Trigger (every 30 minutes), the R2 bucket and
   // hub.noveo.dev are in infra/hub.tf. Deploy it with
   //   pnpm exec wrangler deploy -c worker/hub/wrangler.jsonc
-  // and give it a GitHub token (read-only, public repos) for the API limits:
+  // It needs no GitHub token. One (read-only, public repos) only raises the search limit:
   //   pnpm exec wrangler secret put GITHUB_TOKEN -c worker/hub/wrangler.jsonc
   "name": "noveo-hub-indexer",
   "account_id": "265acb62852095888449294d69cab519",

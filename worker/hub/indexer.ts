@@ -6,15 +6,25 @@
 //
 // Self-listing, no review gate: anything that lists itself and has a valid manifest is listed;
 // forks, archived repos and invalid manifests are left out. featured.json marks the reviewed
-// pins. A repo is read again only when its default branch's head moves, and an npm package only
-// when its version does (downloads are refreshed once a day).
+// pins. An npm package is read again only when its version moves (downloads once a day).
+//
+// GitHub needs no token. Discovery is a couple of unauthenticated search calls per run (a 403
+// or 429 skips GitHub for this run and keeps the last listing). Stars, description, fork and
+// archived come from the search result. A repo's HEAD comes from git's smart HTTP ref
+// advertisement (./gitRefs.ts, no API quota), and a repo is read again only when it moves;
+// then its file list comes from jsDelivr's listing and its package.json files from
+// raw.githubusercontent.com, both at that commit. A GITHUB_TOKEN, if set, only raises the
+// search limit.
+//
+// npm: the registry's search, with packages.ecosyste.ms as a fallback when it fails.
 //
 // Everything it touches is passed in (IndexerDeps), so it runs under `node --test`.
-import { REVIEWED, versionInfo, gitBlobSha } from "../../src/ext/catalog";
+import { REVIEWED, versionInfo } from "../../src/ext/catalog";
 import { paginate, type IndexEntry } from "../../src/ext/hubIndex";
 import { isCompatible, KEYWORD, parseManifest, type Manifest } from "../../src/ext/manifest";
 import { countParts, partTypes, resolveParts, type Parts } from "../../src/ext/parts";
 import { formatSource, packageId, type Source } from "../../src/ext/source";
+import { githubHead } from "./gitRefs";
 
 export type Store = {
   getJson<T>(key: string): Promise<T | null>;
@@ -24,7 +34,7 @@ export type Store = {
 export type IndexerDeps = {
   fetch: typeof fetch;
   store: Store;
-  /** A GitHub token raises the search and API limits (5,000 an hour); without one, 60. */
+  /** Optional: raises GitHub's search limit. Nothing else needs it. */
   githubToken?: string;
   now?: () => Date;
   log?: (line: string) => void;
@@ -36,6 +46,10 @@ type State = { npm: Record<string, NpmCache>; git: Record<string, GitCache> };
 
 const DAY = 86_400_000;
 const STATE = "state/indexer.json";
+export const USER_AGENT = "noveo-hub-indexer (+https://github.com/luigiplr/noveo)";
+
+/** GitHub asked us to slow down (403 or 429): skip it this run. */
+class Backoff extends Error {}
 
 function authorOf(m: Manifest): string | undefined {
   return typeof m.author === "string" ? m.author.replace(/\s*[<(].*$/, "").trim() || undefined : m.author?.name;
@@ -44,14 +58,14 @@ const repoUrl = (m: Manifest) => (typeof m.repository === "string" ? m.repositor
 const slug = (s: string) => s.toLowerCase().replace(/^@[^/]+\//, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
 /** One index entry from a checked manifest and its file list. */
-export function entryFor(source: Source, m: Manifest, files: string[], extra: { downloads: number; published: string }): IndexEntry {
+export function entryFor(source: Source, m: Manifest, files: string[], extra: { downloads: number; published: string; stars?: number; description?: string }): IndexEntry {
   const parts: Parts = resolveParts(m, files);
   return {
     id: packageId(source),
     source: formatSource(source),
     name: m.name,
     displayName: m.noveo.displayName,
-    description: m.description,
+    description: m.description || extra.description || "",
     author: authorOf(m),
     version: m.version,
     license: m.license,
@@ -63,6 +77,7 @@ export function entryFor(source: Source, m: Manifest, files: string[], extra: { 
     permissions: m.noveo.permissions,
     net: m.noveo.net,
     downloads: extra.downloads,
+    ...(extra.stars !== undefined ? { stars: extra.stars } : {}),
     published: extra.published,
     image: m.noveo.image,
     video: m.noveo.video,
@@ -74,7 +89,7 @@ export function entryFor(source: Source, m: Manifest, files: string[], extra: { 
 }
 
 async function json<T>(deps: IndexerDeps, url: string, headers: Record<string, string> = {}): Promise<T | null> {
-  const res = await deps.fetch(url, { headers: { "user-agent": "noveo-hub-indexer", ...headers } });
+  const res = await deps.fetch(url, { headers: { "user-agent": USER_AGENT, ...headers } });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status} for ${url}`);
   return (await res.json()) as T;
@@ -82,10 +97,11 @@ async function json<T>(deps: IndexerDeps, url: string, headers: Record<string, s
 
 // --- npm -----------------------------------------------------------------------------------
 
+type NpmCandidate = { name: string; version: string; date?: string };
 type NpmHit = { package: { name: string; version: string; date?: string; keywords?: string[] } };
 
-async function npmCandidates(deps: IndexerDeps): Promise<NpmHit["package"][]> {
-  const out: NpmHit["package"][] = [];
+async function npmSearch(deps: IndexerDeps): Promise<NpmCandidate[]> {
+  const out: NpmCandidate[] = [];
   for (let from = 0; from < 5000; from += 250) {
     const r = await json<{ objects: NpmHit[]; total: number }>(deps, `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(`keywords:${KEYWORD}`)}&size=250&from=${from}`);
     if (!r) break;
@@ -95,7 +111,25 @@ async function npmCandidates(deps: IndexerDeps): Promise<NpmHit["package"][]> {
   return out;
 }
 
-async function npmEntry(deps: IndexerDeps, p: NpmHit["package"], cached: NpmCache | undefined, now: Date): Promise<NpmCache> {
+/** packages.ecosyste.ms's keyword listing, for when npm's search is down. */
+async function ecosystemsSearch(deps: IndexerDeps): Promise<NpmCandidate[]> {
+  const r = await json<{ packages?: Array<{ name: string; ecosystem: string; latest_release_number?: string | null; latest_release_published_at?: string | null }> }>(
+    deps, `https://packages.ecosyste.ms/api/v1/keywords/${KEYWORD}?per_page=1000`);
+  return (r?.packages ?? [])
+    .filter((p) => p.ecosystem === "npm" && p.latest_release_number)
+    .map((p) => ({ name: p.name, version: p.latest_release_number!, date: p.latest_release_published_at ?? undefined }));
+}
+
+async function npmCandidates(deps: IndexerDeps): Promise<NpmCandidate[] | null> {
+  try {
+    return await npmSearch(deps);
+  } catch (e) {
+    deps.log?.(`npm search failed (${(e as Error).message}); trying packages.ecosyste.ms`);
+    try { return await ecosystemsSearch(deps); } catch (e2) { deps.log?.(`packages.ecosyste.ms failed too: ${(e2 as Error).message}`); return null; }
+  }
+}
+
+async function npmEntry(deps: IndexerDeps, p: NpmCandidate, cached: NpmCache | undefined, now: Date): Promise<NpmCache> {
   const fresh = cached && cached.version === p.version;
   let entry = fresh ? cached.entry : null;
   if (!fresh) {
@@ -119,41 +153,43 @@ async function npmEntry(deps: IndexerDeps, p: NpmHit["package"], cached: NpmCach
 
 // --- GitHub --------------------------------------------------------------------------------
 
-type Repo = { full_name: string; owner: { login: string }; name: string; default_branch: string; fork: boolean; archived: boolean };
+type Repo = { full_name: string; owner: { login: string }; name: string; fork: boolean; archived: boolean; stargazers_count?: number; description?: string | null; pushed_at?: string };
 
 async function githubCandidates(deps: IndexerDeps): Promise<Repo[]> {
   const out: Repo[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const r = await json<{ items: Repo[]; total_count: number }>(deps, `https://api.github.com/search/repositories?q=${encodeURIComponent(`topic:${KEYWORD} fork:false archived:false`)}&per_page=100&page=${page}`, gh(deps));
-    if (!r) break;
+  // Without a token the search API allows 10 calls a minute: two pages is plenty for now.
+  for (let page = 1; page <= (deps.githubToken ? 10 : 2); page++) {
+    const res = await deps.fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(`topic:${KEYWORD} fork:false archived:false`)}&per_page=100&page=${page}`, {
+      headers: { "user-agent": USER_AGENT, accept: "application/vnd.github+json", ...(deps.githubToken ? { authorization: `Bearer ${deps.githubToken}` } : {}) },
+    });
+    if (res.status === 403 || res.status === 429) throw new Backoff(`GitHub search answered ${res.status}`);
+    if (!res.ok) throw new Error(`GitHub search answered ${res.status}`);
+    const r = (await res.json()) as { items: Repo[]; total_count: number };
     out.push(...r.items.filter((x) => !x.fork && !x.archived));
     if (page * 100 >= r.total_count) break;
   }
   return out;
 }
-const gh = (deps: IndexerDeps): Record<string, string> => ({ accept: "application/vnd.github+json", ...(deps.githubToken ? { authorization: `Bearer ${deps.githubToken}` } : {}) });
 
-/** Every package in a repo at one commit: each package.json (outside node_modules) that parses as a Noveo manifest. */
+/** Every package in a repo at one commit: each package.json (outside node_modules) with engines.noveo that parses. */
 async function repoEntries(deps: IndexerDeps, repo: Repo, head: string, published: string): Promise<IndexEntry[]> {
-  const tree = await json<{ tree: Array<{ path: string; type: string; sha: string }>; truncated: boolean }>(deps, `https://api.github.com/repos/${repo.full_name}/git/trees/${head}?recursive=1`, gh(deps));
-  if (!tree || tree.truncated) return [];
-  const blobs = tree.tree.filter((e) => e.type === "blob" && !e.path.split("/").includes("node_modules"));
+  const listing = await json<{ files: Array<{ name: string }> }>(deps, `https://data.jsdelivr.com/v1/packages/gh/${repo.full_name}@${head}?structure=flat`);
+  const paths = (listing?.files ?? []).map((f) => f.name.replace(/^\//, "")).filter((p) => !p.split("/").includes("node_modules"));
   const out: IndexEntry[] = [];
-  for (const pj of blobs.filter((e) => e.path === "package.json" || e.path.endsWith("/package.json")).slice(0, 50)) {
-    const subdir = pj.path === "package.json" ? undefined : pj.path.slice(0, -"/package.json".length);
-    const res = await deps.fetch(`https://cdn.jsdelivr.net/gh/${repo.full_name}@${head}/${pj.path}`);
+  for (const pj of paths.filter((p) => p === "package.json" || p.endsWith("/package.json")).slice(0, 50)) {
+    const subdir = pj === "package.json" ? undefined : pj.slice(0, -"/package.json".length);
+    // raw.githubusercontent.com at the commit: the file as that commit has it, no API quota.
+    const res = await deps.fetch(`https://raw.githubusercontent.com/${repo.full_name}/${head}/${pj}`, { headers: { "user-agent": USER_AGENT } });
     if (!res.ok) continue;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if ((await gitBlobSha(bytes)) !== pj.sha) { deps.log?.(`git ${repo.full_name} ${pj.path}: doesn't match its commit`); continue; }
     let pkg: unknown;
-    try { pkg = JSON.parse(new TextDecoder().decode(bytes)); } catch { continue; }
-    if (!pkg || typeof pkg !== "object" || !("engines" in pkg) || !(pkg as { engines?: { noveo?: unknown } }).engines?.noveo) continue;
+    try { pkg = JSON.parse(await res.text()); } catch { continue; }
+    if (!pkg || typeof pkg !== "object" || !(pkg as { engines?: { noveo?: unknown } }).engines?.noveo) continue;
     const checked = parseManifest(pkg);
     if (!checked.ok) { deps.log?.(`git ${repo.full_name}/${subdir ?? ""}: ${checked.errors.slice(0, 2).join("; ")}`); continue; }
     const prefix = subdir ? `${subdir}/` : "";
-    const files = blobs.filter((b) => b.path.startsWith(prefix)).map((b) => b.path.slice(prefix.length));
+    const files = paths.filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length));
     const source: Source = { kind: "git", host: "github.com", owner: repo.owner.login, repo: repo.name, ref: head, ...(subdir ? { subdir } : {}) };
-    out.push(entryFor(source, checked.manifest, files, { downloads: 0, published }));
+    out.push(entryFor(source, checked.manifest, files, { downloads: 0, published, stars: repo.stargazers_count, description: repo.description ?? undefined }));
   }
   return out;
 }
@@ -161,23 +197,29 @@ async function repoEntries(deps: IndexerDeps, repo: Repo, head: string, publishe
 // --- the run -------------------------------------------------------------------------------
 
 /** One indexing run: reads both sources, reuses what hasn't moved, writes the index and the state. */
-export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; npm: number; git: number; failed: string[] }> {
+export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; npm: number; git: number; failed: string[]; skipped: string[] }> {
   const now = deps.now?.() ?? new Date();
   const prev = (await deps.store.getJson<State>(STATE)) ?? { npm: {}, git: {} };
   const next: State = { npm: {}, git: {} };
   const failed: string[] = [];
+  const skipped: string[] = [];
 
-  for (const p of await npmCandidates(deps)) {
+  const npmFound = await npmCandidates(deps);
+  if (!npmFound) { skipped.push("npm"); next.npm = prev.npm; }
+  for (const p of npmFound ?? []) {
     try { next.npm[p.name] = await npmEntry(deps, p, prev.npm[p.name], now); }
     catch (e) { failed.push(`npm:${p.name}`); deps.log?.(`npm ${p.name}: ${(e as Error).message}`); if (prev.npm[p.name]) next.npm[p.name] = prev.npm[p.name]; }
   }
 
-  for (const repo of await githubCandidates(deps)) {
+  let repos: Repo[] | null = null;
+  try { repos = await githubCandidates(deps); }
+  catch (e) { deps.log?.(`GitHub skipped this run: ${(e as Error).message}`); skipped.push("github"); next.git = prev.git; }
+  for (const repo of repos ?? []) {
     try {
-      const c = await json<{ sha: string; commit: { committer?: { date?: string } } }>(deps, `https://api.github.com/repos/${repo.full_name}/commits/${encodeURIComponent(repo.default_branch)}`, gh(deps));
-      if (!c) continue;
+      const head = await githubHead(deps.fetch, repo.owner.login, repo.name);
+      if (!head) continue;
       const cached = prev.git[repo.full_name];
-      next.git[repo.full_name] = cached?.head === c.sha ? cached : { head: c.sha, entries: await repoEntries(deps, repo, c.sha, c.commit.committer?.date ?? now.toISOString()) };
+      next.git[repo.full_name] = cached?.head === head ? cached : { head, entries: await repoEntries(deps, repo, head, repo.pushed_at ?? now.toISOString()) };
     } catch (e) {
       failed.push(`git:${repo.full_name}`);
       deps.log?.(`git ${repo.full_name}: ${(e as Error).message}`);
@@ -187,11 +229,10 @@ export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; np
 
   const npm = Object.values(next.npm).flatMap((c) => (c.entry ? [c.entry] : []));
   const git = Object.values(next.git).flatMap((c) => c.entries);
-  // One entry per id: an npm package and a repo can't share one, but a repo can't list twice either.
   const all = [...new Map([...npm, ...git].map((e) => [e.id, e])).values()];
   const { meta, pages } = paginate(all, 200, now);
   for (const p of pages) await deps.store.putJson(`index/page-${p.page}.json`, p, { cacheSeconds: 300 });
   await deps.store.putJson("index/meta.json", meta, { cacheSeconds: 300 });
   await deps.store.putJson(STATE, next);
-  return { total: all.length, npm: npm.length, git: git.length, failed };
+  return { total: all.length, npm: npm.length, git: git.length, failed, skipped };
 }

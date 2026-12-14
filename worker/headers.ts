@@ -8,6 +8,13 @@
 //   whatever model provider the visitor picks. 'unsafe-eval' is for libfx and esbuild-wasm;
 //   'wasm-unsafe-eval' for unkernel's Wasm and its JIT. The preview's own pages come from
 //   the Service Worker, which sets their headers itself, so this policy doesn't reach them.
+/**
+ * The extension sandbox's origin (worker/sandbox, on workers.dev): the app frames
+ * /ext-sandbox.html from it (src/ext/host.ts), so it's in frame-src. Empty until it's
+ * deployed; while empty, extensions don't start in production.
+ */
+export const EXT_SANDBOX_ORIGIN = "";
+
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
@@ -17,7 +24,7 @@ const CSP = [
   "connect-src * data: blob:",
   "worker-src 'self' blob:",
   // wp.noveo.dev: the WordPress host (apps/wp-host), for WordPress projects.
-  "frame-src 'self' blob: https://wp.noveo.dev",
+  `frame-src 'self' blob: https://wp.noveo.dev${EXT_SANDBOX_ORIGIN ? ` ${EXT_SANDBOX_ORIGIN}` : ""}`,
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",

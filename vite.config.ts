@@ -13,6 +13,9 @@ import { devtools } from "./vite-devtools";
 const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
+  // Dev only: the extension sandbox (public/ext-sandbox.html) is framed from the dev server's
+  // other name (src/ext/host.ts), and an isolated page frames another origin only with this.
+  "Cross-Origin-Resource-Policy": "cross-origin",
 };
 
 // Local model access through Tailscale Aperture: APERTURE_URL=https://<aperture host>

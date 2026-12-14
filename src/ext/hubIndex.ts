@@ -30,6 +30,8 @@ export type IndexEntry = {
   templates: Array<{ slug: string; path: string; name: string; description: string }>;
   permissions: string[];
   net: string[];
+  /** GitHub stars, for a git source (from the search result). */
+  stars?: number;
   /** npm downloads over the last month (0 for a git source). */
   downloads: number;
   /** When this version or commit was published (ISO). */

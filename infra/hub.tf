@@ -44,8 +44,6 @@ resource "cloudflare_workers_cron_trigger" "hub_indexer" {
   schedules   = [{ cron = "*/30 * * * *" }]
 }
 
-# The extension sandbox's origin (public/ext-sandbox.html, src/ext/host.ts sandboxUrl): a
-# registrable domain of its own, so nothing an extension runs shares a site with noveo.dev.
-# Serve that one page there (a Worker or static assets) with
-#   Content-Security-Policy: frame-ancestors https://noveo.dev; script-src 'unsafe-inline' blob:; connect-src https:
-# and set VITE_EXT_SANDBOX_URL at build time. Not set up yet: choose the domain first.
+# The extension sandbox (public/ext-sandbox.html) is its own Worker on workers.dev
+# (worker/sandbox/wrangler.jsonc, workers_dev: true), deployed by wrangler; its origin goes in
+# worker/headers.ts EXT_SANDBOX_ORIGIN. Nothing for Terraform to own there.

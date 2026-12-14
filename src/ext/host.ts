@@ -10,21 +10,24 @@
 // which Noveo only offers when secrets:request was granted (setSecretPrompt).
 import { Client } from "@modelcontextprotocol/client";
 import { PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { EXT_SANDBOX_ORIGIN } from "../../worker/headers";
 import { EnvelopeTransport } from "./envelope";
 import { createHostServer, type HostDeps } from "./hostServer";
 import type { InstalledPackage } from "./store";
 
-/** Where the sandbox proxy lives. Its own origin in production (infra: ext sandbox domain). */
+/**
+ * Where the sandbox proxy lives: worker/sandbox on workers.dev in production (its origin is
+ * EXT_SANDBOX_ORIGIN, which the page's CSP also frames), the dev server's other name in dev.
+ */
 export function sandboxUrl(): string {
-  const configured = import.meta.env.VITE_EXT_SANDBOX_URL as string | undefined;
-  if (configured) return configured;
   // The dev server answers on localhost and 127.0.0.1: frame the proxy from the other name.
   const here = new URL(location.href);
   if (here.hostname === "localhost" || here.hostname === "127.0.0.1") {
     here.hostname = here.hostname === "localhost" ? "127.0.0.1" : "localhost";
     return `${here.origin}/ext-sandbox.html`;
   }
-  // Production needs its own origin (infra/hub.tf has the note); never guess a domain.
+  if (EXT_SANDBOX_ORIGIN) return `${EXT_SANDBOX_ORIGIN}/ext-sandbox.html`;
+  // Never guess a domain.
   throw new Error("Extensions aren't set up on this site yet.");
 }
 
