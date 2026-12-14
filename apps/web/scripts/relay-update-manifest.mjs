@@ -1,5 +1,5 @@
 // Builds latest.json for Tauri's updater from the signed Relay release artifacts:
-//   node scripts/relay-update-manifest.mjs <artifacts-dir> relay-v0.1.6
+//   node apps/web/scripts/relay-update-manifest.mjs <artifacts-dir> relay-v0.1.6
 // .github/workflows/desktop.yml runs this on a relay-v* tag and uploads it to the release,
 // where https://github.com/luigiplr/noveo/releases/latest/download/latest.json serves it.
 import { readFileSync, writeFileSync } from "node:fs";

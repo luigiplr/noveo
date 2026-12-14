@@ -85,7 +85,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Write latest.json
-        run: node scripts/relay-update-manifest.mjs artifacts "$TAG"
+        run: node apps/web/scripts/relay-update-manifest.mjs artifacts "$TAG"
         env:
           TAG: ${{ github.ref_name }}
       - name: Upload latest.json
