@@ -12,20 +12,22 @@ import { cn } from "@/ui/utils";
 const fullscreen = (doc: Document) => void doc.getElementById("preview-pane")?.requestFullscreen?.();
 
 /** The page's path, editable, with an optional prefix before it (WordPress's Site/Admin) and reload at its end. */
-export function AddressField({ id, value, onGo, onReload, reloadLabel = "Reload", prefix, disabled }: {
+export function AddressField({ id, value, onGo, onReload, reloadLabel = "Reload", prefix, status, disabled }: {
   id: string;
   value: string;
   onGo: (path: string) => void;
   onReload: () => void;
   reloadLabel?: string;
   prefix?: ReactNode;
+  /** While the preview starts: shown in the middle of the field, out of the way once it has focus. */
+  status?: ReactNode;
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
     <form
-      className={cn("flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded-md border bg-background pr-0.5 transition-colors focus-within:border-ring", prefix ? "pl-0.5" : "pl-2.5", disabled && "pointer-events-none opacity-60")}
+      className={cn("group/address relative flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded-md border bg-background pr-0.5 transition-colors focus-within:border-ring", prefix ? "pl-0.5" : "pl-2.5", disabled && "pointer-events-none opacity-60")}
       onSubmit={(e) => { e.preventDefault(); onGo(draft.trim() || "/"); }}
     >
       {prefix}
@@ -41,6 +43,11 @@ export function AddressField({ id, value, onGo, onReload, reloadLabel = "Reload"
         disabled={disabled}
         className={cn("h-full min-w-0 flex-1 bg-transparent font-mono text-2xs text-foreground/80 outline-none", prefix && "px-1.5")}
       />
+      {status && (
+        <span role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center group-focus-within/address:hidden">
+          {status}
+        </span>
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0 text-muted-foreground hover:text-foreground" aria-label={reloadLabel} onClick={onReload} disabled={disabled}>

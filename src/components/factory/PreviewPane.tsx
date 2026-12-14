@@ -7,6 +7,7 @@ import { attachPreview, clearNotice, reload, repairDisk, resetLinux, restartPrev
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 import { PaneScene } from "./PaneScene";
+import { BOOT_NOTE, BootStage } from "./BootStage";
 import { CodeGutter } from "./CodeGutter";
 import { WorkTerminal } from "./WorkTerminal";
 import type { Outline, PaneMode } from "./paneField";
@@ -191,7 +192,6 @@ export function PreviewPane() {
   // The first load: Linux booting is "Starting" with its steps; once it is up, the dev server
   // starting is still "Starting", and the page compiling on a server that answers is "Loading".
   const firstWord = phase === "ready" && health === "up" ? "Loading" : "Starting";
-  const firstDetail = phase !== "ready" ? undefined : health === "up" ? `Loading ${route}` : "Starting the dev server";
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
   const broken = down !== null || ((stopped || blankHeld) && !busy);
   // next dev on its way (starting, restarting, or up with the refused page not yet reloaded): loading, not stopped.
@@ -224,13 +224,13 @@ export function PreviewPane() {
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
   else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
   else if (handingOver) [overlay, scene] = [null, before.current];
-  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} detail={firstDetail} />, "boot"];
+  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
-  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} detail={bootWord === "Restarting" ? "Restarting the dev server" : "Starting the dev server"} />, "boot"];
-  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" detail={`Loading ${route}`} />, "boot"];
+  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} />, "boot"];
+  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" />, "boot"];
   // The server answered and the page is still empty: say that, not that the server is down.
   else if (blankHeld && down === null && !busy) [overlay, scene] = [<PageBlank route={route} onReload={reload} />, "failed"];
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
@@ -261,7 +261,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} logo={phase === "ready" ? markOf(kind).path : null} word={booting || firstLoad ? firstWord : comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} logo={phase === "ready" ? markOf(kind).path : null} word="" activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         {!scene && <DesignSlot />}
@@ -338,13 +338,13 @@ function Center({ children, className }: { children: React.ReactNode; className?
  * moving points say it is working; a step shows, as one line, only once it has failed or is stuck.
  */
 /** The line under the scene's word: what it is doing now. Each new line fades up into place. */
-const NOTE = "text-sm leading-6 tracking-[-0.006em] text-muted-foreground text-balance animate-in fade-in slide-in-from-bottom-1 duration-300";
+const NOTE = BOOT_NOTE;
 
 /**
  * Linux or the dev server starting (word "Starting"/"Restarting"), or the page loading ("Loading"):
  * the mark and the word, and under them what it is waiting on and for how long.
  */
-function Booting({ word = "Starting", note, detail }: { word?: string; note?: string | null; detail?: string }) {
+function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
@@ -353,34 +353,23 @@ function Booting({ word = "Starting", note, detail }: { word?: string; note?: st
   const failed = steps.find((s) => s.state === "error");
   const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined);
   return (
-    <Center>
-      <div className="flex w-full max-w-md flex-col items-center text-center">
-        <div data-scene-mark className="mb-7 size-36" />
-        <p role="status" className="leading-none">
-          <span data-scene-word className="inline-block px-1 text-[30px] leading-[44px] font-medium tracking-[-0.02em] text-transparent select-none">{word}</span>
+    <BootStage word={word}>
+      {waiting && (
+        <p data-void-text="tight" className={NOTE}>
+          {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
         </p>
-        <div className="mt-2.5 flex min-h-6 flex-col items-center">
-          {waiting && (
-            <p data-void-text="tight" className={NOTE}>
-              {waiting === "disk-lock" ? "Linux is open in another tab of this browser" : "Waiting for the preview to start"}
-            </p>
-          )}
-          {!waiting && note && <p key={note} data-void-text="tight" role="status" className={NOTE}>{note}</p>}
-          {!waiting && !note && !stuck && detail && secs >= 2 && (
-            <p data-void-text="tight" className={cn(NOTE, "tabular-nums")}>{detail} · {Math.floor(secs)} s</p>
-          )}
-          {!waiting && !note && stuck && (
-            <p data-void-text="tight" className={cn(NOTE, "flex items-center gap-1.5")}>
-              <StepIcon step={stuck} />
-              {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
-              <span aria-hidden>·</span>
-              <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
-            </p>
-          )}
-          {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
-        </div>
-      </div>
-    </Center>
+      )}
+      {!waiting && note && <p key={note} data-void-text="tight" role="status" className={NOTE}>{note}</p>}
+      {!waiting && !note && stuck && (
+        <p data-void-text="tight" className={cn(NOTE, "flex items-center gap-1.5")}>
+          <StepIcon step={stuck} />
+          {stuck.label} · {stuck.state === "error" ? "failed" : "waiting"}
+          <span aria-hidden>·</span>
+          <Button variant="quiet" size="inline" onClick={() => setLog((o) => !o)}>{log ? "Hide log" : "Boot log"}</Button>
+        </p>
+      )}
+      {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
+    </BootStage>
   );
 }
 

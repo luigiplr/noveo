@@ -13,6 +13,7 @@ import { PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
 import { Spinner } from "@/components/ui/spinner";
 import { AddressField } from "../PreviewBar";
 import { PaneScene } from "../PaneScene";
+import { BOOT_NOTE, BootStage, StartingStatus } from "../BootStage";
 import { markOf, ProjectMark } from "./ProjectMark";
 
 /** The open WordPress project's site: the WordPress host's frame, and what shows while it starts. */
@@ -30,18 +31,14 @@ export function WordPressPane() {
   return (
     <div className="absolute inset-0 bg-muted/40">
       <div ref={box} className="absolute inset-0" />
-      <PaneScene mode={starting ? "boot" : null} logo={markOf("wordpress").path} word="Starting" />
+      <PaneScene mode={starting ? "boot" : null} logo={markOf("wordpress").path} word="" />
       {starting && (
-        <div className="absolute inset-0 z-30 grid place-items-center p-6">
-          <div role="status" aria-live="polite" className="flex w-full max-w-md flex-col items-center text-center">
-            <div data-scene-mark className="mb-7 size-36" />
-            <p className="leading-none">
-              <span data-scene-word className="inline-block px-1 text-[30px] leading-[44px] font-medium tracking-[-0.02em] text-transparent select-none">Starting</span>
-            </p>
-            <p data-void-text="tight" className="mt-2.5 min-h-6 text-sm leading-6 tracking-[-0.006em] text-balance text-muted-foreground tabular-nums">
+        <div role="status" aria-live="polite" className="absolute inset-0 z-30">
+          <BootStage word="Starting">
+            <p data-void-text="tight" className={cn(BOOT_NOTE, "tabular-nums")}>
               {caption || "Loading WordPress"}{fraction > 0 && fraction < 1 ? ` · ${Math.round(fraction * 100)}%` : ""}
             </p>
-          </div>
+          </BootStage>
         </div>
       )}
       {phase === "error" && (
@@ -127,6 +124,9 @@ export function WordPressToolbar() {
   const wp = project?.wp;
   const [pulling, setPulling] = useState(false);
   const ready = phase === "ready";
+  // When the site started starting, for the address field's "Starting · Ns" (as the preview's).
+  const [since, setSince] = useState<number | null>(null);
+  useEffect(() => setSince(ready || phase === "error" ? null : (s) => s ?? Date.now()), [ready, phase]);
   const admin = path.startsWith("/wp-admin") || path.startsWith("/wp-login");
   const go = (p: string) => void navigate(p).catch(() => {});
   const host = wp?.site ? new URL(wp.site).hostname : null;
@@ -193,7 +193,7 @@ export function WordPressToolbar() {
           <TooltipContent>Edit this page</TooltipContent>
         </Tooltip>
       )}
-      <AddressField id="wp-path" value={path} onGo={go} onReload={() => void reloadSite().catch(() => {})} prefix={view} />
+      <AddressField id="wp-path" value={path} onGo={go} onReload={() => void reloadSite().catch(() => {})} prefix={view} status={since !== null && <StartingStatus since={since} />} />
       <DropdownMenu modal={false}>
         <Tooltip>
           <TooltipTrigger asChild>

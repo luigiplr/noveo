@@ -463,25 +463,21 @@ function PreviewToolbar() {
   const linuxReady = useFactory((s) => s.linuxReady);
   const path = useFactory((s) => s.framePath);
   const startedAt = useFactory((s) => (s.turboReady ? null : s.turboStartedAt));
-  const warmSecs = useSeconds(startedAt);
+  // Starting: Linux booting (timed from the page's load), then the app's server.
+  const starting = !linuxReady || (!turboReady && startedAt !== null && viewing === null);
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 pl-2">
-      <AddressField id="preview-path" value={path} onGo={openRoute} onReload={reload} reloadLabel="Rebuild the preview" disabled={!linuxReady} />
+      <AddressField
+        id="preview-path"
+        value={path}
+        onGo={openRoute}
+        onReload={reload}
+        reloadLabel="Rebuild the preview"
+        disabled={!linuxReady}
+        status={starting && <StartingStatus since={linuxReady ? startedAt : performance.timeOrigin} />}
+      />
       <div className="flex shrink-0 items-center gap-1">
-        {/* Only while the app's server starts: a quick preview shows meanwhile, then it switches by itself. */}
-        {linuxReady && !turboReady && startedAt !== null && viewing === null && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground">
-                <LaneDot warming ready={false} />
-                <span className="text-shimmer @max-[640px]:hidden">Starting</span>
-                <span className="text-muted-foreground/70 tabular-nums">{Math.floor(warmSecs)}s</span>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-64">Quick preview until the full app is ready.</TooltipContent>
-          </Tooltip>
-        )}
         <FollowButton />
         <DeviceToggle />
         <PickButton />
