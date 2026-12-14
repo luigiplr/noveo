@@ -31,17 +31,17 @@ export const CSS = `
 .d-btn.ghost { background: none; color: var(--l-ink) !important; border: 1px solid color-mix(in oklch, var(--l-ink) 45%, transparent); }
 .d-btn.ghost:hover { background: color-mix(in oklch, var(--l-ink) 8%, transparent); }
 .d-btn svg { width: 15px; height: 15px; transition: transform .15s; }
-/* Start building: a slanted glint (a white core with warm edges) sweeps across once as the
-   pointer arrives, a warm rim and a layered glow lift under it, and its arrow slides out to the
+/* Start building: a slanted glint (a white core with blue edges, the wordmark's) sweeps across once as the
+   pointer arrives, a blue rim and a layered glow lift under it, and its arrow slides out to the
    right while the next slides in from the left. The face stays cream on hover so the white core
    reads against it. */
 .d-btn.fun { position: relative; overflow: hidden; isolation: isolate; transition: transform .2s cubic-bezier(.3, .7, .3, 1), box-shadow .4s ease; }
 .d-btn.fun:hover { background: var(--l-ink); transform: translateY(-2px);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--d-warm) 45%, transparent), 0 0 0 4px color-mix(in oklch, var(--d-warm) 14%, transparent),
-    0 10px 32px -8px color-mix(in oklch, var(--d-warm) 70%, transparent), 0 2px 8px -2px color-mix(in oklch, var(--d-warm) 40%, transparent); }
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--l-accent) 45%, transparent), 0 0 0 4px color-mix(in oklch, var(--l-accent) 14%, transparent),
+    0 10px 32px -8px color-mix(in oklch, var(--l-accent) 70%, transparent), 0 2px 8px -2px color-mix(in oklch, var(--l-accent) 40%, transparent); }
 .d-btn.fun:active { transform: translateY(0) scale(.98); }
 .d-btn.fun::before { content: ""; position: absolute; top: -10%; bottom: -10%; left: 0; width: 45%; z-index: -1; pointer-events: none;
-  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--d-warm) 55%, transparent) 30%, #fff 48%, #fff 52%, color-mix(in oklch, var(--d-warm) 55%, transparent) 70%, transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--l-accent) 55%, transparent) 30%, #fff 48%, #fff 52%, color-mix(in oklch, var(--l-accent) 55%, transparent) 70%, transparent);
   transform: translateX(-160%) skewX(-22deg); }
 .d-btn.fun:hover::before { animation: d-shine .9s cubic-bezier(.25, .6, .25, 1) .05s both; }
 .d-btn .arr { position: relative; display: inline-flex; width: 15px; height: 15px; overflow: hidden; margin-right: -4px; }
