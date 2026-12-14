@@ -150,3 +150,19 @@ test("the scripted model streams, and answers anything else with ok", async () =
   assert.equal(JSON.parse((await ask({ tools, messages: [{ role: "user", content: "hi" }] })).body).choices[0].message.content, "ok");
   assert.deepEqual(JSON.parse((await ask({}, { method: "GET", url: "/models" })).body).data.map((m) => m.id), ["e2e-scripted"]);
 });
+
+test("the scripted model finds the harness's own shell tool, and fails when told to", async () => {
+  const shell = [{ type: "function", function: { name: "read" } }, { type: "function", function: { name: "bash", parameters: { properties: { cmd: { type: "string" } }, required: ["cmd"] } } }];
+  const call = JSON.parse((await ask({ tools: shell, messages: [{ role: "user", content: '[e2e] call @shell {"command":"todos active=Look"}' }] })).body).choices[0].message.tool_calls[0].function;
+  assert.deepEqual(call, { name: "bash", arguments: '{"cmd":"todos active=Look"}' });
+
+  const failed = await new Promise((resolve) => {
+    const req = Object.assign(new EventEmitter(), { method: "POST", url: "/chat/completions" });
+    const res = { statusCode: 200, setHeader() {}, end(b) { resolve({ status: this.statusCode, body: JSON.parse(b) }); } };
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- stand-ins with just what the handler reads
+    e2eModel(req, res, () => {});
+    req.emit("data", Buffer.from(JSON.stringify({ tools, messages: [{ role: "user", content: "[e2e] fail 400 The model said no" }] })));
+    req.emit("end");
+  });
+  assert.deepEqual(failed, { status: 400, body: { error: { message: "The model said no", type: "invalid_request_error" } } });
+});
