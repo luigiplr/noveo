@@ -4,7 +4,7 @@
 // deploy). Mounted once in App; it renders notify()'s own sonner stack (sonner pauses its timers while the tab is hidden).
 import { useEffect, useRef } from "react";
 import { Toaster } from "@/components/ui/sonner";
-import { PROVIDERS, useDeployRun } from "@/deploy";
+import { targetOf, useDeployRun } from "@/deploy";
 import { getState, useFactory, type ChatItem } from "@/ui/factory";
 import { agentPingedAt, askToNotify, dialogOpen, notify, TOASTER_ID } from "@/ui/notify";
 
@@ -82,7 +82,7 @@ function useDeployEvents() {
     // Keep in sync runs quietly: only a failed one is news.
     if (status === "running" && was !== "running") return run.auto ? undefined : askToNotify("deploy");
     if (was !== "running" || !run.provider || run.provider === "zip") return;
-    const label = PROVIDERS[run.provider].label;
+    const label = targetOf(run.provider).label;
     if (run.auto && status === "error" && run.error && run.error.message !== "Cancelled.") {
       void notify({ title: `Sync to ${label} failed`, body: firstLine(run.error.message), kind: "error", tag: "deploy", watching: dialogOpen });
     } else if (run.auto) {

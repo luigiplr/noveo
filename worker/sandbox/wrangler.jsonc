@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The extension sandbox: serves only /ext-sandbox.html (public/ext-sandbox.html), from
+  // workers.dev, apart from the site's Worker so the site's deploy never touches it. Deploy with
+  //   pnpm exec wrangler deploy -c worker/sandbox/wrangler.jsonc
+  // then put its origin (https://noveo-ext-sandbox.<subdomain>.workers.dev) in
+  // worker/headers.ts EXT_SANDBOX_ORIGIN and redeploy the site.
+  "name": "noveo-ext-sandbox",
+  "account_id": "265acb62852095888449294d69cab519",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-25",
+  "workers_dev": true,
+  "preview_urls": false,
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  "observability": { "enabled": true }
+}

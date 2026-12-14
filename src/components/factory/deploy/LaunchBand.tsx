@@ -1,7 +1,8 @@
 // The band at the top of the Deploy dialog: the provider's mark in points (launchField.ts).
 // three loads on first open; the scene, and its one WebGL context, go when the dialog closes.
 import { useEffect, useRef, useState } from "react";
-import { CHECK_PATH, CROSS_PATH, LOGO_PATHS } from "@/deploy/logos";
+import { CHECK_PATH, CROSS_PATH } from "@/deploy/logos";
+import { targetOf } from "@/deploy/targets";
 import type { ProviderId } from "@/deploy/types";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
@@ -39,7 +40,7 @@ export function LaunchBand({ provider, mode, className }: { provider: ProviderId
     if (!scene) return;
     if (mode === "done") scene.setShape(CHECK_PATH, { stroke: 2.6 });
     else if (mode === "error") scene.setShape(CROSS_PATH, { stroke: 2.4 });
-    else scene.setShape(LOGO_PATHS[provider], { evenodd: provider === "zip" });
+    else scene.setShape(targetOf(provider).logo, { evenodd: !!targetOf(provider).logoEvenOdd });
     scene.setMode(mode);
   }, [scene, provider, mode]);
 

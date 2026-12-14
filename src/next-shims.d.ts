@@ -4,3 +4,6 @@ declare module "next/dynamic" {
   import dynamic from "vinext/shims/dynamic";
   export default dynamic;
 }
+declare module "next/navigation" {
+  export { notFound } from "vinext/shims/navigation-errors";
+}

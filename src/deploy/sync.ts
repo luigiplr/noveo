@@ -12,6 +12,7 @@ import { useSyncExternalStore } from "react";
 import { deployRun, fixtureMode, type RunState } from "./state";
 import { loadDeployEnv } from "./env";
 import { credentials, deployKey, onCredentialsChange, projectPrefs, type CredentialProvider } from "./store";
+import { targetConnected } from "./targets";
 import type { ProjectDeployPrefs, ProviderId } from "./types";
 
 export type SyncSnapshot = {
@@ -130,7 +131,8 @@ async function tick() {
     setStatus({ state: "checking", wait: undefined });
     const mod = await import("./index");
     const p = mine.provider;
-    if (p === "noveo" ? !accountState().user : p !== "zip" && !(await credentials.get(p as CredentialProvider))) { setStatus({ state: "pending", wait: `Connect ${mod.PROVIDERS[p].label} to sync` }); return; }
+    // Noveo hosting's "credential" is the Noveo account (src/account); the others, a saved token (./targets).
+    if (!(await targetConnected(p))) { setStatus({ state: "pending", wait: `Connect ${mod.targetOf(p).label} to sync` }); return; }
     if (mod.needsBridge(p) && !(await (await import("./reach")).canReachBlocked())) { setStatus({ state: "pending", wait: "Sync needs the extension or Relay" }); return; }
     const guest = fixtureMode() ? (await import("./fixtures")).fixtureGuest : (await import("./guest")).linuxGuest;
     const { env } = await loadDeployEnv(projectId);

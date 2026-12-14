@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  Noveo's extension sandbox: the MCP Apps (ext-apps) double-iframe sandbox proxy.
+
+  This page must be served from an origin of its own, never Noveo's (see src/ext/host.ts
+  sandboxOrigin and infra/README.md). Noveo frames it, it says it's ready
+  (ui/notifications/sandbox-proxy-ready), Noveo sends the HTML to run
+  (ui/notifications/sandbox-resource-ready, with the CSP built from the hosts the person
+  granted), and this page runs it in an inner iframe with sandbox="allow-scripts" only, so the
+  extension gets an opaque origin: no cookies, no storage, nothing of Noveo's or of this page's.
+  Every other message is passed through, both ways, and only between Noveo and that frame.
+
+  ext-apps ships the protocol but not a proxy page in its npm build, so this one is ours: a
+  few lines of plain script with no dependencies.
+
+  The inner frame (srcdoc) also inherits this page's own CSP, so serve this page with a CSP
+  no tighter than: script-src 'unsafe-inline' blob:; connect-src https:; and
+  frame-ancestors limited to Noveo's origins.
+-->
+<meta charset="utf-8" />
+<meta name="referrer" content="no-referrer" />
+<title>Noveo extension sandbox</title>
+<style>html,body{margin:0;height:100%;background:transparent}iframe{border:0;width:100%;height:100%;display:block}</style>
+<script>
+(() => {
+  "use strict";
+  // Noveo's origins. noveo.dev in production; the dev server answers on both names, and Noveo
+  // in dev frames this page from the other one, so the two never share an origin.
+  const NOVEO = ["https://noveo.dev", "http://localhost:5173", "http://127.0.0.1:5173"];
+  const parentOrigin = (location.ancestorOrigins && location.ancestorOrigins[0]) || "";
+  if (window.parent === window || !NOVEO.includes(parentOrigin) || parentOrigin === location.origin) {
+    document.documentElement.textContent = "This page only runs inside Noveo.";
+    return;
+  }
+
+  const DOMAIN = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/;
+  const domains = (list) => (Array.isArray(list) ? list.filter((d) => typeof d === "string" && DOMAIN.test(d)) : []);
+
+  /** The inner frame's policy: nothing but inline script, blob: modules and the granted hosts. */
+  function policy(csp) {
+    const connect = domains(csp && csp.connectDomains);
+    const res = domains(csp && csp.resourceDomains);
+    const frames = domains(csp && csp.frameDomains);
+    return [
+      "default-src 'none'",
+      `script-src 'unsafe-inline' blob: ${res.join(" ")}`,
+      `style-src 'unsafe-inline' ${res.join(" ")}`,
+      `img-src data: blob: ${res.join(" ")}`,
+      `font-src data: ${res.join(" ")}`,
+      `media-src blob: ${res.join(" ")}`,
+      `connect-src ${connect.length ? connect.join(" ") : "'none'"}`,
+      `frame-src ${frames.length ? frames.join(" ") : "'none'"}`,
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join("; ");
+  }
+
+  let inner = null;
+  function load(params) {
+    if (inner || !params || typeof params.html !== "string") return;
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${policy(params.csp).replace(/"/g, "&quot;")}">`;
+    inner = document.createElement("iframe");
+    // Scripts only: never allow-same-origin, whatever the host asks for.
+    inner.setAttribute("sandbox", "allow-scripts");
+    inner.setAttribute("referrerpolicy", "no-referrer");
+    inner.srcdoc = /<head[^>]*>/i.test(params.html) ? params.html.replace(/<head[^>]*>/i, (h) => h + meta) : meta + params.html;
+    document.body.append(inner);
+  }
+
+  window.addEventListener("message", (e) => {
+    if (e.source === window.parent) {
+      if (e.origin !== parentOrigin) return;
+      const d = e.data;
+      if (d && d.jsonrpc === "2.0" && d.method === "ui/notifications/sandbox-resource-ready") return load(d.params);
+      if (inner && inner.contentWindow) inner.contentWindow.postMessage(d, "*");
+    } else if (inner && e.source === inner.contentWindow) {
+      window.parent.postMessage(e.data, parentOrigin);
+    }
+  });
+
+  const ready = () => window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/sandbox-proxy-ready", params: {} }, parentOrigin);
+  if (document.body) ready(); else addEventListener("DOMContentLoaded", ready);
+})();
+</script>
+<body></body>
