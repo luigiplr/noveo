@@ -181,7 +181,7 @@ function Empty() {
       <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">
         {builtAs(kind)} and shows up on the right.
       </p>
-      <ExampleCards />
+      <ExampleCards kind={kind} />
       <FromPictureButton />
       </>}
     </div>

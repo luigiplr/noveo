@@ -26,6 +26,9 @@ import { CommentsLayer } from "./comments/CommentsLayer";
 import { DesignSlot } from "./design/DesignSlot";
 import { markOf } from "./wp/ProjectMark";
 import { DEVICE_RADIUS, DeviceChrome } from "./DeviceChrome";
+import { DeviceGrid } from "./DeviceGrid";
+import { IosChrome } from "./IosChrome";
+import { uiSetOf } from "./paneShapes";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -249,7 +252,7 @@ export function PreviewPane() {
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
   else if (blank && !started) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
-  else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} />, "idle"];
+  else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} kind={kind} />, "idle"];
   /* oxlint-enable react/jsx-key */
   showing.current = !scene && visible && phase === "ready";
   // The agent's cursor only over the app: over the build's own scene it would point at nothing.
@@ -270,6 +273,7 @@ export function PreviewPane() {
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
+        {fit && view.device !== "desktop" && !scene && <IosChrome device={view.device} rotated={view.rotated} fit={fit} over="app" />}
         {/* Pins on the page; only over the app itself, never over a scene. */}
         <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />
@@ -278,6 +282,8 @@ export function PreviewPane() {
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
         <PaneScene mode={scene} logo={phase === "ready" ? markOf(kind).path : null} word="" activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        {/* Only while the device shows (the app, or the examples on its screen): not behind boot or work. */}
+        {fit && view.device !== "desktop" && (!scene || scene === "idle") && <DeviceGrid fit={fit} />}
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         {!scene && <DesignSlot />}
@@ -685,8 +691,8 @@ function usePreviewDown(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
 }
 
 /** Nothing built yet: a frame where the app will show, the scene morphing through examples in it (IdleFrame). */
-function Idle({ viewing, device }: { viewing: number | null; device?: IdleDevice | null }) {
+function Idle({ viewing, device, kind }: { viewing: number | null; device?: IdleDevice | null; kind?: string }) {
   const route = useFactory((s) => s.route);
   const title = viewing !== null ? `Version ${viewing} is empty` : route === "/" ? "Nothing built yet" : `Nothing at ${route} yet`;
-  return <IdleFrame title={title} note="Describe your app in the chat and it builds here." device={device} />;
+  return <IdleFrame title={title} note="Describe your app in the chat and it builds here." device={device} uis={uiSetOf(kind)} />;
 }

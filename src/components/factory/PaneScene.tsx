@@ -11,7 +11,7 @@ import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { Mark } from "./Mark";
 import type { Box, Outline, PaneField, PaneLayout, PaneMode } from "./paneField";
-import { ASPECT, UIS, code } from "./paneShapes";
+import { ASPECT, UI_SETS, code, type UiSet } from "./paneShapes";
 import { useCodePage, type CodePage } from "./paneCode";
 import { useBootProgress } from "./VoidScene";
 import { TermText, useTermLines, type TermLine } from "./WorkTerminal";
@@ -90,6 +90,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         mark: m && [m.x + m.w / 2, m.y + m.h / 2, (m.w / 2) * 0.7],
         word: rel("[data-scene-word]"),
         box: rel("[data-scene-box]"),
+        uis: (root.querySelector("[data-scene-box]")?.getAttribute("data-uis") as UiSet | null) ?? undefined,
         caption: rel("[data-scene-caption]"),
         term: rel("[data-scene-term]"),
         mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")], pane),
@@ -202,17 +203,17 @@ function Fallback({ mode, found, word, term, page, logo }: { mode: PaneMode | nu
   }
   const b = found.box;
   if ((mode === "idle" || mode === "working") && b) {
-    const c = found.caption;
+    const c = found.caption, set = UI_SETS[found.uis ?? "web"];
     return (
       <>
         <div
           className={cn("pane-scene-dots absolute text-foreground/45", mode === "working" && "pane-scene-code")}
-          style={{ left: b.x, top: b.y, width: b.w, height: b.w * ASPECT }}
+          style={{ left: b.x, top: b.y, width: b.w, height: b.w * (mode === "idle" ? set.aspect : ASPECT) }}
           // Our own static markup (paneShapes.ts).
-          dangerouslySetInnerHTML={{ __html: mode === "idle" ? UIS[0].svg : code(0, page?.rows.map((row) => row.text)).svg }}
+          dangerouslySetInnerHTML={{ __html: mode === "idle" ? set.uis[0].svg : code(0, page?.rows.map((row) => row.text)).svg }}
         />
         {mode === "working" && found.term && <TermText lines={term} style={{ left: found.term.x, top: found.term.y, width: found.term.w, height: found.term.h }} />}
-        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{UIS[0].name}</p>}
+        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{set.uis[0].name}</p>}
       </>
     );
   }
