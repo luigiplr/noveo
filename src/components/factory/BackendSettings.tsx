@@ -91,12 +91,21 @@ function Connect() {
   const appName = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name ?? "");
 
   useEffect(() => () => abort.current?.abort(), []);
-  useEffect(() => { setName((n) => n || appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "my-app"); }, [appName]);
+  // The app's name fills an empty name field.
+  const [namedFrom, setNamedFrom] = useState<string | null>(null);
+  if (namedFrom !== appName) {
+    setNamedFrom(appName);
+    setName((n) => n || appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "my-app");
+  }
 
+  // Another provider starts over.
+  const chooseProvider = (p: BackendProvider) => {
+    if (p !== provider) { setToken(null); setOrgs(null); setProjects(null); setError(null); setPick(NEW); }
+    setProvider(p);
+  };
   // A saved token: its organisations, then their projects.
   useEffect(() => {
     let live = true;
-    setToken(null); setOrgs(null); setProjects(null); setError(null); setPick(NEW);
     void savedToken(provider).then((t) => { if (live) setToken(t); });
     return () => { live = false; };
   }, [provider]);
@@ -120,6 +129,7 @@ function Connect() {
   useEffect(() => {
     if (!token || !orgs) return;
     let live = true;
+    // oxlint-disable-next-line react/set-state-in-effect -- the old list goes while the new one loads
     setProjects(null);
     void (async () => {
       try {
@@ -188,7 +198,7 @@ function Connect() {
         aria-label="Provider"
         disabled={busy}
         value={provider}
-        onValueChange={setProvider}
+        onValueChange={chooseProvider}
         options={(["supabase", "neon"] as const).map((p) => ({ value: p, label: <><ProviderIcon id={p} className="size-3.5" /> {PROVIDER_LABEL[p]}</> }))}
       />
 

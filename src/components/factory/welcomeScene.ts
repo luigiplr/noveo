@@ -43,6 +43,9 @@ import { SVGLoader, type StrokeStyle } from "three/examples/jsm/loaders/SVGLoade
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MARKS } from "./providerMarks";
 
+/** What a mesh, line or points object adds to Object3D: read off any node of the scene. */
+type Drawn = Object3D & { geometry?: BufferGeometry; material?: Material | Material[] };
+
 export type WelcomeScene = {
   /** 0..4: 3 is the terms' page; 4 keeps step 3's mark, without the tiles round it. */
   setStep(i: number): void;
@@ -923,7 +926,7 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
     const out: Fade[] = [];
     const seen = new Set<unknown>();
     g.traverse((o: Object3D) => {
-      const m = (o as Mesh).material as Material | undefined;
+      const m = (o as Drawn).material as Material | undefined;
       if (!m || seen.has(m)) return;
       seen.add(m);
       if (m instanceof ShaderMaterial) out.push({ uni: m.uniforms.uOpacity as { value: number }, base: (m.uniforms.uOpacity as { value: number }).value });
@@ -1221,9 +1224,9 @@ export function createWelcomeScene(host: HTMLElement, opts: { reduced: boolean; 
       host.removeEventListener("pointermove", onMove);
       host.removeEventListener("pointerleave", onLeave);
       scene.traverse((o) => {
-        const m = o as Mesh;
+        const m = o as Drawn;
         m.geometry?.dispose();
-        const mat = m.material as Material | Material[] | undefined;
+        const mat = m.material;
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
       });
       tiles.forEach((el, i) => { el.removeEventListener("pointerenter", enter[i]); el.removeEventListener("pointerleave", leave); });

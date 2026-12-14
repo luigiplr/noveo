@@ -14,8 +14,8 @@ export function useBtw() {
   const [asides, setAsides] = useState<Aside[]>([]);
   const controllers = useRef(new Map<number, AbortController>());
   useEffect(() => () => { for (const c of controllers.current.values()) c.abort(); }, []);
-  const patch = (id: number, p: Partial<Aside>) => setAsides((list) => list.map((a) => (a.id === id ? { ...a, ...p } : a)));
   const ask = useCallback((question: string) => {
+    const patch = (id: number, p: Partial<Aside>) => setAsides((list) => list.map((a) => (a.id === id ? { ...a, ...p } : a)));
     const id = ++seq;
     const ctl = new AbortController();
     controllers.current.set(id, ctl);

@@ -137,7 +137,10 @@ export function anchorLabel(a: Anchor): string {
 export function sane(v: unknown): Thread[] {
   if (!Array.isArray(v)) return [];
   const str = (x: unknown, n = MAX_TEXT) => (typeof x === "string" ? x.slice(0, n) : "");
-  const author = (a: any): Author => ({ id: str(a?.id, 80), name: str(a?.name, 40), color: typeof a?.color === "string" ? a.color.slice(0, 20) : null });
+  const author = (v: unknown): Author => {
+    const a = v as { id?: unknown; name?: unknown; color?: unknown } | null | undefined;
+    return { id: str(a?.id, 80), name: str(a?.name, 40), color: typeof a?.color === "string" ? a.color.slice(0, 20) : null };
+  };
   const out: Thread[] = [];
   for (const t of v) {
     if (!t || typeof t.id !== "string" || !t.anchor || typeof t.text !== "string") continue;
@@ -155,7 +158,7 @@ export function sane(v: unknown): Thread[] {
       author: author(t.author),
       text: str(t.text),
       at: Number(t.at) || 0,
-      replies: Array.isArray(t.replies) ? t.replies.filter((r: any) => r && typeof r.id === "string" && typeof r.text === "string").map((r: any) => ({ id: str(r.id, 80), author: author(r.author), text: str(r.text), at: Number(r.at) || 0 })) : [],
+      replies: Array.isArray(t.replies) ? t.replies.filter((r: Record<string, unknown> | null) => r && typeof r.id === "string" && typeof r.text === "string").map((r: Record<string, unknown>) => ({ id: str(r.id, 80), author: author(r.author), text: str(r.text), at: Number(r.at) || 0 })) : [],
       status: t.status === "resolved" ? "resolved" : "open",
       ...(t.status === "resolved" && Number.isFinite(t.resolvedAt) ? { resolvedAt: t.resolvedAt } : {}),
       ...(t.status === "resolved" && typeof t.resolvedBy === "string" ? { resolvedBy: str(t.resolvedBy, 80) } : {}),

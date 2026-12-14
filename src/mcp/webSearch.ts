@@ -167,7 +167,7 @@ async function mcpCall(url: string, tool: string, args: unknown, headers: Record
   const json = raw.trimStart().startsWith("{") ? raw : raw.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).pop() ?? "";
   const msg = JSON.parse(json);
   if (msg.error) throw new Error(msg.error.message ?? "error");
-  const text = (msg.result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+  const text = (msg.result?.content ?? []).filter((c: { type?: string; text?: string }) => c.type === "text").map((c: { text?: string }) => c.text).join("\n");
   if (msg.result?.isError) throw new Error(text.slice(0, 120) || "error");
   return text;
 }
@@ -184,7 +184,7 @@ async function exaMcp(q: string, n: number, key: string): Promise<string | null>
 async function parallelMcp(q: string, n: number, f: SearchFilters = {}): Promise<string | null> {
   const text = await mcpCall("https://search.parallel.ai/mcp", "web_search", { objective: q, search_queries: [q] });
   const j = JSON.parse(text);
-  const hits: Hit[] = filterHits((j.results ?? []).map((r: any) => ({ title: r.title ?? r.url, url: r.url, snippet: (r.excerpts ?? []).join(" … ").replace(/\s+/g, " ").slice(0, 700) })), f).slice(0, n);
+  const hits: Hit[] = filterHits((j.results ?? []).map((r: { title?: string; url: string; excerpts?: string[] }) => ({ title: r.title ?? r.url, url: r.url, snippet: (r.excerpts ?? []).join(" … ").replace(/\s+/g, " ").slice(0, 700) })), f).slice(0, n);
   return hits.length ? cut(list("Parallel", hits)) : null;
 }
 
@@ -197,7 +197,7 @@ async function tavily(q: string, n: number, key: string, f: SearchFilters = {}):
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify({ query: q, max_results: n, ...(inc.length ? { include_domains: inc } : {}), ...(exc.length ? { exclude_domains: exc } : {}), ...(f.recency ? { time_range: f.recency } : {}) }),
   })).json();
-  return (j.results ?? []).map((r: any) => ({ title: r.title ?? r.url, url: r.url, snippet: strip(r.content ?? "").slice(0, 400) }));
+  return (j.results ?? []).map((r: { title?: string; url: string; content?: string }) => ({ title: r.title ?? r.url, url: r.url, snippet: strip(r.content ?? "").slice(0, 400) }));
 }
 
 // --- Open sources, merged -------------------------------------------------------------------
@@ -209,16 +209,16 @@ async function openSources(q: string, n: number, f: SearchFilters = {}): Promise
   const gh = await import("@/github").then((m) => m.loadGithub()).catch(() => null);
   const sources: Array<[string, () => Promise<Hit[]>]> = [
     // https://api.stackexchange.com/docs/excerpt-search (no key, a daily quota per network)
-    ["Stack Overflow", async () => (await (await http(`https://api.stackexchange.com/2.3/search/excerpts?order=desc&sort=relevance&site=stackoverflow&pagesize=4&q=${enc}`)).json()).items?.map((r: any) => ({
+    ["Stack Overflow", async () => (await (await http(`https://api.stackexchange.com/2.3/search/excerpts?order=desc&sort=relevance&site=stackoverflow&pagesize=4&q=${enc}`)).json()).items?.map((r: { title?: string; item_type?: string; answer_id: number; question_id: number; excerpt?: string }) => ({
       title: strip(r.title ?? ""), url: r.item_type === "answer" ? `https://stackoverflow.com/a/${r.answer_id}` : `https://stackoverflow.com/q/${r.question_id}`, snippet: strip(r.excerpt ?? "").slice(0, 240),
     })) ?? []],
-    ["GitHub", async () => (await (await http(`https://api.github.com/search/repositories?per_page=3&q=${enc}`, gh?.token ? { headers: { authorization: `Bearer ${gh.token}` } } : {})).json()).items?.map((r: any) => ({
+    ["GitHub", async () => (await (await http(`https://api.github.com/search/repositories?per_page=3&q=${enc}`, gh?.token ? { headers: { authorization: `Bearer ${gh.token}` } } : {})).json()).items?.map((r: { full_name: string; stargazers_count: number; html_url: string; description: string | null }) => ({
       title: `${r.full_name} (★ ${r.stargazers_count})`, url: r.html_url, snippet: r.description ?? "",
     })) ?? []],
-    ["npm", async () => (await (await http(`https://registry.npmjs.org/-/v1/search?size=3&text=${enc}`)).json()).objects?.map((o: any) => ({
+    ["npm", async () => (await (await http(`https://registry.npmjs.org/-/v1/search?size=3&text=${enc}`)).json()).objects?.map((o: { package: { name: string; version: string; description?: string; links?: { npm?: string } } }) => ({
       title: `${o.package.name}@${o.package.version}`, url: o.package.links?.npm ?? `https://www.npmjs.com/package/${o.package.name}`, snippet: o.package.description ?? "",
     })) ?? []],
-    ["Wikipedia", async () => (await (await http(`https://en.wikipedia.org/w/rest.php/v1/search/page?limit=2&q=${enc}`)).json()).pages?.map((p: any) => ({
+    ["Wikipedia", async () => (await (await http(`https://en.wikipedia.org/w/rest.php/v1/search/page?limit=2&q=${enc}`)).json()).pages?.map((p: { title: string; key: string; excerpt?: string; description?: string }) => ({
       title: p.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.key)}`, snippet: strip(p.excerpt ?? p.description ?? ""),
     })) ?? []],
   ];

@@ -79,5 +79,20 @@ export type BuildOutput = {
   assets: SourceFile[];
   server?: SourceFile[];
   /** vinext: dist/server/wrangler.json, parsed. */
-  wrangler?: Record<string, any>;
+  wrangler?: WranglerConfig;
+};
+
+/** The parts of a build's wrangler.json the deploys read; the rest stays unknown. */
+export type WranglerConfig = {
+  main?: string;
+  compatibility_date?: string;
+  compatibility_flags?: string[];
+  assets?: {
+    binding?: string;
+    directory?: string;
+    html_handling?: "auto-trailing-slash" | "force-trailing-slash" | "drop-trailing-slash" | "none";
+    not_found_handling?: "none" | "404-page" | "single-page-application";
+    run_worker_first?: string[] | boolean;
+  };
+  [key: string]: unknown;
 };

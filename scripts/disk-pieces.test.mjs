@@ -98,6 +98,7 @@ test("the Worker answers the same bytes from zstd pieces", async () => {
   const files = site("zstd");
   files.set("/unk/disk.json", Buffer.from(JSON.stringify({ version: V })));
   const assets = { fetch: async (req) => { const b = files.get(new URL(req.url).pathname); return b ? new Response(b) : new Response("no", { status: 404 }); } };
+  // oxlint-disable-next-line no-useless-constructor -- drops FixedLengthStream's length, which TransformStream would reject
   globalThis.FixedLengthStream ??= class extends TransformStream { constructor() { super(); } };
   const data = await serveDisk(new Request(`https://v0id.test/unk/data-${V}.img`, { headers: { range: `bytes=0-${4 * BLOCK - 1}` } }), assets);
   assert.deepEqual(new Uint8Array(await data.arrayBuffer()), expectData());

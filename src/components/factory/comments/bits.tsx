@@ -66,9 +66,11 @@ export function StateChip({ thread, detached }: { thread: Thread; detached?: boo
 /** Re-renders every 30 s, so "now" becomes "1m". */
 export function useNow(on = true): number {
   const [now, setNow] = useState(() => Date.now());
+  // Turned on again, it starts from the current time.
+  const [wasOn, setWasOn] = useState(on);
+  if (on !== wasOn) { setWasOn(on); if (on) setNow(() => Date.now()); }
   useEffect(() => {
     if (!on) return;
-    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, [on]);

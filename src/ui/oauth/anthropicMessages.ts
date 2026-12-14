@@ -6,6 +6,7 @@
 // here. The subscription request layout, tool prefix, billing attestation and 64k clamp
 // follow pi-sub-anthropic; see anthropicMessages.LICENSE.txt.
 
+// oxlint-disable-next-line typescript/no-explicit-any -- untrusted wire JSON in two protocols, read defensively (?., String(), typeof) where used
 export type Json = Record<string, any>;
 type Fetch = typeof fetch;
 
@@ -44,10 +45,10 @@ function mediaType(value: string): string {
   return ["image/jpeg", "image/png", "image/gif", "image/webp"].includes(type) ? type : "image/png";
 }
 
-function contentBlocks(content: unknown): any {
+function contentBlocks(content: unknown): string | Json[] {
   if (typeof content === "string") return sanitize(content);
   if (!Array.isArray(content)) return textOf(content);
-  const blocks: any[] = content.flatMap((part): any[] => {
+  const blocks: Json[] = content.flatMap((part: Json | null | undefined): Json[] => {
     if (part?.type === "text" || typeof part?.text === "string") return [{ type: "text", text: sanitize(part.text) }];
     const url = part?.type === "image_url" ? part.image_url?.url : part?.type === "image" ? part.source?.url : undefined;
     if (typeof url !== "string") return [];
@@ -60,7 +61,7 @@ function contentBlocks(content: unknown): any {
   return blocks;
 }
 
-function convertTools(tools: any[], subscription: boolean): any[] {
+function convertTools(tools: Json[], subscription: boolean): Json[] {
   return tools.map((entry, index) => {
     const fn = entry.function ?? entry;
     const schema = fn.parameters ?? { type: "object" };
@@ -74,14 +75,14 @@ function convertTools(tools: any[], subscription: boolean): any[] {
   });
 }
 
-function convertMessages(raw: any[], subscription: boolean, systemPrompt: string): any[] {
+function convertMessages(raw: Json[], subscription: boolean, systemPrompt: string): Json[] {
   const source = raw.filter((m) => m?.role !== "system" && m?.role !== "developer");
   const messages = subscription && systemPrompt.trim() ? [
     { role: "user", content: `<system-reminder>\n${systemPrompt}\n</system-reminder>` },
     { role: "assistant", content: "Understood." },
     ...source,
   ] : source;
-  const out: any[] = [];
+  const out: Json[] = [];
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
@@ -89,7 +90,7 @@ function convertMessages(raw: any[], subscription: boolean, systemPrompt: string
       const content = contentBlocks(msg.content);
       if (typeof content !== "string" || content.trim()) out.push({ role: "user", content });
     } else if (msg.role === "assistant") {
-      const content: any[] = [];
+      const content: Json[] = [];
       const text = textOf(msg.content);
       if (text.trim()) content.push({ type: "text", text });
       // Reasoning from another provider has no Anthropic signature, so replay it as text.
@@ -97,13 +98,13 @@ function convertMessages(raw: any[], subscription: boolean, systemPrompt: string
       if (reasoning.trim()) content.push({ type: "text", text: reasoning });
       for (const call of msg.tool_calls ?? []) {
         const fn = call.function ?? call;
-        let input: any = {};
+        let input: unknown = {};
         try { input = typeof fn.arguments === "string" ? JSON.parse(fn.arguments || "{}") : fn.arguments ?? {}; } catch {}
         content.push({ type: "tool_use", id: toolId(call.id), name: toolName(fn.name, subscription), input });
       }
       if (content.length) out.push({ role: "assistant", content });
     } else if (msg.role === "tool") {
-      const results: any[] = [];
+      const results: Json[] = [];
       let j = i;
       for (; j < messages.length && messages[j]?.role === "tool"; j++) {
         const result = messages[j];
@@ -353,7 +354,7 @@ export function toOpenAIStream(upstream: ReadableStream<Uint8Array>, requestedMo
 
 function toOpenAICompletion(message: Json, subscription: boolean): Json {
   let content = "", reasoning = "";
-  const calls: any[] = [];
+  const calls: Json[] = [];
   for (const block of message.content ?? []) {
     if (block.type === "text") content += block.text ?? "";
     else if (block.type === "thinking") reasoning += block.thinking ?? "";
@@ -368,7 +369,8 @@ function toOpenAICompletion(message: Json, subscription: boolean): Json {
 
 async function stainlessArch(): Promise<string> {
   try {
-    const data = await (navigator as any).userAgentData?.getHighEntropyValues?.(["architecture"]);
+    const nav = navigator as Navigator & { userAgentData?: { getHighEntropyValues?(hints: string[]): Promise<{ architecture?: string }> } };
+    const data = await nav.userAgentData?.getHighEntropyValues?.(["architecture"]);
     if (data?.architecture === "arm") return "arm64";
     if (data?.architecture === "x86") return "x64";
   } catch {}

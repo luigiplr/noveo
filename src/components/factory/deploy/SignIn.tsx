@@ -33,7 +33,9 @@ export function DeploySignIn({ provider, place }: { provider: CredentialProvider
   const [warning, setWarning] = useState(false);
   const [error, setError] = useState<{ message: string; hint?: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
-  useEffect(() => { setError(null); setWarning(false); return () => abort.current?.abort(); }, [provider]);
+  const [shownFor, setShownFor] = useState(provider);
+  if (shownFor !== provider) { setShownFor(provider); setError(null); setWarning(false); }
+  useEffect(() => () => abort.current?.abort(), [provider]);
 
   if (!available || place !== (provider === "cloudflare" ? "below" : "top")) return null;
   const label = provider === "cloudflare" ? "Cloudflare" : "Railway";

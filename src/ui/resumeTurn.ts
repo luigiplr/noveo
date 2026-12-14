@@ -163,10 +163,12 @@ export function recordTurns(store: TurnStore, from?: TurnJournal, onFirstStep?: 
 
 // --- after the reload: the conversation with the cut-off turn in it --------------------------
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
+/** A checkpoint's JSON: its history entries are read only for their schema version. */
+type Checkpoint = Json & { history: Array<{ execution?: { schema_version?: unknown } } | null | undefined> };
 
 /** A checkpoint's JSON and what follows it (the images it holds), or null for anything else. */
-function openCheckpoint(cp: Uint8Array | undefined): { json: Json; tail: Uint8Array } | null {
+function openCheckpoint(cp: Uint8Array | undefined): { json: Checkpoint; tail: Uint8Array } | null {
   try {
     if (!cp || cp.length < 52 || String.fromCharCode(...cp.slice(0, 4)) !== "FXCP") return null;
     const n = new DataView(cp.buffer, cp.byteOffset, cp.byteLength).getUint32(44, true);
@@ -240,8 +242,8 @@ export async function resumeFrom(before: Uint8Array | undefined, journal: TurnJo
   const j: TurnJournal = journal ?? { v: 1, attempts: 0, turns: [] };
   if (!progressed(j)) return { checkpoint: before, prompt: first, journal: { ...j, turns: [] } };
   const open = openCheckpoint(before);
-  const json: Json = open?.json ?? { history: [], usage: { input_tokens: null, output_tokens: null, cache_read_tokens: null, cache_write_tokens: null, reasoning_tokens: null }, meta: { libfxVersion: "2", toolSchemaHash: "", model } };
-  const schema = Number(json.history.findLast((h: Json) => h?.execution?.schema_version)?.execution.schema_version ?? 10);
+  const json: Checkpoint = open?.json ?? { history: [], usage: { input_tokens: null, output_tokens: null, cache_read_tokens: null, cache_write_tokens: null, reasoning_tokens: null }, meta: { libfxVersion: "2", toolSchemaHash: "", model } };
+  const schema = Number(json.history.findLast((h) => h?.execution?.schema_version)?.execution?.schema_version ?? 10);
   const turns = j.turns.map((t) => ({ ...t, steps: t.steps.map((s) => ({ ...s })) }));
   for (const t of turns) close(t);
   const history = [...json.history, ...turns.map((t, i) => historyTurn(i === 0 ? promptText(first) : (t.prompt ?? ""), t, schema))];

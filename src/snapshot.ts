@@ -110,7 +110,7 @@ export async function findRestore(m: DiskManifest, port: number, want: Machine, 
   let meta: StoreMeta;
   try { meta = await storeMeta(storeName(m)); } catch (e) { log(`snapshot: the disk's store cannot be read (${(e as Error).message})`); return null; }
   // Snapshots of other bakes can never restore again (this bake's other slots can).
-  try { const d = await dir(); for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(m.version)) await d.removeEntry(name).catch(() => {}); } catch {}
+  try { const d = await dir(); for await (const name of (d as unknown as { keys(): AsyncIterable<string> }).keys()) if (!name.startsWith(m.version)) await d.removeEntry(name).catch(() => {}); } catch {}
   // 1. This tab's own.
   const side = await readSidecar(m);
   const sideMismatch = side && machineMismatch(want, side);
@@ -213,7 +213,7 @@ export async function saveSnapshot(vm: VM, m: DiskManifest, port: number, machin
   await sw.write(JSON.stringify(side));
   await sw.close();
   // Older disks' snapshots can never restore again.
-  for await (const name of (d as any).keys() as AsyncIterable<string>) if (!name.startsWith(m.version)) await d.removeEntry(name).catch(() => {});
+  for await (const name of (d as unknown as { keys(): AsyncIterable<string> }).keys()) if (!name.startsWith(m.version)) await d.removeEntry(name).catch(() => {});
   return { bytes, gen: disk.gen, ms: performance.now() - t0, pauseMs };
 }
 

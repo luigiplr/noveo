@@ -1,7 +1,7 @@
 // The design panel's small controls: a labelled row, a list of Tailwind values, a step field that
 // the arrow keys nudge along the spacing scale, a colour picker over the project's theme and
 // Tailwind's palette, and the padding-and-margin box.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -178,7 +178,8 @@ export function ColorField({ label, value, computed, colors, onChange, disabled 
 }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  useEffect(() => { if (!open) setTyped(""); }, [open]);
+  // Closing it clears what was typed.
+  if (!open && typed) setTyped("");
   const color = swatchOf(value, colors, computed);
   const name = value === null ? "Default" : value.startsWith("[") ? value.slice(1, -1).replace(/_/g, " ") : value;
   const pick = (v: string | null) => { onChange(v); };

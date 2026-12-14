@@ -11,7 +11,7 @@ export const SESSION_KEYS = [
   "preferences", "history", "total_input_tokens", "total_output_tokens", "context_history_start", "permission_state",
 ] as const;
 
-export function sessionRecord(base: Record<string, any>, id: string, history: unknown[], model: string, now: number): Record<string, unknown> {
+export function sessionRecord(base: Record<string, unknown>, id: string, history: unknown[], model: string, now: number): Record<string, unknown> {
   const start = Number(base.context_history_start ?? 0);
   const record: Record<string, unknown> = {
     id,

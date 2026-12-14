@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, type LucideIcon } from "lucide-react";
@@ -62,13 +62,16 @@ export function NewProjectDialog() {
   const [page, setPage] = useState<"choose" | "backup">("choose");
   const linked = open ? d.template : undefined;
 
-  useEffect(() => {
+  // Each time it opens, it starts over.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) { setName(`Project ${count + 1}`); setError(null); setBusy(false); setTemplate(null); setPage("choose"); }
     // /app?template=<slug>: a Next.js app, starting from that template.
     if (linked) { setKind("next"); setStart((s) => ({ ...s, next: "template" })); }
     // /app?stack=<kind>: that stack picked, when it's one this app has.
     else if (open && d.stack && projectKinds.get(d.stack)) setKind(d.stack as ProjectKind);
-  }, [open]);
+  }
 
   const templates = useTemplates();
   const list = withTemplate(kind, startsOf(kind) ?? STARTER, !!templates?.length || !!linked);
@@ -218,8 +221,7 @@ function StackPicture({ kind, className }: { kind: ProjectKind; className: strin
   const scene = useRef<StackScene | null>(null);
   const [gl, setGl] = useState<"loading" | "on" | "off">("loading");
   const { resolved } = useTheme();
-  const first = useRef(kind);
-  first.current = kind;
+  const markNow = useEffectEvent(() => markOf(kind));
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -228,7 +230,7 @@ function StackPicture({ kind, className }: { kind: ProjectKind; className: strin
       if (gone || !el.isConnected) return;
       const css = getComputedStyle(document.documentElement);
       try {
-        scene.current = createStackScene(el, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", fg: css.getPropertyValue("--foreground").trim(), mark: markOf(first.current) });
+        scene.current = createStackScene(el, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", fg: css.getPropertyValue("--foreground").trim(), mark: markNow() });
         setGl("on");
       } catch (e) { console.warn("[new project] no picture without WebGL", e); setGl("off"); }
     }, () => setGl("off"));

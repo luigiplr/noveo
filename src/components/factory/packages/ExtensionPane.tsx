@@ -18,10 +18,11 @@ export function ExtensionPane({ pane, active }: { pane: Pane; active: boolean })
   const [attempt, setAttempt] = useState(0);
   const { resolved } = useTheme();
   const dark = resolved === "dark";
+  // Read by the pane host whenever it asks, so a ref; kept current before the effects below run.
   const darkNow = useRef(dark);
-  darkNow.current = dark;
+  useEffect(() => { darkNow.current = dark; }, [dark]);
 
-  useEffect(() => { if (active) setSeen(true); }, [active]);
+  if (active && !seen) setSeen(true);
 
   useEffect(() => {
     const el = host.current;

@@ -74,14 +74,18 @@ export function ApertureSetup({ baseUrl, onFound }: { baseUrl: string; onFound: 
   }
 
   // Through the dev server's proxy there is nothing to find: check it once, by itself.
+  const proxyCheck = proxied ? baseUrl : null;
+  const [checking, setChecking] = useState<string | null>(null);
+  if (checking !== proxyCheck) {
+    setChecking(proxyCheck);
+    if (proxyCheck !== null) setBusy("check");
+  }
   useEffect(() => {
     if (!proxied) return;
-    setBusy("check");
     void probeAperture(baseUrl).then((p) => {
       setResult(p.result === "works" ? { ok: true, text: `Works through the dev server${__APERTURE_HOST__ ? `, to ${__APERTURE_HOST__}` : ""}.` } : say(p, ""));
       setBusy(null);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proxied, baseUrl]);
 
   const needsTailnet = !tailnet || (result && !result.ok && result.text.includes("tailnet name"));

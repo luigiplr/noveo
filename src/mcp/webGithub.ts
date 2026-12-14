@@ -52,7 +52,17 @@ async function auth(): Promise<Record<string, string>> {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
-async function api<T = any>(path: string): Promise<T> {
+// The parts of GitHub's REST answers read here.
+type GhUser = { login: string } | null;
+type GhIssue = { title: string; state: string; user?: GhUser; created_at: string; labels?: Array<{ name?: string }>; body?: string | null; comments: number; pull_request?: unknown };
+type GhPull = { merged_at: string | null; draft?: boolean; head?: { label: string }; base?: { label: string }; commits: number; additions: number; deletions: number; changed_files: number };
+type GhFile = { filename: string; status: string; additions: number; deletions: number };
+type GhComment = { user?: GhUser; created_at: string; body?: string | null };
+type GhRepo = { default_branch: string; full_name: string; owner: { login: string }; name: string; description: string | null; stargazers_count: number; language: string | null; license: { spdx_id: string | null } | null; pushed_at: string; archived: boolean; size: number; private: boolean };
+type GhTree = { tree: Array<{ path: string; type: string; size: number; sha: string; mode: string }>; truncated?: boolean };
+type GhBlob = { content?: unknown };
+
+async function api(path: string): Promise<unknown> {
   const authed = await auth();
   const token = !!authed.authorization;
   const res = await netFetch(`${API}${path}`, {
@@ -65,7 +75,7 @@ async function api<T = any>(path: string): Promise<T> {
     if (res.status === 404) throw new Error(`GitHub has no ${path.split("?")[0].replace(/^\/repos\//, "")}${token ? "" : " (or it is private: connect GitHub in Settings)"}.`);
     throw new Error(`GitHub answered ${res.status} for ${path}`);
   }
-  return res.json() as Promise<T>;
+  return res.json() as Promise<unknown>;
 }
 
 // --- Issues and pull requests --------------------------------------------------------------
@@ -75,21 +85,21 @@ const when = (iso: string) => iso?.slice(0, 10) ?? "";
 /** An issue or a PR as one markdown document: the opening post, then the thread; a PR adds its branches and files. */
 export async function issueMarkdown(t: Extract<GithubTarget, { kind: "issue" }>): Promise<{ title: string; text: string }> {
   const base = `/repos/${t.owner}/${t.repo}`;
-  const issue = await api(`${base}/issues/${t.number}`);
-  const pr = issue.pull_request ? await api(`${base}/pulls/${t.number}`) : null;
+  const issue = await api(`${base}/issues/${t.number}`) as GhIssue;
+  const pr = issue.pull_request ? await api(`${base}/pulls/${t.number}`) as GhPull : null;
   const [comments, files] = await Promise.all([
-    issue.comments ? api<any[]>(`${base}/issues/${t.number}/comments?per_page=100`) : Promise.resolve([]),
-    pr ? api<any[]>(`${base}/pulls/${t.number}/files?per_page=100`) : Promise.resolve([]),
+    issue.comments ? api(`${base}/issues/${t.number}/comments?per_page=100`) as Promise<GhComment[]> : Promise.resolve([]),
+    pr ? api(`${base}/pulls/${t.number}/files?per_page=100`) as Promise<GhFile[]> : Promise.resolve([]),
   ]);
   const state = pr ? (pr.merged_at ? `merged ${when(pr.merged_at)}` : pr.draft ? "draft" : issue.state) : issue.state;
   const out = [
     `# ${issue.title} (${t.owner}/${t.repo}#${t.number})`,
-    `${pr ? "Pull request" : "Issue"} · ${state} · opened by @${issue.user?.login} on ${when(issue.created_at)}${issue.labels?.length ? ` · labels: ${issue.labels.map((l: any) => l.name).join(", ")}` : ""}`,
+    `${pr ? "Pull request" : "Issue"} · ${state} · opened by @${issue.user?.login} on ${when(issue.created_at)}${issue.labels?.length ? ` · labels: ${issue.labels.map((l) => l.name).join(", ")}` : ""}`,
   ];
   if (pr) out.push(`${pr.head?.label} → ${pr.base?.label} · ${pr.commits} commits, +${pr.additions} −${pr.deletions} in ${pr.changed_files} files`);
   out.push("", issue.body?.trim() || "(no description)");
   if (files.length) {
-    out.push("", "## Files changed", ...files.map((f: any) => `- ${f.filename} (${f.status}, +${f.additions} −${f.deletions})`));
+    out.push("", "## Files changed", ...files.map((f) => `- ${f.filename} (${f.status}, +${f.additions} −${f.deletions})`));
     if (pr && pr.changed_files > files.length) out.push(`- …and ${pr.changed_files - files.length} more`);
   }
   if (comments.length) {
@@ -112,9 +122,9 @@ export type RepoResult = { title: string; text: string };
  * from the API instead, unless `force`.
  */
 export async function copyRepo(t: Extract<GithubTarget, { kind: "repo" }>, force = false): Promise<RepoResult> {
-  const info = await api(`/repos/${t.owner}/${t.repo}`);
+  const info = await api(`/repos/${t.owner}/${t.repo}`) as GhRepo;
   const ref: string = t.ref ?? info.default_branch;
-  const name = `${info.full_name}`;
+  const name = String(info.full_name);
   const dir = `${REPOS_DIR}/${info.owner.login}/${info.name}${t.ref && t.ref !== info.default_branch ? `@${t.ref.replace(/[^\w.-]+/g, "-")}` : ""}`;
   const head = [
     `# ${name}${info.description ? `: ${info.description}` : ""}`,
@@ -122,10 +132,10 @@ export async function copyRepo(t: Extract<GithubTarget, { kind: "repo" }>, force
   ];
 
   if (info.size > BIG_REPO_KB && !force) {
-    const [tree, readme] = await Promise.all([api(`/repos/${name}/git/trees/${encodeURIComponent(ref)}`), readmeOf(name, ref)]);
+    const [tree, readme] = await Promise.all([api(`/repos/${name}/git/trees/${encodeURIComponent(ref)}`) as Promise<GhTree>, readmeOf(name, ref)]);
     return {
       title: name,
-      text: [...head, "", `Not copied: the repo is about ${Math.round(info.size / 1024)} MB. Call web_fetch again with force_clone to copy it anyway, or web_fetch single files (github.com/${name}/blob/${ref}/<path>).`, "", "## Top level", ...tree.tree.map((e: any) => `- ${e.path}${e.type === "tree" ? "/" : ""}`), ...(readme ? ["", "## README", "", readme] : [])].join("\n"),
+      text: [...head, "", `Not copied: the repo is about ${Math.round(info.size / 1024)} MB. Call web_fetch again with force_clone to copy it anyway, or web_fetch single files (github.com/${name}/blob/${ref}/<path>).`, "", "## Top level", ...tree.tree.map((e) => `- ${e.path}${e.type === "tree" ? "/" : ""}`), ...(readme ? ["", "## README", "", readme] : [])].join("\n"),
     };
   }
 
@@ -153,7 +163,7 @@ export async function copyRepo(t: Extract<GithubTarget, { kind: "repo" }>, force
 
 async function readmeOf(name: string, ref: string): Promise<string | null> {
   try {
-    const r = await api(`/repos/${name}/readme?ref=${encodeURIComponent(ref)}`);
+    const r = await api(`/repos/${name}/readme?ref=${encodeURIComponent(ref)}`) as GhBlob;
     const text = new TextDecoder().decode(Uint8Array.from(atob(String(r.content).replace(/\s/g, "")), (c) => c.charCodeAt(0)));
     return text.length > 6000 ? `${text.slice(0, 6000)}\n…(cut; the whole README is in the copy)` : text;
   } catch {
@@ -176,8 +186,8 @@ async function copyInto(name: string, ref: string, dir: string, isPrivate: boole
     }
   } catch { /* blocked in the tab with no Relay: file by file below */ }
 
-  const tree = await api(`/repos/${name}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
-  const blobs: { path: string; size: number; sha: string; mode: string }[] = tree.tree.filter((e: any) => e.type === "blob");
+  const tree = await api(`/repos/${name}/git/trees/${encodeURIComponent(ref)}?recursive=1`) as GhTree;
+  const blobs: { path: string; size: number; sha: string; mode: string }[] = tree.tree.filter((e) => e.type === "blob");
   const skipped: string[] = [];
   const take: typeof blobs = [];
   let bytes = 0;
@@ -196,7 +206,7 @@ async function copyInto(name: string, ref: string, dir: string, isPrivate: boole
       const b = take[i];
       try {
         if (isPrivate) {
-          const j = await api(`/repos/${name}/git/blobs/${b.sha}`);
+          const j = await api(`/repos/${name}/git/blobs/${b.sha}`) as GhBlob;
           files.push({ path: b.path, data: await fromBase64(String(j.content)), exec: b.mode === "100755" });
         } else {
           const res = await netFetch(`https://raw.githubusercontent.com/${name}/${ref.split("/").map(encodeURIComponent).join("/")}/${b.path.split("/").map(encodeURIComponent).join("/")}`, { headers, credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) });

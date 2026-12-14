@@ -189,7 +189,7 @@ export async function testServer(s: UserServer): Promise<{ tools: string[] }> {
  * The enabled servers' tools for an agent, through libfx's MCP adapter. A server that fails to
  * connect is left out (and named in `failed`), so one bad server never stops a turn.
  */
-export async function userMcpTools(): Promise<{ tools: any[]; instructions: string; failed: string[]; close(): Promise<void> }> {
+export async function userMcpTools(): Promise<{ tools: import("libfx/mcp").McpAdapter["tools"]; instructions: string; failed: string[]; close(): Promise<void> }> {
   const list = (await loadServers()).filter((s) => s.enabled);
   if (!list.length) return { tools: [], instructions: "", failed: [], close: async () => {} };
   const [{ createMcpAdapter }, { fxClient }] = await Promise.all([import("libfx/mcp"), import("./fxClient")]);

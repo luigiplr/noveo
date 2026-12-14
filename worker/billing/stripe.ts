@@ -1,7 +1,7 @@
 // Billing, all through Stripe: Pro is a subscription (Better Auth's Stripe plugin keeps it in the
 // `subscription` table), credit top-ups are one-time Checkout payments. Stripe's webhook
 // (/api/auth/stripe/webhook) is the only thing that adds credits.
-import Stripe from "stripe";
+import { Stripe } from "stripe";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import type { D1 } from "../sites/bindings";
 import { addTopup, grantMonthly } from "../credits/ledger";

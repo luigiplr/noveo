@@ -17,13 +17,13 @@ export async function sendCode(env: EmailEnv, to: string, code: string): Promise
   const subject = `${code} is your Noveo code`;
   const text = `Your Noveo sign-in code is ${code}.\n\nIt works for 10 minutes. If you didn't ask for it, you can ignore this email.\n`;
   if (!env.EMAIL) {
-    console.log(`[auth] no EMAIL binding: sign-in code for ${to} is ${code}`);
+    console.info(`[auth] no EMAIL binding: sign-in code for ${to} is ${code}`);
     return;
   }
   try {
     const sent = await env.EMAIL.send({ to, from: { email: env.EMAIL_FROM ?? "hello@noveo.dev", name: "Noveo" }, subject, text });
     // The id Email Sending's activity log shows, so a code that never arrives can be traced (no address, no code).
-    console.log(`[auth] sign-in email accepted: ${sent?.messageId ?? "no id"}`);
+    console.info(`[auth] sign-in email accepted: ${sent?.messageId ?? "no id"}`);
   } catch (e) {
     // Email Sending's errors carry a code (E_RECIPIENT_PLAN_RESTRICTED, E_RATE_LIMIT_EXCEEDED...).
     const why = (e as { code?: string }).code ?? (e as Error).message;

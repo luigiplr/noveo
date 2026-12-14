@@ -2,7 +2,7 @@
 // the in-tab Linux (src/linux.ts) and on the panel, so everything it does happens in
 // the browser; only the model requests go out.
 import { createFxAgent, supportsJspi } from "libfx/browser";
-import type { FxAgent, FxProviderCredentials, FxSession } from "libfx/browser";
+import type { FxAgent, FxAgentHostTool, FxProviderCredentials, FxSession, FxToolContext, FxToolObservation } from "libfx/browser";
 
 /** A turn's prompt: text, or text and image blocks (base64). */
 export type TurnPrompt = Parameters<FxSession["prompt"]>[0];
@@ -162,7 +162,7 @@ export const imageFetch = (net: typeof fetch): typeof fetch => async (input, ini
   const req = new Request(input, init);
   if (req.method !== "POST" || !req.url.endsWith("/chat/completions")) return net(req);
   const body = JSON.parse(await req.text());
-  const msgs: any[] = body.messages ?? [];
+  const msgs: Array<{ role?: unknown; content?: unknown }> = body.messages ?? [];
   const found: Array<{ after: number; id: string }> = [];
   msgs.forEach((m, i) => {
     if (m.role !== "tool") return;
@@ -252,8 +252,8 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
   const tools = mcp.tools.map((tool) => ({
     ...tool,
     idempotent: READ_ONLY_TOOLS.has(tool.name),
-    async execute(input: unknown, ctx: any) {
-      const r: any = await tool.execute(input as any, ctx);
+    async execute(input: unknown, ctx: FxToolContext) {
+      const r = (await tool.execute(input, ctx)) as { type?: unknown; text: string; images?: { data: string; mimeType: string }[] } | null | undefined;
       if (r?.type !== "libfx.tool-result" || !r.images?.[0]) return r;
       const img = r.images[0];
       // The transcript's thumbnails belong to get_window_state (factory.ts pairs them by name).
@@ -265,9 +265,9 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
 }
 
 /** A tool's result with any of the app's secret values masked (src/secrets.ts). */
-function redacted(r: any): any {
+function redacted(r: unknown): unknown {
   if (typeof r === "string") return redact(r);
-  if (r && typeof r.text === "string") return { ...r, text: redact(r.text) };
+  if (r && typeof r === "object" && "text" in r && typeof r.text === "string") return { ...r, text: redact(r.text) };
   return r;
 }
 /** .env*.local is the secrets' link (src/secrets.ts): the agent neither reads nor writes it. */
@@ -277,7 +277,7 @@ function notSecrets(path: string) {
 }
 
 /** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user. */
-function hostTools(browser: any[], ui: AgentUi): any[] {
+function hostTools(browser: FxAgentHostTool[], ui: AgentUi): FxAgentHostTool[] {
   return withRedaction([
     ...browser,
     readSkillTool,
@@ -384,7 +384,8 @@ function hostTools(browser: any[], ui: AgentUi): any[] {
     },
   ]);
 }
-const withRedaction = (tools: any[]) => tools.map((t) => ({ ...t, execute: async (input: unknown, ctx: unknown) => redacted(await t.execute(input, ctx)) }));
+const withRedaction = (tools: (FxAgentHostTool | HostTool)[]): FxAgentHostTool[] =>
+  tools.map((t) => ({ ...t, execute: async (input: unknown, ctx: FxToolContext) => redacted(await t.execute(input, ctx as FxToolContext & Record<string, unknown>)) }));
 
 /** Tools that drive the one shared preview (the cursor, the page's state): the main agent's alone. */
 const DRIVING_TOOLS = new Set(["click", "type_text", "set_value", "press_key", "scroll", "move_cursor", "navigate"]);
@@ -401,7 +402,7 @@ const MAX_SUB = 4;
  * drive the preview, not notify_user, not spawn_agent: no nesting), run to the end on one task.
  * Its report is the tool's result. Stop (the turn's signal) stops it too.
  */
-function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentUi, full: boolean, kind: string) {
+function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[], ui: AgentUi, full: boolean, kind: string) {
   return {
     name: "spawn_agent",
     description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
@@ -430,7 +431,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: any[], ui: AgentU
       let text = "";
       try {
         const turn = agent.session().prompt(task, { signal });
-        for await (const ev of turn as AsyncIterable<any>) {
+        for await (const ev of turn) {
           if (ev.type === "text_delta") text += ev.delta;
           // Its steps show under its row in the chat, as they happen.
           else if (executionId && ev.type === "tool_start") {
@@ -483,7 +484,7 @@ function askUser(ui: AgentUi) {
       },
       required: ["questions"],
     },
-    async execute({ questions }: { questions: AskQuestion[] }, ctx: { signal?: AbortSignal; observation?: any }) {
+    async execute({ questions }: { questions: AskQuestion[] }, ctx: { signal?: AbortSignal; observation?: FxToolObservation }) {
       const qs = (questions ?? []).slice(0, 4).map((q) => {
         const secret = typeof q.secret === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(q.secret) ? q.secret : undefined;
         const options = secret ? [] : (q.options ?? []).slice(0, 5).map((o) => ({ label: String(o.label ?? "").slice(0, 60), ...(o.description ? { description: String(o.description).slice(0, 200) } : {}) }));
@@ -567,7 +568,7 @@ export async function runTurn(session: FxSession, prompt: TurnPrompt, ui: AgentU
   // The reply's first text is held until a line ends (or 240 characters), so that notice can be taken out.
   let lead: string | null = "";
   const flush = () => { if (lead) { const t = withoutModelEcho(lead); if (t) ui.text(t); } lead = null; };
-  for await (const ev of turn as AsyncIterable<any>) {
+  for await (const ev of turn) {
     if (ev.type === "text_delta") {
       if (lead === null) ui.text(ev.delta);
       else { lead += ev.delta; if (/\n\s*\S/.test(lead) || lead.length > 240) flush(); }
@@ -587,7 +588,7 @@ async function askOnce(route: ModelRoute, model: string, instructions: string, p
   let text = "";
   try {
     const turn = agent.session().prompt(prompt, { signal });
-    for await (const ev of turn as AsyncIterable<any>) if (ev.type === "text_delta") text += ev.delta;
+    for await (const ev of turn) if (ev.type === "text_delta") text += ev.delta;
     const r = await turn.result;
     if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
     return withoutModelEcho(text);
@@ -615,7 +616,7 @@ export async function askAside(route: ModelRoute, model: string, checkpoint: Uin
   let text = "";
   try {
     const turn = agent.session().prompt(question, { signal });
-    for await (const ev of turn as AsyncIterable<any>) {
+    for await (const ev of turn) {
       if (ev.type === "text_delta") { text += ev.delta; onText(text); }
     }
     const r = await turn.result;

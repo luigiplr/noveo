@@ -13,7 +13,7 @@
 //   node scripts/deploy.mjs              # pnpm deploy: build, then deploy (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)
 //   node scripts/deploy.mjs --no-deploy  # pnpm build: build under the lock only
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,6 +59,17 @@ if (deploy && process.env.NOVEO_DEPLOY_STALE !== "1") {
   const missing = execFileSync("git", ["rev-list", "--count", "HEAD..origin/main"], { cwd: root, encoding: "utf8" }).trim();
   if (missing !== "0") {
     console.error(`origin/main has ${missing} commit(s) this checkout lacks: deploying would roll the live site back. Merge origin/main first.`);
+    process.exit(1);
+  }
+  // The disk isn't in git: a checkout whose dist-disk/ lacks the live bake would put an older disk
+  // back (the newest split there is the one staged, scripts/stage-assets.mjs). The query keeps a
+  // cached copy of the manifest out of it.
+  const live = await fetch(`https://noveo.dev/unk/disk.json?deploy=${Date.now()}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  let local = [];
+  try { local = readdirSync(join(root, "dist-disk")).filter((v) => /^\d{8}T\d{6}$/.test(v)).sort(); } catch {}
+  const newest = local.at(-1);
+  if (live?.version && (!newest || newest < live.version)) {
+    console.error(`noveo.dev runs disk ${live.version}, newer than this checkout's newest split (${newest ?? "none"}): deploying would put an older disk back. Bake (pnpm disk:bake && pnpm disk:split) or bring that split into dist-disk/ first.`);
     process.exit(1);
   }
 }

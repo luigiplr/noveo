@@ -18,8 +18,10 @@ export async function loadDeployEnv(projectId: string): Promise<DeployEnv> {
 /** The names a deploy of the project would send, for the UI. `rev` re-reads them. */
 export function useDeployEnvNames(projectId: string | null, rev?: unknown): string[] {
   const [names, setNames] = useState<string[]>([]);
+  // No project: no names, reset while rendering rather than in an effect.
+  if (!projectId && names.length) setNames([]);
   useEffect(() => {
-    if (!projectId) { setNames([]); return; }
+    if (!projectId) return;
     let live = true;
     void loadDeployEnv(projectId).then((e) => live && setNames(envNames(e.env)), () => live && setNames([]));
     return () => { live = false; };

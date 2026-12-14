@@ -42,7 +42,9 @@ export function ConnectForm({ provider, id, onBusyChange }: { provider: Credenti
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; hint?: string } | null>(null);
   const help = HELP[provider];
-  useEffect(() => { setToken(""); setAccountId(""); setError(null); }, [provider]);
+  // Another provider starts with an empty form.
+  const [formFor, setFormFor] = useState(provider);
+  if (formFor !== provider) { setFormFor(provider); setToken(""); setAccountId(""); setError(null); }
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 

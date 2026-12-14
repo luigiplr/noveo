@@ -225,7 +225,7 @@ function place(b: HTMLDivElement, el: Element, text: string) {
   b.hidden = false;
 }
 
-const fiberOf = (el: Element) => getFiberFromHostInstance(el) as Fiber | null;
+const fiberOf = (el: Element) => getFiberFromHostInstance(el);
 
 /** The component that made this element: its owner (a server component's name too), else the nearest one above it. */
 function componentOf(fiber: Fiber | null): string | undefined {

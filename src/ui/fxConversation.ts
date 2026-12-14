@@ -38,14 +38,14 @@ export async function resumeId(project: string): Promise<string | null> {
 export type Conversation = { id: string; history: FxHistory; model?: string };
 
 const decode = (bytes: Uint8Array) => {
-  try { return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, any>; } catch { return null; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>; } catch { return null; }
 };
 
 export async function readConversation(project: string): Promise<Conversation> {
   const id = await currentSessionId(project);
   const rec = await kv.get<Rec>(sessionKey(project, id));
   const json = rec ? decode(rec.bytes) : null;
-  return { id, history: Array.isArray(json?.history) ? json.history : [], model: json?.preferences?.model };
+  return { id, history: Array.isArray(json?.history) ? json.history : [], model: (json?.preferences as { model?: string } | undefined)?.model };
 }
 
 /**

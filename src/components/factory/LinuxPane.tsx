@@ -74,10 +74,13 @@ export function LinuxPane({ active }: { active: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const live = useRef(new Map<string, Live>());
   const wantFocus = useRef<string | null>(null);
+  // The latest, for the handlers.
   const current = useRef(layout);
-  current.current = layout;
   const keyState = useRef({ armed, prompt });
-  keyState.current = { armed, prompt };
+  useLayoutEffect(() => {
+    current.current = layout;
+    keyState.current = { armed, prompt };
+  });
 
   // Another project: its own layout, with fresh shells.
   const loadedFor = useRef(projectId);
@@ -298,6 +301,7 @@ export function LinuxPane({ active }: { active: boolean }) {
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col bg-term">
       <div className="relative min-h-0 flex-1">
+        {/* oxlint-disable-next-line react/refs -- hostFor's detached nodes keep each terminal alive as panes move: a cache, not state */}
         {layout.tabs.map((t) => {
           const many = T.leaves(t.root).length > 1;
           const z = zoom[t.id] && T.leaves(t.root).some((x) => x.id === zoom[t.id]) ? zoom[t.id] : null;
@@ -338,6 +342,7 @@ export function LinuxPane({ active }: { active: boolean }) {
         }}
         act={act}
       />
+      {/* oxlint-disable-next-line react/refs -- hostFor, as above */}
       {all.map(({ leaf, tab: tabId }) => createPortal(
         <PaneMenu
           view={leaf.view}
@@ -396,7 +401,8 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
   const list = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   const [more, setMore] = useState({ left: false, right: false });
-  const [hint, setHint] = useState(false);
+  const [firstTime] = useState(() => !prefs.get("linux.keysHint", false));
+  const [hint, setHint] = useState(firstTime);
   useEffect(() => {
     const el = bar.current;
     if (!el) return;
@@ -404,14 +410,15 @@ function StatusLine({ layout, zoomed, armed, prompt, lineMode, onSelect, onRenam
   }, [prompt]);
   // The first time the pane opens: a word on the prefix keys, once.
   useEffect(() => {
-    if (prefs.get("linux.keysHint", false)) return;
+    if (!firstTime) return;
     prefs.set("linux.keysHint", true);
-    setHint(true);
     const t = setTimeout(() => setHint(false), 12_000);
     return () => clearTimeout(t);
-  }, []);
-  useEffect(() => { if (armed) setHint(false); }, [armed]);
+  }, [firstTime]);
+  // The prefix key pressed: the hint has done its job.
+  if (armed && hint) setHint(false);
   // The window list scrolls to keep the current one in view; < and > say there are more.
+  // oxlint-disable-next-line react/exhaustive-deps -- measures the DOM after every render
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;

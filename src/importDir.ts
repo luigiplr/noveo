@@ -37,7 +37,7 @@ function keep(path: string, picked: Picked): boolean {
 export async function fromDirectoryHandle(dir: FileSystemDirectoryHandle): Promise<Picked> {
   const picked: Picked = { name: dir.name, files: [], skipped: new Map(), hasGit: false };
   async function walk(d: FileSystemDirectoryHandle, prefix: string) {
-    for await (const [name, h] of (d as any).entries() as AsyncIterable<[string, FileSystemHandle]>) {
+    for await (const [name, h] of (d as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
       const path = prefix + name;
       if (h.kind === "directory") {
         if (name === ".git") picked.hasGit = true;
@@ -204,9 +204,12 @@ export async function downloadZip(name: string) {
   return files.size;
 }
 
+/** The File System Access API's folder picker, which TypeScript's DOM types don't include yet. */
+type WithPicker = { showDirectoryPicker(opts: { mode: "readwrite"; id: string }): Promise<FileSystemDirectoryHandle> };
+
 /** Writes the open project into a folder the user picks (File System Access API). */
 export async function saveToFolder() {
-  const root = await (window as any).showDirectoryPicker({ mode: "readwrite", id: "v0id-save" }) as FileSystemDirectoryHandle;
+  const root = await (window as unknown as WithPicker).showDirectoryPicker({ mode: "readwrite", id: "v0id-save" });
   const files = await projectFiles();
   for (const [path, data] of files) {
     const parts = path.split("/");
@@ -219,7 +222,7 @@ export async function saveToFolder() {
   return { folder: root.name, count: files.size };
 }
 
-export const canPickDirectory = () => typeof (window as any).showDirectoryPicker === "function";
+export const canPickDirectory = () => typeof (window as unknown as Partial<WithPicker>).showDirectoryPicker === "function";
 export const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "app";
 
 /**

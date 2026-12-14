@@ -25,12 +25,12 @@ export function ConnectSiteDialog({ open, onOpenChange, onLinked }: { open: bool
   const abort = useRef<AbortController | null>(null);
 
   // A fresh start each time it opens; whatever was running stops when it closes.
-  useEffect(() => {
-    if (open) {
-      setAddress(""); setSite(""); setStage("address"); setHadPlugin(false); setBusy(null); setError(null);
-    }
-    return () => abort.current?.abort();
-  }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setAddress(""); setSite(""); setStage("address"); setHadPlugin(false); setBusy(null); setError(null); }
+  }
+  useEffect(() => () => abort.current?.abort(), [open]);
 
   /** Looks for the plugin at `from` and moves to the step that fits. */
   async function check(from: string, stillMissing?: string): Promise<"found" | "missing" | "failed"> {

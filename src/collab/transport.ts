@@ -169,13 +169,15 @@ async function linkOf(pc: RTCPeerConnection): Promise<PeerLink> {
   if (pc.connectionState !== "connected") return "connecting";
   try {
     const stats = await pc.getStats();
-    let pair: any;
-    stats.forEach((s: any) => {
-      if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
+    // The fields read here of a transport, candidate-pair or candidate stat.
+    type Stat = { type?: string; selectedCandidatePairId?: string; nominated?: boolean; state?: string; localCandidateId?: string; remoteCandidateId?: string; candidateType?: string };
+    let pair: Stat | undefined;
+    stats.forEach((s: Stat) => {
+      if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId) as Stat | undefined;
     });
-    if (!pair) stats.forEach((s: any) => { if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") pair = s; });
+    if (!pair) stats.forEach((s: Stat) => { if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") pair = s; });
     if (!pair) return "direct";
-    const local = stats.get(pair.localCandidateId), remote = stats.get(pair.remoteCandidateId);
+    const local = stats.get(pair.localCandidateId ?? "") as Stat | undefined, remote = stats.get(pair.remoteCandidateId ?? "") as Stat | undefined;
     return local?.candidateType === "relay" || remote?.candidateType === "relay" ? "relay" : "direct";
   } catch {
     return "direct";

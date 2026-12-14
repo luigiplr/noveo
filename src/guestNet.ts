@@ -6,7 +6,7 @@
 // proxy, trusts its CA, and puts HTTP_PROXY and friends in every login shell. With Noveo Relay's
 // Wisp server paired (src/guestWisp.ts), the proxy tunnels straight out on real sockets instead.
 // A disk baked before the proxy existed is left exactly as it was.
-import { answerGuest } from "./guestFetch";
+import { answerGuest, type CommandIo } from "./guestFetch";
 import { relayedFetch, blockedLine } from "./net";
 import { relayIsUp } from "./ui/modelNetwork";
 
@@ -14,7 +14,7 @@ export const PROXY_PORT = 41800;
 const COMMAND = "noveo-net-fetch";
 
 type Guest = {
-  addCommand(name: string, handler: (ctx: any) => Promise<number>): Promise<void>;
+  addCommand(name: string, handler: (ctx: CommandIo) => Promise<number>): Promise<void>;
   exec(file: string, args: readonly string[], opts?: Record<string, unknown>): Promise<{ exitCode: number | null; stdout: string; stderr: string }>;
 };
 

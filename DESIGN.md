@@ -150,6 +150,7 @@ These are built from shadcn parts for patterns the app repeats.
 | `SecretInput` | `secret-input.tsx` | API keys and tokens: masked, monospace, show/hide (`input-group`) |
 | `Tile`, `TileArrow` | `tile.tsx` | A choosable card (an `item` as a button) whose `selected` state uses the agent color. Fill it with `ItemMedia` and `ItemContent` |
 | `StatusDot` | `status-dot.tsx` | A 6px state dot: `ok`, `warn`, `error`, `agent`, `muted`, `dirty`. Give it a `label` unless text beside it says the same thing |
+| `GridPattern` | `grid-pattern.tsx` | Magic UI's SVG grid, behind the device in the preview. Dashed with `strokeDasharray`, in the border token |
 | `TextLink`, `ExternalLink` | `text-link.tsx` | A link in running text, and a quiet "Get a key ↗" that opens a new tab |
 
 ### Merging classes

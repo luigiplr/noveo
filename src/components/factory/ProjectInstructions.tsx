@@ -19,9 +19,14 @@ export function ProjectInstructionsField({ rows = 8, autoFocus = false, label = 
   const last = useRef("");
   const pending = useRef<string | null>(null);
 
+  // Another project: nothing to show until its text loads.
+  const [shown, setShown] = useState(id);
+  if (shown !== id) {
+    setShown(id);
+    setText(null);
+  }
   useEffect(() => {
     let live = true;
-    setText(null);
     void loadInstructions(id).then((t) => { if (live) { last.current = t; setText(t); } });
     return () => { live = false; };
   }, [id]);

@@ -86,13 +86,16 @@ export function useHub(idle = false): Hub {
 
 /** A value from a promise, for a component that shows something once it has loaded. */
 export function usePromise<T>(make: () => Promise<T>, deps: unknown[]): { value: T | null; error: string | null; loading: boolean } {
-  const [s, setS] = useState<{ value: T | null; error: string | null; loading: boolean }>({ value: null, error: null, loading: true });
+  const [s, setS] = useState<{ deps: unknown[]; value: T | null; error: string | null; loading: boolean }>({ deps, value: null, error: null, loading: true });
+  // New deps: loading again, from this render on.
+  if (s.deps.length !== deps.length || s.deps.some((d, i) => !Object.is(d, deps[i]))) setS({ deps, value: null, error: null, loading: true });
+  // The caller's deps, passed through as with useEffect.
+  /* oxlint-disable react/exhaustive-deps */
   useEffect(() => {
     let live = true;
-    setS({ value: null, error: null, loading: true });
-    make().then((value) => live && setS({ value, error: null, loading: false }), (e) => live && setS({ value: null, error: (e as Error).message, loading: false }));
+    make().then((value) => live && setS({ deps, value, error: null, loading: false }), (e) => live && setS({ deps, value: null, error: (e as Error).message, loading: false }));
     return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  /* oxlint-enable react/exhaustive-deps */
   return s;
 }

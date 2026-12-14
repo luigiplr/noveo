@@ -66,7 +66,7 @@ export type VersionInfo = {
 export async function versionInfo(name: string, version: string, opts: CatalogOptions = {}): Promise<VersionInfo> {
   checkName(name);
   checkVersion(version);
-  const pkg = await getJson<Record<string, any>>(`${REGISTRY}/${name}/${version}`, opts);
+  const pkg = await getJson<Record<string, unknown>>(`${REGISTRY}/${name}/${version}`, opts);
   const dist = (pkg.dist ?? {}) as { integrity?: string; tarball?: string };
   if (!dist.integrity || !dist.tarball) throw new Error(`npm lists no integrity for ${name}@${version}.`);
   if (pkg.name !== name || pkg.version !== version) throw new Error(`npm answered with another package for ${name}@${version}.`);

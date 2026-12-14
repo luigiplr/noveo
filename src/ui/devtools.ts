@@ -5,6 +5,11 @@
 // chii's own embedded mode, with the page as the relay. No server.
 type Chobitsu = { sendRawMessage(m: string): void; setOnMessage(f: (m: string) => void): void };
 type PreviewWindow = Window & { chobitsu?: Chobitsu };
+/** The few parts of the DevTools frontend's core/sdk module that resync calls. */
+type DevtoolsSdk = {
+  TargetManager: { TargetManager: { instance(): { models(c: unknown): Iterable<{ dispatchEventToListeners(e: unknown, m: unknown): void }> } } };
+  ResourceTreeModel: { ResourceTreeModel: unknown; Events: { WillReloadPage: unknown } };
+};
 
 export const FRONTEND = "/devtools/front_end/chii_app.html";
 export const TARGET = "/devtools/chobitsu.js";
@@ -75,7 +80,7 @@ export function connectDevtools(frontend: HTMLIFrameElement, preview: () => HTML
     const send = (method: string) => t.sendRawMessage(JSON.stringify({ id: `tmp${++tmp}`, method }));
     const tell = (method: string, params?: unknown) => toFrontend(JSON.stringify({ method, params }));
     // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- it adds a property
-    const fw = frontend.contentWindow as (Window & { runtime?: { loadLegacyModule(p: string): Promise<any> } }) | null;
+    const fw = frontend.contentWindow as (Window & { runtime?: { loadLegacyModule(p: string): Promise<DevtoolsSdk | undefined> } }) | null;
     void Promise.resolve(fw?.runtime?.loadLegacyModule("core/sdk/sdk.js")).then((sdk) => {
       if (sdk) for (const m of sdk.TargetManager.TargetManager.instance().models(sdk.ResourceTreeModel.ResourceTreeModel)) m.dispatchEventToListeners(sdk.ResourceTreeModel.Events.WillReloadPage, m);
     }).catch(() => {}).then(() => {

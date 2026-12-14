@@ -277,9 +277,9 @@ window.addEventListener("message", (e) => {
 });
 function watchFrame() {
   try {
-    const w = iframe.contentWindow as (Window & typeof globalThis) | null;
-    if (!w || (w as any).__factoryWatched) return;
-    (w as any).__factoryWatched = true;
+    const w = iframe.contentWindow as (Window & typeof globalThis & { __factoryWatched?: boolean }) | null;
+    if (!w || w.__factoryWatched) return;
+    w.__factoryWatched = true;
     // The address field (App.tsx PreviewToolbar) follows the app's own navigation, not only loads.
     const sync = () => { const p = currentRoute(); if (p !== state.framePath) set({ framePath: p }); };
     for (const k of ["pushState", "replaceState"] as const) {
@@ -780,10 +780,10 @@ const BROWSER_TOOLS = new Set(["get_window_state", "click", "type_text", "set_va
 
 /** A browser tool call in a few words, for the transcript. */
 function browserArg(name: string, i: Record<string, unknown>): string {
-  const at = i.element_index !== undefined ? `[${i.element_index}]` : i.element_token ? String(i.element_token) : i.x !== undefined ? `${i.x},${i.y}` : "";
+  const at = i.element_index !== undefined ? `[${String(i.element_index)}]` : i.element_token ? String(i.element_token) : i.x !== undefined ? `${String(i.x)},${String(i.y)}` : "";
   const extra = name === "type_text" ? `"${String(i.text ?? "").slice(0, 40)}"` : name === "press_key" ? [...((i.modifiers as string[]) ?? []), i.key].join("+")
     : name === "set_value" ? `= "${String(i.value ?? "").slice(0, 40)}"` : name === "scroll" ? String(i.direction ?? "") : name === "navigate" ? String(i.path ?? "/")
-    : name === "get_window_state" && i.query ? `"${i.query}"` : "";
+    : name === "get_window_state" && i.query ? `"${String(i.query)}"` : "";
   return [at, extra].filter(Boolean).join(" ");
 }
 
@@ -828,7 +828,10 @@ function doing(name: string, input: Record<string, unknown>): string | null {
 }
 
 /** libfx's supportsJspi, without loading libfx for it. */
-const jspi = () => typeof (WebAssembly as any).Suspending === "function" && typeof (WebAssembly as any).promising === "function";
+const jspi = () => {
+  const wasm = WebAssembly as typeof WebAssembly & { Suspending?: unknown; promising?: unknown };
+  return typeof wasm.Suspending === "function" && typeof wasm.promising === "function";
+};
 /** The agent's code, loaded on the first turn (or when the page is idle after boot). */
 const agentModule = () => import("@/agent");
 
@@ -986,11 +989,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const kind = state.linuxReady ? linux.devKind() : ((await import("@/projects").then((m) => m.readList()).catch(() => [])).find((p) => p.id === state.projectId)?.kind ?? "next");
   // Its docs servers are connected by default, before the servers' signature below (src/mcp/kindConnections.ts).
   await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
+  // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
+  void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
   const guides = `${kind}\0${await guidesPrompt(kind)}\0${await agentConfigKey()}\0${await loadInstructions(state.projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}`;
   const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (agentPair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
-  // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
-  void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
   agentGuides = guides;
   agentServers = servers;
   const { makeAgent, runTurn } = await agentModule();
@@ -1215,7 +1218,9 @@ let chatBeforeFx: ChatItem[] | null = null;
 /** The running fx turn's items' ids, by slot, so it redraws in place as it grows. */
 const fxIds = new Map<string, number>();
 const fxId = (key: string) => { let id = fxIds.get(key); if (id === undefined) fxIds.set(key, (id = nextId())); return id; };
-const fxModel = (json: Record<string, any> | null) => (json?.preferences?.model as string | undefined) || state.settings.model.trim() || undefined;
+/** An fx session record, as far as the Chat reads it. */
+type FxRecord = Record<string, unknown> & { preferences?: { model?: unknown } };
+const fxModel = (json: FxRecord | null) => (json?.preferences?.model as string | undefined) || state.settings.model.trim() || undefined;
 
 /**
  * fx saved a step of a turn still running: the Chat shows the turn so far, with its status
@@ -1224,7 +1229,7 @@ const fxModel = (json: Record<string, any> | null) => (json?.preferences?.model 
  */
 export function terminalStep(project: string, bytes: Uint8Array) {
   if (project !== (state.projectId ?? "default") || state.busy) return;
-  let json: Record<string, any> | null = null;
+  let json: FxRecord | null = null;
   try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch { return; }
   const history: FxHistory = Array.isArray(json?.history) ? json.history : [];
   const last = history.at(-1);
@@ -1261,7 +1266,7 @@ export async function fromTerminal(project: string, bytes: Uint8Array) {
   if (project !== (state.projectId ?? "default") || state.busy) return;
   const history = finishedHistory(bytes);
   if (!history?.length) return;
-  let json: Record<string, any> | null = null;
+  let json: FxRecord | null = null;
   try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch {}
   const mine = readCheckpoint(savedCheckpoint)?.history ?? [];
   // The Chat as it was before the turn's steps showed (terminalStep), to add the turn to.

@@ -7,7 +7,7 @@
 // the attempt lets go of the button: it stops spinning and can be clicked again. It keeps
 // listening, though, so finishing in a pop-up that is still open signs in anyway; only its errors
 // are dropped once it has let go. A new click starts over (the last attempt is aborted).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { OAuthProvider, OAuthStatus } from "./oauth";
 import { errorText } from "./staleBuild";
 
@@ -22,7 +22,7 @@ export function useSignIn(onSignedIn: (p: OAuthProvider, status: OAuthStatus) =>
   const attempt = useRef<Attempt | null>(null);
   const seq = useRef(0);
   const done = useRef(onSignedIn);
-  done.current = onSignedIn;
+  useLayoutEffect(() => { done.current = onSignedIn; });
 
   // Back on this tab with no answer: let go of the button.
   useEffect(() => {

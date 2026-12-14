@@ -4,7 +4,7 @@
 // runs (a 3D stack of points), where a project starts, and the other stacks. Its pictures share
 // one three.js renderer (platformScenes.js), loaded after the page has painted; without WebGL the
 // page reads the same, the logo drawn plainly. "Start" opens the app with the stack picked.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "@fontsource/spectral/300.css";
 import "@fontsource/spectral/400.css";
 import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, Upload, type LucideIcon } from "lucide-react";
@@ -48,25 +48,27 @@ const WINDOW = (
  *  it's known (the page is prerendered) or when it isn't one we have a logo for. Edge has no
  *  logo in simple-icons, so it gets the window and its name; Arc reads as Chrome. */
 function useBrowser(): { name: string; path?: string } | null {
-  const [b, setB] = useState<{ name: string; path?: string } | null>(null);
+  // Read once the page is in the browser (the prerender has no user agent).
+  const ua = useSyncExternalStore(noSubscribe, () => navigator.userAgent, () => null);
+  const [brave, setBrave] = useState(false);
   useEffect(() => {
-    const ua = navigator.userAgent;
     const nav = navigator as Navigator & { brave?: { isBrave(): Promise<boolean> } };
-    const pick = (): { name: string; path?: string } | null =>
-      /Edg(A|iOS)?\//.test(ua) ? { name: "Edge" }
+    // Brave says it's Chrome in its user agent; it answers this instead.
+    void nav.brave?.isBrave().then((yes) => { if (yes) setBrave(true); }).catch(() => {});
+  }, []);
+  const picked = useMemo((): { name: string; path?: string } | null =>
+    ua === null ? null
+      : /Edg(A|iOS)?\//.test(ua) ? { name: "Edge" }
       : /OPR\/|Opera/.test(ua) ? { name: "Opera", path: siOpera.path }
       : /Vivaldi/.test(ua) ? { name: "Vivaldi", path: siVivaldi.path }
       : /Ddg\//.test(ua) ? { name: "DuckDuckGo", path: siDuckduckgo.path }
       : /Firefox\/|FxiOS/.test(ua) ? { name: "Firefox", path: siFirefoxbrowser.path }
       : /Chrome\/|CriOS/.test(ua) ? { name: "Chrome", path: siGooglechrome.path }
       : /Safari\//.test(ua) ? { name: "Safari", path: siSafari.path }
-      : null;
-    setB(pick());
-    // Brave says it's Chrome in its user agent; it answers this instead.
-    void nav.brave?.isBrave().then((yes) => { if (yes) setB({ name: "Brave", path: siBrave.path }); }).catch(() => {});
-  }, []);
-  return b;
+      : null, [ua]);
+  return brave ? { name: "Brave", path: siBrave.path } : picked;
 }
+const noSubscribe = () => () => {};
 
 function BrowserMark() {
   const b = useBrowser();

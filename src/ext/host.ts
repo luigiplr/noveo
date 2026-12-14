@@ -98,7 +98,8 @@ export async function startExtension(ext: InstalledPackage, entry: string, bundl
   frame.setAttribute("aria-hidden", "true");
   frame.src = url.href;
 
-  const seen = (pred: (d: any) => boolean) => new Promise<any>((resolve, reject) => {
+  // e.data is whatever the frame posted: `pred` checks its shape before it resolves.
+  const seen = (pred: (d: Record<string, unknown> | null | undefined) => boolean) => new Promise<Record<string, unknown>>((resolve, reject) => {
     const t = setTimeout(() => { removeEventListener("message", on); reject(new Error(`${ext.name} didn't start.`)); }, READY_MS);
     function on(e: MessageEvent) {
       if (e.source !== frame.contentWindow || e.origin !== url.origin || !pred(e.data)) return;
@@ -120,7 +121,7 @@ export async function startExtension(ext: InstalledPackage, entry: string, bundl
     const connectDomains = ext.grant.permissions.includes("net") ? ext.grant.net.map((h) => `https://${h}`) : [];
     win.postMessage({ jsonrpc: "2.0", method: "ui/notifications/sandbox-resource-ready", params: { html: pageFor(bundle), csp: { connectDomains } } }, url.origin);
     const state = await loaded;
-    if (state["noveo/failed"]) throw new Error(`${ext.name} failed to load: ${state["noveo/failed"]}`);
+    if (state["noveo/failed"]) throw new Error(`${ext.name} failed to load: ${String(state["noveo/failed"])}`);
 
     // noveo-host first, so the extension can call it as soon as it's initialized.
     hostServer = createHostServer(ext.name, ext.grant, deps ?? (await appDeps(ext.id)));

@@ -6,12 +6,12 @@
 // code), [data-scene-caption] (the words under that), and [data-void-text] (DOM text, kept clear
 // of points, as the boot scene does). Paused while the pane is out of sight (checked with the
 // layout, four times a second); with reduced motion one still frame; without WebGL, dotted SVG.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { Mark } from "./Mark";
 import type { Box, Outline, PaneField, PaneLayout, PaneMode } from "./paneField";
-import { ASPECT, UIS, code } from "./paneShapes";
+import { ASPECT, UI_SETS, code, type UiSet } from "./paneShapes";
 import { useCodePage, type CodePage } from "./paneCode";
 import { useBootProgress } from "./VoidScene";
 import { TermText, useTermLines, type TermLine } from "./WorkTerminal";
@@ -52,20 +52,27 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   const making = useRef(false);
   const [gen, setGen] = useState(0);
   const { resolved } = useTheme();
+  // The latest, for the scene when it loads.
   const modeNow = useRef(mode);
-  modeNow.current = mode;
   const outlineNow = useRef(outline);
-  outlineNow.current = outline;
+  useLayoutEffect(() => {
+    modeNow.current = mode;
+    outlineNow.current = outline;
+  });
   const progress = useBootProgress(mode === "boot");
   const term = useTermLines();
   const page = useCodePage();
 
   // In with the state at once (the ground covers the app straight away); out with a fade.
+  if (mode && (!mounted || leaving || shown !== mode)) {
+    setMounted(true);
+    setLeaving(false);
+    setShown(mode);
+  } else if (!mode && mounted && !leaving) setLeaving(true);
   useEffect(() => {
     // The outline before the mode: a reveal must start on the page's shape, not morph to nothing first.
-    if (mode) { setMounted(true); setLeaving(false); setShown(mode); scene.current?.setOutline(outlineNow.current); scene.current?.setMode(mode); return; }
+    if (mode) { scene.current?.setOutline(outlineNow.current); scene.current?.setMode(mode); return; }
     if (!mounted) return;
-    setLeaving(true);
     scene.current?.setMode(null);
     const t = setTimeout(() => setMounted(false), LEAVE_MS + 50);
     return () => clearTimeout(t);
@@ -90,6 +97,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         mark: m && [m.x + m.w / 2, m.y + m.h / 2, (m.w / 2) * 0.7],
         word: rel("[data-scene-word]"),
         box: rel("[data-scene-box]"),
+        uis: (root.querySelector("[data-scene-box]")?.getAttribute("data-uis") as UiSet | null) ?? undefined,
         caption: rel("[data-scene-caption]"),
         term: rel("[data-scene-term]"),
         mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")], pane),
@@ -202,17 +210,17 @@ function Fallback({ mode, found, word, term, page, logo }: { mode: PaneMode | nu
   }
   const b = found.box;
   if ((mode === "idle" || mode === "working") && b) {
-    const c = found.caption;
+    const c = found.caption, set = UI_SETS[found.uis ?? "web"];
     return (
       <>
         <div
           className={cn("pane-scene-dots absolute text-foreground/45", mode === "working" && "pane-scene-code")}
-          style={{ left: b.x, top: b.y, width: b.w, height: b.w * ASPECT }}
+          style={{ left: b.x, top: b.y, width: b.w, height: b.w * (mode === "idle" ? set.aspect : ASPECT) }}
           // Our own static markup (paneShapes.ts).
-          dangerouslySetInnerHTML={{ __html: mode === "idle" ? UIS[0].svg : code(0, page?.rows.map((row) => row.text)).svg }}
+          dangerouslySetInnerHTML={{ __html: mode === "idle" ? set.uis[0].svg : code(0, page?.rows.map((row) => row.text)).svg }}
         />
         {mode === "working" && found.term && <TermText lines={term} style={{ left: found.term.x, top: found.term.y, width: found.term.w, height: found.term.h }} />}
-        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{UIS[0].name}</p>}
+        {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{set.uis[0].name}</p>}
       </>
     );
   }

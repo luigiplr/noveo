@@ -8,7 +8,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 /** Explicit, informed consent before an experimental provider's unofficial sign-in. */
 export function OAuthWarningDialog({ warning, onCancel, onAccept }: { warning: OAuthWarning; onCancel: () => void; onAccept: () => void }) {
   const [accepted, setAccepted] = useState(false);
-  useEffect(() => setAccepted(false), [warning]);
+  // A new warning starts unchecked.
+  const [shown, setShown] = useState(warning);
+  if (shown !== warning) {
+    setShown(warning);
+    setAccepted(false);
+  }
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent nested size="sm" onOpenAutoFocus={(e) => e.preventDefault()}>

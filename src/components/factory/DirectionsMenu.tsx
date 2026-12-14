@@ -67,7 +67,6 @@ export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onComp
 
   // Read again after every version (a turn's commit moves its direction) and on opening.
   useEffect(() => { void dir.loadDirections(); }, [versions, open]);
-  useEffect(() => { if (!open) { setEditing(null); setConfirm(null); } }, [open]);
 
   const cps = useMemo(() => new Map(checkpoints.map((c) => [c.sha, c])), [checkpoints]);
   const current = list.find((d) => d.current);
@@ -80,7 +79,14 @@ export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onComp
   const quiet = (fail: string, fn: () => Promise<void>) => run(() => fn().catch((e) => { toast.error(fail, { description: (e as Error).message }); }));
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) { setEditing(null); setConfirm(null); }
+      }}
+      modal={false}
+    >
       <DropdownMenuTrigger asChild>
         <button className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-xs text-foreground hover:bg-accent data-[state=open]:bg-accent">
           {working ? <Spinner className="text-muted-foreground" /> : <Split className="size-3.5 shrink-0 text-muted-foreground" />}

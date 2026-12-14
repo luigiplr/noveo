@@ -35,6 +35,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd 
   const pasteWait = useRef<{ resolve: (value: string) => void; reject: (error: Error) => void } | null>(null);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- reads the provider again as the subscription starts
     setStatus(provider.status());
     const off = provider.onChange(() => setStatus(provider.status()));
     return () => { off(); abort.current?.abort(); };
@@ -51,6 +52,7 @@ export function OAuthAccount({ provider, error, autoStart, onStarted, onFlowEnd 
     autoStarted.current = true;
     onStarted?.();
     // A copy-code sign-in steps through its warning in its own dialog.
+    // oxlint-disable-next-line react/set-state-in-effect -- opens the first step along with onStarted, once per autoStart
     if (pasteFlow) setGuide(true);
     else if (provider.warning) setWarning(true);
   }, [autoStart, provider]); // eslint-disable-line react-hooks/exhaustive-deps

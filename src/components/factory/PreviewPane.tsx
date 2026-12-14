@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, CircleAlert, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 import { BootLogView } from "./BootLog";
@@ -26,6 +26,9 @@ import { CommentsLayer } from "./comments/CommentsLayer";
 import { DesignSlot } from "./design/DesignSlot";
 import { markOf } from "./wp/ProjectMark";
 import { DEVICE_RADIUS, DeviceChrome } from "./DeviceChrome";
+import { DeviceGrid } from "./DeviceGrid";
+import { IosChrome } from "./IosChrome";
+import { uiSetOf } from "./paneShapes";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -101,7 +104,8 @@ export function PreviewPane() {
   const device = fit ? deviceStyle(fit) : null;
   // The idle scene draws the examples on this device's screen.
   const idleDevice: IdleDevice | null = fit && view.device !== "desktop" ? { device: view.device, rotated: view.rotated, fit } : null;
-  useEffect(() => { setDeviceScale(fit ? fit.scale : null); }, [fit?.scale]);
+  const scale = fit ? fit.scale : null;
+  useEffect(() => { setDeviceScale(scale); }, [scale]);
   useEffect(() => () => setDeviceScale(null), []);
 
   useEffect(() => {
@@ -143,14 +147,16 @@ export function PreviewPane() {
   let scene: PaneMode | null = null;
   // The boot screen shows until the app's first load, and only once: a later reload of the
   // preview (the switch to Turbopack, a lane change) doesn't bring it back.
-  const shown = useRef(false);
-  if (phase === "ready" && loaded) shown.current = true;
+  const [wasShown, setShown] = useState(false);
+  const shown = wasShown || (phase === "ready" && loaded);
+  if (shown !== wasShown) setShown(shown);
   // The project built from its saved files while Linux starts (src/early.ts) is the app, not the boot screen.
   const early = useFactory((s) => s.early);
-  const booting = !FORCED && !early && (phase === "booting" || (phase === "ready" && !loaded && !shown.current));
+  const booting = !FORCED && !early && (phase === "booting" || (phase === "ready" && !loaded && !shown));
   const settled = useSettled(rawBlank && !booting && loaded, 1200);
   // The starter on screen is known, not a guess: no need to wait.
-  const starter = useStarter(frame, loaded && !booting);
+  const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
+  const starter = useStarter(frame, loaded && !booting, name);
   // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
   const touchedKnown = useFactory((s) => s.touchedKnown);
   const untouched = touchedKnown && !touched && viewing === null;
@@ -160,11 +166,13 @@ export function PreviewPane() {
   const blank = settled || starter || untouched || (notFound && busy);
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
-  const painted = useRef(false);
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
-  if (useSettled(visible && !booting, 200)) painted.current = true;
+  const paintHeld = useSettled(visible && !booting, 200);
+  const [wasPainted, setPainted] = useState(false);
+  const painted = wasPainted || paintHeld;
+  if (painted !== wasPainted) setPainted(painted);
   // Held until it is known whether the project has changes, so its page never flashes up first.
-  const firstLoad = !FORCED && (!painted.current || !touchedKnown) && phase === "ready" && !blank;
+  const firstLoad = !FORCED && (!painted || !touchedKnown) && phase === "ready" && !blank;
   // The starter on screen from a next dev that answers is what the project's page is now (a few
   // of its files differ, not its page): nothing built yet, not a preview that stopped. A stale
   // page is the doctor's to reload (previewDoctor.ts).
@@ -192,10 +200,10 @@ export function PreviewPane() {
   // next dev's health (the factory's watchdog restarts it when it dies; "down" once it gave up).
   const restarting = health === "restarting";
   // The word stays the one it came in with while the page comes back (recovering).
-  const lastWord = useRef<"Starting" | "Restarting">("Starting");
-  if (health === "starting") lastWord.current = "Starting";
-  else if (restarting) lastWord.current = "Restarting";
-  const bootWord = restarting || (recovering && lastWord.current === "Restarting") ? "Restarting" : "Starting";
+  const [wasWord, setLastWord] = useState<"Starting" | "Restarting">("Starting");
+  const lastWord = health === "starting" ? "Starting" : restarting ? "Restarting" : wasWord;
+  if (lastWord !== wasWord) setLastWord(lastWord);
+  const bootWord = restarting || (recovering && lastWord === "Restarting") ? "Restarting" : "Starting";
   const restart = () => void restartPreview().catch(() => {});
   // The first load: Linux booting is "Starting" with its steps; once it is up, the dev server
   // starting is still "Starting", and the page compiling on a server that answers is "Loading".
@@ -210,19 +218,23 @@ export function PreviewPane() {
   const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : started ? "idle" : "boot") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
-  const before = useRef<PaneMode | null>(null);
-  if (base !== null) before.current = base === "failed" ? null : base;
-  const handingOver = base === null && !visible && before.current !== null && !REDUCED;
-  useEffect(() => {
-    if (base !== null || !visible) return;
-    const was = before.current;
-    before.current = null;
-    if (reveal?.until === null || (was && !REDUCED)) {
+  // Once the page has painted it lets go, and `was` keeps what it held for the outline below.
+  const [hold, setHold] = useState<{ before: PaneMode | null; was: PaneMode | null }>({ before: null, was: null });
+  const nextHold = base !== null ? { before: base === "failed" ? null : base, was: null }
+    : !visible ? { before: hold.before, was: null }
+    : hold.before !== null ? { before: null, was: hold.before }
+    : hold;
+  if (nextHold.before !== hold.before || nextHold.was !== hold.was) setHold(nextHold);
+  const before = nextHold.before;
+  const handingOver = base === null && !visible && before !== null && !REDUCED;
+  const onPainted = useEffectEvent(() => {
+    if (reveal?.until === null || (hold.was && !REDUCED)) {
       const o = outlineOf(frame.current);
       if (!o) { setReveal(null); return; }
       setReveal({ outline: o, until: Date.now() + (reveal?.until === null ? 600 : 700) });
     }
-  }, [base, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => { if (base === null && visible) onPainted(); }, [base, visible]);
   useEffect(() => {
     if (!reveal) return;
     // A page that never comes back doesn't leave the cover up: the states take over after 8 s.
@@ -230,13 +242,13 @@ export function PreviewPane() {
     return () => clearTimeout(t);
   }, [reveal]);
   // Something else to show (an error, a build, an empty page): that wins, from the outline.
-  useEffect(() => { if (base !== null && reveal?.until !== null && reveal) setReveal(null); }, [base, reveal]);
+  if (base !== null && reveal && reveal.until !== null) setReveal(null);
   // The stack's logo forms once Linux is up; the line under it names the stack.
   const stack = phase === "ready" ? (isFrameworkKind(kind) ? FRAMEWORKS[kind].label : "Next.js") : undefined;
   /* oxlint-disable react/jsx-key -- [overlay, scene] tuples */
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
   else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
-  else if (handingOver) [overlay, scene] = [null, before.current];
+  else if (handingOver) [overlay, scene] = [null, before];
   else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
@@ -249,16 +261,17 @@ export function PreviewPane() {
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
   else if (blank && !started) [overlay, scene] = [<Booting word={firstWord} stack={stack} />, "boot"];
-  else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} />, "idle"];
+  else if (blank) [overlay, scene] = [<Idle viewing={viewing} device={idleDevice} kind={kind} />, "idle"];
   /* oxlint-enable react/jsx-key */
-  showing.current = !scene && visible && phase === "ready";
   // The agent's cursor only over the app: over the build's own scene it would point at nothing.
-  useEffect(() => { allowPilot(!scene && visible && phase === "ready"); }, [scene, visible, phase]);
+  const onApp = !scene && visible && phase === "ready";
+  useEffect(() => { showing.current = onApp; allowPilot(onApp); }, [onApp]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={pane} id="preview-pane" className={cn("relative min-h-0 flex-1 overflow-hidden", device ? "bg-surface" : "bg-background")}>
         {fit && view.device !== "desktop" && <DeviceChrome device={view.device} rotated={view.rotated} fit={fit} shown={!scene} />}
+        {/* oxlint-disable-next-line react/iframe-missing-sandbox -- the preview is the visitor's own app, read same-origin (outlines, Next's overlay, the pilot) */}
         <iframe
           id="preview"
           ref={frame}
@@ -270,6 +283,7 @@ export function PreviewPane() {
             visible ? "opacity-100 duration-300" : "opacity-0 duration-100",
           )}
         />
+        {fit && view.device !== "desktop" && !scene && <IosChrome device={view.device} rotated={view.rotated} fit={fit} over="app" />}
         {/* Pins on the page; only over the app itself, never over a scene. */}
         <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />
@@ -278,6 +292,8 @@ export function PreviewPane() {
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
         <PaneScene mode={scene} logo={phase === "ready" ? markOf(kind).path : null} word="" activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        {/* Only while the device shows (the app, or the examples on its screen): not behind boot or work. */}
+        {fit && view.device !== "desktop" && (!scene || scene === "idle") && <DeviceGrid fit={fit} />}
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         {!scene && <DesignSlot />}
@@ -293,40 +309,45 @@ const STARTER_TEXT = "ready describe an app to build it here. it runs on linux i
 /**
  * Whether the preview shows the project's untouched starter. The baked starter's root layout
  * carries `data-v0id-starter` on <html> and its page is empty; a page with anything on it is
- * not the starter, whatever its layout says. Older disks: the starter's exact text.
+ * not the starter, whatever its layout says. Older disks: the starter's exact text. Another
+ * stack's starter (src/frameworks.ts HERO): the project's name over its one line, nothing else.
  */
-function isStarter(f: HTMLIFrameElement | null): boolean {
+function isStarter(f: HTMLIFrameElement | null, name?: string): boolean {
   try {
     const doc = f?.contentDocument;
     if (!doc?.body) return false;
     const text = doc.body.innerText.replace(/\s+/g, " ").trim().toLowerCase();
     if (doc.documentElement.hasAttribute("data-v0id-starter")) return text === "" && !doc.body.querySelector("img, svg, canvas, video, input, button, textarea, select, iframe");
-    return text === STARTER_TEXT;
+    if (text === STARTER_TEXT) return true;
+    const hero = `${(name?.trim() || "My app").replace(/\s+/g, " ")} edit the files and this page updates.`.toLowerCase();
+    return text === hero && !doc.body.querySelector("img, video, input, textarea, select, iframe");
   } catch {
     return false;
   }
 }
 
-function useStarter(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+function useStarter(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean, name?: string) {
   const [starter, setStarter] = useState(false);
+  if (!on && starter) setStarter(false);
   useEffect(() => {
-    if (!on) { setStarter(false); return; }
-    const look = () => setStarter(isStarter(frame.current));
+    if (!on) return;
+    const look = () => setStarter(isStarter(frame.current, name));
     look();
     // A new page is looked at as soon as it loads, not up to a poll later (a stale answer flips the scene).
     const f = frame.current;
     f?.addEventListener("load", look);
     const t = setInterval(look, 150);
     return () => { clearInterval(t); f?.removeEventListener("load", look); };
-  }, [frame, on]);
+  }, [frame, on, name]);
   return starter;
 }
 
 /** `value` once it has held for `ms`; false straight away when it turns false. */
 function useSettled(value: boolean, ms: number) {
   const [settled, setSettled] = useState(false);
+  if (!value && settled) setSettled(false);
   useEffect(() => {
-    if (!value) { setSettled(false); return; }
+    if (!value) return;
     const t = setTimeout(() => setSettled(true), ms);
     return () => clearTimeout(t);
   }, [value, ms]);
@@ -603,8 +624,9 @@ function PreviewStopped({ error, note, onRestart }: { error?: string; note?: str
  */
 function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
   const [error, setError] = useState<string | null>(null);
+  if (!on && error !== null) setError(null);
   useEffect(() => {
-    if (!on) { setError(null); return; }
+    if (!on) return;
     const look = () => {
       let v: string | null = null;
       try {
@@ -634,8 +656,9 @@ function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
 /** Whether the preview shows Next's built-in 404 page (its `.next-error-h1` heading), looked at every 300 ms. */
 function useNotFound(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
   const [hit, setHit] = useState(false);
+  if (!on && hit) setHit(false);
   useEffect(() => {
-    if (!on) { setHit(false); return; }
+    if (!on) return;
     const look = () => {
       let v = false;
       try { v = frame.current?.contentDocument?.querySelector(".next-error-h1")?.textContent?.trim() === "404"; } catch {}
@@ -664,8 +687,9 @@ function usePreviewQuiet(ms: number) {
 /** The error text when the frame shows the bridge's page for a dev server that refused (bridge.ts), else null. */
 function usePreviewDown(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
   const [down, setDown] = useState<string | null>(null);
+  if (!on && down !== null) setDown(null);
   useEffect(() => {
-    if (!on) { setDown(null); return; }
+    if (!on) return;
     const look = () => {
       let v: string | null = null;
       try {
@@ -685,8 +709,8 @@ function usePreviewDown(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
 }
 
 /** Nothing built yet: a frame where the app will show, the scene morphing through examples in it (IdleFrame). */
-function Idle({ viewing, device }: { viewing: number | null; device?: IdleDevice | null }) {
+function Idle({ viewing, device, kind }: { viewing: number | null; device?: IdleDevice | null; kind?: string }) {
   const route = useFactory((s) => s.route);
   const title = viewing !== null ? `Version ${viewing} is empty` : route === "/" ? "Nothing built yet" : `Nothing at ${route} yet`;
-  return <IdleFrame title={title} note="Describe your app in the chat and it builds here." device={device} />;
+  return <IdleFrame title={title} note="Describe your app in the chat and it builds here." device={device} uis={uiSetOf(kind)} />;
 }

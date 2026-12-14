@@ -4,6 +4,9 @@ import { toBase64, type FetchEvent, type FetchRequest } from "@noveo/protocol";
 
 const HOST = "dev.noveo.relay";
 
+/** What the companion posts back: a FetchEvent tagged with the request's id. */
+type NativeMessage = { id?: string; type?: string; status: number; statusText: string; headers: [string, string][]; base64?: string; message?: string } | undefined;
+
 export async function nativeAvailable(): Promise<boolean> {
   try {
     const answer = await browser.runtime.sendNativeMessage(HOST, { type: "health" });
@@ -19,7 +22,7 @@ export function nativeFetch(request: FetchRequest, send: (event: FetchEvent) => 
   let finished = false;
   const finish = () => { if (!finished) { finished = true; try { port.disconnect(); } catch {} } };
   signal.addEventListener("abort", () => { try { port.postMessage({ type: "abort", id }); } catch {} finish(); }, { once: true });
-  port.onMessage.addListener((message: any) => {
+  port.onMessage.addListener((message: NativeMessage) => {
     if (message?.id !== id) return;
     if (message.type === "head") {
       send({ type: "head", status: message.status, statusText: message.statusText, headers: message.headers });

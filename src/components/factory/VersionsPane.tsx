@@ -91,8 +91,10 @@ export function VersionsPane({ active, switcher, unsaved = 0 }: { active: boolea
   const pickKey = row ? `${row.ref}:${since ? "since" : "own"}` : PENDING;
   const pendingKey = row ? "" : pending.map((c) => `${c.path}${c.added}/${c.removed}`).join(",");
 
-  // The pick's files; its first text file opens.
-  useEffect(() => {
+  // The pick's files; its first text file opens. Again when the pick changes, and as files change
+  // while it is compared with now.
+  const sinceRev = since && filesRev;
+  const loadPick = useEffectEvent(() => {
     if (!active || (!row && !pending.length)) return;
     let live = true;
     void load(row, since, pickKey)
@@ -103,7 +105,8 @@ export function VersionsPane({ active, switcher, unsaved = 0 }: { active: boolea
       })
       .catch(() => live && setLoaded({ key: pickKey, changes: [], sides: async () => ({ before: null, after: null }) }));
     return () => { live = false; };
-  }, [active, pickKey, pendingKey, since && filesRev]);
+  });
+  useEffect(() => loadPick(), [active, pickKey, pendingKey, sinceRev]);
 
   const changes = loaded?.key === pickKey ? loaded.changes : null;
   const change = changes?.find((c) => c.path === file);
@@ -115,7 +118,7 @@ export function VersionsPane({ active, switcher, unsaved = 0 }: { active: boolea
       .then((s) => live && setSides({ key: sideKey, ...s }))
       .catch(() => live && setSides({ key: sideKey, before: null, after: null }));
     return () => { live = false; };
-  }, [sideKey, loaded, change?.binary]);
+  }, [sideKey, loaded, file, change?.binary]);
 
   function pick(r: HistoryRow | null) {
     setCmp(null);
@@ -313,7 +316,7 @@ function CompareView({ a, b, unsaved, onChange, onClose }: {
       })
       .catch(() => live && setChanges({ key, list: [] }));
     return () => { live = false; };
-  }, [key]);
+  }, [key, a, b]);
 
   const shown = changes?.key === key ? changes.list : null;
   const change = shown?.find((c) => c.path === file);
@@ -326,7 +329,7 @@ function CompareView({ a, b, unsaved, onChange, onClose }: {
       .then((s) => live && setSides({ key: sideKey, ...s }))
       .catch(() => live && setSides({ key: sideKey, before: null, after: null }));
     return () => { live = false; };
-  }, [sideKey, change?.binary]);
+  }, [sideKey, file, a, b, change?.binary]);
 
   const pickSide = (side: "a" | "b") => (
     <Select value={side === "a" ? a : b} onValueChange={(v) => onChange(side === "a" ? { a: v, b } : { a, b: v })}>

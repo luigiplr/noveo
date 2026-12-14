@@ -15,11 +15,14 @@ export function Sites() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function load() {
-    const r = await fetch("/api/sites", { credentials: "same-origin" }).catch(() => null);
-    const body = r?.ok ? ((await r.json()) as { sites: Site[]; pro: boolean }) : null;
-    setSites(body?.sites ?? []);
-    setPro(!!body?.pro);
+  function load() {
+    return fetch("/api/sites", { credentials: "same-origin" })
+      .catch(() => null)
+      .then((r) => (r?.ok ? (r.json() as Promise<{ sites: Site[]; pro: boolean }>) : null))
+      .then((body) => {
+        setSites(body?.sites ?? []);
+        setPro(!!body?.pro);
+      });
   }
   useEffect(() => { void load(); }, []);
 

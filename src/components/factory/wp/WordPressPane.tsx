@@ -105,7 +105,9 @@ function useSiteIcon(on: boolean, projectId: string | undefined): [string | null
     void siteIcon().then((i) => { if (!gone) setIcon(i); }, () => {});
     return () => { gone = true; };
   }, [on, projectId, rev, ask]);
-  useEffect(() => setIcon(null), [projectId]);
+  // Another project's icon isn't this one's.
+  const [iconOf, setIconOf] = useState(projectId);
+  if (iconOf !== projectId) { setIconOf(projectId); setIcon(null); }
   return [icon, () => setAsk((n) => n + 1)];
 }
 
@@ -126,7 +128,9 @@ export function WordPressToolbar() {
   const ready = phase === "ready";
   // When the site started starting, for the address field's "Starting · Ns" (as the preview's).
   const [since, setSince] = useState<number | null>(null);
-  useEffect(() => setSince(ready || phase === "error" ? null : (s) => s ?? Date.now()), [ready, phase]);
+  const starting = !ready && phase !== "error";
+  const [wasStarting, setWasStarting] = useState(false);
+  if (starting !== wasStarting) { setWasStarting(starting); setSince(starting ? () => Date.now() : null); }
   const admin = path.startsWith("/wp-admin") || path.startsWith("/wp-login");
   const go = (p: string) => void navigate(p).catch(() => {});
   const host = wp?.site ? new URL(wp.site).hostname : null;

@@ -325,7 +325,8 @@ async function toMarkdown(doc: Document): Promise<string> {
   const article = new Readability(withBareCode(doc), { charThreshold: 200 }).parse();
   const td = new Turndown({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
   td.use(gfm);
-  td.remove(["script", "style", "noscript", "iframe", "svg", "canvas", "form"] as any);
+  // "svg" isn't an HTML tag name to Turndown's types, but its filter matches it like the rest.
+  td.remove(["script", "style", "noscript", "iframe", "svg", "canvas", "form"] as Parameters<typeof td.remove>[0]);
   // Code blocks keep their language (class="language-js") when the site marks it.
   td.addRule("fencedLang", {
     filter: (n) => n.nodeName === "PRE" && !!n.querySelector("code"),
@@ -390,7 +391,7 @@ async function image(f: Fetched, head: string[]): Promise<CallToolResult> {
     }
     src = el;
   } else {
-    try { src = await createImageBitmap(blob); } catch { throw new Error(`${f.url}: ${type} could not be decoded as an image`); }
+    try { src = await createImageBitmap(blob); } catch { throw new Error(`${f.url}: ${String(type)} could not be decoded as an image`); }
   }
   const w = src.width || 1024, h = src.height || 1024;
   const scale = Math.min(1, IMAGE_SIDE / Math.max(w, h));

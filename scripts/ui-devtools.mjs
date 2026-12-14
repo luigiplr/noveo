@@ -54,8 +54,8 @@ export default function Page() {
 `;
 const frameDoc = () => document.getElementById("preview")?.contentDocument ?? null;
 await page.evaluate((src) => window.factory.writeFile("app/page.jsx", src), app("v1"));
-let v1 = await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v1"), `(${frameDoc})`, 30_000);
-if (!v1) { log("  no hot reload yet: rebuilding the preview"); await page.evaluate(() => window.factory.show(undefined, true)); v1 = await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v1"), `(${frameDoc})`, 90_000); }
+let v1 = await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v1"), `(${String(frameDoc)})`, 30_000);
+if (!v1) { log("  no hot reload yet: rebuilding the preview"); await page.evaluate(() => window.factory.show(undefined, true)); v1 = await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v1"), `(${String(frameDoc)})`, 90_000); }
 check(v1, "the app shows v1");
 if (!v1) log("  file now: " + (await page.evaluate(() => window.factory.readFile("app/page.jsx")))?.slice(0, 120));
 
@@ -104,9 +104,9 @@ await shot(dt, "network");
 
 // --- a full reload of the preview ----------------------------------------------------------
 await page.evaluate((src) => window.factory.writeFile("app/page.jsx", src), app("v2"));
-await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v2"), `(${frameDoc})`, 60_000);
+await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v2"), `(${String(frameDoc)})`, 60_000);
 await page.evaluate(() => window.factory.show(undefined, true)); // the user's Rebuild: a full reload
-await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v2"), `(${frameDoc})`, 60_000);
+await until(page, (f) => eval(f)()?.body?.innerText.includes("DevTools v2"), `(${String(frameDoc)})`, 60_000);
 await dt.waitForTimeout(3000);
 await tab("elements").click();
 check(await sees("font-family"), "after a full reload, Elements shows the page's tree");

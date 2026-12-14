@@ -7,5 +7,5 @@ export type HostTool = {
   inputSchema: object;
   /** false: calls may run side by side (libfx runs a tool that may write alone, one call after another). */
   writes?: boolean;
-  execute(input: any, ctx: { signal?: AbortSignal; executionId?: string; [k: string]: unknown }): Promise<unknown>;
+  execute(input: unknown, ctx: { signal?: AbortSignal; executionId?: string; [k: string]: unknown }): Promise<unknown>;
 };

@@ -4,7 +4,7 @@ const DEFAULTS: Settings = { enabled: true, requests: 0 };
 
 export const settings = {
   async get(): Promise<Settings> {
-    return { ...DEFAULTS, ...((await browser.storage.local.get(["enabled", "requests"])) as Partial<Settings>) };
+    return { ...DEFAULTS, ...(await browser.storage.local.get<Partial<Settings>>(["enabled", "requests"])) };
   },
   set: (patch: Partial<Settings>) => browser.storage.local.set(patch),
   /** One more request made for Noveo. */

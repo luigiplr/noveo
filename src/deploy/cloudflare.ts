@@ -130,7 +130,7 @@ export function workerModules(out: BuildOutput, log: DeployContext["log"]): { ma
   if (!parts.some((p) => p.name === main)) throw new DeployError(`The build has no ${main} (its Worker entry).`);
   log(`Worker: ${parts.length} modules${skipped.length ? ` (not uploaded: ${skipped.slice(0, 6).join(", ")}${skipped.length > 6 ? "…" : ""})` : ""}`);
   const unsupported = ["kv_namespaces", "r2_buckets", "d1_databases", "durable_objects", "services", "queues"].filter((k) => {
-    const v = w[k];
+    const v = w[k] as { bindings?: unknown } | undefined;
     return Array.isArray(v) ? v.length : Array.isArray(v?.bindings) ? v.bindings.length : false;
   });
   if (unsupported.length) log(`The build's wrangler config declares ${unsupported.join(", ")}; deploys from the tab bind only the assets.`, "warn");
@@ -173,7 +173,7 @@ export async function deployCloudflare(ctx: DeployContext, cred: Credentials["cl
       compatibility_flags: w.compatibility_flags ?? (out.kind === "vinext" ? ["nodejs_compat"] : []),
       // The project's variables as the Worker's own: vars for NEXT_PUBLIC_*, secrets for the rest.
       bindings: [{ type: "assets", name: w.assets?.binding ?? "ASSETS" }, ...cloudflareBindings(ctx.env)],
-      assets: { jwt, config: config as any },
+      assets: { jwt, config },
       observability: { enabled: true },
     },
     files: parts,

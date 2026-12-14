@@ -179,7 +179,11 @@ function PushPane({ setWorking }: { setWorking: (b: boolean) => void }) {
   const [mode, setMode] = useState<"new" | "existing">("new");
   // The app can't create repositories in a personal account: it pushes to one made on GitHub.
   const viaApp = !!app;
-  useEffect(() => { if (viaApp) setMode("existing"); }, [viaApp]);
+  const [wasApp, setWasApp] = useState(false);
+  if (wasApp !== viaApp) {
+    setWasApp(viaApp);
+    if (viaApp) setMode("existing");
+  }
   const [name, setName] = useState(() => slug(project?.name ?? "app"));
   const [existing, setExisting] = useState("");
   const [priv, setPriv] = useState(true);

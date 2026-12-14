@@ -1,6 +1,6 @@
 // The Files tab's editor: Monaco through @monaco-editor/react, one model per open file.
-import { useCallback, useEffect, useRef, useState } from "react";
-import Editor from "@monaco-editor/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Editor } from "@monaco-editor/react";
 import type { editor as MonacoEditor } from "monaco-editor";
 import { defineThemes, languageOf, monaco, shikiReady } from "./monaco";
 import { useTheme } from "@/ui/theme";
@@ -30,10 +30,13 @@ export default function CodeEditor({ path, text, readOnly, onChange, onSave, onR
 }) {
   const { resolved } = useTheme();
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
+  // Monaco's handlers are set once, on mount: they read the latest through these.
   const save = useRef(onSave);
-  save.current = onSave;
   const pathRef = useRef(path);
-  pathRef.current = path;
+  useLayoutEffect(() => {
+    save.current = onSave;
+    pathRef.current = path;
+  });
   // In a shared session the model is the room's text, saved for everyone as it changes.
   const [mounted, setMounted] = useState<MonacoEditor.IStandaloneCodeEditor | null>(null);
   const shared = useSharedModel(mounted, useCallback(() => monaco.editor.getModel(uri(path)), [path]), path);

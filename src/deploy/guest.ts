@@ -5,7 +5,7 @@
 import { APP_DIR, exec, guestExec, holdSnapshots } from "@/linux";
 import { shellEnv } from "./envVars";
 import { collectSource, deployNextConfig } from "./source";
-import { DeployError, type BuildOutput, type DeployContext, type Guest, type SourceFile } from "./types";
+import { DeployError, type BuildOutput, type DeployContext, type Guest, type SourceFile, type WranglerConfig } from "./types";
 
 export const BUILD_DIR = "/home/user/.v0id-deploy";
 const LOG = "/tmp/v0id-deploy.log";
@@ -153,8 +153,8 @@ export const linuxGuest: Guest = {
       return { kind, assets };
     }
     const wranglerText = await sh(`cat ${BUILD_DIR}/dist/server/wrangler.json`, 20_000);
-    let wrangler: Record<string, any>;
-    try { wrangler = JSON.parse(wranglerText); } catch { throw new DeployError("vinext's build left no readable dist/server/wrangler.json."); }
+    let wrangler: WranglerConfig;
+    try { wrangler = JSON.parse(wranglerText) as WranglerConfig; } catch { throw new DeployError("vinext's build left no readable dist/server/wrangler.json."); }
     const server = await collectSource(ctx, { root: `${BUILD_DIR}/dist/server` });
     const assetsDir = `${BUILD_DIR}/dist/server/${wrangler.assets?.directory ?? "../client"}`;
     const assets: SourceFile[] = await collectSource(ctx, { root: assetsDir }).catch(() => []);

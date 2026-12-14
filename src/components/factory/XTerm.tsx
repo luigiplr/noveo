@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { useTheme, useXtermTheme } from "@/ui/theme";
@@ -10,10 +10,9 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const ready = useRef(onReady);
-  const resized = useRef(onResize);
+  const resized = useEffectEvent((t: Terminal) => onResize?.(t));
   const { resolved } = useTheme();
   const mode = useRef(resolved);
-  resized.current = onResize;
 
   useEffect(() => {
     const el = host.current!;
@@ -55,7 +54,7 @@ export function XTerm({ onReady, onResize, className }: { onReady: (t: Terminal)
       if (term.element.ownerDocument.defaultView !== termWindow) { termWindow = term.element.ownerDocument.defaultView; term.open(el); }
       const { cols, rows } = term;
       try { fit.fit(); } catch {}
-      if (term.cols !== cols || term.rows !== rows) resized.current?.(term);
+      if (term.cols !== cols || term.rows !== rows) resized(term);
     });
     tryOpen();
     return () => {

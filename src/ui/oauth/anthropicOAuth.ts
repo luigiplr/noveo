@@ -49,8 +49,8 @@ async function tokenRequest(body: Record<string, string>, signal?: AbortSignal) 
   return jsonOrThrow(r);
 }
 
-function tokensOf(body: any, keep?: Tokens): Tokens {
-  if (!body || typeof body.access_token !== "string" || !body.access_token || typeof body.refresh_token !== "string" || !body.refresh_token || !Number.isFinite(body.expires_in))
+function tokensOf(body: { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown } | null | undefined, keep?: Tokens): Tokens {
+  if (!body || typeof body.access_token !== "string" || !body.access_token || typeof body.refresh_token !== "string" || !body.refresh_token || typeof body.expires_in !== "number" || !Number.isFinite(body.expires_in))
     throw new Error("Anthropic sent an incomplete token response.");
   return {
     accessToken: body.access_token,

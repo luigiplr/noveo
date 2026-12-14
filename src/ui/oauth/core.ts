@@ -82,13 +82,15 @@ export function messageOf(e: unknown): string {
   return (e as Error)?.message ?? String(e);
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any -- untrusted JSON handed to callers, which each read their fields defensively
 export async function jsonOrThrow(r: Response): Promise<any> {
   const text = await r.text();
-  let body: any = null;
+  let body: unknown = null;
   try { body = JSON.parse(text); } catch {}
   if (!r.ok) {
-    const msg = body?.error_description ?? body?.error?.message ?? (typeof body?.error === "string" ? body.error : null) ?? body?.message ?? `HTTP ${r.status}`;
-    throw Object.assign(new Error(String(msg)), { status: r.status, body, ...(typeof body?.error === "string" ? { error: body.error } : {}) });
+    const b = body as { error_description?: unknown; error?: unknown; message?: unknown } | null;
+    const msg = b?.error_description ?? (b?.error as { message?: unknown } | undefined)?.message ?? (typeof b?.error === "string" ? b.error : null) ?? b?.message ?? `HTTP ${r.status}`;
+    throw Object.assign(new Error(String(msg)), { status: r.status, body, ...(typeof b?.error === "string" ? { error: b.error } : {}) });
   }
   return body ?? {};
 }
@@ -261,5 +263,8 @@ async function sleep(ms: number, signal?: AbortSignal) {
 }
 
 /** `{data: [{id}]}` from an OpenAI-style model list, sorted and de-duplicated. */
-export const modelIds = (body: any): string[] =>
-  [...new Set<string>((body?.data ?? body?.models ?? []).map((m: { id?: string }) => m?.id).filter(Boolean))].sort();
+export const modelIds = (body: unknown): string[] => {
+  const b = body as { data?: unknown; models?: unknown } | null | undefined;
+  const list = (b?.data ?? b?.models ?? []) as Array<{ id?: string } | null | undefined>;
+  return [...new Set(list.map((m) => m?.id).filter((id): id is string => Boolean(id)))].sort();
+};

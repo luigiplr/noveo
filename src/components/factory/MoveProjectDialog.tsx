@@ -77,7 +77,6 @@ function MovePicture({ kind, moving, step, from, to }: { kind?: string; moving: 
   const scene = useRef<{ move(to: number, s: number): void; dispose(): void } | null>(null);
   const [to0, secs] = step ? STEPS[step] : moving ? [1, 1.6] : [0, 0];
   const target = useRef<[number, number]>([to0, secs]);
-  target.current = [to0, secs];
   const { resolved } = useTheme();
   useEffect(() => {
     const el = box.current;
@@ -95,7 +94,10 @@ function MovePicture({ kind, moving, step, from, to }: { kind?: string; moving: 
     });
     return () => { gone = true; scene.current?.dispose(); scene.current = null; delete el.dataset.gl; };
   }, [kind, resolved]);
-  useEffect(() => { if (to0 > 0) scene.current?.move(to0, secs); }, [to0, secs]);
+  useEffect(() => {
+    target.current = [to0, secs];
+    if (to0 > 0) scene.current?.move(to0, secs);
+  }, [to0, secs]);
   return (
     <div className="absolute inset-0">
       <div ref={box} role={step ? "progressbar" : undefined} aria-label={step ? "Moving" : undefined} aria-valuemin={step ? 0 : undefined} aria-valuemax={step ? 100 : undefined} aria-valuenow={step ? Math.round(to0 * 100) : undefined} aria-hidden={step ? undefined : true} className="group/move absolute inset-0">

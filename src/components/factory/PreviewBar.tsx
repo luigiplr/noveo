@@ -1,7 +1,7 @@
 // The preview pane's toolbar parts shared by every kind of project (App.tsx PreviewToolbar,
 // wp/WordPressPane.tsx): one address field with reload inside it, and one window menu in place
 // of separate maximize, pop out and full screen buttons.
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Fullscreen, Maximize2, Minimize2, PictureInPicture2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -24,7 +24,12 @@ export function AddressField({ id, value, onGo, onReload, reloadLabel = "Reload"
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  // A new value replaces the draft.
+  const [shown, setShown] = useState(value);
+  if (shown !== value) {
+    setShown(value);
+    setDraft(value);
+  }
   return (
     <form
       className={cn("group/address relative flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded-md border bg-background pr-0.5 transition-colors focus-within:border-ring", prefix ? "pl-0.5" : "pl-2.5", disabled && "pointer-events-none opacity-60")}

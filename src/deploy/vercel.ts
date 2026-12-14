@@ -33,6 +33,7 @@ const client = (net: typeof fetch, token: string) =>
  * A call's value. The SDK checks every response against its schema; a field it doesn't know
  * yet is not a reason to fail a deploy, so a response that fails only that check is used as sent.
  */
+// oxlint-disable-next-line typescript/no-explicit-any -- the body may be the raw one that failed the SDK's schema, so callers read it loosely
 async function value<T>(call: Promise<Result<T, Error>>, signal?: AbortSignal): Promise<any> {
   const r = await call;
   if (r.ok) return r.value;
@@ -40,9 +41,10 @@ async function value<T>(call: Promise<Result<T, Error>>, signal?: AbortSignal): 
   if (e instanceof ResponseValidationError) return e.rawValue;
   if (signal?.aborted) throw new DeployError("Cancelled.");
   if (e instanceof VercelError) {
-    let json: any = null;
+    let json: unknown = null;
     try { json = JSON.parse(e.body); } catch {}
-    throw new ApiError(e.statusCode, `api.vercel.com answered ${e.statusCode}: ${errorText(json, e.body)}`, hintFor(json?.error?.invalidToken ? 401 : e.statusCode));
+    const invalidToken = (json as { error?: { invalidToken?: unknown } } | null)?.error?.invalidToken;
+    throw new ApiError(e.statusCode, `api.vercel.com answered ${e.statusCode}: ${errorText(json, e.body)}`, hintFor(invalidToken ? 401 : e.statusCode));
   }
   throw new DeployError(`Couldn't reach api.vercel.com.`, e.message);
 }
@@ -54,7 +56,7 @@ export async function vercelConnect(net: typeof fetch, token: string): Promise<{
   const v = client(net, token);
   const { user } = await value(userGetAuthUser(v));
   const teams = await value(teamsGetTeams(v, { limit: 50 })).catch(() => ({ teams: [] }));
-  const scopes: VercelScope[] = (teams.teams ?? []).map((t: any) => ({ id: t.id, name: t.name || t.slug, kind: "team" as const }));
+  const scopes: VercelScope[] = (teams.teams ?? []).map((t: { id: string; name?: string | null; slug: string }) => ({ id: t.id, name: t.name || t.slug, kind: "team" as const }));
   // Accounts made since Vercel's move to teams have no personal scope (defaultTeamId is set).
   if (!user.defaultTeamId) scopes.unshift({ id: null, name: user.username, kind: "personal" });
   else scopes.sort((a, b) => (a.id === user.defaultTeamId ? -1 : b.id === user.defaultTeamId ? 1 : 0));

@@ -6,6 +6,7 @@ export type D1 = {
 };
 type D1Statement = {
   first<T = Record<string, unknown>>(): Promise<T | null>;
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- D1's own signature: callers name the row type
   all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
   run(): Promise<unknown>;
 };

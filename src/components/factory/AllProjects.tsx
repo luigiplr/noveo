@@ -51,7 +51,6 @@ export function AllProjects() {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener(OPEN, show); window.removeEventListener("keydown", onKey); };
   }, []);
-  useEffect(() => { if (!open) { setQuery(""); setStack("all"); } }, [open]);
 
   const sorted = useMemo(() => [...projects].sort((a, b) => b.updatedAt - a.updatedAt), [projects]);
   // The stacks on this disk, by how many projects use each.
@@ -63,10 +62,12 @@ export function AllProjects() {
   const q = query.trim().toLowerCase();
   const shown = sorted.filter((p) => (stack === "all" || kindId(p) === stack) && (!q || p.name.toLowerCase().includes(q)));
 
-  const startNew = () => { setOpen(false); openWpDialog({ kind: "new" }); };
+  // Closing clears the search and the stack filter.
+  const close = () => { setOpen(false); setQuery(""); setStack("all"); };
+  const startNew = () => { close(); openWpDialog({ kind: "new" }); };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
       <DialogContent className="sm:h-[min(720px,90dvh)] sm:max-w-[880px]">
         <DialogHeader className="gap-3 pb-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -112,7 +113,7 @@ export function AllProjects() {
                 </li>
               )}
               {shown.map((p) => (
-                <ProjectCard key={p.id} p={p} current={p.id === projectId} busy={busy} onOpen={() => setOpen(false)} />
+                <ProjectCard key={p.id} p={p} current={p.id === projectId} busy={busy} onOpen={close} />
               ))}
             </ul>
           )}

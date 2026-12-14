@@ -55,9 +55,9 @@ if (mode === "overlap") {
   const b = await boot(store); // the next page's kernel, while the old one still writes
   void b.exec("sh", ["-c", work("/home/b")], { user: "root" }).catch(() => {});
   await sleep(1500);
-  a.stop();
+  void a.stop();
   await sleep(2000);
-  b.stop();
+  void b.stop();
   await sleep(500);
 } else {
   for (let t = 1; t <= 3; t++) {
@@ -67,7 +67,7 @@ if (mode === "overlap") {
     await sleep(ms);
     store.dead = true; // the reload: no commit after this lands
     const kept = store.copy();
-    a.stop();
+    void a.stop();
     await Promise.race([a.exited, sleep(5000)]).catch(() => {});
     console.log(`killed after ${(ms / 1000).toFixed(1)} s of writes, ${kept.blocks.size} blocks committed`);
     store = kept;
@@ -79,5 +79,5 @@ const probe = (await vm.exec("sh", ["-c", DAMAGE_PROBE], { user: "root" })).stdo
 console.log(ls.stdout.trim());
 console.log(probe.split("\n").filter((l) => !/mounted filesystem/.test(l)).join("\n"));
 console.log(`diskDamage: ${diskDamage(probe) ?? "none"}`);
-vm.stop();
+void vm.stop();
 process.exit(0);

@@ -401,7 +401,7 @@ function Connect({ needsModel, onConnected, onUseKey, onSettingsSignIn }: { need
     if (!embla || to < 0 || to >= pages.length) return;
     embla.scrollTo(to);
     // Keep focus in the grid, on the new page's first tile.
-    setTimeout(() => (document.querySelector(`.wl-page[data-page="${to}"] button:not(:disabled)`) as HTMLElement | null)?.focus({ preventScroll: true }), 30);
+    setTimeout(() => document.querySelector<HTMLElement>(`.wl-page[data-page="${to}"] button:not(:disabled)`)?.focus({ preventScroll: true }), 30);
   };
   // A sideways swipe on a trackpad turns the page too (Embla drags with a pointer, not the wheel):
   // one turn per gesture, once it has gone far enough sideways.

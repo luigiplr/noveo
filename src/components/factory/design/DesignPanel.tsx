@@ -47,6 +47,7 @@ function Panel({ d }: { d: DesignView }) {
   useLayoutEffect(() => {
     const r = d.el.getBoundingClientRect(), w = d.el.ownerDocument.documentElement.clientWidth, mid = r.left + r.width / 2;
     const covers = (s: "left" | "right") => (s === "right" ? mid > w - PANEL_PX : mid < PANEL_PX);
+    // oxlint-disable-next-line react/set-state-in-effect -- it measures the page, before paint
     setSide((s) => (covers(s) && !covers(s === "right" ? "left" : "right") ? (s === "right" ? "left" : "right") : s));
   }, [d.el]);
   const read = (p: Prop) => d.tools.read(d.classes, p);

@@ -12,6 +12,7 @@ import { oauthOf } from "./oauth";
 import { listModels } from "./modelList";
 import { latestModels, modelLabel } from "./modelNames";
 
+// oxlint-disable-next-line typescript/no-explicit-any -- untrusted wire JSON in two protocols, read defensively (?., String(), typeof) where used
 type Json = Record<string, any>;
 const enc = new TextEncoder();
 const dec = new TextDecoder();

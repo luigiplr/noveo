@@ -71,6 +71,7 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   const setup = useSetup();
   useEffect(() => {
     if (setup || !pending) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- sending the waiting prompt, once a model is set up, takes it out of waiting
     setPending(null);
     // What is in the composer now is the prompt (edited or not); the attachments are the ones it had.
     const text = runtime.thread.composer.getState().text.trim();
@@ -79,7 +80,12 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
     void send(text, pending.images ?? [], pending.files ?? []);
   }, [setup, pending, runtime]);
   const chat = useFactory((s) => s.chat);
-  useEffect(() => { if (chat.length) setHint(null); }, [chat.length]);
+  // The conversation moved on: the hint goes.
+  const [chatLength, setChatLength] = useState(chat.length);
+  if (chatLength !== chat.length) {
+    setChatLength(chat.length);
+    if (chat.length) setHint(null);
+  }
   useEffect(() => {
     attachRefusals.add(setHint);
     return () => { attachRefusals.delete(setHint); };
@@ -93,8 +99,9 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
   const ready = useFactory((s) => s.chatReady);
   // The loading scene stays a moment after the conversation arrives, fading out over it.
   const [loading, setLoading] = useState(!ready);
+  if (!ready && !loading) setLoading(true);
   useEffect(() => {
-    if (!ready) { setLoading(true); return; }
+    if (!ready) return;
     const t = setTimeout(() => setLoading(false), 320);
     return () => clearTimeout(t);
   }, [ready]);
@@ -181,7 +188,7 @@ function Empty() {
       <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">
         {builtAs(kind)} and shows up on the right.
       </p>
-      <ExampleCards />
+      <ExampleCards kind={kind} />
       <FromPictureButton />
       </>}
     </div>
@@ -354,6 +361,7 @@ function ImageAttachment() {
   useEffect(() => {
     if (src || !file) return;
     const u = URL.createObjectURL(file);
+    // oxlint-disable-next-line react/set-state-in-effect -- the object URL lives as long as this effect, which revokes it
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [src, file]);

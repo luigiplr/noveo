@@ -66,14 +66,20 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [target, setTarget] = useState<ProviderId>("vercel");
   const [name, setName] = useState("");
 
-  useEffect(() => {
-    if (!open || !prefs) return;
-    if (status === "running" && runProvider) { setTarget(runProvider); return; }
-    const t = prefs.target && targetOffered(prefs.target) ? prefs.target : "vercel";
-    setTarget(t);
-    setName(prefs.names[t] ?? nameFor(t, projectName));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, prefs?.target, pid]);
+  // Picked again when the dialog opens, the saved target changes, or the project does.
+  const pickKey = `${open}:${prefs?.target}:${pid}`;
+  const [pickedFor, setPickedFor] = useState<string | null>(null);
+  if (pickKey !== pickedFor) {
+    setPickedFor(pickKey);
+    if (open && prefs) {
+      if (status === "running" && runProvider) setTarget(runProvider);
+      else {
+        const t = prefs.target && targetOffered(prefs.target) ? prefs.target : "vercel";
+        setTarget(t);
+        setName(prefs.names[t] ?? nameFor(t, projectName));
+      }
+    }
+  }
 
   const choose = (t: ProviderId) => {
     if (status === "running") return;
@@ -436,7 +442,9 @@ function RunPanel() {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [status]);
-  useEffect(() => { if (status === "error") setShowLog(true); }, [status]);
+  // A failed run opens its log.
+  const [statusSeen, setStatusSeen] = useState<typeof status | null>(null);
+  if (status !== statusSeen) { setStatusSeen(status); if (status === "error") setShowLog(true); }
   const end = status === "running" ? now : (startedAt ?? now) + (lines.at(-1)?.t ?? 0);
   const elapsed = startedAt ? Math.round((end - startedAt) / 1000) : 0;
   const lastLine = [...lines].reverse().find((l) => l.level !== "step")?.text ?? "";

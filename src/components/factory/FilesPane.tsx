@@ -1,4 +1,4 @@
-import { createElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, File, FileCode2, FileJson, FilePlus2, Folder, FolderOpen, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -70,10 +70,13 @@ export function FilesPane({ active: shown }: { active: boolean }) {
   const opened = useRef(false);
   const api = useRef<EditorApi | null>(null);
   const reader = useRef<(p: string) => Promise<string | null>>(async () => null);
+  // The latest, for sync and the handlers.
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
   const tabsRef = useRef(tabs);
-  tabsRef.current = tabs;
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+    tabsRef.current = tabs;
+  });
 
   const markDirty = (path: string, on: boolean) =>
     setDirty((d) => {
@@ -104,6 +107,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
   // On first view, after every agent write, on a version switch, and every 2 s while visible.
   useEffect(() => {
     if (!active || !linuxReady) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- sync sets state only after its first await
     void sync();
   }, [active, linuxReady, rev, viewing, sync]);
   useEffect(() => {
@@ -117,6 +121,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
     opened.current = false;
     for (const p of tabsRef.current) api.current?.dispose(p);
     disk.current = {};
+    // oxlint-disable-next-line react/set-state-in-effect -- starts over along with the editor models it disposes
     setTabs([]);
     setCurrent(null);
     setInitial({});

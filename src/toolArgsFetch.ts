@@ -5,7 +5,12 @@
 // arguments stayed empty, adds `{}` just before the choice finishes. Everything else passes
 // through byte for byte. A plain line splitter, not an SSE library: it only reads `data:` lines.
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
+/** The parts of a Chat Completions stream chunk this reads (parsed from the wire, so loosely typed). */
+type Chunk = Json & {
+  id?: string;
+  choices?: Array<{ index?: number; finish_reason?: unknown; delta?: { tool_calls?: Array<{ index?: number; function?: { arguments?: unknown } }> } }>;
+};
 
 export const toolArgsFetch = (net: typeof fetch): typeof fetch => async (input, init) => {
   const res = await net(input, init);
@@ -37,8 +42,8 @@ function fillEmptyArgs(): TransformStream<Uint8Array, Uint8Array> {
     if (data.trim() === "[DONE]") return [...calls.keys()].map((c) => fill(c, last)).join("") + text + "\n";
     // Most chunks are text deltas: only one that names a tool call or a finish is parsed.
     if (!data.includes('"tool_calls"') && !/"finish_reason":\s*"/.test(data)) return text + "\n";
-    let chunk: Json;
-    try { chunk = JSON.parse(data); } catch { return text + "\n"; }
+    let chunk: Chunk;
+    try { chunk = JSON.parse(data) as Chunk; } catch { return text + "\n"; }
     let before = "";
     for (const choice of chunk.choices ?? []) {
       const ci = choice.index ?? 0;

@@ -14,15 +14,18 @@ const MARKS: Record<ProjectKind, SimpleIcon> = {
   expo: siExpo,
 };
 
+/** A built-in kind, or any other kind id (an extension's). `string & {}` keeps the built-in ones in autocomplete. */
+type AnyKind = ProjectKind | (string & {});
+
 /** A project kind's mark (simple-icons), in the text color. */
 /** A kind's logo as data: its SVG path (24×24) and brand colour, for pictures drawn from it. */
-export function markOf(kind?: ProjectKind | string): { path: string; hex: string } {
+export function markOf(kind?: AnyKind): { path: string; hex: string } {
   const icon = MARKS[(kind ?? "next") as ProjectKind] ?? siNextdotjs;
   return { path: icon.path, hex: `#${icon.hex}` };
 }
 
 /** Any kind id is welcome; one without a mark here (an extension's) gets Next.js's. */
-export function ProjectMark({ kind, className }: { kind?: ProjectKind | string; className?: string }) {
+export function ProjectMark({ kind, className }: { kind?: AnyKind; className?: string }) {
   const icon = MARKS[(kind ?? "next") as ProjectKind] ?? siNextdotjs;
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("size-3.5 shrink-0 fill-current", className)}>

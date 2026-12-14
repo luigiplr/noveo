@@ -11,7 +11,7 @@ const EVERY = 6 * 60 * 60 * 1000;
 export const INSTALL_COMMAND = `curl -fsSL https://noveo.dev/extension/install.sh | sh${import.meta.env.FIREFOX ? " -s -- firefox" : ""}`;
 
 type Stored = { latest?: string; checkedAt?: number; reloadedFor?: string };
-const stored = () => browser.storage.local.get(["latest", "checkedAt", "reloadedFor"]) as Promise<Stored>;
+const stored = () => browser.storage.local.get<Stored>(["latest", "checkedAt", "reloadedFor"]);
 
 export const running = () => browser.runtime.getManifest().version;
 

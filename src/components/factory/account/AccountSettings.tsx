@@ -53,11 +53,13 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const load = useCallback(async () => {
-    const [a, k] = await Promise.all([listLinked().catch(() => []), listPasskeys().catch(() => [])]);
-    setLinked(a);
-    setKeys(k);
-  }, []);
+  const load = useCallback(
+    () => Promise.all([listLinked().catch(() => []), listPasskeys().catch(() => [])]).then(([a, k]) => {
+      setLinked(a);
+      setKeys(k);
+    }),
+    [],
+  );
   useEffect(() => { void load(); }, [load]);
 
   async function run(step: string, fn: () => Promise<unknown>) {

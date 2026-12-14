@@ -52,6 +52,7 @@ export function useBootProgress(active: boolean) {
       else if (best >= 0.37 && best < 0.5) best = Math.min(0.48, 0.37 + ++consoleLines * 0.003);
     };
     for (const l of bootLog()) feed(l);
+    // oxlint-disable-next-line react/set-state-in-effect -- catches up on the log so far as the subscription starts
     setP(best);
     const off = onBootLog((l) => { feed(l); setP(best); });
     const t = setInterval(() => setNow(Date.now()), 500);
@@ -80,10 +81,14 @@ export function VoidScene({ active }: { active: boolean }) {
   const [mask, setMask] = useState("none");
   const [tick, setTick] = useState(0);
 
+  // Booting again: the scene comes back.
+  if (active && (!mounted || fading)) {
+    setMounted(true);
+    setFading(false);
+  }
   // Done booting: the mark completes, then the scene fades into the preview and goes.
   useEffect(() => {
-    if (active) { setMounted(true); setFading(false); return; }
-    if (!mounted) return;
+    if (active || !mounted) return;
     scene.current?.setProgress(1);
     // The mark completes on its own ground, then the layer goes quickly, so it never sits over the app.
     const t1 = setTimeout(() => setFading(true), still ? 0 : 450);

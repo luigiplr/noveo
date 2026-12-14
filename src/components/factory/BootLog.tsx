@@ -13,17 +13,22 @@ export function useBootLog(): string[] {
   const [lines, setLines] = useState<string[]>(() => api.bootLog?.() ?? []);
   useEffect(() => {
     if (!api.onBootLog) return;
-    setLines(api.bootLog?.() ?? []);
     let queued: string[] = [];
-    let raf = 0;
+    // The first frame catches up on lines logged between the render and this subscription.
+    let resync = true;
+    const flush = () => {
+      raf = 0;
+      const add = queued;
+      queued = [];
+      if (resync) {
+        resync = false;
+        setLines(api.bootLog?.() ?? []);
+      } else setLines((l) => [...l, ...add]);
+    };
+    let raf = requestAnimationFrame(flush);
     const off = api.onBootLog((line) => {
       queued.push(line);
-      if (!raf) raf = requestAnimationFrame(() => {
-        raf = 0;
-        const add = queued;
-        queued = [];
-        setLines((l) => [...l, ...add]);
-      });
+      if (!raf) raf = requestAnimationFrame(flush);
     });
     return () => { off(); cancelAnimationFrame(raf); };
   }, []);
@@ -41,6 +46,7 @@ export function BootLogView({ className, compact }: { className?: string; compac
   // The log keeps up to 2000 lines: only the ones in view are in the DOM. Lines wrap, so each
   // is measured once it renders.
   const pad = compact ? 10 : 12;
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns a mutable instance; the compiler skips this component
   const rows = useVirtualizer({
     count: lines.length,
     getScrollElement: () => box.current,

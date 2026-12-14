@@ -7,7 +7,7 @@
 // Plan turn: the new plan comes as a new card and this one says "Revised".
 // The card's edits and whether it was built or revised are kept with its reply (savePlanCard),
 // so a reload shows it as it was left; a built or revised plan can't be edited.
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
 import type { DataMessagePartProps } from "@assistant-ui/react";
 import { Check, ChevronRight, Hammer, ListChecks, MessageCircleQuestion, PencilLine, Plus, Undo2, X } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,7 +65,9 @@ export const PlanCard: FC<DataMessagePartProps<PlanData>> = ({ data }) => {
     if (pending.current) savePlanCard(data.id, pending.current);
     pending.current = null;
   };
-  useEffect(() => flush, []);
+  // Only on unmount: as a dependency, flush would run after every render.
+  const flushLast = useEffectEvent(flush);
+  useEffect(() => () => flushLast(), []);
   const update = (next: PlanCardState, now: boolean) => {
     setEdited(next);
     pending.current = next;
@@ -184,7 +186,7 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [editing]);
-  useEffect(() => { if (!open || locked) setEditing(null); }, [open, locked]);
+  if ((!open || locked) && editing !== null) setEditing(null);
 
   const setSteps = (next: PlanCardState["steps"], now: boolean) => update({ ...card, steps: next }, now);
   const patch = (i: number, p: Partial<PlanCardState["steps"][number]>, now: boolean) =>

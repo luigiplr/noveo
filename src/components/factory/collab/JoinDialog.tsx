@@ -37,7 +37,7 @@ export function JoinDialog() {
     void join(code);
   };
   // Joined: the dialog's work is done.
-  useEffect(() => { if (phase === "live" && open) setOpen(false); }, [phase, open]);
+  if (phase === "live" && open) setOpen(false);
 
   const busy = phase === "joining";
   const valid = !!parseCodeInput(code);

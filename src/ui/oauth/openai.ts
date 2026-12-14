@@ -67,8 +67,9 @@ function emailOf(idToken: unknown): string | undefined {
   }
 }
 
-function tokensOf(body: any, clientId: string, keep?: Tokens): Tokens {
-  if (!body || typeof body.access_token !== "string" || !body.access_token || typeof body.refresh_token !== "string" || !body.refresh_token || !Number.isFinite(body.expires_in) || body.expires_in <= 0)
+function tokensOf(json: unknown, clientId: string, keep?: Tokens): Tokens {
+  const body = json as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; scope?: unknown; id_token?: unknown } | null | undefined;
+  if (!body || typeof body.access_token !== "string" || !body.access_token || typeof body.refresh_token !== "string" || !body.refresh_token || typeof body.expires_in !== "number" || !Number.isFinite(body.expires_in) || body.expires_in <= 0)
     throw new Error("OpenAI sent an incomplete token response.");
   const scopes = typeof body.scope === "string" ? body.scope.split(/\s+/) : [];
   if (!scopes.includes(DIRECT_SCOPE)) throw new Error("OpenAI did not allow direct API access.");

@@ -6,6 +6,7 @@
 
 /** What these tools need of PGlite (its Transaction has the same query and exec). */
 export type ToolDb = {
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- PGlite's own signature: callers name the row type
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
   exec(sql: string): Promise<Array<{ rows: Record<string, unknown>[]; fields: { name: string }[]; affectedRows?: number }>>;
   transaction<T>(fn: (tx: Pick<ToolDb, "query" | "exec">) => Promise<T>): Promise<T>;

@@ -74,7 +74,6 @@ export function NetworkWays({ compact = false, wide = false, onReady }: { compac
     void extensionPresent().then((found) => { setExt(found); if (found) onReady?.("extension"); });
   };
   useEffect(() => {
-    setExt(null);
     void extensionPresent().then(setExt);
     void relayPaired().then(async (paired) => {
       const up = paired ? await relayHealthy() : false;
@@ -469,12 +468,17 @@ export function CopyButton({ text, done, children }: { text: string; done: strin
  */
 export function NetworkPicture({ open, className, over = 1, under = 1, connected = false, children }: { open: boolean; className?: string; over?: number; under?: number; connected?: boolean; children?: React.ReactNode }) {
   const scene = useRef<import("./networkScene").NetworkScene | null>(null);
+  // The latest, for the scene when it loads.
   const routes = useRef([over, under]);
-  routes.current = [over, under];
   const through = useRef(connected);
-  through.current = connected;
-  useEffect(() => { scene.current?.setRoutes(over, under); }, [over, under]);
-  useEffect(() => { scene.current?.setConnected(connected); }, [connected]);
+  useEffect(() => {
+    routes.current = [over, under];
+    scene.current?.setRoutes(over, under);
+  }, [over, under]);
+  useEffect(() => {
+    through.current = connected;
+    scene.current?.setConnected(connected);
+  }, [connected]);
   const box = useRef<HTMLDivElement>(null);
   const { resolved } = useTheme();
   useEffect(() => {

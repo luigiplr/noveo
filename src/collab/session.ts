@@ -505,10 +505,10 @@ let pendingWrites = new Set<string>();
 let writeTimer: number | undefined;
 let writing: Promise<void> = Promise.resolve();
 
-function filesChanged(events: Y.YEvent<any>[], tx: Y.Transaction) {
+function filesChanged(events: Y.YEvent<Y.AbstractType<unknown>>[], tx: Y.Transaction) {
   if (tx.origin === DISK) return;
   for (const ev of events) {
-    if (ev.target === s?.files) for (const key of (ev as Y.YMapEvent<Y.Text>).keysChanged) pendingWrites.add(key);
+    if (ev.target === s?.files) for (const key of (ev as Y.YEvent<Y.AbstractType<unknown>> & { keysChanged: Set<string> }).keysChanged) pendingWrites.add(key);
     else { const path = (ev.path[0] as string) ?? null; if (path) pendingWrites.add(path); }
   }
   // Someone else's change lands at once; your own typing is saved once you pause.

@@ -184,7 +184,8 @@ export function createBrowserServer(host: BrowserHost): Server {
     return { contents: [{ uri: GUIDE_URI, mimeType: "text/plain", text: GUIDE }] };
   });
   server.setRequestHandler("tools/call", async ({ params }): Promise<CallToolResult> => {
-    const a = (params.arguments ?? {}) as any;
+    // The model's arguments, as each tool's input schema describes them.
+    const a: Record<string, unknown> = params.arguments ?? {};
     try {
       switch (params.name) {
         case "get_window_state": {
@@ -194,15 +195,15 @@ export function createBrowserServer(host: BrowserHost): Server {
           };
         }
         case "click": return text(await click(a));
-        case "type_text": return text(await typeText(a));
-        case "set_value": return text(await setValue(a));
-        case "press_key": return text(await pressKey(a));
+        case "type_text": return text(await typeText(a as Parameters<typeof typeText>[0]));
+        case "set_value": return text(await setValue(a as Parameters<typeof setValue>[0]));
+        case "press_key": return text(await pressKey(a as Parameters<typeof pressKey>[0]));
         case "scroll": return text(await scroll(a));
-        case "move_cursor": return text(await moveCursor(a));
+        case "move_cursor": return text(await moveCursor(a as Parameters<typeof moveCursor>[0]));
         case "navigate":
-          say(`open ${a.path ?? "/"}`);
+          say(`open ${String(a.path ?? "/")}`);
           return text(await host.navigate(String(a.path ?? "/")));
-        case "check_preview": return text(await host.checkPreview(a.path));
+        case "check_preview": return text(await host.checkPreview(a.path as string | undefined));
         case "web_fetch":
         case "get_web_content":
         case "web_search":

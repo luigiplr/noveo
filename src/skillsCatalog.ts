@@ -89,7 +89,7 @@ export function noveoSkillUri(path: string) {
 
 // Noveo's own (guest/skills) and the published ones pinned in guest/skills-lock.json (pnpm skills:install).
 // WordPress's are GPL-2.0-or-later: they go on the disk but stay out of this bundle (AGENTS.md).
-const BUNDLED = import.meta.glob(["../guest/skills/*/SKILL.md", "../guest/.agents/skills/*/SKILL.md", "!../guest/.agents/skills/{wordpress-router,wp-*}/SKILL.md"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const BUNDLED = import.meta.glob<string>(["../guest/skills/*/SKILL.md", "../guest/.agents/skills/*/SKILL.md", "!../guest/.agents/skills/{wordpress-router,wp-*}/SKILL.md"], { query: "?raw", import: "default", eager: true });
 
 /** Where each came from and its licence (guest/skills/README.md), and its line in the agent's index. */
 const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; license: string }> = {

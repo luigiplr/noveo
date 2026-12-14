@@ -27,6 +27,7 @@ export type PlanData = { id: number; text: string; card?: PlanCardState };
 export type MetaData = { text: string; tone?: "error" | "muted"; cost?: Cost; checkpoint?: string };
 
 type Part = Exclude<ThreadMessageLike["content"], string>[number];
+type ToolArgs = NonNullable<Extract<Part, { type: "tool-call" }>["args"]>;
 
 function partOf(item: Exclude<ChatItem, { kind: "user" }>): Part {
   if (item.kind === "agent") return item.plan ? { type: "data-plan", data: { id: item.id, text: item.text, ...(item.card ? { card: item.card } : {}) } satisfies PlanData } : { type: "text", text: item.text };
@@ -36,18 +37,21 @@ function partOf(item: Exclude<ChatItem, { kind: "user" }>): Part {
     type: "tool-call",
     toolCallId: item.callId,
     toolName: item.name,
-    args: (item.input ?? (item.arg ? { arg: item.arg } : {})) as any,
+    args: (item.input ?? (item.arg ? { arg: item.arg } : {})) as ToolArgs,
     ...(item.state === "run" ? {} : { result: item.detail ?? "", isError: item.state === "error" }),
     artifact,
   };
 }
 
-type Group = { key: string; items: ChatItem[]; msg: ThreadMessageLike };
+type Group = { running: boolean; items: ChatItem[]; msg: ThreadMessageLike };
+
+// Groups whose items are the same objects keep their message, so the runtime re-renders only the
+// turn that changed. Keyed by a group's first item: a message is a pure function of its items.
+const groupCache = new WeakMap<ChatItem, Group>();
+const PENDING: ThreadMessageLike = { id: "pending", role: "assistant", content: [], status: { type: "running" } };
 
 /** The transcript as messages: each user prompt, then everything the agent did after it as one reply. */
 function useMessages(chat: ChatItem[], busy: boolean): ThreadMessageLike[] {
-  // Groups whose items are the same objects keep their message, so the runtime re-renders only the turn that changed.
-  const cache = useRef(new Map<string, Group>());
   return useMemo(() => {
     const groups: { key: string; role: "user" | "assistant"; items: ChatItem[] }[] = [];
     for (const item of chat) {
@@ -58,15 +62,12 @@ function useMessages(chat: ChatItem[], busy: boolean): ThreadMessageLike[] {
     }
     if (busy && groups.at(-1)?.role !== "assistant") groups.push({ key: "pending", role: "assistant", items: [] });
 
-    const next = new Map<string, Group>();
-    const out = groups.map((g, i) => {
+    return groups.map((g, i) => {
       const running = busy && i === groups.length - 1 && g.role === "assistant";
-      const key = `${g.key}${running ? ":run" : ""}`;
-      const hit = cache.current.get(key);
-      if (hit && hit.items.length === g.items.length && hit.items.every((x, j) => x === g.items[j])) {
-        next.set(key, hit);
-        return hit.msg;
-      }
+      const first = g.items[0];
+      if (!first) return PENDING;
+      const hit = groupCache.get(first);
+      if (hit && hit.running === running && hit.items.length === g.items.length && hit.items.every((x, j) => x === g.items[j])) return hit.msg;
       let msg: ThreadMessageLike;
       if (g.role === "user") {
         const u = g.items[0] as Extract<ChatItem, { kind: "user" }>;
@@ -88,11 +89,9 @@ function useMessages(chat: ChatItem[], busy: boolean): ThreadMessageLike[] {
           status: running ? { type: "running" } : { type: "complete", reason: "stop" },
         };
       }
-      next.set(key, { key, items: g.items, msg });
+      groupCache.set(first, { running, items: g.items, msg });
       return msg;
     });
-    cache.current = next;
-    return out;
   }, [chat, busy]);
 }
 
@@ -198,13 +197,16 @@ export function useFactoryRuntime(onRefused: (why: string, prompt: RefusedPrompt
   const messages = useMessages(chat, busy || fxTurn);
   const attachments = useMemo(() => new CompositeAttachmentAdapter([new ImageAttachments(), new TextAttachments()]), []);
   const refused = useRef(onRefused);
-  refused.current = onRefused;
+  useEffect(() => {
+    refused.current = onRefused;
+  });
   // A prompt that didn't start goes back to the composer, after assistant-ui has cleared it.
   const composer = useRef<{ setText: (text: string) => void } | null>(null);
   const refuse = (why: string, p: RefusedPrompt) => {
     refused.current(why, p);
     if (p.text) queueMicrotask(() => composer.current?.setText(p.text));
   };
+  // oxlint-disable-next-line react/refs -- the queue keeps the callback for a refused send; it never runs in render
   const [queue] = useState(() => createChatQueue((why, p) => refuse(why, p)));
   useEffect(() => queue.watch(), [queue]);
 

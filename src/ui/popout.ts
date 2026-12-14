@@ -149,7 +149,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   let win: Window | null = null;
   if (kind === "pip" && pipSupported()) {
     try {
-      win = await (window as any).documentPictureInPicture.requestWindow({ width: w, height: h });
+      win = await (window as Window & { documentPictureInPicture?: { requestWindow(o: { width: number; height: number }): Promise<Window> } }).documentPictureInPicture!.requestWindow({ width: w, height: h });
     } catch (e) {
       console.warn("[popout] picture-in-picture", e);
     }
@@ -185,7 +185,7 @@ export async function popOut(id: PaneId, kind: PopKind = "window"): Promise<bool
   // The preview's page talks to its parent: the guest WebSocket shim (src/guestws.ts) and the
   // instant build's error reports. Its parent is now this popup, so lend it the hook and pass
   // the messages on to this page.
-  (win as any).__factoryWS = (window as any).__factoryWS;
+  (win as Window & { __factoryWS?: unknown }).__factoryWS = (window as Window & { __factoryWS?: unknown }).__factoryWS;
   const relay = (e: MessageEvent) => {
     if (e.data?.type === "instant-error") window.dispatchEvent(new MessageEvent("message", { data: e.data, source: e.source, origin: e.origin }));
   };

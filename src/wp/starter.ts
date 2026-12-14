@@ -20,7 +20,7 @@ function agentsMd(name: string, s: WpSettings): string {
 This project is ${what}. Its files are the site's \`wp-content\`: \`plugins/\`, \`themes/\`,
 \`mu-plugins/\`. WordPress itself, the database and uploads live in the preview, not here.
 
-- The preview runs WordPress ${"7.1"} on PHP ${s.php} in this browser tab, with SQLite in place of MySQL.
+- The preview runs WordPress 7.1 on PHP ${s.php} in this browser tab, with SQLite in place of MySQL.
   Saved files reach it within a few seconds; the page reloads by itself.
 - \`wp eval '<php>'\` runs PHP with WordPress loaded, in the preview's site
   (e.g. \`wp eval 'echo get_option("blogname");'\`). \`wp open /wp-admin/\` shows a page,

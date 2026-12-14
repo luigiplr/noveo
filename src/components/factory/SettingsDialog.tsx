@@ -106,6 +106,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     if (!open) return;
     // The form opens on the active source when it is an API-key or sign-in one; otherwise nothing is chosen.
     const s = getState().settings;
+    // oxlint-disable-next-line react/set-state-in-effect -- opening sets the form from the settings store as it is now
     if (page === "network" || page === "backend" || page === "packages") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
     if (page === "billing" && ACCOUNTS_LIVE) { setProvider(null); setSection("billing"); return; }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
@@ -108,7 +108,7 @@ export function App() {
     };
     window.addEventListener("v0id:open-tab", open);
     return () => window.removeEventListener("v0id:open-tab", open);
-  }, [setTab]);
+  }, [setTab, setMtab]);
   const [linuxSeen, setLinuxSeen] = useState(tab === "linux");
   const [chatSeen, setChatSeen] = useState(view === "chat");
   const [max, setMaxPref] = usePref<Side | null>("max", null);
@@ -126,7 +126,7 @@ export function App() {
   const RIGHT: SideTab[] = ["preview", "linux", "files"];
   const rightOut = RIGHT.every((t) => pops.has(t));
   const tabNow = useRef(tab);
-  tabNow.current = tab;
+  useLayoutEffect(() => { tabNow.current = tab; });
   const popTab = (kind?: "window" | "pip") => {
     void popOut(tabNow.current, kind).then((ok) => {
       const next = RIGHT.find((t) => !isPopped(t));
@@ -138,14 +138,13 @@ export function App() {
     const now = new Set<PaneId>(RIGHT.filter((t) => pops.has(t)));
     for (const id of poppedBefore.current) if (!now.has(id)) setTab(id as SideTab);
     poppedBefore.current = now;
-    if (now.has("linux")) setLinuxSeen(true);
   });
 
   // Cmd/Ctrl+Shift+F maximizes the pane that has focus (or restores it); Esc restores, unless a
   // terminal or the editor has focus (Esc means something there). Capture phase: xterm and
   // Monaco handle keys before they bubble.
   const popTabRef = useRef(popTab);
-  popTabRef.current = popTab;
+  useLayoutEffect(() => { popTabRef.current = popTab; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement;
@@ -173,8 +172,8 @@ export function App() {
     started = true;
     void start();
   }, []);
-  useEffect(() => { if (tab === "linux" || (mobile && mtab === "linux")) setLinuxSeen(true); }, [tab, mobile, mtab]);
-  useEffect(() => { if (view === "chat" || (mobile && mtab === "chat")) setChatSeen(true); }, [view, mobile, mtab]);
+  if (!linuxSeen && (tab === "linux" || pops.has("linux") || (mobile && mtab === "linux"))) setLinuxSeen(true);
+  if (!chatSeen && (view === "chat" || (mobile && mtab === "chat"))) setChatSeen(true);
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000));
     idle(() => { void loadChat(); void loadLinux(); }, { timeout: 15_000 });
@@ -431,9 +430,9 @@ function usePageTitle() {
 function useAppUp() {
   // A WordPress project's preview is the WordPress host's (src/wp/), up once Linux is.
   const now = useFactory((s) => s.linuxReady && (s.frame.loaded || s.projects.find((p) => p.id === s.projectId)?.kind === "wordpress"));
-  const seen = useRef(false);
-  if (now) seen.current = true;
-  return seen.current;
+  const [seen, setSeen] = useState(false);
+  if (now && !seen) setSeen(true);
+  return seen || !!now;
 }
 
 /**

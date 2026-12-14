@@ -55,7 +55,13 @@ export async function providerSearch(q: string, n: number): Promise<ProviderResu
   return { label, hits: hits.slice(0, n) };
 }
 
-async function post(url: string, headers: Record<string, string>, body: unknown): Promise<any> {
+// The parts of each provider's answer these read. Parsed JSON, so every field may be missing.
+type AnthropicReply = { content?: Array<{ type?: string; text?: string; content?: unknown }> };
+type ResponsesReply = { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string; annotations?: Array<{ url?: string; title?: string }> }> }> };
+type OpenRouterMessage = { content?: unknown; annotations?: Array<{ type?: string; url_citation: { url: string; title?: string } }> };
+type GeminiCandidate = { content?: { parts?: Array<{ text?: string }> }; groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } };
+
+async function post(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}: ${text.slice(0, 200)}`);
@@ -81,7 +87,7 @@ async function anthropic(url: string, headers: Record<string, string>, model: st
     model, max_tokens: 1200,
     tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 1 }],
     messages: [{ role: "user", content: ask(q, n) }],
-  });
+  }) as AnthropicReply;
   const found: Array<{ url: string; title?: string }> = [];
   let text = "";
   for (const c of j.content ?? []) {
@@ -92,7 +98,7 @@ async function anthropic(url: string, headers: Record<string, string>, model: st
 }
 
 async function responses(url: string, key: string, model: string, q: string, n: number): Promise<Hit[]> {
-  const j = await post(url, { authorization: `Bearer ${key}` }, { model, tools: [{ type: "web_search" }], input: ask(q, n) });
+  const j = await post(url, { authorization: `Bearer ${key}` }, { model, tools: [{ type: "web_search" }], input: ask(q, n) }) as ResponsesReply;
   const found: Array<{ url: string; title?: string }> = [];
   let text = j.output_text ?? "";
   for (const o of j.output ?? []) for (const c of o.content ?? []) {
@@ -102,9 +108,9 @@ async function responses(url: string, key: string, model: string, q: string, n: 
 }
 
 async function openrouter(url: string, key: string, model: string, q: string, n: number): Promise<Hit[]> {
-  const j = await post(url, { authorization: `Bearer ${key}` }, { model, plugins: [{ id: "web", max_results: n }], messages: [{ role: "user", content: ask(q, n) }] });
-  const m = j.choices?.[0]?.message ?? {};
-  const found = (m.annotations ?? []).filter((a: any) => a.type === "url_citation").map((a: any) => ({ url: a.url_citation.url, title: a.url_citation.title }));
+  const j = await post(url, { authorization: `Bearer ${key}` }, { model, plugins: [{ id: "web", max_results: n }], messages: [{ role: "user", content: ask(q, n) }] }) as { choices?: Array<{ message?: OpenRouterMessage }> };
+  const m: OpenRouterMessage = j.choices?.[0]?.message ?? {};
+  const found = (m.annotations ?? []).filter((a) => a.type === "url_citation").map((a) => ({ url: a.url_citation.url, title: a.url_citation.title }));
   return lines(typeof m.content === "string" ? m.content : "", found);
 }
 
@@ -113,10 +119,10 @@ async function gemini(key: string, model: string, q: string, n: number): Promise
   const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(id)}:generateContent`, { "x-goog-api-key": key }, {
     contents: [{ role: "user", parts: [{ text: ask(q, n) }] }],
     tools: [{ google_search: {} }],
-  });
-  const cand = j.candidates?.[0] ?? {};
-  const text = (cand.content?.parts ?? []).map((p: any) => p.text ?? "").join("");
+  }) as { candidates?: GeminiCandidate[] };
+  const cand: GeminiCandidate = j.candidates?.[0] ?? {};
+  const text = (cand.content?.parts ?? []).map((p) => p.text ?? "").join("");
   // Grounding links are Google redirect URLs with the site's title; the model's lines carry the real URLs.
-  const found = (cand.groundingMetadata?.groundingChunks ?? []).map((c: any) => ({ url: c.web?.uri, title: c.web?.title })).filter((f: any) => f.url);
+  const found = (cand.groundingMetadata?.groundingChunks ?? []).map((c) => ({ url: c.web?.uri, title: c.web?.title })).filter((f): f is { url: string; title: string | undefined } => !!f.url);
   return lines(text, found);
 }

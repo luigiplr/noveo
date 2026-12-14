@@ -14,7 +14,7 @@ export function extPrefix(name: string, entry?: string): string {
   return `${base}${tail ? `_${tail}` : ""}__`;
 }
 
-export async function extensionMcpTools(): Promise<{ tools: any[]; instructions: string; failed: string[]; close(): Promise<void> }> {
+export async function extensionMcpTools(): Promise<{ tools: import("libfx/mcp").McpAdapter["tools"]; instructions: string; failed: string[]; close(): Promise<void> }> {
   const { extensionStore } = await import("./store");
   const store = await extensionStore();
   const list = (await store.list()).filter((e) => e.enabled && isCompatible(e.manifest) && store.activeParts(e).extensions.length);

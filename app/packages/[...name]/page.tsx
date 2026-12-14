@@ -52,7 +52,7 @@ export default async function PackagePage({ params }: { params: Params }) {
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   }).replace(/</g, "\\u003c");
   // A picture only when there's something to picture: the package's image, or its template.
-  const preview = e.image || first ? <TemplatePreview image={e.image} variant={variantOf(first?.slug ?? e.id)} large label={e.image ? `${e.displayName ?? e.name}` : "A drawing of a page"} /> : null;
+  const preview = e.image || first ? <TemplatePreview image={e.image} variant={variantOf(first?.slug ?? e.id)} large label={e.image ? (e.displayName ?? e.name) : "A drawing of a page"} /> : null;
 
   return (
     <HubShell>

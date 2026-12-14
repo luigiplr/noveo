@@ -2,7 +2,7 @@
 // the server's state, its port and Restart. It follows the end unless scrolled up, when a
 // "Jump to latest" button appears. Next writes its log to a file, so it prints no colours of
 // its own; lines are coloured here the way Next colours them in a terminal.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { ArrowDown, Eraser, RotateCw } from "lucide-react";
 import * as linux from "@/linux";
@@ -56,7 +56,7 @@ export function DevServerView({ onTerm, className, hidden }: { onTerm?: (t: Term
   const term = useRef<Terminal | null>(null);
   const follow = useRef<{ resize(c: number, r: number): void; close(): void } | null>(null);
   const onTermRef = useRef(onTerm);
-  onTermRef.current = onTerm;
+  useLayoutEffect(() => { onTermRef.current = onTerm; });
 
   const onReady = useCallback((t: Terminal) => {
     term.current = t;

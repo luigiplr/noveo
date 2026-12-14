@@ -9,7 +9,7 @@ const out = (...a) => console.log(...a);
 const stub = () => {
   window.__calls = [];
   const Real = window.Notification;
-  class Fake { constructor(title, opts) { window.__calls.push({ via: "Notification", title, opts }); this.close = () => {}; } }
+  class Fake { constructor(title, opts) { window.__calls.push({ via: "Notification", title, opts }); } close() {} }
   Fake.requestPermission = () => Real.requestPermission();
   Object.defineProperty(Fake, "permission", { get: () => Real.permission });
   window.Notification = Fake;

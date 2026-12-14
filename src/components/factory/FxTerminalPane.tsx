@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FxTerminal } from "libfx/browser";
 import { RotateCw } from "lucide-react";
@@ -41,12 +41,15 @@ export function FxTerminalPane({ active, onOpenSettings }: { active: boolean; on
   const termRef = useRef<Terminal | null>(null);
   const boot = useRef<(() => void) | null>(null);
   const projectId = useFactory((s) => s.projectId);
+  // The latest of each, for fx's callbacks.
   const openSettings = useRef(onOpenSettings);
-  openSettings.current = onOpenSettings;
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
   const activeRef = useRef(active);
-  activeRef.current = active;
+  useLayoutEffect(() => {
+    openSettings.current = onOpenSettings;
+    settingsRef.current = settings;
+    activeRef.current = active;
+  });
   const projectRev = useFactory((s) => s.projectRev);
   const relay = useFactory((s) => s.relay);
   const fxRev = useFactory((s) => s.fxRev);

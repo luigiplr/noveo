@@ -25,8 +25,8 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(
       // Bound: the runtime's fetch throws "Illegal invocation" when called as a method of another object (deps.fetch).
-      runIndexer({ fetch: fetch.bind(globalThis), store: r2Store(env.HUB), state: r2Store(env.STATE), githubToken: env.GITHUB_TOKEN, log: (l) => console.log("[hub]", l) })
-        .then((r) => console.log("[hub] indexed", JSON.stringify(r))),
+      runIndexer({ fetch: fetch.bind(globalThis), store: r2Store(env.HUB), state: r2Store(env.STATE), githubToken: env.GITHUB_TOKEN, log: (l) => console.info("[hub]", l) })
+        .then((r) => console.info("[hub] indexed", JSON.stringify(r))),
     );
   },
   async fetch() {

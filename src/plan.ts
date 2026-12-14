@@ -158,7 +158,8 @@ export function planRefusal(name: string, input: unknown, mode: "plan" | "ask" =
 }
 
 /** A tool that refuses to change anything while `mode()` says a Plan or Ask turn is on. */
-export function planGuard<T extends { name: string; execute: (input: any, ctx: any) => unknown }>(tool: T, mode: () => ChatMode): T {
+// Method syntax on purpose: its parameters compare bivariantly, so a tool with a narrower input type fits.
+export function planGuard<T extends { name: string; execute(input: unknown, ctx: unknown): unknown }>(tool: T, mode: () => ChatMode): T {
   return {
     ...tool,
     execute(input: unknown, ctx: unknown) {

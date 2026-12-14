@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -115,14 +115,19 @@ function PushDialog() {
   const [done, setDone] = useState<{ backup: string | null; files: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Each time it opens, it starts over and lists the folders again.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setDone(null); setError(null); setBusy(false); setFolders(null); }
+  }
+  const slug = project?.wp?.slug;
+  const ownFolder = useEffectEvent((list: string[]) => (slug ? list.find((f) => f === `plugins/${slug}` || f === `themes/${slug}`) : undefined));
   useEffect(() => {
     if (!open) return;
-    setDone(null); setError(null); setBusy(false); setFolders(null);
     void codeFolders().then((list) => {
       setFolders(list);
-      const slug = project?.wp?.slug;
-      const own = slug ? list.find((f) => f === `plugins/${slug}` || f === `themes/${slug}`) : undefined;
-      setFolder(own ?? list[0] ?? "");
+      setFolder(ownFolder(list) ?? list[0] ?? "");
     }).catch((e) => setError((e as Error).message));
   }, [open]);
 

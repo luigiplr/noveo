@@ -130,9 +130,12 @@ export function CommentsLayer({ hidden }: { hidden?: boolean }) {
   if (box && doc && route !== null) {
     for (const t of threads) {
       if (t.anchor.route !== route) continue;
+      // Placing pins reads the live page on each render (relayout), so this cache is a ref on purpose.
+      // oxlint-disable-next-line react/refs -- a cache of found elements, see above
       let el = els.current.get(t.id) ?? null;
       if (!el || !el.isConnected || el.ownerDocument !== doc) {
         el = findElement(doc, t.anchor) as unknown as Element | null;
+        // oxlint-disable-next-line react/refs -- a cache of found elements, see above
         if (el) els.current.set(t.id, el); else els.current.delete(t.id);
       }
       if (!el) { detached.add(t.id); continue; }

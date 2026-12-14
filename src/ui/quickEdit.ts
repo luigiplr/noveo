@@ -4,7 +4,7 @@
 // can't be made safely (a className built at run time, text from props) says why instead, and
 // the design panel offers the agent. Pure, so it is tested on its own (scripts/quickEdit.test.mjs).
 import { parse } from "@babel/parser";
-import MagicString from "magic-string";
+import { MagicString } from "magic-string";
 
 /** The few fields of Babel's nodes this reads. */
 type Node = {

@@ -10,7 +10,7 @@
 // shows a webhook's signing secret only when it is made). Top-ups need no products: their price is
 // set at Checkout (worker/billing/stripe.ts).
 import { spawnSync } from "node:child_process";
-import Stripe from "stripe";
+import { Stripe } from "stripe";
 
 const SITE = process.env.NOVEO_SITE ?? "https://noveo.dev";
 const WEBHOOK_URL = `${SITE}/api/auth/stripe/webhook`;

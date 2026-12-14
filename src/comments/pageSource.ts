@@ -25,7 +25,7 @@ function componentOf(fiber: Fiber | null): string | undefined {
 /** The element's component and app source location, as far as the page tells. */
 export async function sourceOfElement(el: Element): Promise<{ file?: string; line?: number; col?: number; component?: string }> {
   const win = el.ownerDocument.defaultView;
-  const fiber = getFiberFromHostInstance(el) as Fiber | null;
+  const fiber = getFiberFromHostInstance(el);
   const component = componentOf(fiber);
   // The page's own fetch: its maps are same-origin, behind the preview's Service Worker.
   const fetchIn = (u: string, i?: RequestInit) => (win ?? window).fetch(u, i);

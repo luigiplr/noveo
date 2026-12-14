@@ -1,6 +1,6 @@
 // Everything the preview pane shows around the app, in one field of points:
 //   boot     the mark forming as Linux boots, with the word ("Starting", then "Ready") in points under it.
-//   idle     nothing built yet: the points morph through kinds of app (paneShapes.ts UIS), each
+//   idle     nothing built yet: the points morph through kinds of app (paneShapes.ts UIS, a phone app's for Expo), each
 //            held for a beat with its name under it, to show what you can build.
 //   working  the agent at work: lines of code typed out bar by bar behind a caret, the file it is
 //            in named above them. The bars are the file's real words (paneCode.ts): a write's
@@ -21,7 +21,7 @@ import {
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { watchLayout } from "@/ui/popout";
 import { borrowRenderer } from "./paneGl";
-import { CODE, CODE_LINES, FILES, UIS, code } from "./paneShapes";
+import { CODE, CODE_LINES, FILES, UI_SETS, code, type UiSet } from "./paneShapes";
 import { setGutterLines } from "./codeGutterLines";
 import { cssColor, markPoint } from "./voidField";
 import { createPaneTerminal } from "./paneTerminal";
@@ -34,7 +34,8 @@ export type Box = { x: number; y: number; w: number; h: number; px?: number };
 /** A page's shape in pane CSS px: its boxes (corner radius, accent) and its lines of text. */
 export type Outline = { boxes: (Box & { r: number; accent: boolean })[]; lines: { x0: number; x1: number; y: number; h: number }[] };
 /** Where the DOM leaves room: the mark (centre, radius), the word under it, the picture, the words under that. */
-export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box; term?: Box };
+/** uis: which examples the idle box draws (the box's data-uis), web by default. */
+export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box; term?: Box; uis?: UiSet };
 
 export type PaneField = {
   /** The state to morph to; null fades the points out (the caller disposes after). */
@@ -83,6 +84,7 @@ uniform float uTextAlpha; // type's strength: as strong as the mark in either th
 uniform float uCalm;      // 1 while the agent works: the field nearly still, no stray blue
 uniform float uSwap;      // a change to or from code, in place, line by line, never a flight: 1, or 2 from one file to the next
 uniform vec3 uBar;        // code's bars: dot size (CSS px), strength of plain and accent tokens
+uniform float uStir;      // 1 unless motion is reduced: the boot mark's sweep of light
 uniform float uLight;     // 1 on the light theme: ink, so no stray specks, larger firmer points, less shimmer
 attribute vec3 aStart;    // drifting home, half-viewport units (0..2 across), z: depth
 attribute vec4 aSeed;     // x: phase, y: drift speed and morph delay, z: size, w: arc side
@@ -121,7 +123,10 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     float c = smoothstep(T.z - 2.0 * isDot - 0.16, T.z - 2.0 * isDot + 0.02, uBootP);
     c = c * c * (3.0 - 2.0 * c);
     // The dot draws a smaller core in a halo: its sprite is a little larger to hold the glow.
-    p = mix(drift, T.xy + shim * 0.9, c); a = mix(a, mix(0.92, 0.78, uLight), c); s = mix(s, mix(2.3, 2.0, uLight) * mix(1.0, 1.35, isDot), c); tint = acc * 0.85 * c; dt = isDot * c;
+    // Work under way: bands of light sweep across the formed mark (or logo), each point stirring and
+    // turning blue as one passes, so a long boot step never looks stuck.
+    float sweep = pow(0.5 + 0.5 * sin(uTime * 2.4 - (T.x * 0.8 + T.y * 0.45) * 0.045), 10.0) * c * uStir;
+    p = mix(drift, T.xy + shim * (0.9 + 2.2 * sweep), c); a = mix(a, mix(0.92, 0.78, uLight), c) * (1.0 - 0.25 * sweep) + 0.08 * sweep; s = mix(s, mix(2.3, 2.0, uLight) * mix(1.0, 1.35, isDot), c) * (1.0 + 0.3 * sweep); tint = max(acc * 0.85 * c, 0.75 * sweep); dt = isDot * c;
   } else if (kind == ${TEXT}.0) {
     // Type: still on its grid, as strong as the mark.
     p = T.xy; a = uTextAlpha; s = 1.5; tint = acc; firm = 1.0;
@@ -356,7 +361,8 @@ function alongPaths(paths: { pts: [number, number][]; accent: number }[], n: num
   paths.forEach((p, k) => {
     const m = Math.max(4, Math.round((lens[k] / total) * n));
     const step = lens[k] / m;
-    let seg = 0, into = rand() * step, segLen = 0;
+    const into = rand() * step;
+    let seg = 0, segLen = 0;
     for (let i = 0; i < m; i++) {
       let d = into + i * step;
       for (seg = 0; seg < p.pts.length - 1; seg++) {
@@ -393,7 +399,7 @@ function logoPoints(path: string, n: number, rand: () => number): Float32Array {
 }
 
 /** onRevoke: another pane's scene took the renderer (paneGl.ts); this one draws no more and should be made again when it shows.
- *  onIdle: an idle app starts to form (its index in UIS, and seconds until the next), so the DOM can name it. */
+ *  onIdle: an idle app starts to form (its index in the box's set of examples, and seconds until the next), so the DOM can name it. */
 export function createPaneField(container: HTMLElement, opts: { count: number; still: boolean; mode: PaneMode | null; onRevoke?: () => void; onIdle?: (ui: number, seconds: number) => void }): PaneField {
   let alive = true, revoked = false;
   const lease = borrowRenderer(container, () => { revoked = true; alive = false; pause(); opts.onRevoke?.(); }, "pane");
@@ -426,7 +432,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
-    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 }, uStir: { value: opts.still ? 0 : 1 },
     uBar: { value: [3, 0.4, 0.7] as [number, number, number] },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) }, uAdded: { value: new Color(0x2e9a5a) },
     uOpacity: { value: 0 },
@@ -443,7 +449,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let boxes: PaneLayout = {};
   const markAt = () => boxes.mark ?? [w / 2, h * 0.4, Math.min(w, h) * 0.09];
   const pic = (): Box => boxes.box ?? { x: w * 0.15, y: h * 0.2, w: w * 0.7, h: w * 0.7 * 0.62 };
-  const toBox = (b: Box, sx: number, sy: number): [number, number] => [b.x + (sx / 1000) * b.w, b.y + (sy / 620) * b.h];
+  const toBox = (b: Box, sx: number, sy: number, vh = 620): [number, number] => [b.x + (sx / 1000) * b.w, b.y + (sy / vh) * b.h];
+  const uiSet = () => UI_SETS[boxes.uis ?? "web"];
   /** Each code layout's lines in CSS px, for the caret. */
   let linesA: { y: number; x0: number; x1: number }[] = [], linesB: typeof linesA = [];
   /** The page the reveal outlines, and its version (a new one is a new layout). */
@@ -531,12 +538,12 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04 + (dot ? 2 : 0), MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
       }));
     } else if (l.kind === "idle") {
-      const b = pic(), ui = UIS[l.ui % UIS.length];
+      const b = pic(), set = uiSet(), ui = set.uis[l.ui % set.uis.length];
       // Named in points under it when the DOM leaves a caption box; otherwise the DOM names it (onIdle) and the words' points join the field.
       const cb = boxes.caption;
       if (cb) fillText(textPoints(ui.name, { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2, px: cb.h * 0.72, align: "center" }, NT, rand));
       else for (let i = 0; i < NT; i++) put(i, 0, 0, 0, SCATTER);
-      fillPic(strokePoints(ui.svg, NS, rand, jitter).map(([sx, sy, accent]) => [...toBox(b, sx, sy), 0, UI, accent]));
+      fillPic(strokePoints(ui.svg, NS, rand, jitter).map(([sx, sy, accent]) => [...toBox(b, sx, sy, 1000 * set.aspect), 0, UI, accent]));
     } else {
       // An editor: a window with the file's tab, a gutter of line numbers, and the code, coloured
       // as git colours a diff. New: every line added (green), typed from the top. Edit: the file is
@@ -631,7 +638,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   let layoutA: Layout | null = null, layoutB: Layout | null = null, pending: Layout | null = null;
   let held = 0; // seconds the next layout has been fully in place
   const upload = () => { aA.needsUpdate = true; aB.needsUpdate = true; };
-  const tellIdle = () => { if (layoutB?.kind === "idle") opts.onIdle?.(layoutB.ui % UIS.length, opts.still ? 0 : MORPH + HOLD_UI); };
+  const tellIdle = () => { if (layoutB?.kind === "idle") opts.onIdle?.(layoutB.ui % uiSet().uis.length, opts.still ? 0 : MORPH + HOLD_UI); };
   /** Morph to `l` (after the morph in hand, if there is one; the latest wish wins). */
   function want(l: Layout) {
     if (same(l, pending) || (!pending && same(l, layoutB))) return;
@@ -822,9 +829,13 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       const next: PaneLayout = { ...boxes };
       for (const k of ["mark", "word", "box", "caption", "term"] as const) if (l[k]) (next as Record<string, unknown>)[k] = l[k];
       terminal.setBox(next.term);
+      // The examples belong to the box that names them: a box without data-uis is the web's.
+      if (l.box) next.uis = l.uis;
       if (JSON.stringify(next) === JSON.stringify(boxes)) return;
+      const setChanged = next.uis !== boxes.uis;
       boxes = next;
       relayout();
+      if (setChanged) tellIdle();
     },
     setBoot(p, next) {
       bootGoal = Math.max(bootGoal, Math.min(1, p));

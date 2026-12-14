@@ -4,7 +4,7 @@
 // URL's ?q=&type=&sort=&page= in the browser, then swap in the hub's current index
 // (hub.noveo.dev allows noveo.dev's origin). Every filter is still a plain link or a GET form,
 // so each view has its own URL.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { HUB, loadIndex, queryFrom, queryIndex, SORTS, type IndexEntry, type Query } from "@/ext/hubIndex";
 import { PART_KINDS } from "@/ext/manifest";
 import { allTemplates, kindLabel, PackageCard, TemplateCard, variantOf } from "./cards";
@@ -24,10 +24,10 @@ function href(q: Query, patch: Partial<Query>) {
 
 /** The query in the address, read once the page is in the browser (the prerender has none). */
 function useUrlQuery() {
-  const [q, setQ] = useState<Query>({});
-  useEffect(() => setQ(queryFrom(new URLSearchParams(location.search))), []);
-  return q;
+  const search = useSyncExternalStore(noSubscribe, () => location.search, () => null);
+  return useMemo<Query>(() => (search === null ? {} : queryFrom(new URLSearchParams(search))), [search]);
 }
+const noSubscribe = () => () => {};
 
 /** The search box and the kind pills, on the sky. */
 export function CatalogControls() {

@@ -30,6 +30,7 @@ function DevtoolsPane() {
       </div>
     );
   }
+  // oxlint-disable-next-line react/iframe-missing-sandbox -- the devtools frontend needs same-origin access to the preview
   return ok ? <iframe ref={frame} src={frontendUrl()} title="DevTools" className="absolute inset-0 size-full border-0" /> : null;
 }
 

@@ -16,7 +16,9 @@ export function SecretRequestCard() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setValues({}); setError(null); setBusy(false); }, [req?.id]);
+  // Another request starts with an empty form.
+  const [formFor, setFormFor] = useState(req?.id);
+  if (formFor !== req?.id) { setFormFor(req?.id); setValues({}); setError(null); setBusy(false); }
   if (!req) return null;
   const ready = req.fields.some((f) => values[f.key]?.trim());
 

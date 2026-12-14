@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 /** "0:12" since `since` (ms epoch), ticking each second; "" without it. */
 export function useElapsed(since: number | null): string {
   const [now, setNow] = useState(Date.now);
+  // A new start counts from the current time.
+  const [counted, setCounted] = useState(since);
+  if (since !== counted) { setCounted(since); if (since !== null) setNow(() => Date.now()); }
   useEffect(() => {
     if (since === null) return;
-    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [since]);

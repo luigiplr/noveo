@@ -4,7 +4,7 @@
 // node_modules included (scripts/bake-disk.mjs). The tab's writes to the data disk are
 // kept in IndexedDB, so the app survives a reload. Nothing here uses the network:
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
-import type { createKernel } from "unkernel/web";
+import type { BootProgress, createKernel, HostCommand } from "unkernel/web";
 import { METRO_ROOT, guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
 import { DAMAGE_PROBE, HANDOFF_GRACE_MS, diskDamage, handoffWaitMs, mayAutoRepair, type RepairMark } from "./diskHealth";
@@ -85,7 +85,9 @@ export function onBootLog(listener: (line: string) => void) {
   return () => bootListeners.delete(listener);
 }
 const downloadMark = new Map<string, number>();
-function describeProgress(p: any): string | null {
+/** A boot stage from unkernel, or a download's progress (the kernel's, or a snapshot's). */
+type Progress = BootProgress | { what: string; loaded: number; total: number; done: boolean };
+function describeProgress(p: Progress): string | null {
   if ("loaded" in p && "total" in p) {
     // A line per quarter of each download, not one per chunk.
     const what = String(p.what ?? "download");
@@ -101,7 +103,11 @@ function describeProgress(p: any): string | null {
     case "memory": return `guest memory: ${JSON.stringify({ ...p, stage: undefined }).replace(/[{}"]/g, "").replace(/,/g, ", ")}`;
     case "instantiate": return "instantiating the kernel";
     case "start": return `booting: ${p.cmdline}`;
-    default: return `${p.stage}: ${JSON.stringify({ ...p, stage: undefined })}`;
+    default: {
+      // A stage this build of unkernel doesn't name yet.
+      const q: { stage?: unknown } = p;
+      return `${String(q.stage)}: ${JSON.stringify({ ...q, stage: undefined })}`;
+    }
   }
 }
 
@@ -431,7 +437,7 @@ export async function bootLinux(status: Status) {
     net: { kind: "net", backend: { kind: "wisp", servers: wisp?.servers ?? [], routes: wisp ? [] : NET_ROUTES } },
     ...(r ? { restore: r.snap, transferRestore: true } : {}),
     onProgress: (p: unknown) => {
-      const line = describeProgress(p);
+      const line = describeProgress(p as Progress);
       if (line) bootNote(line);
     },
     log: (msg: string) => bootNote(wisp ? wisp.redact(msg) : msg),
@@ -462,7 +468,7 @@ export async function bootLinux(status: Status) {
     // Count what runs in the guest, so a snapshot waits for a quiet moment.
     for (const k of ["exec", "fetch"] as const) {
       const f = (vm[k] as (...a: unknown[]) => Promise<unknown>).bind(vm);
-      (vm as any)[k] = (...a: unknown[]) => { inflight++; return f(...a).finally(() => inflight--); };
+      (vm as unknown as Record<typeof k, unknown>)[k] = (...a: unknown[]) => { inflight++; return f(...a).finally(() => inflight--); };
     }
     // The kernel console (dmesg, init), line by line.
     vm.onOutput((bytes) => {
@@ -495,7 +501,7 @@ export async function bootLinux(status: Status) {
   await keepConfig();
   // The panel's pages take their WebSocket from here (the bridge injects the shim that
   // asks for it): Next's dev client needs one to the guest, for HMR and to hydrate.
-  Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port) as any, NEXT_PORT, "/preview", METRO_ROOT) });
+  Object.assign(window, { __factoryWS: guestWebSocket((port) => vm.connect(port), NEXT_PORT, "/preview", METRO_ROOT) });
   const st = vm.stats?.() as { cpus?: number } | undefined;
   setRunning({ cpus: st?.cpus ?? cpus, memoryMiB: vm.memoryMiB ?? cfg.memoryMiB });
   // The guest's network (src/guestNet.ts): set up beside the first prompt, not in front of it.
@@ -1025,7 +1031,7 @@ export async function guestExec(cmd: string, args: string[], opts: { input?: Uin
 }
 
 /** Adds a host command: a program in the guest named `name` that this page answers (unkernel's addCommand). */
-export const addHostCommand = (name: string, handler: (ctx: any) => unknown) => (vm as unknown as { addCommand(n: string, h: (ctx: any) => unknown): Promise<void> }).addCommand(name, handler);
+export const addHostCommand = (name: string, handler: HostCommand) => (vm as unknown as { addCommand(n: string, h: HostCommand): Promise<void> }).addCommand(name, handler);
 
 /** True once bootLinux() has finished. */
 export const linuxBooted = () => vm !== undefined;

@@ -1,7 +1,7 @@
 // One package's page inside the Packages dialog: what it is, what it adds, what it may do, and
 // where its code lives, from the hub's listing (or the installed copy). Install opens the
 // permission sheet, which checks the exact version first; an install link opens it at once.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowLeft, Check, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,10 @@ export function PackagePage({ spec, autoInstall, entries, installed, onBack }: {
   // An install link opens the sheet once the installed list is in (not for one already here);
   // the sheet still asks before anything is kept.
   const [asked, setAsked] = useState(false);
-  useEffect(() => {
-    if (!autoInstall || asked || !installed) return;
+  if (autoInstall && !asked && installed) {
     setAsked(true);
     if (!mine) setSheet(true);
-  }, [autoInstall, asked, installed, mine]);
+  }
   // A link pinned to a version installs that version; otherwise the listing's pin.
   const installSpec = parseSource(spec, { pinned: true }) ? spec : listed?.source ?? spec;
 

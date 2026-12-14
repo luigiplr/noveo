@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +16,9 @@ const mib = (n: number) => (n < 2 ** 20 ? `${Math.max(1, Math.round(n / 1024))} 
 export async function pickFolder() {
   if (canPickDirectory()) {
     try {
-      const dir = await (window as any).showDirectoryPicker({ id: "v0id-import", mode: "read" });
+      // Chromium only, so not in TypeScript's DOM types.
+      const picker = window as unknown as { showDirectoryPicker(o: { id: string; mode: "read" }): Promise<FileSystemDirectoryHandle> };
+      const dir = await picker.showDirectoryPicker({ id: "v0id-import", mode: "read" });
       openSource({ kind: "folder", picked: await fromDirectoryHandle(dir) });
     } catch (e) {
       if ((e as DOMException).name !== "AbortError") console.warn("[import]", e);
@@ -40,18 +42,16 @@ export function ImportFolderDialog() {
   const [pct, setPct] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { lines, log, clear } = useLog();
-  const last = useRef<Picked | undefined>(undefined);
-
-  useEffect(() => {
-    if (picked && picked !== last.current) {
-      last.current = picked;
-      setName(picked.name);
-      setWithGit(false);
-      setError(null);
-      setPct(null);
-      clear();
-    }
-  }, [picked]);
+  // Another folder: start over with its name.
+  const [last, setLast] = useState<Picked | undefined>(undefined);
+  if (picked && picked !== last) {
+    setLast(picked);
+    setName(picked.name);
+    setWithGit(false);
+    setError(null);
+    setPct(null);
+    clear();
+  }
 
   const files = picked ? selected(picked, withGit) : [];
   const bytes = totalBytes(files);

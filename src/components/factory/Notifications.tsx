@@ -39,9 +39,11 @@ export function turnOutcome(chat: ChatItem[], startedAt: number | null): Paramet
 function useTurnEvents() {
   const busy = useFactory((s) => s.busy);
   const started = useFactory((s) => s.turnStartedAt);
-  // Kept from the render: by the time the effect runs, the turn may be over and the store's start gone.
+  // Kept while the turn runs: once it's over, the store's start is gone.
   const startedAt = useRef<number | null>(null);
-  if (busy && started && startedAt.current === null) startedAt.current = started;
+  useEffect(() => {
+    if (busy && started && startedAt.current === null) startedAt.current = started;
+  }, [busy, started]);
   useEffect(() => {
     if (busy) {
       startedAt.current ??= Date.now();

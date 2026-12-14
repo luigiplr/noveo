@@ -66,7 +66,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
       }
 
       #emit(type: string, e: Event) {
-        const handler = (this as any)["on" + type];
+        const handler = (this as unknown as Record<string, ((ev: Event) => unknown) | null | undefined>)["on" + type];
         // Re-dispatch a fresh event of the same kind (an event can be dispatched once).
         const copy = "data" in e ? new W.MessageEvent(type, { data: (e as MessageEvent).data }) : "code" in e ? new W.CloseEvent(type, { code: (e as CloseEvent).code, reason: (e as CloseEvent).reason, wasClean: (e as CloseEvent).wasClean }) : new W.Event(type);
         handler?.call(this, copy);

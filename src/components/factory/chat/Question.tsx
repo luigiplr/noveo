@@ -14,9 +14,10 @@ export function QuestionCard() {
   const [picked, setPicked] = useState<string[]>([]);
   const [typed, setTyped] = useState<string[]>([]);
   const first = useRef<HTMLButtonElement>(null);
+  // A new question starts with nothing picked, and takes the focus.
+  const [shownId, setShownId] = useState(q?.id);
+  if (shownId !== q?.id) { setShownId(q?.id); setPicked([]); setTyped([]); }
   useEffect(() => {
-    setPicked([]);
-    setTyped([]);
     first.current?.focus({ preventScroll: true });
   }, [q?.id]);
   if (!q) return null;
