@@ -205,7 +205,7 @@ function PlanDialog({ open, onOpenChange, plan, card, locked, drafting, canBuild
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg">
+      <DialogContent size="lg" className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{plan.title}</DialogTitle>
           <DialogDescription>{plan.summary ?? count}</DialogDescription>
