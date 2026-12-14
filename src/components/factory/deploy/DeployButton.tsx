@@ -9,6 +9,7 @@ import { deployRun, fixtureMode, useDeployRun } from "@/deploy/state";
 import { feedSync, useSyncStatus, type SyncStatus } from "@/deploy/sync";
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
+import { SecurityHost } from "../security/SecurityHost";
 
 /** Feeds Keep in sync the state it waits on (src/deploy/sync.ts). Mounted once, with the button. */
 function useDeploySync() {
@@ -145,6 +146,7 @@ export function DeployButton() {
           <DeployDialog open={open} onOpenChange={setOpen} />
         </Suspense>
       )}
+      <SecurityHost />
     </>
   );
 }

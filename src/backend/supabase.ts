@@ -61,3 +61,7 @@ export async function supabaseAnonKey(token: string, ref: string, signal?: Abort
 /** Runs SQL on the project's database as its owner (Management API, POST /database/query). */
 export const supabaseQuery = (token: string, ref: string, query: string) =>
   call<unknown>(token, `/projects/${encodeURIComponent(ref)}/database/query`, { method: "POST", body: JSON.stringify({ query }) });
+
+/** Supabase's security advisor (its Splinter lints). Marked experimental by Supabase. */
+export const supabaseSecurityLints = (token: string, ref: string) =>
+  call<{ lints?: unknown[] }>(token, `/projects/${encodeURIComponent(ref)}/advisors/security`).then((r) => r?.lints ?? []);

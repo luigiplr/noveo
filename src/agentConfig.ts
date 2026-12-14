@@ -49,7 +49,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
   },
   {
     id: "review", label: "Review", note: "Check the page before calling it done",
-    tools: [{ name: "audit_page", label: "Accessibility check" }, { name: "design_review", label: "Design review" }],
+    tools: [{ name: "audit_page", label: "Accessibility check" }, { name: "design_review", label: "Design review" }, { name: "security_check", label: "Security check" }],
   },
   {
     id: "web", label: "Web and docs", note: "Search the docs and the web", mcp: "v0id-browser",
