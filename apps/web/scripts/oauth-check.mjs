@@ -60,12 +60,10 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
       return realFetch(...args); // the app's unrelated model-price and disk requests carry on
     };
     try {
-      const { exchange: openAIExchange } = await import("/src/ui/oauth/openai.ts");
       const { exchange: anthropicExchange } = await import("/src/ui/oauth/anthropicOAuth.ts");
       const { openAIResponsesFetch } = await import("/src/ui/oauth/openaiResponses.ts");
       const { modelFetch } = await import("/src/ui/modelNetwork.ts");
       const { anthropicMessagesFetch } = await import("/src/ui/oauth/anthropicMessages.ts");
-      const openai = await openAIExchange("bad", "v".repeat(43), "client").then(() => "accepted", (e) => e.message);
       const anthropic = await anthropicExchange("bad#verifier", "verifier").then(() => "accepted", (e) => e.message);
       const response = await openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", body: "{}" });
       const customNet = await modelFetch({ preset: "custom", baseUrl: "https://models.example/v1", network: "relay" });
@@ -75,26 +73,23 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
         method: "POST", headers: { authorization: "Bearer sk-ant-oat-test" },
         body: JSON.stringify({ model: "claude-sonnet-5-5", messages: [{ role: "user", content: "Hi" }], stream: true }),
       });
-      return { openai, anthropic, status: response.status, customStatus: customResponse.status, anthropicStatus: anthropicResponse.status, anthropicHeaders: requests.at(-1).headers, urls: requests.map((r) => r.url), direct };
+      return { anthropic, status: response.status, customStatus: customResponse.status, anthropicStatus: anthropicResponse.status, anthropicHeaders: requests.at(-1).headers, urls: requests.map((r) => r.url), direct };
     } finally {
       window.fetch = realFetch;
       window.removeEventListener("message", listen);
     }
   });
-  check("openai, anthropic + any custom provider: relay transport, never direct fetch",
-    result.openai === "relay probe" && result.anthropic === "relay probe" && result.status === 400 && result.customStatus === 400 && result.anthropicStatus === 400 && result.direct.length === 0 &&
+  check("anthropic, Codex + any custom provider: relay transport, never direct fetch",
+    result.anthropic === "relay probe" && result.status === 400 && result.customStatus === 400 && result.anthropicStatus === 400 && result.direct.length === 0 &&
     result.anthropicHeaders.some(([k, v]) => k === "user-agent" && v.startsWith("claude-cli/")) &&
-    JSON.stringify(result.urls) === JSON.stringify(["https://auth.openai.com/api/accounts/oauth/token", "https://console.anthropic.com/v1/oauth/token", "https://api.openai.com/v1/responses", "https://models.example/v1/models", "https://api.anthropic.com/v1/messages"]),
+    JSON.stringify(result.urls) === JSON.stringify(["https://console.anthropic.com/v1/oauth/token", "https://api.openai.com/v1/responses", "https://models.example/v1/models", "https://api.anthropic.com/v1/messages"]),
     JSON.stringify(result));
   // Clear the mocked extension and its cached presence before the live provider checks.
   await page.reload();
 }
 
-// --- ChatGPT: the account's dynamic public client, the agent's Codex sign-in -----------------
+// --- ChatGPT: the agent's Codex sign-in ------------------------------------------------------
 {
-  const installation = "00000000-0000-0000-0000-000000000001";
-  const u = new URL(await page.evaluate(async (id) => (await import("/src/ui/oauth/openai.ts")).authorizeUrl("openai-state", "v".repeat(43), "n".repeat(43), id), installation));
-  check("openai: authorize URL", u.origin + u.pathname === "https://auth.openai.com/api/accounts/authorize" && u.searchParams.get("client_id") === "dynamic_agent_client" && u.searchParams.get("redirect_uri") === `${URL_}oauth/callback` && u.searchParams.get("resource") === "https://api.openai.com/v1" && u.searchParams.get("code_challenge_method") === "S256" && u.searchParams.get("ext_agent_host_id") === `urn:uuid:${installation}`, u.search);
   // The agent's sign-in is Codex's (paste back the localhost:1455 address): another sign-in's address is refused.
   const codex = await page.evaluate(async () => {
     let url = "";

@@ -1,11 +1,11 @@
-// The account menu's way in, for someone not signed in: one click to ChatGPT, GitHub or Google
+// The account menu's way in, for someone not signed in: one click to GitHub or Google
 // (each a popup, so it starts from the click), and the rest (email, passkey) in Settings.
 // An account is only for Pro's hosting and credits; the card says so, and nothing else asks.
 import { toast } from "sonner";
 import { ChevronRight } from "lucide-react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { signInChatGPT, signInSocial } from "@/account/signIn";
+import { signInSocial } from "@/account/signIn";
 import { Mark } from "../Mark";
 import { BrandMark, MARK_PATHS } from "./SignInPanel";
 
@@ -22,11 +22,6 @@ export function SignInCard({ onMore }: { onMore: () => void }) {
         </div>
       </div>
       <div className="mt-3 grid gap-1.5">
-        <DropdownMenuItem asChild className="p-0 focus:bg-transparent">
-          <Button className="h-8 w-full" onClick={() => void signInChatGPT().catch(failed)}>
-            <BrandMark path={MARK_PATHS.openai} /> Continue with ChatGPT
-          </Button>
-        </DropdownMenuItem>
         <div className="grid grid-cols-2 gap-1.5">
           {(["github", "google"] as const).map((p) => (
             <DropdownMenuItem key={p} asChild className="p-0 focus:bg-transparent">

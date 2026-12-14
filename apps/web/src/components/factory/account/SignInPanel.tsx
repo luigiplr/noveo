@@ -4,7 +4,7 @@ import { ArrowLeft, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MARKS } from "@/components/factory/providerMarks";
-import { sendEmailCode, signInChatGPT, signInPasskey, signInSocial, verifyEmailCode, type SocialId } from "@/account/signIn";
+import { sendEmailCode, signInPasskey, signInSocial, verifyEmailCode, type SocialId } from "@/account/signIn";
 import { cn } from "@/ui/utils";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -14,18 +14,16 @@ export function BrandMark({ path, className }: { path: string; className?: strin
 
 export const MARK_PATHS = { openai: MARKS.openai, github: siGithub.path, google: siGoogle.path } as const;
 
-type Busy = "chatgpt" | SocialId | "email" | "code" | "passkey" | null;
+type Busy = SocialId | "email" | "code" | "passkey" | null;
 
 /**
- * Sign in to a Noveo account (Pro's hosting and credits; Free never needs one). ChatGPT first,
- * then GitHub and Google, an emailed code, or a passkey. `onChatGPT` gets the chance to also use
- * the ChatGPT sign-in for the agent.
+ * Sign in to a Noveo account (Pro's hosting and credits; Free never needs one): GitHub or
+ * Google, an emailed code, or a passkey.
  */
-export function SignInPanel({ title = "Sign in to Noveo", line, onChatGPT, className }: {
+export function SignInPanel({ title = "Sign in to Noveo", line, className }: {
   /** `null` leaves the heading out, where the page already names it. */
   title?: string | null;
   line?: string;
-  onChatGPT?: (useForAgent: () => Promise<void>) => void;
   className?: string;
 }) {
   const [busy, setBusy] = useState<Busy>(null);
@@ -97,9 +95,6 @@ export function SignInPanel({ title = "Sign in to Noveo", line, onChatGPT, class
           {line && <p className="text-xs leading-relaxed text-muted-foreground">{line}</p>}
         </div>
       )}
-      <Button className="h-10 w-full" disabled={!!busy} onClick={() => void run("chatgpt", async () => { const r = await signInChatGPT(); onChatGPT?.(r.useForAgent); })}>
-        {busy === "chatgpt" ? <Spinner className="size-4" /> : <BrandMark path={MARK_PATHS.openai} />} Continue with ChatGPT
-      </Button>
       <div className="grid grid-cols-2 gap-2">
         {(["github", "google"] as const).map((p) => (
           <Button key={p} variant="outline" className="h-10" disabled={!!busy} onClick={() => void run(p, () => signInSocial(p))}>

@@ -1,25 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, LogOut, Mail, Plus } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PRO_LIVE, useAccount } from "@/account/session";
 import {
-  addPasskey, deleteAccount, listLinked, listPasskeys, removePasskey, signInChatGPT, signInSocial, signOut, unlink,
+  addPasskey, deleteAccount, listLinked, listPasskeys, removePasskey, signInSocial, signOut, unlink,
   type LinkedAccount, type PasskeyRow,
 } from "@/account/signIn";
-import { getState } from "@/ui/factory";
 import { AccountAvatar } from "./AccountAvatar";
 import { BrandMark, MARK_PATHS, SignInPanel } from "./SignInPanel";
 import { Sites } from "./Sites";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
-
-/** A first ChatGPT sign-in with no model set up yet also becomes the agent's model. */
-export function chatgptForAgent(makeAgentModel: () => Promise<void>) {
-  if (!getState().settings.unset) return;
-  void makeAgentModel().then(() => toast("ChatGPT is your model now", { description: "It stays in this browser." }), () => {});
-}
 
 const SOCIAL = [
   { id: "openai", label: "ChatGPT", mark: MARK_PATHS.openai },
@@ -42,7 +34,7 @@ export function AccountSettings() {
           description={`You don't need one. Every feature works on your own keys and hosts. ${PRO_LIVE ? "An account is for what Pro adds: hosting on noveo.site and model credits." : "Hosting on noveo.site and model credits will come with an account."} Your code, chats and keys stay in this browser.`}
           className="pr-8"
         />
-        <SignInPanel title={null} onChatGPT={chatgptForAgent} className="rounded-lg border bg-card p-5" />
+        <SignInPanel title={null} className="rounded-lg border bg-card p-5" />
       </div>
     );
   }
@@ -102,6 +94,8 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
         <div className="divide-y rounded-lg border">
           {SOCIAL.map((s) => {
             const row = linked?.find((a) => a.providerId === s.id);
+            // ChatGPT no longer signs in to an account (OpenAI won't return to noveo.dev): only an older link shows, to remove.
+            if (s.id === "openai" && !row) return null;
             return (
               <div key={s.id} className="flex h-11 items-center gap-2.5 px-3.5 text-ui">
                 <BrandMark path={s.mark} className="size-3.5" />
@@ -110,7 +104,7 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
                 {linked !== null && (row ? (
                   <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={!!busy || ways <= 1} onClick={() => void run(`unlink:${s.id}`, () => unlink(row.accountId))}>Remove</Button>
                 ) : (
-                  <Button variant="outline" size="xs" disabled={!!busy} onClick={() => void run(`link:${s.id}`, () => (s.id === "openai" ? signInChatGPT() : signInSocial(s.id, { link: true })))}>
+                  <Button variant="outline" size="xs" disabled={!!busy} onClick={() => void run(`link:${s.id}`, () => signInSocial(s.id as "github" | "google", { link: true }))}>
                     {busy === `link:${s.id}` && <Spinner className="size-3" />} Connect
                   </Button>
                 ))}

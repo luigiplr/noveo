@@ -1,9 +1,6 @@
 // Every way into a Noveo account, and what Settings › Noveo does with one. OAuth runs in a
 // popup (src/ui/oauth/core.ts popupSignIn): a redirect would reload the tab and stop Linux.
-import { abortError, popupSignIn, randomSecret } from "@/ui/oauth/core";
-import { adoptTokens, authorizeUrl, installationId } from "@/ui/oauth/openai";
-import { updateSettings } from "@/ui/factory";
-import { configFor, saveProviderConfig } from "@/ui/settings";
+import { abortError, popupSignIn } from "@/ui/oauth/core";
 import { authClient, must } from "./client";
 import { clearSession, signedIn } from "./session";
 
@@ -31,39 +28,6 @@ export async function signInSocial(provider: SocialId, { link = false, signal }:
   }, { signal });
   failIf(params);
   return signedIn();
-}
-
-/**
- * ChatGPT: the popup gets OpenAI's code, our Worker trades it (worker/auth/chatgpt.ts). The
- * result can also become this browser's ChatGPT sign-in for the agent (`useForAgent`).
- */
-export async function signInChatGPT({ signal }: { signal?: AbortSignal } = {}) {
-  let verifier = "";
-  const params = await popupSignIn(async (state) => {
-    verifier = await randomSecret();
-    return authorizeUrl(state, verifier, await randomSecret(), await installationId());
-  }, { signal });
-  failIf(params);
-  const code = params.get("code"), clientId = params.get("client_id");
-  if (!code || !clientId) throw new Error("OpenAI sent no sign-in code. Try again.");
-  const r = await fetch("/api/auth/sign-in/chatgpt", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, clientId, codeVerifier: verifier }),
-    signal,
-  });
-  const body = (await r.json().catch(() => null)) as { tokens?: unknown; message?: string } | null;
-  if (!r.ok) throw new Error(body?.message || "ChatGPT sign-in didn't finish. Try again.");
-  const user = await signedIn();
-  // Also this browser's ChatGPT sign-in for the agent, and the model source.
-  const useForAgent = async () => {
-    await adoptTokens(body?.tokens, clientId);
-    const next = configFor("oauth-openai");
-    updateSettings(next);
-    saveProviderConfig(next);
-  };
-  return { user, useForAgent };
 }
 
 export async function sendEmailCode(email: string) {

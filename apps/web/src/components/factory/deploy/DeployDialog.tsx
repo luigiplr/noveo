@@ -31,7 +31,6 @@ import { waiveSecurity } from "@/security/store";
 import { Logo } from "./Logo";
 import { NoveoAccountRow, NoveoTarget } from "./NoveoTarget";
 import { SignInPanel } from "../account/SignInPanel";
-import { chatgptForAgent } from "../account/AccountSettings";
 import { PRO_LIVE, useAccount } from "@/account/session";
 
 import { Spinner } from "@/components/ui/spinner";
@@ -215,7 +214,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <div className="h-9" />
           ) : (
             <>
-              {target === "noveo" && (account ? <NoveoAccountRow email={account.email} name={account.name} /> : <SignInPanel title="Sign in to host on Noveo" line="Your code, chats and keys stay in this browser. We keep your email and the sites you publish." onChatGPT={chatgptForAgent} />)}
+              {target === "noveo" && (account ? <NoveoAccountRow email={account.email} name={account.name} /> : <SignInPanel title="Sign in to host on Noveo" line="Your code, chats and keys stay in this browser. We keep your email and the sites you publish." />)}
               {t.liveSite && <WpLivePanel site={site} folders={folders} pick={pick} onPick={setPick} />}
               {tokenTarget && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} />)}
               {connected && !t.liveSite && (
