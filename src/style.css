@@ -253,12 +253,14 @@
 .pane-scene-code svg { opacity: 0.5; }
 .pane-scene-code svg [data-accent] { fill: var(--agent); }
 
-/* A reply that streams ends in a soft caret (ChatPane's AssistantMessage, data-streaming). */
-[data-streaming] .chat-md > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
-[data-streaming] .chat-md > :is(ul, ol):last-child > li:last-child::after {
+/* A reply that streams ends in a soft caret (ChatPane's AssistantMessage, data-streaming). One
+   message holds a text part between each run of tools; only the last one, the part still
+   streaming, gets it. */
+[data-streaming] .chat-md:last-child > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
+[data-streaming] .chat-md:last-child > :is(ul, ol):last-child > li:last-child::after {
   content: ""; display: inline-block; width: 0.45em; height: 1.05em; margin-left: 0.15em; vertical-align: -0.15em;
   border-radius: 1px; background: currentColor; opacity: 0.55; animation: chat-caret 1s ease-in-out infinite;
 }
 @keyframes chat-caret { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.12; } }
-@media (prefers-reduced-motion: reduce) { [data-streaming] .chat-md > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
-[data-streaming] .chat-md > :is(ul, ol):last-child > li:last-child::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { [data-streaming] .chat-md:last-child > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
+[data-streaming] .chat-md:last-child > :is(ul, ol):last-child > li:last-child::after { animation: none; } }

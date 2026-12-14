@@ -29,6 +29,8 @@ export function ProjectSwitcher() {
   const projects = useFactory((s) => s.projects);
   const projectId = useFactory((s) => s.projectId);
   const busy = useFactory((s) => s.busy);
+  // The list can show from last time before Linux is up (src/ui/factory.ts start); switching waits for it.
+  const ready = useFactory((s) => s.linuxReady);
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [instructions, setInstructions] = useState(false);
@@ -69,13 +71,14 @@ export function ProjectSwitcher() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 p-1">
-        {busy && <p className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">The agent is working. You can switch when it's done.</p>}
+        {busy ? <p className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">The agent is working. You can switch when it's done.</p>
+          : !ready && <p className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Linux is starting. You can switch in a moment.</p>}
         <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">Recent</div>
         {recent.map((p) => (
           <DropdownMenuItem
             key={p.id}
-            onSelect={() => { if (p.id !== projectId && !busy && !p.elsewhere) void run("open", () => openProject(p.id)); }}
-            disabled={(busy && p.id !== projectId) || p.elsewhere}
+            onSelect={() => { if (p.id !== projectId && !busy && ready && !p.elsewhere) void run("open", () => openProject(p.id)); }}
+            disabled={((busy || !ready) && p.id !== projectId) || p.elsewhere}
             className="gap-2 text-ui"
           >
             <ProjectMark kind={p.kind} className={cn("size-3.5", p.id === projectId ? "text-foreground" : "text-muted-foreground")} />

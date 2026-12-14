@@ -1317,6 +1317,9 @@ export async function start() {
   // IndexedDB, not Linux (which tells which project is open, and corrects this if it changed).
   const lastProject = prefs.get<string | null>("project", null);
   if (lastProject) { set({ projectId: lastProject }); void loadChat(); }
+  // The project switcher shows the list from last time at once; Linux corrects it when it's up.
+  const lastList = prefs.get<linux.Project[]>("projects", []);
+  if (lastList.length && !state.projects.length) set({ projects: lastList.map((p) => ({ ...p, elsewhere: false })) });
   void refreshPrices();
   // Whether ChatGPT and the other sign-ins (src/ui/oauth) are signed in, read from IndexedDB.
   // Their status isn't in the store, so a fresh settings object makes the setup card and
@@ -1513,6 +1516,7 @@ export async function refreshProjects() {
     const projects = linux.listProjects ? await linux.listProjects() : [];
     set({ projects, projectId: projects.find((p) => p.current)?.id ?? state.projectId ?? "default" });
     prefs.set("project", state.projectId);
+    prefs.set("projects", projects);
   } catch (e) {
     console.warn("[factory] projects", e);
     set({ projectId: state.projectId ?? "default" });
