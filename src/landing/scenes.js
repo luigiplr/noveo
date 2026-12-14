@@ -8,9 +8,18 @@
 //   bStack   the browser tab taken apart in 3D: your app, fx, Node and Next.js, Linux, your files
 //   bModels  provider logos round the mark, a stream of points from the active one
 //   bWall    requests breaking on a wall; the extension and the Relay app going round it to a globe
-//   bDeploy  your app's window streaming out to each place it can go, one at a time (the list lights too)
+//   bDeploy  your app built, bundled into a package and shipped to each host in turn (deploy3d.js)
 //   bClose   "Build in private." in points over the page's own heading, a padlock beside it
+//   bMark    the mark in the nav, in points (mark.js)
+//   bNav     the nav's active pill in points, gliding to the section in view (navpill.js)
+//   bStars   faint twinkling stars over the hero's sky (stars.js)
+//   bRidge   the hero's ridges at dusk, a shader rather than points (ridge.js)
 import * as THREE from "three";
+import { makeRidge } from "./ridge.js";
+import { DEPLOY_VERT, DEPLOY_PERIOD, DEPLOY_STAGES, deployPoints } from "./deploy3d.js";
+import { MARK_VERT, markPoints } from "./mark.js";
+import { makeStars } from "./stars.js";
+import { NAV_VERT, navPoints } from "./navpill.js";
 
 /**
  * Mounts every scene under `root`. `logos`: the six providers' paths (24-unit icons) as
@@ -429,21 +438,22 @@ export function mountScenes(root, logos) {
       // [data-close-word] spans: their boxes and font size set where each goes); "private." glows.
       // The padlock gathers beside it when there is room.
       const pts = [];
-      field(w, h, Math.round(w * h / 1500), pts);
-      const c = root.querySelector(".l-close canvas")?.getBoundingClientRect();
+      const c = root.querySelector('canvas[data-scene="bClose"]')?.getBoundingClientRect();
       let right = 0, midY = h * 0.42, size = 0;
       root.querySelectorAll("[data-close-word]").forEach((el) => {
         const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
         if (!c || !r.width) return;
         const fs = parseFloat(cs.fontSize), x = r.left - c.left, y = r.top - c.top + r.height / 2;
         const lit = el.dataset.closeWord === "lit";
-        textPoints(el.textContent.trim(), x, y, fs, 0.55, 700, '"Geist Variable", ui-sans-serif, system-ui, sans-serif', 160, -0.06)
+        // In the heading's own face, weight and tracking, so the points sit on its letters.
+        const track = cs.letterSpacing === "normal" ? 0 : parseFloat(cs.letterSpacing) / fs;
+        textPoints(el.textContent.trim(), x, y, fs, 0.55, cs.fontWeight, cs.fontFamily, 160, track)
           .forEach((p) => pts.push({ x: p.x, y: p.y, kind: lit ? 1 : 0, delay: rand() * 0.8, from: [p.x + (rand() - 0.5) * w * 0.5, p.y + (rand() - 0.5) * h * 0.8] }));
         right = Math.max(right, r.right - c.left); midY = y; size = fs;
       });
       // The padlock, right of the heading, if it fits.
       const S = Math.max(size * 1.15, 90), cx = right + S * 0.95, cy = midY - S * 0.05;
-      if (cx + S * 0.6 < w) {
+      if (logos.padlock !== false && cx + S * 0.6 < w) {
         const from = () => [cx + (rand() - 0.5) * S * 3, cy + (rand() - 0.5) * S * 2.4];
         for (let i = 0; i < 900; i++) {
           const t = rand(), a = Math.PI + t * Math.PI, r = S * 0.3 + (rand() - 0.5) * S * 0.07;
@@ -469,14 +479,14 @@ export function mountScenes(root, logos) {
   };
 
   // The exploded tab.
-  const LAYERS = [{ name: "Your app", y: 1.2 }, { name: "fx agent", y: 0.6 }, { name: "Node and Next.js", y: 0.0 }, { name: "Linux", y: -0.6 }, { name: "Your files", y: -1.2 }];
+  const LAYERS = [{ name: "Your app", y: 1.5 }, { name: "fx agent", y: 0.75 }, { name: "Node and Next.js", y: 0.0 }, { name: "Linux", y: -0.75 }, { name: "Your files", y: -1.5 }];
   // The logos the layers show: fx (its own viewBox), Next.js, Node.js and WebAssembly.
   const MARK_PATHS = logos;
   const PW = 2.4, PD = 1.5;
   function stack3D() {
     const pts = [];
     // Your AI provider: above the stack, in the labels' column, where the pulses from fx arc out to.
-    const prov = [2.15, 2.05, PD / 2];
+    const prov = [2.15, 2.45, PD / 2];
     const put = (x, z, kind, layerY) => pts.push({ x, y: 0, z, kind, open: layerY, from: [(rand() - 0.5) * 8, (rand() - 0.5) * 5, (rand() - 0.5) * 6], ph: rand(), delay: rand() });
     const outline = (layerY, n) => { for (let i = 0; i < n; i++) { const [x, z] = onRoundRect(-PW / 2, -PD / 2, PW, PD, 0.12, rand()); put(x, z, 0, layerY); } };
     const rectFill = (x0, z0, w, d, n, layerY, kind = 0) => { for (let i = 0; i < n; i++) put(x0 + rand() * w, z0 + rand() * d, kind, layerY); };
@@ -570,6 +580,48 @@ export function mountScenes(root, logos) {
     const caret = spec.caret ? spec.caret.slice().sort((a, b) => a.ord - b.ord) : null;
     return { scene, camera, u: mat.uniforms, geo, mat, spec, caret, w, h };
   }
+  function makeNav(w, h, tone) {
+    seed = 55;
+    const pts = navPoints(rand), n = pts.length;
+    const pos = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => info.set(p, i * 4));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(NAV_VERT, tone, { uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uOn: { value: 0 } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { nav: true }, w, h };
+  }
+  function makeMark(w, h, tone) {
+    seed = 99;
+    const pts = markPoints(w, h, rand), n = pts.length;
+    const pos = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => { pos.set([p.x, p.y, 0], i * 3); info.set([p.tint, rand(), 0, 0], i * 4); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(MARK_VERT, tone, {});
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { mark: true }, w, h };
+  }
+  function makeDeploy(w, h, tone) {
+    seed = 777;
+    const sample = (d, keep) => pathPoints(d, 0, 0, 1, keep);
+    const pts = deployPoints(logos.targets, sample, onRoundRect, rand), n = pts.length;
+    const pos = new Float32Array(n * 3), from = new Float32Array(n * 3), cube = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => { pos.set(p.p, i * 3); from.set(p.from, i * 3); cube.set(p.cube, i * 3); info.set(p.info, i * 4); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aFrom", new THREE.BufferAttribute(from, 3));
+    geo.setAttribute("aCube", new THREE.BufferAttribute(cube, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(DEPLOY_VERT, tone, { uActive: { value: 0 } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { deploy: true }, w, h };
+  }
   function make3D(w, h, tone) {
     seed = 4242;
     const { pts, prov } = stack3D(), n = pts.length;
@@ -601,7 +653,7 @@ export function mountScenes(root, logos) {
     if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); }
     v.canvas.width = Math.round(w * dpr); v.canvas.height = Math.round(h * dpr);
     const keep = v.built ? v.t0 : performance.now();
-    v.built = v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
+    v.built = v.name === "bRidge" ? makeRidge(w, h) : v.name === "bDeploy" ? makeDeploy(w, h, tone) : v.name === "bMark" ? makeMark(w, h, tone) : v.name === "bStars" ? makeStars(w, h, dpr) : v.name === "bNav" ? makeNav(w, h, tone) : v.name === "aStack" || v.name === "bStack" ? make3D(w, h, tone) : make2D(v.name, w, h, tone);
     v.built.tone = tone;
     v.t0 = keep;
     if (v.labels && v.built.spec.three && !v.labelEls) {
@@ -618,13 +670,43 @@ export function mountScenes(root, logos) {
     const u = b.u;
     u.uTime.value = t;
     const w = b.w, h = b.h;
-    if (b.spec.three) {
+    if (b.spec.ridge) {
+      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.04; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.04;
+      u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
+    } else if (b.spec.nav) {
+      // Glide the pill to the link for the section in view; fade it when there is none.
+      const link = v.canvas.parentElement.querySelector('a[aria-current="true"]');
+      const to = b.rect ?? [0, 0, 0, 0];
+      if (link) {
+        const c = v.canvas.getBoundingClientRect(), r = link.getBoundingClientRect();
+        const want = [r.left - c.left, r.top - c.top, r.width, r.height];
+        b.rect = b.rect ? b.rect.map((x, i) => x + (want[i] - x) * (reduced ? 1 : 0.16)) : want;
+      }
+      b.on = (b.on ?? 0) + ((link ? 1 : 0) - (b.on ?? 0)) * (reduced ? 1 : 0.12);
+      u.uRect.value.set(...(b.rect ?? to)); u.uOn.value = b.on;
+    } else if (b.spec.stars) {
+      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.03; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.03;
+      u.uLean.value.set(-v.lean[0], -v.lean[1]);
+    } else if (b.spec.deploy) {
+      // Reduced motion: one still frame with the app built and the first host lit.
+      const tt = reduced ? 1.9 : t, act = Math.floor(tt / DEPLOY_PERIOD) % 5, c = tt % DEPLOY_PERIOD;
+      if (act !== v.act) { v.act = act; v.cycleEls?.forEach((el, i) => el.classList.toggle("on", i === act)); }
+      const stage = DEPLOY_STAGES.reduce((s, at, i) => (c >= at ? i : s), 0);
+      if (stage !== v.stage) { v.stage = stage; stageEls.forEach((el, i) => el.classList.toggle("on", i === stage)); }
+      u.uTime.value = tt; u.uActive.value = act;
+      v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
+      const dist = 11.5 * Math.max(1, 1.6 / (w / h));
+      b.camera.aspect = w / h;
+      b.camera.position.set(0.4 + v.lean[0] * 0.9, 1.0 - v.lean[1] * 0.4, dist);
+      b.camera.lookAt(0.4, 0, 0);
+      b.camera.updateProjectionMatrix();
+    } else if (b.spec.three) {
       const narrow = w < 560, inHero = v.name === "aStack";
       u.uOpen.value = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.9) / 1.6)) ** 0.7;
       v.lean[0] += (v.pointer[0] - v.lean[0]) * 0.05; v.lean[1] += (v.pointer[1] - v.lean[1]) * 0.05;
       const yaw = (narrow ? -0.25 : -0.62) + (reduced ? 0 : Math.sin(t * 0.16) * 0.22) + v.lean[0] * 0.25;
       const pitch = (narrow ? 0.22 : 0.36) + v.lean[1] * 0.12;
-      const dist = inHero ? (w < 720 ? 12.5 : 10.5) : 9.4;
+      const dist = inHero ? (w < 720 ? 12.5 : 10.5) : 10.6;
       b.camera.aspect = w / h;
       b.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
       if (inHero) b.camera.setViewOffset(w, h, w < 720 ? 0 : -w * 0.2, w < 720 ? -h * 0.18 : 0, w, h); else b.camera.clearViewOffset();
@@ -661,13 +743,16 @@ export function mountScenes(root, logos) {
         stageEls.forEach((el, i) => el.classList.toggle("on", i === stage));
       }
     }
-    if (w > bufW || h > bufH) { bufW = Math.max(bufW, w); bufH = Math.max(bufH, h); renderer.setSize(bufW, bufH, false); }
-    renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
+    // A scene may draw smaller than its canvas (spec.scale) and be scaled up as it's copied.
+    const k = b.spec.scale ?? 1, rw = Math.max(1, Math.round(w * k)), rh = Math.max(1, Math.round(h * k));
+    if (b.spec.ridge) u.uRes.value.set(rw * dpr, rh * dpr);
+    if (rw > bufW || rh > bufH) { bufW = Math.max(bufW, rw); bufH = Math.max(bufH, rh); renderer.setSize(bufW, bufH, false); }
+    renderer.setViewport(0, 0, rw, rh); renderer.setScissor(0, 0, rw, rh);
     renderer.clear();
     renderer.render(b.scene, b.camera);
     const src = renderer.domElement;
     v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height);
-    v.ctx.drawImage(src, 0, src.height - h * dpr, w * dpr, h * dpr, 0, 0, v.canvas.width, v.canvas.height);
+    v.ctx.drawImage(src, 0, src.height - rh * dpr, rw * dpr, rh * dpr, 0, 0, v.canvas.width, v.canvas.height);
   }
 
   let raf = 0;
@@ -703,7 +788,7 @@ export function mountScenes(root, logos) {
   canvasGL.addEventListener("webglcontextlost", onLost);
   canvasGL.addEventListener("webglcontextrestored", onRestored);
   let gone = false;
-  (document.fonts?.load('500 48px "Geist Mono Variable"') ?? Promise.resolve()).catch(() => {}).finally(() => { if (gone) return; views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } v.built = null; }); kick(); });
+  (document.fonts ? Promise.all([document.fonts.load('500 48px "Geist Mono Variable"'), document.fonts.load('300 48px "Spectral"')]) : Promise.resolve()).catch(() => {}).finally(() => { if (gone) return; views.forEach((v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); } v.built = null; }); kick(); });
   return {
     retone,
     dispose() {

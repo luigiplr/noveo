@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
-import { FxLogo } from "./FxLogo";
+import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
-import { CodeXml, Eye, PictureInPicture2, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
+import { CodeXml, Eye, Fullscreen, Maximize2, MessageSquare, Minimize2, Monitor, Moon, RotateCw, Settings2, Sun, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -332,9 +332,6 @@ function MobileTabs({ value, onChange, appUp }: { value: MobileTab; onChange: (v
 
 /** Both panes' headers: one height, one look. */
 /** A pane's header row. It fades in once on first paint, with the pane's content (motion-safe only). */
-function PaneHeader({ children }: { children: React.ReactNode }) {
-  return <div className="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b pr-2 pl-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">{children}</div>;
-}
 
 function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {
   const Icon = on ? Minimize2 : Maximize2;
@@ -350,44 +347,6 @@ function MaxButton({ on, onClick }: { on: boolean; onClick: () => void }) {
   );
 }
 
-/** Text tabs with a hairline under the active one, sitting on the header's bottom border. */
-function HeaderTabs<T extends string>({ value, onChange, options, popped }: { value: T; onChange: (v: T) => void; options: Array<[T, string, LucideIcon | null]>; popped?: (v: T) => boolean }) {
-  return (
-    // A segmented control: the tabs sit in a quiet track, the open one raised in it.
-    <div role="tablist" className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5 dark:bg-muted/40">
-      {options.map(([v, label, Icon]) => {
-        const on = value === v;
-        return (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(v)}
-            className={cn(
-              "flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium outline-none transition-[color,background-color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
-              on ? "bg-background text-foreground shadow-xs dark:bg-accent" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {Icon ? (
-              <>
-                <Icon className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
-                {label}
-              </>
-            ) : v === "terminal" ? (
-              <>
-                <SquareTerminal className={cn("size-3.5", on ? "opacity-80" : "opacity-60")} />
-                <FxLogo className="h-3" title={label} />
-              </>
-            ) : (
-              label
-            )}
-            {popped?.(v) && <PictureInPicture2 className="size-3 opacity-60" aria-label="in its own window" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
