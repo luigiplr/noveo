@@ -619,13 +619,15 @@ export async function askSmall(route: ModelRoute, model: string, instructions: s
     try {
       const turn = agent.session().prompt(prompt, { signal });
       for await (const ev of turn) if (ev.type === "text_delta") text += ev.delta;
-      await turn.result;
+      const r = await turn.result;
+      if (r.error && !text) throw new Error(typeof r.error === "string" ? r.error : JSON.stringify(r.error));
       return withoutModelEcho(text).trim();
     } finally {
       void Promise.resolve((agent as { close?: () => unknown }).close?.()).catch(() => {});
     }
   };
-  // A model without effort levels refuses one when the agent is made: it is asked plainly.
+  // A model without effort levels refuses one, when the agent is made or (a custom provider such
+  // as Aperture) at the first prompt (LIBFX_MODEL_UNSUPPORTED_EFFORT): it is asked plainly.
   try { return await ask(true); } catch (e) { if (signal?.aborted) throw e; return ask(false); }
 }
 

@@ -114,7 +114,8 @@ async function tryToken(token: string): Promise<Credential | "refused" | null> {
   const legacy: Legacy = { id: "legacy", token };
   const old = await pairedHealth(legacy);
   if (old && old !== "refused") { await save(legacy); setRelayUp(true); return legacy; }
-  return old;
+  // The Relay is up (it refused the signature): no answer to the old header is its CORS refusing it.
+  return old ?? "refused";
 }
 
 /** Pairs by hand with the token from the Relay's menu; an empty value unpairs. */
@@ -135,9 +136,13 @@ export async function relayHealth(): Promise<Health | null> {
   const cred = await credential().catch(() => null);
   if (!cred) return null;
   const health = await pairedHealth(cred);
-  if (health !== "refused") { setRelayUp(!!health); return health; }
+  // An updated Relay's CORS turns the old token header away before it can answer 401, which
+  // looks like no Relay at all: an old pairing tries its token as a signing key either way.
+  if (health !== "refused" && !(health === null && isLegacy(cred))) { setRelayUp(!!health); return health; }
   const fixed = isLegacy(cred) ? await tryToken(cred.token) : null;
   if (fixed && fixed !== "refused") return relayHealth();
+  // Nothing answered the old pairing or its token: no Relay is running.
+  if (health === null && !fixed) { setRelayUp(false); return null; }
   if (await relayPair()) return relayHealth();
   setRelayUp(false);
   return null;
