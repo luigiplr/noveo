@@ -137,10 +137,12 @@ fn main() {
             let toggle = MenuItemBuilder::with_id("toggle", "Stop relay").build(app)?;
             let update = MenuItemBuilder::with_id("update", "Check for updates…").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit Noveo Relay").build(app)?;
+            // The release version (tauri.conf.json), not Cargo's.
+            let version = MenuItemBuilder::with_id("version", format!("Version {}", app.package_info().version)).enabled(false).build(app)?;
             let menu = MenuBuilder::new(app)
                 .items(&[&status, &toggle, &copy, &update])
                 .separator()
-                .item(&quit)
+                .items(&[&version, &quit])
                 .build()?;
             let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon(false)).build(app)?;
             tray.on_menu_event(|app, event| {
