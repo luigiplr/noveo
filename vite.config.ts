@@ -51,6 +51,9 @@ function publicForBuild(): Plugin {
       this.emitFile({ type: "asset", fileName: "fzstd-sw.js", source: readFileSync(FZSTD_UMD) });
       // Where sign-in popups come back (src/ui/oauth/core.ts).
       this.emitFile({ type: "asset", fileName: "oauth/callback.html", source: readFileSync(new URL("./public/oauth/callback.html", import.meta.url)) });
+      // The Noveo Connect plugin (scripts/build-wp-plugin.mjs, run before this build), which
+      // Link a live site offers for download.
+      this.emitFile({ type: "asset", fileName: "wp/noveo-connect.zip", source: readFileSync(new URL("./public/wp/noveo-connect.zip", import.meta.url)) });
       // Hugging Face sign-in's client id on noveo.dev (src/ui/oauth/huggingface.ts).
       this.emitFile({ type: "asset", fileName: ".well-known/oauth-cimd", source: readFileSync(new URL("./public/.well-known/oauth-cimd", import.meta.url)) });
     },
