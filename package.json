@@ -25,7 +25,7 @@
     "lint:fix": "oxlint --type-aware --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "knip": "knip",
+    "knip": "knip --cache",
     "extension": "pnpm --filter @noveo/extension dev",
     "extension:build": "pnpm --filter @noveo/extension build && pnpm --filter @noveo/extension build:firefox",
     "extension:zip": "pnpm --filter @noveo/extension zip",

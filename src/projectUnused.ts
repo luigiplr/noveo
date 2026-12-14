@@ -4,6 +4,7 @@
 // them: it's a Node program (its parser and resolver are native), slower than oxlint, so it runs
 // when the agent asks, not after every turn. New projects ship a knip.jsonc where knip can't see a
 // use on its own (src/frameworks.ts); a project's own config always wins, as knip finds it itself.
+// --cache keeps each file's analysis in node_modules/.cache/knip: a second run is about twice as fast.
 
 import { TOOLS } from "./diagnostics.ts";
 
@@ -21,7 +22,7 @@ if ! { [ -x "${knip}" ] && [ "$(cat "$T/.version" 2>/dev/null)" = "${KNIP_VERSIO
   mkdir -p "$T" && (cd "$T" && echo '{"private":true}' > package.json && bun add knip@${KNIP_VERSION} >/tmp/noveo-knip.log 2>&1) && echo "${KNIP_VERSION}" > "$T/.version" || exit ${INSTALL_FAILED}
 fi
 [ -f package.json ] && [ -d node_modules ] || exit ${NO_PACKAGES}
-"${knip}" --no-progress --no-exit-code 2>&1`;
+"${knip}" --cache --no-progress --no-exit-code 2>&1`;
 }
 
 // knip's default reporter: a "Unused files (2)" heading, then one line per finding, which still
