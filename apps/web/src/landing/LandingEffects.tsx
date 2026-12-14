@@ -7,20 +7,21 @@ import "@fontsource/spectral/300.css";
 import "@fontsource/spectral/400.css";
 import type { SceneLogos } from "./scenes.js";
 
-export function LandingEffects({ logos, sections }: { logos: SceneLogos; sections: string[] }) {
+/** `sections`: each section's id and the nav link (its href's id) it lights, in page order. */
+export function LandingEffects({ logos, sections }: { logos: SceneLogos; sections: Array<[string, string]> }) {
   useEffect(() => {
     // The section crossing the upper third of the window. Set on the links directly: the nav is
     // server markup, so a state change here would have nothing to re-render.
-    const links = new Map(sections.map((id) => [id, document.querySelector<HTMLAnchorElement>(`.d-links a[href="#${id}"]`)]));
+    const links = new Map(sections.map(([, link]) => [link, document.querySelector<HTMLAnchorElement>(`.d-links a[href="#${link}"]`)]));
     const seen = new Map<string, boolean>();
     const io = new IntersectionObserver((es) => {
       for (const e of es) seen.set(e.target.id, e.isIntersecting);
-      const at = sections.find((id) => seen.get(id));
+      const at = sections.find(([id]) => seen.get(id))?.[1];
       for (const [id, a] of links) {
         if (id === at) a?.setAttribute("aria-current", "true"); else a?.removeAttribute("aria-current");
       }
     }, { rootMargin: "-35% 0px -55% 0px" });
-    sections.forEach((id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    sections.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
     return () => io.disconnect();
   }, [sections]);
   useEffect(() => {

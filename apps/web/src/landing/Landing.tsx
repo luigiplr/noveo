@@ -73,8 +73,9 @@ const LOGOS = {
 };
 const GITHUB = "https://github.com/luigiplr/noveo";
 /** The nav's sections, in page order. */
-const SECTIONS: Array<[string, string]> = [["how", "How it works"], ["inside", "Inside"], ["models", "Models"], ["deploy", "Deploy"], ["privacy", "Privacy"]];
-const SECTION_IDS = SECTIONS.map(([id]) => id);
+const SECTIONS: Array<[string, string]> = [["how", "How it works"], ["models", "Your AI"], ["deploy", "Publish"], ["privacy", "Privacy"]];
+/** Which nav link each section lights, in page order: what runs in the tab is part of how it works. */
+const SECTION_LINKS: Array<[string, string]> = [["how", "how"], ["inside", "how"], ["models", "models"], ["deploy", "deploy"], ["privacy", "privacy"]];
 
 function Glyph({ d, label }: { d: string; label?: string }) {
   return label
@@ -143,7 +144,7 @@ function Workspace() {
 export function Landing() {
   return (
     <div className="landing dusk" data-tone="dark">
-      <LandingEffects logos={LOGOS} sections={SECTION_IDS} />
+      <LandingEffects logos={LOGOS} sections={SECTION_LINKS} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(homeGraph()) }} />
       <style dangerouslySetInnerHTML={{ __html: CSS + TAB_FRAME_CSS + STACK_TICKER_CSS + MARQUEE_CSS }} />
       <a className="skip" href="#main">Skip to content</a>
