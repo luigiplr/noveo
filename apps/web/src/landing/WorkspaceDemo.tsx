@@ -239,7 +239,8 @@ export function WorkspaceDemo() {
   const steps = R.steps.filter((s) => t >= s[3]);
   const done = (i: number) => t >= (R.steps[i + 1]?.[3] ?? T.preview);
   const built = t >= T.preview && t < T.out;
-  const prog = clamp((t - T.send) / (T.preview - 0.5 - T.send));
+  // Gathered two seconds before the page shows, so the outline holds a moment.
+  const prog = clamp((t - T.send) / (T.preview - 2.2 - T.send));
 
   // The points picture follows the build (sceneMount.ts forwards this to scenes.js's bForm).
   useEffect(() => {

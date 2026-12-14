@@ -686,7 +686,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       k = k * k * (3.0 - 2.0 * k);
       vec2 a = at(uFrom) * uSize, b = at(uTo) * uSize;
       // Each point travels on its own bend, so the outline unravels and gathers rather than slides.
-      vec2 mid = mix(a, b, 0.5) + vec2(sin(ph * 6.2832 + uTime * 0.7), cos(ph * 6.2832 + uTime * 0.6)) * uSize.y * 0.14;
+      vec2 mid = mix(a, b, 0.5) + vec2(sin(ph * 6.2832 + uTime * 0.7), cos(ph * 6.2832 + uTime * 0.6)) * uSize.y * 0.09;
       vec2 p = mix(mix(a, mid, k), mix(mid, b, k), k);
       p += vec2(sin(uTime * 0.9 + ph * 20.0), cos(uTime * 0.8 + ph * 17.0)) * 0.7;
       float acc = mix(accAt(uFrom), accAt(uTo), k);
