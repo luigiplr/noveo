@@ -58,7 +58,8 @@ export type PaneField = {
 };
 
 // Kinds of point, as the shader reads them (a target's w: kind, plus 0.5 for the accent).
-const FIELD = 0, MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6, DIFFMARK = 7;
+// FALLEN: the mark come apart where a start failed (the failed state, over a mark box): still, the dot in red.
+const FIELD = 0, MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6, DIFFMARK = 7, FALLEN = 8;
 // A code point's diff, passed as its accent: a line the change adds (green) or removes (red).
 const ADDED = 0.5, REMOVED = 1.5;
 
@@ -139,6 +140,9 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     p = caret + T.xy; a = 0.95 * uBlink; s = mix(1.9, 2.1, uLight); tint = 1.0; firm = 1.0;
   } else if (kind == ${SCATTER}.0) {
     p = aStart.xy * uHalf; a = (0.07 + 0.15 * depth) * step(0.5, fract(aSeed.x * 3.17)); danger = 1.0; tint = 0.0;
+  } else if (kind == ${FALLEN}.0) {
+    // T.z: how far it fell (0 still standing, 1 on the heap): what fell is fainter and smaller.
+    p = T.xy; a = mix(mix(0.62, 0.7, uLight), 0.32, T.z); s = mix(mix(2.1, 2.0, uLight), 1.6, T.z); tint = 0.0; danger = acc; firm = 1.0;
   }
 }
 
@@ -438,9 +442,46 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       pts.sort((p, q) => Math.floor(p[1] / 28) - Math.floor(q[1] / 28) || p[0] - q[0]);
       pts.slice(0, NS).forEach(([x, y, z, kind, accent], i) => put(NT + i, x, y, z, kind, accent));
     };
+    /**
+     * The mark come apart: it cracks down the middle, the right half leaning off, and the top of
+     * the arch falls into a heap at its feet, the dot rolled off to the side in red. The morph from
+     * the boot mark (paneField's arcs) is the fall itself; then it stays still.
+     */
+    const fillFallen = () => {
+      const [cx, cy, r] = markAt();
+      // markPoint's feet are 1.18 below the centre, its crown 0.94 above, its legs 0.82 either side.
+      const floor = cy + r * 1.2;
+      fillPic(Array.from({ length: NS }, () => {
+        const [mx, my, dot] = markPoint(rand);
+        if (dot) {
+          // The dot, rolled off the right foot onto the ground.
+          const a = rand() * 2 * Math.PI, d = Math.sqrt(rand()) * r * 0.13;
+          return [cx + r * 1.32 + Math.cos(a) * d, floor - r * 0.12 + Math.sin(a) * d * 0.9, 0, FALLEN, 1];
+        }
+        let x = cx + mx * r, y = cy - my * r;
+        // Higher points fall more often: the crown of the arch, most of all near the crack.
+        const height = (floor - y) / (r * 2.15), nearCrack = 1 - Math.min(1, Math.abs(mx) / 0.55);
+        if (rand() < Math.pow(height, 1.6) * (0.55 + 0.4 * nearCrack)) {
+          // Onto the heap: a low mound around the crack, wider than tall.
+          const spread = (rand() + rand() + rand() - 1.5) / 1.5;
+          const hx = cx + spread * r * 0.95, hy = floor - Math.pow(rand(), 2.2) * r * 0.26 * (1 - Math.abs(spread) * 0.7);
+          return [hx, hy, 1, FALLEN, rand() < 0.06 ? 1 : 0];
+        }
+        // What stands: the right half leans away from the crack, pivoting on its foot.
+        if (mx > 0.02) {
+          const px = x - (cx + r * 0.82), py = y - floor, t = 0.2;
+          x = cx + r * 0.82 + px * Math.cos(t) - py * Math.sin(t) + r * 0.06;
+          y = floor + px * Math.sin(t) + py * Math.cos(t);
+        }
+        return [x, y, 0, FALLEN, 0];
+      }));
+      // The rest of the points: the field, barely there.
+      for (let i = 0; i < NT; i++) put(i, 0, 0, 0, SCATTER);
+    };
     let lines: typeof linesA = [];
     if (l.kind === "failed") {
-      for (let i = 0; i < N; i++) put(i, 0, 0, 0, SCATTER);
+      if (boxes.mark) fillFallen();
+      else for (let i = 0; i < N; i++) put(i, 0, 0, 0, SCATTER);
     } else if (l.kind === "outline") {
       // Words to lines of text, pictures to boxes: each block lands on what it looks most like.
       const o = outline ?? { boxes: [], lines: [] };

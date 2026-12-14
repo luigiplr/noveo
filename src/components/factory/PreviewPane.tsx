@@ -73,6 +73,7 @@ export function PreviewPane() {
   // is up), a turn has made a version, or anyone has asked for anything.
   const touched = useFactory((s) => s.projectTouched || s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
   const health = useFactory((s) => s.previewHealth);
+  const route = useFactory((s) => s.framePath);
   // What the watchdog is doing to bring it back ("Clearing the build cache"), or when it tries again.
   const note = useFactory((s) => s.previewNote);
   const [visible, setVisible] = useState(false);
@@ -151,12 +152,19 @@ export function PreviewPane() {
   if (useSettled(visible && !booting, 200)) painted.current = true;
   // Held until it is known whether the project has changes, so its page never flashes up first.
   const firstLoad = !FORCED && (!painted.current || !touchedKnown) && phase === "ready" && !blank;
-  // A project with files of its own that shows the starter, or nothing, has a preview that
-  // stopped; unless next dev is up and the page is still loading (its first compile can take a
-  // while): that is loading. The factory reloads one that stays blank (previewDoctor.ts).
+  // The starter on screen from a next dev that answers is what the project's page is now (a few
+  // of its files differ, not its page): nothing built yet, not a preview that stopped. A stale
+  // page is the doctor's to reload (previewDoctor.ts).
+  const starterUp = starter && health === "up";
+  // A project with files of its own whose page shows nothing, from a next dev that answers: it is
+  // loading while requests are in flight (a first compile can take a while), and while the doctor
+  // still reloads it (8 s quiet, then 10 s later). Held empty past that, it is a blank page.
   const quiet = usePreviewQuiet(5000);
-  const loadingPage = blank && touched && viewing === null && health === "up" && !quiet;
-  const stopped = blank && touched && viewing === null && !loadingPage;
+  const emptyPage = blank && !starterUp && touched && viewing === null && health === "up";
+  const blankHeld = useSettled(emptyPage && quiet, 20_000);
+  const loadingPage = emptyPage && !blankHeld;
+  // next dev isn't up and the page shows nothing of the project's.
+  const stopped = blank && !starterUp && touched && viewing === null && health !== "up";
   // The bridge's page for a dev server that refused (bridge.ts): next dev is still starting, restarting, or down.
   const down = usePreviewDown(frame, loaded);
   // That page with next dev back up: the doctor reloads it onto the server in a moment
@@ -176,8 +184,12 @@ export function PreviewPane() {
   else if (restarting) lastWord.current = "Restarting";
   const bootWord = restarting || (recovering && lastWord.current === "Restarting") ? "Restarting" : "Starting";
   const restart = () => void restartPreview().catch(() => {});
+  // The first load: Linux booting is "Starting" with its steps; once it is up, the dev server
+  // starting is still "Starting", and the page compiling on a server that answers is "Loading".
+  const firstWord = phase === "ready" && health === "up" ? "Loading" : "Starting";
+  const firstDetail = phase !== "ready" ? undefined : health === "up" ? `Loading ${route}` : "Starting the dev server";
   // Not showing the project: the bridge's page for a refused request, or the starter (or nothing) in place of its files.
-  const broken = down !== null || (stopped && !busy);
+  const broken = down !== null || ((stopped || blankHeld) && !busy);
   // next dev on its way (starting, restarting, or up with the refused page not yet reloaded): loading, not stopped.
   const comingBack = broken && (health === "starting" || restarting || recovering);
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
@@ -208,13 +220,15 @@ export function PreviewPane() {
   if (FORCED) [overlay, scene] = forcedState(FORCED, viewing);
   else if (reveal && base === null) [overlay, scene] = [null, "reveal"];
   else if (handingOver) [overlay, scene] = [null, before.current];
-  else if (booting || firstLoad) [overlay, scene] = [<Booting />, "boot"];
+  else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} detail={firstDetail} />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
   else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
   else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
-  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} />, "boot"];
-  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" />, "boot"];
+  else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} detail={bootWord === "Restarting" ? "Restarting the dev server" : "Starting the dev server"} />, "boot"];
+  else if (loadingPage && !busy) [overlay, scene] = [<Booting word="Loading" detail={`Loading ${route}`} />, "boot"];
+  // The server answered and the page is still empty: say that, not that the server is down.
+  else if (blankHeld && down === null && !busy) [overlay, scene] = [<PageBlank route={route} onReload={reload} />, "failed"];
   else if (broken || (health === "down" && blank)) [overlay, scene] = [<PreviewStopped error={down ?? undefined} note={health === "down" ? note : null} onRestart={restart} />, "failed"];
   else if (blank && busy) [overlay, scene] = [<Working />, "working"];
   else if (blank) [overlay, scene] = [<Idle viewing={viewing} />, "idle"];
@@ -243,7 +257,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} word={comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} word={booting || firstLoad ? firstWord : comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
         {!scene && <DesignSlot />}
@@ -322,7 +336,11 @@ function Center({ children, className }: { children: React.ReactNode; className?
 /** The line under the scene's word: what it is doing now. Each new line fades up into place. */
 const NOTE = "text-sm leading-6 tracking-[-0.006em] text-muted-foreground text-balance animate-in fade-in slide-in-from-bottom-1 duration-300";
 
-function Booting({ word = "Starting", note }: { word?: string; note?: string | null }) {
+/**
+ * Linux or the dev server starting (word "Starting"/"Restarting"), or the page loading ("Loading"):
+ * the mark and the word, and under them what it is waiting on and for how long.
+ */
+function Booting({ word = "Starting", note, detail }: { word?: string; note?: string | null; detail?: string }) {
   const steps = useFactory((s) => s.steps).filter((s) => s.id !== "turbo");
   const [t0] = useState(() => Date.now());
   const secs = useSeconds(t0);
@@ -344,6 +362,9 @@ function Booting({ word = "Starting", note }: { word?: string; note?: string | n
             </p>
           )}
           {!waiting && note && <p key={note} data-void-text="tight" role="status" className={NOTE}>{note}</p>}
+          {!waiting && !note && !stuck && detail && secs >= 2 && (
+            <p data-void-text="tight" className={cn(NOTE, "tabular-nums")}>{detail} · {Math.floor(secs)} s</p>
+          )}
           {!waiting && !note && stuck && (
             <p data-void-text="tight" className={cn(NOTE, "flex items-center gap-1.5")}>
               <StepIcon step={stuck} />
@@ -414,6 +435,7 @@ function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" | "disk
   return (
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
+        <div data-scene-mark className="mx-auto mb-6 size-24" />
         <p className="text-title font-medium tracking-tight">Linux couldn't start</p>
         <p className="mt-1 text-ui text-balance text-muted-foreground">{why}</p>
         {problem === "disk-in-use" ? (
@@ -512,6 +534,26 @@ function Working(_props: { activity?: string; started?: number }) {
   );
 }
 
+/** next dev answered, but the page has shown nothing for a while (and the doctor's reloads didn't help). */
+function PageBlank({ route, onReload }: { route: string; onReload: () => void }) {
+  const viewLog = () => window.dispatchEvent(new CustomEvent("v0id:open-tab", { detail: { tab: "linux", sub: "devserver" } }));
+  const why = `The dev server answered, but ${route} shows nothing. An error in the page's code can leave it empty.`;
+  return (
+    <Center>
+      <div data-void-text className="w-full max-w-md text-center">
+        <div data-scene-mark className="mx-auto mb-6 size-24" />
+        <p className="text-title font-medium tracking-tight">The page is empty</p>
+        <p className="mt-1 text-ui text-balance text-muted-foreground" role="status">{why}</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <FixItButton error={why} />
+          <Button size="sm" variant="outline" onClick={onReload}><RotateCw className="size-3.5" /> Reload</Button>
+          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={viewLog}>View log</Button>
+        </div>
+      </div>
+    </Center>
+  );
+}
+
 /**
  * The preview isn't running: the dev server refused (bridge.ts's page, with its error) or a
  * project with files of its own shows the starter. One line of why, Restart, the log, and the
@@ -524,6 +566,7 @@ function PreviewStopped({ error, note, onRestart }: { error?: string; note?: str
   return (
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
+        <div data-scene-mark className="mx-auto mb-6 size-24" />
         <p className="text-title font-medium tracking-tight">Preview stopped</p>
         <p className="mt-1 text-ui text-muted-foreground" role="status">{note ? `The dev server isn't answering. ${note}.` : "The dev server isn't answering."}</p>
         <div className="mt-4 flex justify-center gap-2">
