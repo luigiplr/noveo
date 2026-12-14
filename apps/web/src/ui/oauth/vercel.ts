@@ -8,7 +8,7 @@
 // in it (verification_uri_complete) as soon as Vercel hands one out; the tab polls for the token.
 import { siVercel } from "simple-icons";
 import { netFetch } from "@/net";
-import { abortError, jsonOrThrow, messageOf, modelIds, publicClient, tokenStore } from "./core";
+import { abortError, jsonOrThrow, messageOf, modelIds, onSignInWindowLeft, openSignInWindow, publicClient, tokenStore } from "./core";
 import type { OAuthProvider } from "./types";
 
 /** fx's OAuth client (oauth_session.zig default_client_id), the one `fx login` uses. */
@@ -41,10 +41,13 @@ export const vercel: OAuthProvider = {
   onChange: store.onChange,
   async start({ signal, onDeviceCode } = {}) {
     // Inside the click, before any await, or the browser blocks the window.
-    const w = window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
+    const w = openSignInWindow();
+    // Closing the window (or leaving it) cancels, as in every popup sign-in (core.ts).
+    const left = new AbortController();
+    const stopWatching = onSignInWindowLeft(() => left.abort(abortError()));
     try {
       const { tokens, claims } = await client.device(SCOPE, {
-        signal,
+        signal: signal ? AbortSignal.any([signal, left.signal]) : left.signal,
         onDeviceCode: (code) => {
           onDeviceCode?.(code);
           if (w && !w.closed) w.location.href = code.verificationUrl;
@@ -57,8 +60,10 @@ export const vercel: OAuthProvider = {
     } catch (e) {
       try { w?.close(); } catch {}
       if ((e as Error)?.name === "AbortError") throw e;
-      if (signal?.aborted) throw abortError();
+      if (signal?.aborted || left.signal.aborted) throw abortError();
       throw new Error(messageOf(e), { cause: e });
+    } finally {
+      stopWatching();
     }
   },
   async signOut() {

@@ -30,7 +30,9 @@ const CSP = [
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  // github.com: the GitHub App manifest is a form POST from the sign-in popup (src/githubApp.ts),
+  // which is about:blank and so inherits this policy.
+  "form-action 'self' https://github.com",
   "frame-ancestors 'self'",
 ].join("; ");
 

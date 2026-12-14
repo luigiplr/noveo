@@ -48,9 +48,38 @@ export function popupSignIn(url: (state: string) => Promise<string>, opts: { sig
  * other than a link (GitHub's app manifest is a form POST). The same callback and state.
  */
 export function popupFlow(go: (w: Window, state: string) => Promise<void>, { signal, timeoutMs = 10 * 60_000 }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
-  const w = window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
+  const w = openSignInWindow();
   if (!w) return Promise.reject(new Error("Allow pop-ups to sign in."));
   return oauthLib().then((o) => waitForCallback(w, o.generateRandomState(), go, signal, timeoutMs), (e) => { try { w.close(); } catch {} throw e; });
+}
+
+/**
+ * The sign-in window, opened blank. Call it inside the click, before any await, or the browser
+ * blocks it. Every OAuth popup goes through here, so they share one window.
+ */
+export function openSignInWindow(): Window | null {
+  return window.open("about:blank", "v0id-sign-in", "popup,width=520,height=720");
+}
+
+/**
+ * Calls `onBack` once the visitor is back in this tab while a sign-in window is out: they
+ * closed it, or left it. `w.closed` can't say which: the page is cross-origin isolated (COOP
+ * same-origin), so once the window goes to the provider this tab loses it and `closed` reads
+ * true while it's still open. Focus coming back, and staying a moment, is the signal left. The
+ * wait also lets a callback that is closing its own window arrive first. Returns a stop function.
+ */
+export function onSignInWindowLeft(onBack: () => void, graceMs = 1500): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const check = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (document.hasFocus() && document.visibilityState === "visible") { stop(); onBack(); } }, graceMs);
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    window.removeEventListener("focus", check);
+  };
+  window.addEventListener("focus", check);
+  return stop;
 }
 
 function waitForCallback(w: Window, state: string, go: (w: Window, state: string) => Promise<void>, signal: AbortSignal | undefined, timeoutMs: number) {
@@ -59,11 +88,14 @@ function waitForCallback(w: Window, state: string, go: (w: Window, state: string
     const done = (fn: () => void) => {
       ch.close();
       clearTimeout(timer);
+      stopWatching();
       signal?.removeEventListener("abort", onAbort);
       fn();
     };
     const onAbort = () => done(() => { try { w.close(); } catch {} reject(abortError()); });
     const timer = setTimeout(() => done(() => reject(new Error("Sign-in timed out."))), timeoutMs);
+    // Closed or left behind: settle as cancelled, so the button that started it works again.
+    const stopWatching = onSignInWindowLeft(onAbort);
     signal?.addEventListener("abort", onAbort);
     ch.onmessage = (e) => {
       const p = e.data as Record<string, string> | null;
