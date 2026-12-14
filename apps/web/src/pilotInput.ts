@@ -1,7 +1,8 @@
 // The pilot's hands on the preview: click, type, set a value, press a key, scroll and move,
 // each as synthetic events on the page's real elements, with the cursor showing where.
 import { glide, ripple, say } from "./pilot";
-import { PilotError, aim, after, describeEl, doc, element, labelOf, pointOf, ready, roleOf, sleep, tagOf, valueOf, visible, win, type Target } from "./pilotPage";
+import { labelOf, roleOf, tagOf, valueOf, visible } from "@noveo/page-snapshot";
+import { PilotError, aim, after, describeEl, doc, element, pointOf, ready, sleep, win, type Target } from "./pilotPage";
 
 type Mods = { ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean };
 const NO_MODS: Mods = { ctrlKey: false, shiftKey: false, altKey: false, metaKey: false };

@@ -1,7 +1,9 @@
-// check_preview and navigate for a WordPress project: the site runs on the WordPress host's
-// origin (src/wp/host.ts), so the page's text can't be read from here. What can be said is
-// which page the panel opened, its title, and the PHP errors it printed while loading.
-import { hostState, navigate } from "./host";
+// check_preview, navigate and get_window_state for a WordPress project: the site runs on the
+// WordPress host's origin (src/wp/host.ts), out of this page's reach. The panel reports which
+// page it opened, its title and the PHP errors it printed; get_window_state asks the host for
+// the page itself (its `snapshot` call).
+import { nextSnapshotId, PilotError, stateOf, type WindowState, type WindowStateOptions } from "@/pilotPage";
+import { hostState, navigate, siteSnapshot } from "./host";
 
 const SETTLE_MS = 2500;
 
@@ -23,7 +25,7 @@ export async function checkSite(path?: string): Promise<string> {
   const h = hostState();
   const errors = h.errors.filter((e) => e.at >= since);
   const head = `Opened ${h.path || route}${h.title ? ` (“${h.title}”)` : ""} in the WordPress panel.`;
-  if (!errors.length) return `${head} No PHP errors while it loaded. The page's text isn't readable from here: \`wp eval\` checks what the code does.`;
+  if (!errors.length) return `${head} No PHP errors while it loaded. get_window_state shows the page; \`wp eval\` checks what the code does.`;
   return `${head}\n\nPHP ERRORS\n${errors.slice(-8).map((e) => `${e.path}\n${e.message}`).join("\n\n")}`;
 }
 
@@ -33,4 +35,14 @@ export async function openPage(path: string): Promise<string> {
   if (wait) return wait;
   await navigate(path || "/");
   return `Opened ${path || "/"} in the WordPress panel.`;
+}
+
+/** get_window_state for a WordPress project: the host reads its own frame and sends it back. */
+export async function siteWindowState(opts: WindowStateOptions): Promise<WindowState> {
+  const wait = notReady();
+  if (wait) throw new PilotError("no_page", wait);
+  const id = nextSnapshotId();
+  const s = await siteSnapshot(id, opts.include_screenshot !== false);
+  const page = { id, route: s.path, geo: s.geo, elements: s.elements, text: s.text, settled: s.settled, ...(s.image ? { image: s.image } : {}) };
+  return stateOf({ ...page, note: `${s.title ? `Title: “${s.title}”. ` : ""}A WordPress site: look, don't act. Clicking and typing work only in a Next.js preview; navigate opens a page.` }, opts);
 }

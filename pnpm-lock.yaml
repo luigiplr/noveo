@@ -316,6 +316,9 @@ importers:
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
+      '@noveo/page-snapshot':
+        specifier: workspace:*
+        version: link:../../packages/page-snapshot
       '@noveo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -584,6 +587,9 @@ importers:
 
   apps/wp-host:
     dependencies:
+      '@noveo/page-snapshot':
+        specifier: workspace:*
+        version: link:../../packages/page-snapshot
       '@noveo/wp-protocol':
         specifier: workspace:*
         version: link:../../packages/wp-protocol
@@ -618,6 +624,19 @@ importers:
         specifier: 1.9.1
         version: 1.9.1
 
+  packages/page-snapshot:
+    dependencies:
+      modern-screenshot:
+        specifier: 4.7.0
+        version: 4.7.0
+    devDependencies:
+      '@noveo/config':
+        specifier: workspace:*
+        version: link:../config
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/protocol: {}
 
   packages/sites-registry:
@@ -630,6 +649,10 @@ importers:
         version: 5.9.3
 
   packages/wp-protocol:
+    dependencies:
+      '@noveo/page-snapshot':
+        specifier: workspace:*
+        version: link:../page-snapshot
     devDependencies:
       '@noveo/config':
         specifier: workspace:*

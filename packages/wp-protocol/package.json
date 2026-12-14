@@ -13,5 +13,8 @@
   "devDependencies": {
     "@noveo/config": "workspace:*",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@noveo/page-snapshot": "workspace:*"
   }
 }

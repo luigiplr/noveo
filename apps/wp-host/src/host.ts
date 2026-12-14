@@ -3,7 +3,8 @@
 // It answers only its parent, and only when the parent is one of Noveo's origins. It runs
 // WordPress in a worker (src/php-worker.ts), shows the site in a frame (/site/<id>/…, answered
 // through the Service Worker, public/sw.js), and passes Noveo's calls (src/wp/protocol.ts) on.
-import { NOVEO_ORIGINS, type FromHost, type ToHost } from "@noveo/wp-protocol";
+import { describeElements, geometry, interactiveElements, pageText, screenshot, settled } from "@noveo/page-snapshot";
+import { NOVEO_ORIGINS, type FromHost, type SiteSnapshot, type ToHost } from "@noveo/wp-protocol";
 import type { SiteRequest, SiteResponse, WorkerCall, WorkerOut } from "./messages";
 
 const VERSION = "1";
@@ -116,6 +117,23 @@ frame.addEventListener("load", reportLocation);
 // The block editor and other admin screens change the address without a load.
 setInterval(reportLocation, 1000);
 
+/** The site's page as Noveo's agent sees it: the frame is same-origin here, so it can be read. */
+async function snapshot(id: string, withImage: boolean): Promise<SiteSnapshot> {
+  const ok = await settled(() => frame.contentDocument);
+  const d = frame.contentDocument;
+  if (!d?.body) throw new Error("The site has no page loaded yet");
+  const elements = describeElements(interactiveElements(d), id);
+  return {
+    path: sitePath(),
+    title: d.title,
+    geo: geometry(d),
+    elements,
+    text: pageText(d),
+    ...(withImage ? { image: await screenshot(d) } : {}),
+    settled: ok,
+  };
+}
+
 // --- requests from the Service Worker -------------------------------------------------------
 navigator.serviceWorker?.addEventListener("message", async (e: MessageEvent) => {
   const m = e.data as { type: string } & SiteRequest;
@@ -167,6 +185,9 @@ async function handle(m: ToHost): Promise<unknown> {
       await reboot("/wp-admin/");
       return result;
     }
+    case "snapshot":
+      await ready;
+      return snapshot(m.snapshotId, m.screenshot);
     case "forget":
       await call({ type: "forget", project: m.project });
       return;

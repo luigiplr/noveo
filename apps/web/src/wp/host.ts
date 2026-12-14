@@ -2,7 +2,7 @@
 // WordPress project, and the calls of src/wp/protocol.ts over postMessage. Messages are taken
 // only from that iframe's window and the host's origin.
 import { useSyncExternalStore } from "react";
-import { hostOrigin, type FileEntry, type FromHost, type PhpResult, type RestoreResult, type ToHost, type WpSettings } from "./protocol";
+import { hostOrigin, type FileEntry, type FromHost, type PhpResult, type RestoreResult, type SiteSnapshot, type ToHost, type WpSettings } from "./protocol";
 
 type HostPhase = "off" | "loading" | "booting" | "ready" | "error";
 type PhpError = { message: string; path: string; at: number };
@@ -162,6 +162,10 @@ export async function navigate(path: string) {
 export async function reloadSite() {
   await ready();
   await call({ type: "reload" });
+}
+export async function siteSnapshot(snapshotId: string, screenshot: boolean): Promise<SiteSnapshot> {
+  await ready();
+  return call<SiteSnapshot>({ type: "snapshot", snapshotId, screenshot });
 }
 export async function runPhp(code: string): Promise<PhpResult> {
   await ready();

@@ -67,7 +67,7 @@ A pnpm workspace, with [Turborepo](https://turborepo.com) running each package's
 | `apps/relay` | Noveo Relay, the optional desktop companion (Tauri) |
 | `apps/extension` | The CORS extension |
 | `packages/guest` | What goes onto the Linux disk: the starter, the guides, the guest's network proxy |
-| `packages/wp-protocol`, `packages/sites-registry`, `packages/protocol` | Code two apps share |
+| `packages/wp-protocol`, `packages/page-snapshot`, `packages/sites-registry`, `packages/protocol` | Code two apps share |
 | `packages/config` | The shared tsconfig |
 | `packages/noveo-saas-starter` | Published to npm on its own |
 | `infra` | Cloudflare, in Terraform |

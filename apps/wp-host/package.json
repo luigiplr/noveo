@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@noveo/page-snapshot": "workspace:*",
     "@noveo/wp-protocol": "workspace:*",
     "@php-wasm/universal": "3.1.66",
     "@php-wasm/web": "3.1.66",

@@ -10,6 +10,8 @@
 // rest of the site (WordPress core, the database, uploads, anything installed from the admin).
 // Paths are relative to wp-content and use "/".
 
+import type { Geometry, PageElement, PageImage } from "@noveo/page-snapshot";
+
 const WP_HOST_ORIGIN_PROD = "https://wp.noveo.dev";
 /** The host's dev server (apps/wp-host: `pnpm --filter @noveo/wp-host dev`). */
 const WP_HOST_ORIGIN_DEV = "http://localhost:5280";
@@ -64,6 +66,11 @@ export type ToHost =
    * the code under wp-content comes back in the reply for Noveo to put on the disk.
    */
   | { type: "restore"; id: number; name: string; data: Uint8Array; skipUploads?: boolean }
+  /**
+   * The page the frame shows, as the agent's get_window_state sees it (SiteSnapshot): its
+   * interactive elements, text and, with `screenshot`, the visible viewport as a PNG.
+   */
+  | { type: "snapshot"; id: number; snapshotId: string; screenshot: boolean }
   /** Forgets a project's site (it was deleted in Noveo). */
   | { type: "forget"; id: number; project: string };
 
@@ -93,6 +100,19 @@ export type RestoreResult = {
   skippedUploads: number;
   /** Active plugins the browser can't run (they need a server: caches, image services). */
   unsupported: string[];
+};
+
+/** What `snapshot` replies with. */
+export type SiteSnapshot = {
+  /** Path within the site, e.g. "/wp-admin/plugins.php". */
+  path: string;
+  title: string;
+  geo: Geometry;
+  elements: PageElement[];
+  text: string;
+  image?: PageImage;
+  /** False when the page was still loading after the host's wait. */
+  settled: boolean;
 };
 
 /** What `php` replies with. */
