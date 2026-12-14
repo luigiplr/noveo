@@ -428,7 +428,13 @@ mod tests {
 // Private Network Access check, so this is the browser pairing that works on
 // public HTTPS sites as well as localhost.
 
-const EXTENSION_ID: &str = "aalfaplldleajcjhdfifcmkickpniphl";
+/// Noveo Network's Chrome IDs: the store's, and the one the dev `key` gives unpacked and
+/// hand-installed builds (apps/extension/wxt.config.ts).
+const EXTENSION_IDS: [&str; 2] = ["dojefoajcfihnlpnlboghmnacgohgocc", "aalfaplldleajcjhdfifcmkickpniphl"];
+
+fn allowed_origins() -> Vec<String> {
+    EXTENSION_IDS.iter().map(|id| format!("chrome-extension://{id}/")).collect()
+}
 
 fn install_native_host() -> Result<(), String> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -455,7 +461,7 @@ fn install_native_host() -> Result<(), String> {
             "description": "Noveo's local network companion",
             "path": path,
             "type": "stdio",
-            "allowed_origins": [format!("chrome-extension://{EXTENSION_ID}/")],
+            "allowed_origins": allowed_origins(),
         });
         for dir in host_dirs {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -467,7 +473,7 @@ fn install_native_host() -> Result<(), String> {
         let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(r"Software\Google\Chrome\NativeMessagingHosts\dev.noveo.relay").map_err(|e| e.to_string())?.0;
         key.set_value("path", &std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string()).map_err(|e| e.to_string())?;
         key.set_value("type", &"stdio").map_err(|e| e.to_string())?;
-        key.set_value("allowed_origins", &vec![format!("chrome-extension://{EXTENSION_ID}/")]).map_err(|e| e.to_string())?;
+        key.set_value("allowed_origins", &allowed_origins()).map_err(|e| e.to_string())?;
         key.set_value("name", &"dev.noveo.relay").map_err(|e| e.to_string())?;
         key.set_value("description", &"Noveo's local network companion").map_err(|e| e.to_string())?;
     }

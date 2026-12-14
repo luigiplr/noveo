@@ -3,7 +3,8 @@
 //   idle     nothing built yet: the points morph through kinds of app (paneShapes.ts UIS), each
 //            held for a beat with its name under it, to show what you can build.
 //   working  the agent at work: lines of code typed out bar by bar behind a caret, the file it is
-//            in named above them; each write or edit streams more, and a new file starts a new page.
+//            in named above them. The bars are the file's real words (paneCode.ts): a write's
+//            content, an edit's change in place; until there is one, made-up files, one after another.
 //   failed   a faint red scatter, still: nothing moves behind an error.
 //   reveal   the app's first page, outlined: the points leave what they were showing and settle
 //            on the page's real boxes and lines of text (read from its DOM, PreviewPane's outlineOf),
@@ -25,6 +26,7 @@ import { setGutterLines } from "./codeGutterLines";
 import { cssColor, markPoint } from "./voidField";
 import { createPaneTerminal } from "./paneTerminal";
 import type { TermLine } from "./WorkTerminal";
+import type { CodePage, CodeRow, CodeVerb } from "./codeRows";
 
 export type PaneMode = "boot" | "idle" | "working" | "failed" | "reveal";
 /** A DOM box in the pane, CSS pixels. */
@@ -40,8 +42,10 @@ export type PaneField = {
   setLayout(layout: PaneLayout): void;
   /** Boot progress (0..1) and the word under the mark. */
   setBoot(progress: number, word: string): void;
-  /** What the agent is doing (the factory's activity): a write streams lines, a file name starts that file. */
+  /** What the agent is doing (the factory's activity): any step quickens the typing. */
   setActivity(activity: string): void;
+  /** The file the agent is in, as it really is (paneCode.ts); null leaves the page showing as it is. */
+  setCode(page: CodePage | null): void;
   /** The working scene's terminal: this turn's commands (paneTerminal.ts). */
   setTerminal(lines: TermLine[]): void;
   /** The page the reveal outlines (set before the mode). */
@@ -218,7 +222,6 @@ void main() {
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
 const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
 
-type CodeVerb = "new" | "edit" | "open";
 /** The changed block in an edit: four lines, starting somewhere in the file's body. */
 const editStart = (variant: number) => Math.min(CODE_LINES - 5, 3 + (variant % 8));
 /** How many of an edit's four lines it removes (the rest it adds, typed in under them). */
@@ -228,7 +231,8 @@ type Layout =
   | { kind: "boot"; word: string }
   | { kind: "idle"; ui: number }
   // verb: new (typed from the top), edit (the rest there, a few lines typed in as a change), open (all there).
-  | { kind: "code"; variant: number; file: string; verb: CodeVerb }
+  // rows: the real file's lines (from `first`); without them, a made-up file.
+  | { kind: "code"; variant: number; file: string; verb: CodeVerb; rows?: CodeRow[]; first?: number }
   | { kind: "failed" }
   | { kind: "outline"; v: number };
 const same = (a: Layout | null, b: Layout | null) => JSON.stringify(a) === JSON.stringify(b);
@@ -421,7 +425,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
   // The lines in the file last built (0 for anything but code), and in the one showing (layoutB).
   let builtTotal = 0, totalB = 0;
   /** The gutter's numbers: as many lines as have started typing, or the whole file once it's there. */
-  const syncGutter = () => setGutterLines(layoutB?.kind !== "code" ? 0 : layoutB.verb === "new" ? Math.min(totalB, Math.ceil(uniforms.uHeadB.value * CODE_LINES - 1e-6)) : totalB);
+  const syncGutter = () => setGutterLines(layoutB?.kind !== "code" ? 0 : layoutB.verb === "new" ? Math.min(totalB, Math.ceil(uniforms.uHeadB.value * totalB - 1e-6)) : totalB, layoutB?.kind === "code" ? layoutB.first ?? 1 : 1);
   function build(l: Layout, into: Float32Array) {
     builtTotal = 0;
     into.fill(0); // FIELD everywhere to begin with
@@ -465,15 +469,29 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // An editor: a window with the file's tab, a gutter of line numbers, and the code, coloured
       // as git colours a diff. New: every line added (green), typed from the top. Edit: the file is
       // there, a line or two removed (red) and the lines replacing them typed in under. Open: plain.
-      const b = pic(), page = code(l.variant);
+      const rows = l.rows?.length ? l.rows : l.rows ? [{ text: "", diff: 1 as const }] : null;
+      const b = pic(), page = code(l.variant, rows?.map((row) => row.text));
       builtTotal = page.lines.length;
       const all = page.lines.map((ln) => { const [x0, y] = toBox(b, ln.x0, ln.y); return { y, x0, x1: toBox(b, ln.x1, ln.y)[0] }; });
-      const s0 = editStart(l.variant), r = editRemoved(l.variant), a0 = s0 + r, a1 = s0 + 4;
-      const diff = (line: number) => l.verb === "new" ? ADDED : l.verb === "edit" && line >= s0 && line < a1 ? (line < a0 ? REMOVED : ADDED) : 0;
+      // Each line's colour, and the lines typed in (a0 up to a1): a real file's own, or a made-up edit's four lines.
+      // With nothing typed in, the caret rests after the last change (or at the end).
+      let diff: (line: number) => number, a0 = 0, a1 = 0, rest = all.length - 1;
+      if (rows) {
+        diff = (line) => [0, ADDED, REMOVED][rows[line]?.diff ?? 0];
+        const added = rows.flatMap((row, i) => (row.diff === 1 ? [i] : []));
+        if (added.length) { a0 = added[0]; a1 = added[added.length - 1] + 1; }
+        const cut = rows.findLastIndex((row) => row.diff === 2);
+        if (cut >= 0) rest = cut;
+      } else {
+        const s0 = editStart(l.variant), r = editRemoved(l.variant);
+        diff = (line) => l.verb === "new" ? ADDED : l.verb === "edit" && line >= s0 && line < s0 + 4 ? (line < s0 + r ? REMOVED : ADDED) : 0;
+        if (l.verb === "new") a1 = CODE_LINES;
+        else if (l.verb === "edit") { a0 = s0 + r; a1 = s0 + 4; }
+      }
       // When a line's typing starts (0..1 of the head), or before it (there from the start).
-      const typedAt = (line: number, f: number) => l.verb === "new" ? (line + f) / CODE_LINES : l.verb === "edit" && line >= a0 && line < a1 ? (line - a0 + f) / (a1 - a0) : -0.02;
-      // The caret goes where the typing is: the whole file, the added lines, or the end.
-      lines = l.verb === "edit" ? all.slice(a0, a1) : l.verb === "open" ? all.slice(-1) : all;
+      const typedAt = (line: number, f: number) => line >= a0 && line < a1 ? (line - a0 + f) / (a1 - a0) : -0.02;
+      // The caret goes where the typing is: the lines typed in, or after the last change (or the end).
+      lines = a1 > a0 ? all.slice(a0, a1) : all.slice(rest, rest + 1);
       const namePx = Math.max(12, b.h * 0.04);
       const [nx, ny] = toBox(b, 44, CODE.nameY);
       const name = textPoints(l.file, { x: nx, y: ny, px: namePx, align: "left" }, Math.round(NT * 0.6), rand);
@@ -587,10 +605,13 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     return [ln.x0 + (p - i) * (ln.x1 - ln.x0) + 3, ln.y];
   };
   const nextFile = () => FILES[++fileN % FILES.length];
+  /** The agent's file, as it really is (setCode). */
+  let real: CodePage | null = null;
+  const codeLayout = (p: CodePage): Layout => ({ kind: "code", variant: ++variant, file: p.file, verb: p.verb, rows: p.rows, first: p.first });
   function enter(next: PaneMode | null) {
     if (next === "boot") want({ kind: "boot", word });
     else if (next === "idle") want(last === "boot" ? { kind: "boot", word: "Ready" } : { kind: "idle", ui: 0 });
-    else if (next === "working") want(layoutB?.kind === "code" ? layoutB : { kind: "code", variant, file: FILES[fileN % FILES.length], verb: "new" });
+    else if (next === "working") want(layoutB?.kind === "code" ? layoutB : real ? codeLayout(real) : { kind: "code", variant, file: FILES[fileN % FILES.length], verb: "new" });
     else if (next === "failed") want({ kind: "failed" });
     else if (next === "reveal") want({ kind: "outline", v: outlineV });
   }
@@ -673,7 +694,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         U.uHeadB.value = Math.min(1, U.uHeadB.value + (step / TYPE_FILE) * (1 + 0.8 * burst));
         held = 0;
       }
-      if (mode === "working" && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile(), verb: "new" });
+      // A real file stays until the agent moves on; a made-up one gives way to the next.
+      if (mode === "working" && !layoutB.rows && U.uHeadB.value >= 1 && held > HOLD_FILE && !pending) want({ kind: "code", variant: ++variant, file: nextFile(), verb: "new" });
       U.uCaretB.value = caretAt(linesB, U.uHeadB.value);
       const typing = U.uHeadB.value < 1 && U.uMix.value > 0.5;
       U.uBlink.value = typing || Math.sin(U.uTime.value * 6) > -0.2 ? 1 : 0.12;
@@ -734,13 +756,14 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       if (opts.still) wake();
     },
     setActivity(activity) {
-      if (!activity) return;
-      burst = 1;
-      // A file the agent names: its own page of code.
-      const file = activity.match(/[\w@~.-]+(?:\/[\w@~.-]+)*\.(?:jsx?|tsx?|mjs|cjs|css|json|md|html)\b/)?.[0];
-      // What the agent is doing to it (the factory's activity: "writing …", "editing …", "reading …").
-      const verb: CodeVerb = /^writing\b/.test(activity) ? "new" : /^editing\b/.test(activity) ? "edit" : /^reading\b/.test(activity) ? "open" : "new";
-      if (file && mode === "working" && !(layoutB?.kind === "code" && layoutB.file === file && layoutB.verb === verb)) want({ kind: "code", variant: ++variant, file, verb });
+      if (activity) burst = 1;
+    },
+    setCode(page) {
+      // None (a new turn, or a read in flight): the page showing stays, but isn't brought back.
+      if (!page) { real = null; return; }
+      if (page.key === real?.key) return;
+      real = page;
+      if (mode === "working") want(codeLayout(page));
     },
     setOutline(o) {
       if (o === outline) return;

@@ -12,6 +12,7 @@ import { cn } from "@/ui/utils";
 import { Mark } from "./Mark";
 import type { Box, Outline, PaneField, PaneLayout, PaneMode } from "./paneField";
 import { ASPECT, UIS, code } from "./paneShapes";
+import { useCodePage, type CodePage } from "./paneCode";
 import { useBootProgress } from "./VoidScene";
 import { TermText, useTermLines, type TermLine } from "./WorkTerminal";
 
@@ -52,6 +53,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   outlineNow.current = outline;
   const progress = useBootProgress(mode === "boot");
   const term = useTermLines();
+  const page = useCodePage();
 
   // In with the state at once (the ground covers the app straight away); out with a fade.
   useEffect(() => {
@@ -133,6 +135,8 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   useEffect(() => { if (gl === "ok") scene.current?.setBoot(progress, word); }, [gl, progress, word]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);
+  // The page is the same while its call is (paneField compares keys).
+  useEffect(() => { if (gl === "ok") scene.current?.setCode(page); }, [gl, page]);
   useEffect(() => {
     if (gl === "ok" && scene.current && host.current) themeScene(scene.current, host.current, resolved === "dark");
   }, [gl, resolved]);
@@ -142,7 +146,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
     <div ref={host} aria-hidden className={cn("void-scene pane-scene z-20", leaving && "opacity-0")} style={leaving ? { transition: `opacity ${LEAVE_MS}ms cubic-bezier(.4,0,.2,1)` } : undefined}>
       <div className="absolute inset-0 bg-background" />
       <div ref={canvas} className="absolute inset-0" style={{ maskImage: mask, WebkitMaskImage: mask, maskComposite: "intersect", WebkitMaskComposite: "source-in" }}>
-        {gl === "none" && <Fallback mode={shown} found={found} word={word} term={term} />}
+        {gl === "none" && <Fallback mode={shown} found={found} word={word} term={term} page={page} />}
       </div>
     </div>
   );
@@ -156,7 +160,7 @@ function themeScene(scene: PaneField, host: HTMLElement, dark: boolean) {
 }
 
 /** Without WebGL: the mark and its word, an app, or code, in dots and plain text. Nothing behind an error. */
-function Fallback({ mode, found, word, term }: { mode: PaneMode | null; found: Found; word: string; term: TermLine[] }) {
+function Fallback({ mode, found, word, term, page }: { mode: PaneMode | null; found: Found; word: string; term: TermLine[]; page: CodePage | null }) {
   // The n (x 28 on the mark's 64 grid) over the spot, as the points are (voidField.ts markPoint): the box moves 4/64 right.
   if (mode === "boot" && found.mark) {
     const [x, y, r] = found.mark, s = r * (64 / 17), wb = found.word;
@@ -176,7 +180,7 @@ function Fallback({ mode, found, word, term }: { mode: PaneMode | null; found: F
           className={cn("pane-scene-dots absolute text-foreground/45", mode === "working" && "pane-scene-code")}
           style={{ left: b.x, top: b.y, width: b.w, height: b.w * ASPECT }}
           // Our own static markup (paneShapes.ts).
-          dangerouslySetInnerHTML={{ __html: mode === "idle" ? UIS[0].svg : code(0).svg }}
+          dangerouslySetInnerHTML={{ __html: mode === "idle" ? UIS[0].svg : code(0, page?.rows.map((row) => row.text)).svg }}
         />
         {mode === "working" && found.term && <TermText lines={term} style={{ left: found.term.x, top: found.term.y, width: found.term.w, height: found.term.h }} />}
         {mode === "idle" && c && <p className="absolute text-center text-[20px] font-medium tracking-tight" style={{ left: c.x, top: c.y, width: c.w, lineHeight: `${c.h}px` }}>{UIS[0].name}</p>}
