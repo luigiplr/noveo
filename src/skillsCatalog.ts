@@ -79,6 +79,13 @@ export function shortHint(description: string, words = 12): string {
 // --- built in ------------------------------------------------------------------------------
 // The SKILL.md files of the image's guides, bundled so Settings can list them before Linux is up
 // (they are the same files scripts/bake-disk.mjs copies to the disk).
+// Declared before builtIns below, which calls noveoSkillUri as the module loads.
+/** Noveo's own guides as MCP skills: skill://noveo/<name>/SKILL.md, added ones under user/. */
+export const NOVEO_SKILLS = "skill://noveo/";
+export function noveoSkillUri(path: string) {
+  return `${NOVEO_SKILLS}${path}/SKILL.md`;
+}
+
 const BUNDLED = import.meta.glob("../guest/skills/*/SKILL.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /** Where each came from and its licence (guest/skills/README.md), and its line in the agent's index. */
@@ -175,11 +182,6 @@ export function listSkills(): Skill[] {
   ];
 }
 
-/** Noveo's own guides as MCP skills: skill://noveo/<name>/SKILL.md, added ones under user/. */
-export const NOVEO_SKILLS = "skill://noveo/";
-export function noveoSkillUri(path: string) {
-  return `${NOVEO_SKILLS}${path}/SKILL.md`;
-}
 
 /** An added guide's files, by path inside its folder. */
 export async function userSkillFiles(name: string): Promise<Record<string, string> | null> {
