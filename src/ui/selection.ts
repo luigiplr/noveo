@@ -47,6 +47,13 @@ export function takePick(): Picked | null {
   return p;
 }
 
+/** Words for the composer, with the pick: a change the design panel couldn't write itself. */
+let draft: string | null = null;
+/** Puts `text` in the composer (PickChip does, from inside it) for the person to send to the agent. */
+export function askAgent(text: string) { draft = text; emit(); }
+/** The composer's text to set, once: null when there is none. */
+export function takeDraft(): string | null { const d = draft; draft = null; return d; }
+
 export function usePick() {
   useSyncExternalStore(subscribe, () => rev);
   return { picking, current };

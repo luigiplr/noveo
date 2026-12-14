@@ -19,6 +19,7 @@ import { deviceFit, deviceStyle, setDeviceScale, useDeviceView } from "@/ui/prev
 import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
 import { SessionBadge } from "./collab/People";
+import { DesignSlot } from "./design/DesignSlot";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -241,6 +242,7 @@ export function PreviewPane() {
         <PaneScene mode={scene} word={comingBack ? bootWord : loadingPage ? "Loading" : "Starting"} activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
+        {!scene && <DesignSlot />}
         <Toast />
       </div>
     </div>
