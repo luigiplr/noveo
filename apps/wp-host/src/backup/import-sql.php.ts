@@ -145,7 +145,7 @@ final class Noveo_Importer {
 			}, $head, 1);
 			if (is_string($new_head) && $new_head !== $head) $sql = $new_head . substr($sql, strlen($head));
 		}
-		return $sql;
+		return noveo_strip_introducers($sql);
 	}
 
 	public function statement($sql) {
@@ -193,6 +193,22 @@ final class Noveo_Importer {
 }
 
 /** The value with every key of $map replaced, looking inside serialized data. */
+/**
+ * Drops MySQL's charset introducers (_binary '...', _utf8mb4 '...'), which mysqldump writes for
+ * binary columns and the SQLite driver passes on to SQLite, which rejects them. The literal after
+ * one keeps its bytes. String literals are matched first, so text inside them is never touched.
+ */
+function noveo_strip_introducers($sql) {
+	if (!preg_match('~\b_(?:binary|utf8mb4|utf8mb3|utf8|latin1|ascii)\s*+(?:[\x27"]|[xX]\x27|0x)~', $sql)) return $sql;
+	$out = preg_replace_callback(
+		'~\x27(?:[^\x27\\\\]++|\\\\.|\x27\x27)*+\x27|"(?:[^"\\\\]++|\\\\.|"")*+"|\x60[^\x60]*+\x60'
+		. '|\b_(?:binary|utf8mb4|utf8mb3|utf8|latin1|ascii)\s*+(?=[\x27"]|[xX]\x27|0x)~s',
+		function ($m) { return $m[0][0] === '_' ? '' : $m[0]; },
+		$sql
+	);
+	return is_string($out) ? $out : $sql;
+}
+
 function noveo_replace_value($value, array $map) {
 	if (!is_string($value) || $value === '') return $value;
 	if (is_serialized($value)) {

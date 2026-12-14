@@ -85,6 +85,12 @@ const JUNK_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 /** Drop-ins that replace the database or cache layer and would break WordPress in the browser. */
 const DROPINS = new Set(["db.php", "object-cache.php", "advanced-cache.php"]);
 const CODE_DIRS = new Set(["plugins", "themes", "mu-plugins"]);
+/**
+ * A managed host's own must-use plugins: they expect the host's servers and constants (WP Engine's
+ * need WPE_APIKEY, for one) and stop every page with a fatal error anywhere else. "mu-plugin.php"
+ * is WP Engine's loader for wpengine-common.
+ */
+const HOST_MU = /^(?:mu-plugin\.php|wpengine-common|wpengine-security-auditor\.php|wpe-[^/]+|kinsta-mu-plugins(?:\.php)?|gd-system-plugin(?:\.php)?|pantheon(?:-mu-plugin)?(?:\.php)?)$/;
 const SQL_RE = /\.sql(\.gz)?$/i;
 
 /** A clean "/" path, or null for entries that must never be written (absolute tricks, ".."). */
@@ -138,6 +144,10 @@ function placeContent(rel: string): Place {
   if (rel === "database/.ht.sqlite") return { kind: "sqlite" };
   if (top === "database" || SKIP_DIRS.has(top)) return { kind: "skip" };
   if (DROPINS.has(rel)) return { kind: "dropped", rel };
+  if (top === "mu-plugins") {
+    const name = rel.split("/", 2)[1] ?? "";
+    if (HOST_MU.test(name)) return { kind: "dropped", rel: `mu-plugins/${name}` };
+  }
   if (top === "uploads") return rel.length > 8 ? { kind: "upload", rel } : { kind: "skip" };
   if (SQL_RE.test(rel) && !CODE_DIRS.has(top)) return { kind: "sql" };
   return { kind: "code", rel };
@@ -227,7 +237,7 @@ function planEntries(sizes: Map<string, number>, root: string | null, opts: Read
       case "skip":
         continue;
       case "dropped":
-        plan.dropped.push(p.rel!);
+        if (!plan.dropped.includes(p.rel!)) plan.dropped.push(p.rel!);
         continue;
       case "upload":
         if (opts.skipUploads) {
@@ -461,7 +471,7 @@ async function readWpress(data: Uint8Array, opts: ReadOptions): Promise<Backup> 
     else if (p.kind === "upload") {
       if (opts.skipUploads) backup.skippedUploads += e.size;
       else backup.uploads.set(p.rel, view(e));
-    } else if (p.kind === "dropped") backup.dropped.push(p.rel!);
+    } else if (p.kind === "dropped" && !backup.dropped.includes(p.rel!)) backup.dropped.push(p.rel!);
   }
   const db = meta.get("database.sql");
   if (db) {

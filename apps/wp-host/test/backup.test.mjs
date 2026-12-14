@@ -155,6 +155,32 @@ test("a zip of a whole WordPress folder finds wp-content, the dump and the prefi
   assert.equal(skipped.skippedUploads, 10);
 });
 
+test("a managed host's own mu-plugins and server drop-ins are left out, each named once", async () => {
+  const zip = zipSync({
+    "wp-content/mu-plugins/mu-plugin.php": strToU8("<?php // WP Engine System"),
+    "wp-content/mu-plugins/wpengine-common/plugin.php": strToU8("<?php"),
+    "wp-content/mu-plugins/wpengine-common/css/a.css": strToU8(""),
+    "wp-content/mu-plugins/wpe-cache-plugin.php": strToU8("<?php"),
+    "wp-content/mu-plugins/wpe-cache-plugin/x.php": strToU8("<?php"),
+    "wp-content/mu-plugins/kinsta-mu-plugins.php": strToU8("<?php"),
+    "wp-content/mu-plugins/site-tweaks.php": strToU8("<?php"),
+    "wp-content/mu-plugins/my-wpe-notes/n.php": strToU8("<?php"),
+    "wp-content/object-cache.php": strToU8("<?php"),
+    "wp-content/plugins/wpe-like-name/p.php": strToU8("<?php"),
+    "database.sql": strToU8(DUMP),
+  });
+  const b = await readBackup("site.zip", zip);
+  assert.deepEqual([...b.code.keys()].sort(), ["mu-plugins/my-wpe-notes/n.php", "mu-plugins/site-tweaks.php", "plugins/wpe-like-name/p.php"]);
+  assert.deepEqual([...b.dropped].sort(), [
+    "mu-plugins/kinsta-mu-plugins.php",
+    "mu-plugins/mu-plugin.php",
+    "mu-plugins/wpe-cache-plugin",
+    "mu-plugins/wpe-cache-plugin.php",
+    "mu-plugins/wpengine-common",
+    "object-cache.php",
+  ]);
+});
+
 test("a zip of wp-content itself, and a Playground export with its SQLite database", async () => {
   const bare = zipSync({ "plugins/a/a.php": strToU8("<?php"), "themes/t/style.css": strToU8(""), "dump.sql.gz": gzipSync(DUMP) });
   const b = await readBackup("wp-content.zip", bare);
@@ -298,6 +324,19 @@ echo json_encode($out);`);
   assert.equal(stmts[2], "INSERT INTO `wp_posts` VALUES (4,'multi\nline; value')");
   assert.equal(stmts[3], "INSERT INTO other_table VALUES (5)");
   assert.equal(stmts[4], "ALTER TABLE `wp_posts` ADD PRIMARY KEY (`ID`)");
+});
+
+test("the PHP drops _binary and other charset introducers, never inside a string", { skip: !runPhp && "no PHP here" }, async () => {
+  const cases = [
+    [String.raw`INSERT INTO t VALUES (_binary '\0%09}',1),(_utf8mb4'x',2),(_binary 0x00ff,3)`, String.raw`INSERT INTO t VALUES ('\0%09}',1),('x',2),(0x00ff,3)`],
+    [String.raw`INSERT INTO t VALUES ('say _binary ''x''',1),("_latin1 'y'",2)`, null],
+    [String.raw`INSERT INTO t VALUES ('it\'s _binary \'z\'',1)`, null],
+    ["INSERT INTO t VALUES ('plain',1)", null],
+  ];
+  const input = Buffer.from(JSON.stringify(cases.map(([sql]) => sql))).toString("base64");
+  const out = await runPhp(`${library}
+echo json_encode(array_map('noveo_strip_introducers', json_decode(base64_decode('${input}'))));`);
+  assert.deepEqual(JSON.parse(out), cases.map(([sql, want]) => want ?? sql));
 });
 
 test("the PHP replaces addresses inside serialized data", { skip: !runPhp && "no PHP here" }, async () => {
