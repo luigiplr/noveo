@@ -1,8 +1,7 @@
 // Shared sessions in the top bar and around the app: the Share button (two cursors before a
 // session, everyone else's faces and the code during one) that opens the share sheet
-// (ShareSheet.tsx), the badge over the preview, and who has a file open.
+// (ShareSheet.tsx), and who has a file open.
 import { useState } from "react";
-import { Lock } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useFactory } from "@/ui/factory";
@@ -87,20 +86,6 @@ function Cursors({ color }: { color: string }) {
         <path d={CURSOR} fill={other} stroke="var(--muted)" strokeWidth="3" strokeLinejoin="round" />
       </svg>
     </span>
-  );
-}
-
-/** "Direct and encrypted · 3 people", over the preview's corner while a session is live. */
-export function SessionBadge() {
-  const phase = useCollab((s) => s.phase);
-  const n = useCollab((s) => s.peers.length);
-  const relayed = useCollab((s) => s.peers.some((p) => p.link === "relay"));
-  if (phase !== "live") return null;
-  return (
-    <div className="pointer-events-none absolute bottom-3.5 left-4 z-20 flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-1 text-2xs text-muted-foreground shadow-sm backdrop-blur">
-      <Lock className="size-3" />
-      {relayed ? "Encrypted, partly through a relay" : "Direct and encrypted"} · {n} {n === 1 ? "person" : "people"}
-    </div>
   );
 }
 

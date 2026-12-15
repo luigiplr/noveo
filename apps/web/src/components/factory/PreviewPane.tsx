@@ -11,7 +11,6 @@ import { VoidScene } from "./VoidScene";
 import { deviceFit, deviceStyle, insetRadius, screenInsets, setDeviceScale, useDeviceView } from "@/ui/previewDevice";
 import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
-import { SessionBadge } from "./collab/People";
 import { CommentsLayer } from "./comments/CommentsLayer";
 import { DesignSlot } from "./design/DesignSlot";
 import { markOf } from "./wp/ProjectMark";
@@ -291,7 +290,6 @@ export function PreviewPane() {
         {/* Pins on the page; only over the app itself, never over a scene. */}
         <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />
-        <SessionBadge />
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
