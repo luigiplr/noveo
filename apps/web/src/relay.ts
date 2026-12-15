@@ -37,6 +37,21 @@ type Legacy = { id: "legacy"; token: string };
 type Credential = Signed | Legacy;
 const isLegacy = (c: Credential): c is Legacy => "token" in c;
 
+/**
+ * Long enough for a Relay the Mac has napped, or one from 0.1.28 or older that answers after the
+ * request ahead of it, short enough that a stopped one is noticed quickly (it refuses at once).
+ */
+const HEALTH_TIMEOUT = 4000;
+
+/**
+ * One check at a time: focus, visibility, a poll and several components often ask together, and
+ * each /pair mints a new key, so parallel pairings would save over each other.
+ */
+function shared<T>(run: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () => (pending ??= run().finally(() => { pending = null; }));
+}
+
 export class RelayUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "RelayUnavailable"; }
 }
@@ -93,7 +108,7 @@ async function pairedHealth(cred: Credential): Promise<Health | "refused" | null
       method: "POST",
       headers: await authHeader(cred, "POST", "/health"),
       cache: "no-store",
-      signal: AbortSignal.timeout(1200),
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT),
     });
     if (r.status === 401 || r.status === 403) return "refused";
     return r.ok ? await r.json() : null;
@@ -132,7 +147,9 @@ export async function saveRelayToken(value: string): Promise<void> {
  * or this page's key predates it) is paired again once: an updated Relay keeps its menu token,
  * which then signs as "main", and /pair covers the rest.
  */
-export async function relayHealth(): Promise<Health | null> {
+export const relayHealth: () => Promise<Health | null> = shared(checkHealth);
+
+async function checkHealth(): Promise<Health | null> {
   const cred = await credential().catch(() => null);
   if (!cred) return null;
   const health = await pairedHealth(cred);
@@ -140,10 +157,10 @@ export async function relayHealth(): Promise<Health | null> {
   // looks like no Relay at all: an old pairing tries its token as a signing key either way.
   if (health !== "refused" && !(health === null && isLegacy(cred))) { setRelayUp(!!health); return health; }
   const fixed = isLegacy(cred) ? await tryToken(cred.token) : null;
-  if (fixed && fixed !== "refused") return relayHealth();
+  if (fixed && fixed !== "refused") return checkHealth();
   // Nothing answered the old pairing or its token: no Relay is running.
   if (health === null && !fixed) { setRelayUp(false); return null; }
-  if (await relayPair()) return relayHealth();
+  if (await relayPair()) return checkHealth();
   setRelayUp(false);
   return null;
 }
@@ -163,7 +180,7 @@ export async function relayHealthy(pairing?: string, userAsked = false): Promise
     }
     if (await credential()) return !!(await relayHealth());
     if (!userAsked) return false;
-    const r = await fetch(`${RELAY_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(1200) });
+    const r = await fetch(`${RELAY_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(HEALTH_TIMEOUT) });
     return r.ok;
   } catch {
     return false;
@@ -183,9 +200,11 @@ export async function relayCallbacks(): Promise<number[]> {
  * (its Origin, which a page can't forge); an old Relay gives its token. False when no Relay
  * answers, or one from before /pair.
  */
-export async function relayPair(): Promise<boolean> {
+export const relayPair: () => Promise<boolean> = shared(pairNow);
+
+async function pairNow(): Promise<boolean> {
   try {
-    const r = await fetch(`${RELAY_URL}/pair`, { cache: "no-store", signal: AbortSignal.timeout(1200) });
+    const r = await fetch(`${RELAY_URL}/pair`, { cache: "no-store", signal: AbortSignal.timeout(HEALTH_TIMEOUT) });
     if (!r.ok) return false;
     const { id, key, token } = await r.json() as { id?: string; key?: string; token?: string };
     let cred: Credential;

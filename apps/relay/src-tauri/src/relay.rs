@@ -135,7 +135,7 @@ impl RelayState {
     }
 }
 
-fn handle(mut request: Request, pairing: &crate::pairing::Pairing, host: &Arc<crate::host::HostState>, phone: &Arc<crate::phone::PhoneState>) {
+fn handle(mut request: Request, pairing: &Arc<crate::pairing::Pairing>, host: &Arc<crate::host::HostState>, phone: &Arc<crate::phone::PhoneState>) {
     let origin = header(&request, "origin");
     let allowed_origin = origin.as_deref().filter(|o| origin_allowed(o));
     // The plain port, or the TLS one in front of it (local_tls.rs), which passes requests on as they are.
@@ -237,21 +237,29 @@ fn handle(mut request: Request, pairing: &crate::pairing::Pairing, host: &Arc<cr
     if path != "/fetch" || method != Method::Post {
         return respond(request, 404, "not found", allowed_origin);
     }
-    let mut body = String::new();
-    if request.as_reader().take((MAX_REQUEST_BODY + 1) as u64).read_to_string(&mut body).is_err() || body.len() > MAX_REQUEST_BODY {
-        return respond(request, 413, "request too large", allowed_origin);
-    }
-    if !signed(body.as_bytes()) {
-        return respond(request, 403, "invalid signature", allowed_origin);
-    }
-    let payload = match serde_json::from_str::<FetchRequest>(&body) {
-        Ok(p) => p,
-        Err(_) => return respond(request, 400, "invalid request", allowed_origin),
-    };
-    match fetch_public(payload) {
-        Ok((response, final_url)) => stream(response, final_url, request, allowed_origin),
-        Err(error) => respond(request, 502, &error, allowed_origin),
-    }
+    // Each fetch reads, waits on the target and streams on its own thread: on the accept loop, one
+    // streamed reply or deploy upload held up every /health behind it, and the page took the Relay
+    // for stopped. No cap: every request the page sends is served at once.
+    let origin = allowed_origin.map(str::to_string);
+    let pairing = pairing.clone();
+    std::thread::spawn(move || {
+        let origin = origin.as_deref();
+        let mut body = String::new();
+        if request.as_reader().take((MAX_REQUEST_BODY + 1) as u64).read_to_string(&mut body).is_err() || body.len() > MAX_REQUEST_BODY {
+            return respond(request, 413, "request too large", origin);
+        }
+        if !auth.as_deref().is_some_and(|a| pairing.verify(method.as_str(), &target, a, body.as_bytes())) {
+            return respond(request, 403, "invalid signature", origin);
+        }
+        let payload = match serde_json::from_str::<FetchRequest>(&body) {
+            Ok(p) => p,
+            Err(_) => return respond(request, 400, "invalid request", origin),
+        };
+        match fetch_public(payload) {
+            Ok((response, final_url)) => stream(response, final_url, request, origin),
+            Err(error) => respond(request, 502, &error, origin),
+        }
+    });
 }
 
 #[derive(Deserialize)]
