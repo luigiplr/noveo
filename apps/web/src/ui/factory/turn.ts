@@ -27,12 +27,14 @@ import { frameBuffer } from "./frameBuffer";
 import { BROWSER_TOOLS, browserArg, doing, explain, thumbnail, troubleText } from "./turnText";
 import { takeRestoredNote } from "./versionActions";
 import { snapshot } from "./versions";
+import { profileFor, type AgentProfile } from "@/agentProfile";
 import { isCli } from "@/harness/catalog";
 import { harnessFor, harnessState } from "@/harness/state";
 
 /** Browser screenshots' thumbnails, waiting for their tool_end. */
 const shotThumbs: string[] = [];
 let agentFull = false;
+let agentProfile: AgentProfile = "full";
 let agentGuides = "";
 let agentServers = "";
 let controller: AbortController | undefined;
@@ -236,6 +238,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // The project's kind picks the prompt and the guides (src/targets.ts): another kind, another agent.
   // Before Linux has opened the project, its kind is in the saved list.
   const kind = getState().linuxReady ? linux.devKind() : ((await import("@/projects").then((m) => m.readList()).catch(() => [])).find((p) => p.id === getState().projectId)?.kind ?? "next");
+  const profile: AgentProfile = kind === "next" && !resume && !picked && !images.length && !files.length && !text.startsWith("/") ? profileFor(text) : "full";
+  if (chatAgent.pair && agentProfile !== profile) chatAgent.pair = undefined;
+  agentProfile = profile;
   // Its docs servers are connected by default, before the servers' signature below (src/mcp/kindConnections.ts).
   await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
   // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
@@ -248,7 +253,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const { makeAgent, runTurn, askSmall } = await agentModule();
   // A turn carrying on after a reload starts from the conversation with its steps so far in it.
   if (resume) dropAgent();
-  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, s.effort, memoryProjectId);
+  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, s.effort, memoryProjectId, profile);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
   let pair = chatAgent.pair;
   controller = new AbortController();
@@ -289,7 +294,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // Nothing ran: rebuild once without it and replay from before the prompt.
     if (r.error?.code === "LIBFX_MODEL_UNSUPPORTED_EFFORT" && s.effort && getState().chat.length === since) {
       dropAgent();
-      chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, undefined, memoryProjectId);
+      chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, undefined, memoryProjectId, profile);
       r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
     }
     // libfx refused the saved conversation before doing anything: carry on from its finished
@@ -301,7 +306,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
           console.warn("[factory] the saved conversation was refused; starting from", cp ? "its finished turns" : "a fresh one");
           dropAgent();
           chatAgent.savedCheckpoint = cp;
-          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind, s.effort, memoryProjectId);
+          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind, s.effort, memoryProjectId, profile);
           r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
           if (!r.error || !repair.isJournalError(r.error) || getState().chat.length !== since) break;
         }

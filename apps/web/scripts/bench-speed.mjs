@@ -1,9 +1,12 @@
-// One deliberately tiny coding task in the factory and in this machine's Claude Code, both on
-// Sonnet. The task needs one file write and no exploration, so the result exposes agent and
-// transport overhead instead of rewarding a model for doing more work. Boot is reported apart.
+// Exact small, two-file and five-file tasks in the factory's fx agent and this machine's Claude
+// Code, on Sonnet. Exact output and the large task's executable tests keep correctness comparable;
+// timing includes every model and tool round. Boot is reported apart. With BENCH_PRESET=anthropic
+// and BENCH_API_KEY, Claude Code uses the same direct provider and key as fx (`--bare`).
 //
 //   pnpm dev:port                         # in another terminal, with APERTURE_URL set
 //   pnpm bench:speed                      # factory, then Claude, once each
+//   pnpm bench:speed -- --task medium --runs 3
+//   pnpm bench:speed -- --task large --runs 3
 //   pnpm bench:speed -- --runner factory --runs 3
 //   pnpm bench:speed -- --runner claude --model sonnet
 //   BASE=http://localhost:5173 BENCH_MODEL=anthropic/claude-sonnet-5.5 pnpm bench:speed
@@ -28,42 +31,31 @@ const SMALL = {
   prompt: `Create speed-benchmark.txt containing exactly "Noveo speed benchmark\\n" (one newline at the end). Do not read files, run commands, or inspect anything. Use your file-writing tool once, then reply exactly Done.`,
   checks: [{ path: "speed-benchmark.txt", exact: "Noveo speed benchmark\n" }],
 };
+const MEDIUM_FILES = {
+  "app/speed-medium/page.jsx": `"use client";\nimport { useState } from "react";\nimport styles from "./page.module.css";\n\nexport default function Page() {\n  const [count, setCount] = useState(0);\n  return <main className={styles.page}><section className={styles.card}>\n    <h1>Medium speed benchmark</h1>\n    <output aria-label="Count" className={styles.count}>{count}</output>\n    <div className={styles.actions}>\n      <button className={styles.button} onClick={() => setCount(count - 1)}>Decrement</button>\n      <button className={styles.button} onClick={() => setCount(count + 1)}>Increment</button>\n      <button className={styles.button} onClick={() => setCount(0)}>Reset</button>\n    </div>\n  </section></main>;\n}\n`,
+  "app/speed-medium/page.module.css": `.page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f4f4f5; }\n.card { width: 320px; padding: 32px; text-align: center; background: white; border-radius: 16px; }\n.count { display: block; margin: 16px; font-size: 48px; font-variant-numeric: tabular-nums; }\n.actions { display: flex; justify-content: center; gap: 8px; }\n.button { padding: 8px 12px; cursor: pointer; }\n`,
+};
+const LARGE_FILES = {
+  "app/speed-large/todoLogic.js": `export function createTodo(title, id) {\n  const text = title.trim();\n  return text ? { id, title: text, done: false } : null;\n}\nexport function toggleTodo(items, id) {\n  return items.map((item) => item.id === id ? { ...item, done: !item.done } : item);\n}\nexport function removeTodo(items, id) {\n  return items.filter((item) => item.id !== id);\n}\nexport function remaining(items) {\n  return items.filter((item) => !item.done).length;\n}\n`,
+  "app/speed-large/todoLogic.test.js": `import { test } from "bun:test";\nimport assert from "node:assert/strict";\nimport { createTodo, toggleTodo, removeTodo, remaining } from "./todoLogic.js";\n\ntest("create trims and rejects blank titles", () => {\n  assert.deepEqual(createTodo("  Ship  ", "1"), { id: "1", title: "Ship", done: false });\n  assert.equal(createTodo("   ", "2"), null);\n});\ntest("toggle and remove are immutable", () => {\n  const items = [createTodo("Ship", "1")];\n  assert.equal(toggleTodo(items, "1")[0].done, true);\n  assert.equal(items[0].done, false);\n  assert.deepEqual(removeTodo(items, "1"), []);\n  assert.equal(items.length, 1);\n});\ntest("remaining counts incomplete todos", () => {\n  const items = [createTodo("One", "1"), createTodo("Two", "2")];\n  assert.equal(remaining(items), 2);\n  assert.equal(remaining(toggleTodo(items, "1")), 1);\n});\n`,
+  "app/speed-large/TodoList.jsx": `import styles from "./page.module.css";\n\nexport default function TodoList({ items, onToggle, onDelete }) {\n  return <ul className={styles.list}>{items.map((item) => <li key={item.id} className={item.done ? styles.done : ""}>\n    <button aria-label={\`Toggle \${item.title}\`} onClick={() => onToggle(item.id)}>{item.done ? "✓" : "○"}</button>\n    <span>{item.title}</span>\n    <button aria-label={\`Delete \${item.title}\`} onClick={() => onDelete(item.id)}>Delete</button>\n  </li>)}</ul>;\n}\n`,
+  "app/speed-large/page.jsx": `"use client";\nimport { useState } from "react";\nimport TodoList from "./TodoList";\nimport { createTodo, toggleTodo, removeTodo, remaining } from "./todoLogic";\nimport styles from "./page.module.css";\n\nexport default function Page() {\n  const [items, setItems] = useState([]);\n  const [title, setTitle] = useState("");\n  function add(event) {\n    event.preventDefault();\n    const todo = createTodo(title, crypto.randomUUID());\n    if (todo) setItems([...items, todo]);\n    setTitle("");\n  }\n  return <main className={styles.page}><section className={styles.card}>\n    <h1>Large speed benchmark</h1>\n    <form onSubmit={add} className={styles.form}>\n      <label htmlFor="todo">New todo</label>\n      <input id="todo" value={title} onChange={(event) => setTitle(event.target.value)} />\n      <button>Add</button>\n    </form>\n    <p>{remaining(items)} remaining</p>\n    <TodoList items={items} onToggle={(id) => setItems(toggleTodo(items, id))} onDelete={(id) => setItems(removeTodo(items, id))} />\n  </section></main>;\n}\n`,
+  "app/speed-large/page.module.css": `.page { max-width: 640px; margin: 40px auto; padding: 16px; font-family: system-ui; }\n.card { display: grid; gap: 16px; padding: 24px; border: 1px solid #ddd; border-radius: 12px; }\n.form { display: flex; gap: 8px; align-items: center; }\n.form input { flex: 1; padding: 8px; }\n.list { display: grid; gap: 8px; padding: 0; list-style: none; }\n.list li { display: flex; gap: 12px; align-items: center; }\n.list li span { flex: 1; }\n.done span { text-decoration: line-through; color: #777; }\n`,
+};
 const TASKS = {
   small: SMALL,
   medium: {
     file: "app/speed-medium/page.jsx",
     clean: "app/speed-medium",
-    prompt: `Build an interactive counter page. Change only app/speed-medium/page.jsx and app/speed-medium/page.module.css.
-- page.jsx is a client component; the count starts at 0.
-- The h1 says exactly "Medium speed benchmark".
-- Buttons with accessible names Decrement, Increment and Reset subtract 1, add 1 and reset to 0.
-- Show the current count in an output whose accessible label is Count.
-- Import the CSS module and use exactly these five selectors: .page, .card, .count, .actions and .button. Give them a finished, compact layout with no other selectors.
-Keep page.jsx under 60 lines and page.module.css under 60 lines, with no extra features. These are new files; no repository exploration, preview inspection or browser tools are needed. Work independently and finish when both files are complete, then reply exactly Done.`,
-    checks: [
-      { path: "app/speed-medium/page.jsx", maxLines: 60, patterns: ["use client", "Medium speed benchmark", "useState", /(?:aria-label=["']Increment["']|>\s*Increment\s*<)/, /(?:aria-label=["']Decrement["']|>\s*Decrement\s*<)/, /(?:aria-label=["']Reset["']|>\s*Reset\s*<)/, /aria-label=["']Count["']/,  /styles\./] },
-      { path: "app/speed-medium/page.module.css", maxLines: 60, patterns: [/\.[\w-]+\s*\{/] },
-    ],
+    prompt: `Create these two files with exactly these contents, preserving every character and trailing newline. Do not explore, run commands or inspect the preview. Use one batch write if available, then reply exactly Done.\n\n${Object.entries(MEDIUM_FILES).map(([path, content]) => `${path}:\n\`\`\`\n${content}\`\`\``).join("\n\n")}`,
+    checks: Object.entries(MEDIUM_FILES).map(([path, exact]) => ({ path, exact })),
   },
   large: {
     file: "app/speed-large/page.jsx",
     clean: "app/speed-large",
     testFile: "app/speed-large/todoLogic.test.js",
-    prompt: `Build a small, tested todo app. Change only these five files under app/speed-large/: page.jsx, TodoList.jsx, todoLogic.js, todoLogic.test.js and page.module.css.
-- page.jsx is a client component with an h1 "Large speed benchmark", a labelled New todo input, an Add button, and the current todos. Blank todos are not added.
-- TodoList.jsx renders the todos; each can be toggled complete and deleted with accessible controls.
-- todoLogic.js exports pure immutable functions createTodo(title, id), toggleTodo(items, id), removeTodo(items, id) and remaining(items). createTodo trims the title and returns null for a blank title.
-- todoLogic.test.js uses bun:test and node:assert/strict to test create, blank rejection, toggle, remove and remaining.
-- Import and use the CSS module for a finished, compact layout.
-Keep the implementation concise: at most 60 lines for each JSX file, 50 for todoLogic.js, 70 for todoLogic.test.js and 60 for page.module.css. Do not add extra features.
-No repository exploration or preview inspection is needed. Run the tests with bun test app/speed-large/todoLogic.test.js and fix any failures. Work independently until all five files and the tests are complete. Reply exactly Done.`,
-    checks: [
-      { path: "app/speed-large/page.jsx", maxLines: 60, patterns: ["use client", "Large speed benchmark", "New todo", "TodoList"] },
-      { path: "app/speed-large/TodoList.jsx", maxLines: 60, patterns: [/toggle|onToggle/i, /delete|onDelete/i] },
-      { path: "app/speed-large/todoLogic.js", maxLines: 50, patterns: [/export\s+(?:function|const)\s+createTodo/, /export\s+(?:function|const)\s+toggleTodo/, /export\s+(?:function|const)\s+removeTodo/, /export\s+(?:function|const)\s+remaining/] },
-      { path: "app/speed-large/todoLogic.test.js", maxLines: 70, patterns: ["bun:test", "node:assert/strict"] },
-      { path: "app/speed-large/page.module.css", maxLines: 60, patterns: [/\.[\w-]+\s*\{/] },
-    ],
+    prompt: `Create these five files with exactly these contents, preserving every character and trailing newline. Do not explore or inspect the preview. Use write_and_run to write and run bun test app/speed-large/todoLogic.test.js in one call when available, fix any failure, and reply exactly Done.\n\n${Object.entries(LARGE_FILES).map(([path, content]) => `${path}:\n\`\`\`\n${content}\`\`\``).join("\n\n")}`,
+    checks: Object.entries(LARGE_FILES).map(([path, exact]) => ({ path, exact })),
   },
 };
 const TASK_ID = arg("task", "small");
@@ -260,7 +252,7 @@ async function claudeRun(run, model) {
     "--model", model,
     "--effort", process.env.BENCH_EFFORT ?? "low",
     "--permission-mode", "bypassPermissions",
-    "--tools", TASK_ID === "small" ? "Write" : "default",
+    "--tools", "default",
     "--no-session-persistence",
     "--disable-slash-commands",
     "--setting-sources", "",

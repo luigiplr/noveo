@@ -42,6 +42,7 @@ import { basePrompt, subAgentContext } from "./agentPrompt";
 import { targetOf } from "./targets";
 import { nativeHostTools } from "./tools/host";
 import { agentMemoryTools } from "./agentMemory/tools";
+import { toolInProfile, type AgentProfile } from "./agentProfile";
 
 const save = writeFile;
 
@@ -344,6 +345,27 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, images: ImagePlace, 
       },
     },
     {
+      name: "write_and_run",
+      description: "Writes several files, then runs a dependent command such as their tests in one call. Prefer this for a batch write immediately followed by a test or build.",
+      idempotent: false,
+      inputSchema: {
+        type: "object",
+        properties: {
+          files: { type: "array", minItems: 1, maxItems: 50, items: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] } },
+          command: { type: "string" },
+        },
+        required: ["files", "command"],
+      },
+      async execute({ files, command }: { files: { path: string; content: string }[]; command: string }, { signal }: { signal: AbortSignal }) {
+        for (const { path, content } of files) {
+          await save(path, content);
+          ui.changed(path);
+        }
+        const r = await exec(command, 60_000, signal);
+        return `wrote ${files.length} files\n${r.output}\n[exit ${r.code ?? "stopped"}]`;
+      },
+    },
+    {
       name: "edit_file",
       description: "Replaces one exact occurrence of old_text with new_text in a file.",
       idempotent: false,
@@ -524,7 +546,7 @@ let agentSeq = 0;
 const ACTIVE_TURNS = new Set<FxSession>();
 
 /** `kind`: the open project's (src/targets.ts), which picks the prompt, the guides and where images go. */
-export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next", effort?: "low" | "medium" | "high", projectId = "default"): Promise<AgentPair> {
+export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next", effort?: "low" | "medium" | "high", projectId = "default", profile: AgentProfile = "full"): Promise<AgentPair> {
   const images = targetOf(kind).images;
   // Settings → Agent: the person's instructions, their rewrite of the prompt, the tools they turned off.
   const cfg = await loadAgentConfig();
@@ -572,7 +594,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     tools: [
       ...hostTools(browser.tools, ui, images, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
       ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
-    ].filter(on).map((t) => withPluginHooks(planGuard(t, turnMode))), // a Plan or Ask turn only looks (src/plan.ts); plugins' hooks (src/plugins/hooks.ts)
+    ].filter((t) => on(t) && (toolInProfile(t.name, profile))).map((t) => withPluginHooks(planGuard(t, turnMode))), // a Plan or Ask turn only looks (src/plan.ts); plugins' hooks (src/plugins/hooks.ts)
   });
   // A custom provider can omit its model's effort metadata. As for the small status model,
   // retry the agent itself without the optional level instead of refusing every turn.

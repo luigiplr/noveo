@@ -29,7 +29,7 @@ ${LINUX}
 
 function loop(t: Target): string {
   const steps = [
-    "Get a first visible version on screen fast (write_files for multiple whole files, write_file for one; edit_file for small changes to a file you have read).",
+    "Get a first visible version on screen fast (write_files for multiple whole files, write_and_run when their tests follow immediately, write_file for one; edit_file for small changes to a file you have read).",
     `After changes, use ${t.check} when you need build or runtime feedback. Give check_preview the route you changed; it opens it, so no separate navigate is needed. The preview already hot-reloads; for a simple new page, do not call check_preview or browser tools.`,
     ...(t.browse ? ["For a real flow, a visual question or a reported problem, use v0id-browser only as needed: get_window_state, then click / type_text / press_key by element_index. Don't screenshot or click merely to prove React works. Fix what you see."] : []),
     `Match the requested hierarchy, spacing, type and states without inventing extra polish.${t.browse ? " Run design_review for a large or design-heavy visual change, not a simple page." : ""}`,
