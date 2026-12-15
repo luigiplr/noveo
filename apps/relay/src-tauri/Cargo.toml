@@ -23,6 +23,7 @@ libc = "=0.2.191"
 tauri = { version = "=2.13.0", features = ["image-png", "tray-icon"] }
 tauri-plugin-dialog = { version = "=2.8.4", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-updater = "=2.13.3"
+tauri-plugin-autostart = "=2.7.0"
 tiny_http = "=0.12.0"
 # The Wisp server (src/wisp.rs). tokio is already in the tree through reqwest.
 tokio = { version = "=1.54.2", features = ["rt", "net", "time", "sync", "io-util"] }
