@@ -1,11 +1,10 @@
-// The card under the Publish button when a project has more than one site: each site's link and
-// state, with one action each (Update, Promote, or Copy), and Add a site. A project with one
-// site keeps today's card (./PublishCard).
+// The card under the Publish button: every site of the project, one row each with its link, its
+// environment and state, and one action (Update, Promote, or Copy and Open). The default site is
+// highlighted. Underneath: Add a site, and the QR code of the default site's link.
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Plus, RefreshCw, Settings2, Square } from "lucide-react";
+import { Check, Copy, ExternalLink, Plus, QrCode, RefreshCw, Settings2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { StatusDot } from "@/components/ui/status-dot";
 import { cancelDeploy, canPromote } from "@/deploy";
 import { ago } from "@/deploy/publishPlan";
 import { ENV_LABEL, liveOf, newerElsewhere, promoteSource } from "@/deploy/sites";
@@ -31,6 +30,22 @@ function useNow() {
   return now;
 }
 
+/** A link as a QR code, drawn by `qrcode` (loaded with the card). Black on white, so it scans in dark mode too. */
+function Qr({ url }: { url: string }) {
+  const [svg, setSvg] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import("qrcode")
+      .then((q) => q.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } }))
+      .then((s) => live && setSvg(s), () => live && setSvg(null));
+    return () => { live = false; };
+  }, [url]);
+  return (
+    <div role="img" aria-label={`QR code for ${url}`} className="size-28 shrink-0 overflow-hidden rounded-md border bg-white [&_svg]:size-full"
+      dangerouslySetInnerHTML={svg ? { __html: svg } : undefined} />
+  );
+}
+
 export function SitesCard({ projectId, sites, primary, changed, linuxReady, actions }: {
   projectId: string;
   sites: Site[];
@@ -39,20 +54,30 @@ export function SitesCard({ projectId, sites, primary, changed, linuxReady, acti
   linuxReady: boolean;
   actions: SiteActions;
 }) {
+  const [qr, setQr] = useState(false);
   const live = sites.filter((s) => liveOf(s)).length;
+  const main = sites.find((s) => s.id === primary) ?? sites[0];
+  const qrUrl = main && liveOf(main)?.url;
   return (
-    <div className="space-y-1">
-      <div className="flex items-center gap-2 px-1 pb-1">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2 pr-0.5 pl-1.5">
         <span className="flex-1 text-xs text-muted-foreground">{live ? `Live in ${live} ${live === 1 ? "place" : "places"}` : "Not published yet"}</span>
         <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Sites settings" title="Sites settings" onClick={actions.settings}>
           <Settings2 className="size-3.5" />
         </Button>
       </div>
       {sites.map((s) => (
-        <SiteRow key={s.id} projectId={projectId} site={s} sites={sites} primary={s.id === primary} changed={!!changed[s.id]} linuxReady={linuxReady} actions={actions} />
+        <SiteRow key={s.id} projectId={projectId} site={s} sites={sites} primary={s.id === main?.id} changed={!!changed[s.id]} linuxReady={linuxReady} actions={actions} />
       ))}
-      <div className="mt-1.5 flex gap-1.5 border-t pt-2">
+      {qr && qrUrl && (
+        <div className="flex items-center gap-3 px-1.5 pt-1.5">
+          <Qr url={qrUrl} />
+          <p className="min-w-0 text-xs text-muted-foreground">Scan to open <span className="font-mono break-all text-foreground">{qrUrl.replace(/^https:\/\//, "")}</span> on a phone.</p>
+        </div>
+      )}
+      <div className="mt-1 flex gap-1.5 border-t pt-2">
         <Button size="sm" variant="outline" className="flex-1" onClick={actions.add}><Plus className="size-3.5" /> Add a site</Button>
+        <Button size="sm" variant="outline" className="flex-1" disabled={!qrUrl} aria-pressed={qr} onClick={() => setQr((v) => !v)}><QrCode className="size-3.5" /> {qr ? "Hide QR code" : "QR code"}</Button>
       </div>
     </div>
   );
@@ -71,6 +96,7 @@ function SiteRow({ projectId, site, sites, primary, changed, linuxReady, actions
   const run = useDeployRun((s) => siteRunOf(s, projectId, site.id));
   const error = useDeployRun((s) => (siteRunOf(s, projectId, site.id) === "error" ? s.error : null));
   const phase = useDeployRun((s) => s.phase);
+  const fraction = useDeployRun((s) => s.fraction);
   const action = useDeployRun((s) => s.action);
   const syncing = useSyncStatus().sites[site.id]?.state;
   const last = liveOf(site);
@@ -87,46 +113,56 @@ function SiteRow({ projectId, site, sites, primary, changed, linuxReady, actions
     sick ? `Answered ${last.health?.status ?? "nothing"} after its last deploy` :
     changed ? `Changes since ${ago(last.at, now)}` :
     from ? `Live ${ago(last.at, now)} · ${ENV_LABEL[from.site.env]} is newer` :
-    syncing === "synced" || site.updates === "change" ? "In sync" :
+    syncing === "synced" && site.updates === "change" ? "In sync" :
     `Live ${ago(last.at, now)}`;
 
   return (
-    <div className={cn("flex items-center gap-2.5 rounded-md px-2 py-2", primary && "bg-accent/60")}>
-      <span className="flex w-3 shrink-0 justify-center">
-        {run === "running" ? <Spinner className="size-3 text-agent" /> :
-          error || sick ? <StatusDot tone="error" /> :
-          site.updates === "change" ? <RefreshCw aria-label="Kept in sync" className="size-3 text-ok" /> :
-          changed ? <span aria-label="Changes waiting" className="size-1.5 rounded-full bg-agent" /> :
-          last ? <StatusDot tone="ok" /> : <span className="size-1.5 rounded-full bg-muted-foreground/40" />}
-      </span>
-      <div className="min-w-0 flex-1">
-        {url ? (
-          <a href={url} target="_blank" rel="noreferrer" className="block truncate font-mono text-xs font-medium underline-offset-2 hover:underline">{url.replace(/^https:\/\//, "")}</a>
-        ) : (
-          <span className="block truncate font-mono text-xs font-medium">{site.name}</span>
-        )}
-        <span className={cn("block truncate text-2xs text-muted-foreground", (error || sick) && "text-destructive")} title={sub}>
-          {ENV_LABEL[site.env]}{primary ? " · default" : ""} · {sub}
-        </span>
-      </div>
-      {run === "running" ? (
-        <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={cancelDeploy}><Square className="size-2.5 fill-current" /> Stop</Button>
-      ) : error?.code === "drops" ? (
-        <Button size="xs" variant="outline" className="shrink-0" onClick={() => (from && action === "promote" ? actions.promote(site, from.rec, true) : actions.update(site, true))}>Run it anyway</Button>
-      ) : changed || !last || error ? (
-        <Button size="xs" variant={primary ? "default" : "outline"} className="shrink-0" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>
-          {!last ? "Publish" : error ? "Try again" : "Update"}
-        </Button>
-      ) : from ? (
-        <Button size="xs" variant="outline" className="shrink-0" onClick={() => actions.promote(site, from.rec)}>Promote</Button>
-      ) : url ? (
-        <span className="flex shrink-0">
-          <CopyIcon url={url} />
-          <Button asChild size="icon-xs" variant="ghost" className="text-muted-foreground">
-            <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${url.replace(/^https:\/\//, "")}`}><ExternalLink className="size-3.5" /></a>
+    <div className={cn("flex flex-col gap-1.5 rounded-lg px-2 py-2", primary && "bg-accent/70")}>
+      <div className="flex items-center gap-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="flex w-2.5 shrink-0 justify-center">
+              {run === "running" ? <Spinner className="size-2.5 text-agent" /> :
+                error || sick ? <span aria-label="Failed" className="size-1.5 rounded-full bg-destructive" /> :
+                site.updates === "change" ? <RefreshCw aria-label="Kept in sync" className="size-2.5 text-ok" /> :
+                changed ? <span aria-label="Changes waiting" className="size-1.5 rounded-full bg-agent" /> :
+                last ? <span aria-label="Live" className="size-1.5 rounded-full bg-ok" /> : <span className="size-1.5 rounded-full bg-muted-foreground/40" />}
+            </span>
+            {url ? (
+              <a href={url} target="_blank" rel="noreferrer" className="truncate font-mono text-ui font-medium underline-offset-2 hover:underline">{url.replace(/^https:\/\//, "")}</a>
+            ) : (
+              <span className="truncate font-mono text-ui font-medium">{site.name}</span>
+            )}
+          </div>
+          <p className={cn("truncate pl-4 text-2xs text-muted-foreground", (error || sick) && "text-destructive")} title={sub}>
+            {ENV_LABEL[site.env]}{primary ? " · default" : ""} · {sub}
+          </p>
+        </div>
+        {run === "running" ? (
+          <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={cancelDeploy}><Square className="size-2.5 fill-current" /> Stop</Button>
+        ) : error?.code === "drops" ? (
+          <Button size="xs" variant="outline" className="shrink-0" onClick={() => (from && action === "promote" ? actions.promote(site, from.rec, true) : actions.update(site, true))}>Run it anyway</Button>
+        ) : changed || !last || error ? (
+          <Button size="xs" variant={primary ? "default" : "outline"} className="shrink-0" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>
+            {!last ? "Publish" : error ? "Try again" : "Update"}
           </Button>
-        </span>
-      ) : null}
+        ) : from ? (
+          <Button size="xs" variant="outline" className="shrink-0" onClick={() => actions.promote(site, from.rec)}>Promote</Button>
+        ) : url ? (
+          <span className="flex shrink-0 gap-0.5">
+            <CopyIcon url={url} />
+            <Button asChild size="icon-xs" variant="ghost" className="text-muted-foreground">
+              <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${url.replace(/^https:\/\//, "")}`}><ExternalLink className="size-3.5" /></a>
+            </Button>
+          </span>
+        ) : null}
+      </div>
+      {run === "running" && (
+        <div className="ml-4 h-1 overflow-hidden rounded-full bg-muted">
+          <div className={cn("h-full rounded-full bg-agent transition-[width] duration-300", fraction === null && "animate-pulse")}
+            style={{ width: fraction === null ? "100%" : `${Math.max(4, Math.round(fraction * 100))}%`, opacity: fraction === null ? 0.5 : 1 }} />
+        </div>
+      )}
     </div>
   );
 }

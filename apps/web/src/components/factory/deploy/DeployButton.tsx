@@ -48,7 +48,6 @@ const SYNC_TIP: Record<SyncStatus["state"], string> = {
 // open; hovering or focusing the button, or an idle moment after start, fetches it early.
 const loadDialog = () => import("./DeployDialog");
 const DeployDialog = lazy(() => loadDialog().then((m) => ({ default: m.DeployDialog })));
-const PublishCard = lazy(() => import("./PublishCard").then((m) => ({ default: m.PublishCard })));
 const SitesCard = lazy(() => import("./SitesCard").then((m) => ({ default: m.SitesCard })));
 let prefetched = false;
 const prefetch = () => { if (!prefetched) { prefetched = true; void loadDialog(); } };
@@ -176,24 +175,11 @@ export function DeployButton() {
           </div>
         </PopoverAnchor>
         {sites.length > 0 && (
-          <PopoverContent align="start" className={cn("p-3.5", many ? "w-96 p-2.5" : "w-80")} onOpenAutoFocus={(e) => e.preventDefault()}
+          <PopoverContent align="start" className="w-96 max-w-[calc(100vw-1.5rem)] p-2" onOpenAutoFocus={(e) => e.preventDefault()}
             // The buttons toggle the card themselves.
             onInteractOutside={(e) => { if (button.current?.contains(e.target as Node) || arrow.current?.contains(e.target as Node)) e.preventDefault(); }}>
             <Suspense fallback={<div className="h-52" />}>
-              {many || plan.kind !== "update" ? (
-                <SitesCard projectId={projectId} sites={sites} primary={plan.kind === "update" ? plan.site.id : pub.primary} changed={pub.changed} linuxReady={linuxReady} actions={actions} />
-              ) : (
-                <PublishCard
-                  site={plan.site}
-                  last={plan.last}
-                  projectId={projectId}
-                  changed={changed}
-                  linuxReady={linuxReady}
-                  onUpdate={(allowDrops) => actions.update(plan.site, allowDrops)}
-                  onSettings={actions.settings}
-                  onAdd={actions.add}
-                />
-              )}
+              <SitesCard projectId={projectId} sites={sites} primary={plan.kind === "update" ? plan.site.id : pub.primary} changed={pub.changed} linuxReady={linuxReady} actions={actions} />
             </Suspense>
           </PopoverContent>
         )}
