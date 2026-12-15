@@ -82,8 +82,7 @@ async function boot() {
   installing ??= (async () => {
     const cached = await kv.get<Uint8Array>(SNAPSHOT_KEY).catch(() => undefined);
     if (cached) {
-      await container.mount(gunzipSync(cached));
-      console.log("[pi-worker] restored SDK files", await container.fs.readdir(".noveo"));
+      await container.mount(gunzipSync(cached), { mountPoint: ".noveo" });
       return;
     }
     await container.mount({
@@ -101,7 +100,6 @@ async function boot() {
     const code = await process.exit;
     if (code !== 0) throw new Error(`Could not install Pi in WebContainer (${code})`);
     await kv.set(SNAPSHOT_KEY, gzipSync(await container.export(".noveo", { format: "binary" }), { level: 6 }));
-    console.log("[pi-worker] snapshot saved", (await kv.get<Uint8Array>(SNAPSHOT_KEY))?.byteLength);
   })().catch((error) => { installing = undefined; throw error; });
   await installing;
   return container;
