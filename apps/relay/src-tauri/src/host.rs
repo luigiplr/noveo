@@ -273,6 +273,16 @@ impl HostState {
         for id in ids { self.stop(&id); }
     }
 
+    /// A native yes or no from this app, for a choice a page mustn't make by itself (src/agents.rs
+    /// asks before a new agent token). One prompt at a time, like the workspace's.
+    pub fn confirm(&self, title: &str, message: String, allow: &str) -> Result<bool, (u16, String)> {
+        let _one = self.setup.lock().map_err(|_| internal("setup lock poisoned"))?;
+        let app = self.inner.lock().map_err(|_| internal("host lock poisoned"))?.app.clone().ok_or((503, "The desktop app is still starting.".into()))?;
+        Ok(app.dialog().message(message).title(title).kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(allow.into(), "Cancel".into()))
+            .blocking_show())
+    }
+
     /// One signed loopback request. The route is already authenticated and runs on its own thread,
     /// so a folder picker or command doesn't stop /health or /host/cancel from being answered.
     pub fn handle(&self, client: &str, path: &str, body: &[u8]) -> Result<Value, (u16, String)> {

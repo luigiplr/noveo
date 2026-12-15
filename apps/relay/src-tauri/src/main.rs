@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
 mod host;
 mod local_tls;
+mod mcp;
 mod pairing;
 mod phone;
 mod relay;

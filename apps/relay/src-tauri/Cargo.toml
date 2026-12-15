@@ -26,7 +26,7 @@ tauri-plugin-updater = "=2.13.3"
 tauri-plugin-autostart = "=2.7.0"
 tiny_http = "=0.12.0"
 # The Wisp server (src/wisp.rs). tokio is already in the tree through reqwest.
-tokio = { version = "=1.54.2", features = ["rt", "net", "time", "sync", "io-util"] }
+tokio = { version = "=1.54.2", features = ["rt", "net", "time", "sync", "io-util", "macros"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 url = "=2.5.7"
@@ -39,6 +39,15 @@ rustls = { version = "=0.23.49", default-features = false, features = ["ring", "
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
 time = { version = "=0.3.45", default-features = false, features = ["std"] }
+# The MCP endpoint for agents on this computer (src/mcp.rs): rmcp is the official Rust MCP SDK; its
+# streamable HTTP service runs on hyper, which is already in the tree through reqwest.
+rmcp = { version = "=3.12.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+tower-service = "=0.3.3"
+http = "=1.6.0"
+http-body-util = "=0.1.5"
+bytes = "=1.12.2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.52.0"

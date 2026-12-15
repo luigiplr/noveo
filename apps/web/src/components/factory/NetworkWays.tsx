@@ -450,7 +450,7 @@ function DownloadButton({ os, onDownload }: { os: Os; onDownload?: () => void })
 }
 
 /** A command to copy, in a mono box with a copy button. */
-function CopyLine({ label, text }: { label?: string; text: string }) {
+export function CopyLine({ label, text }: { label?: string; text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="min-w-0">

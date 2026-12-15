@@ -29,6 +29,7 @@ import { DeployButton } from "./deploy/DeployButton";
 import { AccountMenu } from "./account/AccountMenu";
 import type { SettingsPage } from "./SettingsDialog";
 import { Notifications } from "./Notifications";
+import { OutsideAgentBar } from "./OutsideAgentBar";
 import { Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
@@ -269,6 +270,7 @@ export function App() {
       {/* One stack for every toast: the preview's empty bottom-right corner, or under the tabs on a phone. */}
       <Toaster {...(mobile && { position: "top-center", offset: { top: MOBILE_TOAST_TOP }, mobileOffset: { top: MOBILE_TOAST_TOP } })} />
       <Notifications />
+      <OutsideAgentBar />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
       <Invite />
       <PluginDialogs />
