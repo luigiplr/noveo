@@ -1,5 +1,5 @@
 diff --git a/index.js b/index.js
-index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..74dcca9d2ac6e8f4a5f84094f8dd13f97996fa5a 100644
+index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..8b418ea32493a02b4036aed9e841f28cebdff551 100644
 --- a/index.js
 +++ b/index.js
 @@ -2703,7 +2703,28 @@ async function Q(s, e, t, r) {
@@ -51,7 +51,7 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..74dcca9d2ac6e8f4a5f84094f8dd13f9
      n.push(u);
    }), a = new Rt(s, e, t);
    let o;
-@@ -2847,7 +2879,7 @@ function Ae(s, e, t, r = {}) {
+@@ -2847,12 +2879,27 @@ function Ae(s, e, t, r = {}) {
      if (n.length === 0)
        return;
      const u = await s.semaphore.acquire(), H = [...n];
@@ -60,3 +60,25 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..74dcca9d2ac6e8f4a5f84094f8dd13f9
      const f = et(H);
      let w = 0;
      try {
+-      for (const K of f)
+-        await a.processEntry(K), w++;
++      // Noveo patch: a run of WRITEs (each its own file, in directories earlier entries made)
++      // goes 16 at a time; everything else stays one by one, in order. A failed run is queued
++      // again from its start: writing a file twice is harmless.
++      for (let k = 0; k < f.length; ) {
++        if (f[k].operation !== "WRITE") {
++          await a.processEntry(f[k]), k++, w = k;
++          continue;
++        }
++        let end = k;
++        for (; end < f.length && f[end].operation === "WRITE"; ) end++;
++        a.symlinks ?? (a.symlinks = await Me(a.opfs));
++        let next = k;
++        await Promise.all(Array.from({ length: Math.min(16, end - k) }, async () => {
++          for (; next < end; ) await a.processEntry(f[next++]);
++        }));
++        k = end, w = k;
++      }
+       await a.flushSymlinks();
+     } catch (K) {
+       throw n.unshift(...f.slice(w)), K;
