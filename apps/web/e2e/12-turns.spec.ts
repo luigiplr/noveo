@@ -66,7 +66,7 @@ test("an fx turn puts the agent cursor away when it completes", async ({ app }) 
   await expect(cursor).toBeHidden({ timeout: 10_000 });
   await app.evaluate(async () => {
     const url = "/src/pilot.ts";
-    await ((await import(/* @vite-ignore */ url)) as { allowPilot(on: boolean): void }).allowPilot(false);
+    ((await import(/* @vite-ignore */ url)) as { allowPilot(on: boolean): void }).allowPilot(false);
   });
 });
 

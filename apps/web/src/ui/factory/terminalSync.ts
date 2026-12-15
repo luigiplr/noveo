@@ -45,8 +45,8 @@ export function terminalStep(project: string, bytes: Uint8Array) {
 
 /** fx restarted or exited without finishing its turn: the Chat goes back to what it had. */
 export function terminalIdle() {
-  rest();
   if (!getState().fxTurn && !chatBeforeFx) return;
+  if (!getState().busy) rest();
   const base = chatBeforeFx ?? getState().chat;
   chatBeforeFx = null;
   fxIds.clear();
