@@ -2,6 +2,7 @@
 // this file only manages its virtual files and JSONL stream. No Pi CLI binary is involved.
 import { WebContainer, type FileSystemTree, type WebContainerProcess } from "@webcontainer/api";
 import { liveFiles } from "@/ui/factory/versions";
+import { linuxReady } from "@/ui/factory/store";
 import { writeFile } from "@/linux";
 
 const ROOT = "/home/pi-sdk-check";
@@ -90,6 +91,7 @@ export type PiWorkerProcess = {
 /** Mount the current project and its provider config, run one SDK turn, then sync edits back. */
 export async function spawnPiWebContainer(options: PiWorkerOptions): Promise<PiWorkerProcess> {
   const container = await boot();
+  await linuxReady;
   const config = { providers: options.providers ?? {} };
   const agent: FileSystemTree = {
     "models.json": { file: { contents: JSON.stringify(config, null, 2) } },
