@@ -15,6 +15,8 @@ import { WorkTerminal } from "./WorkTerminal";
 import { FixItButton } from "./FixItButton";
 import { Spinner } from "@/components/ui/spinner";
 import { uiSetOf } from "./paneShapes";
+import { MovePicture } from "./MoveProjectDialog";
+import { siLinux } from "simple-icons";
 
 function Center({ children, className }: { children: React.ReactNode; className?: string }) {
   return <div className={cn("grid size-full place-items-center overflow-auto p-8", className)}>{children}</div>;
@@ -123,7 +125,10 @@ export function BootFailed({ forced }: { forced?: "disk-broken" | "disk-in-use" 
   return (
     <Center>
       <div data-void-text className="w-full max-w-md text-center">
-        <div data-scene-mark className="mx-auto mb-6 size-24" />
+        {problem === "disk-in-use"
+          // Linux, in points, going from the other tab to this one while it moves (moveScene.ts).
+          ? <div className="relative mx-auto mb-4 h-44 w-full"><MovePicture path={siLinux.path} moving={busy === "repair"} step={busy === "repair" ? "opening" : undefined} from="Other tab" to="This tab" /></div>
+          : <div data-scene-mark className="mx-auto mb-6 size-24" />}
         <p className="text-title font-medium tracking-tight">Linux couldn't start</p>
         <p className="mt-1 text-ui text-balance text-muted-foreground">{why}</p>
         {problem === "disk-in-use" ? (

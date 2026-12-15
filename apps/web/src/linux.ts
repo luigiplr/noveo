@@ -334,6 +334,8 @@ diskChannel?.addEventListener("message", async (e: MessageEvent) => {
   for (const l of releasedListeners) l();
 });
 let lockName = "";
+/** The slots' lock names, set when all of them were taken: "Move it here" asks one holder to pause. */
+let fullSlots: string[] = [];
 /** This page gave its disk away: its kernel is stopped and nothing should run there. */
 let diskGone = false;
 
@@ -342,7 +344,8 @@ let diskGone = false;
  * it has, and reloads this page, which then boots with it.
  */
 export async function takeDiskHere(): Promise<void> {
-  const name = lockName || (disk ? storeName(disk) : "");
+  // Every slot taken (this page has no disk): ask the holder of one slot, this tab's own from last time if it has one, to pause.
+  const name = lockName || fullSlots[Math.max(0, Math.min(fullSlots.length - 1, Number((() => { try { return sessionStorage.getItem("v0id.slot"); } catch { return 0; } })()) || 0))] || (disk ? storeName(disk) : "");
   if (!name || !navigator.locks) { location.reload(); return; }
   diskChannel?.postMessage({ type: "release-request", name });
   const free = await new Promise<boolean>((resolve) => {
@@ -386,6 +389,7 @@ async function acquireSlot(m: DiskManifest, status: Status) {
   // How many pages hold a slot, so a report of this says whether it really was that many tabs.
   const names = new Set(Array.from({ length: SLOTS }, (_, n) => nameOf(n)));
   const held = (await navigator.locks.query?.().catch(() => null))?.held?.filter((l) => l.name && names.has(l.name)).length ?? 0;
+  fullSlots = Array.from({ length: SLOTS }, (_, n) => nameOf(n));
   bootNote(`every disk slot is in use by other tabs (${held} of ${SLOTS} held)`);
   throw new DiskInUseError(held);
 }

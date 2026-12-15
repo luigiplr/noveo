@@ -72,7 +72,7 @@ const STEPS: Record<MoveStep, [to: number, seconds: number]> = { asked: [0.45, 1
  * Without WebGL (or before three loads) the same story in plain marks; with reduced motion the
  * scene is still and jumps to where the logo ends up.
  */
-function MovePicture({ kind, moving, step, from, to }: { kind?: string; moving: boolean; step?: MoveStep; from: string; to: string }) {
+export function MovePicture({ kind, path, moving, step, from, to }: { kind?: string; /** A logo path (24-unit SVG) to send across instead of the kind's mark. */ path?: string; moving: boolean; step?: MoveStep; from: string; to: string }) {
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<{ move(to: number, s: number): void; dispose(): void } | null>(null);
   const [to0, secs] = step ? STEPS[step] : moving ? [1, 1.6] : [0, 0];
@@ -87,13 +87,13 @@ function MovePicture({ kind, moving, step, from, to }: { kind?: string; moving: 
       const css = getComputedStyle(document.documentElement);
       const v = (k: string) => css.getPropertyValue(k).trim();
       try {
-        scene.current = createMoveScene(el, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", fg: v("--foreground"), accent: v("--agent") || v("--primary"), path: markOf(kind).path, from: 0 });
+        scene.current = createMoveScene(el, { still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", fg: v("--foreground"), accent: v("--agent") || v("--primary"), path: path ?? markOf(kind).path, from: 0 });
         el.dataset.gl = "1";
         if (target.current[0] > 0) scene.current.move(...target.current);
       } catch (e) { console.warn("[move] no picture without WebGL", e); }
     });
     return () => { gone = true; scene.current?.dispose(); scene.current = null; delete el.dataset.gl; };
-  }, [kind, resolved]);
+  }, [kind, path, resolved]);
   useEffect(() => {
     target.current = [to0, secs];
     if (to0 > 0) scene.current?.move(to0, secs);
@@ -103,7 +103,7 @@ function MovePicture({ kind, moving, step, from, to }: { kind?: string; moving: 
       <div ref={box} role={step ? "progressbar" : undefined} aria-label={step ? "Moving" : undefined} aria-valuemin={step ? 0 : undefined} aria-valuemax={step ? 100 : undefined} aria-valuenow={step ? Math.round(to0 * 100) : undefined} aria-hidden={step ? undefined : true} className="group/move absolute inset-0">
         {/* Until the scene draws (and without WebGL): the logo in the tab it starts in. */}
         <div className="pointer-events-none absolute inset-0 grid grid-cols-2 place-items-center group-data-[gl]/move:hidden">
-          <ProjectMark kind={kind} className="size-8 text-muted-foreground" />
+          {path ? <svg viewBox="0 0 24 24" className="size-8 fill-muted-foreground"><path d={path} /></svg> : <ProjectMark kind={kind} className="size-8 text-muted-foreground" />}
           <span />
         </div>
       </div>
