@@ -20,5 +20,6 @@ export const createImages = (plugins = [new ExpirationPlugin({ maxEntries: 6, pu
   new CacheFirst({ cacheName: IMAGES, plugins });
 
 /** The asset host's Wasm, kept by URL. Its answers are CORS ones, which Workbox keeps when they're a 200. */
-export const createLargeFiles = (plugins = [new ExpirationPlugin({ maxEntries: 6, purgeOnQuotaError: true })]) =>
+// 12: five files live here now (DuckDB's two builds, ffmpeg, Biome, Typst), with room for a new build of each beside the old one.
+export const createLargeFiles = (plugins = [new ExpirationPlugin({ maxEntries: 12, purgeOnQuotaError: true })]) =>
   new CacheFirst({ cacheName: LARGE_FILES, plugins });
