@@ -21,6 +21,7 @@ import { CSS } from "./landingCss";
 import { PLATFORM_CSS } from "./platformCss";
 import { PLATFORMS, platformBySlug } from "./platforms";
 import { Footer } from "./Footer";
+import { Ridges } from "./Ridges";
 import { BrowserMark, PlatformEffects } from "./PlatformIslands";
 import { jsonLd, pageGraph } from "@/seo";
 
@@ -37,15 +38,6 @@ function Glyph({ d, className }: { d: string; className?: string }) {
 }
 const ARROW = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>;
 const Arrow = () => <span className="arr" aria-hidden="true">{ARROW}{ARROW}</span>;
-const RIDGES = (
-  <svg className="d-ridges" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <path d="M0 630C110 600 190 618 300 590C400 565 470 605 590 578C700 554 770 522 880 556C990 590 1080 548 1190 566C1290 582 1370 556 1440 570V900H0Z" fill="#8a96a6" />
-    <path d="M0 680C90 660 170 630 280 654C390 678 450 640 560 658C680 678 760 630 870 618C980 606 1050 660 1160 644C1270 628 1350 666 1440 648V900H0Z" fill="#66788c" />
-    <path d="M0 738C120 710 210 730 330 700C430 676 520 720 640 710C760 700 830 670 950 692C1070 714 1150 680 1260 698C1340 710 1400 698 1440 704V900H0Z" fill="#43576b" />
-    <path d="M0 800C100 786 200 760 320 776C440 792 520 760 640 770C770 782 860 746 980 760C1100 774 1200 750 1310 764C1370 772 1410 766 1440 768V900H0Z" fill="#27384a" />
-    <path d="M0 862C140 840 260 856 400 834C540 812 640 848 780 840C920 832 1020 812 1160 830C1280 846 1370 830 1440 836V900H0Z" fill="#0a0b0c" />
-  </svg>
-);
 
 export function PlatformPage({ slug }: { slug: string }) {
   const p = platformBySlug(slug) ?? PLATFORMS[0]!;
@@ -77,7 +69,7 @@ export function PlatformPage({ slug }: { slug: string }) {
       </nav>
 
       <header className="d-hero p-hero">
-        {RIDGES}
+        <Ridges />
         <canvas className="l-scene d-sky" data-scene="bRidge" aria-hidden="true" />
         <canvas className="l-scene d-sky d-stars" data-scene="bStars" aria-hidden="true" />
         <div className="p-grid">

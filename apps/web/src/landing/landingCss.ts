@@ -62,11 +62,12 @@ export const CSS = `
 
 /* Hero: the SVG ridges, the shader over them once it draws, the words, what it's built on. */
 .d-hero { position: relative; overflow: hidden; min-height: max(720px, 100svh); display: flex; flex-direction: column; align-items: center; padding-top: 68px; box-sizing: border-box;
-  background: linear-gradient(180deg, #2f4056 0%, #4a5c73 50%, #7a8494 64%, #c9a68d 74%, #0a0b0c 100%); }
+  background: linear-gradient(180deg, #2f4056 0%, #46586e 40%, #878a96 56%, #d6ac8e 70%, #0a0b0c 100%); }
 .d-ridges, .ws-ridges { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* The close's ridges stay in its lower third, under the buttons. */
 .d-close > svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30%; }
-.d-sky { opacity: 0; transition: opacity 1.2s ease; }
+/* Slow and eased, so the scene settles over the ridges rather than flashing in. */
+.d-sky { opacity: 0; transition: opacity 2.4s cubic-bezier(.22,.61,.36,1) .15s; }
 .landing[data-points="on"] .d-sky { opacity: 1; }
 .d-stars { pointer-events: none; }
 /* The nav: fixed over the page, the links in a quiet track in the middle; a dark backdrop fades in
@@ -189,7 +190,7 @@ export const CSS = `
 .ws-steps button[aria-pressed="true"] i { background: var(--d-warm); box-shadow: 0 0 0 4px color-mix(in oklch, var(--d-warm) 18%, transparent); }
 .ws-steps button:last-child { border-bottom: 1px solid #2a2f34; }
 .ws-stage { flex: 999 1 480px; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 48px 32px; overflow: hidden;
-  background: linear-gradient(180deg, #2f4056 0%, #4a5c73 50%, #7a8494 64%, #c9a68d 74%, #0a0b0c 100%); }
+  background: linear-gradient(180deg, #2f4056 0%, #46586e 40%, #878a96 56%, #d6ac8e 70%, #0a0b0c 100%); }
 .ws-stage .l-scene { pointer-events: none; }
 .win { position: relative; z-index: 1; width: 100%; max-width: 740px; background: #16191c; border: 1px solid #343a40; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 60px rgba(8, 12, 18, .5); font-size: 13px; }
 .win-bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #2a2f34; }
