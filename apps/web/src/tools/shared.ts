@@ -18,6 +18,7 @@ import { formatFilesTool } from "./formatFiles";
 import { historyTools } from "./history";
 import { addIntegrationTool } from "./integrations";
 import { notifyUserTool } from "./notify";
+import { optimizeImagesTool } from "./optimizeImages";
 import { findPluginsTool, suggestPluginTool } from "./plugins";
 import { publishTool } from "./publish";
 import { readSkillTool } from "./readSkill";
@@ -57,6 +58,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     // The Chat (the one host with ask) shows the offer as a card; a CLI harness gets a toast.
     suggestPluginTool(Boolean(h.ask)),
     downloadImageTool(h.changed, h.images),
+    optimizeImagesTool(h.changed),
     ...(h.audit ? [auditTool(h.audit)] : []),
     securityTool(),
     publishTool(),

@@ -96,6 +96,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "suggest_plugin", label: "Suggest plugins" },
       { name: "generate_image", label: "Make images" },
       { name: "download_image", label: "Download an image" },
+      { name: "optimize_images", label: "Optimize images" },
       { name: "ask_user", label: "Ask you questions" },
       { name: "notify_user", label: "Notifications" },
       { name: "publish", label: "Publish" },

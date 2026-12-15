@@ -134,3 +134,4 @@ Local docs and memory search use Orama (Apache-2.0). The agent's other tools use
 Some tools run as WebAssembly in the tab, loaded from noveo.dev the first time they're used:
 
 - Formatting (the editor's Format Document and `format_files`): Biome's formatter (MIT OR Apache-2.0) as dprint-plugin-biome (`@dprint/biome`, MIT), run by `@dprint/formatter` (MIT).
+- `optimize_images`: jSquash (`@jsquash/webp`, `avif`, `jpeg`, `oxipng` and `resize`, Apache-2.0), Squoosh's builds of libwebp and libavif (BSD), MozJPEG (IJG and BSD), oxipng (MIT) and the resize crate (MIT); minimatch (BlueOak-1.0.0) matches its globs.
