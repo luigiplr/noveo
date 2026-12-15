@@ -1,0 +1,32 @@
+diff --git a/index.js b/index.js
+index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..bd47e5ca2f0fbbecaab449bb0fa1065c26b9808c 100644
+--- a/index.js
++++ b/index.js
+@@ -2796,7 +2796,18 @@ async function M(s, e) {
+   }
+ }
+ function Ae(s, e, t, r = {}) {
++  // Noveo patch (patches/@php-wasm__web@3.1.66.patch): a WRITE entry carries no data (a flush
++  // reads the file then), so a second one for a file that already has one pending is dropped.
++  // Without this, a SQLite import journals every page write and normalizeFilesystemOperations,
++  // quadratic in the entries for one path, spends tens of seconds on them. Anything else on the
++  // file (create, delete) forgets it; a rename or a directory change forgets them all.
++  const pending = /* @__PURE__ */ new Set();
+   const n = [], i = Qe(s, t, (u) => {
++    if (u.operation === "WRITE") {
++      if (pending.has(u.path)) return;
++      pending.add(u.path);
++    } else if (u.operation === "RENAME" || u.nodeType === "directory") pending.clear();
++    else pending.delete(u.path);
+     n.push(u);
+   }), a = new Rt(s, e, t);
+   let o;
+@@ -2847,7 +2858,7 @@ function Ae(s, e, t, r = {}) {
+     if (n.length === 0)
+       return;
+     const u = await s.semaphore.acquire(), H = [...n];
+-    n.splice(0, H.length);
++    n.splice(0, H.length), pending.clear();
+     const f = et(H);
+     let w = 0;
+     try {

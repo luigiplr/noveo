@@ -174,6 +174,9 @@ overrides:
   ws@>=8 <8.23.1: 8.23.1
   fflate@>=0.7.0 <0.7.5: 0.7.5
 
+patchedDependencies:
+  '@php-wasm/web@3.1.66': 9be7affdef587396074b1a3870f1b7e47e43787d1a4030fc59b5af2c54a9f323
+
 importers:
 
   .:
@@ -438,9 +441,6 @@ importers:
       bippy:
         specifier: 0.7.3
         version: 0.7.3(@types/react@19.3.3)(react@19.3.1)
-      brotli-dec-wasm:
-        specifier: 2.3.2
-        version: 2.3.2
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -690,7 +690,7 @@ importers:
         version: 3.1.66
       '@php-wasm/web':
         specifier: 3.1.66
-        version: 3.1.66(bufferutil@4.2.0)
+        version: 3.1.66(patch_hash=9be7affdef587396074b1a3870f1b7e47e43787d1a4030fc59b5af2c54a9f323)(bufferutil@4.2.0)
       '@wp-playground/wordpress':
         specifier: 3.1.66
         version: 3.1.66
@@ -4451,9 +4451,6 @@ packages:
   braces@3.0.3:
     resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
     engines: {node: '>=8'}
-
-  brotli-dec-wasm@2.3.2:
-    resolution: {integrity: sha512-5H+k8eVLIJY6B4olN2HP9QzJAxcplf0jV7mWnkpxvOSeUE9Npg3dQ2pgLn30a9MUFHNro1iSmtdu6VNdlb+TIw==}
 
   browserslist@4.29.6:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
@@ -8933,7 +8930,7 @@ snapshots:
       '@php-wasm/scopes': 3.1.66
       '@php-wasm/universal': 3.1.66
 
-  '@php-wasm/web@3.1.66(bufferutil@4.2.0)':
+  '@php-wasm/web@3.1.66(patch_hash=9be7affdef587396074b1a3870f1b7e47e43787d1a4030fc59b5af2c54a9f323)(bufferutil@4.2.0)':
     dependencies:
       '@php-wasm/fs-journal': 3.1.66
       '@php-wasm/logger': 3.1.66
@@ -10528,8 +10525,6 @@ snapshots:
   braces@3.0.3:
     dependencies:
       fill-range: 7.1.1
-
-  brotli-dec-wasm@2.3.2: {}
 
   browserslist@4.29.6:
     dependencies:
