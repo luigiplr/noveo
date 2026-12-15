@@ -221,8 +221,11 @@ export function show(at?: string, force = false): Promise<void> {
   }).catch((e) => console.error("[factory] show", e));
   return chain;
 }
-/** The frame shows a page the in-tab build made of the live files (not next dev's). */
+/** The frame shows a page the in-tab build made of the live root Next.js app (not next dev's). */
 function onInstantPage(): boolean {
+  // Another framework has no in-tab build. In particular, don't keep the previous Next project's
+  // early page when Expo's Metro server comes up: its real preview must replace that page now.
+  if (linux.devKind() !== "next" || linux.devWorkdir()) return false;
   try { return instantLive && !!build?.ok && (iframe?.contentWindow?.location.pathname ?? "").startsWith("/instant"); } catch { return false; }
 }
 /** On Turbopack with the in-tab build's page still showing (adoptNext kept it): next dev's page now, once the writes settle. */
