@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { devtools } from "./vite-devtools";
+import { gzipAsset } from "./vite-gzip-asset";
 import { e2eModel } from "./e2e/mockModel";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
@@ -76,6 +77,8 @@ export default defineConfig(({ command }) => ({
     vinext({ react: { compiler: true } }),
     // DevTools for the preview (chii's frontend + chobitsu), served from node_modules at /devtools/.
     devtools(isolation),
+    // DuckDB's Wasm, gzipped in a build (src/data/duckdb.ts).
+    gzipAsset(),
     // Production runs on Cloudflare Workers (wrangler.jsonc, worker/index.ts). Dev stays
     // vinext's own server with the dev-only plugins below.
     ...(command === "build" ? [cloudflare({ viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] } }), publicForBuild()] : []),

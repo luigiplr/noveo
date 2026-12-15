@@ -74,7 +74,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     images: { dir: "src/assets/images", use: "import it with a path relative to the file that uses it (import hero from \"./assets/images/…\"), then <img src={hero} alt=\"…\" />. Vite adds the base path." },
     docs: ["vite", "react", "shadcn", "tailwind"],
     guide: "vite",
-    guides: [...DESIGN, "vite", "antfu-vite", "vercel-react-best-practices"],
+    guides: [...DESIGN, "vite", "antfu-vite", "vercel-react-best-practices", "sqlite"],
     connections: [],
   },
   static: {
@@ -90,7 +90,7 @@ export const TARGETS: Record<TargetKind, Target> = {
     images: { dir: "public/images", use: "refer to it relative to the page, without a leading slash: <img src=\"{url}\" alt=\"…\">, so the base path holds." },
     docs: ["vite", "tailwind"],
     guide: "vite",
-    guides: [...DESIGN, "vite", "antfu-vite"],
+    guides: [...DESIGN, "vite", "antfu-vite", "sqlite"],
     connections: [],
   },
   astro: {

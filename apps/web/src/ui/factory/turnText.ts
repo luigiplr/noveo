@@ -35,7 +35,8 @@ export function doing(name: string, input: Record<string, unknown>): string | nu
     case "design_review": return "reviewing the design";
     case "audit_page": return "auditing the page";
     case "security_check": return "checking security";
-    case "db_schema": case "db_query": case "migrate": return "working on the database";
+    case "db_schema": case "db_query": case "migrate": case "query_sqlite": return "working on the database";
+    case "query_data": return "querying data files";
     case "generate_image": return "making an image";
     case "diff_since": return "looking at what changed";
     case "restore": return `going back to ${s("ref")}`;
