@@ -44,10 +44,10 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
   if (!s.installed[id]) {
     const dl = s.download?.id === id ? s.download : null;
     return (
-      <HarnessWaiting phase={dl ? "load" : "idle"} progress={dl ? dl.bytes / dl.total : 0} title={dl ? `Downloading ${c.name}` : `${c.name} isn’t downloaded yet`} body={`${mb(downloadSize(id))}, once per browser. Every project uses the same copy.`}>
+      <HarnessWaiting phase={dl ? "load" : "idle"} progress={dl ? dl.bytes / dl.total : 0} title={dl ? `${dl.preparing ? "Preparing" : "Downloading"} ${c.name}` : `${c.name} isn’t downloaded yet`} body={`${mb(downloadSize(id))}, once per browser. Every project uses the same copy.`}>
         <div className="flex gap-2">
           <Button size="sm" disabled={!!s.download} onClick={() => void installCli(id)}>
-            {dl ? `Downloading… ${Math.round((dl.bytes / dl.total) * 100)}%` : "Download"}
+            {dl ? dl.preparing ? "Preparing…" : `Downloading… ${Math.round((dl.bytes / dl.total) * 100)}%` : "Download"}
           </Button>
           {back}
         </div>

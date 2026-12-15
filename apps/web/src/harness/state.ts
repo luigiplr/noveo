@@ -12,7 +12,7 @@ export type HarnessState = Saved & {
   loaded: boolean;
   /** Installed CLIs (the version found in the guest); unknown until Linux has been asked. */
   installed: Partial<Record<CliId, boolean>>;
-  download: { id: CliId; bytes: number; total: number } | null;
+  download: { id: CliId; bytes: number; total: number; preparing?: boolean } | null;
   error: { id: CliId; text: string } | null;
   /** Connected gateways and the Claude and GPT models each has (src/harness/gateways.ts). */
   gateways: Gateway[];

@@ -56,7 +56,9 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
   useEffect(() => { if (open) void detectGateways(); }, [open]); // a gateway connected since shows here
   const close = () => setOpen(false);
   // A download in the background: the button shimmers, and says how far it is.
-  const busy = s.download ? `Downloading ${CLIS[s.download.id].name}, ${Math.min(100, Math.round((s.download.bytes / s.download.total) * 100))}%` : null;
+  const busy = s.download ? s.download.preparing
+    ? `Preparing ${CLIS[s.download.id].name}`
+    : `Downloading ${CLIS[s.download.id].name}, ${Math.min(100, Math.round((s.download.bytes / s.download.total) * 100))}%` : null;
 
   const cliRow = (id: CliId) => {
     const c = CLIS[id];
@@ -64,18 +66,21 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
     const installed = !!s.installed[id];
     const on = current === id;
     if (s.download?.id === id) {
+      const preparing = !!s.download.preparing;
       const pct = Math.min(100, Math.round((s.download.bytes / s.download.total) * 100));
       return (
         <div key={id} className="my-0.5 flex flex-col gap-2 rounded-lg border px-2 py-2">
           <div className="flex items-center gap-2.5">
             <HarnessMark id={id} on />
-            <span className="min-w-0 flex-1 truncate text-ui font-medium">Downloading {c.name}</span>
+            <span className="min-w-0 flex-1 truncate text-ui font-medium">{preparing ? "Preparing" : "Downloading"} {c.name}</span>
             <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={cancelInstall}>Cancel</Button>
           </div>
-          <div role="progressbar" aria-label={`${c.name} download`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+          <div role="progressbar" aria-label={`${c.name} download`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={preparing ? undefined : pct} aria-valuetext={preparing ? "Verifying and unpacking" : `${pct}%`} className="h-1 overflow-hidden rounded-full bg-muted">
+            {preparing
+              ? <div className="h-full w-full animate-pulse rounded-full bg-foreground motion-reduce:animate-none" />
+              : <div className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${pct}%` }} />}
           </div>
-          <span className="text-2xs text-muted-foreground tabular-nums">{mb(s.download.bytes)} of {mb(s.download.total)} · {pct}%</span>
+          <span className="text-2xs text-muted-foreground tabular-nums">{preparing ? "Verifying and unpacking…" : `${mb(s.download.bytes)} of ${mb(s.download.total)} · ${pct}%`}</span>
         </div>
       );
     }
