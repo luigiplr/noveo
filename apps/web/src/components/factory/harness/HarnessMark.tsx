@@ -1,19 +1,9 @@
-// A harness's mark: fx's glyph, and each CLI's own logo from simple-icons (CC0 1.0; the marks
-// are their owners' trademarks): Claude Code, OpenCode and pi. Codex uses OpenAI's mark
-// (providerMarks.ts), which simple-icons no longer carries. Logos keep their brand colour but
+// A harness's mark: fx's glyph, and each CLI's own logo (./harnessLogos.ts). Logos keep their brand colour but
 // show in greyscale until the row they're in (a `group`) is hovered or picked.
-import { siClaudecode, siOpencode, siPi } from "simple-icons";
 import { cn } from "@/ui/utils";
 import type { HarnessId } from "@/harness/catalog";
 import { FxLogo } from "../FxLogo";
-import { MARKS } from "../providerMarks";
-
-const LOGOS: Record<Exclude<HarnessId, "fx">, { path: string; hex: string }> = {
-  claude: siClaudecode,
-  codex: { path: MARKS.openai, hex: "000000" },
-  opencode: siOpencode,
-  pi: siPi,
-};
+import { LOGOS } from "./harnessLogos";
 
 export function HarnessMark({ id, size = "md", on = false, className }: { id: HarnessId; size?: "sm" | "md"; on?: boolean; className?: string }) {
   const logo = id === "fx" ? null : LOGOS[id];
