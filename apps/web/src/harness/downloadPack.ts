@@ -1,4 +1,5 @@
-// Packed harnesses are same-origin static assets. Fetch, verify and decompress them in the
+// Packed harnesses have same-origin paths (/harness/<id>-<version>/<n>), which the Service Worker
+// answers from the asset host (sw/harness-sw.js). Fetch, verify and decompress them in the
 // browser, then put the plain tar in a guest memfd. The old route sent every 16 KiB through the
 // guest HTTP proxy and ran zstd on the emulated CPU. The 20 MiB parts download PARALLEL.now at a
 // time through the shared download code (src/download), with its retries.

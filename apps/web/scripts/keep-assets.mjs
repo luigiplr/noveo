@@ -16,7 +16,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KEEP_DAYS = 3;
-/** Workers Static Assets takes 20,000 files a version; leave room for the disk's pieces. */
+/** Workers Static Assets takes 20,000 files a version; leave room for this build's own. */
 const MAX_KEPT = 6000;
 const SITE = process.env.NOVEO_SITE ?? "https://noveo.dev";
 const MANIFEST = "deploy-assets.json";

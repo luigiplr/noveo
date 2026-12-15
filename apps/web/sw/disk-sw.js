@@ -4,26 +4,33 @@
 //   <data>      the 4 GiB sparse data disk, by Range (unkernel's HttpBase)
 //   <distro>    alpine.erofs, by Range
 //   <snapshot>  next-*.snap.gz, the warmed memory snapshot, whole
-// On the site they are not files. scripts/split-disk.mjs splits each bake into static,
-// immutable pieces under /unk/<version>/ (no file over Workers Static Assets' 25 MiB):
+// On the site they are not files. scripts/split-disk.mjs splits each bake into immutable
+// pieces under /unk/<version>/, which live on the asset host (src/assetHost.ts, an R2 bucket
+// behind the edge cache; scripts/upload-assets.mjs puts them there):
 //   index.json, blocks/<n> (4 MiB each, empty ones left out; packed as index.encoding says),
 //   <distro>, snap/<i> (the snapshot in 20 MiB parts; packed as index.snapEncoding says)
 // Packed pieces are unpacked once, when they arrive, and kept unpacked: a later visit reads
 // them as they are, with no decoding. zstd has no DecompressionStream, so fzstd unpacks it
-// (a maintained 8 KB decoder, bundled into the Service Worker).
+// (a maintained 8 KB decoder, bundled into the Service Worker). A snapshot packed "br-stream"
+// (one brotli stream over the whole snapshot, cut into parts: scripts/split-disk.mjs says why)
+// can't be unpacked a part at a time: its parts are kept as shipped, and decoded in order, as
+// one stream, each time the snapshot is asked for (about a second; a restore needs it whole).
 // This answers each request from those pieces: the data disk's ranges are stitched from
 // the blocks they cover (zeros where a block is empty), the distro's are cut from the whole
 // file, and the snapshot is the parts end to end. Every piece is kept in Cache Storage under
-// its own URL, so a second visit reads nothing from the network, and the edge caches the
-// same immutable URLs for everyone else. worker/disk.ts does the same on the server for a
-// page the Service Worker does not control yet.
+// its same-origin URL (/unk/<version>/…, the key it has always had, so an update keeps what a
+// visitor already downloaded) and fetched from the asset host, whose edge caches the same
+// immutable pieces for everyone else. worker/disk.ts does the same on the server for a page
+// the Service Worker does not control yet.
 //
 // Our own code, behind a Workbox route: no library stitches a file from pieces or answers a
 // range of a file that doesn't exist as one. Workbox's range-requests reads a whole Response
 // into a Blob for every range, which the distro (read by range all through a boot) can't afford.
 //
-// In dev (vite serves public/unk as plain files) there is no /unk/<version>/index.json, so
-// requests go to the network as they are.
+// In dev (vite serves public/unk as plain files) there is no asset host and no
+// /unk/<version>/index.json, so requests go to the network as they are.
+
+import { assetUrl, sitePath } from "../src/assetHost.ts";
 
 /** Marks a cached piece that is kept unpacked (older ones were cached as shipped). */
 const UNPACKED = "x-v0id-unpacked";
@@ -61,12 +68,17 @@ async function rangeAnswer(request, size, read) {
 }
 
 /**
- * The disk's half of the Service Worker. `fzstd` unpacks zstd pieces; `download` is the shared
- * download code (src/download/core.js). It reads `self`, `caches` and `fetch` as a Service
- * Worker's globals, and adds its Background Fetch listeners to `self`, so call it once, while
- * the worker's script first runs.
+ * The disk's half of the Service Worker. `fzstd` unpacks zstd pieces, `brotli()` starts a
+ * brotli stream decoder ({ push(bytes) → chunks, free() }: sw/brotli-sw.js); `download` is the shared
+ * download code (src/download/core.js); `assets` is the asset host's origin ("" in dev: pieces
+ * come from this origin). It reads `self`, `caches` and `fetch` as a Service Worker's globals,
+ * and adds its Background Fetch listeners to `self`, so call it once, while the worker's script
+ * first runs.
  */
-export function createDisk({ fzstd, download }) {
+export function createDisk({ fzstd, brotli, download, assets = "" }) {
+  /** Where a piece's bytes come from: the asset host for /unk/<version>/…, else this origin. */
+  const remote = (url) => new URL(assetUrl(new URL(url, self.location.origin).pathname, assets), self.location.origin).href;
+
   /** version → Promise<index | null> */
   const diskIndexes = new Map();
   let currentDisk = null; // { version } from the last /unk/disk.json, for the unversioned distro name
@@ -128,7 +140,8 @@ export function createDisk({ fzstd, download }) {
     const rest = url.slice(`/unk/${index.version}/`.length);
     if (rest.startsWith("blocks/") && index.encoding) return { encoding: index.encoding, size: index.block };
     const part = /^snap\/(\d+)$/.exec(rest);
-    if (part && index.snapEncoding) return { encoding: index.snapEncoding, size: Math.min(index.part, index.snapshotSize - Number(part[1]) * index.part) };
+    // A "br-stream" part is a slice of one stream: kept as shipped (snapshotAnswer decodes them all).
+    if (part && index.snapEncoding && index.snapEncoding !== "br-stream") return { encoding: index.snapEncoding, size: Math.min(index.part, index.snapshotSize - Number(part[1]) * index.part) };
     return null;
   }
 
@@ -146,9 +159,9 @@ export function createDisk({ fzstd, download }) {
     return bytes;
   }
 
-  /** The piece from the network, unpacked and put in Cache Storage that way. */
+  /** The piece from the network (the asset host), unpacked and put in Cache Storage that way, under its same-origin URL. */
   async function fetchPiece(cache, abs, url, packing, init, onShipped) {
-    const shipped = await fetchRetrying(abs, init);
+    const shipped = await fetchRetrying(remote(url), init);
     onShipped?.(shipped.length);
     return storePiece(cache, abs, shipped, packing);
   }
@@ -230,18 +243,23 @@ export function createDisk({ fzstd, download }) {
       p.catch(() => {});
       ahead.set(j, p);
     };
+    const stream = index.snapEncoding === "br-stream" ? brotli() : null;
     const body = new ReadableStream({
       async pull(c) {
-        if (i >= index.parts) return c.close();
+        if (i >= index.parts) { stream?.free(); return c.close(); }
         for (let j = i; j < i + download.PARALLEL.now; j++) start(j);
         const p = ahead.get(i);
         ahead.delete(i++);
         try {
-          c.enqueue(await p);
+          const bytes = await p;
+          if (!stream) return c.enqueue(bytes);
+          for (const chunk of stream.push(bytes)) if (chunk.length) c.enqueue(chunk);
         } catch (e) {
+          stream?.free();
           c.error(e);
         }
       },
+      cancel() { stream?.free(); },
     });
     return new Response(body, { status: 200, headers: { ...DISK_HEADERS, "content-length": String(index.snapshotSize) } });
   }
@@ -325,7 +343,7 @@ export function createDisk({ fzstd, download }) {
       if (await backgroundWarming(index.version)) { warmState = { version: index.version, state: "background" }; return; }
       const base = `/unk/${index.version}/`;
       let boot = null;
-      try { const r = await fetch(base + "boot.json"); if (r.ok) boot = await r.json(); } catch {}
+      try { const r = await fetch(remote(base + "boot.json")); if (r.ok) boot = await r.json(); } catch {}
       // The traced order when there is one (the page's own first-use order), else the big known pieces.
       const list = [...(boot?.pieces ?? [])];
       for (const u of [base + index.distro, ...Array.from({ length: index.parts }, (_, i) => `${base}snap/${i}`)]) if (!list.includes(u)) list.push(u);
@@ -360,7 +378,7 @@ export function createDisk({ fzstd, download }) {
   // registration.backgroundFetch, which the browser downloads with the tab gone (it shows them
   // in its downloads UI). They arrive together in backgroundfetchsuccess (or fail, for those that
   // did come) and are stored exactly as a warmed piece is (storePiece: unpacked, under their own
-  // URL). Without the API, or if the browser refuses one, warming goes on as above while the
+  // same-origin URL). Without the API, or if the browser refuses one, warming goes on as above while the
   // Service Worker lives. A piece that didn't make it is fetched when Linux needs it.
   // Our own code: Workbox's background-sync replays failed requests, which isn't this.
   const BG_PREFIX = "disk-warm:";
@@ -386,7 +404,7 @@ export function createDisk({ fzstd, download }) {
       const missing = [];
       for (const u of urls) if (!(await cache.match(new URL(u, self.location.origin).href))) missing.push(u);
       if (!missing.length) return true;
-      await bg.fetch(BG_PREFIX + version, missing, {
+      await bg.fetch(BG_PREFIX + version, missing.map(remote), {
         title: "Downloading Linux for Noveo",
         icons: [{ src: "/noveo-mark.png", sizes: "192x192", type: "image/png" }],
       });
@@ -407,7 +425,8 @@ export function createDisk({ fzstd, download }) {
       try {
         const res = await record.responseReady;
         if (!res.ok) continue;
-        const abs = new URL(record.request.url).href;
+        // Fetched from the asset host, kept under the same-origin URL the page asks for.
+        const abs = new URL(sitePath(record.request.url, assets), self.location.origin).href;
         await storePiece(cache, abs, new Uint8Array(await res.arrayBuffer()), packingOf(index, new URL(abs).pathname));
       } catch {}
     }

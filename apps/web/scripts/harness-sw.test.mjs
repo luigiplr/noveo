@@ -14,8 +14,8 @@ const packs = {
   pi: { version: "1", base: "/harness/pi-1/", parts: 1 },
 };
 
-function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hold = false } = {}) {
-  const fetched = [], held = [];
+function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hold = false, assets = "" } = {}) {
+  const fetched = [], held = [], hosts = [];
   const cache = new Map(cached.map((u) => [u, "old"]));
   // Workbox's strategies key a cache by Request; these fakes key by URL, as Cache Storage does.
   const key = (u) => (typeof u === "string" ? u : u.url);
@@ -28,8 +28,10 @@ function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hol
   swGlobals({
     self: { location: { origin: ORIGIN }, navigator: { storage: { estimate: async () => storage } } },
     fetch: async (input, init) => {
-      const path = new URL(typeof input === "string" ? input : input.url, ORIGIN).pathname;
+      const url = new URL(typeof input === "string" ? input : input.url, ORIGIN);
+      const path = url.pathname;
       fetched.push(path);
+      hosts.push(url.origin);
       const body = path === "/harness/index.json" ? JSON.stringify(packs) : path.startsWith("/harness/") ? `part ${path}` : null;
       if (hold && path !== "/harness/index.json") await new Promise((resolve, reject) => {
         held.push(resolve);
@@ -39,11 +41,24 @@ function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hol
     },
     caches: { open: async () => store, match: (u) => store.match(u) },
   });
-  const self = { harnessPart, ...createHarness({ download: globalThis.noveoDownload, diskWarm: async () => {} }) };
-  return { self, fetched, cache, release: () => held.splice(0).forEach((r) => r()) };
+  const self = { harnessPart, ...createHarness({ download: globalThis.noveoDownload, diskWarm: async () => {}, assets }) };
+  return { self, fetched, hosts, cache, release: () => held.splice(0).forEach((r) => r()) };
 }
 
 const part = (p) => `${ORIGIN}${p}`;
+
+test("with an asset host, parts come from it and are kept under their same-origin URLs", async () => {
+  const { self, hosts, cache } = worker({ assets: "https://assets.test" });
+  const request = new Request(part("/harness/claude-2/0"));
+  const pending = [];
+  assert.equal(await (await self.harnessPartFetch({ request, waitUntil: (p) => pending.push(p) })).text(), "part /harness/claude-2/0");
+  await Promise.all(pending);
+  await self.harnessWarm(["pi"]);
+  // The list is the deploy's own; the parts are the asset host's.
+  assert.deepEqual([...new Set(hosts)].sort(), ["https://assets.test", ORIGIN]);
+  assert.equal(hosts.filter((h) => h === ORIGIN).length, 1, "only /harness/index.json from the site");
+  assert.deepEqual([...cache.keys()].sort(), [part("/harness/claude-2/0"), part("/harness/claude-2/1"), part("/harness/pi-1/0")]);
+});
 
 test("a part is downloaded once, then answered from the cache", async () => {
   const { self, fetched } = worker();

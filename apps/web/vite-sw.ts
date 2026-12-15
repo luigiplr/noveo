@@ -9,21 +9,46 @@
 // need a bundler for the imports. Why a classic script (IIFE), not a module worker: the page
 // registers it without { type: "module" } (app/layout.tsx, src/ui/factory/boot.ts), and nothing
 // it needs is loaded later, so there's nothing to import at run time.
+//
+// A build's worker fetches the disk's pieces and the harnesses' parts from the asset host
+// (src/assetHost.ts, as __NOVEO_ASSET_ORIGIN__); dev's gets "" and fetches them from its own origin.
 import { build, type Plugin } from "vite";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { ASSET_ORIGIN } from "./src/assetHost.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const ENTRY = fileURLToPath(new URL("./sw/preview-sw.js", import.meta.url));
 const FILE = "preview-sw.js";
 
+/**
+ * `virtual:brotli-dec-wasm`: brotli-dec-wasm's Wasm as base64 (sw/brotli-sw.js), read from the
+ * package at build time. The Service Worker is one classic script with nothing loaded later, and
+ * Rolldown won't inline a .wasm import itself.
+ */
+function brotliWasm(): Plugin {
+  const ID = "virtual:brotli-dec-wasm";
+  return {
+    name: "noveo-brotli-wasm",
+    resolveId: (id) => (id === ID ? "\0" + ID : null),
+    load(id) {
+      if (id !== "\0" + ID) return null;
+      const file = createRequire(import.meta.url).resolve("brotli-dec-wasm/web/bg.wasm");
+      return `export default ${JSON.stringify(readFileSync(file).toString("base64"))};`;
+    },
+  };
+}
+
 /** The bundled Service Worker's code. Workbox leaves its dev-only logging out when NODE_ENV is production. */
-async function bundle(minify: boolean): Promise<string> {
+async function bundle(minify: boolean, assets: string): Promise<string> {
   const result = await build({
     configFile: false,
     root: ROOT,
     publicDir: false,
     logLevel: "warn",
-    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    define: { "process.env.NODE_ENV": JSON.stringify("production"), __NOVEO_ASSET_ORIGIN__: JSON.stringify(assets) },
+    plugins: [brotliWasm()],
     build: {
       write: false,
       minify,
@@ -48,7 +73,7 @@ export function serviceWorker(): Plugin[] {
       apply: "build",
       async generateBundle() {
         if (this.environment?.name !== "client") return;
-        this.emitFile({ type: "asset", fileName: FILE, source: await bundle(true) });
+        this.emitFile({ type: "asset", fileName: FILE, source: await bundle(true, ASSET_ORIGIN) });
       },
     },
     {
@@ -56,7 +81,7 @@ export function serviceWorker(): Plugin[] {
       apply: "serve",
       configureServer(server) {
         server.middlewares.use(`/${FILE}`, (_req, res, next) => {
-          bundle(false).then((code) => {
+          bundle(false, "").then((code) => {
             res.setHeader("content-type", "text/javascript");
             res.setHeader("cache-control", "no-cache");
             // The worker is cross-origin isolated like its pages (the app's dev server sets these on everything already).

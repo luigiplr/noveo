@@ -3,6 +3,8 @@
 //
 // - COOP same-origin + COEP require-corp: cross-origin isolation, so the page gets
 //   SharedArrayBuffer (unkernel's threads, libfx). CORP same-origin keeps our files ours.
+//   The asset host (src/assetHost.ts) is another origin: it sends CORS and CORP cross-origin
+//   on every answer (infra/assets.tf), so the isolated page and its Service Worker can read it.
 // - The CSP is enforced. It ran report-only first and a live boot (Linux, next dev, the
 //   preview) reported nothing (2026-12-13). connect-src is open because the page calls
 //   whatever model provider the visitor picks. 'unsafe-eval' is for libfx and esbuild-wasm;
@@ -53,11 +55,9 @@ export const CACHE_RULES: [path: string, value: string][] = [
   // Content-hashed by the bundler, or under a bake's version: never changes.
   ["/_next/static/*", "public, max-age=31536000, immutable"],
   ["/assets/*", "public, max-age=31536000, immutable"],
-  ["/unk/*", "public, max-age=31536000, immutable"],
-  // Names the current bake: revalidate every time (a 304 when unchanged).
+  // Name the current bake and the packed CLI harnesses, whose bytes are on the asset host
+  // (src/assetHost.ts): revalidate every time (a 304 when unchanged).
   ["/unk/disk.json", "no-cache"],
-  // The packed CLI harnesses, under their version (scripts/pack-harness.mjs); the list revalidates.
-  ["/harness/*", "public, max-age=31536000, immutable"],
   ["/harness/index.json", "no-cache"],
   // The Service Worker, one bundled script (vite-sw.ts): revalidate, so a deploy reaches open tabs promptly.
   ["/preview-sw.js", "no-cache"],

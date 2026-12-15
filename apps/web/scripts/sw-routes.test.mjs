@@ -8,8 +8,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const ORIGIN = "https://noveo.dev";
-const NAMES = ["previewCors", "preview", "instant", "previewRoot", "disk", "image", "harnessPart", "shellShare", "shellFile", "shellPage"];
-const router = createRouter(Object.fromEntries(NAMES.map((name) => [name, { name, handle: async () => new Response(name) }])));
+const NAMES = ["previewCors", "preview", "instant", "previewRoot", "disk", "image", "largeFile", "harnessPart", "shellShare", "shellFile", "shellPage"];
+const router = createRouter(Object.fromEntries(NAMES.map((name) => [name, { name, handle: async () => new Response(name) }])), "https://assets.test");
 
 /** The route that answers `path` (undefined: the network, untouched). */
 function routeOf(path, { method = "GET", mode, clientId = "", headers, destination } = {}) {
@@ -66,6 +66,13 @@ test("the kernel and fx's Wasm are kept by URL", () => {
   assert.equal(routeOf("/node_modules/unkernel/unkernel.wasm"), "image");
   assert.equal(routeOf("/x/fx-core.wasm", { headers: { range: "bytes=0-9" } }), "image");
   assert.equal(routeOf("/x/fx-term.wasm", { method: "HEAD" }), undefined);
+});
+
+test("the asset host's big Wasm is kept by URL; nothing else of its is routed", () => {
+  assert.equal(routeOf("https://assets.test/assets/duckdb-coi-0123456789abcdef.wasm"), "largeFile");
+  assert.equal(routeOf("https://assets.test/assets/x.wasm", { headers: { range: "bytes=0-9" } }), undefined);
+  assert.equal(routeOf("https://assets.test/unk/1/blocks/0"), undefined, "the disk's pieces are fetched by sw/disk-sw.js, keyed by their same-origin URLs");
+  assert.equal(routeOf("https://example.com/assets/x.wasm"), undefined);
 });
 
 test("harness parts, shared files and the shell", () => {

@@ -22,6 +22,21 @@ $wpdb->show_errors = false;
 $tables = $wpdb->get_col('SHOW TABLES');
 function noveo_table($t, $tables) { if (!in_array($t, $tables, true)) throw new Exception('No table named ' . $t); return '\`' . str_replace('\`', '\`\`', $t) . '\`'; }
 function noveo_fail($wpdb) { throw new Exception($wpdb->last_error ?: 'The database refused that'); }
+function noveo_col($c) { return '\`' . str_replace('\`', '\`\`', $c) . '\`'; }
+// A search across every column (as text), and/or one column equal to a value (or NULL).
+function noveo_where($wpdb, $cols, $in) {
+  $w = array();
+  if (isset($in['search']) && $in['search'] !== '') {
+    $like = '%' . $wpdb->esc_like($in['search']) . '%';
+    $any = array();
+    foreach ($cols as $c) $any[] = $wpdb->prepare(noveo_col($c) . ' LIKE %s', $like);
+    $w[] = '(' . implode(' OR ', $any) . ')';
+  }
+  if (!empty($in['eq']) && in_array($in['eq']['col'], $cols, true)) {
+    $w[] = $in['eq']['value'] === null ? noveo_col($in['eq']['col']) . ' IS NULL' : $wpdb->prepare(noveo_col($in['eq']['col']) . ' = %s', $in['eq']['value']);
+  }
+  return $w ? ' WHERE ' . implode(' AND ', $w) : '';
+}
 function noveo_rows($rows) { $cols = $rows ? array_keys($rows[0]) : array(); return array('columns' => $cols, 'rows' => array_map('array_values', $rows)); }
 try {
   switch ($in['op']) {
@@ -36,13 +51,14 @@ try {
     case 'browse':
       $t = noveo_table($in['table'], $tables);
       $cols = $wpdb->get_col('DESCRIBE ' . $t);
+      $where = noveo_where($wpdb, $cols, $in);
       $order = '';
-      if (!empty($in['sort']) && in_array($in['sort'], $cols, true)) $order = ' ORDER BY \`' . str_replace('\`', '\`\`', $in['sort']) . '\`' . ($in['desc'] ? ' DESC' : ' ASC');
-      $rows = $wpdb->get_results('SELECT * FROM ' . $t . $order . ' LIMIT ' . (int) $in['limit'] . ' OFFSET ' . (int) $in['offset'], ARRAY_A);
+      if (!empty($in['sort']) && in_array($in['sort'], $cols, true)) $order = ' ORDER BY ' . noveo_col($in['sort']) . ($in['desc'] ? ' DESC' : ' ASC');
+      $rows = $wpdb->get_results('SELECT * FROM ' . $t . $where . $order . ' LIMIT ' . (int) $in['limit'] . ' OFFSET ' . (int) $in['offset'], ARRAY_A);
       if ($rows === null && $wpdb->last_error) noveo_fail($wpdb);
       $out = noveo_rows((array) $rows);
       if (!$out['columns']) $out['columns'] = $cols;
-      $out['total'] = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . $t);
+      $out['total'] = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . $t . $where);
       break;
     case 'query':
       $r = $wpdb->query($in['sql']);
@@ -68,8 +84,26 @@ try {
       break;
     case 'delete':
       noveo_table($in['table'], $tables);
-      if ($wpdb->delete($in['table'], $in['key']) === false) noveo_fail($wpdb);
+      $out = 0;
+      foreach ($in['keys'] as $k) { $n = $wpdb->delete($in['table'], $k); if ($n === false) noveo_fail($wpdb); $out += $n; }
+      break;
+    case 'empty':
+      if ($wpdb->query('DELETE FROM ' . noveo_table($in['table'], $tables)) === false) noveo_fail($wpdb);
       $out = true;
+      break;
+    case 'drop':
+      if ($wpdb->query('DROP TABLE ' . noveo_table($in['table'], $tables)) === false) noveo_fail($wpdb);
+      $out = true;
+      break;
+    case 'dump':
+      // A table's CREATE statement (when the driver can say it) and every row, for an export.
+      $t = noveo_table($in['table'], $tables);
+      $create = $wpdb->get_row('SHOW CREATE TABLE ' . $t, ARRAY_N);
+      $rows = $wpdb->get_results('SELECT * FROM ' . $t, ARRAY_A);
+      if ($rows === null && $wpdb->last_error) noveo_fail($wpdb);
+      $out = noveo_rows((array) $rows);
+      if (!$out['columns']) $out['columns'] = $wpdb->get_col('DESCRIBE ' . $t);
+      $out['create'] = $create[1] ?? null;
       break;
     default: throw new Exception('Unknown operation');
   }
@@ -97,12 +131,36 @@ async function call<T>(input: Record<string, unknown>): Promise<T> {
 
 export const listTables = () => call<Table[]>({ op: "tables" });
 export const listColumns = (table: string) => call<Column[]>({ op: "columns", table });
-export const browse = (table: string, o: { limit: number; offset: number; sort?: string; desc?: boolean }) =>
+/** Narrows a table's rows: `search` finds text in any column, `eq` one column equal to a value (null: IS NULL). */
+export type RowFilter = { search?: string; eq?: { col: string; value: Cell } };
+export const browse = (table: string, o: { limit: number; offset: number; sort?: string; desc?: boolean } & RowFilter) =>
   call<Rows & { total: number }>({ op: "browse", table, ...o });
 export const runQuery = (sql: string) => call<QueryResult>({ op: "query", sql });
 export const insertRow = (table: string, values: Record<string, Cell>) => call<{ insertId: number }>({ op: "insert", table, values });
 export const updateRow = (table: string, key: Record<string, Cell>, values: Record<string, Cell>) => call<true>({ op: "update", table, key, values });
-export const deleteRow = (table: string, key: Record<string, Cell>) => call<true>({ op: "delete", table, key });
+export const deleteRows = (table: string, keys: Record<string, Cell>[]) => call<number>({ op: "delete", table, keys });
+export const emptyTable = (table: string) => call<true>({ op: "empty", table });
+export const dropTable = (table: string) => call<true>({ op: "drop", table });
+
+/** A table as a file: CSV, or SQL (its CREATE statement and INSERTs). */
+export async function exportTable(table: string, format: "csv" | "sql"): Promise<Blob> {
+  const d = await call<Rows & { create: string | null }>({ op: "dump", table });
+  if (format === "csv") {
+    const cell = (v: Cell) => (v === null ? "" : /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const lines = [d.columns.map(cell).join(","), ...d.rows.map((r) => r.map(cell).join(","))];
+    return new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" });
+  }
+  const id = (n: string) => "`" + n.replace(/`/g, "``") + "`";
+  const lit = (v: Cell) => (v === null ? "NULL" : `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\0/g, "\\0")}'`);
+  const out = [`-- ${table}, exported by Noveo`, ""];
+  if (d.create) out.push(`DROP TABLE IF EXISTS ${id(table)};`, `${d.create};`, "");
+  const cols = d.columns.map(id).join(", ");
+  // 100 rows per INSERT keeps each statement a sensible size.
+  for (let i = 0; i < d.rows.length; i += 100) {
+    out.push(`INSERT INTO ${id(table)} (${cols}) VALUES\n${d.rows.slice(i, i + 100).map((r) => `(${r.map(lit).join(", ")})`).join(",\n")};`);
+  }
+  return new Blob([out.join("\n") + "\n"], { type: "application/sql" });
+}
 
 // --- whether the Database view is showing, for the open project ------------------------------
 let shownFor: string | null = null;

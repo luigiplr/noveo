@@ -1,8 +1,9 @@
 # Infrastructure
 
-Terraform owns the Cloudflare side of Noveo: the zones, the Worker's custom domains and the
-redirect from the other domains to the primary one (`redirects.tf`). wrangler deploys the
-Worker's code and its static assets, the Linux disk's pieces included (`pnpm deploy`).
+Terraform owns the Cloudflare side of Noveo: the zones, the Worker's custom domains, the
+redirect from the other domains to the primary one (`redirects.tf`) and the asset host
+(`assets.tf`). wrangler deploys the Worker's code and its static assets (`pnpm deploy`), after
+uploading the large files to the asset host.
 
 ```sh
 cp terraform.tfvars.example terraform.tfvars   # your account id and domains (not committed)
@@ -13,6 +14,17 @@ terraform output nameservers                     # set these at your registrar f
 ```
 
 The Worker must exist before its custom domains: deploy once with `pnpm deploy`, then apply.
+
+`assets.tf` is the asset host: the R2 bucket `noveo-assets` on `assets.noveo.dev`, a Cache Rule
+that keeps everything there at the edge for a year (and never a miss), and a response header
+rule for CORS and `Cross-Origin-Resource-Policy: cross-origin`, which the cross-origin isolated
+app needs. The Linux disk's pieces, the packed CLI harnesses and the Wasm over 25 MiB live
+there; `pnpm deploy` uploads what's missing before the Worker (`apps/web/scripts/upload-assets.mjs`).
+Its token needs R2 edit and the zone's Cache Rules and Transform Rules edit. A zone has one
+ruleset per phase: if `noveo.dev` already has cache or response header rules from the
+dashboard, `terraform import` that ruleset into `cloudflare_ruleset.assets_cache[0]` or
+`cloudflare_ruleset.assets_headers[0]` and add its rules to the file first. Apply it before
+the first deploy that needs it: the upload checks the host and stops if it doesn't answer.
 
 `turn.tf` makes the Cloudflare Realtime TURN key that shared sessions fall back to, with
 `turn-key.sh`: Cloudflare returns a key's token only when it is created, so the script creates the

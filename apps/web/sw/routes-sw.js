@@ -2,7 +2,8 @@
 //
 // Routes are tried in the order they're added, for the request's method; the first match
 // answers. A request nothing matches (another origin, Vite's dev files, the landing page) goes
-// to the network untouched, as if there were no Service Worker.
+// to the network untouched, as if there were no Service Worker. The one other origin with a
+// route is the asset host's /assets/ (its big Wasm, sw/images-sw.js).
 
 import { Route, Router } from "workbox-routing";
 import { INSTANT, METRO_ROOT, PREFIX, under } from "./bridge-sw.js";
@@ -19,9 +20,9 @@ const isImage = (url) => /\/unkernel\.wasm$|\/fx-(core|term)\.wasm$/.test(url.pa
 
 /**
  * A Router over `handlers`, one per route name below: a Workbox handler (a strategy, or a
- * function given { url, request, event }).
+ * function given { url, request, event }). `assets` is the asset host's origin ("" in dev).
  */
-export function createRouter(handlers) {
+export function createRouter(handlers, assets = "") {
   const router = new Router();
   const add = (name, match, methods = ["GET"]) => {
     for (const method of methods) router.registerRoute(new Route((o) => o.sameOrigin && match(o), handlers[name], method));
@@ -38,5 +39,6 @@ export function createRouter(handlers) {
   add("shellShare", ({ url, request }) => shellShare(request, url), ["POST"]);
   add("shellFile", ({ url, request }) => shellFile(request, url));
   add("shellPage", ({ url, request }) => shellPage(request, url));
+  if (assets) router.registerRoute(new Route(({ url, request }) => url.origin === assets && url.pathname.startsWith("/assets/") && !request.headers.has("range"), handlers.largeFile, "GET"));
   return router;
 }

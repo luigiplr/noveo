@@ -3,12 +3,21 @@
 // them is a new one). A miss hands the network's response back at once and writes the copy in
 // waitUntil (Workbox's own fetchAndCachePut), so unkernel can stream-compile its Wasm while the
 // copy is stored (scripts/preview-sw.test.mjs).
+//
+// The Wasm too big for the static assets (DuckDB's, ffmpeg's: vite-large-asset.ts) comes from the
+// asset host (src/assetHost.ts) under a content-hashed name, and is kept the same way in its own
+// cache, so query_data and convert_media still start offline once they've run.
 import { ExpirationPlugin } from "workbox-expiration";
 import { RangeRequestsPlugin } from "workbox-range-requests";
 import { CacheFirst } from "workbox-strategies";
 
 export const IMAGES = "linux-images-v1";
+const LARGE_FILES = "large-files-v1";
 
 /** `plugins`: the Service Worker's own by default; a test passes its own (expiry needs IndexedDB). */
 export const createImages = (plugins = [new ExpirationPlugin({ maxEntries: 6, purgeOnQuotaError: true }), new RangeRequestsPlugin()]) =>
   new CacheFirst({ cacheName: IMAGES, plugins });
+
+/** The asset host's Wasm, kept by URL. Its answers are CORS ones, which Workbox keeps when they're a 200. */
+export const createLargeFiles = (plugins = [new ExpirationPlugin({ maxEntries: 6, purgeOnQuotaError: true })]) =>
+  new CacheFirst({ cacheName: LARGE_FILES, plugins });

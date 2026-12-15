@@ -174,6 +174,9 @@ overrides:
   ws@>=8 <8.23.1: 8.23.1
   fflate@>=0.7.0 <0.7.5: 0.7.5
 
+patchedDependencies:
+  '@php-wasm/web@3.1.66': 9be7affdef587396074b1a3870f1b7e47e43787d1a4030fc59b5af2c54a9f323
+
 importers:
 
   .:
@@ -687,7 +690,7 @@ importers:
         version: 3.1.66
       '@php-wasm/web':
         specifier: 3.1.66
-        version: 3.1.66(bufferutil@4.2.0)
+        version: 3.1.66(patch_hash=9be7affdef587396074b1a3870f1b7e47e43787d1a4030fc59b5af2c54a9f323)(bufferutil@4.2.0)
       '@wp-playground/wordpress':
         specifier: 3.1.66
         version: 3.1.66
@@ -8927,7 +8930,7 @@ snapshots:
       '@php-wasm/scopes': 3.1.66
       '@php-wasm/universal': 3.1.66
 
-  '@php-wasm/web@3.1.66(bufferutil@4.2.0)':
+  '@php-wasm/web@3.1.66(patch_hash=9be7affdef587396074b1a3870f1b7e47e43787d1a4030fc59b5af2c54a9f323)(bufferutil@4.2.0)':
     dependencies:
       '@php-wasm/fs-journal': 3.1.66
       '@php-wasm/logger': 3.1.66

@@ -5,8 +5,10 @@
 // a new one), Linux images kept for other bakes, and caches this build no longer uses
 // (Cache Storage; fetched again when needed).
 
-/** The caches the current Service Worker uses (sw/disk-sw.js, sw/preview-sw.js, sw/shell-sw.js, sw/harness-sw.js). Downloaded CLIs (harness-v1) stay: freeing space never costs a reinstall download. */
-const CURRENT_CACHES = new Set(["linux-disk-v2", "linux-images-v1", "app-shell-v1", "share-inbox-v1", "harness-v1"]);
+/** The caches the current Service Worker uses (sw/disk-sw.js, sw/images-sw.js, sw/shell-sw.js, sw/harness-sw.js). Downloaded CLIs (harness-v1) stay: freeing space never costs a reinstall download. */
+const CURRENT_CACHES = new Set(["linux-disk-v2", "linux-images-v1", "large-files-v1", "app-shell-v1", "share-inbox-v1", "harness-v1"]);
+/** Big Wasm kept by URL (sw/images-sw.js): fetched again the next time it's needed. */
+const REFETCHED = new Set(["linux-images-v1", "large-files-v1"]);
 
 const isQuota = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || /quota/i.test(e.message));
 export { isQuota as isQuotaError };
@@ -24,9 +26,9 @@ export function freeSpace(log: (line: string) => void = () => {}): Promise<numbe
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("v0id-snapshots", { recursive: true });
     } catch {}
-    // Caches of older builds, and the kernel images kept by URL (fetched again on the next visit).
+    // Caches of older builds, and the big Wasm kept by URL (fetched again when it's next needed).
     try {
-      for (const name of await caches.keys()) if (!CURRENT_CACHES.has(name) || name === "linux-images-v1") await caches.delete(name);
+      for (const name of await caches.keys()) if (!CURRENT_CACHES.has(name) || REFETCHED.has(name)) await caches.delete(name);
     } catch {}
     // Other bakes' disk pieces: the Service Worker keeps only the current one's.
     try {
