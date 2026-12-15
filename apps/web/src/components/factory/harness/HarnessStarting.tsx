@@ -31,7 +31,7 @@ export function HarnessStarting({ id, name, done }: { id: CliId; name: string; d
         scene.current = createStartScene(el, {
           still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", logo: logo.path,
           // A black mark follows the text colour, so it shows in dark mode too.
-          logoColor: logo.hex !== "000000" ? `#${logo.hex}` : v("--foreground"), textColor: v("--muted-foreground"), text,
+          logoColor: logo.hex !== "000000" ? `#${logo.hex}` : v("--foreground"), textColor: v("--foreground"), accent: v("--agent"), text,
         });
       } catch (e) { console.warn("[harness] no starting picture without WebGL", e); setFlat(true); }
     });
