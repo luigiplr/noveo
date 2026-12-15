@@ -741,7 +741,7 @@ async function waitUp(ms: number): Promise<"up" | "exited" | "timeout"> {
 // Freed pages are not wiped, so removing them later would not be enough.
 let secretsInMemory = false;
 /** Called before secrets are written into the guest: snapshots stop for the rest of this boot. */
-export const holdSnapshots = () => { secretsInMemory = true; };
+export const holdSnapshots = () => { if (!secretsInMemory) bootNote("snapshots paused until Linux restarts: a key is in its memory"); secretsInMemory = true; };
 
 function keepSnapshot(m: DiskManifest) {
   let full = 0;

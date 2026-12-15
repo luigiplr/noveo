@@ -3,11 +3,11 @@
 // The terminal harness (HarnessPane) remains another view onto those same native sessions.
 import { getState, nextId, seenIds, set, type ChatItem, type PromptFile, type PromptImage } from "@/ui/factory/store";
 import { kv } from "@/ui/kv";
-import { APP_DIR, holdSnapshots, spawnProgram } from "@/linux";
+import { APP_DIR, spawnProgram } from "@/linux";
 import { CLIS, connectName, type CliId } from "../catalog";
 import { harnessState } from "../state";
 import { cliBin, ensureTools, prepareCli } from "../install";
-import { launchFor, routeFor, startModel } from "../launch";
+import { launchFor, routeFor, sealOrHold, startModel } from "../launch";
 import { adapterFor, headlessCommand, type HeadlessEvent } from "./adapters";
 
 const keyOf = (project: string, id: CliId) => `harness.chat.${project}.${id}`;
@@ -142,7 +142,8 @@ export async function sendHeadless(
     launch = await import("../mcpServers").then((m) => m.withMcpServers(id, launch));
     if (id !== "pi") void ensureTools(id).catch(() => {});
     await prepared;
-    holdSnapshots();
+    // pi runs in a WebContainer, not Linux: its keys never reach the guest. The others' go in sealed (../launch.ts).
+    if (id !== "pi") launch = await sealOrHold(launch);
     const args = headlessCommand(id, launch.args, promptWithFiles(text, files), session.started);
     const process = id === "pi"
       ? await import("../worker/piWebContainerProcess").then((m) => m.spawnPiWebContainer({ args, env: launch.env, providers: launch.providers, prompt: promptWithFiles(text, files), resume: session.started }))

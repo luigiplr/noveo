@@ -9,6 +9,7 @@
 import { answerGuest, type CommandIo } from "./guestFetch";
 import { relayedFetch, blockedLine } from "./net";
 import { relayIsUp } from "./ui/modelNetwork";
+import { setPageNet, unseal } from "./guestSecrets";
 
 const PROXY_PORT = 41800;
 const COMMAND = "noveo-net-fetch";
@@ -80,6 +81,7 @@ export async function startGuestNet(vm: Guest, note: (line: string) => void, { d
       preferBeyond: (url) => relayIsUp() && new URL(url).origin !== location.origin,
       blocked: blockedLine,
       secure: location.protocol === "https:",
+      unseal,
     }));
   } catch (e) {
     note(`guest network: host commands unavailable (${(e as Error).message}); only the npm registry is reachable`);
@@ -96,6 +98,8 @@ export async function startGuestNet(vm: Guest, note: (line: string) => void, { d
     note(`guest network: setup failed (${r.exitCode}): ${r.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`);
     return false;
   }
+  // Only then can a harness's keys stay in the page (src/guestSecrets.ts).
+  setPageNet(!direct);
   note(`guest network: ${direct ? "real sockets through Noveo Relay" : "through the page"}, ready in ${((performance.now() - t0) / 1000).toFixed(1)} s${r.stderr.trim() ? ` (${r.stderr.trim()})` : ""}`);
   return true;
 }
