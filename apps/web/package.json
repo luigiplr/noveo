@@ -28,6 +28,7 @@
     "@better-auth/passkey": "1.7.29",
     "@better-auth/stripe": "1.7.29",
     "@biomejs/wasm-web": "2.6.9",
+    "@bokuweb/zstd-wasm": "0.0.27",
     "@duckdb/duckdb-wasm": "1.32.0",
     "@electric-sql/pglite": "0.6.1",
     "@expo-google-fonts/libertinus-mono": "0.4.0",

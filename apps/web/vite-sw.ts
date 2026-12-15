@@ -40,6 +40,25 @@ function brotliWasm(): Plugin {
   };
 }
 
+/** The zstd decoder's Wasm (@bokuweb/zstd-wasm), served beside the Service Worker as /zstd-dict.wasm. */
+const ZSTD_WASM = "zstd-dict.wasm";
+const zstdWasmFile = () => createRequire(import.meta.url).resolve("@bokuweb/zstd-wasm").replace(/index\.node\.js$/, "zstd.wasm");
+
+/**
+ * @bokuweb/zstd-wasm's browser build finds its Wasm at `new URL("./zstd.wasm", import.meta.url)`,
+ * which a library build inlines as base64 (650 KiB of Service Worker for every visitor). It's
+ * served as /zstd-dict.wasm instead, and fetched only to apply a patch.
+ */
+function zstdWasmUrl(): Plugin {
+  return {
+    name: "noveo-zstd-wasm-url",
+    transform(code, id) {
+      if (!id.includes("@bokuweb/zstd-wasm") || !code.includes("./zstd.wasm")) return null;
+      return code.replace(/new URL\(\s*[`'"]\.\/zstd\.wasm[`'"]\s*,\s*import\.meta\.url\s*\)\.href/g, JSON.stringify(`/${ZSTD_WASM}`));
+    },
+  };
+}
+
 /** The bundled Service Worker's code. Workbox leaves its dev-only logging out when NODE_ENV is production. */
 async function bundle(minify: boolean, assets: string): Promise<string> {
   const result = await build({
@@ -48,7 +67,7 @@ async function bundle(minify: boolean, assets: string): Promise<string> {
     publicDir: false,
     logLevel: "warn",
     define: { "process.env.NODE_ENV": JSON.stringify("production"), __NOVEO_ASSET_ORIGIN__: JSON.stringify(assets) },
-    plugins: [brotliWasm()],
+    plugins: [brotliWasm(), zstdWasmUrl()],
     build: {
       write: false,
       minify,
@@ -74,12 +93,19 @@ export function serviceWorker(): Plugin[] {
       async generateBundle() {
         if (this.environment?.name !== "client") return;
         this.emitFile({ type: "asset", fileName: FILE, source: await bundle(true, ASSET_ORIGIN) });
+        // zstd's decoder for snapshot patches, fetched by the Service Worker only to apply one (sw/zstd-dict-sw.js).
+        this.emitFile({ type: "asset", fileName: ZSTD_WASM, source: readFileSync(zstdWasmFile()) });
       },
     },
     {
       name: "noveo-service-worker-dev",
       apply: "serve",
       configureServer(server) {
+        server.middlewares.use(`/${ZSTD_WASM}`, (_req, res) => {
+          res.setHeader("content-type", "application/wasm");
+          res.setHeader("cross-origin-resource-policy", "same-origin");
+          res.end(readFileSync(zstdWasmFile()));
+        });
         server.middlewares.use(`/${FILE}`, (_req, res, next) => {
           bundle(false, "").then((code) => {
             res.setHeader("content-type", "text/javascript");

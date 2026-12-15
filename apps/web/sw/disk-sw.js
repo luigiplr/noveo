@@ -15,6 +15,10 @@
 // (one brotli stream over the whole snapshot, cut into parts: scripts/split-disk.mjs says why)
 // can't be unpacked a part at a time: its parts are kept as shipped, and decoded in order, as
 // one stream, each time the snapshot is asked for (about a second; a restore needs it whole).
+// A browser that still has an older bake's snapshot gets the new one as a patch from it, where
+// the split made one (index.snapPatches, snap-from/<v>: about a third of the bytes): the old
+// snapshot is the dictionary, the official zstd decoder (Wasm, loaded only for this) applies it,
+// and the result is kept unpacked under snap-raw/<i>, which later restores read as they are.
 // This answers each request from those pieces: the data disk's ranges are stitched from
 // the blocks they cover (zeros where a block is empty), the distro's are cut from the whole
 // file, and the snapshot is the parts end to end. Every piece is kept in Cache Storage under
@@ -75,7 +79,7 @@ async function rangeAnswer(request, size, read) {
  * and adds its Background Fetch listeners to `self`, so call it once, while the worker's script
  * first runs.
  */
-export function createDisk({ fzstd, brotli, download, assets = "" }) {
+export function createDisk({ fzstd, brotli, zstdDict, download, assets = "" }) {
   /** Where a piece's bytes come from: the asset host for /unk/<version>/…, else this origin. */
   const remote = (url) => new URL(assetUrl(new URL(url, self.location.origin).pathname, assets), self.location.origin).href;
 
@@ -227,13 +231,131 @@ export function createDisk({ fzstd, brotli, download, assets = "" }) {
     return out;
   }
 
+  // --- a new bake's snapshot from an older one's, and a patch ---------------------------------
+
+  const rawUrl = (index, i) => `/unk/${index.version}/snap-raw/${i}`;
+  const rawCount = (index) => Math.ceil(index.snapshotSize / index.part);
+
+  /** The snapshot's unpacked chunks, all from Cache Storage, or null if any is missing. */
+  async function cachedRaw(index) {
+    if (!index.snapshotSize) return null;
+    const cache = await caches.open(DISK_CACHE);
+    const out = [];
+    for (let i = 0; i < rawCount(index); i++) {
+      const res = await cache.match(new URL(rawUrl(index, i), self.location.origin).href);
+      if (!res) return null;
+      out.push(new Uint8Array(await res.arrayBuffer()));
+    }
+    return out;
+  }
+
+  /** Whether every one of these pieces is in Cache Storage (looked up, not read). */
+  async function cachedAll(urls) {
+    const cache = await caches.open(DISK_CACHE);
+    for (const u of urls) if (!(await cache.match(new URL(u, self.location.origin).href))) return false;
+    return urls.length > 0;
+  }
+  const hasRaw = (index) => cachedAll(Array.from({ length: index.snapshotSize ? rawCount(index) : 0 }, (_, i) => rawUrl(index, i)));
+  const hasShippedParts = (index) => cachedAll(Array.from({ length: index.parts }, (_, i) => `/unk/${index.version}/snap/${i}`));
+
+  /** An older bake's snapshot, whole and unpacked, from Cache Storage only (never the network), or null. */
+  async function olderSnapshot(version) {
+    const index = await diskIndex(version).catch(() => null);
+    if (!index?.parts || !index.snapshotSize) return null;
+    const raw = await cachedRaw(index);
+    if (raw) return concat(raw, index.snapshotSize);
+    if (!(await hasShippedParts(index))) return null;
+    const cache = await caches.open(DISK_CACHE);
+    const parts = [];
+    for (let i = 0; i < index.parts; i++) {
+      const url = `/unk/${index.version}/snap/${i}`;
+      const res = await cache.match(new URL(url, self.location.origin).href);
+      const stored = new Uint8Array(await res.arrayBuffer());
+      const packing = packingOf(index, url);
+      parts.push(packing && !res.headers.get(UNPACKED) ? await unpack(stored, packing) : stored);
+    }
+    if (index.snapEncoding !== "br-stream") return concat(parts, index.snapshotSize);
+    const stream = brotli();
+    try { return concat(parts.flatMap((p) => stream.push(p)), index.snapshotSize); } finally { stream.free(); }
+  }
+
+  function concat(chunks, size) {
+    const out = new Uint8Array(size);
+    let n = 0;
+    for (const c of chunks) { out.set(c.subarray(0, Math.min(c.length, size - n)), n); n += c.length; }
+    if (n !== size) throw new Error(`the snapshot came to ${n} bytes, not ${size}`);
+    return out;
+  }
+
+  /** The older bakes this browser could patch `index`'s snapshot from (all its parts cached). */
+  async function patchSources(index) {
+    if (!index.snapPatches || !zstdDict) return [];
+    // An old snapshot and the new one are both in memory while the patch applies (~600 MB): not on a small device.
+    const mem = self.navigator?.deviceMemory;
+    if (mem !== undefined && mem < 4) return [];
+    const out = [];
+    for (const v of Object.keys(index.snapPatches)) {
+      const old = await diskIndex(v).catch(() => null);
+      if (old && ((await hasRaw(old)) || (await hasShippedParts(old)))) out.push(v);
+    }
+    return out;
+  }
+
+  const building = new Map(); // version → Promise<Uint8Array | null>
+  /**
+   * Builds `index`'s snapshot from an older bake's and its patch, keeps it unpacked (snap-raw/),
+   * and lets the older bake's pieces go. Resolves with the snapshot, or null when it can't (no
+   * older snapshot here, or the patch failed): the caller downloads it whole then.
+   */
+  function buildFromPatch(index) {
+    let p = building.get(index.version);
+    if (!p) {
+      p = (async () => {
+        for (const from of await patchSources(index)) {
+          try {
+            const old = await olderSnapshot(from);
+            if (!old) continue;
+            const patch = await fetchRetrying(remote(`/unk/${index.version}/snap-from/${from}`), { priority: "low" });
+            const raw = await zstdDict.decompress(patch, old);
+            if (raw.length !== index.snapshotSize) throw new Error(`the patch made ${raw.length} bytes, not ${index.snapshotSize}`);
+            const cache = await caches.open(DISK_CACHE);
+            for (let i = 0; i < rawCount(index); i++) {
+              const chunk = raw.subarray(i * index.part, Math.min(raw.length, (i + 1) * index.part));
+              await cache.put(new URL(rawUrl(index, i), self.location.origin).href, new Response(chunk, { headers: { "content-type": "application/octet-stream", [UNPACKED]: "1" } }));
+            }
+            await diskKeepOnly(index.version); // its snapshot is complete: the older bake's pieces go
+            return raw;
+          } catch {}
+        }
+        return null;
+      })();
+      building.set(index.version, p);
+      p.finally(() => building.delete(index.version)).catch(() => {});
+    }
+    return p;
+  }
+
+  /** The snapshot from its unpacked chunks or bytes, as one Response. */
+  function rawAnswer(index, chunks) {
+    let i = 0;
+    const body = new ReadableStream({ pull(c) { if (i >= chunks.length) return c.close(); c.enqueue(chunks[i++]); } });
+    return new Response(body, { status: 200, headers: { ...DISK_HEADERS, "content-length": String(index.snapshotSize) } });
+  }
+
   /**
    * The snapshot's parts end to end. The page is waiting on all of it, so PARALLEL.now parts are
    * fetched (or read from the cache) at once, ahead of the one being sent; none is held in memory
    * past being sent (20 MiB each). The page counts the bytes as they reach it, in order, so its
    * progress bar shows what has really arrived.
    */
-  function snapshotAnswer(index) {
+  async function snapshotAnswer(index) {
+    // Built from a patch before, or buildable now from an older bake's: no download of the parts.
+    const raw = await cachedRaw(index);
+    if (raw) return rawAnswer(index, raw);
+    if (index.snapPatches) {
+      const built = await buildFromPatch(index);
+      if (built) return rawAnswer(index, [built]);
+    }
     let i = 0;
     const ahead = new Map(); // part → Promise<bytes>
     const start = (j) => {
@@ -288,12 +410,16 @@ export function createDisk({ fzstd, brotli, download, assets = "" }) {
   /** Drops every bake's pieces but `version`'s (called when the page reports the current disk). */
   async function diskKeepOnly(version) {
     if (!version) return;
+    // An older bake this one's snapshot can be patched from stays until that snapshot is here.
+    const keep = new Set([version]);
+    const index = await diskIndex(version).catch(() => null);
+    if (index?.snapPatches && !(await hasRaw(index)) && !(await hasShippedParts(index))) for (const v of Object.keys(index.snapPatches)) keep.add(v);
     const cache = await caches.open(DISK_CACHE);
     for (const req of await cache.keys()) {
       const m = /^\/unk\/([^/]+)\//.exec(new URL(req.url).pathname);
-      if (m && m[1] !== version) await cache.delete(req);
+      if (m && !keep.has(m[1])) await cache.delete(req);
     }
-    for (const v of diskIndexes.keys()) if (v !== version) diskIndexes.delete(v);
+    for (const v of diskIndexes.keys()) if (!keep.has(v)) diskIndexes.delete(v);
   }
 
   // Warming: fetch the boot set into Cache Storage as soon as the Service Worker is up (its
@@ -346,7 +472,11 @@ export function createDisk({ fzstd, brotli, download, assets = "" }) {
       try { const r = await fetch(remote(base + "boot.json")); if (r.ok) boot = await r.json(); } catch {}
       // The traced order when there is one (the page's own first-use order), else the big known pieces.
       const list = [...(boot?.pieces ?? [])];
-      for (const u of [base + index.distro, ...Array.from({ length: index.parts }, (_, i) => `${base}snap/${i}`)]) if (!list.includes(u)) list.push(u);
+      // A snapshot this browser can build from an older bake's and a patch: the patch, not the parts.
+      const patchable = (await hasRaw(index)) || (await patchSources(index)).length > 0;
+      if (patchable) for (let k = list.length - 1; k >= 0; k--) if (list[k].startsWith(`${base}snap/`)) list.splice(k, 1);
+      for (const u of [base + index.distro, ...(patchable ? [] : Array.from({ length: index.parts }, (_, i) => `${base}snap/${i}`))]) if (!list.includes(u)) list.push(u);
+      if (patchable) void buildFromPatch(index);
       const st = { version: index.version, done: 0, total: list.length, bytes: 0, totalBytes: boot?.bytes ?? 0, state: "warming" };
       warmState = st;
       let next = 0, lastTell = 0;

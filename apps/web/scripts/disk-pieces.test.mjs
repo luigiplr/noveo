@@ -36,6 +36,10 @@ function site(encoding, v = V) {
 }
 const wasmFile = createRequire(import.meta.url).resolve("brotli-dec-wasm/web/bg.wasm");
 const brotli = brotliStreams(() => readFileSync(wasmFile));
+// The official zstd (Wasm) for snapshot patches, as sw/zstd-dict-sw.js uses it; its Node build here.
+const zst = createRequire(import.meta.url)("@bokuweb/zstd-wasm");
+await zst.init();
+const zstdDict = { decompress: async (data, dict) => zst.decompressUsingDict(zst.createDCtx(), data, dict) };
 
 /** sw/disk-sw.js, fresh; `files` is the network (by path, on any host), `cache` what Cache Storage already holds, `assets` the asset host. */
 function serviceWorker(files, cache = new Map(), assets = "") {
@@ -58,11 +62,13 @@ function serviceWorker(files, cache = new Map(), assets = "") {
     caches: { open: async () => ({
       match: async (u) => { const r = cache.get(u); return r ? new Response(r.body, { headers: r.headers }) : undefined; },
       put: async (u, r) => { cache.set(u, { body: new Uint8Array(await r.arrayBuffer()), headers: Object.fromEntries(r.headers) }); },
+      keys: async () => [...cache.keys()].map((url) => ({ url })),
+      delete: async (r) => cache.delete(typeof r === "string" ? r : r.url),
     }) },
   });
-  const disk = createDisk({ fzstd: counted, brotli, download: globalThis.noveoDownload, assets });
+  const disk = createDisk({ fzstd: counted, brotli, zstdDict, download: globalThis.noveoDownload, assets });
   const get = (name, range) => disk.diskFetch(new Request(`https://v0id.test/unk/${name}`, { headers: range ? { range } : {} }), new URL(`https://v0id.test/unk/${name}`));
-  return { get, fetched, hosts, cache, decodes: () => decodes };
+  return { get, fetched, hosts, cache, disk, decodes: () => decodes };
 }
 
 const expectData = () => { const d = new Uint8Array(4 * BLOCK); d.set(block(3), 0); d.set(block(5), 2 * BLOCK); return d; };
@@ -173,4 +179,52 @@ test("the Worker sends a brotli-stream snapshot as Content-Encoding: br, the par
   const wire = new Uint8Array(await snap.arrayBuffer());
   assert.deepEqual(wire, new Uint8Array(brStream), "the stream as it was cut");
   assert.deepEqual(new Uint8Array(brotliDecompressSync(wire)), snapRaw, "which a browser decodes to the snapshot");
+});
+
+// A returning visitor: bake p1's snapshot is cached; bake p2 ships a patch from it (zstd with p1's
+// snapshot as the dictionary, as scripts/split-disk.mjs makes with zstd --patch-from).
+function patchedSites() {
+  const old = Uint8Array.from({ length: 3 * PART - 100 }, (_, i) => ((i * 13) ^ (i >> 7)) & 0xff);
+  const neu = old.slice(); for (let i = 0; i < neu.length; i += 997) neu[i] ^= 0x5a; // mostly the same
+  const br = (b) => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 0 } });
+  const files = new Map();
+  const bake = (v, raw, extra) => {
+    const packed = br(raw), slice = Math.ceil(packed.length / 2);
+    files.set(`/unk/${v}/index.json`, Buffer.from(JSON.stringify({ version: v, data: `data-${v}.img`, distro: "alpine.erofs", snapshot: `next-${v}.snap.gz`, size: 4 * BLOCK, block: BLOCK, blocks: [], encoding: "zstd", part: PART, parts: 2, snapshotSize: raw.length, snapEncoding: "br-stream", snapPacked: packed.length, ...extra })));
+    for (let i = 0; i < 2; i++) files.set(`/unk/${v}/snap/${i}`, packed.subarray(i * slice, (i + 1) * slice));
+  };
+  bake("p1", old, {});
+  const cctx = zst.createCCtx();
+  const patch = zst.compressUsingDict(cctx, neu, old, 19);
+  bake("p2", neu, { snapPatches: { p1: { size: patch.length, from: old.length } } });
+  files.set("/unk/p2/snap-from/p1", patch);
+  return { files, old, neu, patch };
+}
+
+test("a returning visitor gets a new bake's snapshot from the old one and a patch, not its parts", async () => {
+  const { files, old, neu } = patchedSites();
+  const first = serviceWorker(files);
+  assert.deepEqual(new Uint8Array(await (await first.get("next-p1.snap.gz")).arrayBuffer()), old, "the visit before: p1, whole");
+  // The next visit, on bake p2. The page reports it (diskKeepOnly) before asking for the snapshot.
+  const visit = serviceWorker(files, first.cache);
+  await visit.disk.diskKeepOnly("p2");
+  assert.ok(first.cache.has("https://v0id.test/unk/p1/snap/0"), "p1 stays while p2's snapshot isn't here");
+  const r = await visit.get("next-p2.snap.gz");
+  assert.equal(r.headers.get("content-length"), String(neu.length));
+  assert.deepEqual(new Uint8Array(await r.arrayBuffer()), neu, "p2, byte for byte");
+  assert.ok(visit.fetched.includes("/unk/p2/snap-from/p1"), "the patch was downloaded");
+  assert.ok(!visit.fetched.some((p) => p.startsWith("/unk/p2/snap/")), "p2's parts were not");
+  assert.ok(first.cache.has("https://v0id.test/unk/p2/snap-raw/0"), "kept unpacked");
+  assert.ok(![...first.cache.keys()].some((k) => k.includes("/unk/p1/")), "p1's pieces are gone once p2's snapshot is here");
+  // A later restore reads it as it is: nothing downloaded.
+  const again = serviceWorker(files, first.cache);
+  assert.deepEqual(new Uint8Array(await (await again.get("next-p2.snap.gz")).arrayBuffer()), neu);
+  assert.ok(!again.fetched.some((p) => p.includes("/snap")), "no download");
+});
+
+test("a first visit to a bake with a patch downloads its parts as before", async () => {
+  const { files, neu } = patchedSites();
+  const sw = serviceWorker(files);
+  assert.deepEqual(new Uint8Array(await (await sw.get("next-p2.snap.gz")).arrayBuffer()), neu);
+  assert.ok(sw.fetched.includes("/unk/p2/snap/0") && !sw.fetched.includes("/unk/p2/snap-from/p1"));
 });
