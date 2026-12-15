@@ -20,8 +20,17 @@ export function TodoCard({ running, className }: { running: boolean; className?:
   const done = todos.filter((t) => t.status === "done").length;
   const activeAt = todos.findIndex((t) => t.status === "active");
   const active = todos[activeAt];
-  // The step it's on stays in view as the list moves on.
-  useEffect(() => { activeRow.current?.scrollIntoView({ block: "nearest" }); }, [activeAt, open]);
+  // The step it's on stays in view as the list moves on. Only the list scrolls: scrollIntoView
+  // would move every scrollable ancestor too, the chat's thread included, and pull a person
+  // reading back through the transcript down to the composer.
+  useEffect(() => {
+    const row = activeRow.current;
+    const box = row?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
+    if (!row || !box) return;
+    const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop += r.top - b.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }, [activeAt, open]);
   if (!todos.length || (!running && done === todos.length)) return null;
   const { folded, rows } = todoRows(todos, showDone);
   return (

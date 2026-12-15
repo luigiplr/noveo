@@ -1,7 +1,7 @@
 // Brings installed packages' non-extension parts into the app, and keeps them in step with the
 // store: their skills join Settings → Skills and the guides index (./pluginSkills.ts), and their
 // prompts join the composer's slash menu (./prompts.ts), and Linux gets noveo-mcp for their
-// extensions (./guestMcp.ts). Templates and themes are read when the
+// extensions (./guestMcp.ts, src/mcp/guestBridge.ts). Templates and themes are read when the
 // UI asks (./templates.ts, ./themes.ts), so they need nothing here. Extensions start with the
 // agent (./agentTools.ts).
 //
@@ -20,9 +20,9 @@ async function sync() {
   await Promise.all([
     syncPluginSkills(list).catch((e) => console.warn("[packages] skills:", e)),
     syncPromptCommands().catch((e) => console.warn("[packages] prompts:", e)),
-    // noveo-mcp in Linux once there's an extension to reach (./guestMcp.ts); CLIs started later add it too.
+    // noveo-mcp in Linux once there's an extension to reach (src/mcp/guestBridge.ts); boot adds it too.
     list.some((a) => a.parts.tools.length) && (await import("@/linux")).linuxBooted()
-      ? import("./guestMcp").then((m) => m.addGuestMcp()).catch((e) => console.warn("[packages] noveo-mcp:", e))
+      ? import("@/mcp/guestBridge").then((m) => m.addGuestMcp()).catch((e) => console.warn("[packages] noveo-mcp:", e))
       : null,
   ]);
 }

@@ -16,7 +16,6 @@ import { refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { netFetch, relayedFetch, relayFirstFetch } from "./net";
 import { isSkillPath, readSkillFile } from "./skills";
-import { readSkillTool } from "./tools/readSkill";
 import { retryingFetch } from "./modelRetry";
 import { guidesPrompt } from "./skillsCatalog";
 import { agentPing } from "./ui/notify";
@@ -24,18 +23,12 @@ import { openAIResponsesFetch } from "./ui/oauth/openaiResponses";
 import { anthropicMessagesFetch } from "./ui/oauth/anthropicMessages";
 import { relayPreferred } from "./ui/modelNetwork";
 import type { HostTool } from "./tools/types";
-import { historyTools } from "./tools/history";
-import { getSelectionTool } from "./tools/selection";
-import { dbTools } from "./tools/db";
-import { addIntegrationTool } from "./tools/integrations";
 import { searchCodeTool } from "./tools/search";
 import { updateTodosTool } from "./tools/todos";
 import { imageTool } from "./tools/image";
-import { downloadImageTool } from "./tools/downloadImage";
 import { designReviewTool, type Capture } from "./tools/designReview";
-import { auditTool } from "./tools/audit";
-import { securityTool } from "./tools/security";
-import { publishTool } from "./tools/publish";
+import { MAIN_AGENT_ONLY, nativeWorkspaceLine, noveoTools } from "./tools/shared";
+import type { ImagePlace } from "./tools/imagePlace";
 import { BackgroundTasks, backgroundTools } from "./tools/background";
 import { formatTextPage } from "./tools/output";
 import { PROGRESS_STEER, TurnProgress } from "./tools/progress";
@@ -285,12 +278,14 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
   return { tools, instructions: mcp.instructions, close: async () => { await mcp.close(); await conn.server.close(); } };
 }
 
-/** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user, and any authorized native tools. */
-function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] = [], tasks?: BackgroundTasks): FxAgentHostTool[] {
+/**
+ * fx's tools: the preview's (v0id-browser), any authorized native tools, the app's files, search,
+ * the checklist and run, then Noveo's tools (src/tools/shared.ts), which every harness gets.
+ */
+function hostTools(browser: FxAgentHostTool[], ui: AgentUi, images: ImagePlace, native: HostTool[] = [], tasks?: BackgroundTasks): FxAgentHostTool[] {
   return asFxTools([
     ...browser,
     ...native,
-    readSkillTool,
     {
       name: "list_files",
       description: "Lists the app's files (without node_modules and .next).",
@@ -347,48 +342,8 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
         return `edited ${path}`;
       },
     },
-    {
-      name: "notify_user",
-      description:
-        "Sends the user a notification (a system notification if they are in another tab). Only for two cases: you are blocked on a question only they can answer, or a long task (several minutes) is finished. Never for progress, small steps, or a turn that ends normally: they are told when a turn ends. At most once per turn. Keep message to one short sentence.",
-      idempotent: false,
-      inputSchema: {
-        type: "object",
-        properties: {
-          message: { type: "string", description: "One short sentence: the question, or what is done." },
-          kind: { type: "string", enum: ["question", "done"] },
-        },
-        required: ["message", "kind"],
-      },
-      async execute({ message, kind }: { message: string; kind: "question" | "done" }) {
-        const how = await agentPing(String(message).slice(0, 200), kind === "question" ? "question" : "done");
-        return how === "skipped" ? "Not sent (sent one moments ago)." : "Sent.";
-      },
-    },
-    ...(ui.diagnose ? [{
-      name: "diagnostics",
-      description: "Lists the project's problems in one go: a TypeScript typecheck (TypeScript 7, native) when there's a tsconfig.json, oxlint on every project, the dev server's compile errors, and the preview's runtime console errors and hydration warnings, each with file:line where known. Reloads the preview to read its console. Both checkers are native and take seconds (the first run installs them once): run it after each meaningful change.",
-      idempotent: true,
-      inputSchema: { type: "object", properties: {} },
-      execute: () => ui.diagnose!(),
-    } satisfies HostTool] : []),
-    {
-      name: "find_unused",
-      description: "Lists the files, exports and dependencies nothing in the project uses (knip), with file:line. Dead code slows every install, build and check on this tab's emulated CPU. Slower than diagnostics (the first run installs knip): run it once before you finish a change that removed, moved or replaced code, then clean up what it lists.",
-      idempotent: true,
-      inputSchema: { type: "object", properties: {} },
-      async execute(_input: unknown, { signal }: { signal: AbortSignal }) {
-        const { unusedCommand, formatUnused } = await import("./projectUnused");
-        const r = await exec(unusedCommand(), 240_000, signal);
-        return formatUnused(r.code, r.output);
-      },
-    },
-    ...historyTools((p) => ui.changed(p)),
-    getSelectionTool,
-    ...dbTools((p) => ui.changed(p)),
     searchCodeTool,
     updateTodosTool,
-    addIntegrationTool(ui.ask ? (q, signal) => ui.ask!(q, signal) : undefined),
     {
       name: "run",
       description: `Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available. Foreground commands have a 60 s limit. Large output keeps its full text in a guest file and returns a preview plus its path.${tasks ? " Set background: true for a long build or test; it returns a task id and completion arrives automatically." : ""}`,
@@ -404,6 +359,13 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
       },
     },
     ...(tasks ? backgroundTools(tasks) : []),
+    ...noveoTools({
+      changed: (p) => ui.changed(p),
+      images,
+      ...(ui.ask ? { ask: (q: AskQuestion[], signal?: AbortSignal) => ui.ask!(q, signal) } : {}),
+      ...(ui.diagnose ? { diagnose: () => ui.diagnose!() } : {}),
+      ...(ui.audit ? { audit: () => ui.audit!() } : {}),
+    }),
   ]);
 }
 /** Noveo's host tools as libfx takes them. */
@@ -422,7 +384,7 @@ const MAX_SUB = 4;
 
 /**
  * spawn_agent: a child fx agent with the same model and the shared tools (not the ones that
- * drive the preview, not notify_user, not spawn_agent: no nesting), run to the end on one task.
+ * drive the preview, not MAIN_AGENT_ONLY's, not spawn_agent: no nesting), run to the end on one task.
  * Its report is the tool's result. Stop (the turn's signal) stops it too.
  */
 function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[], ui: AgentUi, full: boolean, kind: string, native: HostTool[]) {
@@ -446,7 +408,7 @@ function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[]
       if (subRunning >= MAX_SUB) await new Promise<void>((r) => subQueue.push(r));
       subRunning++;
       const explore = role === "explore";
-      const shared = hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui, native).filter((t) => t.name !== "notify_user" && t.name !== "restore" && toolOn(agentConfig(), t.name));
+      const shared = hostTools(browser.filter((t) => !DRIVING_TOOLS.has(t.name)), ui, targetOf(kind).images, native).filter((t) => !MAIN_AGENT_ONLY.has(t.name) && toolOn(agentConfig(), t.name));
       const agent = createFxAgent({
         name: `sub-${++agentSeq}`,
         ...providerOptions(route, model),
@@ -563,7 +525,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
   ]);
   const native = host?.granted && host.workspace ? nativeHostTools(host.workspace) : [];
   const nativeLine = host?.granted && host.workspace
-    ? `Native workspace: ${host.workspace}. The user allowed files and commands on this computer. Use host_* tools by default for software work there instead of the in-tab file/run tools. The open in-tab project is separate: use its ordinary tools only for that project or when the user asks. Native changes do not update the in-tab preview.`
+    ? nativeWorkspaceLine(host.workspace)
     : "";
   const browser = { ...loaded, tools: loaded.tools.filter(on) };
   let current: FxSession | undefined;
@@ -587,8 +549,8 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
     instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
-      ...hostTools(browser.tools, ui, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
-      ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
+      ...hostTools(browser.tools, ui, images, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
+      ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
   });
   // A custom provider can omit its model's effort metadata. As for the small status model,

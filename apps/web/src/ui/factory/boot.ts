@@ -97,6 +97,8 @@ export async function start() {
     markLinuxUp();
     // fx's guide to this machine, and the project's AGENTS.md about the project only (fxEnvironment.ts).
     void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
+    // noveo-mcp: Noveo's tools and MCP servers for every harness in Linux (src/mcp/guestBridge.ts).
+    void import("@/mcp/guestBridge").then((m) => m.addGuestMcp()).catch((e) => console.warn("[factory] noveo-mcp:", e));
     void skills.then((m) => m.syncUserSkills()).catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
     linux.onPreviewHealth((h, note) => {
       const was = getState().previewHealth;

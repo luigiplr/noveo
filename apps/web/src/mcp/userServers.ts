@@ -194,10 +194,16 @@ function fetchFor(s: UserServer): typeof fetch {
   };
 }
 
+/** A transport to the server from this tab, with its token: for fx's client here, and for noveo-mcp's bridge to the harnesses in Linux (src/mcp/guestBridge.ts). */
+export async function serverTransport(s: UserServer) {
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
+  return new StreamableHTTPClientTransport(new URL(s.url), { fetch: fetchFor(s) });
+}
+
 async function connect(s: UserServer) {
-  const { Client, StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
+  const { Client } = await import("@modelcontextprotocol/client");
   const client = new Client({ name: "noveo", version: "1.0.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(s.url), { fetch: fetchFor(s) }));
+  await client.connect(await serverTransport(s));
   return client;
 }
 

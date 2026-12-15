@@ -1,4 +1,5 @@
 // A host tool as libfx takes it (createFxAgent's `tools`): the agent's own tools beside the MCP ones.
+// The shared ones (./shared.ts) also reach the CLI harnesses as the noveo MCP server (src/mcp/noveoServer.ts).
 export type HostTool = {
   name: string;
   description: string;

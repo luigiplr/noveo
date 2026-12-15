@@ -18,11 +18,13 @@ export function Thought() {
   const took = startedAt !== null && endedAt !== null ? Math.max(1, Math.round((endedAt - startedAt) / 1000)) : null;
   const label = running ? "Thinking" : took ? `Thought for ${took} s` : "Thought";
 
-  // While it streams, the box keeps its newest line in view.
+  // While it streams, the box keeps its newest line in view, unless the person scrolled up in it:
+  // then it stays put, and scrolling on past its top moves the chat, as a reader expects.
   const box = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
   useEffect(() => {
     const el = box.current;
-    if (running && el) el.scrollTop = el.scrollHeight;
+    if (running && el && atEnd.current) el.scrollTop = el.scrollHeight;
   }, [running, text]);
 
   if (!text.trim()) return null;
@@ -40,7 +42,7 @@ export function Thought() {
         <ChevronRight className={cn("size-3.5 shrink-0 opacity-60 transition-transform", open && "rotate-90")} />
       </button>
       {open && (
-        <div ref={box} className={cn("chat-thought mt-0.5 mb-1 ml-[0.85rem] border-l pl-3", running && "max-h-48 overflow-y-auto")}>
+        <div ref={box} onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4; }} className={cn("chat-thought mt-0.5 mb-1 ml-[0.85rem] border-l pl-3", running && "max-h-48 overflow-y-auto")}>
           <MarkdownText />
         </div>
       )}

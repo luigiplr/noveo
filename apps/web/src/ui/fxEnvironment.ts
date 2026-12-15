@@ -17,6 +17,11 @@ const FX_ENVIRONMENT = `# This machine
 - This Linux is small: emulated in a browser tab, with a few CPUs and about 2 GB of memory shared with the dev server, no GPU and no display (\`nproc\`, \`free -m\`). Don't run browsers or browser automation (Playwright, Puppeteer, Chromium), Docker, emulators or a production build (\`next build\`) to check your work: they don't fit, or take many minutes. Check with the preview (curl it), the logs and a type check of what you changed, one command at a time, and never start a second dev server.
 - Prefer local images over third-party hotlinks. Download ordinary images (up to 20 MiB) into the project (public/images/ in Next.js; the kind's guide says where elsewhere) and use the local file; this keeps working after deployment. A paired Noveo Relay routes that download through the visitor's computer, which also avoids Referer-based hotlink blocks. For a massive image over 20 MiB, /preview-image?url=... is a session-only proxy fallback for a plain <img>, up to 100 MiB.
 
+## Noveo's tools
+
+- Noveo's own tools are the \`noveo\` MCP server: the preview (check_preview, get_window_state, click, console_messages…), diagnostics, the database, versions, publish, web search and the framework's docs. The user's connections and plugins are MCP servers beside it.
+- Without an MCP client, use them from the shell: \`noveo-mcp list\`, \`noveo-mcp tools noveo\`, \`noveo-mcp call noveo check_preview '{}'\`. An image a tool returns is saved under /tmp/noveo-mcp, and the output gives its path.
+
 ## Guides (~/.factory/skills)
 
 - Each kind of project has a guide: where its docs are, its conventions here, its traps. Read it before using an API you are unsure of: nextjs (read NOTES.md first), vite (also plain HTML), astro, sveltekit, nuxt, react-router, expo or wordpress, at ~/.factory/skills/<name>/SKILL.md.

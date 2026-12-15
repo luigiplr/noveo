@@ -169,12 +169,15 @@ export const HARNESSES: HarnessId[] = ["fx", "claude", "codex", "opencode", "pi"
 export const harnessName = (id: HarnessId) => (id === "fx" ? "fx" : CLIS[id].name);
 export const isCli = (id: HarnessId): id is CliId => id !== "fx";
 const PROVIDER_NAME = { anthropic: "Anthropic", openai: "OpenAI" } as const;
-/** The sentence that says what a CLI runs on. */
-export const runsOn = (id: CliId) => {
+/** Who to connect, for a CLI with nothing to run on yet: its provider, or "a provider". */
+export const connectName = (id: CliId) => {
   const p = CLIS[id].provider;
-  return p
-    ? `${CLIS[id].name} runs on ${PROVIDER_NAME[p]} models: your ${PROVIDER_NAME[p]} key, or a gateway that has them, like Tailscale Aperture or Vercel AI Gateway.`
-    : `${CLIS[id].name} works with any provider you have a key or sign-in for, or a gateway.`;
+  return p ? PROVIDER_NAME[p] : "a provider";
 };
+/** The sentence that says what a CLI runs on. */
+export const runsOn = (id: CliId) =>
+  CLIS[id].provider
+    ? `${CLIS[id].name} runs on ${connectName(id)} models: your ${connectName(id)} key, or a gateway that has them, like Tailscale Aperture or Vercel AI Gateway.`
+    : `${CLIS[id].name} works with any provider you have a key or sign-in for, or a gateway.`;
 /** "176 MB" */
 export const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;

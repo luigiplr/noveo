@@ -90,4 +90,5 @@ export const onShowHarness = (f: () => void) => {
   return () => window.removeEventListener(SHOW, f);
 };
 
-export const modelFor =(s: HarnessState, id: CliId) => s.model[id] ?? CLIS[id].models[0]!.id;
+/** The model picked for a CLI, else its catalog's first. */
+export const modelFor = (s: HarnessState, id: CliId) => s.model[id] ?? CLIS[id].models[0]!.id;

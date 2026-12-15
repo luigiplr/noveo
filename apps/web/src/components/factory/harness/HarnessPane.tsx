@@ -8,12 +8,13 @@ import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { useFactory } from "@/ui/factory";
-import { CLIS, isCli, mb, runsOn, type CliId } from "@/harness/catalog";
+import { CLIS, connectName, isCli, mb, runsOn, type CliId } from "@/harness/catalog";
 import { chooseHarness, downloadSize, harnessFor, restartCli, useHarnessState } from "@/harness/state";
 import { ensureHarness, installCli } from "@/harness/install";
-import { connectName, routeFor, startCli, startModel } from "@/harness/launch";
+import { routeFor, startCli, startModel } from "@/harness/launch";
 import { XTerm } from "../XTerm";
 import { HarnessWaiting } from "./HarnessWaiting";
+import { HarnessRequests } from "./HarnessRequests";
 
 export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpenSettings: () => void }) {
   useEffect(ensureHarness, []);
@@ -106,6 +107,7 @@ function Session({ id, active }: { id: CliId; active: boolean }) {
           </div>
         )}
       </div>
+      <HarnessRequests />
     </div>
   );
 }

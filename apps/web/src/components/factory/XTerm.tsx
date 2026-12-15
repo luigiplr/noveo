@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useEffectEvent, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
+import { ArrowDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useTheme, useXtermTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import { watchLayout } from "@/ui/popout";
 
 /**
  * An xterm.js terminal that fills its box and follows the theme. `onReady` runs once.
+ * Scrolling: the wheel and trackpad move through the scrollback, and output keeps the view where
+ * the person left it (xterm stops following while they read back). Latest, shown then, goes back
+ * to the bottom, as does typing. A full-screen program (the alternate screen) has no scrollback:
+ * xterm sends it the wheel, as mouse events or arrow keys.
  * `trueColors` leaves a program's colours as it drew them; otherwise faint ones are lifted to
  * readable contrast (right for our own output, wrong for a CLI with a theme of its own).
  */
@@ -19,6 +25,7 @@ export function XTerm({ onReady, onResize, className, trueColors = false }: { on
   const { resolved } = useTheme();
   const mode = useRef(resolved);
   const lift = useRef(!trueColors);
+  const [readingBack, setReadingBack] = useState(false);
 
   useEffect(() => {
     const el = host.current!;
@@ -48,6 +55,10 @@ export function XTerm({ onReady, onResize, className, trueColors = false }: { on
         if (disposed) return;
         term.open(el);
         drawWithGpu(term);
+        // Scrolled up from the newest output: Latest shows until the view is at the bottom again.
+        const follow = () => { const b = term.buffer.active; setReadingBack(b.viewportY < b.baseY); };
+        term.onScroll(follow);
+        term.buffer.onBufferChange(follow);
         try { fit.fit(); } catch {}
         cleanup = ready.current(term);
       });
@@ -89,7 +100,21 @@ export function XTerm({ onReady, onResize, className, trueColors = false }: { on
     if (t?.__scheme2031) t.input(`\x1b[?997;${resolved === "dark" ? 1 : 2}n`, false);
   }, [resolved]);
 
-  return <div ref={host} className={cn("xterm-host h-full w-full overflow-hidden", className)} />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={host} className={cn("xterm-host h-full w-full overflow-hidden", className)} />
+      {readingBack && (
+        <Button
+          size="xs"
+          variant="outline"
+          className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/95 text-muted-foreground shadow-sm backdrop-blur hover:text-foreground"
+          onClick={() => { termRef.current?.scrollToBottom(); termRef.current?.focus(); }}
+        >
+          <ArrowDown /> Latest
+        </Button>
+      )}
+    </div>
+  );
 }
 
 /**

@@ -1,7 +1,7 @@
 // Settings → Agent → Harness: which program runs the agent. fx is built in and the default;
-// Claude Code and Codex are their providers' own CLIs, downloaded once into this browser's
-// Linux and run in the project's folder. The choice is for this project or for all of them.
-import { useEffect, useState } from "react";
+// Claude Code, Codex, OpenCode and pi are CLIs, downloaded once into this browser's Linux and run
+// in the project's folder. The choice is for this project or for all of them.
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -9,19 +9,15 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/ui/utils";
-import { useFactory } from "@/ui/factory";
-import { CLIS, HARNESSES, harnessName, isCli, mb, type HarnessId } from "@/harness/catalog";
-import { chooseHarness, downloadSize, harnessFor, useHarnessState } from "@/harness/state";
-import { ensureHarness, installCli, removeCli } from "@/harness/install";
-import { connectName, routeFor } from "@/harness/launch";
+import { CLIS, HARNESSES, connectName, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
+import { chooseHarness, downloadSize } from "@/harness/state";
+import { installCli, removeCli } from "@/harness/install";
+import { routeFor } from "@/harness/launch";
 import { HarnessMark } from "./HarnessMark";
-
+import { useHarness } from "./HarnessMenu";
 
 export function HarnessSettings() {
-  useEffect(ensureHarness, []);
-  const s = useHarnessState();
-  const projectId = useFactory((f) => f.projectId);
-  const current = harnessFor(s, projectId);
+  const { s, projectId, current } = useHarness();
   const [scope, setScope] = useState<"project" | "all">(projectId && s.byProject[projectId] ? "project" : "all");
 
   const status = (id: HarnessId) => {
@@ -64,7 +60,7 @@ export function HarnessSettings() {
   );
 }
 
-function Details({ id, installed, busy }: { id: Exclude<HarnessId, "fx">; installed: boolean; busy: boolean }) {
+function Details({ id, installed, busy }: { id: CliId; installed: boolean; busy: boolean }) {
   const c = CLIS[id];
   const route = routeFor(id);
   return (

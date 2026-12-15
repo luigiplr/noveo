@@ -8,7 +8,7 @@
 import { APP_DIR, holdSnapshots, spawnProgram } from "@/linux";
 import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings";
 import { oauthOf } from "@/ui/oauth";
-import { CLIS, type CliId } from "./catalog";
+import { CLIS, connectName, type CliId } from "./catalog";
 import { anthropicBase, gatewayKey, gatewayWith, type Gateway } from "./gateways";
 import { cliBin, ensureTools, prepareCli } from "./install";
 import { harnessState, modelFor } from "./state";
@@ -40,12 +40,6 @@ export function routeFor(id: CliId): Route | null {
   if (id === "claude" && signedInToClaude()) return { via: "signin", label: "your Claude sign-in" };
   const g = c.provider ? gatewayWith(c.provider) : harnessState().gateways[0] ?? null;
   return g ? { via: "gateway", label: g.name, gateway: g } : null;
-}
-
-/** Who to connect, for a CLI with nothing to run on yet. */
-export function connectName(id: CliId) {
-  const p = CLIS[id].provider;
-  return p === "anthropic" ? "Anthropic" : p === "openai" ? "OpenAI" : "a provider";
 }
 
 /** The gateway's id for one of Claude Code's models: its own name, or Vercel's "anthropic/…" one. */
@@ -143,8 +137,8 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   const r = routeFor(id);
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
   // Its own session continued, or a fresh one told what other harnesses did (./handoff.ts), with
-  // installed extensions as MCP servers (./extMcp.ts).
-  const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./extMcp")).withExtensions(id, l))));
+  // Noveo's tools, the person's connections and plugins as MCP servers (./mcpServers.ts).
+  const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./mcpServers")).withMcpServers(id, l))));
   await ensureTools(id);
   await prepareCli(id);
   holdSnapshots();

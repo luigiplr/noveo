@@ -10,14 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
-import { CLIS, HARNESSES, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
+import { CLIS, HARNESSES, connectName, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
 import { chooseModel, downloadSize, harnessFor, harnessState, preferHarness, showHarness, useHarnessState } from "@/harness/state";
 import { cancelInstall, ensureHarness, installCli } from "@/harness/install";
-import { connectName, modelsFor, routeFor, startModel } from "@/harness/launch";
+import { modelsFor, routeFor, startModel } from "@/harness/launch";
 import { detectGateways } from "@/harness/gateways";
 import { HarnessMark } from "./HarnessMark";
 
-/** The open project's harness, and switching it (with a toast to undo). */
+/** The open project's harness, and switching it (with a toast to undo). Every harness control reads it here. */
 export function useHarness() {
   useEffect(ensureHarness, []);
   const s = useHarnessState();
@@ -33,7 +33,7 @@ export function useHarness() {
     }
     if (isCli(id)) showHarness();
   };
-  return { s, current, select, model: isCli(current) ? startModel(current) : null };
+  return { s, projectId, current, select, model: isCli(current) ? startModel(current) : null };
 }
 
 /** The model menu's label for a CLI's model: "Opus 5.5", or "Default" on its own default. */
