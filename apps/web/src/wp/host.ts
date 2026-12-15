@@ -182,6 +182,10 @@ export async function restoreBackup(name: string, data: BackupData, skipUploads:
   set({ rev: state.rev + 1 });
   return r;
 }
+/** Resolves once the last restore's site is in the host's storage (a restore replies before that). */
+export function siteSaved(): Promise<void> {
+  return call({ type: "saved" }).then(() => {});
+}
 /**
  * Drops a deleted project's site from the host's storage (deleteProject, src/ui/factory/projects.ts).
  * Only when this tab has the host open; otherwise the site stays in that storage.

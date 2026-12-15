@@ -225,15 +225,21 @@ async function readZipBlob(data: Blob, opts: ReadOptions): Promise<Backup> {
   const plan = planEntries(sizes, findContentRoot(sizes.keys()), opts);
   const files = new Map<string, Uint8Array>();
   try {
-    for (const path of plan.wanted) {
-      const entry = byClean.get(path);
-      if (!entry?.getData) continue;
-      try {
-        files.set(path, await entry.getData(new Uint8ArrayWriter()));
-      } catch (err) {
-        fail(/compression|unknown/i.test(String(err)) ? "This zip uses a compression method Noveo can't read." : "This zip file is damaged or incomplete.");
+    // Several entries at once: most are small, and one at a time waits on each read and inflate.
+    const wanted = [...plan.wanted];
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(8, wanted.length) }, async () => {
+      while (next < wanted.length) {
+        const path = wanted[next++]!;
+        const entry = byClean.get(path);
+        if (!entry?.getData) continue;
+        try {
+          files.set(path, await entry.getData(new Uint8ArrayWriter()));
+        } catch (err) {
+          fail(/compression|unknown/i.test(String(err)) ? "This zip uses a compression method Noveo can't read." : "This zip file is damaged or incomplete.");
+        }
       }
-    }
+    }));
     return await assemble(files, plan, "zip");
   } finally {
     await reader.close();

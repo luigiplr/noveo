@@ -11,7 +11,9 @@ export type WorkerCall =
   | { id: number; type: "php"; code: string }
   | { id: number; type: "export" }
   | { id: number; type: "restore"; project: string; name: string; data: BackupData; skipUploads?: boolean }
-  | { id: number; type: "forget"; project: string };
+  | { id: number; type: "forget"; project: string }
+  /** Resolves once a restore's background save to storage is done. */
+  | { id: number; type: "saved" };
 
 export type WorkerOut =
   | { type: "progress"; caption: string; fraction?: number }

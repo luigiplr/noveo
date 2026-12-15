@@ -6,7 +6,7 @@
 // there; later boots read it back. Every request and file write is journaled to OPFS as it
 // happens (createDirectoryHandleMountHandler), so a closed tab loses nothing.
 import { certificateToPEM, createDirectoryHandleMountHandler, generateCertificate, loadWebRuntime, type DirectoryHandleMount } from "@php-wasm/web";
-import type { PHP, PHPRequestHandler } from "@php-wasm/universal";
+import { HttpCookieStore, type PHP, type PHPRequestHandler } from "@php-wasm/universal";
 import { bootWordPressAndRequestHandler } from "@wp-playground/wordpress";
 import { zipSync, type Zippable } from "fflate";
 import type { BackupData, FileEntry, PhpResult, PhpVersion, RestoreResult } from "@noveo/wp-protocol";
@@ -27,6 +27,10 @@ let php: PHP | null = null;
 let booting: Promise<void> | null = null;
 let siteUrl = "";
 let siteMount: DirectoryHandleMount | null = null;
+/** The site's cookies, ours so a restore can sign in afresh without a new worker. */
+let cookies = new HttpCookieStore();
+/** A restore's save to storage, still going after it replied (see restore()). */
+let saving: Promise<void> = Promise.resolve();
 
 const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 const progress = (caption: string, fraction?: number) => post({ type: "progress", caption, fraction });
@@ -65,8 +69,10 @@ async function sqliteZip(): Promise<File> {
 }
 
 async function boot(project: string, version: PhpVersion, origin: string, activate?: { plugin?: string; theme?: string }) {
+  await saving.catch(() => {}); // a site still saving keeps its mount until it's on disk
   siteUrl = `${origin}/site/${project}`;
   siteMount = null;
+  cookies = new HttpCookieStore();
   const dir = await siteDir(project, true);
   if (!dir) throw new Error("This browser's storage isn't available");
   const existing = await hasFile(dir, "wp-load.php");
@@ -89,6 +95,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     phpVersion: version,
     siteUrl,
     maxPhpInstances: 1,
+    cookieStore: cookies,
     wordPressZip: existing ? undefined : wordpressZip(),
     sqliteIntegrationPluginZip: sqliteZip(),
     wordpressInstallMode: existing ? "install-from-existing-files-if-needed" : "download-and-install",
@@ -271,13 +278,21 @@ echo json_encode(['tables' => count($GLOBALS['wpdb']->get_col('SHOW TABLES'))]);
   progress("Rebuilding styles", 0.9);
   await runPhp(REBUILD_CSS).catch(() => {});
   const active = backup.activePlugins ?? [];
-  // Rebooting terminates this worker. Drain the OPFS journal first, or a large restore can
-  // reopen with random plugin/theme files still missing even though MEMFS had them all.
-  progress("Saving your site", 0.95);
+  // The site runs from memory already: sign in as the restored admin on the next request (the
+  // constant is read per request, and no old cookie gets in the way) instead of a new worker.
+  php!.defineConstant("PLAYGROUND_AUTO_LOGIN_AS_USER", "noveo");
+  cookies.cookies = {};
+  // Storage catches up in the background, beside Noveo copying the code into the project;
+  // Noveo waits for both ("saved"), and a boot here waits for it too.
   const t3 = performance.now();
-  await siteMount?.flush();
-  lap("save to storage", t3);
-  lap("total", t0);
+  const mount = siteMount;
+  saving = (async () => {
+    await mount?.flush();
+    lap("save to storage", t3);
+    lap("total", t0);
+  })();
+  saving.catch((e) => console.error("[wp] restore: saving failed", e));
+  lap("ready to open", t0);
   progress("Ready", 1);
   return {
     files: code,
@@ -375,6 +390,9 @@ self.addEventListener("message", async (e: MessageEvent<WorkerCall>) => {
       }
       case "forget":
         await forget(m.project);
+        break;
+      case "saved":
+        await saving;
         break;
     }
     post({ type: "reply", id: m.id, ok: true, value }, transfer);

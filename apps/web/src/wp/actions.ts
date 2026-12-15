@@ -4,7 +4,7 @@ import { APP_DIR, createProject, guestExec } from "@/linux";
 import { updateList } from "@/projects";
 import { getState, projectChanged, refreshProjects } from "@/ui/factory";
 import { writeFiles, type PickedFile } from "@/importDir";
-import { hostState, onHost, restoreBackup } from "./host";
+import { hostState, onHost, restoreBackup, siteSaved } from "./host";
 import { slugOf, starterFiles, startNeedsSlug } from "./starter";
 import { DEFAULT_PHP, type FileEntry, type PhpVersion, type RestoreResult, type WpSettings, type WpStart } from "./protocol";
 import { syncProject } from "./sync";
@@ -70,7 +70,8 @@ export async function restoreIntoNewProject(name: string, file: File, opts: { ph
   opts.onStep?.("restore");
   const result = await restoreBackup(file.name, file, opts.skipUploads);
   opts.onStep?.("files");
-  await writeCode(result.files);
+  // The site saves to the host's storage while the code goes onto the disk: both before done.
+  await Promise.all([writeCode(result.files), siteSaved()]);
   const id = getState().projectId;
   if (id) await syncProject(id, true);
   opts.onStep?.("done");
@@ -110,7 +111,7 @@ export async function pullLiveSite(site: string, onStep?: (step: "files" | "data
   const tree: Record<string, Uint8Array> = { "database.sql": sql };
   for (const f of files) tree[`wp-content/${f.path}`] = f.data;
   const result = await restoreBackup(`${new URL(site).hostname}.zip`, zipSync(tree, { level: 0 }), true);
-  await writeCode(result.files);
+  await Promise.all([writeCode(result.files), siteSaved()]);
   const id = getState().projectId;
   if (id) await syncProject(id, true);
   onStep?.("done");

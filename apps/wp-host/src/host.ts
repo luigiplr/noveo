@@ -35,7 +35,6 @@ const toParent = (m: FromHost) => { if (parent) window.parent.postMessage(m, par
 let worker: Worker;
 let seq = 0;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-let bootArgs: Extract<WorkerCall, { type: "boot" }> | null = null;
 let ready: Promise<void> = new Promise(() => {});
 
 function startWorker() {
@@ -72,24 +71,12 @@ async function bootSite(args: Omit<Extract<WorkerCall, { type: "boot" }>, "id">,
   caption.textContent = "Starting WordPress";
   ready = call(args).then(() => {});
   await ready;
-  bootArgs = { ...args, id: 0 };
   // The first page of a new site can take a while to render (PHP in the tab, the theme's styles
   // built on the first visit): the cover stays until it has loaded, never a blank white frame.
   caption.textContent = "Loading your site";
   bar.hidden = true;
   frame.addEventListener("load", () => { cover.hidden = true; }, { once: true });
   show(path);
-}
-
-/** A clean worker (the old one's PHP and cookies gone), booted the same way again. */
-async function reboot(path?: string) {
-  if (!bootArgs) return;
-  worker.terminate();
-  for (const p of pending.values()) p.reject(new Error("WordPress restarted"));
-  pending.clear();
-  startWorker();
-  const { id: _id, ...args } = bootArgs;
-  await bootSite({ ...args, activate: undefined }, path ?? sitePath());
 }
 
 // --- the frame -----------------------------------------------------------------------------
@@ -182,10 +169,13 @@ async function handle(m: ToHost): Promise<unknown> {
       await ready;
       const transfer = m.data instanceof Uint8Array ? [m.data.buffer] : [];
       const result = await call({ type: "restore", project, name: m.name, data: m.data, skipUploads: m.skipUploads }, transfer);
-      // The restored site signs in as another user: start again with its settings.
-      await reboot("/wp-admin/");
+      // The worker already signs in as the restored site's admin: open its dashboard.
+      show("/wp-admin/");
       return result;
     }
+    case "saved":
+      await ready;
+      return call({ type: "saved" });
     case "snapshot":
       await ready;
       return snapshot(m.snapshotId, m.screenshot);

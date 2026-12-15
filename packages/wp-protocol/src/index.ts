@@ -74,7 +74,9 @@ export type ToHost =
    */
   | { type: "snapshot"; id: number; snapshotId: string; screenshot: boolean }
   /** Forgets a project's site (it was deleted in Noveo). */
-  | { type: "forget"; id: number; project: string };
+  | { type: "forget"; id: number; project: string }
+  /** Resolves once the last restore's site is saved to storage (a restore replies before that). */
+  | { type: "saved"; id: number };
 
 // --- host → Noveo -------------------------------------------------------------------------
 export type FromHost =
