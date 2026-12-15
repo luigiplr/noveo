@@ -29,12 +29,12 @@ export function PluginsButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative size-8 text-muted-foreground hover:text-foreground" onPointerEnter={PluginsDialog.preload} onFocus={PluginsDialog.preload} onClick={() => openPlugins(waiting ? { kind: "gallery", shelf: "updates" } : undefined)} aria-label="Packages">
+        <Button variant="ghost" size="icon" className="relative size-8 text-muted-foreground hover:text-foreground" onPointerEnter={PluginsDialog.preload} onFocus={PluginsDialog.preload} onClick={() => openPlugins(waiting ? { kind: "gallery", shelf: "updates" } : undefined)} aria-label="Plugins">
           <Blocks className="size-4" />
           {waiting && <StatusDot tone="warn" label="An update needs a look" className="absolute top-1.5 right-1.5" />}
         </Button>
       </TooltipTrigger>
-      <TooltipContent>Packages</TooltipContent>
+      <TooltipContent>Plugins</TooltipContent>
     </Tooltip>
   );
 }

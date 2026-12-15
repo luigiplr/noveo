@@ -9,7 +9,7 @@ import { ProviderIcon } from "./ProviderIcon";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-export type Section = "model" | "general" | "agent" | "memory" | "linux" | "computer" | "backend" | "packages" | "noveo" | "billing" | "github";
+export type Section = "model" | "general" | "agent" | "memory" | "linux" | "computer" | "backend" | "plugins" | "noveo" | "billing" | "github";
 
 const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }] : []), ...(PRO_LIVE ? [{ id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
 
@@ -29,7 +29,7 @@ export function Rail({ section, active, onSelect }: { section: Section; active: 
           <RailTab value="linux" icon="linux" label="Linux" />
           <RailTab value="computer" icon="computer" label="Computer" />
           <RailTab value="backend" icon="backend" label="Backend" />
-          <RailTab value="packages" icon="packages" label="Packages" />
+          <RailTab value="plugins" icon="packages" label="Plugins" />
           <p className="mt-4 px-2 pb-1 text-2xs font-medium text-muted-foreground">Account</p>
           {ACCOUNTS.map((a) => <RailTab key={a.id} value={a.id} icon={a.id} label={a.label} />)}
         </TabsPrimitive.List>
@@ -75,7 +75,7 @@ export function MobilePicker({ section, active, onSelect }: { section: Section; 
         <NativeSelectOption value="linux">Linux</NativeSelectOption>
         <NativeSelectOption value="computer">Computer</NativeSelectOption>
         <NativeSelectOption value="backend">Backend</NativeSelectOption>
-        <NativeSelectOption value="packages">Packages</NativeSelectOption>
+        <NativeSelectOption value="plugins">Plugins</NativeSelectOption>
         {ACCOUNTS.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.label}</NativeSelectOption>)}
       </NativeSelect>
     </div>

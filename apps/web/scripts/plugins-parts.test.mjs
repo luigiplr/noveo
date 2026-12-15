@@ -51,7 +51,7 @@ async function installed(extra) {
 }
 
 test("install keeps every part's files, and leaves out node_modules, .next and the package's other files", () => {
-  const parts = { extensions: ["dist/a.js"], skills: ["skills/x"], templates: ["templates/t"], prompts: ["prompts/p.md"], themes: ["themes/z.json"] };
+  const parts = { tools: ["dist/a.js"], skills: ["skills/x"], templates: ["templates/t"], commands: ["prompts/p.md"], design: ["themes/z.json"] };
   const files = ["dist/a.js", "dist/b.js", "skills/x/SKILL.md", "skills/x/ref/a.md", "skills/y/SKILL.md", "templates/t/app/page.jsx",
     "templates/t/node_modules/react/index.js", "templates/t/.next/cache", "templates/t/.DS_Store", "prompts/p.md", "themes/z.json", "README.md"];
   assert.deepEqual(partFilePaths(parts, files), ["dist/a.js", "prompts/p.md", "skills/x/SKILL.md", "skills/x/ref/a.md", "templates/t/app/page.jsx", "themes/z.json"]);
@@ -67,7 +67,7 @@ test("the store gives the files of the parts that are on, and nothing for a pack
   assert.ok(!files["package.json"] && !files["README.md"], "only parts are kept");
   assert.deepEqual(await store.bundles(id), {}, "no extension bundles");
 
-  await store.setFilter(id, { templates: [], themes: ["!themes/ember.json"] });
+  await store.setFilter(id, { templates: [], design: ["!themes/ember.json"] });
   const narrowed = await store.files(id);
   assert.ok(!Object.keys(narrowed).some((p) => p.startsWith("templates/") || p.startsWith("themes/")));
   assert.ok(narrowed["prompts/pricing-page.md"]);
@@ -99,7 +99,7 @@ test("templates: one that needs more than the warm starter isn't instant", async
   assert.equal(onWarmStarter(null), true);
 });
 
-test("prompts: listed as commands, with $ARGUMENTS filled in", async () => {
+test("commands: listed as commands, with $ARGUMENTS filled in", async () => {
   const { store } = await installed({ "prompts/help.md": "---\ndescription: Clashes with a built-in\n---\nHelp me." });
   const list = await listPrompts(store);
   assert.deepEqual(list.map((p) => p.command).sort(), ["noveo-saas-starter-help", "pricing-page"]);
@@ -113,7 +113,7 @@ test("prompts: listed as commands, with $ARGUMENTS filled in", async () => {
   assert.throws(() => parsePrompt("---\nname: x\n---\n", "x.md"), /no prompt/);
 });
 
-test("themes: validated, and written into globals.css, the layout, package.json and DESIGN.md", async () => {
+test("design: validated, and written into globals.css, the layout, package.json and DESIGN.md", async () => {
   const { store, id } = await installed();
   const [theme] = await listThemes(store);
   assert.equal(theme.id, `${id}#ember`);
@@ -191,7 +191,7 @@ test("the warm starter list matches what scripts/bake-disk.mjs installs", () => 
 test("extensions keep the WebAssembly beside them, and the store hands it over by path from the bundle's folder", async () => {
   const { toolAssetPaths, toolAssets } = await import("../src/plugins/partFiles.ts");
   const files = ["extensions/sculta.js", "extensions/wasm/sculta.wasm", "extensions/node_modules/x/y.wasm", "other/z.wasm", "README.md"];
-  const parts = { extensions: ["extensions/sculta.js"], skills: [], templates: [], prompts: [], themes: [] };
+  const parts = { tools: ["extensions/sculta.js"], skills: [], templates: [], commands: [], design: [] };
   assert.deepEqual(toolAssetPaths("extensions/sculta.js", files), ["extensions/wasm/sculta.wasm"]);
   assert.deepEqual(partFilePaths(parts, files), ["extensions/sculta.js", "extensions/wasm/sculta.wasm"]);
   const bytes = new Uint8Array([0, 97, 115, 109]);

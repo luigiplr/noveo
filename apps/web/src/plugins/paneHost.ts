@@ -70,7 +70,7 @@ export async function mountPane(pkgId: string, resource: string, el: HTMLElement
   const { pluginStore } = await import("./store");
   const store = await pluginStore();
   const e = await store.get(pkgId);
-  if (!e?.enabled) throw new Error("This package is turned off.");
+  if (!e?.enabled) throw new Error("This plugin is turned off.");
 
   // The bundle that serves the resource: the first whose server can read it.
   let run: RunningTools | null = null;
@@ -82,7 +82,7 @@ export async function mountPane(pkgId: string, resource: string, el: HTMLElement
     if (text) { run = r; html = text.text; break; }
     await r.close();
   }
-  if (!run) throw new Error(`${resource} isn't served by this package.`);
+  if (!run) throw new Error(`${resource} isn't served by this plugin.`);
 
   const url = new URL(sandboxUrl());
   const frame = document.createElement("iframe");

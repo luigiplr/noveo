@@ -62,6 +62,10 @@ export default {
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // The plugin pages were /packages before plugins had that name; links to them still work.
+    if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/packages" || url.pathname.startsWith("/packages/"))) {
+      return secured(Response.redirect(`${url.origin}/plugins${url.pathname.slice(9)}${url.search}`, 301));
+    }
     const moved = toPrimary(url, env.PRIMARY_HOST);
     if (moved) return moved;
     try {

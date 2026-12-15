@@ -17,7 +17,7 @@ function extPrefix(name: string, entry?: string): string {
 export async function pluginMcpTools(): Promise<{ tools: import("libfx/mcp").McpAdapter["tools"]; instructions: string; failed: string[]; close(): Promise<void> }> {
   const { pluginStore } = await import("./store");
   const store = await pluginStore();
-  const list = (await store.list()).filter((e) => e.enabled && isCompatible(e.manifest) && store.activeParts(e).extensions.length);
+  const list = (await store.list()).filter((e) => e.enabled && isCompatible(e.manifest) && store.activeParts(e).tools.length);
   if (!list.length) return { tools: [], instructions: "", failed: [], close: async () => {} };
   const [{ createMcpAdapter }, { fxClient }, { startTools }, hub] = await Promise.all([
     import("libfx/mcp"), import("@/mcp/fxClient"), import("./host"), import("@/mcp/skillHub"),

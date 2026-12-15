@@ -1,7 +1,7 @@
 packages:
   - apps/*
   - packages/*
-  # Noveo packages published to npm on their own (docs/packages.md), not workspace members.
+  # Noveo packages published to npm on their own (docs/plugins.md), not workspace members.
   - "!packages/noveo-*"
 
 # @octokit/rest resolves @octokit/request to its newest 10.x; this keeps it at a release

@@ -10,7 +10,7 @@ export default async function sitemap() {
   const entries = await hubEntries();
   return [
     { url: `${SITE}/`, changeFrequency: "weekly", priority: 1 },
-    { url: `${SITE}/packages`, changeFrequency: "daily", priority: 0.8 },
+    { url: `${SITE}/plugins`, changeFrequency: "daily", priority: 0.8 },
     ...PLATFORMS.map((p) => ({ url: `${SITE}/build/${p.slug}`, changeFrequency: "monthly", priority: 0.9 })),
     { url: `${SITE}/privacy`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${SITE}/terms`, changeFrequency: "yearly", priority: 0.2 },

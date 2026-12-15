@@ -23,7 +23,7 @@ const decoder = new TextDecoder();
 /** Pins, fetches and checks a package from a spec (pinned or not). Throws with a plain reason. */
 export async function prepareInstall(spec: string, opts: CatalogOptions = {}): Promise<Prepared> {
   const src = parseSource(spec);
-  if (!src) throw new Error("That isn't a package link Noveo knows.");
+  if (!src) throw new Error("That isn't a plugin link Noveo knows.");
   if (src.kind === "npm") {
     const info = src.version ? await versionInfo(src.name, src.version, opts) : await latestCompatible(src.name, opts);
     if (!info) throw new Error(`No version of ${src.name} runs on this Noveo.`);

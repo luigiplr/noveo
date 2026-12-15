@@ -68,6 +68,10 @@ function world(over = {}) {
     if (u === `${raw}bad/package.json`) return Response.json(manifest("Bad Name"));
     if (u === `${raw}web/package.json`) return Response.json({ name: "web", version: "1.0.0" });
     const r = routes[u];
+    // Nothing is listed under today's keyword in this world: the searches answer empty, as npm and GitHub do.
+    if (r === undefined && u.startsWith("https://registry.npmjs.org/-/v1/search?text=keywords%3Anoveo-plugin")) return Response.json({ objects: [], total: 0 });
+    if (r === undefined && u.startsWith("https://api.github.com/search/repositories?q=topic%3Anoveo-plugin")) return Response.json({ items: [], total_count: 0 });
+    if (r === undefined && u.startsWith("https://packages.ecosyste.ms/api/v1/keywords/noveo-plugin")) return Response.json({ packages: [] });
     if (r === undefined) return new Response("nope", { status: 404 });
     return r instanceof Response ? r.clone() : Response.json(r);
   };
@@ -85,7 +89,7 @@ test("merges npm and GitHub without a token, keeps valid manifests only, writes 
   const [fly, kit] = w.data.get("index/page-1.json").entries;
   assert.equal(fly.source, "npm:noveo-fly@1.2.0");
   assert.equal(fly.downloads, 1234);
-  assert.deepEqual(fly.types, ["extensions", "skills"]);
+  assert.deepEqual(fly.types, ["tools", "skills"]);
   assert.equal(kit.id, "git:github.com/ana/kits/fly");
   assert.equal(kit.source, `git:github.com/ana/kits@${HEAD}/fly`);
   assert.equal(kit.author, "Ana");
@@ -99,7 +103,7 @@ test("nothing that hasn't moved is read again; a moved HEAD is", async () => {
   await runIndexer({ fetch: w.fetch, store: w.store, now: () => new Date("2026-12-13T00:00:00Z") });
   w.calls.length = 0;
   await runIndexer({ fetch: w.fetch, store: w.store, now: () => new Date("2026-12-13T00:30:00Z") });
-  assert.equal(w.calls.some((u) => u.includes("raw.githubusercontent.com") || u.includes("/packages/gh/")), false);
+  assert.equal(w.calls.some((u) => u.includes("raw.githubusercontent.com") || u.includes("/plugins/gh/")), false);
   assert.equal(w.calls.some((u) => u.includes("registry.npmjs.org/noveo-fly/1.2.0")), false);
   assert.equal(w.calls.some((u) => u.includes("downloads")), false, "downloads wait a day");
   const moved = "c".repeat(40);

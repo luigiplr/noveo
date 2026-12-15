@@ -7,9 +7,9 @@ import { keywords, openGraph } from "@/seo";
 import { GUIDE, HubShell, Sky } from "@/landing/hub/HubShell";
 import { CatalogControls, PackagesBrowser } from "@/landing/hub/PackagesBrowser";
 
-const title = "Packages for Noveo";
-const description = "Templates, extensions, skills, prompts and themes for Noveo, listed by their authors. Install one with a link.";
-export const metadata = { title, description, alternates: { canonical: "/packages" }, keywords: keywords("Noveo packages", "project templates", "AI agent skills", "prompts", "extensions", "themes"), openGraph: openGraph(title, description, "/packages") };
+const title = "Plugins for Noveo";
+const description = "Tools, skills, commands, templates and design systems for Noveo, listed by their authors. Install one with a link.";
+export const metadata = { title, description, alternates: { canonical: "/plugins" }, keywords: keywords("Noveo plugins", "MCP tools", "AI agent skills", "project templates", "slash commands", "design systems"), openGraph: openGraph(title, description, "/plugins") };
 
 const STARTER = "https://github.com/luigiplr/noveo/tree/main/packages/noveo-saas-starter";
 
@@ -20,7 +20,7 @@ export default async function Packages() {
       <Sky kind="catalog">
         <div className="hub-wrap hub-hero">
           <h1 className="serif">Start from more, add what you need</h1>
-          <p>Templates, extensions, skills and themes for Noveo, made by people who build with it. Each one asks before it reaches anything.</p>
+          <p>Tools, skills, commands, templates and design systems for Noveo, made by people who build with it. Each one asks before it reaches anything.</p>
           <CatalogControls kinds={PART_KINDS} />
         </div>
       </Sky>
@@ -31,19 +31,19 @@ export default async function Packages() {
         <section className="hub-card hub-publish" aria-labelledby="publish">
           <div>
             <h2 id="publish" className="serif">Publish yours</h2>
-            <p>Put templates, skills, prompts, themes or extensions in folders of those names, add the keyword noveo-package and publish to npm. It shows up here about half an hour later.</p>
+            <p>Put tools, skills, commands, templates or design systems in folders of those names, add the keyword noveo-plugin and publish to npm. It shows up here about half an hour later.</p>
             <div className="hub-btns">
               <a className="d-btn" href={GUIDE}>Read the guide</a>
               <a className="d-btn ghost" href={STARTER}>See the starter&apos;s source</a>
             </div>
           </div>
-          <pre aria-label="A package's folders">{`my-package/
-  package.json   "keywords": ["noveo-package"]
-  templates/
+          <pre aria-label="A plugin's folders">{`my-plugin/
+  package.json   "keywords": ["noveo-plugin"]
+  tools/
   skills/
-  prompts/
-  themes/
-  extensions/`}</pre>
+  commands/
+  templates/
+  design/`}</pre>
         </section>
       </main>
     </HubShell>

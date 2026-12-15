@@ -10,7 +10,7 @@
 //
 // The storage is passed in (createPluginStore), so the rules run under `node --test`; the
 // app uses pluginStore(), on the kv store.
-import { requested, widened, type Grant, type Manifest } from "./manifest";
+import { parseManifest, PART_KINDS, requested, widened, withPartKinds, type Grant, type Manifest } from "./manifest";
 import { toolAssets, filesInParts } from "./partFiles";
 import { selectParts, type PartFilter, type Parts } from "./parts";
 import { formatSource, pluginId, parseSource, type Source } from "./source";
@@ -67,7 +67,7 @@ function clamp(grant: Grant, m: Manifest): Grant {
 }
 
 function checkBundles(v: Verified) {
-  const missing = v.parts.extensions.filter((p) => !v.bundles[p]);
+  const missing = v.parts.tools.filter((p) => !v.bundles[p]);
   if (missing.length) throw new Error(`${v.name} is missing ${missing.join(", ")}.`);
 }
 
@@ -77,7 +77,7 @@ export function createPluginStore(kv: KV, now: () => number = Date.now) {
   const listeners = new Set<() => void>();
 
   async function load(): Promise<InstalledPlugin[]> {
-    return (cache ??= (await kv.get<InstalledPlugin[]>(LIST).catch(() => undefined)) ?? []);
+    return (cache ??= ((await kv.get<InstalledPlugin[]>(LIST).catch(() => undefined)) ?? []).map(withTodaysKinds));
   }
   async function save(next: InstalledPlugin[]) {
     await kv.set(LIST, next);
@@ -184,7 +184,7 @@ export function createPluginStore(kv: KV, now: () => number = Date.now) {
       const e = await find(id);
       if (!e) return {};
       const all = (await kv.get<Record<string, Uint8Array>>(bundlesKey(e.source))) ?? {};
-      return Object.fromEntries(store.activeParts(e).extensions.filter((p) => all[p]).map((p) => [p, all[p]!]));
+      return Object.fromEntries(store.activeParts(e).tools.filter((p) => all[p]).map((p) => [p, all[p]!]));
     },
 
     /** The WebAssembly an extension entry ships, by path relative to its folder (./host.ts serves it to the frame). */
@@ -205,6 +205,24 @@ export function createPluginStore(kv: KV, now: () => number = Date.now) {
 }
 
 export type PluginStore = ReturnType<typeof createPluginStore>;
+
+/** Parts keyed by today's kinds, every kind present. */
+const partsOf = (p: Record<string, string[]>): Parts => {
+  const n = withPartKinds(p);
+  return Object.fromEntries(PART_KINDS.map((k) => [k, n[k] ?? []])) as Parts;
+};
+const manifestOf = (m: Manifest): Manifest => { const r = parseManifest(m); return r.ok ? r.manifest : m; };
+
+/** A plugin saved before 1.1 (extensions, prompts, themes), read with today's kinds. */
+function withTodaysKinds(e: InstalledPlugin): InstalledPlugin {
+  return {
+    ...e,
+    manifest: manifestOf(e.manifest),
+    parts: partsOf(e.parts),
+    ...(e.filter ? { filter: withPartKinds(e.filter) } : {}),
+    ...(e.pending ? { pending: { ...e.pending, manifest: manifestOf(e.pending.manifest), parts: partsOf(e.pending.parts) } } : {}),
+  };
+}
 
 let store: PluginStore | null = null;
 /** The app's store, on this browser's IndexedDB. */

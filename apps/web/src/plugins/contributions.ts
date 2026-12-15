@@ -11,7 +11,7 @@ import type { InstalledPlugin } from "./store";
 const pkgLabel = (e: Pick<InstalledPlugin, "name" | "manifest">) => e.manifest.noveo.displayName ?? e.name.replace(/^@[^/]+\//, "");
 
 /** On, runnable here, and with at least one of its extensions left on. */
-const runs = (e: InstalledPlugin) => e.enabled && isCompatible(e.manifest) && selectParts(e.parts, e.filter).extensions.length > 0;
+const runs = (e: InstalledPlugin) => e.enabled && isCompatible(e.manifest) && selectParts(e.parts, e.filter).tools.length > 0;
 
 /**
  * Starts the package's extensions that are on, calls `tool` on the one that has it, and stops

@@ -62,7 +62,7 @@ export type ThemeInfo = Theme & {
 export async function listThemes(store?: PluginStore): Promise<ThemeInfo[]> {
   const out: ThemeInfo[] = [];
   for (const a of await activePlugins(store)) {
-    for (const path of a.parts.themes) {
+    for (const path of a.parts.design) {
       const text = textOf(a.files[path]);
       if (text === null) continue;
       let raw: unknown;

@@ -1,27 +1,28 @@
-// A Noveo package's manifest: its package.json. A package is one unit with parts, like Pi's
-// packages: extensions (MCP servers run in the sandbox), skills, templates, prompts (slash
-// commands) and themes. The `noveo` key lists where each part is (globs, `!` to exclude;
-// without it, the convention folders: src/plugins/parts.ts), the gallery previews, the permissions
-// its extensions ask for and the hosts they reach. `engines.noveo` is checked with semver
-// against NOVEO_API_VERSION. It lists itself with the npm keyword or GitHub topic
-// "noveo-package" (src/plugins/source.ts has the two kinds of source).
+// A Noveo plugin's manifest: its package.json. A plugin is one unit with parts: tools (MCP
+// servers run in the sandbox), skills, commands (slash commands), templates and design systems.
+// The `noveo` key lists where each part is (globs, `!` to exclude; without it, the convention
+// folders: src/plugins/parts.ts), the gallery previews, the permissions its tools ask for and the
+// hosts they reach. `engines.noveo` is checked with semver against NOVEO_API_VERSION. It lists
+// itself with the npm keyword or GitHub topic "noveo-plugin" ("noveo-package" before 1.1;
+// src/plugins/source.ts has the two kinds of source).
 //
-// An extension's tools, prompts and skills come from its MCP server. The optional,
-// VS Code-style `contributes` block declares what Noveo's own surfaces show (kinds, deploy
-// targets, backends, model providers, panes, commands), each pointing at a server's tools or
-// ui:// resources.
+// A tool server's own MCP prompts and skills reach the agent too. The optional, VS Code-style
+// `contributes` block declares what Noveo's own surfaces show (kinds, deploy targets, backends,
+// model providers, panes, commands), each pointing at a server's tools or ui:// resources.
 //
-// No browser APIs: this also runs in the hub's indexer (worker/hub/) and the public package
+// No browser APIs: this also runs in the hub's indexer (worker/hub/) and the public plugin
 // pages, as well as in the tab.
 import * as z from "zod";
 import satisfies from "semver/functions/satisfies.js";
 import validRange from "semver/ranges/valid.js";
 import valid from "semver/functions/valid.js";
 
-/** The extension API this build of Noveo offers. A breaking change to it bumps the major. */
-export const NOVEO_API_VERSION = "1.0.0";
-/** The npm keyword and GitHub topic a package lists itself with. */
-export const KEYWORD = "noveo-package";
+/** The plugin API this build of Noveo offers. A breaking change to it bumps the major. */
+export const NOVEO_API_VERSION = "1.1.0";
+/** The npm keyword and GitHub topic a plugin lists itself with. */
+export const KEYWORD = "noveo-plugin";
+/** Every keyword the hub lists by: today's, and the one plugins used before 1.1. */
+export const KEYWORDS = [KEYWORD, "noveo-package"] as const;
 
 // --- permissions ---------------------------------------------------------------------------
 
@@ -43,7 +44,7 @@ export const PERMISSION_TEXT: Record<Permission, { label: string; detail: string
 /** Ids inside a manifest: lowercase letters, digits and hyphens. */
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/, "Use lowercase letters, digits and hyphens.");
 /** A tool on the extension's MCP server. */
-const tool = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/, "Name a tool on the extension's MCP server.");
+const tool = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/, "Name a tool on the plugin's MCP server.");
 const label = z.string().trim().min(1).max(60);
 const hint = z.string().trim().max(160);
 /** A host the extension may reach: example.com, or *.example.com for its subdomains. No paths, ports or schemes. */
@@ -156,22 +157,45 @@ const CATEGORIES = ["deploy", "backend", "models", "templates", "design", "testi
  * Where a package's parts are: paths or globs relative to the package root, gitignore-style,
  * with `!` to leave some out (src/plugins/parts.ts). Absent: the convention folders.
  */
-const Patterns = z.array(z.string().min(1).max(200).regex(/^!?(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0\\]+$/, "Use a path or glob inside the package.")).max(64);
+const Patterns = z.array(z.string().min(1).max(200).regex(/^!?(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0\\]+$/, "Use a path or glob inside the plugin.")).max(64);
 
-export const PART_KINDS = ["extensions", "skills", "templates", "prompts", "themes"] as const;
+/**
+ * What a plugin is made of. Tools are MCP servers (an ES module bundle run in its own sandboxed
+ * frame); skills, commands, templates and design systems are files and run no code.
+ */
+export const PART_KINDS = ["tools", "skills", "commands", "templates", "design"] as const;
 export type PartKind = (typeof PART_KINDS)[number];
 
-const NoveoBlockSchema = z.object({
-  /** MCP servers: ES module bundles, each run in its own sandboxed frame. */
-  extensions: Patterns.optional(),
+/**
+ * The names plugins published before 1.1 use, read as today's: `extensions` are tools,
+ * `prompts` are commands and `themes` are design systems. Manifests, the parts kept with an
+ * installed plugin, its part filter and the hub's index all go through this.
+ */
+export const LEGACY_KINDS: Readonly<Record<string, PartKind>> = { extensions: "tools", prompts: "commands", themes: "design" };
+
+/** An object keyed by part kind, with legacy keys moved to today's (a today's key wins). */
+export function withPartKinds<T>(o: Record<string, T> | undefined): Partial<Record<PartKind, T>> & Record<string, T> {
+  // Other keys (a manifest's displayName, image) pass through as they are.
+  const out: Partial<Record<PartKind, T>> & Record<string, T> = {};
+  if (!o) return out;
+  for (const [k, v] of Object.entries(o)) {
+    const kind = LEGACY_KINDS[k];
+    if (kind) { if (o[kind] === undefined) out[kind] = v; } else if (v !== undefined || !(k in out)) out[k] = v;
+  }
+  return out;
+}
+
+const NoveoBlockSchema = z.preprocess((v) => (v && typeof v === "object" && !Array.isArray(v) ? withPartKinds(v as Record<string, unknown>) : v), z.object({
+  /** MCP servers: ES module bundles, each run in its own sandboxed frame (`extensions` before 1.1). */
+  tools: Patterns.optional(),
   /** Folders holding a SKILL.md whose name is the folder's (src/plugins/pluginSkills.ts). */
   skills: Patterns.optional(),
+  /** Slash commands: a Markdown file each, with $ARGUMENTS (src/plugins/prompts.ts; `prompts` before 1.1). */
+  commands: Patterns.optional(),
   /** Project templates: a folder each, described by a template.json in it (src/plugins/templates.ts). */
   templates: Patterns.optional(),
-  /** Slash commands: a Markdown file each, with $ARGUMENTS (src/plugins/prompts.ts). */
-  prompts: Patterns.optional(),
-  /** Design themes for the apps people build, not for Noveo: a JSON file each (src/plugins/themes.ts). */
-  themes: Patterns.optional(),
+  /** Design systems for the apps people build, not for Noveo: a JSON file each (src/plugins/themes.ts; `themes` before 1.1). */
+  design: Patterns.optional(),
   /** Gallery previews and the changelog, shown on its page. */
   image: packagePath.optional(),
   video: packagePath.optional(),
@@ -181,7 +205,7 @@ const NoveoBlockSchema = z.object({
   permissions: z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length).default([]),
   /** Hosts for `net` (and the frames' own connections). */
   net: z.array(HostSchema).max(32).default([]),
-});
+}));
 
 const ManifestSchema = z
   .object({
@@ -205,7 +229,7 @@ const ManifestSchema = z
     if (p.includes("net") && !m.noveo.net.length) ctx.addIssue({ code: "custom", path: ["noveo", "net"], message: "The net permission needs the hosts it reaches." });
     const c = m.contributes;
     const needsServer = c.kinds.length + c.templates.filter((t) => t.tool).length + c.deployTargets.length + c.backends.length + c.panes.length + c.commands.length;
-    if (needsServer && m.noveo.extensions?.length === 0) ctx.addIssue({ code: "custom", path: ["noveo", "extensions"], message: "Contributions that run tools need an extension." });
+    if (needsServer && m.noveo.tools?.length === 0) ctx.addIssue({ code: "custom", path: ["noveo", "tools"], message: "Contributions that run tools need a tool server." });
     for (const key of ["kinds", "templates", "deployTargets", "backends", "providers", "panes", "commands"] as const) {
       const seen = new Set<string>();
       c[key].forEach((x: { id: string }, i: number) => {

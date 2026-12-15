@@ -21,7 +21,7 @@ async function sync() {
     syncPluginSkills(list).catch((e) => console.warn("[packages] skills:", e)),
     syncPromptCommands().catch((e) => console.warn("[packages] prompts:", e)),
     // noveo-mcp in Linux once there's an extension to reach (./guestMcp.ts); CLIs started later add it too.
-    list.some((a) => a.parts.extensions.length) && (await import("@/linux")).linuxBooted()
+    list.some((a) => a.parts.tools.length) && (await import("@/linux")).linuxBooted()
       ? import("./guestMcp").then((m) => m.addGuestMcp()).catch((e) => console.warn("[packages] noveo-mcp:", e))
       : null,
   ]);

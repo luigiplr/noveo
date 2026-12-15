@@ -1,4 +1,4 @@
-// Plain words for a package, shared by the gallery, its page, the permission sheet, the update
+// Plain words for a plugin, shared by the gallery, its page, the permission sheet, the update
 // review and Settings: what each part kind is called, what it may do (PERMISSION_TEXT, with the
 // hosts named), what it adds to Noveo, and where its code lives. No React, no browser APIs.
 import { PERMISSION_TEXT, type Contributes, type Grant, type Manifest, type PartKind, type Permission } from "./manifest";
@@ -6,17 +6,17 @@ import type { Parts } from "./parts";
 import { parseSource } from "./source";
 
 export const KIND_LABEL: Record<PartKind, { one: string; many: string }> = {
-  extensions: { one: "extension", many: "Extensions" },
+  tools: { one: "tool server", many: "Tools" },
   skills: { one: "skill", many: "Skills" },
+  commands: { one: "command", many: "Commands" },
   templates: { one: "template", many: "Templates" },
-  prompts: { one: "prompt", many: "Prompts" },
-  themes: { one: "theme", many: "Themes" },
+  design: { one: "design system", many: "Design systems" },
 };
 
 /** "3 skills", "1 template". */
 export const countOf = (kind: PartKind, n: number) => `${n} ${KIND_LABEL[kind].one}${n === 1 ? "" : "s"}`;
 
-/** A package's name as people read it: its displayName, or its npm name without the scope. */
+/** A plugin's name as people read it: its displayName, or its npm name without the scope. */
 export const titleOf = (m: { name: string; displayName?: string; noveo?: { displayName?: string } }) =>
   m.displayName ?? m.noveo?.displayName ?? m.name.replace(/^@[^/]+\//, "");
 
@@ -39,7 +39,7 @@ export function grantLines(g: Grant): Array<{ key: string; label: string }> {
   return out;
 }
 
-/** What a package brings to Noveo's own surfaces, from its contributes block. */
+/** What a plugin brings to Noveo's own surfaces, from its contributes block. */
 export function contributionLines(c: Contributes): string[] {
   const out: string[] = [];
   for (const k of c.kinds) out.push(`${k.label} in New project`);
@@ -80,7 +80,7 @@ export function shortIntegrity(integrity: string): string {
   return sum.length > 10 ? `${alg}-${sum.slice(0, 4)}…${sum.slice(-4)}` : integrity;
 }
 
-/** A letter for a package without an image. */
+/** A letter for a plugin without an image. */
 export const initialOf = (name: string) => (name.replace(/^@[^/]+\//, "").replace(/^noveo-/, "")[0] ?? "?").toUpperCase();
 
 /** A template's slug across the hub, as the indexer makes it (worker/hub/indexer.ts): package-folder. */

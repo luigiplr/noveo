@@ -1,4 +1,4 @@
-// The rules behind the package UI: turning one part on or off, telling an update from the
+// The rules behind the plugin UI: turning one part on or off, telling an update from the
 // installed pin, the lines a grant reads as, template slugs and secret names.
 //   node --test scripts/plugins-ui.test.mjs
 import "./ts-resolve.mjs";
@@ -10,7 +10,7 @@ const { newerListing } = await import("../src/plugins/updates.ts");
 const { grantLines, templateSlug, shortIntegrity } = await import("../src/plugins/describe.ts");
 const { envName } = await import("../src/plugins/secretRequests.ts");
 
-const parts = { extensions: ["extensions/a.js"], skills: ["skills/design", "skills/db"], templates: [], prompts: ["prompts/[x].md"], themes: [] };
+const parts = { tools: ["extensions/a.js"], skills: ["skills/design", "skills/db"], templates: [], commands: ["prompts/[x].md"], design: [] };
 
 test("one part off, then on again, leaves no filter", () => {
   const off = togglePart(parts, undefined, "skills", "skills/db", false);
@@ -19,14 +19,14 @@ test("one part off, then on again, leaves no filter", () => {
 });
 
 test("the last part off is an empty list, and other kinds are kept", () => {
-  const a = togglePart(parts, { skills: ["skills/design"] }, "extensions", "extensions/a.js", false);
-  assert.deepEqual(a, { skills: ["skills/design"], extensions: [] });
-  assert.deepEqual(selectParts(parts, a).extensions, []);
+  const a = togglePart(parts, { skills: ["skills/design"] }, "tools", "extensions/a.js", false);
+  assert.deepEqual(a, { skills: ["skills/design"], tools: [] });
+  assert.deepEqual(selectParts(parts, a).tools, []);
 });
 
 test("a path with glob characters matches only itself", () => {
-  const f = togglePart({ ...parts, prompts: ["prompts/[x].md", "prompts/x.md"] }, undefined, "prompts", "prompts/x.md", false);
-  assert.deepEqual(selectParts({ ...parts, prompts: ["prompts/[x].md", "prompts/x.md"] }, f).prompts, ["prompts/[x].md"]);
+  const f = togglePart({ ...parts, commands: ["prompts/[x].md", "prompts/x.md"] }, undefined, "commands", "prompts/x.md", false);
+  assert.deepEqual(selectParts({ ...parts, commands: ["prompts/[x].md", "prompts/x.md"] }, f).commands, ["prompts/[x].md"]);
 });
 
 const installed = (over = {}) => ({ id: "npm:noveo-fly", source: "npm:noveo-fly@1.2.0", version: "1.2.0", ...over });

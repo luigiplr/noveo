@@ -29,7 +29,7 @@ test("sources: npm and git specs, pinned or not", () => {
   const s = parseSource(`git:github.com/acme/kits@${SHA}/fly`);
   assert.equal(formatSource(s), `git:github.com/acme/kits@${SHA}/fly`);
   assert.equal(pluginId(s), "git:github.com/acme/kits/fly");
-  assert.equal(pagePath(parseSource("npm:@acme/kit@1.0.0")), "/packages/npm/@acme/kit");
+  assert.equal(pagePath(parseSource("npm:@acme/kit@1.0.0")), "/plugins/npm/@acme/kit");
   assert.equal(installLink(parseSource("npm:@acme/kit@1.0.0")), "https://noveo.dev/app?install=npm:@acme/kit");
 });
 
@@ -44,14 +44,14 @@ const files = [
 test("parts: convention folders, or the manifest's globs with ! exclusions", () => {
   const byConvention = resolveParts({ noveo: {} }, files);
   assert.deepEqual(byConvention, {
-    extensions: ["extensions/deploy.js", "extensions/old.js"],
+    tools: ["extensions/deploy.js", "extensions/old.js"],
     skills: ["skills/design"],
     templates: ["templates/blog", "templates/shop"],
-    prompts: ["prompts/review.md"],
-    themes: ["themes/dusk.json"],
+    commands: ["prompts/review.md"],
+    design: ["themes/dusk.json"],
   });
-  const declared = resolveParts({ noveo: { extensions: ["extensions/*.js", "!extensions/old.js"], templates: ["templates/blog"], skills: [] } }, files);
-  assert.deepEqual(declared.extensions, ["extensions/deploy.js"]);
+  const declared = resolveParts({ noveo: { tools: ["extensions/*.js", "!extensions/old.js"], templates: ["templates/blog"], skills: [] } }, files);
+  assert.deepEqual(declared.tools, ["extensions/deploy.js"]);
   assert.deepEqual(declared.templates, ["templates/blog"]);
   assert.deepEqual(declared.skills, []);
 });
@@ -59,10 +59,10 @@ test("parts: convention folders, or the manifest's globs with ! exclusions", () 
 test("parts: the person's filter only narrows (omit = all, [] = none, ! excludes)", () => {
   const declared = resolveParts({ noveo: {} }, files);
   assert.deepEqual(selectParts(declared, undefined), declared);
-  const narrowed = selectParts(declared, { templates: ["!templates/shop"], prompts: [], extensions: ["extensions/deploy.js", "extensions/not-declared.js"] });
+  const narrowed = selectParts(declared, { templates: ["!templates/shop"], commands: [], tools: ["extensions/deploy.js", "extensions/not-declared.js"] });
   assert.deepEqual(narrowed.templates, ["templates/blog"]);
-  assert.deepEqual(narrowed.prompts, []);
-  assert.deepEqual(narrowed.extensions, ["extensions/deploy.js"]);
+  assert.deepEqual(narrowed.commands, []);
+  assert.deepEqual(narrowed.tools, ["extensions/deploy.js"]);
   assert.deepEqual(narrowed.skills, declared.skills);
 });
 
@@ -141,7 +141,7 @@ test("jsDelivr links for display stay inside the package", () => {
 
 const entry = (name, over = {}) => ({
   id: `npm:${name}`, source: `npm:${name}@1.0.0`, name, description: `${name} package`, version: "1.0.0", keywords: [], categories: [],
-  parts: { extensions: 1, skills: 0, templates: 0, prompts: 0, themes: 0 }, types: ["extensions"], templates: [], permissions: [], net: [],
+  parts: { tools: 1, skills: 0, templates: 0, commands: 0, design: 0 }, types: ["tools"], templates: [], permissions: [], net: [],
   downloads: 0, published: "2026-12-01T00:00:00Z", reviewed: false, compatible: true, ...over,
 });
 
@@ -176,7 +176,7 @@ const verified = (version, noveo = {}, extensions = ["extensions/deploy.js"]) =>
   assert.equal(r.ok, true, r.errors?.join("\n"));
   return {
     source: { kind: "npm", name: "noveo-fly", version }, name: "noveo-fly", version, integrity: "sha512-x", manifest: r.manifest,
-    parts: { extensions, skills: ["skills/design"], templates: [], prompts: [], themes: [] },
+    parts: { tools: extensions, skills: ["skills/design"], templates: [], commands: [], design: [] },
     bundles: Object.fromEntries(extensions.map((p) => [p, enc(`${p} ${version}`)])),
   };
 };
@@ -194,9 +194,9 @@ test("install pins the source, keeps the bundles, and grants only what was asked
 test("per-part enablement narrows what runs", async () => {
   const s = createPluginStore(memKv());
   await s.install(verified("1.0.0", {}, ["extensions/a.js", "extensions/b.js"]), { permissions: [], net: [] });
-  await s.setFilter("npm:noveo-fly", { extensions: ["!extensions/b.js"], skills: [] });
+  await s.setFilter("npm:noveo-fly", { tools: ["!extensions/b.js"], skills: [] });
   const e = await s.get("npm:noveo-fly");
-  assert.deepEqual(s.activeParts(e).extensions, ["extensions/a.js"]);
+  assert.deepEqual(s.activeParts(e).tools, ["extensions/a.js"]);
   assert.deepEqual(s.activeParts(e).skills, []);
   assert.deepEqual(Object.keys(await s.bundles("npm:noveo-fly")), ["extensions/a.js"]);
   await s.setFilter("npm:noveo-fly", undefined);

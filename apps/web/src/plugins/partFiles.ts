@@ -14,7 +14,7 @@ const SKIP_DIRS = new Set(["node_modules", ".next", ".turbo", ".vercel", ".git",
 const SKIP_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 
 const FOLDER_KINDS: PartKind[] = ["skills", "templates"];
-const FILE_KINDS: PartKind[] = ["extensions", "prompts", "themes"];
+const FILE_KINDS: PartKind[] = ["tools", "commands", "design"];
 
 /** An extension's own files besides its bundle: WebAssembly modules. */
 const isAsset = (path: string) => path.endsWith(".wasm");
@@ -44,7 +44,7 @@ export function partFilePaths(parts: Parts, files: Iterable<string>): string[] {
   const out = new Set<string>();
   const list = [...files];
   for (const k of FILE_KINDS) for (const p of parts[k]) out.add(p);
-  for (const e of parts.extensions) for (const a of toolAssetPaths(e, list)) out.add(a);
+  for (const e of parts.tools) for (const a of toolAssetPaths(e, list)) out.add(a);
   const folders = FOLDER_KINDS.flatMap((k) => parts[k]);
   if (folders.length) {
     for (const f of list) {

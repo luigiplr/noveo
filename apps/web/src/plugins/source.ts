@@ -50,8 +50,8 @@ export function formatSource(s: Source): string {
 /** A package's identity whatever its version: the spec without the pin. */
 export const pluginId = (s: Source) => formatSource(s.kind === "npm" ? { ...s, version: undefined } : { ...s, ref: undefined });
 
-/** The public page's path segments for a package: /packages/npm/@acme/kit, /packages/git/github.com/o/r/sub. */
-export const pagePath = (s: Source) => `/packages/${pluginId(s).replace(/^npm:/, "npm/").replace(/^git:/, "git/")}`;
+/** The public page's path for a plugin: /plugins/npm/@acme/kit, /plugins/git/github.com/o/r/sub. */
+export const pagePath = (s: Source) => `/plugins/${pluginId(s).replace(/^npm:/, "npm/").replace(/^git:/, "git/")}`;
 
 /** The install link that opens the package in the app (it asks before installing anything). */
 export const installLink = (s: Source, origin = "https://noveo.dev") =>

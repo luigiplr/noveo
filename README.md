@@ -134,7 +134,7 @@ A pnpm workspace, with [Turborepo](https://turborepo.com) running each package's
 ## Learn more
 
 - **[The guide](docs/guide.md):** everything in the app, the CORS extension and Relay, signing in, hosting and limits
-- **[Packages](docs/packages.md):** make and publish your own
+- **[Packages](docs/plugins.md):** make and publish your own
 - **[AGENTS.md](AGENTS.md):** for contributors and coding agents
 - **[Privacy](https://noveo.dev/privacy)** and **[Terms](https://noveo.dev/terms)**
 

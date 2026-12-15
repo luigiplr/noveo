@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/plugins/manifest.ts");
+const { parseManifest, isCompatible, requested, KEYWORDS } = await import("../src/plugins/manifest.ts");
 const { resolveParts } = await import("../src/plugins/parts.ts");
 const { partFilePaths } = await import("../src/plugins/partFiles.ts");
 const { ThemeSchema } = await import("../src/plugins/themes.ts");
@@ -25,7 +25,7 @@ const parsed = parseManifest(pkg);
 
 test("its package.json is a valid manifest that this Noveo runs", () => {
   assert.equal(parsed.ok, true, JSON.stringify(parsed.errors));
-  assert.ok(pkg.keywords.includes(KEYWORD));
+  assert.ok(KEYWORDS.some((k) => pkg.keywords.includes(k)));
   assert.ok(isCompatible(parsed.manifest));
   assert.ok(["MIT", "Apache-2.0"].includes(pkg.license));
   assert.deepEqual(requested(parsed.manifest), { permissions: [], net: [] }, "it runs no code, so it asks for nothing");
@@ -34,11 +34,11 @@ test("its package.json is a valid manifest that this Noveo runs", () => {
 test("it has one template, one skill, one prompt and one theme, and no extension", () => {
   const parts = resolveParts(parsed.manifest, files);
   assert.deepEqual(parts, {
-    extensions: [],
+    tools: [],
     skills: ["skills/saas-pages"],
     templates: ["templates/saas-starter"],
-    prompts: ["prompts/pricing-page.md"],
-    themes: ["themes/ember.json"],
+    commands: ["prompts/pricing-page.md"],
+    design: ["themes/ember.json"],
   });
   // npm publishes what `files` lists: every part is in it.
   for (const p of partFilePaths(parts, files)) assert.ok(pkg.files.some((f) => p === f || p.startsWith(`${f}/`)), `${p} wouldn't be published`);

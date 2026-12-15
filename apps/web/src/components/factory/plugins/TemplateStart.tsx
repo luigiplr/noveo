@@ -44,7 +44,7 @@ export function TemplateStart({ value, onChange, initialSlug, disabled }: { valu
   }, [initialSlug, all]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!all) return <div className="space-y-1.5 pl-9"><Skeleton className="h-8" /><Skeleton className="h-8" /></div>;
-  if (!all.length) return <p className="pl-9 text-xs text-muted-foreground">No templates yet. Packages with templates show up here.</p>;
+  if (!all.length) return <p className="pl-9 text-xs text-muted-foreground">No templates yet. Plugins with templates show up here.</p>;
   const words = q.trim().toLowerCase();
   const shown = words ? all.filter((t) => `${t.name} ${t.from}`.toLowerCase().includes(words)) : all;
   return (

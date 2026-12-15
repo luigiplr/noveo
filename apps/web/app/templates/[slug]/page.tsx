@@ -41,12 +41,12 @@ export default async function TemplatePage({ params }: { params: Params }) {
         path: `/templates/${template.slug}`,
         name: `${template.name} template`,
         description: template.description || entry.description,
-        crumbs: [["/packages", "Packages"], ["/packages?type=templates", "Templates"], [`/templates/${template.slug}`, template.name]],
+        crumbs: [["/plugins", "Plugins"], ["/plugins?type=templates", "Templates"], [`/templates/${template.slug}`, template.name]],
         about: { "@type": "CreativeWork", name: template.name, description: template.description || entry.description, isPartOf: { "@type": "SoftwareApplication", name: pkg, url: `${SITE}${pagePath(src)}` } },
       })) }} />
       <Sky kind="detail">
         <DetailHead
-          crumbs={[["/packages", "Packages"], ["/packages?type=templates", "Templates"]]}
+          crumbs={[["/plugins", "Plugins"], ["/plugins?type=templates", "Templates"]]}
           here={template.name}
           title={template.name}
           lede={template.description || entry.description}
@@ -57,7 +57,7 @@ export default async function TemplatePage({ params }: { params: Params }) {
           </>}
           actions={<>
             <a className="d-btn big" href={use}>Use this template</a>
-            <a className="d-btn big ghost" href={pagePath(src)}>About the package</a>
+            <a className="d-btn big ghost" href={pagePath(src)}>About the plugin</a>
           </>}
         />
       </Sky>
@@ -82,11 +82,11 @@ export default async function TemplatePage({ params }: { params: Params }) {
             <p>Opens New project with this template picked. Nothing happens until you say so.</p>
           </section>
           <section className="hub-card hub-box" aria-labelledby="can">
-            <h2 id="can">What its package can do</h2>
+            <h2 id="can">What its plugin can do</h2>
             <Permissions e={entry} />
           </section>
           <dl className="hub-facts">
-            <dt>Package</dt><dd><a href={pagePath(src)}>{pkg}</a></dd>
+            <dt>Plugin</dt><dd><a href={pagePath(src)}>{pkg}</a></dd>
             {entry.author && <><dt>Author</dt><dd>{entry.author}</dd></>}
             <dt>Version</dt><dd className="mono">{entry.version}</dd>
             <dt>Licence</dt><dd>{entry.license ?? "Not stated"}</dd>

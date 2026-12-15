@@ -30,7 +30,7 @@ export function sandboxUrl(): string {
   }
   if (EXT_SANDBOX_ORIGIN) return `${EXT_SANDBOX_ORIGIN}/ext-sandbox.html`;
   // Never guess a domain.
-  throw new Error("Extensions aren't set up on this site yet.");
+  throw new Error("Plugin tools aren't set up on this site yet.");
 }
 
 /**
@@ -87,7 +87,7 @@ function serveAssets(frame: HTMLIFrameElement, origin: string, assets: Record<st
     if (!ask || typeof ask.id !== "number" || typeof ask.path !== "string") return;
     const bytes = Object.hasOwn(assets, ask.path.replace(/^\.\//, "")) ? assets[ask.path.replace(/^\.\//, "")] : undefined;
     // A copy: the kept bytes stay whole for the next start.
-    frame.contentWindow!.postMessage({ [FILE_ANSWER]: bytes ? { id: ask.id, bytes: bytes.slice() } : { id: ask.id, error: `${ask.path} isn't in this package` } }, origin);
+    frame.contentWindow!.postMessage({ [FILE_ANSWER]: bytes ? { id: ask.id, bytes: bytes.slice() } : { id: ask.id, error: `${ask.path} isn't in this plugin` } }, origin);
   }
   addEventListener("message", on);
   return () => removeEventListener("message", on);
@@ -125,13 +125,13 @@ type OpenSandbox = { frame: HTMLIFrameElement; win: Window; close(): Promise<voi
 /**
  * Starts one extension's bundle in the sandbox and connects noveo-host to it. Its own MCP server
  * is then listening on the frame's channel for one client: Noveo's agent (startTools) or a
- * CLI in Linux (./guestMcp.ts).
+ * harness in Linux through noveo-mcp (./guestMcp.ts, src/mcp/guestBridge.ts).
  */
 export async function openSandbox(ext: InstalledPlugin, entry: string, bundle: Uint8Array, assets: Record<string, Uint8Array> = {}, deps?: HostDeps): Promise<OpenSandbox> {
   const url = new URL(sandboxUrl());
   if (url.origin === location.origin) throw new Error("The extension sandbox must be on another origin.");
   const frame = document.createElement("iframe");
-  frame.title = `${ext.name} ${entry} (extension)`;
+  frame.title = `${ext.name} ${entry} (tools)`;
   // The proxy keeps its own origin so it can check who it talks to; the bundle's frame inside it has none.
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";

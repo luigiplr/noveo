@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/plugins/manifest.ts");
+const { parseManifest, isCompatible, requested, KEYWORDS } = await import("../src/plugins/manifest.ts");
 const { resolveParts } = await import("../src/plugins/parts.ts");
 const { partFilePaths } = await import("../src/plugins/partFiles.ts");
 const { TemplateMetaSchema } = await import("../src/plugins/templates.ts");
@@ -30,7 +30,7 @@ test("all nine mirrored packages are valid and ask for no access", () => {
   for (const { name, pkg, parsed } of packages) {
     assert.equal(parsed.ok, true, `${name}: ${JSON.stringify(parsed.errors)}`);
     assert.equal(pkg.name, name);
-    assert.ok(pkg.keywords.includes(KEYWORD));
+    assert.ok(KEYWORDS.some((k) => pkg.keywords.includes(k)));
     assert.ok(isCompatible(parsed.manifest));
     assert.equal(pkg.repository.url, "git+https://github.com/luigiplr/noveo-templates.git");
     assert.equal(pkg.repository.directory, `packages/${name}`);
@@ -42,7 +42,7 @@ test("each mirror publishes exactly one instant Next.js template and gallery ima
   for (const { name, dir, pkg, files, parsed } of packages) {
     const parts = resolveParts(parsed.manifest, files);
     assert.equal(parts.templates.length, 1, `${name} must contain one template`);
-    assert.deepEqual({ ...parts, templates: [] }, { extensions: [], skills: [], templates: [], prompts: [], themes: [] });
+    assert.deepEqual({ ...parts, templates: [] }, { tools: [], skills: [], templates: [], commands: [], design: [] });
     for (const path of partFilePaths(parts, files)) {
       assert.ok(pkg.files.some((file) => path === file || path.startsWith(`${file}/`)), `${name}: ${path} wouldn't be published`);
     }

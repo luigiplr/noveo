@@ -19,7 +19,7 @@ function href(q: Query, patch: Partial<Query>) {
   if (next.sort && next.sort !== "downloads") p.set("sort", next.sort);
   if (next.page && next.page > 1) p.set("page", String(next.page));
   const s = p.toString();
-  return `/packages${s ? `?${s}` : ""}`;
+  return `/plugins${s ? `?${s}` : ""}`;
 }
 
 /** The query in the address, read once the page is in the browser (the prerender has none). */
@@ -35,9 +35,9 @@ export function CatalogControls({ kinds }: { kinds: readonly PartKind[] }) {
   const q = useUrlQuery();
   return (
     <>
-      <form className="hub-search" method="get" action="/packages" role="search">
+      <form className="hub-search" method="get" action="/plugins" role="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-        <input key={q.q ?? ""} type="search" name="q" defaultValue={q.q ?? ""} placeholder="Search packages" aria-label="Search packages" enterKeyHint="search" />
+        <input key={q.q ?? ""} type="search" name="q" defaultValue={q.q ?? ""} placeholder="Search plugins" aria-label="Search plugins" enterKeyHint="search" />
         {q.type && <input type="hidden" name="type" value={q.type} />}
         {q.sort && q.sort !== "downloads" && <input type="hidden" name="sort" value={q.sort} />}
       </form>
@@ -62,8 +62,8 @@ export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
   if (!all.length) {
     return (
       <section className="hub-card hub-empty" aria-labelledby="none">
-        <h2 id="none" className="serif">No packages yet</h2>
-        <p>Packages show up here once their authors publish them. Yours could be the first.</p>
+        <h2 id="none" className="serif">No plugins yet</h2>
+        <p>Plugins show up here once their authors publish them. Yours could be the first.</p>
       </section>
     );
   }
@@ -87,7 +87,7 @@ export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
       <section className="hub-sec" aria-labelledby="all">
         <header>
           <h2 id="all" className="serif" style={{ flex: 1 }}>
-            {q.type ? kindLabel(q.type) : "Every package"}
+            {q.type ? kindLabel(q.type) : "Every plugin"}
             {filtered && <span className="hub-count muted"> · {res.total.toLocaleString("en")}</span>}
           </h2>
           <nav className="hub-pills" aria-label="Sort">
@@ -99,7 +99,7 @@ export function PackagesBrowser({ initial }: { initial: IndexEntry[] }) {
         ) : (
           <div className="hub-card hub-empty">
             <p>Nothing matches that.</p>
-            <a className="d-btn ghost" href="/packages">Show every package</a>
+            <a className="d-btn ghost" href="/plugins">Show every plugin</a>
           </div>
         )}
         {res.pages > 1 && (

@@ -47,7 +47,7 @@ export function PluginPage({ spec, autoInstall, entries, installed, onBack }: {
     ? [...contributionLines(mine.manifest.contributes), ...partSummary(mine.parts).map(([k, n]) => countOf(k, n))]
     : listed ? partSummary(listed.parts).map(([k, n]) => countOf(k, n)) : [];
   const names = mine ? [...mine.parts.skills, ...mine.parts.templates].map(partName) : listed?.templates.map((t) => t.name) ?? [];
-  const runsCode = mine ? mine.parts.extensions.length > 0 : (listed?.parts.extensions ?? 0) > 0;
+  const runsCode = mine ? mine.parts.tools.length > 0 : (listed?.parts.tools ?? 0) > 0;
   const newer = mine ? newerListing(mine, entries) : null;
   const links = [
     ...sourceLinks(mine?.source ?? listed?.source ?? spec, mine?.manifest ?? (listed ? { homepage: listed.homepage, repository: listed.repository } : undefined)),
@@ -83,7 +83,7 @@ export function PluginPage({ spec, autoInstall, entries, installed, onBack }: {
                 : (
                   <>
                     <Badge variant="muted" className="h-8 px-2.5"><Check /> Installed</Badge>
-                    <Button variant="outline" className="max-sm:flex-1" onClick={() => { closePlugins(); openSettingsPage("packages"); }}>Manage</Button>
+                    <Button variant="outline" className="max-sm:flex-1" onClick={() => { closePlugins(); openSettingsPage("plugins"); }}>Manage</Button>
                   </>
                 )
               ) : (

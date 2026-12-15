@@ -1,5 +1,6 @@
 // An extension's package.json as its manifest (src/plugins/manifest.ts).
 //   node --test scripts/plugins-manifest.test.mjs
+import "./ts-resolve.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hostAllowed, isCompatible, NOVEO_API_VERSION, parseManifest, requested, widened } from "../src/plugins/manifest.ts";
@@ -22,7 +23,7 @@ test("a minimal declarative extension parses, with defaults filled in", () => {
 
 test("a full manifest parses", () => {
   const r = parseManifest(base({
-    noveo: { extensions: ["dist/server.js"], displayName: "Fly.io", categories: ["deploy"], permissions: ["files:read", "net", "secrets:request"], net: ["api.fly.io", "*.fly.dev"] },
+    noveo: { tools: ["dist/server.js"], displayName: "Fly.io", categories: ["deploy"], permissions: ["files:read", "net", "secrets:request"], net: ["api.fly.io", "*.fly.dev"] },
     contributes: {
       deployTargets: [{ id: "fly", label: "Fly.io", blurb: "Machines", tool: "deploy" }],
       providers: [{ id: "acme", label: "Acme AI", baseUrl: "https://api.acme.ai/v1", models: [{ id: "acme-1" }] }],
@@ -56,13 +57,13 @@ test("mistakes are named by path", () => {
 
 test("cross-field rules: net needs hosts, tools need a server, ids are unique", () => {
   const r = parseManifest(base({
-    noveo: { permissions: ["net"], extensions: [] },
+    noveo: { permissions: ["net"], tools: [] },
     contributes: { deployTargets: [{ id: "fly", label: "Fly", tool: "deploy" }, { id: "fly", label: "Again", tool: "deploy" }] },
   }));
   assert.equal(r.ok, false);
   const text = r.errors.join("\n");
   assert.match(text, /noveo\.net: The net permission needs the hosts/);
-  assert.match(text, /noveo\.extensions: Contributions that run tools need an extension/);
+  assert.match(text, /noveo\.tools: Contributions that run tools need a tool server/);
   assert.match(text, /contributes\.deployTargets\.1\.id: fly is used twice/);
 });
 
@@ -76,7 +77,7 @@ test("hosts are public names, never URLs, IPs or paths", () => {
 
 test("paths stay inside the package", () => {
   for (const bad of ["../x.js", "/etc/passwd", "dist/../../x.js"]) assert.equal(parseManifest(base({ noveo: { image: bad } })).ok, false, bad);
-  assert.equal(parseManifest(base({ noveo: { image: "media/shot.png", extensions: ["extensions/*.js", "!extensions/old.js"] } })).ok, true);
+  assert.equal(parseManifest(base({ noveo: { image: "media/shot.png", tools: ["extensions/*.js", "!extensions/old.js"] } })).ok, true);
 });
 
 test("engines.noveo is checked against the API version", () => {
@@ -100,4 +101,31 @@ test("host matching", () => {
   assert.equal(hostAllowed("fly.dev", ["*.fly.dev"]), false);
   assert.equal(hostAllowed("evilfly.dev", ["*.fly.dev"]), false);
   assert.equal(hostAllowed("api.fly.io.evil.com", ["api.fly.io"]), false);
+});
+
+test("plugins published before 1.1 still read: extensions are tools, prompts are commands, themes are design systems", async () => {
+  const { resolveParts } = await import("../src/plugins/parts.ts");
+  const { withTodaysKinds } = await import("../src/plugins/hubIndex.ts");
+  const old = parseManifest(base({ keywords: ["noveo-package"], noveo: { extensions: ["dist/server.js"], prompts: [], themes: ["looks/*.json"] } }));
+  assert.equal(old.ok, true, JSON.stringify(old.errors));
+  assert.deepEqual([old.manifest.noveo.tools, old.manifest.noveo.commands, old.manifest.noveo.design], [["dist/server.js"], [], ["looks/*.json"]]);
+  // Today's key wins over its old name.
+  assert.deepEqual(parseManifest(base({ noveo: { tools: ["a.js"], extensions: ["b.js"] } })).manifest.noveo.tools, ["a.js"]);
+  // The old convention folders still count.
+  assert.deepEqual(resolveParts({ noveo: {} }, ["extensions/x.js", "prompts/p.md", "themes/t.json"]), { tools: ["extensions/x.js"], skills: [], commands: ["prompts/p.md"], templates: [], design: ["themes/t.json"] });
+  // An index entry an older indexer wrote.
+  const e = withTodaysKinds({ id: "npm:x", parts: { extensions: 1, skills: 0, templates: 0, prompts: 2, themes: 0 }, types: ["extensions", "prompts"] });
+  assert.deepEqual([e.parts, e.types], [{ tools: 1, skills: 0, commands: 2, templates: 0, design: 0 }, ["tools", "commands"]]);
+});
+
+test("an installed plugin saved before 1.1 is read with today's kinds", async () => {
+  const { createPluginStore } = await import("../src/plugins/store.ts");
+  const m = parseManifest(base({ noveo: { extensions: ["extensions/a.js"] } })).manifest;
+  const saved = [{ id: "npm:noveo-fly", source: "npm:noveo-fly@1.0.0", name: "noveo-fly", version: "1.0.0", integrity: "x", manifest: { ...m, noveo: { ...m.noveo, tools: undefined, extensions: ["extensions/a.js"] } },
+    parts: { extensions: ["extensions/a.js"], skills: [], templates: [], prompts: ["prompts/r.md"], themes: [] }, filter: { prompts: [] }, grant: { permissions: [], net: [] }, enabled: true, installedAt: 1, updatedAt: 1 }];
+  const kv = { get: async (k) => (k === "ext.installed" ? saved : undefined), set: async () => {}, del: async () => {} };
+  const [e] = await createPluginStore(kv).list();
+  assert.deepEqual(e.parts, { tools: ["extensions/a.js"], skills: [], commands: ["prompts/r.md"], templates: [], design: [] });
+  assert.deepEqual(e.filter, { commands: [] });
+  assert.deepEqual(e.manifest.noveo.tools, ["extensions/a.js"]);
 });

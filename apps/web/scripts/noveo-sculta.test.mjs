@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/plugins/manifest.ts");
+const { parseManifest, isCompatible, requested, KEYWORDS } = await import("../src/plugins/manifest.ts");
 const { resolveParts } = await import("../src/plugins/parts.ts");
 const { partFilePaths } = await import("../src/plugins/partFiles.ts");
 
@@ -22,7 +22,7 @@ const parsed = parseManifest(pkg);
 
 test("its package.json is a valid manifest that this Noveo runs, asking only to write files", () => {
   assert.equal(parsed.ok, true, JSON.stringify(parsed.errors));
-  assert.ok(pkg.keywords.includes(KEYWORD));
+  assert.ok(KEYWORDS.some((k) => pkg.keywords.includes(k)));
   assert.ok(isCompatible(parsed.manifest));
   assert.equal(pkg.license, "GPL-3.0-or-later", "it bundles Sculta, which is GPL-3.0-or-later");
   assert.deepEqual(requested(parsed.manifest), { permissions: ["files:write"], net: [] });
@@ -31,7 +31,7 @@ test("its package.json is a valid manifest that this Noveo runs, asking only to 
 
 test("install keeps the extension, its WebAssembly and the skill, and npm publishes them", () => {
   const parts = resolveParts(parsed.manifest, files);
-  assert.deepEqual(parts, { extensions: ["extensions/sculta.js"], skills: ["skills/sculta"], templates: [], prompts: [], themes: [] });
+  assert.deepEqual(parts, { tools: ["extensions/sculta.js"], skills: ["skills/sculta"], templates: [], commands: [], design: [] });
   const kept = partFilePaths(parts, files);
   assert.deepEqual(kept, ["extensions/sculta.js", "extensions/sculta.wasm", "skills/sculta/SKILL.md"]);
   for (const p of kept) assert.ok(pkg.files.some((f) => p === f || p.startsWith(`${f}/`)), `${p} wouldn't be published`);

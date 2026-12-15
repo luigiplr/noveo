@@ -1,5 +1,6 @@
 // The package hub's indexer: every 30 minutes (a Cron Trigger, infra/hub.tf) it merges npm's
-// search for the keyword noveo-package and GitHub's search for the topic noveo-package, checks
+// search for the keyword noveo-plugin (or noveo-package, its name before 1.1) and GitHub's search
+// for the same topics, checks
 // each manifest with the same zod schema the tab uses (src/plugins/manifest.ts), records the exact
 // version or commit, monthly downloads, publish time and part counts, and writes the index in
 // pages (src/plugins/hubIndex.ts) to R2, where the tab and the public pages read it.
@@ -20,8 +21,8 @@
 //
 // Everything it touches is passed in (IndexerDeps), so it runs under `node --test`.
 import { REVIEWED, versionInfo } from "../../src/plugins/catalog";
-import { paginate, type IndexEntry } from "../../src/plugins/hubIndex";
-import { isCompatible, KEYWORD, parseManifest, type Manifest } from "../../src/plugins/manifest";
+import { paginate, withTodaysKinds, type IndexEntry } from "../../src/plugins/hubIndex";
+import { isCompatible, KEYWORDS, parseManifest, type Manifest } from "../../src/plugins/manifest";
 import { countParts, partTypes, resolveParts, type Parts } from "../../src/plugins/parts";
 import { formatSource, pluginId, type Source } from "../../src/plugins/source";
 import { githubHead } from "./gitRefs";
@@ -121,23 +122,29 @@ type NpmCandidate = { name: string; version: string; date?: string };
 type NpmHit = { package: { name: string; version: string; date?: string; keywords?: string[] } };
 
 async function npmSearch(deps: IndexerDeps): Promise<NpmCandidate[]> {
-  const out: NpmCandidate[] = [];
-  for (let from = 0; from < 5000; from += 250) {
-    const r = await json<{ objects: NpmHit[]; total: number }>(deps, `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(`keywords:${KEYWORD}`)}&size=250&from=${from}`);
-    if (!r) break;
-    out.push(...r.objects.map((o) => o.package).filter((p) => p.keywords?.includes(KEYWORD)));
-    if (from + 250 >= r.total) break;
+  const out = new Map<string, NpmCandidate>();
+  for (const keyword of KEYWORDS) {
+    for (let from = 0; from < 5000; from += 250) {
+      const r = await json<{ objects: NpmHit[]; total: number }>(deps, `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(`keywords:${keyword}`)}&size=250&from=${from}`);
+      if (!r) break;
+      for (const p of r.objects.map((o) => o.package)) if (p.keywords?.includes(keyword)) out.set(p.name, p);
+      if (from + 250 >= r.total) break;
+    }
   }
-  return out;
+  return [...out.values()];
 }
 
 /** packages.ecosyste.ms's keyword listing, for when npm's search is down. */
 async function ecosystemsSearch(deps: IndexerDeps): Promise<NpmCandidate[]> {
-  const r = await json<{ packages?: Array<{ name: string; ecosystem: string; latest_release_number?: string | null; latest_release_published_at?: string | null }> }>(
-    deps, `https://packages.ecosyste.ms/api/v1/keywords/${KEYWORD}?per_page=1000`);
-  return (r?.packages ?? [])
-    .filter((p) => p.ecosystem === "npm" && p.latest_release_number)
-    .map((p) => ({ name: p.name, version: p.latest_release_number!, date: p.latest_release_published_at ?? undefined }));
+  const out = new Map<string, NpmCandidate>();
+  for (const keyword of KEYWORDS) {
+    const r = await json<{ packages?: Array<{ name: string; ecosystem: string; latest_release_number?: string | null; latest_release_published_at?: string | null }> }>(
+      deps, `https://packages.ecosyste.ms/api/v1/keywords/${keyword}?per_page=1000`);
+    for (const p of r?.packages ?? []) {
+      if (p.ecosystem === "npm" && p.latest_release_number) out.set(p.name, { name: p.name, version: p.latest_release_number, date: p.latest_release_published_at ?? undefined });
+    }
+  }
+  return [...out.values()];
 }
 
 async function npmCandidates(deps: IndexerDeps): Promise<NpmCandidate[] | null> {
@@ -177,19 +184,21 @@ async function npmEntry(deps: IndexerDeps, p: NpmCandidate, cached: NpmCache | u
 type Repo = { full_name: string; owner: { login: string }; name: string; fork: boolean; archived: boolean; stargazers_count?: number; description?: string | null; pushed_at?: string };
 
 async function githubCandidates(deps: IndexerDeps): Promise<Repo[]> {
-  const out: Repo[] = [];
-  // Without a token the search API allows 10 calls a minute: two pages is plenty for now.
-  for (let page = 1; page <= (deps.githubToken ? 10 : 2); page++) {
-    const res = await deps.fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(`topic:${KEYWORD} fork:false archived:false`)}&per_page=100&page=${page}`, {
-      headers: { "user-agent": USER_AGENT, accept: "application/vnd.github+json", ...(deps.githubToken ? { authorization: `Bearer ${deps.githubToken}` } : {}) },
-    });
-    if (res.status === 403 || res.status === 429) throw new Backoff(`GitHub search answered ${res.status}`);
-    if (!res.ok) throw new Error(`GitHub search answered ${res.status}`);
-    const r = (await res.json()) as { items: Repo[]; total_count: number };
-    out.push(...r.items.filter((x) => !x.fork && !x.archived));
-    if (page * 100 >= r.total_count) break;
+  const out = new Map<string, Repo>();
+  for (const keyword of KEYWORDS) {
+    // Without a token the search API allows 10 calls a minute: two pages per keyword is plenty for now.
+    for (let page = 1; page <= (deps.githubToken ? 10 : 2); page++) {
+      const res = await deps.fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(`topic:${keyword} fork:false archived:false`)}&per_page=100&page=${page}`, {
+        headers: { "user-agent": USER_AGENT, accept: "application/vnd.github+json", ...(deps.githubToken ? { authorization: `Bearer ${deps.githubToken}` } : {}) },
+      });
+      if (res.status === 403 || res.status === 429) throw new Backoff(`GitHub search answered ${res.status}`);
+      if (!res.ok) throw new Error(`GitHub search answered ${res.status}`);
+      const r = (await res.json()) as { items: Repo[]; total_count: number };
+      for (const x of r.items) if (!x.fork && !x.archived) out.set(x.full_name, x);
+      if (page * 100 >= r.total_count) break;
+    }
   }
-  return out;
+  return [...out.values()];
 }
 
 /** Every package in a repo at one commit: each package.json (outside node_modules) with engines.noveo that parses. */
@@ -251,7 +260,8 @@ export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; np
 
   const npm = Object.values(next.npm).flatMap((c) => (c.entry ? [c.entry] : []));
   const git = Object.values(next.git).flatMap((c) => c.entries);
-  const all = [...new Map([...npm, ...git].map((e) => [e.id, e])).values()];
+  // Cached entries from before 1.1 carry the old part kinds.
+  const all = [...new Map([...npm, ...git].map((e) => [e.id, withTodaysKinds(e)])).values()];
   const { meta, pages } = paginate(all, 200, now);
   for (const p of pages) await deps.store.putJson(`index/page-${p.page}.json`, p, { cacheSeconds: 300 });
   await deps.store.putJson("index/meta.json", meta, { cacheSeconds: 300 });

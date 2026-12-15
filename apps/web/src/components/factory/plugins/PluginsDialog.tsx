@@ -23,7 +23,7 @@ import { compact, PluginMark } from "./common";
 import { PluginPage } from "./PluginPage";
 
 const SHELF_ICON: Record<Shelf, LucideIcon> = {
-  all: Sparkles, extensions: Puzzle, skills: FileText, templates: LayoutTemplate, prompts: SquareSlash, themes: Palette, installed: Check, updates: RefreshCw,
+  all: Sparkles, tools: Puzzle, skills: FileText, commands: SquareSlash, templates: LayoutTemplate, design: Palette, installed: Check, updates: RefreshCw,
 };
 const SHELF_LABEL = (s: Shelf) => (s === "all" ? "All" : s === "installed" ? "Installed" : s === "updates" ? "Updates" : KIND_LABEL[s].many);
 const PAGE = 24;
@@ -33,8 +33,8 @@ export function PluginsDialog() {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) closePlugins(); }}>
       <DialogContent className="flex h-[min(780px,94vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1040px,94vw)] sm:flex-row">
-        <DialogTitle className="sr-only">Packages</DialogTitle>
-        <DialogDescription className="sr-only">Extensions, skills, templates, prompts and themes</DialogDescription>
+        <DialogTitle className="sr-only">Plugins</DialogTitle>
+        <DialogDescription className="sr-only">Tools, skills, commands, templates and design systems</DialogDescription>
         {open && <Body view={view} />}
       </DialogContent>
     </Dialog>
@@ -83,12 +83,12 @@ function Rail({ shelf, counts, onPick }: { shelf: Shelf; counts: Partial<Record<
   };
   return (
     <aside className="hidden w-52 shrink-0 flex-col border-r bg-surface sm:flex">
-      <div className="px-4 pt-5 pb-3 text-ui font-medium">Packages</div>
+      <div className="px-4 pt-5 pb-3 text-ui font-medium">Plugins</div>
       <nav aria-label="Kinds" className="flex flex-col gap-0.5 px-2">{(["all", ...PART_KINDS] as Shelf[]).map(tab)}</nav>
       <p className="mt-4 px-4 pb-1 text-2xs font-medium text-muted-foreground">Yours</p>
       <nav aria-label="Yours" className="flex flex-col gap-0.5 px-2">{(["installed", "updates"] as Shelf[]).map(tab)}</nav>
       <div className="mt-auto px-4 pb-4">
-        <a href="https://noveo.dev/packages" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
+        <a href="https://noveo.dev/plugins" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
           Make a package<ArrowUpRight className="size-3" />
         </a>
       </div>
@@ -146,9 +146,9 @@ function Gallery({ shelf, entries, error, installed, updates, onPick }: {
           <>
             <InputGroup className="h-8 min-w-0 flex-1 basis-48">
               <InputGroupAddon><Search /></InputGroupAddon>
-              <InputGroupInput value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} placeholder="Search packages" aria-label="Search packages" className="text-ui" />
+              <InputGroupInput value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} placeholder="Search plugins" aria-label="Search plugins" className="text-ui" />
             </InputGroup>
-            <Segmented size="sm" fill={false} aria-label="Which packages" value={which} onValueChange={(v) => { setScope(v); setShown(PAGE); }} options={[{ value: "reviewed", label: "Reviewed" }, { value: "all", label: "All" }]} />
+            <Segmented size="sm" fill={false} aria-label="Which plugins" value={which} onValueChange={(v) => { setScope(v); setShown(PAGE); }} options={[{ value: "reviewed", label: "Reviewed" }, { value: "all", label: "All" }]} />
           </>
         )}
         {own && <h2 className="text-title font-medium tracking-tight">{SHELF_LABEL(shelf)}</h2>}
@@ -160,7 +160,7 @@ function Gallery({ shelf, entries, error, installed, updates, onPick }: {
             <Own list={shelf === "installed" ? installed : updates} entries={entries} updates={shelf === "updates"} onOpen={open} onBrowse={() => onPick("all")} />
           ) : error ? (
             <Empty className="border">
-              <EmptyTitle>The package list didn't load</EmptyTitle>
+              <EmptyTitle>The plugin list didn't load</EmptyTitle>
               <EmptyDescription>{error}</EmptyDescription>
               <Button variant="outline" size="sm" onClick={() => void loadHub(true)}>Try again</Button>
             </Empty>
@@ -187,7 +187,7 @@ function Gallery({ shelf, entries, error, installed, updates, onPick }: {
                 ) : (
                   <Empty className="border">
                     <EmptyDescription>
-                      {q.trim() ? `Nothing matches “${q.trim()}”.` : which === "reviewed" ? "Nothing reviewed here yet." : `No packages here yet. Publish one with the keyword ${KEYWORD}.`}
+                      {q.trim() ? `Nothing matches “${q.trim()}”.` : which === "reviewed" ? "Nothing reviewed here yet." : `No plugins here yet. Publish one with the keyword ${KEYWORD}.`}
                     </EmptyDescription>
                     {which === "reviewed" && <Button variant="outline" size="sm" onClick={() => setScope("all")}>Show all</Button>}
                   </Empty>
@@ -220,7 +220,7 @@ function Card({ e, installed, onOpen }: { e: IndexEntry; installed: boolean; onO
         </div>
         <ItemDescription className="line-clamp-2 min-h-[2lh] text-xs">{e.description || "No description."}</ItemDescription>
         <div className="mt-auto flex min-w-0 items-center gap-1.5">
-          {kinds.map(([k, n]) => <Badge key={k} variant="secondary" className="font-normal">{k === "extensions" ? "Extension" : countOf(k, n)}</Badge>)}
+          {kinds.map(([k, n]) => <Badge key={k} variant="secondary" className="font-normal">{k === "tools" ? "Tools" : countOf(k, n)}</Badge>)}
           <span className="flex-1" />
           {installed ? (
             <span className="inline-flex items-center gap-1 text-2xs text-ok-text"><Check className="size-3" /> Installed</span>
@@ -238,7 +238,7 @@ function Own({ list, entries, updates, onOpen, onBrowse }: { list: InstalledPlug
     return (
       <Empty className="border">
         <EmptyDescription>{updates ? "Everything is up to date." : "Nothing installed yet."}</EmptyDescription>
-        {!updates && <Button variant="outline" size="sm" onClick={onBrowse}><Blocks /> Browse packages</Button>}
+        {!updates && <Button variant="outline" size="sm" onClick={onBrowse}><Blocks /> Browse plugins</Button>}
       </Empty>
     );
   }

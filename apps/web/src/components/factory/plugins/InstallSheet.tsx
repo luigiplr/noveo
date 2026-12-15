@@ -58,7 +58,7 @@ export function InstallSheet({ spec, open, onOpenChange, onInstalled }: { spec: 
         <DialogBody className="space-y-5">
           {p.loading ? (
             <div className="space-y-3" aria-busy>
-              <p className="flex items-center gap-2 text-xs text-muted-foreground"><Spinner /> Checking the package</p>
+              <p className="flex items-center gap-2 text-xs text-muted-foreground"><Spinner /> Checking the plugin</p>
               <Skeleton className="h-4 w-2/3" />
               <Skeleton className="h-4 w-1/2" />
               <Skeleton className="h-4 w-3/5" />
@@ -88,7 +88,7 @@ export function InstallSheet({ spec, open, onOpenChange, onInstalled }: { spec: 
 function Details({ p }: { p: Prepared }) {
   const m = p.manifest;
   const adds = [...contributionLines(m.contributes), ...partSummary(p.parts).map(([k, n]) => countOf(k, n))];
-  const runsCode = p.parts.extensions.length > 0;
+  const runsCode = p.parts.tools.length > 0;
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">

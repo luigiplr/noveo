@@ -7,14 +7,14 @@ import type { PartKind } from "@/plugins/manifest";
 import { installLink, pagePath, parseSource } from "@/plugins/source";
 import { CopyLink } from "./CopyLink";
 
-const KIND_LABEL: Record<string, string> = { extensions: "Extensions", skills: "Skills", templates: "Templates", prompts: "Prompts", themes: "Themes" };
+const KIND_LABEL: Record<string, string> = { tools: "Tools", skills: "Skills", commands: "Commands", templates: "Templates", design: "Design systems" };
 export const kindLabel = (k: string) => KIND_LABEL[k] ?? k;
 /** One of a kind, in lower case: "template", "skill". */
 export const kindOne = (k: string) => (KIND_LABEL[k] ?? k).toLowerCase().replace(/s$/, "");
 
-const KIND_ICON: Record<PartKind, LucideIcon> = { templates: LayoutTemplate, extensions: Puzzle, skills: Book, prompts: Slash, themes: Palette };
+const KIND_ICON: Record<PartKind, LucideIcon> = { templates: LayoutTemplate, tools: Puzzle, skills: Book, commands: Slash, design: Palette };
 /** The kind a package is best known by, for its icon: a template first, then what runs code. */
-const KIND_ORDER: PartKind[] = ["templates", "extensions", "skills", "prompts", "themes"];
+const KIND_ORDER: PartKind[] = ["templates", "tools", "skills", "commands", "design"];
 export const mainKind = (e: Pick<IndexEntry, "types">) => KIND_ORDER.find((k) => e.types.includes(k)) ?? null;
 
 export function KindTile({ kind, small }: { kind: PartKind | null; small?: boolean }) {
@@ -31,7 +31,7 @@ export function PackageCard({ e }: { e: IndexEntry }) {
       <div>
         <div>
           <h3>
-            <a href={src ? pagePath(src) : "/packages"}>{e.name}</a>
+            <a href={src ? pagePath(src) : "/plugins"}>{e.name}</a>
             {e.reviewed && <span className="hub-tag warm">Reviewed</span>}
           </h3>
           {e.description && <p>{e.description}</p>}

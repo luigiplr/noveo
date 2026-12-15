@@ -64,7 +64,7 @@ test("files: secrets and paths outside the project are refused", async () => {
   assert.equal((await call("read_file", { path: ".env.local" })).error, true);
   assert.equal((await call("read_file", { path: "../../etc/passwd" })).error, true);
   assert.equal((await call("write_file", { path: ".git/config", text: "x" })).error, true);
-  assert.equal(refusedPath("src/.env.production"), "src/.env.production is off limits to extensions.");
+  assert.equal(refusedPath("src/.env.production"), "src/.env.production is off limits to plugins.");
   assert.equal(refusedPath("lib/env.ts"), null);
   await client.close();
 });

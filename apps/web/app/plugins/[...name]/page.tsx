@@ -23,9 +23,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Params }) {
   const id = idFromSegments((await params).name);
   const e = id ? await entryById(id) : null;
-  if (!e) return { title: "Package not listed · Noveo", robots: { index: false, follow: true } };
-  const title = `${e.displayName ?? e.name} · Noveo package`;
-  const description = clip(e.description || `A Noveo package by ${e.author ?? "its author"}.`);
+  if (!e) return { title: "Plugin not listed · Noveo", robots: { index: false, follow: true } };
+  const title = `${e.displayName ?? e.name} · Noveo plugin`;
+  const description = clip(e.description || `A Noveo plugin by ${e.author ?? "its author"}.`);
   const path = pagePath(parseSource(e.id)!);
   const own = [e.displayName ?? e.name, ...e.keywords.filter((k) => !k.startsWith("noveo")), ...e.types.map((k) => `Noveo ${k}`)];
   return { title, description, alternates: { canonical: path }, keywords: keywords(...new Set(own)), openGraph: openGraph(title, description, path) };
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 export default async function PluginPage({ params }: { params: Params }) {
   const id = idFromSegments((await params).name);
   const e = id ? await entryById(id) : null;
-  if (!e) return <NotListed what="package" />;
+  if (!e) return <NotListed what="plugin" />;
   const src = parseSource(e.id)!;
   const link = installLink(src);
   const kind = mainKind(e);
@@ -62,7 +62,7 @@ export default async function PluginPage({ params }: { params: Params }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ld }} />
       <Sky kind="detail">
         <DetailHead
-          crumbs={[["/packages", "Packages"], ...(kind ? [[`/packages?type=${kind}`, kindLabel(kind)] as [string, string]] : [])]}
+          crumbs={[["/plugins", "Plugins"], ...(kind ? [[`/plugins?type=${kind}`, kindLabel(kind)] as [string, string]] : [])]}
           title={e.displayName ?? e.name}
           here={e.name}
           hereMono
@@ -75,7 +75,7 @@ export default async function PluginPage({ params }: { params: Params }) {
           </>}
           actions={<>
             {first && <a className="d-btn big" href={`/app?template=${encodeURIComponent(first.slug)}`}>Use this template</a>}
-            <a className={first ? "d-btn big ghost" : "d-btn big"} href={link.replace("https://noveo.dev", "")}>Install the package</a>
+            <a className={first ? "d-btn big ghost" : "d-btn big"} href={link.replace("https://noveo.dev", "")}>Install the plugin</a>
           </>}
         />
       </Sky>

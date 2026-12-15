@@ -68,7 +68,7 @@ export async function listPrompts(store?: PluginStore): Promise<PromptInfo[]> {
   const out: PromptInfo[] = [];
   const taken = new Set<string>();
   for (const a of await activePlugins(store)) {
-    for (const path of a.parts.prompts) {
+    for (const path of a.parts.commands) {
       const text = textOf(a.files[path]);
       if (text === null) continue;
       try {

@@ -25,7 +25,7 @@ export type HostDeps = {
 export function refusedPath(path: string): string | null {
   const p = path.trim().replace(/^\.\//, "");
   if (!p || p.startsWith("/") || p.split("/").includes("..")) return "Use a path inside the project.";
-  if (/(^|\/)\.env(\.|$)/.test(p) || /(^|\/)\.git(\/|$)/.test(p)) return `${p} is off limits to extensions.`;
+  if (/(^|\/)\.env(\.|$)/.test(p) || /(^|\/)\.git(\/|$)/.test(p)) return `${p} is off limits to plugins.`;
   return null;
 }
 
@@ -123,7 +123,7 @@ export function createHostServer(ext: string, grant: Grant, deps: HostDeps): Mcp
   }
 
   if (can("storage")) {
-    server.registerTool("storage_get", { description: "Reads a value this extension saved (all of them without a key).", inputSchema: z.object({ key: z.string().max(200).optional() }), annotations: { readOnlyHint: true } },
+    server.registerTool("storage_get", { description: "Reads a value this plugin saved (all of them without a key).", inputSchema: z.object({ key: z.string().max(200).optional() }), annotations: { readOnlyHint: true } },
       async ({ key }) => {
         const all = await deps.storage.get();
         return text(JSON.stringify(key === undefined ? all : all[key] ?? null));
@@ -132,7 +132,7 @@ export function createHostServer(ext: string, grant: Grant, deps: HostDeps): Mcp
       async ({ key, value }) => {
         const all = { ...(await deps.storage.get()) };
         if (value === null) delete all[key]; else all[key] = value;
-        if (JSON.stringify(all).length > MAX_STORAGE) return fail("That's more than this extension may keep (1 MB).");
+        if (JSON.stringify(all).length > MAX_STORAGE) return fail("That's more than this plugin may keep (1 MB).");
         await deps.storage.set(all);
         return text("Saved.");
       });

@@ -13,9 +13,9 @@ import { HUB_CSS } from "./hubCss";
 import { kindLabel, kindOne, KindTile } from "./cards";
 
 const GITHUB = "https://github.com/luigiplr/noveo";
-export const GUIDE = `${GITHUB}/blob/main/docs/packages.md`;
+export const GUIDE = `${GITHUB}/blob/main/docs/plugins.md`;
 /** The homepage's sections (Landing.tsx SECTIONS), reached from here, with Packages among them. */
-const LINKS: Array<[string, string]> = [["/#how", "How it works"], ["/#inside", "Inside"], ["/#models", "Models"], ["/#deploy", "Deploy"], ["/packages", "Packages"], ["/#privacy", "Privacy"]];
+const LINKS: Array<[string, string]> = [["/#how", "How it works"], ["/#inside", "Inside"], ["/#models", "Models"], ["/#deploy", "Deploy"], ["/plugins", "Plugins"], ["/#privacy", "Privacy"]];
 
 const ARROW = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>;
 
@@ -30,7 +30,7 @@ export function HubShell({ children }: { children: ReactNode }) {
           <span aria-hidden="true">noveo<b>.</b>dev</span>
         </a>
         <div className="d-links">
-          {LINKS.map(([href, label]) => <a key={href} href={href} aria-current={href === "/packages" ? "page" : undefined}>{label}</a>)}
+          {LINKS.map(([href, label]) => <a key={href} href={href} aria-current={href === "/plugins" ? "page" : undefined}>{label}</a>)}
         </div>
         <div className="d-actions">
           <a className="d-gh" href={GITHUB} target="_blank" rel="noopener" aria-label="Noveo on GitHub">
@@ -41,7 +41,7 @@ export function HubShell({ children }: { children: ReactNode }) {
       </nav>
       {children}
       <footer className="d-foot">
-        <span>Packages are made by their authors. Noveo reviews only the ones marked Reviewed. · <span className="hub-ca">Proudly built in Canada <svg className="d-leaf" viewBox="0 0 24 24" role="img" aria-label="maple leaf"><path d="M12 2 10.4 5.6 8.7 4.8l.4 4.6-2.6-2.2-.6 1.8-2.6-.4.9 2.7-1.6.8 4.3 3.5-.7 1.9 4-.7v4.6h1.6v-4.6l4 .7-.7-1.9 4.3-3.5-1.6-.8.9-2.7-2.6.4-.6-1.8-2.6 2.2.4-4.6-1.7.8Z" /></svg></span></span>
+        <span>Plugins are made by their authors. Noveo reviews only the ones marked Reviewed. · <span className="hub-ca">Proudly built in Canada <svg className="d-leaf" viewBox="0 0 24 24" role="img" aria-label="maple leaf"><path d="M12 2 10.4 5.6 8.7 4.8l.4 4.6-2.6-2.2-.6 1.8-2.6-.4.9 2.7-1.6.8 4.3 3.5-.7 1.9 4-.7v4.6h1.6v-4.6l4 .7-.7-1.9 4.3-3.5-1.6-.8.9-2.7-2.6.4-.6-1.8-2.6 2.2.4-4.6-1.7.8Z" /></svg></span></span>
         <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
       </footer>
     </div>
@@ -96,16 +96,16 @@ export function DetailHead({ crumbs, here, hereMono, title, lede, tags, actions 
   );
 }
 
-/** What a kind of part is, in the words of docs/packages.md. */
+/** What a kind of part is, in the words of docs/plugins.md. */
 const KIND_SAYS: Record<string, string> = {
   templates: "A project to start from.",
   skills: "Guidance the agent reads when a task calls for it.",
-  prompts: "Slash commands for the chat.",
-  themes: "Colours and fonts for the apps you build.",
-  extensions: "Tools for the agent. They run in a sandbox and ask before reaching anything.",
+  commands: "Slash commands for the chat.",
+  design: "Tokens, fonts and rules for the apps you build.",
+  tools: "Tools for the agent. They run in a sandbox and ask before reaching anything.",
 };
 
-/** What's in a package, from the index: each template by name, and the other kinds by count. */
+/** What's in a plugin, from the index: each template by name, and the other kinds by count. */
 export function PartsList({ e, skipTemplate }: { e: IndexEntry; skipTemplate?: string }) {
   const rows: ReactNode[] = [];
   for (const k of PART_KINDS) {
@@ -130,10 +130,10 @@ export function PartsList({ e, skipTemplate }: { e: IndexEntry; skipTemplate?: s
   return <div className="hub-card">{rows}</div>;
 }
 
-/** What a package may do, in plain words. Without extensions it runs no code at all. */
+/** What a plugin may do, in plain words. Without tools it runs no code at all. */
 export function Permissions({ e }: { e: Pick<IndexEntry, "permissions" | "net" | "parts"> }) {
-  if (!e.parts.extensions) return <p className="say">Nothing beyond its files. It has no extension, so it never runs code or reaches the network.</p>;
-  if (!e.permissions.length) return <p className="say">Its extensions ask for nothing beyond their own sandbox.</p>;
+  if (!e.parts.tools) return <p className="say">Nothing beyond its files. It has no tools, so it never runs code or reaches the network.</p>;
+  if (!e.permissions.length) return <p className="say">Its tools ask for nothing beyond their own sandbox.</p>;
   return (
     <ul className="hub-perms">
       {e.permissions.map((p) => {
@@ -145,13 +145,13 @@ export function Permissions({ e }: { e: Pick<IndexEntry, "permissions" | "net" |
 }
 
 /** A package or template page the index doesn't list (yet): a static export needs a page here. */
-export function NotListed({ what }: { what: "package" | "template" }) {
+export function NotListed({ what }: { what: "plugin" | "template" }) {
   return (
     <HubShell>
       <Sky kind="detail">
-        <DetailHead crumbs={[["/packages", "Packages"]]} here="Not listed" title={`This ${what} isn't listed`}
+        <DetailHead crumbs={[["/plugins", "Plugins"]]} here="Not listed" title={`This ${what} isn't listed`}
           lede="It may be new and not indexed yet, or it was taken down." tags={null}
-          actions={<a className="d-btn big" href="/packages">See all packages</a>} />
+          actions={<a className="d-btn big" href="/plugins">See all plugins</a>} />
       </Sky>
       <main id="main" />
     </HubShell>

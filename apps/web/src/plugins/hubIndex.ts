@@ -5,7 +5,7 @@
 //
 // Searching, filtering, sorting and paging run here over the whole index (a few thousand
 // entries at most), so the tab never asks npm's search itself. No browser-only APIs.
-import type { PartKind } from "./manifest";
+import { LEGACY_KINDS, PART_KINDS, withPartKinds, type PartKind } from "./manifest";
 
 /** Where the index is served from (an R2 bucket on its own host; infra/hub.tf). */
 export const HUB = "https://hub.noveo.dev";
@@ -87,7 +87,7 @@ export function queryFrom(params: URLSearchParams | Record<string, string | stri
   const page = Number(get("page"));
   return {
     q: get("q")?.slice(0, 100) || undefined,
-    type: (["extensions", "skills", "templates", "prompts", "themes"] as const).find((t) => t === type),
+    type: PART_KINDS.find((t) => t === type) ?? (type ? LEGACY_KINDS[type] : undefined),
     sort: SORTS.find((s) => s === sort),
     page: Number.isFinite(page) && page >= 1 ? page : undefined,
   };
@@ -99,12 +99,22 @@ export async function loadIndex(opts: { fetch?: typeof fetch; signal?: AbortSign
   const base = opts.base ?? HUB;
   const get = async <T,>(path: string): Promise<T> => {
     const res = await f(`${base}/${path}`, { signal: opts.signal });
-    if (!res.ok) throw new Error(`The package index answered ${res.status}.`);
+    if (!res.ok) throw new Error(`The plugin index answered ${res.status}.`);
     return (await res.json()) as T;
   };
   const meta = await get<IndexMeta>("index/meta.json");
   const pages = await Promise.all(Array.from({ length: Math.min(meta.pages, 200) }, (_, i) => get<IndexPage>(`index/page-${i + 1}.json`)));
-  return { meta, entries: pages.flatMap((p) => p.entries) };
+  return { meta, entries: pages.flatMap((p) => p.entries).map(withTodaysKinds) };
+}
+
+/** An entry an older indexer wrote (extensions, prompts, themes), with today's part kinds. */
+export function withTodaysKinds(e: IndexEntry): IndexEntry {
+  const parts = withPartKinds(e.parts as Record<string, number>);
+  return {
+    ...e,
+    parts: Object.fromEntries(PART_KINDS.map((k) => [k, parts[k] ?? 0])) as Record<PartKind, number>,
+    types: [...new Set((e.types as string[]).map((t) => LEGACY_KINDS[t] ?? (t as PartKind)))],
+  };
 }
 
 /** The index split into pages of `pageSize`, as the indexer writes them. */

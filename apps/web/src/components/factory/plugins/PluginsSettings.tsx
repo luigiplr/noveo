@@ -34,7 +34,7 @@ const withStore = async <T,>(fn: (s: Awaited<ReturnType<typeof import("@/plugins
 const fail = (e: unknown) => toast.error((e as Error).message);
 /** A package turned off or removed: its skills leave Settings › Skills now, not on the next turn. */
 const forgetSkills = (e: InstalledPlugin) =>
-  void import("@/mcp/skillHub").then((hub) => { for (const entry of e.parts.extensions) hub.forgetSkills(`extension:${e.id}:${entry}`); });
+  void import("@/mcp/skillHub").then((hub) => { for (const entry of e.parts.tools) hub.forgetSkills(`extension:${e.id}:${entry}`); });
 
 export function PluginsSettings() {
   const installed = useInstalled();
@@ -43,8 +43,8 @@ export function PluginsSettings() {
     <div className="space-y-5">
       <PageHeader
         className="pr-8"
-        title="Packages"
-        description="Extensions, skills, templates, prompts and themes. Each extension runs in its own sandbox."
+        title="Plugins"
+        description="Tools, skills, commands, templates and design systems. Tools run in their own sandbox."
         actions={<Button variant="outline" size="sm" className="h-8" onClick={() => openPlugins()}><Blocks /> Browse</Button>}
       />
       {!installed ? (
@@ -56,7 +56,7 @@ export function PluginsSettings() {
       ) : (
         <Empty className="border">
           <EmptyDescription>Nothing installed yet.</EmptyDescription>
-          <Button variant="outline" size="sm" onClick={() => openPlugins()}>Browse packages</Button>
+          <Button variant="outline" size="sm" onClick={() => openPlugins()}>Browse plugins</Button>
         </Empty>
       )}
       <BuiltIn />
@@ -182,7 +182,7 @@ function Catalogs() {
             <p className="text-ui font-medium">Noveo hub</p>
             <p className="truncate text-xs text-muted-foreground">npm and GitHub, tagged {KEYWORD}</p>
           </div>
-          <a href="https://noveo.dev/packages" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-0.5 font-mono text-2xs text-muted-foreground hover:text-foreground">
+          <a href="https://noveo.dev/plugins" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-0.5 font-mono text-2xs text-muted-foreground hover:text-foreground">
             {new URL(HUB).host}<ArrowUpRight className="size-3" />
           </a>
         </li>

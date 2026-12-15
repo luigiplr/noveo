@@ -39,7 +39,7 @@ import { BaseUrl, Callout, Headers, ModelField } from "./ModelSourceFields";
 import { ProviderHeader, ProviderList, type WayFilter } from "./ProviderList";
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
-export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "backend" | "packages" | "account" | "billing" | `signin:${string}`;
+export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "backend" | "plugins" | "account" | "billing" | `signin:${string}`;
 
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
@@ -82,7 +82,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     if (!open) return;
     // oxlint-disable-next-line react/set-state-in-effect -- opening sets the form from the settings store as it is now
     if (page === "network" || page === "workspace" || page === "phone") { setProvider(null); setComputerTab(page); setSection("computer"); return; }
-    if (page === "memory" || page === "backend" || page === "packages") { setProvider(null); setSection(page); return; }
+    if (page === "memory" || page === "backend" || page === "plugins") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
     if (page === "billing" && PRO_LIVE) { setProvider(null); setSection("billing"); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
@@ -212,7 +212,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <ComputerSettings tab={computerTab} onTab={setComputerTab} />
             ) : section === "backend" ? (
               <BackendSettings />
-            ) : section === "packages" ? (
+            ) : section === "plugins" ? (
               <PluginsSettings />
             ) : (
               <div className="space-y-5">

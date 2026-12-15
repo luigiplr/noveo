@@ -68,7 +68,7 @@ export function loadHub(retry = false) {
       const [{ loadIndex }, { netFetch }] = await Promise.all([import("./hubIndex"), import("@/net")]);
       setHub({ entries: (await loadIndex({ fetch: netFetch })).entries, error: null });
     } catch (e) {
-      setHub({ entries: null, error: (e as Error).message || "The package index didn't load." });
+      setHub({ entries: null, error: (e as Error).message || "The plugin index didn't load." });
     }
   })());
 }

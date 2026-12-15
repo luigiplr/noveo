@@ -9,11 +9,12 @@ import { PART_KINDS } from "./manifest";
 
 /** Where each kind lives when the manifest doesn't say. */
 const CONVENTIONS: Record<PartKind, string[]> = {
-  extensions: ["extensions/*.js", "extensions/*.mjs"],
+  // Each kind's folder before 1.1 too: extensions/, prompts/, themes/.
+  tools: ["tools/*.js", "tools/*.mjs", "extensions/*.js", "extensions/*.mjs"],
   skills: ["skills/*"],
+  commands: ["commands/*.md", "prompts/*.md"],
   templates: ["templates/*"],
-  prompts: ["prompts/*.md"],
-  themes: ["themes/*.json"],
+  design: ["design/*.json", "themes/*.json"],
 };
 
 export type Parts = Record<PartKind, string[]>;
@@ -52,11 +53,11 @@ export function resolveParts(m: Pick<Manifest, "noveo">, fileList: string[]): Pa
     return files.filter((f) => ok(f) && ig.ignores(f)).sort();
   };
   return {
-    extensions: filesMatching("extensions", (f) => /\.m?js$/.test(f)),
+    tools: filesMatching("tools", (f) => /\.m?js$/.test(f)),
     skills: folders(files, (f) => f.endsWith("/SKILL.md"), want("skills")),
+    commands: filesMatching("commands", (f) => f.endsWith(".md")),
     templates: folders(files, null, want("templates")),
-    prompts: filesMatching("prompts", (f) => f.endsWith(".md")),
-    themes: filesMatching("themes", (f) => f.endsWith(".json")),
+    design: filesMatching("design", (f) => f.endsWith(".json")),
   };
 }
 

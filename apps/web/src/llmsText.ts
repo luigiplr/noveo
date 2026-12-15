@@ -61,7 +61,7 @@ ${stacks(full)}
 
 ## Packages
 
-- [Package catalog](${SITE}/packages): templates, extensions, skills, prompts and themes, listed by their authors
+- [Plugin catalog](${SITE}/plugins): tools, skills, commands, templates and design systems, listed by their authors
 ${packages.join("\n")}
 ${templates.length ? `\n## Templates\n\n${templates.join("\n")}\n` : ""}
 ## Source
