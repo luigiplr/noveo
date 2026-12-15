@@ -4,7 +4,8 @@
 // tar compressed with zstd -19 and cut into parts Workers Static Assets can hold. Codex's npm
 // package is 179 MB, mostly voice libraries a tab can't use; packed it's about 83 MB. Claude
 // Code's native package is 176 MB with its own Bun and bytecode; bun-unpacker recovers its
-// JavaScript and assets, and a tiny launcher runs them on the disk's Bun (about 18 MB packed).
+// JavaScript and assets, and a tiny launcher runs them on that Bun with the app cut off
+// (scripts/bun-runtime.mjs), about 72 MB packed.
 //
 //   node scripts/pack-harness.mjs     # dist-harness/<id>-<version>/{0,1,…,index.json}
 //
@@ -20,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { constants, zstdCompressSync } from "node:zlib";
 import { BinaryReader, inspectContainer, processFile, readSlice, writeFile } from "bun-unpacker";
 import { CLIS } from "../src/harness/catalog.ts";
+import { cutBunRuntime } from "./bun-runtime.mjs";
 
 setPriority(19);
 const OUT = fileURLToPath(new URL("../dist-harness/", import.meta.url));
@@ -71,7 +73,9 @@ for (const c of Object.values(CLIS).filter((x) => x.pack)) {
       extractBun(join(root, "package/claude"), out);
       mkdirSync(join(out, "package"));
       copyFileSync(join(root, "package/LICENSE.md"), join(out, "package/LICENSE.md"));
-      writeFileSync(join(out, "package/claude"), '#!/bin/sh\nexec "$HOME/.local/bin/bun" "$(dirname "$0")/../cli" "$@"\n', { mode: 0o755 });
+      // Its own Bun, without the app compiled into it (scripts/bun-runtime.mjs): the JavaScript needs that build's native parts.
+      cutBunRuntime(join(root, "package/claude"), join(out, "package/bun"));
+      writeFileSync(join(out, "package/claude"), '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/bun" "$d/../cli" "$@"\n', { mode: 0o755 });
       root = out;
       files = ["."];
     }
