@@ -30,7 +30,14 @@ export const anthropicBase = (g: Gateway) => g.base.replace(/\/v1\/?$/, "");
 /** What the CLI sends as its key: the gateway's, or a placeholder Aperture ignores. */
 export const gatewayKey = (g: Gateway) => g.key || "aperture";
 
-async function detect(preset: (typeof GATEWAYS)[number]): Promise<Gateway | null> {
+type GatewayPreset = (typeof GATEWAYS)[number];
+
+/** A gateway's saved route, without waiting for its model list. */
+export function configuredGateway(preset: GatewayPreset): Gateway | null {
+  return gatewayConfig(preset)?.gateway ?? null;
+}
+
+function gatewayConfig(preset: GatewayPreset) {
   // The source in use counts even if it was never saved as a provider (dev's default Aperture).
   const active = loadSettings();
   const inUse = !active.unset && active.preset === preset;
@@ -41,22 +48,31 @@ async function detect(preset: (typeof GATEWAYS)[number]): Promise<Gateway | null
   // except the dev server's Aperture proxy: the CLIs get Aperture's real host, and the page
   // answers Linux's requests for it through that proxy (devApertureUrl in src/guestNet.ts).
   const proxied = preset === "aperture" && !!__APERTURE_HOST__ && /^https?:\/\/[^/]+\/aperture\/v1$/.test(base);
+  const launchBase = proxied ? `https://${__APERTURE_HOST__}/v1` : base;
   // Whichever dev origin it was saved from, the list is read through this page's own proxy.
   if (proxied) base = `${location.origin}/aperture/v1`;
   try { if (!proxied && (new URL(base).origin === location.origin || !base.startsWith("https:"))) return null; } catch { return null; }
   const key = s.apiKey.trim();
   if (preset === "gateway" && !key) return null;
+  return {
+    s,
+    listBase: base,
+    gateway: { preset, name: presetOf(preset).label, base: launchBase, key, anthropic: [], openai: [] } satisfies Gateway,
+  };
+}
+
+async function detect(preset: GatewayPreset): Promise<Gateway | null> {
+  const config = gatewayConfig(preset);
+  if (!config) return null;
+  const { s, listBase, gateway } = config;
   const net = await modelFetch(s);
-  const r = await net(`${base}/models`, { headers: { ...headerRecord(s), ...(key ? { authorization: `Bearer ${key}` } : {}) } });
+  const r = await net(`${listBase}/models`, { headers: { ...headerRecord(s), ...(s.apiKey.trim() ? { authorization: `Bearer ${s.apiKey.trim()}` } : {}) } });
   if (!r.ok) return null;
   const body = (await r.json()) as { data?: Listed[] };
   const models = (body.data ?? []).filter((m) => m.metadata?.provider?.requires_client_auth !== true);
   const serves = (m: Listed, path: string) => !m.supported_endpoints || m.supported_endpoints.includes(path);
   return {
-    preset,
-    name: presetOf(preset).label,
-    base: proxied ? `https://${__APERTURE_HOST__}/v1` : base,
-    key,
+    ...gateway,
     anthropic: models.filter((m) => /claude/i.test(m.id) && serves(m, "/v1/messages")).map((m) => m.id),
     openai: [
       ...models.filter((m) => /(^|\/)(gpt|o\d)/i.test(m.id) && serves(m, "/v1/responses")),

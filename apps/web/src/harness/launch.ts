@@ -13,7 +13,7 @@ import { GUEST_BUN } from "@/guestBun";
 import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings";
 import { oauthOf } from "@/ui/oauth";
 import { CLIS, connectName, type CliId } from "./catalog";
-import { anthropicBase, gatewayKey, gatewayWith, type Gateway } from "./gateways";
+import { anthropicBase, configuredGateway, gatewayKey, gatewayWith, type Gateway } from "./gateways";
 import { cliBin, ensureTools, prepareCli } from "./install";
 import { harnessState, modelFor } from "./state";
 import { opencodeSignIns, piSignIns, signInsFor } from "./signIns";
@@ -42,7 +42,11 @@ export function routeFor(id: CliId): Route | null {
   if (signIns.length) { const all = [...keys.map((k) => `${k} key`), ...signIns]; return { via: "key", label: `your ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]}` }; }
   if (keys.length) return { via: "key", label: keys.length > 1 ? `your ${keys.slice(0, -1).join(", ")} and ${keys.at(-1)} keys` : `your ${keys[0]} key` };
   if (id === "claude" && signedInToClaude()) return { via: "signin", label: "your Claude sign-in" };
-  const g = c.provider ? gatewayWith(c.provider) : harnessState().gateways[0] ?? null;
+  // Claude Code and Codex need a detected compatible model. pi and OpenCode can start on the
+  // saved gateway itself; a model-list probe must not make an active connection look absent.
+  const g = c.provider
+    ? gatewayWith(c.provider)
+    : harnessState().gateways[0] ?? configuredGateway("aperture") ?? configuredGateway("gateway");
   return g ? { via: "gateway", label: g.name, gateway: g } : null;
 }
 
