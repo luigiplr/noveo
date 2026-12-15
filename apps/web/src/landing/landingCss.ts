@@ -72,7 +72,7 @@ export const CSS = `
 /* The nav: fixed over the page, the links in a quiet track in the middle; a dark backdrop fades in
    once the page scrolls off the hero's sky. */
 .d-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) var(--gut) 12px; border-bottom: 1px solid transparent; }
+  padding: calc(12px + env(safe-area-inset-top, 0px)) max(var(--gut), (100% - var(--wrap)) / 2) 12px; border-bottom: 1px solid transparent; }
 @supports (animation-timeline: scroll()) {
   .d-nav { animation: d-nav-bg linear both; animation-timeline: scroll(root); animation-range: 40vh 80vh; }
 }
@@ -393,7 +393,7 @@ export const CSS = `
 .landing[data-points="on"] .d-close h2 { color: transparent; }
 .d-close h2 { font-size: clamp(48px, 7vw, 104px); line-height: 1; letter-spacing: -0.03em; color: #fff; }
 .d-close > p { font-size: 17px; line-height: 1.55; color: color-mix(in oklch, #fff 78%, transparent); max-width: 440px; text-wrap: balance; }
-.d-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; align-items: center; padding: 20px var(--gut) calc(24px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: var(--l-muted); }
+.d-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; align-items: center; padding: 20px max(var(--gut), (100% - var(--wrap)) / 2) calc(24px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: var(--l-muted); }
 .d-foot a { color: inherit; text-decoration: none; transition: color .2s; }
 .d-foot a:hover { color: var(--l-ink); }
 .d-foot nav { display: flex; gap: 24px; }

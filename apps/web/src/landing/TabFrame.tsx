@@ -30,7 +30,8 @@ export function TabFrame() {
 export const TAB_FRAME_CSS = `
 @property --tf-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .tf-area { position: relative; flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
-.tf { position: absolute; z-index: 1; pointer-events: none; top: 24px; bottom: 6px; left: max(24px, 8vw); right: max(24px, 8vw); }
+/* The window spans the site's column (--wrap inside --gut), so its edges line up with the nav and the sections below. */
+.tf { position: absolute; z-index: 1; pointer-events: none; top: 24px; bottom: 6px; left: max(var(--gut), (100% - var(--wrap)) / 2); right: max(var(--gut), (100% - var(--wrap)) / 2); }
 .tf-line, .tf-glass { position: absolute; inset: 0; border-radius: 18px; }
 .tf-line { border: 1px solid color-mix(in oklch, #fff 38%, transparent);
   -webkit-mask: conic-gradient(from 0deg at 50% 50%, #000 var(--tf-a), transparent 0); mask: conic-gradient(from 0deg at 50% 50%, #000 var(--tf-a), transparent 0);
