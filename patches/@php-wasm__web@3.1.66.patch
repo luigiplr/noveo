@@ -1,8 +1,38 @@
 diff --git a/index.js b/index.js
-index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..bd47e5ca2f0fbbecaab449bb0fa1065c26b9808c 100644
+index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..74dcca9d2ac6e8f4a5f84094f8dd13f97996fa5a 100644
 --- a/index.js
 +++ b/index.js
-@@ -2796,7 +2796,18 @@ async function M(s, e) {
+@@ -2703,7 +2703,28 @@ async function Q(s, e, t, r) {
+   await xe(s, e, n);
+ }
+ async function xe(s, e, t) {
+-  const r = await s.getFileHandle(e, { create: !0 }), n = r.createWritable !== void 0 ? (
++  const r = await s.getFileHandle(e, { create: !0 });
++  // Noveo patch: in a worker, a sync access handle writes the file in place. createWritable()
++  // writes a swap file and moves it, a few ms each, which adds up to half a minute for a
++  // restored site's ten thousand files. Any failure (a handle already open) falls back to it.
++  if (r.createSyncAccessHandle !== void 0 && typeof WorkerGlobalScope < "u" && self instanceof WorkerGlobalScope) {
++    let h;
++    try {
++      h = await r.createSyncAccessHandle();
++    } catch {
++      h = void 0;
++    }
++    if (h) {
++      // Awaited for older Safari, whose handle methods returned promises.
++      try {
++        await h.truncate(0), await h.write(t, { at: 0 }), await h.flush();
++      } finally {
++        await h.close();
++      }
++      return;
++    }
++  }
++  const n = r.createWritable !== void 0 ? (
+     // Google Chrome, Firefox, probably more browsers
+     await r.createWritable()
+   ) : (
+@@ -2796,7 +2817,18 @@ async function M(s, e) {
    }
  }
  function Ae(s, e, t, r = {}) {
@@ -21,7 +51,7 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..bd47e5ca2f0fbbecaab449bb0fa1065c
      n.push(u);
    }), a = new Rt(s, e, t);
    let o;
-@@ -2847,7 +2858,7 @@ function Ae(s, e, t, r = {}) {
+@@ -2847,7 +2879,7 @@ function Ae(s, e, t, r = {}) {
      if (n.length === 0)
        return;
      const u = await s.semaphore.acquire(), H = [...n];
