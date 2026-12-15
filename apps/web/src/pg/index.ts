@@ -1,6 +1,6 @@
 // The app's Postgres, in the tab: PGlite (Postgres compiled to WebAssembly) runs in this page at
 // full speed, one database per project, kept in this browser's IndexedDB. Apps in Linux reach it
-// as ordinary Postgres at 127.0.0.1:5432 (DATABASE_URL): a small forwarder there (BRIDGE) runs
+// as ordinary Postgres at 127.0.0.1:5432 (DATABASE_URL): socat there (START) runs
 // the host command `noveo-pg` for each connection, which this page answers over the wire
 // protocol (src/pg/wire.ts). `pg '<sql>'` in Linux runs SQL on it directly, and the agent's tools
 // (src/pg/tools.ts) query it here, without a process in Linux.
@@ -148,32 +148,19 @@ async function shell(ctx: Ctx): Promise<number> {
 const fmt = (v: unknown) => (v === null || v === undefined ? "NULL" : v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 // --- the forwarder in Linux --------------------------------------------------------------------
-const DIR = "$HOME/.local/share/noveo-pg";
 // Plain Node, no packages: each TCP connection on 5432 runs `noveo-pg`, its stdio joined to the socket.
-const BRIDGE = `// Noveo's Postgres forwarder (written by Noveo: src/pg/index.ts). Each connection to
-// 127.0.0.1:5432 runs the host command noveo-pg, which the page answers with PGlite.
-import net from "node:net";
-import { spawn } from "node:child_process";
-net.createServer((sock) => {
-  sock.setNoDelay(true);
-  const p = spawn("/run/kw/bin/noveo-pg", [], { stdio: ["pipe", "pipe", "ignore"] });
-  sock.pipe(p.stdin);
-  p.stdout.pipe(sock);
-  const end = () => { sock.destroy(); p.kill(); };
-  sock.on("error", end);
-  sock.on("close", () => p.kill());
-  p.on("exit", () => sock.destroy());
-  p.stdin.on("error", end);
-}).listen(${DB_PORT}, "127.0.0.1");
-`;
 const PROFILE = `# This project's Postgres, in the browser tab (written by Noveo: src/pg/index.ts).
 [ -n "$DATABASE_URL" ] || export DATABASE_URL=${DATABASE_URL}
 `;
 // The old in-Linux server (pglite-server) holds the port on disks that ran it: it stops first.
-const START = `set -e; d=${DIR}; mkdir -p "$d"; printf '%s' "$1" > "$d/bridge.mjs"
-printf '%s' "$2" | sudo -n tee /etc/profile.d/noveo-pg.sh > /dev/null 2>&1 || true
+// socat (on the disk: scripts/bake-disk.mjs) listens on the port and runs `noveo-pg` for each
+// connection, its stdio joined to the socket: a 0.4 MB native forwarder instead of a Bun process.
+// The in-Linux servers older disks ran (pglite-server, then a Bun forwarder) stop first.
+const START = `set -e
+printf '%s' "$1" | sudo -n tee /etc/profile.d/noveo-pg.sh > /dev/null 2>&1 || true
 pkill -f '[p]glite-server' || true
-pgrep -f 'noveo-pg/bridg[e]' >/dev/null || (setsid nohup bun "$d/bridge.mjs" > /tmp/noveo-pg.log 2>&1 &)`;
+pkill -f 'noveo-pg/bridg[e]' || true
+pgrep -f 'TCP-LISTEN:${DB_PORT},bin[d]' >/dev/null || (setsid nohup socat TCP-LISTEN:${DB_PORT},bind=127.0.0.1,reuseaddr,fork,nodelay EXEC:/run/kw/bin/noveo-pg > /tmp/noveo-pg.log 2>&1 < /dev/null &)`;
 
 let commands: Promise<void> | null = null;
 let bridgeUp: Promise<void> | null = null;
@@ -186,7 +173,7 @@ function ensureCommands(): Promise<void> {
 /** The forwarder in Linux, started once per boot. */
 export function ensureBridge(): Promise<void> {
   return (bridgeUp ??= ensureCommands()
-    .then(() => guestExec("sh", ["-lc", START, "sh", BRIDGE, PROFILE]))
+    .then(() => guestExec("sh", ["-lc", START, "sh", PROFILE]))
     .then((r) => { if (r.exitCode !== 0) throw new Error(new TextDecoder().decode(r.stderr)); })
     .catch((e) => { bridgeUp = null; throw e; }));
 }

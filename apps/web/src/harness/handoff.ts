@@ -11,6 +11,7 @@
 // No CLI can read another's session format, and writing theirs breaks with each release, so the
 // handoff is a summary rather than a transplant. A format we can't read is skipped, quietly.
 import * as linux from "@/linux";
+import { COLLECT, readSession } from "./sessionRead";
 import { kv } from "@/ui/kv";
 import { getState } from "@/ui/factory";
 import { readConversation } from "@/ui/fxConversation";
@@ -25,55 +26,13 @@ type Read = { session: string; turns: Omit<Turn, "by">[] };
 const cacheKey = (project: string) => `harness.${project}.turns`;
 const CLI_IDS = Object.keys(CLIS) as CliId[];
 
-// Runs in Linux with the disk's Node: finds the CLI's newest session for the project folder and
-// prints its turns as JSON. Plain Node, no packages; any shape it doesn't know reads as nothing.
-const READ_SESSION = String.raw`const fs = require("node:fs"), path = require("node:path");
-const [cli, dir] = process.argv.slice(1), home = process.env.HOME;
-const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
-const newest = (files) => files.map((f) => [f, fs.statSync(f).mtimeMs]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-const walk = (d, out = []) => { if (!exists(d)) return out; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
-const lines = (f) => fs.readFileSync(f, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } });
-const json = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-const time = (v) => (typeof v === "number" ? v : Date.parse(v) || 0);
-const texts = (c) => (typeof c === "string" ? [c] : Array.isArray(c) ? c.filter((x) => x && (x.type === "text" || x.type === "input_text" || x.type === "output_text") && typeof x.text === "string").map((x) => x.text) : []);
-const arg = (a) => { if (typeof a === "string") { try { a = JSON.parse(a); } catch { return a.split("\n")[0].slice(0, 80); } } a = a || {}; const v = a.file_path ?? a.path ?? a.filePath ?? a.command ?? a.cmd ?? a.pattern ?? a.query ?? a.url ?? ""; return (Array.isArray(v) ? v.join(" ") : String(v)).split("\n")[0].slice(0, 80); };
-const turns = []; let cur = null;
-const user = (t, at) => { t = t.trim(); if (!t || t.startsWith("<")) return; cur = { user: t.slice(0, 600), did: [], reply: "", at }; turns.push(cur); };
-const reply = (t, at) => { if (cur && t.trim()) { cur.reply = t.trim().slice(0, 800); cur.at = at || cur.at; } };
-const tool = (name, a, at) => { if (cur && cur.did.length < 30) { cur.did.push((name + " " + arg(a)).trim()); cur.at = at || cur.at; } };
-let session = "";
-if (cli === "claude") {
-  const f = newest(walk(path.join(home, ".claude/projects", dir.replace(/[^a-zA-Z0-9]/g, "-"))).filter((f) => f.endsWith(".jsonl")))[0];
-  if (f) { session = f; for (const o of lines(f)) { if (o.isMeta || o.isSidechain) continue; const at = time(o.timestamp), c = o.message && o.message.content;
-    if (o.type === "user") texts(c).forEach((t) => user(t, at));
-    if (o.type === "assistant" && Array.isArray(c)) for (const x of c) x.type === "text" ? reply(x.text, at) : x.type === "tool_use" && tool(x.name, x.input, at); } }
-} else if (cli === "pi") {
-  const f = newest(walk(path.join(home, ".pi/agent/sessions", "--" + dir.replace(/^\//, "").replace(/\//g, "-") + "--")).filter((f) => f.endsWith(".jsonl")))[0];
-  if (f) { session = f; for (const o of lines(f)) { if (o.type !== "message" || !o.message) continue; const at = time(o.timestamp), m = o.message;
-    if (m.role === "user") texts(m.content).forEach((t) => user(t, at));
-    if (m.role === "assistant" && Array.isArray(m.content)) for (const x of m.content) x.type === "text" ? reply(x.text, at) : x.type === "toolCall" && tool(x.name, x.arguments, at); } }
-} else if (cli === "codex") {
-  const f = newest(walk(path.join(process.env.CODEX_HOME || path.join(home, ".codex"), "sessions")).filter((f) => f.endsWith(".jsonl"))).find((f) => { const first = lines(f)[0]; return first && first.payload && first.payload.cwd === dir; });
-  if (f) { session = f; for (const o of lines(f)) { const p = o.payload || {}, at = time(o.timestamp); if (o.type !== "response_item") continue;
-    if (p.type === "message" && p.role === "user") texts(p.content).forEach((t) => user(t, at));
-    if (p.type === "message" && p.role === "assistant") texts(p.content).forEach((t) => reply(t, at));
-    if (p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call") tool(p.name || "shell", p.arguments ?? p.input ?? (p.action && p.action.command), at); } }
-} else if (cli === "opencode") {
-  const root = path.join(home, ".local/share/opencode/storage");
-  const s = walk(path.join(root, "session")).filter((f) => f.endsWith(".json")).map(json).filter((x) => x && x.directory === dir).sort((a, b) => ((b.time && b.time.updated) || 0) - ((a.time && a.time.updated) || 0))[0];
-  if (s) { session = s.id; const msgs = walk(path.join(root, "message", s.id)).map(json).filter(Boolean).sort((a, b) => ((a.time && a.time.created) || 0) - ((b.time && b.time.created) || 0));
-    for (const m of msgs) { const at = (m.time && m.time.created) || 0; const parts = walk(path.join(root, "part", m.id)).map(json).filter(Boolean);
-      for (const p of parts) { if (p.type === "text" && !p.synthetic) m.role === "user" ? user(p.text, at) : reply(p.text, at); else if (p.type === "tool" && m.role === "assistant") tool(p.tool, p.state && p.state.input, at); } } }
-}
-process.stdout.write(JSON.stringify({ session, turns: turns.slice(-30) }));`;
 
-/** Reads one CLI's newest session for the project from Linux, or null when it can't. */
+/** Reads one CLI's newest session for the project: Linux finds and prints the files, this page parses them (./sessionRead.ts). Null when it can't. */
 async function readCli(id: CliId): Promise<Read | null> {
   try {
-    const r = await linux.guestExec("sh", ["-lc", 'exec bun -e "$0" "$1" "$2"', READ_SESSION, id, linux.APP_DIR], { timeoutMs: 20_000 });
+    const r = await linux.guestExec("sh", ["-lc", COLLECT, "sh", id, linux.APP_DIR], { timeoutMs: 20_000 });
     if (r.exitCode !== 0) return null;
-    const out = JSON.parse(new TextDecoder().decode(r.stdout)) as Read;
-    return Array.isArray(out?.turns) ? out : null;
+    return readSession(id, new TextDecoder().decode(r.stdout));
   } catch {
     return null;
   }

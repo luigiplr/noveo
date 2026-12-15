@@ -133,7 +133,9 @@ await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // API refuses browser requests, so it would work only with Noveo Relay paired.
 // jq: the sh jobs Noveo runs before a CLI or dev server starts read and write JSON with it
 // (src/harness/guestScripts.ts; a shell starts ~10x faster than Bun on the emulated CPU).
-await sh("sudo apk add --no-cache git jq >/dev/null && git --version && jq --version");
+// socat: the Postgres forwarder (src/pg/index.ts), each connection to 127.0.0.1:5432 joined to
+// the page's PGlite through a host command, with no Bun process kept running for it.
+await sh("sudo apk add --no-cache git jq socat >/dev/null && git --version && jq --version && socat -V | head -n 2 | tail -n 1");
 // ripgrep (apk: one binary of ~5 MiB; its pcre2 came with git): search_code's search
 // (src/tools/searchCommand.ts) and what harnesses like Claude Code reach for. Disks without it
 // fall back to busybox grep. It's in Alpine's community repository, which the image doesn't list
