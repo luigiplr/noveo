@@ -11,6 +11,8 @@ import { linuxReady } from "@/ui/factory";
 import { CLIS, TOOLS, isCli, type Cli, type CliId } from "./catalog";
 import { harnessState, loadHarness, loadPacks, packFor, setHarnessState } from "./state";
 import { detectGateways } from "./gateways";
+import { UNPACK } from "./unpack";
+import { BROWSER_UNPACK_MAX, stagePack, type StagedPack } from "./downloadPack";
 
 let started = false;
 /** Loads the saved choices and, once Linux is up, asks it what is installed. Once per page. */
@@ -76,36 +78,6 @@ writeFileSync(progress, String(n));
 if (hash.digest("hex") !== sum) { console.error("the download didn't match npm's checksum"); process.exit(3); }
 `;
 
-// A packed CLI: its parts fetched in turn from this page's origin, hashed as they stream through
-// zstd into tar. It unpacks into the temporary folder as it goes; a hash that doesn't match
-// fails the install, and that folder is removed.
-const UNPACK = `import { writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
-import { constants, createZstdDecompress } from "node:zlib";
-const [base, parts, sum, windowLog, progress] = process.argv.slice(2);
-const tar = spawn("tar", ["xf", "-"], { stdio: ["pipe", "inherit", "inherit"] });
-const done = new Promise((ok, no) => tar.on("close", (code) => (code === 0 ? ok() : no(new Error("tar exited " + code)))));
-const unz = createZstdDecompress({ params: { [constants.ZSTD_d_windowLogMax]: Number(windowLog) } });
-unz.on("error", (e) => { console.error("couldn't unpack: " + e.message); process.exit(4); });
-unz.pipe(tar.stdin);
-const hash = createHash("sha512");
-let n = 0, last = 0;
-for (let i = 0; i < Number(parts); i++) {
-  const res = await fetch(base + i);
-  if (!res.ok || !res.body) { console.error("download failed: HTTP " + res.status); process.exit(2); }
-  for await (const chunk of res.body) {
-    hash.update(chunk); n += chunk.length;
-    if (!unz.write(chunk)) await new Promise((r) => unz.once("drain", r));
-    if (Date.now() - last > 500) { last = Date.now(); writeFileSync(progress, String(n)); }
-  }
-}
-unz.end();
-await done;
-writeFileSync(progress, String(n));
-if (hash.digest("hex") !== sum) { console.error("the download didn't match its checksum"); process.exit(3); }
-`;
-
 /** Asks the guest which CLIs are installed. */
 async function checkInstalled() {
   await linuxReady;
@@ -163,6 +135,7 @@ export async function installCli(id: CliId) {
   setHarnessState({ download: { id, bytes: 0, total }, error: null });
   const part = `${cliDir(c)}.part`;
   const progress = `${part}/progress`;
+  let staged: StagedPack | null = null;
   const poll = setInterval(() => {
     void linux.exec(`cat ${q(progress)} 2>/dev/null`, 5_000).then((r) => {
       const bytes = Number(r.output.trim());
@@ -173,6 +146,17 @@ export async function installCli(id: CliId) {
     await linuxReady;
     await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
     if (pack) await linux.writeGuestFile("/tmp/noveo-harness-unpack.mjs", UNPACK);
+    const shm = pack ? linux.guestSharedMemory() : undefined;
+    const plainSize = pack?.unpacked;
+    if (pack && plainSize && plainSize <= BROWSER_UNPACK_MAX && shm) try {
+      staged = await stagePack(shm, { ...pack, unpacked: plainSize }, signal, (bytes) => {
+        if (harnessState().download?.id === id) setHarnessState({ download: { id, bytes, total } });
+      });
+    } catch (e) {
+      if (signal.aborted) throw e;
+      // A kernel without a usable memfd keeps the proxy installer. A failed fetch is retried there too.
+      setHarnessState({ download: { id, bytes: 0, total } });
+    }
     const script = [
       "set -e",
       // Room for the download and what it unpacks to, with some to spare.
@@ -180,7 +164,9 @@ export async function installCli(id: CliId) {
       `free=$(df -Pk ${q(ROOT)} | awk 'NR==2 {print $4}'); if [ "$free" -lt "$need" ]; then echo "Linux needs $(( need / 1024 )) MB free for this and has $(( free / 1024 )) MB." >&2; exit 4; fi`,
       `rm -rf ${q(part)} && mkdir -p ${q(part)} && cd ${q(part)}`,
       ...(pack
-        ? [`node /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
+        ? [staged
+          ? `tar xf ${q(staged.path)} && rm -f progress`
+          : `node /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
         : [`node /tmp/noveo-harness-fetch.mjs ${q(c.tarball)} pkg.tgz ${c.sha512} progress`, `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`]),
       `chmod 755 ${q(c.bin)}`,
       // Older versions of this CLI go; the new one appears under its real name in one step.
@@ -198,6 +184,7 @@ export async function installCli(id: CliId) {
     setHarnessState({ download: null, error: cancelled ? null : { id, text: String((e as Error)?.message ?? e) } });
   } finally {
     clearInterval(poll);
+    if (staged) await staged.file.close().catch(() => {});
     running = null;
   }
 }
