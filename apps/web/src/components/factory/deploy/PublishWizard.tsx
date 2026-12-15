@@ -53,7 +53,7 @@ const TOKEN_FORM = "wizard-token";
 
 /** Each built-in host in a line a beginner reads; a package's host says its own blurb. */
 const LINE: Partial<Record<ProviderId, string>> = {
-  vercel: "Free. Runs everything this app uses. Live in about a minute.",
+  vercel: "Free, and runs everything this app uses.",
   noveo: "No other account. Lives at yourname.noveo.site.",
   cloudflare: "Free to start, on Cloudflare's network.",
   railway: "A Node server of your own on Railway.",
@@ -240,7 +240,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
-        {open && <LaunchBand provider={host} mode={bandMode} trio={trio} className="h-32 sm:h-36" />}
+        {open && <LaunchBand provider={host} mode={bandMode} trio={trio} className="h-28 sm:h-32" />}
         {showSteps && (
           <div className="flex items-center gap-2.5 px-6 pt-1">
             <div className="flex flex-1 gap-1">{[1, 2, 3].map((n) => <span key={n} className={cn("h-0.5 flex-1 rounded-full", n <= stepNo ? "bg-foreground" : "bg-border")} />)}</div>
@@ -261,7 +261,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
                 <DialogTitle className="text-heading">{sites?.length ? "Where should it go?" : "Where should your app live?"}</DialogTitle>
                 <DialogDescription className="text-ui">{sites?.length ? "Another place for this project, beside the ones it has." : "It gets a link anyone can open. You can add more places later."}</DialogDescription>
               </DialogHeader>
-              <div role="radiogroup" aria-label="Where it goes" className="-mx-1 max-h-[44dvh] space-y-2 overflow-y-auto px-1 py-0.5">
+              <div role="radiogroup" aria-label="Where it goes" className="-mx-1 max-h-[44dvh] space-y-1.5 overflow-y-auto px-1 py-0.5">
                 {ids.map((id, i) => {
                   const tt = targetOf(id);
                   const ext = deployTargets.get(id)?.origin.kind === "extension";
@@ -271,11 +271,9 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
                 })}
               </div>
               {otherRun && <Note>{otherRun} is publishing. This one can go when it's done.</Note>}
-              <button type="button" onClick={() => setStep("handoff")} className="flex items-center gap-1.5 text-ui text-muted-foreground hover:text-foreground">
-                <Sparkles className="size-3.5" /> Let your own coding agent publish it <ChevronRight className="size-3.5" />
-              </button>
             </DialogBody>
             <DialogFooter className="flex-row justify-end">
+              <Button variant="ghost" className="mr-auto text-muted-foreground" onClick={() => setStep("handoff")}><Sparkles className="size-3.5" /> Use your agent</Button>
               <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
               <Button onClick={() => void next()} disabled={downloading || (!t.host && (waitingLinux || runStatus === "running"))}>
                 {downloading || (!t.host && waitingLinux) ? <Spinner /> : !t.host ? <Download className="size-3.5" /> : null}
@@ -506,11 +504,11 @@ const downloadTitle = (id: ProviderId) => (id === "wp-zip" ? "Download wp-conten
 function Choice({ on, onClick, provider, title, badge, good, line }: { on: boolean; onClick: () => void; provider: ProviderId; title: string; badge: string | null; good?: boolean; line: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onClick}
-      className={cn("flex w-full items-center gap-3.5 rounded-xl border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-foreground/70 bg-accent/60" : "hover:bg-accent/40")}>
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", on ? "bg-foreground text-background" : "border bg-secondary")}><Logo provider={provider} className="size-4" /></span>
-      <span className="min-w-0 flex-1 space-y-0.5">
+      className={cn("flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-foreground/70 bg-accent/60" : "hover:bg-accent/40")}>
+      <span className={cn("grid size-8 shrink-0 place-items-center rounded-md", on ? "bg-foreground text-background" : "border bg-secondary")}><Logo provider={provider} className="size-3.5" /></span>
+      <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-sm font-medium">{title}{badge && <span className={cn("rounded-full px-1.5 text-2xs leading-4 font-medium", good ? "bg-ok/15 text-ok-text" : "bg-muted text-muted-foreground")}>{badge}</span>}</span>
-        {line && <span className="block text-ui text-muted-foreground">{line}</span>}
+        {line && <span className="block truncate text-xs text-muted-foreground">{line}</span>}
       </span>
       <span className={cn("size-4 shrink-0 rounded-full border-[1.5px]", on ? "border-[5px] border-foreground" : "border-muted-foreground/50")} />
     </button>
