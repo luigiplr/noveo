@@ -3,7 +3,7 @@
 //
 // The code is the whole secret: "kite-482-lamp-river", three words from the BIP39 English list
 // (2048 words) and three digits, about 43 bits. Anyone who has it can join, so there is nothing
-// else to send: the link is the code in the fragment (#join=kite-482-lamp-river), which never
+// else to send: the link is the code in the fragment (/join#kite-482-lamp-river), which never
 // reaches a server. Everything a stranger could see is derived from it through PBKDF2 (600,000
 // rounds of SHA-256), so a guess costs that much work, and HKDF splits the result into:
 //   - the room id the public Nostr relays see (as Trystero's hash of it): finding a session
@@ -45,8 +45,8 @@ export const shortCode = (code: string) => code.split("-").slice(0, 2).join("-")
  */
 export function parseCode(input: string): string | null {
   let s = input.trim().toLowerCase();
-  const at = s.indexOf("join=");
-  if (at >= 0) s = s.slice(at + 5);
+  const link = /join[=#]/.exec(s); // /join#code, or the older /app#join=code
+  if (link) s = s.slice(link.index + link[0].length);
   s = decodeURIComponent(s.replace(/[&?#].*$/, "")).replace(/[^a-z0-9]+/g, " ").trim();
   const parts = s.split(" ").filter(Boolean);
   const [a, digits, b, c, ...more] = parts;
@@ -56,11 +56,15 @@ export function parseCode(input: string): string | null {
 }
 
 /** The invite link for a code, on this origin. */
-export const linkOf = (code: string, origin = "https://noveo.dev") => `${origin}/app#join=${code}`;
+export const linkOf = (code: string, origin = "https://noveo.dev") => `${origin}/join#${code}`;
 
-/** The code in a URL's fragment (#join=...), or null. It may be a session code or a phone pairing code. */
-export function codeInHash(hash: string): string | null {
-  const m = /(?:^#|&)join=([^&]+)/.exec(hash);
+/**
+ * The code in a URL's fragment, or null. It may be a session code or a phone pairing code. On
+ * /join the fragment is the bare code (/join#kite-482-lamp-river); anywhere, the older #join=code
+ * form still works, for links already sent.
+ */
+export function codeInHash(hash: string, path = ""): string | null {
+  const m = /(?:^#|&)join=([^&]+)/.exec(hash) ?? (/^\/join\/?$/.test(path) ? /^#([^&]+)/.exec(hash) : null);
   return m ? (parseCode(m[1]!) ?? parsePairCode(m[1]!)) : null;
 }
 
@@ -81,8 +85,8 @@ export function newPairCode(): string {
 /** A pairing code from what someone typed (any case, spaces or dashes, O/I/L read as 0/1/1), or null. */
 export function parsePairCode(input: string): string | null {
   let s = input.trim();
-  const at = s.toLowerCase().indexOf("join=");
-  if (at >= 0) s = s.slice(at + 5).replace(/[&?#].*$/, "");
+  const link = /join[=#]/i.exec(s);
+  if (link) s = s.slice(link.index + link[0].length).replace(/[&?#].*$/, "");
   const folded = s.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(folded) ? folded : null;
 }

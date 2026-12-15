@@ -23,13 +23,16 @@ test("a code is read from what people type or paste", () => {
   assert.equal(parseCode("kite-482-lamp-river"), "kite-482-lamp-river");
   assert.equal(parseCode(linkOf("kite-482-lamp-river")), "kite-482-lamp-river");
   assert.equal(parseCode("noveo.dev/app#join=kite-482-lamp-river&x=1"), "kite-482-lamp-river");
+  assert.equal(parseCode("https://noveo.dev/join#kite-482-lamp-river"), "kite-482-lamp-river");
   assert.equal(parseCode("kite-482"), null);
   assert.equal(parseCode("kite-48-lamp-river"), null);
   assert.equal(parseCode("kite-482-lamp-notaword"), null);
   assert.equal(codeInHash("#join=kite-482-lamp-river"), "kite-482-lamp-river");
   assert.equal(codeInHash("#other"), null);
+  assert.equal(codeInHash("#kite-482-lamp-river", "/join"), "kite-482-lamp-river");
+  assert.equal(codeInHash("#kite-482-lamp-river", "/app"), null);
   assert.equal(shortCode("kite-482-lamp-river"), "kite-482");
-  assert.equal(linkOf("kite-482-lamp-river", "http://localhost:5173"), "http://localhost:5173/app#join=kite-482-lamp-river");
+  assert.equal(linkOf("kite-482-lamp-river", "http://localhost:5173"), "http://localhost:5173/join#kite-482-lamp-river");
 });
 
 test("one code gives the same keys everywhere; another code gives others", async () => {
