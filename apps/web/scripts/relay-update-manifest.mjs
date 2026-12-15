@@ -21,7 +21,7 @@ export function updateManifest(dir, tag) {
     notes: `Noveo Relay ${version}`,
     pub_date: new Date().toISOString(),
     // macOS is deliberately absent: the cluster's notarization lane (infra's
-    // dags/v0id-relay-release.yaml, started by hand with REF=<tag>; this repo has no webhook to it)
+    // dags/v0id-relay-release.yaml, which this repo's webhook starts on the same relay-v* tag)
     // signs and staples the app, signs its updater bundle and adds the darwin entries. Never offer
     // an unsigned update.
     platforms: {
