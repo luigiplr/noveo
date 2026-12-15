@@ -7,7 +7,7 @@ import { writeFiles, type PickedFile } from "@/importDir";
 import { hostState, onHost, restoreBackup, siteSaved } from "./host";
 import { slugOf, starterFiles, startNeedsSlug } from "./starter";
 import { DEFAULT_PHP, type FileEntry, type PhpVersion, type RestoreResult, type WpSettings, type WpStart } from "./protocol";
-import { syncProject } from "./sync";
+import { asAlreadySent } from "./sync";
 
 const enc = new TextEncoder();
 
@@ -73,9 +73,8 @@ export async function restoreIntoNewProject(name: string, file: File, opts: { ph
   // The site saves to the host's storage while the code goes onto the disk: both before done.
   const t = performance.now();
   const took = (what: string) => () => console.info(`[wp] restore: ${what} ${((performance.now() - t) / 1000).toFixed(1)}s`);
-  await Promise.all([writeCode(result.files).then(took("code onto the disk")), siteSaved().then(took("site saved"))]);
-  const id = getState().projectId;
-  if (id) await syncProject(id, true);
+  const id = getState().projectId ?? "";
+  await Promise.all([asAlreadySent(id, () => writeCode(result.files)).then(took("code onto the disk")), siteSaved().then(took("site saved"))]);
   opts.onStep?.("done");
   return result;
 }
@@ -113,9 +112,8 @@ export async function pullLiveSite(site: string, onStep?: (step: "files" | "data
   const tree: Record<string, Uint8Array> = { "database.sql": sql };
   for (const f of files) tree[`wp-content/${f.path}`] = f.data;
   const result = await restoreBackup(`${new URL(site).hostname}.zip`, zipSync(tree, { level: 0 }), true);
-  await Promise.all([writeCode(result.files), siteSaved()]);
-  const id = getState().projectId;
-  if (id) await syncProject(id, true);
+  const id = getState().projectId ?? "";
+  await Promise.all([asAlreadySent(id, () => writeCode(result.files)), siteSaved()]);
   onStep?.("done");
   return result;
 }

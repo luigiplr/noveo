@@ -20,6 +20,8 @@ let known = new Map<string, string>();
 let forProject: string | null = null;
 let running: Promise<void> | null = null;
 let again = false;
+/** While above 0, no sync starts: code is going onto the disk that the site already has. */
+let held = 0;
 
 const pruneExpr = `\\( ${PRUNE.map((p) => `-path ${p}`).join(" -o ")} \\) -prune -o`;
 
@@ -79,6 +81,7 @@ async function once(project: string, full: boolean) {
 
 /** Sends what changed (everything, with `full`) for the open project. One at a time; a call during one runs once after it. */
 export function syncProject(project: string, full = false): Promise<void> {
+  if (held) return Promise.resolve();
   if (running) { again = true; return running; }
   const run = (async () => {
     do {
@@ -89,6 +92,23 @@ export function syncProject(project: string, full = false): Promise<void> {
   })();
   running = run.finally(() => { running = null; });
   return running;
+}
+
+/**
+ * Runs `write`, which puts code on the disk that the site already has (a restore's), with syncs
+ * held; then counts what the disk holds as sent. Otherwise the next sync sends every file back
+ * into the site, which writes and saves them all a second time.
+ */
+export async function asAlreadySent(project: string, write: () => Promise<void>): Promise<void> {
+  held++;
+  try {
+    await running?.catch(() => {});
+    await write();
+    known = await scan();
+    forProject = project;
+  } finally {
+    held--;
+  }
 }
 
 /** Forgets what was sent (another project opened, or the host started over). */
