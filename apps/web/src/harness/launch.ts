@@ -12,6 +12,7 @@ import { CLIS, type CliId } from "./catalog";
 import { anthropicBase, gatewayKey, gatewayWith, type Gateway } from "./gateways";
 import { cliBin, ensureTools, prepareCli } from "./install";
 import { harnessState, modelFor } from "./state";
+import { opencodeSignIns, piSignIns, signInsFor } from "./signIns";
 
 const keyOf = (p: PresetId) => (isConfigured(p) ? configFor(p).apiKey.trim() : "");
 
@@ -32,6 +33,9 @@ const signedInToClaude = () => !!claudeSignIn()?.status().signedIn;
 export function routeFor(id: CliId): Route | null {
   const c = CLIS[id];
   const keys = Object.entries(c.keys).filter(([p]) => keyOf(p as PresetId)).map(([p]) => presetOf(p as PresetId).label);
+  // pi and OpenCode also run on the person's sign-ins (./signIns.ts), beside their keys.
+  const signIns = id === "pi" || id === "opencode" ? signInsFor(id).map((p) => `${p.label} sign-in`) : [];
+  if (signIns.length) { const all = [...keys.map((k) => `${k} key`), ...signIns]; return { via: "key", label: `your ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]}` }; }
   if (keys.length) return { via: "key", label: keys.length > 1 ? `your ${keys.slice(0, -1).join(", ")} and ${keys.at(-1)} keys` : `your ${keys[0]} key` };
   if (id === "claude" && signedInToClaude()) return { via: "signin", label: "your Claude sign-in" };
   const g = c.provider ? gatewayWith(c.provider) : harnessState().gateways[0] ?? null;
@@ -117,11 +121,20 @@ async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: st
       // OpenCode's Anthropic and OpenAI providers, pointed at the gateway when that's the route.
       const options = g ? { baseURL: g.base, apiKey: key } : null;
       const claude = g?.anthropic.find((m) => /sonnet/.test(m)) ?? g?.anthropic[0];
-      const config = { ...OPENCODE_DEFAULTS, ...(options ? { provider: { anthropic: { options }, openai: { options } } } : {}), ...(claude ? { model: `anthropic/${claude}` } : {}) };
-      return { args: c.args(model), env: { ...(g ? {} : keysFor(id)), OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } };
+      // Or its keys and the person's sign-ins, each sign-in a provider of its own; one starts it when there's no key.
+      const s = g ? null : await opencodeSignIns();
+      const keys = g ? {} : keysFor(id);
+      const start = claude ? `anthropic/${claude}` : !model && !Object.keys(keys).length ? s?.model : null;
+      const config = { ...OPENCODE_DEFAULTS, ...(options || s ? { provider: { ...(options ? { anthropic: { options }, openai: { options } } : {}), ...s?.provider } } : {}), ...(start ? { model: start } : {}) };
+      return { args: c.args(model), env: { ...keys, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } };
     }
-    case "pi":
-      return { args: c.args(model), env: g ? { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key } : keysFor(id) };
+    case "pi": {
+      if (g) return { args: c.args(model), env: { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key } };
+      // Its keys and the person's sign-ins; a sign-in's model starts it when nothing else would give it one.
+      const keys = keysFor(id), s = await piSignIns();
+      const own = Object.keys(keys).length || s.env.ANTHROPIC_OAUTH_TOKEN || s.env.NOVEO_SIGNIN_OPENAI;
+      return { args: c.args(model || (own ? "" : s.model ?? "")), env: { ...keys, ...s.env } };
+    }
   }
 }
 
