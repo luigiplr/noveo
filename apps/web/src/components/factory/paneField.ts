@@ -528,6 +528,8 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       // A state's DOM leaves only its own boxes: keep the last of the others, so a morph out of a state stays where it was.
       const next: PaneLayout = { ...boxes };
       for (const k of ["mark", "word", "box", "caption", "term"] as const) if (l[k]) (next as Record<string, unknown>)[k] = l[k];
+      // The bar belongs to the boot that shows it: never kept for a state without one.
+      next.meter = l.meter;
       terminal.setBox(next.term);
       // The examples belong to the box that names them: a box without data-uis is the web's.
       if (l.box) next.uis = l.uis;
