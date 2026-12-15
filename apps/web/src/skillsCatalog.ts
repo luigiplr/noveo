@@ -159,10 +159,10 @@ const ready: Promise<void> = Promise.all([
   users = u ?? [];
   changed();
 });
-// Installed packages' skills (src/ext/activate.ts) are listed once the saved state is in; a
+// Installed packages' skills (src/plugins/activate.ts) are listed once the saved state is in; a
 // slow or failed start holds nothing up for more than a few seconds.
 const withPackages: Promise<void> = ready.then(() => Promise.race([
-  import("./ext/activate").then((m) => m.activatePackages()),
+  import("./plugins/activate").then((m) => m.activatePlugins()),
   new Promise<void>((r) => setTimeout(r, 4000)),
 ])).catch((e) => console.warn("[skills] packages:", e));
 export const skillsReady = () => withPackages;

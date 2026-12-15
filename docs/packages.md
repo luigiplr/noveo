@@ -25,7 +25,7 @@ Your `package.json` is the manifest. Three things make it a Noveo package:
   API version it runs (1.0.0 today).
 - The `noveo` key is optional. It holds the display name, up to three categories, the
   permissions and hosts your extensions need, and where each part lives if you don't use the
-  folders below. `apps/web/src/ext/manifest.ts` has the full schema.
+  folders below. `apps/web/src/plugins/manifest.ts` has the full schema.
 
 ## Parts
 
@@ -58,7 +58,7 @@ folder's name and its `package.json` description. `template.json` isn't copied i
 Leave out `node_modules`, `.next` and `next.config.*`: Noveo skips the first two and supplies its
 own config for the preview. A Next.js template whose dependencies are all ones the Noveo starter
 already has, at the same versions, opens at once with no install. The list is in
-`apps/web/src/ext/warmStarter.ts`. Anything more works too, it just installs first.
+`apps/web/src/plugins/warmStarter.ts`. Anything more works too, it just installs first.
 
 ### Skills
 
@@ -103,7 +103,7 @@ A theme styles the apps people build in Noveo. It doesn't change how Noveo looks
 Applying one writes Tailwind tokens (`--color-brand`, `--font-display`, `--radius-lg`) into the
 project's `apps/web/app/globals.css`, imports the fonts in its layout, adds them to its `package.json`,
 and adds a Theme section to its `apps/web/DESIGN.md`, which the agent follows. Applying another replaces
-it. Fonts must be ones the starter has installed (the list is in `apps/web/src/ext/themes.ts`), so they
+it. Fonts must be ones the starter has installed (the list is in `apps/web/src/plugins/themes.ts`), so they
 work offline. Themes are for Next.js projects for now.
 
 ### Extensions
@@ -152,7 +152,7 @@ make sense to any agent, and mention `noveo-mcp call` in a skill if shell agents
 
 Publish to npm with the `noveo-package` keyword, or add the `noveo-package` topic to a public
 GitHub repo. The hub picks up new packages and versions about every 30 minutes. Listings are
-made by their authors and aren't reviewed, except the few in `apps/web/src/ext/featured.json`.
+made by their authors and aren't reviewed, except the few in `apps/web/src/plugins/featured.json`.
 
 Installs are pinned: an exact npm version, checked against npm's published integrity hash, or
 a git commit, with each file checked against that commit. The files are kept in the browser,

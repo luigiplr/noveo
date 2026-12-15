@@ -1,5 +1,5 @@
 // A typed registry keyed by string id: what Noveo ships registers here as built-ins, and an
-// extension's contributions (src/ext/) register beside them under its own name. Deploy targets
+// extension's contributions (src/plugins/) register beside them under its own name. Deploy targets
 // (src/deploy/targets.ts), backends (src/backend/registry.ts) and project kinds (src/kinds.ts)
 // each have one. Import-free, so it runs under `node --test`.
 //

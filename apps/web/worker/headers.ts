@@ -10,7 +10,7 @@
 //   the Service Worker, which sets their headers itself, so this policy doesn't reach them.
 /**
  * The extension sandbox's origin (worker/sandbox, on workers.dev): the app frames
- * /ext-sandbox.html from it (src/ext/host.ts), so it's in frame-src. Empty until it's
+ * /ext-sandbox.html from it (src/plugins/host.ts), so it's in frame-src. Empty until it's
  * deployed; while empty, extensions don't start in production.
  */
 export const EXT_SANDBOX_ORIGIN = "https://noveo-ext-sandbox.client-factory-poc.workers.dev";

@@ -3,7 +3,7 @@
 // links, the install link, and where to report it. Text from the package (its description) is
 // rendered as text, never as HTML. The site is a static export: every package in the index is
 // prerendered at build, so a newly listed one gets its page with the next deploy.
-import { installLink, pagePath, parseSource } from "@/ext/source";
+import { installLink, pagePath, parseSource } from "@/plugins/source";
 import { clip, keywords, openGraph } from "@/seo";
 import { entryById, hubEntries, idFromSegments, reportUrl, segmentsOf } from "@/landing/hub/data";
 import { CopyLink } from "@/landing/hub/CopyLink";
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: { params: Params }) {
   return { title, description, alternates: { canonical: path }, keywords: keywords(...new Set(own)), openGraph: openGraph(title, description, path) };
 }
 
-export default async function PackagePage({ params }: { params: Params }) {
+export default async function PluginPage({ params }: { params: Params }) {
   const id = idFromSegments((await params).name);
   const e = id ? await entryById(id) : null;
   if (!e) return <NotListed what="package" />;

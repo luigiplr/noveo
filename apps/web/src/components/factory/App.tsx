@@ -39,7 +39,7 @@ import { OPEN_SETTINGS_EVENT } from "@/backend/command";
 import { ShareButton } from "./collab/People";
 import { FollowButton } from "./collab/Pointers";
 import { StatusDot } from "@/components/ui/status-dot";
-import { ExtensionPaneSlots, PackageDialogs, PackagesButton, paneTabs, useExtensionPanes } from "./packages/AppParts";
+import { PluginPaneSlots, PluginDialogs, PluginsButton, paneTabs, usePluginPanes } from "./plugins/AppParts";
 import { useCliHarness } from "./harness/useCliHarness";
 import { harnessName } from "@/harness/catalog";
 import { HarnessMark } from "./harness/HarnessMark";
@@ -136,7 +136,7 @@ export function App() {
   // tab gives way to the next one, the left pane takes the space once all three are out, and
   // a tab that comes back shows.
   const pops = usePopouts();
-  const panes = useExtensionPanes();
+  const panes = usePluginPanes();
   // A package's pane that went away (turned off, removed) gives its place back to the preview.
   useEffect(() => { if (panes && tab.startsWith("ext:") && !panes.some((p) => p.key === tab)) setTab("preview"); });
   const RIGHT: SideTab[] = ["preview", "linux", "files"];
@@ -227,7 +227,7 @@ export function App() {
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
       <Invite />
-      <PackageDialogs />
+      <PluginDialogs />
     </>
   );
 
@@ -333,7 +333,7 @@ export function App() {
               <PopoutSlot id="preview" className="absolute inset-0" hidden={shown !== "preview"} chrome={<><ProjectToolbar next={<PreviewToolbar />} /><FullscreenButton /></>}><ProjectPreview /></PopoutSlot>
               <PopoutSlot id="linux" className="absolute inset-0" hidden={shown !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={shown === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
               <PopoutSlot id="files" className="absolute inset-0" hidden={shown !== "files"}><FilesPane active={shown === "files" || pops.has("files")} /></PopoutSlot>
-              <ExtensionPaneSlots panes={panes} tab={shown} popped={pops.has} />
+              <PluginPaneSlots panes={panes} tab={shown} popped={pops.has} />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -428,7 +428,7 @@ function TopBar({ onOpenSettings, onOpenAccount }: { onOpenSettings: () => void;
       <Status />
       <div className="ml-auto flex items-center gap-0.5">
         <ShareButton />
-        <PackagesButton />
+        <PluginsButton />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={onOpenSettings} aria-label="Settings">

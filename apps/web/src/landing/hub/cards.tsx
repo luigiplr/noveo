@@ -2,9 +2,9 @@
 // a package's card, a template's card and preview, and each kind's name and icon. No hooks and
 // nothing heavy, so the catalog can import it without pulling in the page frame.
 import { Book, LayoutTemplate, Palette, Puzzle, Slash, type LucideIcon } from "lucide-react";
-import type { IndexEntry } from "@/ext/hubIndex";
-import type { PartKind } from "@/ext/manifest";
-import { installLink, pagePath, parseSource } from "@/ext/source";
+import type { IndexEntry } from "@/plugins/hubIndex";
+import type { PartKind } from "@/plugins/manifest";
+import { installLink, pagePath, parseSource } from "@/plugins/source";
 import { CopyLink } from "./CopyLink";
 
 const KIND_LABEL: Record<string, string> = { extensions: "Extensions", skills: "Skills", templates: "Templates", prompts: "Prompts", themes: "Themes" };

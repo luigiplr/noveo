@@ -3,7 +3,7 @@
 import "./ui/theme";
 import "./ui/staleBuild";
 import { App } from "./components/factory/App";
-import { captureDeepLink } from "./ext/deepLink";
+import { captureDeepLink } from "./plugins/deepLink";
 
 // ?install= and ?template= from the public package pages: kept for the UI, never acted on alone.
 captureDeepLink();

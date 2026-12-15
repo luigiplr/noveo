@@ -1,8 +1,8 @@
-// The public package pages' data: the hub index (src/ext/hubIndex.ts), read on the server
+// The public package pages' data: the hub index (src/plugins/hubIndex.ts), read on the server
 // (at build for the prerendered pages, then in the Worker with the page's revalidate). An
 // index that can't be read reads as empty, so a page still renders.
-import { HUB, loadIndex, type IndexEntry } from "@/ext/hubIndex";
-import { parseSource } from "@/ext/source";
+import { HUB, loadIndex, type IndexEntry } from "@/plugins/hubIndex";
+import { parseSource } from "@/plugins/source";
 
 let cached: { at: number; entries: IndexEntry[] } | null = null;
 const FRESH_MS = 5 * 60_000;

@@ -28,7 +28,7 @@ const builtAs = (kind?: string) => kind === "wordpress" ? "It's built as WordPre
 import { ErrorBanner, SetupCard, setupOf, useSetup } from "./chat/Setup";
 import { QuestionCard } from "./chat/Question";
 import { TodoCard } from "./chat/TodoCard";
-import { SecretRequestCard } from "./packages/SecretRequestCard";
+import { SecretRequestCard } from "./plugins/SecretRequestCard";
 import { PublishRequestCard } from "./deploy/PublishRequestCard";
 import { cn } from "@/ui/utils";
 import { MarkdownText } from "./chat/Markdown";

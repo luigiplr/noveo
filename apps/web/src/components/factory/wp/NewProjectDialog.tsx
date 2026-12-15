@@ -25,8 +25,8 @@ import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 import { createFrameworkProject } from "@/frameworkProject";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
-import { TemplateStart, useTemplates, type TemplatePick } from "../packages/TemplateStart";
-import { extensionStart } from "@/ext/contributions";
+import { TemplateStart, useTemplates, type TemplatePick } from "../plugins/TemplateStart";
+import { extensionStart } from "@/plugins/contributions";
 import { CHOICE_CARD } from "../choiceCard";
 
 // The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
@@ -92,13 +92,13 @@ export function NewProjectDialog() {
     setBusy(true);
     try {
       if (current.id === "template" && template) {
-        const { installTemplate } = await import("@/ext/templates");
+        const { installTemplate } = await import("@/plugins/templates");
         await installTemplate(template.spec, template.slug, { name: title, log: (l) => console.info("[template]", l) });
       } else if (fromExt?.tool) {
         // A package's project type: a new project, then its tool sets it up in the sandbox.
-        const { runExtensionTool } = await import("@/ext/contributions");
+        const { runPluginTool } = await import("@/plugins/contributions");
         await newProject(title);
-        await runExtensionTool(fromExt.pkg, fromExt.tool, { name: title, start: current.id });
+        await runPluginTool(fromExt.pkg, fromExt.tool, { name: title, start: current.id });
       } else if (wp) await createWordPressProject(title, current.id as "plugin" | "theme" | "empty", php);
       else if (isFrameworkKind(kind)) await createFrameworkProject(title, kind);
       else await newProject(title);

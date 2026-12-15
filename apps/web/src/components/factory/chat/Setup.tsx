@@ -13,7 +13,7 @@ export { setupOf, type Setup };
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
 import { onOwnersAi, useCollab } from "@/collab/session";
-import { openSettingsPage } from "../packages/openSettings";
+import { openSettingsPage } from "../plugins/openSettings";
 
 export const useSetup = () => {
   const setup = setupOf(useFactory((s) => s.settings));

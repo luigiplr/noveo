@@ -1,6 +1,6 @@
 // noveo.dev/sitemap.xml: the site's pages, every stack's page (/build/<slug>), every package page and every template page from
 // the hub index (src/landing/hub/data.ts).
-import { pagePath, parseSource } from "@/ext/source";
+import { pagePath, parseSource } from "@/plugins/source";
 import { hubEntries } from "@/landing/hub/data";
 import { PLATFORMS } from "@/landing/platforms";
 

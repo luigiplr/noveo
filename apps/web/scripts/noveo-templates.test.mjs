@@ -7,11 +7,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/ext/manifest.ts");
-const { resolveParts } = await import("../src/ext/parts.ts");
-const { partFilePaths } = await import("../src/ext/partFiles.ts");
-const { TemplateMetaSchema } = await import("../src/ext/templates.ts");
-const { onWarmStarter } = await import("../src/ext/warmStarter.ts");
+const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/plugins/manifest.ts");
+const { resolveParts } = await import("../src/plugins/parts.ts");
+const { partFilePaths } = await import("../src/plugins/partFiles.ts");
+const { TemplateMetaSchema } = await import("../src/plugins/templates.ts");
+const { onWarmStarter } = await import("../src/plugins/warmStarter.ts");
 
 const ROOT = fileURLToPath(new URL("../../../packages/", import.meta.url));
 const names = ["noveo-devcanvas", "noveo-agentflow", "noveo-swarmkit", "noveo-tempo", "noveo-vantage", "noveo-northstar", "noveo-morgan-lee", "noveo-release-notes", "noveo-form-function"];

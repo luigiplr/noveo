@@ -5,8 +5,8 @@
 // (hub.noveo.dev allows noveo.dev's origin). Every filter is still a plain link or a GET form,
 // so each view has its own URL.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { HUB, loadIndex, queryFrom, queryIndex, SORTS, type IndexEntry, type Query } from "@/ext/hubIndex";
-import type { PartKind } from "@/ext/manifest";
+import { HUB, loadIndex, queryFrom, queryIndex, SORTS, type IndexEntry, type Query } from "@/plugins/hubIndex";
+import type { PartKind } from "@/plugins/manifest";
 import { allTemplates, kindLabel, PackageCard, TemplateCard, variantOf } from "./cards";
 
 const SORT_LABEL: Record<(typeof SORTS)[number], string> = { downloads: "Popular", recent: "New", az: "A–Z" };

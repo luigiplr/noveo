@@ -2,7 +2,7 @@
 // carry one (the hub index lists each package's template folders). Its button opens the app
 // with New project and this template picked (/app?template=<slug>); nothing installs without
 // the person's say-so.
-import { parseSource, pagePath } from "@/ext/source";
+import { parseSource, pagePath } from "@/plugins/source";
 import { hubEntries, reportUrl, templateBySlug } from "@/landing/hub/data";
 import { CopyLink } from "@/landing/hub/CopyLink";
 import { TemplatePreview, templateImage, variantOf } from "@/landing/hub/cards";

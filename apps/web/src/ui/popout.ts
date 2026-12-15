@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
-/** A built-in pane, or a package's (`ext:<package id>#<pane id>`, src/ext/contributions.ts). */
+/** A built-in pane, or a package's (`ext:<package id>#<pane id>`, src/plugins/contributions.ts). */
 export type PaneId = "preview" | "linux" | "files" | "devtools" | `ext:${string}`;
 export type PopKind = "window" | "pip";
 

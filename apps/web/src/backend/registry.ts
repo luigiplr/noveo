@@ -1,6 +1,6 @@
 // Backends a project can link to (Settings → Backend), one registry entry each. Supabase and
 // Neon are built in and registered here; an extension's backends register beside them
-// (src/ext/). The connect flows stay in ./connect.ts and BackendSettings.tsx; what run_sql,
+// (src/plugins/). The connect flows stay in ./connect.ts and BackendSettings.tsx; what run_sql,
 // the agent's line and disconnecting need is read from here.
 import { Registry } from "@/registry";
 import { backendLine, dashboardUrl, ENV_NAMES, PROVIDER_LABEL, TOKEN_URL, type BackendLink } from "./format";

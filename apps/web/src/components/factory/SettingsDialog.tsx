@@ -30,7 +30,7 @@ import { AgentSettings } from "./AgentSettings";
 import { MemorySettings } from "./MemorySettings";
 import { LinuxSettings } from "./LinuxSettings";
 import { BackendSettings } from "./BackendSettings";
-import { PackagesSettings } from "./packages/PackagesSettings";
+import { PluginsSettings } from "./plugins/PluginsSettings";
 import { relayRequired } from "@/ui/modelNetwork";
 import { onOwnersAi, useCollab } from "@/collab/session";
 import { SetByOwner } from "./collab/SetByOwner";
@@ -213,7 +213,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
             ) : section === "backend" ? (
               <BackendSettings />
             ) : section === "packages" ? (
-              <PackagesSettings />
+              <PluginsSettings />
             ) : (
               <div className="space-y-5">
                 {!chosen && <ProviderList

@@ -553,8 +553,8 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
   const [loaded, user, exts, backend, host] = await Promise.all([
     browserTools(route, ui),
     import("./mcp/userServers").then((m) => m.userMcpTools()).catch((e) => { console.warn("[mcp]", e); return null; }),
-    // Installed extensions, each in its sandbox (src/ext/agentTools.ts).
-    import("./ext/agentTools").then((m) => m.extensionMcpTools()).catch((e) => { console.warn("[ext]", e); return null; }),
+    // Installed extensions, each in its sandbox (src/plugins/agentTools.ts).
+    import("./plugins/agentTools").then((m) => m.pluginMcpTools()).catch((e) => { console.warn("[ext]", e); return null; }),
     // Settings → Backend: the connected Supabase or Neon project's line and run_sql (src/backend/connect.ts).
     import("./backend/connect").then(async (m) => ({ line: await m.backendPrompt(), tools: await m.backendTools((p) => ui.changed(p)) })).catch(() => ({ line: "", tools: [] })),
     // Pairing alone grants nothing: these tools exist only while Relay's signed health confirms

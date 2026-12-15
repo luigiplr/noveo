@@ -1,7 +1,7 @@
 // noveo.dev/packages: the package catalog. The site is a static export, so this is prerendered
 // from the hub index at build (src/landing/hub/data.ts); PackagesBrowser applies the URL's
 // ?q=&type=&sort=&page= in the browser and refreshes from hub.noveo.dev.
-import { PART_KINDS } from "@/ext/manifest";
+import { PART_KINDS } from "@/plugins/manifest";
 import { hubEntries } from "@/landing/hub/data";
 import { keywords, openGraph } from "@/seo";
 import { GUIDE, HubShell, Sky } from "@/landing/hub/HubShell";

@@ -2,7 +2,7 @@
 // Markdown, for answer engines and agents. Built from the same data as the pages (src/seo.ts, the
 // stacks in src/landing/platforms.ts, the hub index), so it can't drift from them. The full one
 // adds what each stack's page says: what it does, where a project starts, and how it ships.
-import { pagePath, parseSource } from "@/ext/source";
+import { pagePath, parseSource } from "@/plugins/source";
 import { hubEntries } from "@/landing/hub/data";
 import { PLATFORMS } from "@/landing/platforms";
 import { application, GITHUB, SITE } from "@/seo";

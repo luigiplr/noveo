@@ -1,6 +1,6 @@
 // The extension sandbox's Worker (worker/sandbox/wrangler.jsonc, on workers.dev): it serves
 // public/ext-sandbox.html, the ext-apps sandbox proxy, from an origin of its own so nothing an
-// extension runs shares an origin or a site with noveo.dev (src/ext/host.ts frames it; its
+// extension runs shares an origin or a site with noveo.dev (src/plugins/host.ts frames it; its
 // origin goes in worker/headers.ts EXT_SANDBOX_ORIGIN). Every other path is a 404.
 import PAGE from "../../public/ext-sandbox.html";
 

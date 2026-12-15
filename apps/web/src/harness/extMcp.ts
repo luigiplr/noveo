@@ -1,6 +1,6 @@
 // Installed packages' extensions for the CLI harnesses: each extension that is on becomes a
 // stdio MCP server in the CLI's own config, run by the noveo-mcp host command, which bridges it
-// to the extension's sandbox in the page (src/ext/guestMcp.ts). Claude Code takes --mcp-config,
+// to the extension's sandbox in the page (src/plugins/guestMcp.ts). Claude Code takes --mcp-config,
 // Codex `-c mcp_servers.*`, OpenCode its config's `mcp`. pi has no MCP client: it reaches the
 // same servers through `noveo-mcp call` in its shell, as any program can.
 import type { CliId } from "./catalog";
@@ -12,7 +12,7 @@ export async function withExtensions(id: CliId, launch: Launch): Promise<Launch>
   let names: string[];
   let command: string;
   try {
-    const m = await import("@/ext/guestMcp");
+    const m = await import("@/plugins/guestMcp");
     names = (await m.guestServers()).map((s) => s.name);
     if (!names.length) return launch;
     await m.addGuestMcp();

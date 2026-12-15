@@ -1,6 +1,6 @@
 // Every skill the agent can read, from every MCP server that serves the skills extension
 // (io.modelcontextprotocol/skills): Noveo's own guides (./skillsServer.ts, in the page), the
-// person's connections (./userServers.ts) and installed extensions (src/ext/). Each server's
+// person's connections (./userServers.ts) and installed extensions (src/plugins/). Each server's
 // skills are listed with the SDK's SkillsClient, shown in Settings → Skills under their source
 // (setRemoteSkills), and read on demand by read_skill, every file checked against the digest
 // its server listed. Turning one off in Settings hides it from the index and from read_skill.

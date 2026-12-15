@@ -1,7 +1,7 @@
 // Where a project can be deployed: one registry entry per target. Noveo's own hosting (Pro),
 // Vercel, Cloudflare, Railway and the .zip download are built in and registered here, and so
 // are a WordPress project's two (its linked live site, its wp-content); an extension's deploy
-// targets register beside them (src/ext/). Each target names the project kinds it serves, and
+// targets register beside them (src/plugins/). Each target names the project kinds it serves, and
 // its code loads only when it deploys.
 import { Registry } from "@/registry";
 import { accountState, PRO_LIVE } from "@/account/session";

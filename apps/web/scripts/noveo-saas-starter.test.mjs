@@ -1,5 +1,5 @@
 // The example package in packages/noveo-saas-starter, checked with Noveo's own manifest parser
-// and part rules (src/ext/), so what's in the repo is what a published copy would install.
+// and part rules (src/plugins/), so what's in the repo is what a published copy would install.
 //   node --test scripts/noveo-saas-starter.test.mjs
 import "./ts-resolve.mjs";
 import { test } from "node:test";
@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/ext/manifest.ts");
-const { resolveParts } = await import("../src/ext/parts.ts");
-const { partFilePaths } = await import("../src/ext/partFiles.ts");
-const { ThemeSchema } = await import("../src/ext/themes.ts");
-const { TemplateMetaSchema } = await import("../src/ext/templates.ts");
-const { parsePrompt } = await import("../src/ext/prompts.ts");
-const { onWarmStarter } = await import("../src/ext/warmStarter.ts");
+const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/plugins/manifest.ts");
+const { resolveParts } = await import("../src/plugins/parts.ts");
+const { partFilePaths } = await import("../src/plugins/partFiles.ts");
+const { ThemeSchema } = await import("../src/plugins/themes.ts");
+const { TemplateMetaSchema } = await import("../src/plugins/templates.ts");
+const { parsePrompt } = await import("../src/plugins/prompts.ts");
+const { onWarmStarter } = await import("../src/plugins/warmStarter.ts");
 
 const DIR = fileURLToPath(new URL("../../../packages/noveo-saas-starter/", import.meta.url));
 const walk = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

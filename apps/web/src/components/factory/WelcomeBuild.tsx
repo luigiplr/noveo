@@ -3,7 +3,7 @@
 // The choice becomes the first project's kind as the welcome closes (src/ui/firstProject.ts).
 // The stacks come from the project kind registry (src/kinds.ts), as in the New project dialog.
 import { useEffect, useState } from "react";
-import { clearPendingLink, pendingLink } from "@/ext/deepLink";
+import { clearPendingLink, pendingLink } from "@/plugins/deepLink";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { AppWindow, Check, Smartphone, type LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";

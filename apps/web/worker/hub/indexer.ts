@@ -1,8 +1,8 @@
 // The package hub's indexer: every 30 minutes (a Cron Trigger, infra/hub.tf) it merges npm's
 // search for the keyword noveo-package and GitHub's search for the topic noveo-package, checks
-// each manifest with the same zod schema the tab uses (src/ext/manifest.ts), records the exact
+// each manifest with the same zod schema the tab uses (src/plugins/manifest.ts), records the exact
 // version or commit, monthly downloads, publish time and part counts, and writes the index in
-// pages (src/ext/hubIndex.ts) to R2, where the tab and the public pages read it.
+// pages (src/plugins/hubIndex.ts) to R2, where the tab and the public pages read it.
 //
 // Self-listing, no review gate: anything that lists itself and has a valid manifest is listed;
 // forks, archived repos and invalid manifests are left out. featured.json marks the reviewed
@@ -19,11 +19,11 @@
 // npm: the registry's search, with packages.ecosyste.ms as a fallback when it fails.
 //
 // Everything it touches is passed in (IndexerDeps), so it runs under `node --test`.
-import { REVIEWED, versionInfo } from "../../src/ext/catalog";
-import { paginate, type IndexEntry } from "../../src/ext/hubIndex";
-import { isCompatible, KEYWORD, parseManifest, type Manifest } from "../../src/ext/manifest";
-import { countParts, partTypes, resolveParts, type Parts } from "../../src/ext/parts";
-import { formatSource, packageId, type Source } from "../../src/ext/source";
+import { REVIEWED, versionInfo } from "../../src/plugins/catalog";
+import { paginate, type IndexEntry } from "../../src/plugins/hubIndex";
+import { isCompatible, KEYWORD, parseManifest, type Manifest } from "../../src/plugins/manifest";
+import { countParts, partTypes, resolveParts, type Parts } from "../../src/plugins/parts";
+import { formatSource, pluginId, type Source } from "../../src/plugins/source";
 import { githubHead } from "./gitRefs";
 
 export type Store = {
@@ -66,7 +66,7 @@ const slug = (s: string) => s.toLowerCase().replace(/^@[^/]+\//, "").replace(/[^
 function entryFor(source: Source, m: Manifest, files: string[], extra: { downloads: number; published: string; stars?: number; description?: string }): IndexEntry {
   const parts: Parts = resolveParts(m, files);
   return {
-    id: packageId(source),
+    id: pluginId(source),
     source: formatSource(source),
     name: m.name,
     displayName: m.noveo.displayName,

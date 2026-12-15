@@ -1,4 +1,4 @@
-// packages/noveo-sculta, checked with Noveo's own manifest parser and part rules (src/ext/):
+// packages/noveo-sculta, checked with Noveo's own manifest parser and part rules (src/plugins/):
 // its extension keeps its WebAssembly, asks only to write files, and its skill parses. The
 // extension itself is build output; packages/noveo-sculta's own `npm test` runs it.
 //   node --test scripts/noveo-sculta.test.mjs
@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/ext/manifest.ts");
-const { resolveParts } = await import("../src/ext/parts.ts");
-const { partFilePaths } = await import("../src/ext/partFiles.ts");
+const { parseManifest, isCompatible, requested, KEYWORD } = await import("../src/plugins/manifest.ts");
+const { resolveParts } = await import("../src/plugins/parts.ts");
+const { partFilePaths } = await import("../src/plugins/partFiles.ts");
 
 const DIR = fileURLToPath(new URL("../../../packages/noveo-sculta/", import.meta.url));
 const walk = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

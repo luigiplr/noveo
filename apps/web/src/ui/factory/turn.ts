@@ -227,7 +227,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
   void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
   const guides = `${kind}\0${await import("@/skillsCatalog").then((m) => m.guidesPrompt(kind))}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}\0${await import("@/host").then((m) => m.hostSignature()).catch(() => "offline")}\0${await import("@/agentMemory/store").then((m) => m.memoryAgentKey()).catch(() => "off")}`;
-  const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
+  const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/plugins/agentTools").then((m) => m.pluginsSignature()).catch(() => "")}`;
   if (chatAgent.pair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
   agentServers = servers;
@@ -244,8 +244,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const asked = getState().chat.findLastIndex((c) => c.kind === "user");
   const stopStatus = await import("../turnStatus").then((m) => m.watchTurn(route, s, () => getState().chat.slice(Math.max(0, asked)))).catch(() => () => {});
   const t0 = performance.now();
-  // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
-  const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
+  // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/plugins/prompts.ts).
+  const packagePrompt = !resume && text.startsWith("/") ? await import("@/plugins/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
   // Relevant long-term memories travel with this request only; search and storage stay local.
   const recalled = resume ? "" : await import("@/agentMemory/recall").then((m) => m.memoryPrompt(memoryProjectId, text)).catch(() => "");
   // Attached files go along as text, each in its own fenced block.
