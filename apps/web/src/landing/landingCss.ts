@@ -105,7 +105,7 @@ export const CSS = `
 .d-hero-copy h1 { font-size: clamp(42px, 5.6vw, 80px); line-height: 1.06; letter-spacing: -0.025em; color: #fff; max-width: 900px; }
 .d-hero-copy > p { font-size: 17px; color: #fff; max-width: 560px; text-wrap: pretty; }
 .d-hero-copy .d-note { font-size: 13px; color: color-mix(in oklch, #fff 80%, transparent); }
-.d-built { position: relative; z-index: 1; margin: auto 0 0; padding: 40px var(--gut) 32px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.d-built { position: relative; z-index: 1; margin: auto 0 0; padding: 40px max(var(--gut), (100% - var(--wrap)) / 2) 32px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .d-built > span { font-size: 13px; color: var(--l-muted); }
 .d-built ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 36px; font-size: 14.5px; }
 .d-built a { display: flex; align-items: center; gap: 10px; min-height: 44px; white-space: nowrap; flex: none; color: #cfd6dc; transition: color .15s; }

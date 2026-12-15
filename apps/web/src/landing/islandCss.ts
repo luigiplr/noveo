@@ -8,7 +8,8 @@ export const MARQUEE_CSS = `
 .mq { width: 100%; max-width: 100%; min-width: 0; display: flex; justify-content: center; }
 .d-built .mq-track { flex-wrap: nowrap; justify-content: flex-start; width: max-content; }
 .mq[data-run] { justify-content: flex-start; overflow: hidden;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+  --mq-fade: linear-gradient(90deg, transparent, rgb(0 0 0 / .35) min(40px, 6%), #000 min(120px, 16%), #000 calc(100% - min(120px, 16%)), rgb(0 0 0 / .35) calc(100% - min(40px, 6%)), transparent);
+  -webkit-mask: var(--mq-fade); mask: var(--mq-fade); }
 .mq[data-run] .mq-track { animation: mq-run 45s linear infinite; padding-right: 36px; }
 .mq[data-run]:hover .mq-track, .mq[data-run]:focus-within .mq-track { animation-play-state: paused; }
 @keyframes mq-run { to { transform: translateX(-50%); } }
