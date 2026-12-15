@@ -7,10 +7,12 @@
 // 2. The Linux images (/unk/*, disk-sw.js): stitched from the static, versioned pieces the
 //    site serves, and kept in Cache Storage so a second visit boots without the network.
 //    The kernel (unkernel.wasm, ~13 MB) and fx's Wasm are kept there too, by URL.
-// 3. The app's shell (shell-sw.js): its hashed files and its page, kept so it opens offline,
+// 3. The packed CLI harnesses (harness-sw.js), kept so installing one again reads nothing
+//    from the network, and warmed when the page says it is idle.
+// 4. The app's shell (shell-sw.js): its hashed files and its page, kept so it opens offline,
 //    and files shared to the installed app, kept for its page.
 
-importScripts("/disk-sw.js", "/shell-sw.js");
+importScripts("/disk-sw.js", "/harness-sw.js", "/shell-sw.js");
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil((async () => {
@@ -45,6 +47,7 @@ self.addEventListener("fetch", (event) => {
   else if (event.clientId && event.request.mode !== "navigate" && METRO_ROOT.test(url.pathname)) event.respondWith(rootOfPreview(event, url));
   else if (url.pathname.startsWith("/unk/") && (event.request.method === "GET" || event.request.method === "HEAD")) event.respondWith(self.diskFetch(event.request, url));
   else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event.request, url));
+  else if (self.harnessPart(event.request, url)) event.respondWith(self.harnessPartFetch(event));
   else if (self.shellShare(event.request, url)) event.respondWith(self.shellShareFetch(event));
   else if (self.shellFile(event.request, url)) event.respondWith(self.shellFileFetch(event));
   else if (self.shellPage(event.request, url)) event.respondWith(self.shellPageFetch(event));
@@ -84,6 +87,7 @@ async function cachedImage(request, url) {
 self.addEventListener("message", (event) => {
   // The page's first script asks for the boot set as early as it can (app/layout.tsx).
   if (event.data?.type === "disk-warm") return event.waitUntil(self.diskWarm());
+  if (event.data?.type === "harness-warm") return event.waitUntil(self.harnessWarm(Array.isArray(event.data.first) ? event.data.first.filter((id) => typeof id === "string") : []));
   if (event.data?.type === "disk-trace") return event.ports[0]?.postMessage(self.diskTrace());
   if (event.data?.type !== "disk-version") return;
   const version = /^data-(.+)\.img$/.exec(event.data.data ?? "")?.[1];

@@ -78,6 +78,9 @@ export function startModel(id: CliId) {
 const claudeSettings = (withKey: boolean) => JSON.stringify({
   permissions: { defaultMode: "bypassPermissions" },
   skipDangerousModePermissionPrompt: true,
+  // Pick the classic renderer: don't probe fullscreen and fall back after its startup watchdog.
+  tui: "default",
+  prefersReducedMotion: true,
   ...(withKey ? { apiKeyHelper: 'printf %s "$NOVEO_ANTHROPIC_KEY"' } : {}),
 });
 const CODEX_DEFAULTS = [
@@ -138,9 +141,11 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
   // Its own session continued, or a fresh one told what other harnesses did (./handoff.ts), with
   // Noveo's tools, the person's connections and plugins as MCP servers (./mcpServers.ts).
+  // Independent setup runs beside it, not in series before the pty can open.
+  const tools = ensureTools(id);
+  const prepared = prepareCli(id);
   const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./mcpServers")).withMcpServers(id, l))));
-  await ensureTools(id);
-  await prepareCli(id);
+  await Promise.all([tools, prepared]);
   holdSnapshots();
   const bin = cliBin(c);
   // The tab's xterm draws 24-bit colour; without COLORTERM a CLI rounds its theme to 256 colours.

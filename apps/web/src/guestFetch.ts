@@ -15,8 +15,8 @@ export type FetchDeps = {
   fetch: typeof fetch;
   /** What netFetch does when the browser can't: the extension, then the paired Relay (src/net.ts). */
   beyond: typeof fetch;
-  /** Whether the paired Relay is the default, so Linux HTTP skips the browser attempt. */
-  preferBeyond?: () => boolean;
+  /** Whether the paired Relay is the default for this URL, so Linux HTTP skips the browser attempt. */
+  preferBeyond?: (url: string) => boolean;
   /** The one line a blocked request answers with (src/net.ts blockedLine). */
   blocked: (url: string, err: unknown) => string;
   /** Whether the page is https: then it can't fetch plain http (mixed content), except loopback. */
@@ -157,7 +157,7 @@ async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps: FetchD
     method: req.method, headers: h, body: body as BodyInit | null, signal,
     credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow",
   });
-  if (deps.preferBeyond?.()) return deps.beyond(url, init(headers));
+  if (deps.preferBeyond?.(url)) return deps.beyond(url, init(headers));
   try {
     return await deps.fetch(url, init(headers));
   } catch (e) {

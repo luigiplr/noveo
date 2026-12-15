@@ -8,7 +8,7 @@
 // a cut or wrong download leaves nothing that looks installed.
 import * as linux from "@/linux";
 import { linuxReady } from "@/ui/factory";
-import { CLIS, TOOLS, type Cli, type CliId } from "./catalog";
+import { CLIS, TOOLS, isCli, type Cli, type CliId } from "./catalog";
 import { harnessState, loadHarness, loadPacks, packFor, setHarnessState } from "./state";
 import { detectGateways } from "./gateways";
 
@@ -17,10 +17,38 @@ let started = false;
 export function ensureHarness() {
   if (started) return;
   started = true;
-  void loadHarness();
-  void loadPacks();
-  void checkInstalled().catch(() => {});
+  const loaded = Promise.all([loadHarness(), loadPacks()]);
+  void checkInstalled().then(() => loaded).then(reinstallKept).catch(() => {});
   void detectGateways();
+  void warmPacks();
+}
+
+/** Once Linux is up and the page is idle, has the Service Worker keep the packed CLIs (public/harness-sw.js), the chosen ones first. */
+async function warmPacks() {
+  await Promise.all([linuxReady, loadHarness()]);
+  await new Promise<void>((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 30_000 }) : setTimeout(r, 5_000)));
+  const s = harnessState();
+  const first = [...new Set([s.all, ...Object.values(s.byProject)].filter(isCli))];
+  navigator.serviceWorker?.controller?.postMessage({ type: "harness-warm", first });
+}
+
+/** The chosen CLI not on this Linux disk (another tab's disk slot, a new bake), installed again from this browser's copy without asking. */
+async function reinstallKept() {
+  const s = harnessState();
+  for (const id of new Set([s.all, ...Object.values(s.byProject)].filter(isCli))) {
+    if (s.installed[id] === false && (await packKept(id))) await installCli(id);
+  }
+}
+
+/** Whether this browser keeps every part of a CLI's packed copy (public/harness-sw.js), so installing reads nothing from the network. */
+async function packKept(id: CliId) {
+  const pack = packFor(CLIS[id]);
+  if (!pack || typeof caches === "undefined") return false;
+  try {
+    const cache = await caches.open("harness-v1");
+    for (let i = 0; i < pack.parts; i++) if (!(await cache.match(new URL(pack.base + i, location.origin).href))) return false;
+    return true;
+  } catch { return false; }
 }
 
 const ROOT = "/home/user/.local/share/noveo/harness";

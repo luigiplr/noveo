@@ -15,7 +15,7 @@ const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
   // Dev only: the extension sandbox (public/ext-sandbox.html) is framed from the dev server's
-  // other name (src/ext/host.ts), and an isolated page frames another origin only with this.
+  // other name (src/plugins/host.ts), and an isolated page frames another origin only with this.
   "Cross-Origin-Resource-Policy": "cross-origin",
 };
 
@@ -50,6 +50,8 @@ function publicForBuild(): Plugin {
       // The Service Worker's disk answers (importScripts'd by preview-sw.js).
       this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
       this.emitFile({ type: "asset", fileName: "fzstd-sw.js", source: readFileSync(FZSTD_UMD) });
+      // The packed CLI harnesses, kept and warmed (importScripts'd by preview-sw.js).
+      this.emitFile({ type: "asset", fileName: "harness-sw.js", source: readFileSync(new URL("./public/harness-sw.js", import.meta.url)) });
       // The app's shell, kept for offline (importScripts'd by preview-sw.js).
       this.emitFile({ type: "asset", fileName: "shell-sw.js", source: readFileSync(new URL("./public/shell-sw.js", import.meta.url)) });
       // The web app manifest and its icons (app/layout.tsx); notifications use the mark and badge too (src/ui/notify.ts).

@@ -76,7 +76,8 @@ export async function startGuestNet(vm: Guest, note: (line: string) => void, { d
     await vm.addCommand(COMMAND, (ctx) => answerGuest(ctx, {
       fetch: (input, init) => fetch(devApertureUrl(input), init),
       beyond: relayedFetch,
-      preferBeyond: relayIsUp,
+      // This page's own origin never needs the Relay, and its Service Worker keeps the packed harnesses.
+      preferBeyond: (url) => relayIsUp() && new URL(url).origin !== location.origin,
       blocked: blockedLine,
       secure: location.protocol === "https:",
     }));

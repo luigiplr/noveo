@@ -64,6 +64,25 @@ export const TOOLS: Record<ToolId, { tarball: string; sha512: string; file: stri
 
 const OWN_DEFAULT = [{ id: "", label: "Its own default", note: "Change it with /model" }];
 
+// No usage reports, crash uploads, feature-flag fetches or other background traffic. Bun's
+// crash reporter has its own switch. The renderer's settings are added at launch.
+const CLAUDE_ENV = {
+  DISABLE_TELEMETRY: "1",
+  DO_NOT_TRACK: "1",
+  DISABLE_ERROR_REPORTING: "1",
+  BUN_ENABLE_CRASH_REPORTING: "0",
+  CLAUDE_CODE_WITHHOLD_PRODUCT_EVENTS: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  CLAUDE_CODE_DISABLE_FEATURE_FLAGS: "1",
+  DISABLE_GROWTHBOOK: "1",
+  CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
+  DISABLE_FEEDBACK_COMMAND: "1",
+  DISABLE_BUG_COMMAND: "1",
+  DISABLE_AUTOUPDATER: "1",
+  CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1",
+  USE_BUILTIN_RIPGREP: "0",
+};
+
 export const CLIS: Record<CliId, Cli> = {
   claude: {
     id: "claude",
@@ -83,7 +102,7 @@ export const CLIS: Record<CliId, Cli> = {
     extractBun: true,
     // Settings, the key helper and the first-run answers are added at launch (src/harness/launch.ts).
     args: (model) => ["--model", model],
-    env: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1", USE_BUILTIN_RIPGREP: "0" },
+    env: CLAUDE_ENV,
     tools: ["rg"],
     models: [
       { id: "claude-opus-5-5", label: "Opus 5.5", note: "Most capable" },
