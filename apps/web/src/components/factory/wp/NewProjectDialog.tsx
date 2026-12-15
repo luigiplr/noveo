@@ -124,7 +124,7 @@ export function NewProjectDialog() {
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       {/* Desktop: the stack's picture on the left, the form on the right, one fixed height so
           switching stacks never moves the dialog. A phone gets the form alone, as a sheet. */}
-      <DialogContent size="lg" className="sm:h-[min(600px,92dvh)] sm:max-w-[920px] sm:flex-row">
+      <DialogContent size="lg" className="sm:h-[min(660px,92dvh)] sm:max-w-[920px] sm:flex-row">
         <aside aria-hidden className="relative hidden w-[340px] shrink-0 overflow-hidden border-r bg-surface sm:block">
           <StackPicture kind={kind} className="absolute inset-0" />
           <div key={kind} className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-6 animate-in fade-in duration-300">
@@ -184,13 +184,13 @@ export function NewProjectDialog() {
                 disabled={busy}
               >
                 {list.map((s) => (
-                  <RadioGroupPrimitive.Item key={s.id} value={s.id} className={cn(CARD, "group flex h-14 min-w-0 items-center gap-3 px-3")}>
+                  <RadioGroupPrimitive.Item key={s.id} value={s.id} className={cn(CARD, "group flex min-h-14 min-w-0 items-center gap-3 px-3 py-2")}>
                     <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground transition-colors group-data-[state=checked]:bg-foreground group-data-[state=checked]:text-background" aria-hidden>
                       <s.icon className="size-4" />
                     </span>
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-ui font-medium">{s.label}</span>
-                      <span className="truncate text-xs text-muted-foreground">{s.hint}</span>
+                      <span className="text-xs leading-snug text-muted-foreground">{s.hint}</span>
                     </span>
                   </RadioGroupPrimitive.Item>
                 ))}
