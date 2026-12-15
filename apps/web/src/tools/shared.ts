@@ -23,6 +23,7 @@ import { optimizeImagesTool } from "./optimizeImages";
 import { findPluginsTool, suggestPluginTool } from "./plugins";
 import { publishTool } from "./publish";
 import { readSkillTool } from "./readSkill";
+import { runPythonTool } from "./runPython";
 import { securityTool } from "./security";
 import { getSelectionTool } from "./selection";
 
@@ -61,6 +62,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     downloadImageTool(h.changed, h.images),
     optimizeImagesTool(h.changed),
     makePdfTool(h.changed),
+    runPythonTool(h.changed),
     ...(h.audit ? [auditTool(h.audit)] : []),
     securityTool(),
     publishTool(),
