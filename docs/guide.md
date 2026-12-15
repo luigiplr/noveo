@@ -130,3 +130,7 @@ The docs `search_docs` searches are static files on docs.noveo.dev, fetched once
 - Tailwind CSS (tailwindlabs/tailwindcss.com) is not openly licensed, so only its titles, headings and class names are indexed, with links.
 
 Local docs and memory search use Orama (Apache-2.0). The agent's other tools use bippy (MIT) to locate picked elements and axe-core (MPL-2.0) for accessibility checks, all unmodified npm packages.
+
+Some tools run as WebAssembly in the tab, loaded from noveo.dev the first time they're used:
+
+- Formatting (the editor's Format Document and `format_files`): Biome's formatter (MIT OR Apache-2.0) as dprint-plugin-biome (`@dprint/biome`, MIT), run by `@dprint/formatter` (MIT).

@@ -14,6 +14,7 @@ import { auditTool } from "./audit";
 import { diagnosticsTool, findUnusedTool } from "./checks";
 import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
+import { formatFilesTool } from "./formatFiles";
 import { historyTools } from "./history";
 import { addIntegrationTool } from "./integrations";
 import { notifyUserTool } from "./notify";
@@ -50,6 +51,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     ...historyTools(h.changed),
     getSelectionTool,
     ...dbTools(h.changed),
+    formatFilesTool(h.changed),
     addIntegrationTool(h.ask),
     findPluginsTool,
     // The Chat (the one host with ask) shows the offer as a card; a CLI harness gets a toast.

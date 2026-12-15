@@ -25,6 +25,7 @@ export function doing(name: string, input: Record<string, unknown>): string | nu
     case "edit_file": return `editing ${s("path")}`;
     case "read_file": return `reading ${s("path")}`;
     case "list_files": return "looking at the files";
+    case "format_files": return "formatting files";
     case "host_write_file": return `writing native ${s("path")}`;
     case "host_edit_file": return `editing native ${s("path")}`;
     case "host_read_file": return `reading native ${s("path")}`;
