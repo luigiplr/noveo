@@ -121,7 +121,7 @@ export function planCommand(text: string): string | null {
 /** Tools a plan turn may use: they only look. `run` is allowed for read-only commands. */
 const PLAN_TOOLS = new Set([
   "list_files", "read_file", "code_outline", "host_list_files", "host_read_file", "get_window_state", "check_preview", "navigate", "scroll", "move_cursor",
-  "web_fetch", "get_web_content", "web_search", "search_docs", "get_selection",
+  "web_fetch", "get_web_content", "web_search", "search_docs", "get_selection", "list_comments",
   "diff_since", "db_schema", "query_data", "ask_user", "run", "host_run", "task_status",
 ]);
 

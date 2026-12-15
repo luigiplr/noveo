@@ -11,7 +11,7 @@ export const EXPLORE_PROMPT = `You are an Explore sub-agent. Research the one ta
 const LOOKS = new Set([
   "list_files", "read_file", "host_list_files", "host_read_file", "read_skill", "search_code", "code_outline",
   "get_window_state", "check_preview", "console_messages", "network_requests", "wait_for", "screenshot_site",
-  "web_fetch", "get_web_content", "web_search", "search_docs", "get_selection", "diff_since", "db_schema", "query_data", "run",
+  "web_fetch", "get_web_content", "web_search", "search_docs", "get_selection", "list_comments", "diff_since", "db_schema", "query_data", "run",
 ]);
 
 /** Only tools that inspect. run gets a second guard for commands with side effects. */

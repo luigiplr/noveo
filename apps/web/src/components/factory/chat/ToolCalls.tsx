@@ -25,6 +25,7 @@ import Database from "lucide-react/icons/database";
 import ShieldCheck from "lucide-react/icons/shield-check";
 import ScanEye from "lucide-react/icons/scan-eye";
 import SquareDashedMousePointer from "lucide-react/icons/square-dashed-mouse-pointer";
+import MessagesSquare from "lucide-react/icons/messages-square";
 import SquareTerminal from "lucide-react/icons/square-terminal";
 import Stethoscope from "lucide-react/icons/stethoscope";
 import TextCursorInput from "lucide-react/icons/text-cursor-input";
@@ -50,6 +51,9 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   directions: Split,
   restore: History,
   get_selection: SquareDashedMousePointer,
+  list_comments: MessagesSquare,
+  reply_to_comment: MessagesSquare,
+  add_comment: MessagesSquare,
   db_schema: Database,
   db_query: Database,
   migrate: Database,

@@ -28,7 +28,7 @@ import {
 import { modelLabel, providerLabel } from "@/ui/settings";
 import { chatMode, setChatMode } from "@/ui/planMode";
 import { colorsFor, myColor, savedName } from "./identity";
-import { getCollab as state, setCollab as set, setupDone, type OwnerAi, type Peer } from "./session";
+import { getCollab as state, setCollab as set, setupDone, type OwnerAi, type Peer, type PeerPick } from "./session";
 import { deriveKeys, newCode, parseCode, parsePairCode, shortCode, type RoomKeys } from "./code";
 import { MAX_SHARED_CHARS, looksBinary, shared } from "./paths";
 import { textEdit } from "./textEdit";
@@ -346,6 +346,7 @@ type Presence = {
   tab?: string; route?: string; file?: string | null;
   pointer?: { x: number; y: number } | null;
   following?: number | null; typing?: boolean; doing?: string | null;
+  pick?: PeerPick | null;
   ai?: { model: string; provider: string } | null;
 };
 
@@ -374,10 +375,17 @@ export function presenceTick() {
 }
 
 /** Sets one field of your presence (the pointer, the open file, typing). */
-export function present(field: "pointer" | "file" | "typing", value: unknown) {
+export function present(field: "pointer" | "file" | "typing" | "pick", value: unknown) {
   if (!s) return;
   const cur = (s.awareness.getLocalState() as Presence | null)?.[field] ?? null;
   if (JSON.stringify(cur) !== JSON.stringify(value ?? null)) s.awareness.setLocalStateField(field, value ?? null);
+}
+
+/** A peer's pick from their presence, kept to plain, bounded values. */
+function pickOf(v: unknown): PeerPick | null {
+  const p = v as Partial<PeerPick> | null | undefined;
+  if (!p || typeof p.selector !== "string" || typeof p.route !== "string") return null;
+  return { route: p.route.slice(0, 300), selector: p.selector.slice(0, 2000), label: String(p.label ?? "").slice(0, 120), at: Number(p.at) || 0 };
 }
 
 let lastPresent = new Set<number>();
@@ -395,7 +403,7 @@ function peersChanged() {
     peers.push({
       id, name: nameOf(st), color: colors.get(id)!, self: id === session.doc.clientID, owner: id === owner,
       tab: st.tab ?? null, route: st.route ?? null, file: st.file ?? null, pointer: st.pointer ?? null, following: st.following ?? null,
-      typing: !!st.typing, doing: st.doing ?? null, link: id === session.doc.clientID ? null : links[id] ?? "connecting", ai: st.ai ?? null,
+      typing: !!st.typing, doing: st.doing ?? null, pick: pickOf(st.pick), link: id === session.doc.clientID ? null : links[id] ?? "connecting", ai: st.ai ?? null,
     });
   });
   // You first, then the owner, then the order people came in.

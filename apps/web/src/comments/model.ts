@@ -25,6 +25,9 @@ export type Anchor = {
   component?: string;
 };
 
+/** The agent as an author: its replies and its own pins (src/tools/comments.ts). */
+export const AGENT: Author = { id: "agent", name: "Agent", color: null };
+
 export type Reply = { id: string; author: Author; text: string; at: number };
 
 /** The agent's part: asked to act on it ("working"), then done ("addressed"). */
