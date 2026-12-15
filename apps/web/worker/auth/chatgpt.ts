@@ -22,7 +22,7 @@ type Claims = { sub?: string; email?: string; email_verified?: boolean | string;
 function claimsOf(idToken: unknown): Claims | null {
   if (typeof idToken !== "string") return null;
   try {
-    const part = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const part = (idToken.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
     return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))));
   } catch {
     return null;

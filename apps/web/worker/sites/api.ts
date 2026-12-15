@@ -85,9 +85,22 @@ async function missingBlobs(env: Env, hashes: string[]) {
   for (let i = 0; i < hashes.length; i += 32) {
     const chunk = hashes.slice(i, i + 32);
     const heads = await Promise.all(chunk.map((h) => env.SITES_BUCKET!.head(blobKey(h))));
-    heads.forEach((head, j) => { if (!head) missing.push(chunk[j]); });
+    heads.forEach((head, j) => { if (!head) missing.push(chunk[j]!); }); // heads[j] is chunk[j]'s
   }
   return missing;
+}
+
+/**
+ * Which of the account's sites keeps version `v`'s manifest: `source` when it's there, else another
+ * of its sites. A promote leaves the files under the site they were published to, while the record
+ * a page keeps for Roll back names the site it went live on (src/deploy/noveo.ts pointNoveo).
+ * Promotes only go between one account's own sites, so a version is always under one of them.
+ */
+async function versionOwner(env: Env, userId: string, source: string, v: string): Promise<string | null> {
+  if (await env.SITES_BUCKET!.head(manifestKey(source, v))) return source;
+  const { results } = await db(env).prepare(`select "name" from "site" where "userId" = ? and "name" != ?`).bind(userId, source).all<{ name: string }>();
+  for (const { name } of results) if (await env.SITES_BUCKET!.head(manifestKey(name, v))) return name;
+  return null;
 }
 
 type UploadSession = { userId: string; name: string; jwt: string; completion?: string };
@@ -185,9 +198,10 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       const row = await db(env).prepare(`select "userId" from "site" where "name" = ?`).bind(source).first<{ userId: string }>();
       if (row?.userId !== userId) throw new Fail(404, "That site isn't yours.");
     }
-    if (!(await env.SITES_BUCKET.head(manifestKey(source, v)))) throw new Fail(404, "That version isn't kept any more.");
+    const owner = await versionOwner(env, userId, source, v);
+    if (!owner) throw new Fail(404, "That version isn't kept any more.");
     await spend(env, userId, plan);
-    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(source, v), ...badge(plan) }, undefined, previous);
+    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(owner, v), ...badge(plan) }, undefined, previous);
     return json(200, { url: url(env, name), version: v });
   }
 
@@ -198,8 +212,9 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
     const step = parts[2];
     if (step === "session") {
       const { manifest } = await body<{ manifest?: Record<string, { hash: string; size: number }> }>(request);
-      const entries = manifest && typeof manifest === "object" ? Object.values(manifest) : null;
-      if (!entries || entries.length > MAX_FILES) throw new Fail(400, "Send the assets' manifest.");
+      if (!manifest || typeof manifest !== "object") throw new Fail(400, "Send the assets' manifest.");
+      const entries = Object.values(manifest);
+      if (entries.length > MAX_FILES) throw new Fail(400, "Send the assets' manifest.");
       const total = entries.reduce((n, f) => n + (Number(f?.size) || 0), 0);
       if (total > plan.siteBytes) throw new Fail(413, plan.pro ? `A site can be ${mb(plan.siteBytes)} at most.` : `A free site can be ${mb(plan.siteBytes)} at most.`);
       await spend(env, userId, plan);

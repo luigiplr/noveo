@@ -239,7 +239,7 @@ export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; np
   if (!npmFound) { skipped.push("npm"); next.npm = prev.npm; }
   for (const p of npmFound ?? []) {
     try { next.npm[p.name] = await npmEntry(deps, p, prev.npm[p.name], now); }
-    catch (e) { failed.push(`npm:${p.name}`); deps.log?.(`npm ${p.name}: ${(e as Error).message}`); if (prev.npm[p.name]) next.npm[p.name] = prev.npm[p.name]; }
+    catch (e) { failed.push(`npm:${p.name}`); deps.log?.(`npm ${p.name}: ${(e as Error).message}`); const kept = prev.npm[p.name]; if (kept) next.npm[p.name] = kept; }
   }
 
   let repos: Repo[] | null = null;
@@ -254,7 +254,8 @@ export async function runIndexer(deps: IndexerDeps): Promise<{ total: number; np
     } catch (e) {
       failed.push(`git:${repo.full_name}`);
       deps.log?.(`git ${repo.full_name}: ${(e as Error).message}`);
-      if (prev.git[repo.full_name]) next.git[repo.full_name] = prev.git[repo.full_name];
+      const kept = prev.git[repo.full_name];
+      if (kept) next.git[repo.full_name] = kept;
     }
   }
 
