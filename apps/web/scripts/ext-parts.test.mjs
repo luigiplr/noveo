@@ -187,3 +187,13 @@ test("the warm starter list matches what scripts/bake-disk.mjs installs", () => 
   assert.deepEqual(WARM_PACKAGES, { ...obj(deps[1]), ...obj(deps[2]) });
 });
 
+
+test("extensions keep the WebAssembly beside them, and the store hands it over by path from the bundle's folder", async () => {
+  const { extensionAssetPaths, extensionAssets } = await import("../src/ext/partFiles.ts");
+  const files = ["extensions/sculta.js", "extensions/wasm/sculta.wasm", "extensions/node_modules/x/y.wasm", "other/z.wasm", "README.md"];
+  const parts = { extensions: ["extensions/sculta.js"], skills: [], templates: [], prompts: [], themes: [] };
+  assert.deepEqual(extensionAssetPaths("extensions/sculta.js", files), ["extensions/wasm/sculta.wasm"]);
+  assert.deepEqual(partFilePaths(parts, files), ["extensions/sculta.js", "extensions/wasm/sculta.wasm"]);
+  const bytes = new Uint8Array([0, 97, 115, 109]);
+  assert.deepEqual(Object.keys(extensionAssets("extensions/sculta.js", { "extensions/wasm/sculta.wasm": bytes, "other/z.wasm": bytes })), ["wasm/sculta.wasm"]);
+});

@@ -8,9 +8,9 @@ const HEADERS: Record<string, string> = {
   "content-type": "text/html; charset=utf-8",
   "cache-control": "public, max-age=300",
   // Only Noveo may frame it. The extension's inner srcdoc frame inherits this policy too, so
-  // it allows inline script and blob: modules, and any https connection; the page's own meta
-  // CSP narrows connect-src to the hosts the person granted.
-  "Content-Security-Policy": "frame-ancestors https://noveo.dev; script-src 'unsafe-inline' blob:; connect-src https:",
+  // it allows inline script, blob: modules, compiling the package's own WebAssembly, and any
+  // https connection; the page's own meta CSP narrows connect-src to the hosts the person granted.
+  "Content-Security-Policy": "frame-ancestors https://noveo.dev; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; connect-src https:",
   // The repo's usual headers (worker/headers.ts), except: no X-Frame-Options (it must be
   // framed), and CORP cross-origin, as noveo.dev is cross-origin isolated (COEP require-corp)
   // and frames only what says it may be.

@@ -23,7 +23,7 @@ export async function runExtensionTool(pkgId: string, tool: string, args: Record
   const e = await store.get(pkgId);
   if (!e || !runs(e)) throw new Error(`${pkgId} isn't installed or is turned off.`);
   for (const [entry, bundle] of Object.entries(await store.bundles(e.id))) {
-    const run = await startExtension(e, entry, bundle);
+    const run = await startExtension(e, entry, bundle, await store.assets(e.id, entry));
     try {
       const { tools } = await run.client.listTools();
       if (!tools.some((t) => t.name === tool)) continue;

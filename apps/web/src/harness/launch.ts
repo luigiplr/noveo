@@ -129,8 +129,9 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   const c = CLIS[id];
   const r = routeFor(id);
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
-  // Its own session continued, or a fresh one told what other harnesses did (./handoff.ts).
-  const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id))));
+  // Its own session continued, or a fresh one told what other harnesses did (./handoff.ts), with
+  // installed extensions as MCP servers (./extMcp.ts).
+  const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./extMcp")).withExtensions(id, l))));
   await ensureTools(id);
   await prepareCli(id);
   holdSnapshots();

@@ -1,0 +1,60 @@
+{
+  "name": "noveo-sculta",
+  "version": "0.1.0",
+  "description": "Sculta's 3D modeling engine in Noveo: build, render and export watertight models (.glb, .step, .3mf, .stl, .png) from code, in the browser, for every agent harness.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "keywords": [
+    "noveo-package",
+    "3d",
+    "cad",
+    "glb",
+    "step",
+    "mcp",
+    "wasm",
+    "sculta"
+  ],
+  "homepage": "https://github.com/luigiplr/noveo/tree/main/packages/noveo-sculta",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo.git",
+    "directory": "packages/noveo-sculta"
+  },
+  "engines": {
+    "noveo": "^1.0.0"
+  },
+  "files": [
+    "extensions",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs",
+    "test": "node build.mjs && node --test test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "sculta-3d": "0.4.7"
+  },
+  "noveo": {
+    "displayName": "Sculta",
+    "categories": [
+      "design",
+      "data"
+    ],
+    "extensions": [
+      "extensions/*.js"
+    ],
+    "skills": [
+      "skills/*"
+    ],
+    "templates": [],
+    "prompts": [],
+    "themes": [],
+    "permissions": [
+      "files:write"
+    ]
+  }
+}

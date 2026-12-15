@@ -32,7 +32,7 @@ export async function extensionMcpTools(): Promise<{ tools: import("libfx/mcp").
     const label = e.manifest.noveo.displayName ?? e.name;
     const key = `extension:${e.id}:${entry}`;
     try {
-      const run = await startExtension(e, entry, bundle);
+      const run = await startExtension(e, entry, bundle, await store.assets(e.id, entry));
       const mcp = await createMcpAdapter(fxClient(run.client), { serverName: `${e.name}/${entry}`, prefix });
       await hub.attachSkills(key, label, "extension", run.client).catch((err) => console.warn(`[ext] ${e.name}'s skills:`, (err as Error).message));
       return { run, mcp, label, prefix, key };

@@ -14,7 +14,7 @@
   few lines of plain script with no dependencies.
 
   The inner frame (srcdoc) also inherits this page's own CSP, so serve this page with a CSP
-  no tighter than: script-src 'unsafe-inline' blob:; connect-src https:; and
+  no tighter than: script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; connect-src https:; and
   frame-ancestors limited to Noveo's origins.
 -->
 <meta charset="utf-8" />
@@ -36,14 +36,17 @@
   const DOMAIN = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/;
   const domains = (list) => (Array.isArray(list) ? list.filter((d) => typeof d === "string" && DOMAIN.test(d)) : []);
 
-  /** The inner frame's policy: nothing but inline script, blob: modules and the granted hosts. */
+  /**
+   * The inner frame's policy: nothing but inline script, blob: modules, WebAssembly the package
+   * ships (compiled from bytes, never fetched) and the granted hosts.
+   */
   function policy(csp) {
     const connect = domains(csp && csp.connectDomains);
     const res = domains(csp && csp.resourceDomains);
     const frames = domains(csp && csp.frameDomains);
     return [
       "default-src 'none'",
-      `script-src 'unsafe-inline' blob: ${res.join(" ")}`,
+      `script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: ${res.join(" ")}`,
       `style-src 'unsafe-inline' ${res.join(" ")}`,
       `img-src data: blob: ${res.join(" ")}`,
       `font-src data: ${res.join(" ")}`,

@@ -122,6 +122,32 @@ the hosts it names and do only what it was granted. Ask for what you need in the
 People see these before installing and can grant less. An update that asks for more waits until
 they agree. Templates, skills, prompts and themes run no code and need no permissions.
 
+The bundle talks to Noveo through `globalThis.noveoHost`:
+
+- `noveoHost.transport()` is an MCP transport to Noveo's own server (`noveo-host`), which has the
+  tools your grant allows: `read_file`, `write_file`, `exec`, `fetch`, `storage_get`… `write_file`
+  takes `encoding: "base64"` for binary files.
+- `noveoHost.wasm("engine.wasm")` compiles a WebAssembly module your package ships, and
+  `noveoHost.file(path)` returns its bytes. Put `.wasm` files in the bundle's folder or below it:
+  install keeps them with the bundle, checked like every other file, and paths are relative to
+  the bundle's folder. Compile from these bytes; the sandbox can't fetch your package's files.
+
+`packages/noveo-sculta` is a complete extension: a 3D modeling engine in WebAssembly behind an
+MCP server, with a test that runs the built bundle against a stub sandbox.
+
+### Every harness gets your tools
+
+Noveo's own agent calls an extension's tools directly. The coding CLIs in the tab's Linux get
+them too, through the `noveo-mcp` command, which connects a program in Linux to your server in
+its sandbox. Your code still runs in the browser:
+
+- Claude Code, Codex and OpenCode start with each extension in their MCP config.
+- Anything with a shell runs `noveo-mcp list`, `noveo-mcp tools <server>` or
+  `noveo-mcp call <server> <tool> '<json>'`. Each call starts a fresh server.
+
+The server's name is your package's name without a scope or a `noveo-` prefix. Write tools that
+make sense to any agent, and mention `noveo-mcp call` in a skill if shell agents should use them.
+
 ## Listing
 
 Publish to npm with the `noveo-package` keyword, or add the `noveo-package` topic to a public

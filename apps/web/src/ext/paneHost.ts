@@ -76,7 +76,7 @@ export async function mountPane(pkgId: string, resource: string, el: HTMLElement
   let run: RunningExtension | null = null;
   let html = "";
   for (const [entry, bundle] of Object.entries(await store.bundles(e.id))) {
-    const r = await startExtension(e, entry, bundle);
+    const r = await startExtension(e, entry, bundle, await store.assets(e.id, entry));
     const res = await r.client.readResource({ uri: resource }).catch(() => null);
     const text = res?.contents.find((c) => "text" in c && typeof c.text === "string") as { text: string } | undefined;
     if (text) { run = r; html = text.text; break; }

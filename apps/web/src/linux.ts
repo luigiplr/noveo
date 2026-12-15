@@ -597,7 +597,7 @@ export async function writeGuestFile(full: string, content: string) {
   if (r.exitCode !== 0) throw new Error(`could not write ${full}: ${r.stderr}`);
 }
 
-export async function writeFile(path: string, content: string) {
+export async function writeFile(path: string, content: string | Uint8Array) {
   const full = abs(path);
   const r = await vm.exec("sh", ["-c", WRITE, "sh", full], { input: content });
   if (r.exitCode !== 0) throw new Error(`could not write ${path}: ${r.stderr}`);

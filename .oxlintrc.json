@@ -139,6 +139,7 @@
     "**/target/**",
     "packages/guest/**",
     "packages/noveo-saas-starter/**",
+    "packages/noveo-sculta/**",
     "apps/sites/**",
     "apps/extension/safari/**/Resources/**",
     "**/*.d.ts"

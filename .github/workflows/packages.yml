@@ -41,5 +41,7 @@ jobs:
               continue
             fi
             echo "Publishing $name@$version"
+            # A package with a lockfile builds what it publishes (its prepack script) from its own devDependencies.
+            if [ -f "${dir}package-lock.json" ]; then (cd "$dir" && npm ci --no-audit --no-fund); fi
             (cd "$dir" && npm publish --access public)
           done

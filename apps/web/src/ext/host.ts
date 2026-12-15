@@ -34,8 +34,10 @@ export function sandboxUrl(): string {
 }
 
 /**
- * The page the extension's bundle runs in. The bootstrap gives it `globalThis.noveoHost`
- * (a Transport to noveo-host), loads the bundle as a module from a blob, and says when the
+ * The page the extension's bundle runs in. The bootstrap gives it `globalThis.noveoHost`: a
+ * Transport to noveo-host, and `file(path)` / `wasm(path)` for the WebAssembly the package ships
+ * beside the bundle (./partFiles.ts extensionAssets), asked of the host over the same channel
+ * and compiled here, in the frame. It loads the bundle as a module from a blob, and says when the
  * module has finished loading, so Noveo connects only once the server is listening.
  */
 function pageFor(bundle: Uint8Array): string {
@@ -43,21 +45,52 @@ function pageFor(bundle: Uint8Array): string {
   for (let i = 0; i < bundle.length; i += 0x8000) b64 += String.fromCharCode(...bundle.subarray(i, i + 0x8000));
   b64 = btoa(b64);
   const boot = `(() => {
-  const K = "noveo/host";
-  globalThis.noveoHost = { transport() {
-    const t = { onmessage: undefined, onclose: undefined, onerror: undefined,
-      _l: (e) => { if (e.source !== parent) return; const m = e.data && e.data[K]; if (m && m.jsonrpc === "2.0") t.onmessage && t.onmessage(m); },
-      async start() { addEventListener("message", t._l); },
-      async send(m) { parent.postMessage({ [K]: m }, "*"); },
-      async close() { removeEventListener("message", t._l); t.onclose && t.onclose(); } };
-    return t;
-  } };
+  const K = "noveo/host", F = "${FILE_ASK}", R = "${FILE_ANSWER}";
+  const asked = new Map(); let seq = 0;
+  addEventListener("message", (e) => {
+    const a = e.source === parent && e.data && e.data[R];
+    if (!a || !asked.has(a.id)) return;
+    const p = asked.get(a.id); asked.delete(a.id);
+    a.bytes instanceof Uint8Array ? p.resolve(a.bytes) : p.reject(new Error(a.error || "no such file"));
+  });
+  const file = (path) => new Promise((resolve, reject) => { const id = ++seq; asked.set(id, { resolve, reject }); parent.postMessage({ [F]: { id, path: String(path) } }, "*"); });
+  const compiled = new Map();
+  globalThis.noveoHost = {
+    transport() {
+      const t = { onmessage: undefined, onclose: undefined, onerror: undefined,
+        _l: (e) => { if (e.source !== parent) return; const m = e.data && e.data[K]; if (m && m.jsonrpc === "2.0") t.onmessage && t.onmessage(m); },
+        async start() { addEventListener("message", t._l); },
+        async send(m) { parent.postMessage({ [K]: m }, "*"); },
+        async close() { removeEventListener("message", t._l); t.onclose && t.onclose(); } };
+      return t;
+    },
+    file,
+    wasm(path) { const k = String(path); if (!compiled.has(k)) compiled.set(k, file(k).then((b) => WebAssembly.compile(b))); return compiled.get(k); },
+  };
   const bin = atob("${b64}"); const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const url = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }));
   import(url).then(() => parent.postMessage({ "noveo/ready": true }, "*"), (e) => parent.postMessage({ "noveo/failed": String(e && e.message || e) }, "*"));
 })();`;
   return `<!doctype html><html><head><meta charset="utf-8"></head><body><script>${boot}</script></body></html>`;
+}
+
+/** The frame asks for one of its package's files with { [FILE_ASK]: { id, path } }; the host answers with { [FILE_ANSWER]: { id, bytes | error } }. */
+const FILE_ASK = "noveo/file";
+const FILE_ANSWER = "noveo/file-answer";
+
+/** Answers the frame's file requests from `assets` (path relative to the bundle's folder). Returns the remover. */
+function serveAssets(frame: HTMLIFrameElement, origin: string, assets: Record<string, Uint8Array>) {
+  function on(e: MessageEvent) {
+    if (e.source !== frame.contentWindow || e.origin !== origin) return;
+    const ask = (e.data as Record<string, unknown> | null)?.[FILE_ASK] as { id?: unknown; path?: unknown } | undefined;
+    if (!ask || typeof ask.id !== "number" || typeof ask.path !== "string") return;
+    const bytes = Object.hasOwn(assets, ask.path.replace(/^\.\//, "")) ? assets[ask.path.replace(/^\.\//, "")] : undefined;
+    // A copy: the kept bytes stay whole for the next start.
+    frame.contentWindow!.postMessage({ [FILE_ANSWER]: bytes ? { id: ask.id, bytes: bytes.slice() } : { id: ask.id, error: `${ask.path} isn't in this package` } }, origin);
+  }
+  addEventListener("message", on);
+  return () => removeEventListener("message", on);
 }
 
 /** Shows the person a form for a key an extension asks for (the UI sets it). Declines without one. */
@@ -86,8 +119,15 @@ async function appDeps(id: string): Promise<HostDeps> {
   };
 }
 
-/** Starts one extension's server in the sandbox and connects to it. */
-export async function startExtension(ext: InstalledPackage, entry: string, bundle: Uint8Array, deps?: HostDeps): Promise<RunningExtension> {
+/** A loaded extension frame, with noveo-host connected, before anyone talks to its own server. */
+type OpenSandbox = { frame: HTMLIFrameElement; win: Window; close(): Promise<void> };
+
+/**
+ * Starts one extension's bundle in the sandbox and connects noveo-host to it. Its own MCP server
+ * is then listening on the frame's channel for one client: Noveo's agent (startExtension) or a
+ * CLI in Linux (./guestMcp.ts).
+ */
+export async function openSandbox(ext: InstalledPackage, entry: string, bundle: Uint8Array, assets: Record<string, Uint8Array> = {}, deps?: HostDeps): Promise<OpenSandbox> {
   const url = new URL(sandboxUrl());
   if (url.origin === location.origin) throw new Error("The extension sandbox must be on another origin.");
   const frame = document.createElement("iframe");
@@ -112,6 +152,8 @@ export async function startExtension(ext: InstalledPackage, entry: string, bundl
 
   const proxyReady = seen((d) => d?.method === "ui/notifications/sandbox-proxy-ready");
   document.body.append(frame);
+  // The bundle may ask for its WebAssembly while its module is still loading.
+  const stopAssets = serveAssets(frame, url.origin, assets);
   let hostServer: ReturnType<typeof createHostServer> | null = null;
   try {
     await proxyReady;
@@ -126,28 +168,46 @@ export async function startExtension(ext: InstalledPackage, entry: string, bundl
     // noveo-host first, so the extension can call it as soon as it's initialized.
     hostServer = createHostServer(ext.name, ext.grant, deps ?? (await appDeps(ext.id)));
     await hostServer.connect(new EnvelopeTransport(win, url.origin));
+    const host = hostServer;
+    return {
+      frame,
+      win,
+      async close() {
+        stopAssets();
+        await host.close().catch(() => {});
+        frame.remove();
+      },
+    };
+  } catch (e) {
+    stopAssets();
+    await hostServer?.close().catch(() => {});
+    frame.remove();
+    throw e;
+  }
+}
 
+/** Starts one extension's server in the sandbox and connects Noveo's agent to it. */
+export async function startExtension(ext: InstalledPackage, entry: string, bundle: Uint8Array, assets: Record<string, Uint8Array> = {}, deps?: HostDeps): Promise<RunningExtension> {
+  const box = await openSandbox(ext, entry, bundle, assets, deps);
+  try {
     const asks = ext.grant.permissions.includes("secrets:request");
     const client = new Client({ name: "noveo", version: "1.0.0" }, { capabilities: asks ? { elicitation: { form: {} } } : {} });
     if (asks) {
       client.setRequestHandler("elicitation/create", async ({ params }) =>
         secretPrompt ? secretPrompt(ext.name, params as { message: string; requestedSchema?: unknown }) : { action: "decline" as const });
     }
-    await client.connect(new PostMessageTransport(win, win));
-    const host = hostServer;
+    await client.connect(new PostMessageTransport(box.win, box.win));
     return {
       name: ext.name,
       client,
-      frame,
+      frame: box.frame,
       async close() {
         await client.close().catch(() => {});
-        await host.close().catch(() => {});
-        frame.remove();
+        await box.close();
       },
     };
   } catch (e) {
-    await hostServer?.close().catch(() => {});
-    frame.remove();
+    await box.close();
     throw e;
   }
 }

@@ -14,7 +14,7 @@ const HOST_SERVER = "noveo-host";
 export type HostDeps = {
   listFiles(): Promise<string[]>;
   readFile(path: string): Promise<string | null>;
-  writeFile(path: string, text: string): Promise<void>;
+  writeFile(path: string, content: string | Uint8Array): Promise<void>;
   deleteFile(path: string): Promise<void>;
   exec(command: string, timeoutMs: number, signal?: AbortSignal): Promise<{ code: number; output: string }>;
   fetch: typeof fetch;
@@ -30,6 +30,16 @@ export function refusedPath(path: string): string | null {
 }
 
 const MAX_FETCH = 2 * 2 ** 20;
+/** A written file's text: 4 MB of UTF-8, or base64 for 24 MB of bytes. */
+const MAX_WRITE = 32 * 2 ** 20;
+const MAX_TEXT = 4 * 2 ** 20;
+
+/** base64 to bytes, or null when it isn't base64. */
+function fromBase64(b64: string): Uint8Array | null {
+  const clean = b64.replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 === 1) return null;
+  try { return Uint8Array.from(atob(clean), (c) => c.charCodeAt(0)); } catch { return null; }
+}
 const MAX_STORAGE = 2 ** 20;
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
@@ -55,13 +65,22 @@ export function createHostServer(ext: string, grant: Grant, deps: HostDeps): Mcp
   }
 
   if (can("files:write")) {
-    server.registerTool("write_file", { description: "Writes a file of the open project, replacing it.", inputSchema: z.object({ path: z.string(), text: z.string().max(4 * 2 ** 20) }) },
-      async ({ path, text: body }) => {
-        const no = refusedPath(path);
-        if (no) return fail(no);
+    server.registerTool("write_file", {
+      description: "Writes a file of the open project, replacing it. Binary files (a model, an image) go as base64 with encoding \"base64\".",
+      inputSchema: z.object({ path: z.string(), text: z.string().max(MAX_WRITE), encoding: z.enum(["utf8", "base64"]).default("utf8") }),
+    }, async ({ path, text: body, encoding }) => {
+      const no = refusedPath(path);
+      if (no) return fail(no);
+      if (encoding === "base64") {
+        const bytes = fromBase64(body);
+        if (!bytes) return fail("That isn't valid base64.");
+        await deps.writeFile(path, bytes);
+      } else {
+        if (body.length > MAX_TEXT) return fail("That's more text than one file may hold here (4 MB).");
         await deps.writeFile(path, body);
-        return text(`Wrote ${path}.`);
-      });
+      }
+      return text(`Wrote ${path}.`);
+    });
     server.registerTool("delete_file", { description: "Deletes a file of the open project.", inputSchema: z.object({ path: z.string() }), annotations: { destructiveHint: true } },
       async ({ path }) => {
         const no = refusedPath(path);

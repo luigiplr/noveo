@@ -1,8 +1,9 @@
 packages:
   - apps/*
   - packages/*
-  # A Noveo package published to npm on its own (docs/packages.md), not a workspace member.
+  # Noveo packages published to npm on their own (docs/packages.md), not workspace members.
   - "!packages/noveo-saas-starter"
+  - "!packages/noveo-sculta"
 
 # @octokit/rest resolves @octokit/request to its newest 10.x; this keeps it at a release
 # at least two weeks old (10.0.19 came out 2026-11-29).

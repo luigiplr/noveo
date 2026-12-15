@@ -90,3 +90,12 @@ test("storage: its own record, size-capped", async () => {
   assert.equal((await call("storage_get")).text, "{}");
   await client.close();
 });
+
+test("files: binary writes go as base64, and bad base64 is refused", async () => {
+  const { call, deps, client } = await connect({ permissions: ["files:write"], net: [] });
+  assert.equal((await call("write_file", { path: "model.glb", text: Buffer.from([0, 1, 255]).toString("base64"), encoding: "base64" })).error, false);
+  assert.deepEqual(Array.from(deps.files.get("model.glb")), [0, 1, 255]);
+  assert.equal((await call("write_file", { path: "x.bin", text: "not base64!", encoding: "base64" })).error, true);
+  assert.equal(deps.files.has("x.bin"), false);
+  await client.close();
+});
