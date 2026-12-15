@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
+import { stop as stopFx } from "@/ui/factory/turn";
 import { CLIS, HARNESSES, connectName, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
 import { chooseModel, downloadSize, harnessFor, harnessState, preferHarness, showHarness, useHarnessState } from "@/harness/state";
 import { cancelInstall, ensureHarness, installCli } from "@/harness/install";
@@ -27,6 +28,7 @@ export function useHarness() {
   const select = (id: HarnessId) => {
     if (id !== current) {
       const from = current;
+      if (current === "fx" && isCli(id)) stopFx(); // an fx turn would keep running beside the CLI
       const before = harnessState().all;
       preferHarness(projectId, id);
       toast(`Switched to ${harnessName(id)}`, { description: "New projects start with it too.", action: { label: "Undo", onClick: () => preferHarness(projectId, from, before) } });

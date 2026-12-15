@@ -8,6 +8,8 @@ import { chatAgent, chatKey, metaNow, saveDrawn, type ChatDrawn } from "./conver
 import { getState, nextId, seenIds, set, type ChatItem } from "./store";
 import { forgetTerminalTurn } from "./terminalSync";
 import { resumeAfterReload } from "./turn";
+import { isCli } from "@/harness/catalog";
+import { harnessFor, harnessState, loadHarness } from "@/harness/state";
 
 let loadedFor: string | null = null;
 export async function loadChat() {
@@ -62,9 +64,11 @@ export async function loadChat() {
   const stopped = (!redrawn || carried) && !!asked && (list.at(-1)!.kind !== "meta" || cut !== "none");
   // Retry starts the last Chat turn again from where it began; a cut turn, from all of it.
   chatAgent.beforeCheckpoint = stopped ? chatAgent.savedCheckpoint : history.length ? await checkpointOf(history.slice(0, Math.min(before ?? history.length - 1, history.length)), metaNow()) : undefined;
+  // Only fx carries a cut turn on: with a CLI picked it would run beside it, so it ends here.
+  const resume = stopped && cut !== "spent" && !(await loadHarness().then(() => isCli(harnessFor(harnessState(), p)), () => false));
   if (stopped) {
     list = list.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" as const } : c));
-    if (cut === "spent") {
+    if (!resume) {
       list.push({ kind: "meta", id: nextId(), text: "Stopped by a reload.", tone: "muted" });
       void dropTurn(p);
     }
@@ -75,7 +79,7 @@ export async function loadChat() {
   if (getState().projectId !== project) return; // another project opened meanwhile: its read wins
   loadedFor = project;
   set({ chat: list, chatReady: true });
-  if (stopped && cut !== "spent") resumeAfterReload(p, asked);
+  if (resume) resumeAfterReload(p, asked);
 }
 
 /** Whether fx's history already ends with this message's turn (it finished before the reload). */

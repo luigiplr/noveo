@@ -14,6 +14,7 @@ import { chooseHarness, downloadSize } from "@/harness/state";
 import { installCli, removeCli } from "@/harness/install";
 import { routeFor } from "@/harness/launch";
 import { HarnessMark } from "./HarnessMark";
+import { stop as stopFx } from "@/ui/factory/turn";
 import { useHarness } from "./HarnessMenu";
 
 export function HarnessSettings() {
@@ -36,7 +37,7 @@ export function HarnessSettings() {
         </Field>
         <Segmented size="sm" fill={false} aria-label="Applies to" value={scope} onValueChange={setScope} options={[{ value: "project", label: "This project" }, { value: "all", label: "All projects" }]} />
       </div>
-      <RadioGroup aria-labelledby="harness-label" value={current} onValueChange={(v) => chooseHarness(projectId, v as HarnessId, scope)} className="gap-2">
+      <RadioGroup aria-labelledby="harness-label" value={current} onValueChange={(v) => { if (isCli(v as HarnessId)) stopFx(); chooseHarness(projectId, v as HarnessId, scope); }} className="gap-2">
         {HARNESSES.map((id) => {
           const st = status(id);
           return (
