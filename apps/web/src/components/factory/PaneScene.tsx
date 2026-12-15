@@ -3,7 +3,7 @@
 // the points, and when the app's page has something on it the scene fades out and lets go of its
 // WebGL context. It reads the state's layout from the DOM: [data-scene-mark] (where the mark
 // forms), [data-scene-word] (the word under it), [data-scene-box] (the picture: an app, or
-// code), [data-scene-caption] (the words under that), and [data-void-text] (DOM text, kept clear
+// code), [data-scene-caption] (the words under that), [data-scene-meter] (a boot's progress bar), and [data-void-text] (DOM text, kept clear
 // of points, as the boot scene does). Paused while the pane is out of sight (checked with the
 // layout, four times a second); with reduced motion one still frame; without WebGL, dotted SVG.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -39,7 +39,8 @@ function holes(texts: HTMLElement[], box: DOMRect): string {
 const LEAVE_MS = 400;
 
 /** logo: while the stack itself starts, its logo (a 24-unit SVG path) forms in place of the mark. */
-export function PaneScene({ mode, activity = "", word = "Starting", outline = null, logo = null }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null; logo?: string | null }) {
+/** meter: a boot's progress (0..1), drawn in points where [data-scene-meter] sits. */
+export function PaneScene({ mode, activity = "", word = "Starting", outline = null, logo = null, meter = 0 }: { mode: PaneMode | null; activity?: string; word?: string; outline?: Outline | null; logo?: string | null; meter?: number }) {
   const [mounted, setMounted] = useState(mode !== null);
   const [shown, setShown] = useState<PaneMode | null>(mode);
   const [leaving, setLeaving] = useState(false);
@@ -57,11 +58,13 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   const modeNow = useRef(mode);
   const outlineNow = useRef(outline);
   const logoNow = useRef(logo);
+  const meterNow = useRef(meter);
   const bootNow = useRef({ p: 0, word });
   useLayoutEffect(() => {
     modeNow.current = mode;
     outlineNow.current = outline;
     logoNow.current = logo;
+    meterNow.current = meter;
   });
   const progress = useBootProgress(mode === "boot");
   const term = useTermLines();
@@ -105,6 +108,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         uis: (root.querySelector("[data-scene-box]")?.getAttribute("data-uis") as UiSet | null) ?? undefined,
         caption: rel("[data-scene-caption]"),
         term: rel("[data-scene-term]"),
+        meter: rel("[data-scene-meter]"),
         mask: holes([...root.querySelectorAll<HTMLElement>("[data-void-text]")], pane),
       };
       setFound((f) => (JSON.stringify(f) === JSON.stringify(next) ? f : next));
@@ -144,6 +148,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         // The logo, the line and how far along before the state: a scene made again (another pane took
         // the renderer, then gave it back) starts where it was, never on the mark and "Starting".
         scene.current.setLogo(logoNow.current);
+        scene.current.setMeter(meterNow.current);
         scene.current.setBoot(bootNow.current.p, bootNow.current.word);
         scene.current.setOutline(outlineNow.current);
         scene.current.setMode(modeNow.current);
@@ -173,6 +178,7 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   // Linux's progress forms the mark; a stack's logo shows once Linux is up, so it's whole.
   useEffect(() => { if (gl === "ok") scene.current?.setBoot(bootP, said); }, [gl, bootP, said]);
   useEffect(() => { if (gl === "ok") scene.current?.setLogo(logo); }, [gl, logo]);
+  useEffect(() => { if (gl === "ok") scene.current?.setMeter(meter); }, [gl, meter]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);
   // The page is the same while its call is (paneField compares keys).

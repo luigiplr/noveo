@@ -21,7 +21,7 @@ import {
 } from "three";
 import { watchLayout } from "@/ui/popout";
 import { borrowRenderer } from "./paneGl";
-import { ADDED, CARET, CODEBAR, DIFFMARK, FALLEN, FRAG, MARK, REMOVED, SCATTER, TEXT, UI, VERT } from "./paneFieldShader";
+import { ADDED, CARET, CODEBAR, DIFFMARK, FALLEN, FRAG, MARK, METER, REMOVED, SCATTER, TEXT, UI, VERT } from "./paneFieldShader";
 import { alongPaths, evenPaths, logoPoints, roundedPath, strokePoints, textPoints, type Path } from "./panePoints";
 import { CODE, CODE_LINES, FILES, UI_SETS, code, type UiSet } from "./paneShapes";
 import { setGutterLines } from "./codeGutterLines";
@@ -37,7 +37,8 @@ export type Box = { x: number; y: number; w: number; h: number; px?: number };
 export type Outline = { boxes: (Box & { r: number; accent: boolean })[]; lines: { x0: number; x1: number; y: number; h: number }[] };
 /** Where the DOM leaves room: the mark (centre, radius), the word under it, the picture, the words under that. */
 /** uis: which examples the idle box draws (the box's data-uis), web by default. */
-export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box; term?: Box; uis?: UiSet };
+/** meter: where a boot draws its progress bar in points (setMeter), when it has one. */
+export type PaneLayout = { mark?: [number, number, number]; word?: Box; box?: Box; caption?: Box; term?: Box; meter?: Box; uis?: UiSet };
 
 export type PaneField = {
   /** The state to morph to; null fades the points out (the caller disposes after). */
@@ -48,6 +49,8 @@ export type PaneField = {
   /** While the stack itself starts (its dev server, WordPress): its logo (a 24-unit SVG path) in
    *  place of the mark; null for the mark. */
   setLogo(path: string | null): void;
+  /** How far the boot's progress bar (the layout's meter) is filled, 0..1. */
+  setMeter(progress: number): void;
   /** What the agent is doing (the factory's activity): any step quickens the typing. */
   setActivity(activity: string): void;
   /** The file the agent is in, as it really is (paneCode.ts); null leaves the page showing as it is. */
@@ -115,7 +118,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     uTime: { value: 8 }, uDpr: { value: 1 }, uHalf: { value: [1, 1] as [number, number] },
     uMix: { value: 1 }, uBootP: { value: 0 }, uHeadA: { value: 1 }, uHeadB: { value: 0 },
     uCaretA: { value: [0, 0] as [number, number] }, uCaretB: { value: [0, 0] as [number, number] }, uBlink: { value: 1 },
-    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 }, uStir: { value: opts.still ? 0 : 1 },
+    uPointer: { value: [0, 0] as [number, number] }, uPointerOn: { value: 0 }, uTextAlpha: { value: 0.6 }, uCalm: { value: 0 }, uSwap: { value: 0 }, uLight: { value: 0 }, uStir: { value: opts.still ? 0 : 1 }, uMeter: { value: 0 },
     uBar: { value: [3, 0.4, 0.7] as [number, number, number] },
     uColor: { value: new Color(0x222222) }, uAccent: { value: new Color(0x3b6ff5) }, uDanger: { value: new Color(0xd04030) }, uAdded: { value: new Color(0x2e9a5a) },
     uOpacity: { value: 0 },
@@ -220,6 +223,15 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
         // On dark a few arch points glint blue too; on light the blue stays on the dot (same rand() calls either way).
         return [cx + mx * r, cy - my * r, Math.pow(rand(), 0.85) * 0.92 + 0.04 + (dot ? 2 : 0), MARK, dot || (rand() < 0.05 && jitter === 1) ? 1 : 0];
       }));
+      // A progress bar, when the DOM leaves room for one: three rows of the field's points along it.
+      const mb = boxes.meter;
+      if (mb) {
+        const M = Math.min(N - NT - NS, 3 * Math.round(mb.w / 2.2)), per = Math.max(2, Math.floor(M / 3)), my = mb.y + mb.h / 2;
+        for (let i = 0; i < per * 3; i++) {
+          const u = Math.floor(i / 3) / (per - 1);
+          put(NT + NS + i, mb.x + u * mb.w, my + ((i % 3) - 1) * 2.6, u, METER);
+        }
+      }
     } else if (l.kind === "idle") {
       const b = pic(), set = uiSet(), ui = set.uis[l.ui % set.uis.length]!;
       // Named in points under it when the DOM leaves a caption box; otherwise the DOM names it (onIdle) and the words' points join the field.
@@ -361,7 +373,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
 
   // --- the states -------------------------------------------------------------------------
   let mode: PaneMode | null = null, last: PaneMode | null = null;
-  let bootGoal = 0, word = "Starting", fileN = 0, variant = 0, burst = 0;
+  let bootGoal = 0, meterGoal = 0, word = "Starting", fileN = 0, variant = 0, burst = 0;
   let logo: string | null = null;
   const bootLayout = (w: string): Layout => (logo ? { kind: "boot", word: w, logo } : { kind: "boot", word: w });
   let pointerGoal = 0;
@@ -421,6 +433,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       uniforms.uOpacity.value = mode ? 1 : 0;
       terminal.settle(mode === "working");
       uniforms.uBootP.value = bootGoal;
+      uniforms.uMeter.value = meterGoal;
       caretAt(linesB, 1, uniforms.uCaretA.value);
       caretAt(linesB, 1, uniforms.uCaretB.value);
     }
@@ -448,6 +461,7 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
     U.uOpacity.value = MathUtils.damp(U.uOpacity.value, op, mode ? 2.5 : 7, step);
     if (Math.abs(op - U.uOpacity.value) > 0.002) moving = true;
     U.uBootP.value = MathUtils.damp(U.uBootP.value, bootGoal, mode === "boot" ? 3 : 5, step);
+    if (Math.abs(meterGoal - U.uMeter.value) > 0.001) { U.uMeter.value = MathUtils.damp(U.uMeter.value, meterGoal, 4, step); moving = true; }
     U.uPointerOn.value = MathUtils.damp(U.uPointerOn.value, pointerGoal, 1.5, step);
     U.uCalm.value = MathUtils.damp(U.uCalm.value, mode === "working" ? 1 : 0, 1.5, step);
     if (terminal.step(step, mode === "working")) moving = true;
@@ -527,6 +541,10 @@ export function createPaneField(container: HTMLElement, opts: { count: number; s
       bootGoal = Math.max(bootGoal, Math.min(1, p));
       if (next !== word) { word = next; if (mode === "boot") want(bootLayout(word)); }
       if (opts.still) wake();
+    },
+    setMeter(p) {
+      meterGoal = Math.min(1, Math.max(0, p));
+      wake();
     },
     setLogo(path) {
       const next = path || null;

@@ -1,7 +1,8 @@
 // While Linux (and, for a WordPress site, PHP) starts, both panes wait on it: the preview's boot
 // scene (PaneScene) takes the whole width below the top bar, a picture of the step Linux is on
 // (linuxStages.ts: the image downloading, the kernel compiling, booting) formed in points over a
-// field and morphing into the next, the line drawn in points under it, and a bar with how far it is. The
+// field and morphing into the next, the line drawn in points under it, and a bar of points filling
+// with how far it is. The
 // panes under it are hidden so their own scenes rest. It fades out once everything is up.
 // A boot that waits on another tab or fails isn't covered: the panes say what to do then.
 import { useEffect, useState, type ReactNode } from "react";
@@ -75,18 +76,17 @@ export function LinuxTakeover({ on, state, children }: { on: boolean; state: Tak
       className={cn("absolute inset-0 z-40 bg-background transition-opacity duration-300", !on && "pointer-events-none opacity-0")}
       onTransitionEnd={(e) => { if (!on && e.target === e.currentTarget) setMounted(false); }}
     >
-      <PaneScene mode={on ? "boot" : null} logo={state.logo} word="" />
+      <PaneScene mode={on ? "boot" : null} logo={state.logo} word="" meter={pct / 100} />
       <div className="absolute inset-0 z-30">
         <div className="grid size-full place-items-center overflow-auto p-8">
         <div className="flex w-full max-w-md flex-col items-center text-center">
           {/* Where the picture forms (PaneScene reads it): larger than a pane's mark, the screen is the stage. */}
           <div data-scene-mark className="mb-9 size-56 max-sm:size-40" />
           <p key={state.line} data-scene-word role="status" className={SCENE_LINE}>{state.line}</p>
-          <div data-void-text="tight" className="mt-4 flex items-center gap-3">
-            <div role="progressbar" aria-label={state.line} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-0.5 w-40 overflow-hidden rounded-full bg-muted">
-              <div className="h-full origin-left rounded-full bg-agent transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${pct / 100})` }} />
-            </div>
-            <span className="w-8 text-right text-xs text-muted-foreground tabular-nums">{pct}%</span>
+          <div className="mt-5 flex items-center gap-3">
+            {/* The bar is the scene's, in points (PaneScene reads [data-scene-meter]); this only holds its place. */}
+            <div data-scene-meter role="progressbar" aria-label={state.line} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 w-56 max-sm:w-40" />
+            <span data-void-text="tight" className="w-8 text-right text-xs text-muted-foreground tabular-nums">{pct}%</span>
           </div>
           {children && <div data-void-text="tight" className="mt-4">{children}</div>}
         </div>

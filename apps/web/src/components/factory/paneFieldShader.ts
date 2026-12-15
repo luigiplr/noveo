@@ -5,7 +5,7 @@
 // Kinds of point, as the shader reads them (a target's w: kind, plus 0.5 for the accent).
 // FALLEN: the mark come apart where a start failed (the failed state, over a mark box): still, the dot in red.
 const FIELD = 0;
-export const MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6, DIFFMARK = 7, FALLEN = 8;
+export const MARK = 1, TEXT = 2, UI = 3, CODEBAR = 4, CARET = 5, SCATTER = 6, DIFFMARK = 7, FALLEN = 8, METER = 9;
 // A code point's diff, passed as its accent: a line the change adds (green) or removes (red).
 export const ADDED = 0.5, REMOVED = 1.5;
 
@@ -15,6 +15,7 @@ uniform float uDpr;
 uniform vec2 uHalf;
 uniform float uMix;       // last layout (A) to next (B)
 uniform float uBootP;     // how far the mark has formed
+uniform float uMeter;     // the boot's progress bar, 0..1 (eased on the CPU)
 uniform float uHeadA;     // how far each layout's code is typed, 0..1
 uniform float uHeadB;
 uniform vec2 uCaretA;
@@ -90,6 +91,13 @@ void place(vec4 T, float head, vec2 caret, vec2 drift, float depth, out vec2 p, 
     p = caret + T.xy; a = 0.95 * uBlink; s = mix(1.9, 2.1, uLight); tint = 1.0; firm = 1.0;
   } else if (kind == ${SCATTER}.0) {
     p = aStart.xy * uHalf; a = (0.07 + 0.15 * depth) * step(0.5, fract(aSeed.x * 3.17)); danger = 1.0; tint = 0.0;
+  } else if (kind == ${METER}.0) {
+    // A progress bar in points (T.z: how far along it each sits): the track faint, the done part
+    // lit in the accent, a glint riding its head.
+    float lit = step(T.z, uMeter);
+    float hd = (T.z - uMeter) * 36.0;
+    float head = exp(-hd * hd) * step(0.002, uMeter) * step(uMeter, 0.998);
+    p = T.xy + shim * 0.35 * (lit + head); a = mix(mix(0.15, 0.22, uLight), mix(0.95, 0.85, uLight), lit) + 0.45 * head; s = mix(1.4, 1.85, lit) + 1.3 * head; tint = max(lit, head); firm = 1.0;
   } else if (kind == ${FALLEN}.0) {
     // T.z: how far it fell (0 still standing, 1 on the heap): what fell is fainter and smaller.
     p = T.xy; a = mix(mix(0.62, 0.7, uLight), 0.32, T.z); s = mix(mix(2.1, 2.0, uLight), 1.6, T.z); tint = 0.0; danger = acc; firm = 1.0;
