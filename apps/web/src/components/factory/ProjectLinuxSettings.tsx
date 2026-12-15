@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
-import { cpusOf, machineDiffers, machineFor, useBootedConfig, useLinuxConfig, type LinuxConfig } from "@/linuxConfig";
+import { cpusOf, machineDiffers, machineFor, MEMORY_CHOICES, useBootedConfig, useLinuxConfig, type LinuxConfig } from "@/linuxConfig";
 import { setProjectLinux, setProjectMemory } from "@/projectMemory";
-import { CpuControl, cpuHint, jitHint, LinuxRow, LinuxToggle, snapshotsHint, SWAP_HINT, SWAP_OPTIONS, tooLittle } from "./linuxFields";
+import { CpuControl, cpuHint, jitHint, LinuxRow, LinuxToggle, plural, snapshotsHint, SWAP_HINT, SWAP_OPTIONS, tooLittle } from "./linuxFields";
 import { gb, MemorySlider } from "./MemorySlider";
 import type { ProjectMeta } from "./ProjectTiles";
 
@@ -18,7 +18,8 @@ export function ProjectLinuxSettings({ project, current }: { project: ProjectMet
   const booted = useBootedConfig();
   const [restarting, setRestarting] = useState(false);
   const cfg = machineFor(defaults, project);
-  const own = (k: keyof LinuxConfig) => (k === "memoryMiB" ? !!project.memoryMiB : project.linux?.[k] !== undefined);
+  // Its own only when the boot would use it (machineFor drops a size that isn't one of the choices).
+  const own = (k: keyof LinuxConfig) => (k === "memoryMiB" ? !!project.memoryMiB && MEMORY_CHOICES.includes(project.memoryMiB) : project.linux?.[k] !== undefined);
   const changed = (k: keyof LinuxConfig) => current && !!booted && (k === "cpus" ? cpusOf(cfg) !== cpusOf(booted) : cfg[k] !== booted[k]);
   const pending = current && !!booted && (machineDiffers(cfg, booted) || cfg.snapshots !== booted.snapshots);
   const anyOwn = !!project.memoryMiB || Object.keys(project.linux ?? {}).length > 0;
@@ -89,8 +90,8 @@ export function ProjectLinuxSettings({ project, current }: { project: ProjectMet
 export function linuxSummary(p: ProjectMeta): string {
   const l = p.linux ?? {};
   const parts = [
-    p.memoryMiB && gb(p.memoryMiB),
-    l.cpus !== undefined && (l.cpus === "auto" ? "auto CPUs" : `${l.cpus} CPU${l.cpus === 1 ? "" : "s"}`),
+    p.memoryMiB && MEMORY_CHOICES.includes(p.memoryMiB) && gb(p.memoryMiB),
+    l.cpus !== undefined && (l.cpus === "auto" ? "auto CPUs" : plural(l.cpus, "CPU")),
     l.swap && `swap ${SWAP_OPTIONS.find((o) => o.value === l.swap)?.label.toLowerCase()}`,
     l.snapshots !== undefined && `quick start ${l.snapshots ? "on" : "off"}`,
     l.jit !== undefined && `JIT ${l.jit ? "on" : "off"}`,

@@ -41,7 +41,7 @@ import { cn } from "@/ui/utils";
 import { useCredential } from "./deploy/Connect";
 import { Logo } from "./deploy/Logo";
 import { PutLiveDialog } from "./deploy/PutLiveDialog";
-import { SitePicture } from "./SitePicture";
+import { SitePicture, siteStage } from "./SitePicture";
 
 /** When a site updates, as tiles: what starts it, and what that means. */
 const UPDATES: Array<{ value: SiteUpdates; icon: typeof Bot; title: string; hint: string }> = [
@@ -63,7 +63,7 @@ export function SitesSettings({ projectId, projectName, current }: { projectId: 
       <div className="space-y-5">
         <PageHeader title="Sites" description="Where this project is published." />
         <Empty className="border">
-          <SitePicture stage={{ live: 0, busy: 0, error: 0 }} className="h-20 w-28" />
+          <SitePicture stage={siteStage({ live: false, busy: false, failing: false })} className="h-20 w-28" />
           <EmptyHeader>
             <EmptyTitle>Not published yet</EmptyTitle>
             <EmptyDescription>{current ? "Put it online and get a link to share." : "Open the project to publish it."}</EmptyDescription>
@@ -146,7 +146,7 @@ function SiteDetail({ projectId, projectName, current, site, sites, isPrimary }:
     <div className="min-w-0 space-y-5">
       {/* The summary: what the site is, where, how it's doing, and the one main action. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border bg-surface p-3 pr-4">
-        <SitePicture stage={{ live: last ? 1 : 0, busy: busy ? 1 : 0, error: failing ? 1 : 0 }} className="h-20 w-24 shrink-0" />
+        <SitePicture stage={siteStage({ live: !!last, busy: run === "running", failing })} className="h-20 w-24 shrink-0" />
         <div className="min-w-0 flex-[1_1_14rem] space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="truncate font-mono text-ui font-medium">{site.name}</span>

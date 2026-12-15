@@ -3,12 +3,11 @@
 import { cn } from "@/ui/utils";
 import type { HarnessId } from "@/harness/catalog";
 import { FxLogo } from "../FxLogo";
-import { LOGOS } from "./harnessLogos";
+import { brandColor, LOGOS } from "./harnessLogos";
 
 export function HarnessMark({ id, size = "md", on = false, className }: { id: HarnessId; size?: "sm" | "md"; on?: boolean; className?: string }) {
   const logo = id === "fx" ? null : LOGOS[id];
-  // A black mark follows the text colour, so it shows in dark mode too.
-  const brand = logo && logo.hex !== "000000" ? `#${logo.hex}` : undefined;
+  const brand = logo ? brandColor(logo) : undefined;
   return (
     <span
       aria-hidden

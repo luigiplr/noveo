@@ -5,7 +5,7 @@
 // src/ui/firstProject.ts); last, where you connect a model. Without WebGL each step falls back
 // to a small CSS picture. Loaded lazily by Welcome.tsx; the app (and Linux) keeps starting behind it.
 import type { SettingsPage } from "./SettingsDialog";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import ArrowLeft from "lucide-react/icons/arrow-left";
 import ArrowRight from "lucide-react/icons/arrow-right";
 import Check from "lucide-react/icons/check";
@@ -311,7 +311,8 @@ export function Agree({ agreed, onChange }: { agreed: boolean; onChange: (on: bo
   const siteKey = useTermsSiteKey();
   const [ticked, setTicked] = useState(agreed);
   // Ticked before the key was read: once it's known there's no check, that counts.
-  useEffect(() => { if (ticked && !agreed && siteKey === null) onChange(true); }, [ticked, agreed, siteKey, onChange]);
+  const settle = useEffectEvent(() => onChange(true));
+  useEffect(() => { if (ticked && !agreed && siteKey === null) settle(); }, [ticked, agreed, siteKey]);
   const tick = (on: boolean) => {
     setTicked(on);
     if (!on) onChange(false);

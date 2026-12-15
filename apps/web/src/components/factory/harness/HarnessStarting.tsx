@@ -4,10 +4,9 @@
 // WebGL, the mark and the words in the DOM.
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/ui/theme";
-import { cn } from "@/ui/utils";
 import type { CliId } from "@/harness/catalog";
 import { HarnessMark } from "./HarnessMark";
-import { LOGOS } from "./harnessLogos";
+import { brandColor, LOGOS } from "./harnessLogos";
 import type { StartScene } from "./harnessStartScene";
 
 export function HarnessStarting({ id, name, done }: { id: CliId; name: string; done: boolean }) {
@@ -17,10 +16,13 @@ export function HarnessStarting({ id, name, done }: { id: CliId; name: string; d
   const [gone, setGone] = useState(false);
   const { resolved } = useTheme();
   const text = `Starting ${name}`;
+  // Once the CLI has printed, no new scene is made (a theme change while it leaves would build the logo again).
+  const leaving = useRef(done);
+  useEffect(() => { leaving.current = done; }, [done]);
 
   useEffect(() => {
     const el = box.current;
-    if (!el || gone) return;
+    if (!el || gone || leaving.current) return;
     let off = false;
     void import("./harnessStartScene").then(({ createStartScene }) => {
       if (off || !el.isConnected) return;
@@ -30,8 +32,7 @@ export function HarnessStarting({ id, name, done }: { id: CliId; name: string; d
       try {
         scene.current = createStartScene(el, {
           still: matchMedia("(prefers-reduced-motion: reduce)").matches, dark: resolved === "dark", logo: logo.path,
-          // A black mark follows the text colour, so it shows in dark mode too.
-          logoColor: logo.hex !== "000000" ? `#${logo.hex}` : v("--foreground"), textColor: v("--foreground"), accent: v("--agent"), text,
+          logoColor: brandColor(logo) ?? v("--foreground"), textColor: v("--foreground"), accent: v("--agent"), text,
         });
       } catch (e) { console.warn("[harness] no starting picture without WebGL", e); setFlat(true); }
     });
@@ -53,7 +54,7 @@ export function HarnessStarting({ id, name, done }: { id: CliId; name: string; d
       <span className="sr-only">{text}</span>
       <div ref={box} aria-hidden className="absolute inset-0" />
       {flat && (
-        <div aria-hidden className={cn("absolute inset-0 grid place-content-center justify-items-center gap-3 text-ui text-muted-foreground")}>
+        <div aria-hidden className="absolute inset-0 grid place-content-center justify-items-center gap-3 text-ui text-muted-foreground">
           <HarnessMark id={id} on className="size-12 [&_svg]:size-7" />
           {text}…
         </div>

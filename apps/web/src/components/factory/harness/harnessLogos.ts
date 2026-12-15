@@ -12,3 +12,6 @@ export const LOGOS: Record<Exclude<HarnessId, "fx">, { path: string; hex: string
   opencode: siOpencode,
   pi: siPi,
 };
+
+/** A logo's brand colour; none for a black mark, which follows the text colour so it shows in dark mode too. */
+export const brandColor = (logo: { hex: string }) => (logo.hex !== "000000" ? `#${logo.hex}` : undefined);

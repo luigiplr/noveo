@@ -21,7 +21,7 @@ import { siteRunOf, useDeployRun } from "@/deploy/state";
 import { useSyncStatus } from "@/deploy/sync";
 import type { DeployRecord, Site } from "@/deploy/types";
 import { cn } from "@/ui/utils";
-import { SitePicture } from "../SitePicture";
+import { SitePicture, siteStage } from "../SitePicture";
 
 export type SiteActions = {
   update: (site: Site, allowDrops?: boolean) => void;
@@ -114,7 +114,7 @@ function OneSite({ projectId, site, changed, linuxReady, actions }: { projectId:
   return (
     <div className="flex flex-col gap-3 p-1.5">
       <div className="flex items-center gap-3">
-        <SitePicture stage={{ live: last ? 1 : 0, busy: run === "running" ? 1 : 0, error: error || sick ? 1 : 0 }} className="h-14 w-16 shrink-0" />
+        <SitePicture stage={siteStage({ live: !!last, busy: run === "running", failing: !!error || !!sick })} className="h-14 w-16 shrink-0" />
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex min-w-0 items-center gap-1">
             {url
@@ -142,7 +142,7 @@ function OneSite({ projectId, site, changed, linuxReady, actions }: { projectId:
       ) : changed || !last ? (
         <div className="space-y-2">
           <Button className="w-full" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>{!linuxReady ? "Starting Linux…" : !last ? "Put it online" : site.env === "production" ? "Update live site" : "Update"}</Button>
-          {last && testable && site.env === "production" && <button type="button" onClick={actions.test} className="mx-auto block text-xs text-muted-foreground hover:text-foreground">Try them on a test link first</button>}
+          {last && testable && site.env === "production" && <Button variant="quiet" size="inline" className="mx-auto flex text-xs" onClick={actions.test}>Try your changes on a test link first</Button>}
         </div>
       ) : null}
       {url && (

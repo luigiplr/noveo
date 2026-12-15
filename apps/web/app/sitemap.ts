@@ -1,5 +1,6 @@
 // noveo.dev/sitemap.xml: the site's pages, every stack's page (/build/<slug>) and every template page from the hub index
-// (src/landing/hub/data.ts). The plugins (/plugins and each package's page) are left out.
+// (src/landing/hub/data.ts). The plugins (/plugins and each package's page) are left out by the
+// owner's choice: they stay reachable and indexable from the site's own links, just not promoted.
 import { hubEntries } from "@/landing/hub/data";
 import { PLATFORMS } from "@/landing/platforms";
 

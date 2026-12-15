@@ -64,6 +64,7 @@ function Session({ id, active }: { id: CliId; active: boolean }) {
   const [exit, setExit] = useState<string | null>(null);
   // Until the CLI first prints, its logo in points covers the empty terminal (HarnessStarting).
   const [printed, setPrinted] = useState(false);
+  const firstOutput = useRef(true);
   const termRef = useRef<Terminal | null>(null);
   const resize = useRef<(() => void) | null>(null);
   const activeRef = useRef(active);
@@ -83,7 +84,7 @@ function Session({ id, active }: { id: CliId; active: boolean }) {
           const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }));
           if (done || gone) break;
           if (!value) continue;
-          if (value.byteLength) setPrinted(true);
+          if (firstOutput.current && value.byteLength) { firstOutput.current = false; setPrinted(true); }
           term.write(new Uint8Array(value));
         }
         sub.dispose();

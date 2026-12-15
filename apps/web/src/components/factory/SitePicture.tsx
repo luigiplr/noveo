@@ -1,10 +1,14 @@
-// A site's picture in Project settings › Sites (siteScene.ts), loaded when it shows; the stage
-// moves without remaking the scene. Without WebGL, a plain status dot stands in.
+// A site's picture (siteScene.ts) in Project settings › Sites and in the Publish card for one site,
+// loaded when it shows; the stage moves without remaking the scene. Without WebGL, a plain status
+// dot stands in.
 import { useEffect, useRef, useState } from "react";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useTheme } from "@/ui/theme";
 import { cn } from "@/ui/utils";
 import type { SiteStage } from "./siteScene";
+
+/** The stage for a site: online, publishing right now (not waiting its turn), failing. */
+export const siteStage = (s: { live: boolean; busy: boolean; failing: boolean }): SiteStage => ({ live: s.live ? 1 : 0, busy: s.busy ? 1 : 0, error: s.failing ? 1 : 0 });
 
 export function SitePicture({ stage, className }: { stage: SiteStage; className?: string }) {
   const box = useRef<HTMLDivElement>(null);

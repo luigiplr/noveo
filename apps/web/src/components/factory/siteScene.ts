@@ -1,4 +1,4 @@
-// A site, in the factory's points (Project settings › Sites): a turning globe that is the site.
+// A site, in the factory's points (Project settings › Sites, the Publish card): a turning globe that is the site.
 // Live, rings go out from it in the ok colour; publishing, points stream into it; a failed deploy
 // turns it red; never published, it stays grey and still-ish. One THREE.Points draw call with the
 // motion in the shader; the summary moves it between states with set().

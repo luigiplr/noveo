@@ -34,10 +34,11 @@ export function useTermsSiteKey(): string | null | undefined {
   const [key, setKey] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    // A failed read isn't kept: the next terms step asks again rather than skipping the check for good.
     void (termsKey ??= fetch("/api/human", { credentials: "same-origin" })
-      .then((r) => (r.ok ? (r.json() as Promise<{ siteKey?: string | null }>) : null))
-      .then((b) => b?.siteKey ?? null, () => null))
-      .then((k) => { if (live) setKey(k); });
+      .then((r) => (r.ok ? (r.json() as Promise<{ siteKey?: string | null }>) : Promise.reject(new Error(`answered ${r.status}`))))
+      .then((b) => b.siteKey ?? null, (e: unknown) => { termsKey = null; throw e; }))
+      .then((k) => { if (live) setKey(k); }, () => { if (live) setKey(null); });
     return () => { live = false; };
   }, []);
   return key;

@@ -29,12 +29,13 @@ export async function bootConfig(): Promise<LinuxConfig> {
   return machineFor(linuxConfig(), await bootProject().catch(() => undefined));
 }
 
-// The open project's own settings, for Settings and the restart prompt.
+// The open project's own settings, for Settings and the restart prompt. (The file and these names
+// say "memory" because memory came first; they cover all of the project's Linux settings now.)
 let open: { id: string; memoryMiB?: number; linux: ProjectLinux } | null = null;
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of listeners) l(); };
 
-/** Reads project `id`'s memory (call it when a project opens here). */
+/** Reads project `id`'s own memory and Linux settings (call it when a project opens here). */
 export async function loadProjectMemory(id: string) {
   const p = (await projects.readList()).find((x) => x.id === id);
   open = { id, memoryMiB: valid(p?.memoryMiB), linux: projectLinuxOf(p?.linux) };

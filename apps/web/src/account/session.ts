@@ -58,16 +58,22 @@ async function refreshSession(): Promise<AccountUser | null> {
  * Once the terms are agreed to, this browser has an account from then on: an anonymous one until
  * someone signs in (worker/auth/options.ts). Starts it when there is no session; safe to call often.
  * `human`: the terms step's Turnstile token, which the server asks for once Turnstile is set up.
- * Without one (a later visit whose session lapsed) the server may refuse: nothing in the page needs
- * the anonymous account, so that's left until the terms are next agreed to.
+ * Without one (a later visit whose session lapsed, a sign-out) the server refuses: nothing in the
+ * page needs the anonymous account, so it waits until the terms are next agreed to, and the
+ * refusal is remembered (HUMAN_NEEDED) so later loads don't ask again without a token.
  */
+const HUMAN_NEEDED = "noveo.humanCheck";
+const humanNeeded = () => { try { return localStorage.getItem(HUMAN_NEEDED) === "1"; } catch { return false; } };
+const setHumanNeeded = (on: boolean) => { try { if (on) localStorage.setItem(HUMAN_NEEDED, "1"); else localStorage.removeItem(HUMAN_NEEDED); } catch { /* private window: asked again next load */ } };
+
 let starting: Promise<void> | null = null;
 export function ensureGuest(human?: string): Promise<void> {
-  if (!ACCOUNTS_LIVE || !termsAccepted() || state.user || state.guest) return Promise.resolve();
+  if (!ACCOUNTS_LIVE || !termsAccepted() || state.user || state.guest || (!human && humanNeeded())) return Promise.resolve();
   return (starting ??= (async () => {
     try {
       const r = await fetch("/api/auth/sign-in/anonymous", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", ...(human ? { "x-turnstile-token": human } : {}) }, body: "{}" });
-      if (r.ok) await signedIn();
+      if (r.ok) { setHumanNeeded(false); await signedIn(); }
+      else if (r.status === 403 && ((await r.json().catch(() => null)) as { code?: string } | null)?.code === "HUMAN_CHECK") setHumanNeeded(true);
     } catch {
       /* offline, or accounts aren't set up here: tried again next load */
     } finally {
@@ -79,7 +85,7 @@ export function ensureGuest(human?: string): Promise<void> {
 /** After a sign-in: the session is set; read it back. */
 export const signedIn = () => { setHint(true); return refreshSession(); };
 
-/** Signed out (or the account deleted): back to an anonymous account, as after agreeing. */
+/** Signed out (or the account deleted): back to an anonymous account, as after agreeing (once Turnstile is on, only after agreeing again). */
 export function clearSession() {
   setHint(false);
   set({ status: "out", user: null, guest: null });
