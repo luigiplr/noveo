@@ -17,12 +17,10 @@
 
 import "../src/download/core.js"; // globalThis.noveoDownload, the download code the page uses too
 import { decompress } from "fzstd";
-import { ExpirationPlugin } from "workbox-expiration";
-import { RangeRequestsPlugin } from "workbox-range-requests";
-import { CacheFirst } from "workbox-strategies";
 import { factoryWindow, rootOfPreview, viaPage } from "./bridge-sw.js";
 import { createDisk } from "./disk-sw.js";
 import { createHarness } from "./harness-sw.js";
+import { createImages, IMAGES } from "./images-sw.js";
 import { createRouter } from "./routes-sw.js";
 import { createShell, shellFile } from "./shell-sw.js";
 
@@ -31,15 +29,7 @@ const disk = createDisk({ fzstd: { decompress }, download });
 const harness = createHarness({ download, diskWarm: disk.diskWarm });
 const shell = createShell();
 
-const IMAGES = "linux-images-v1";
-// The kernel and fx's Wasm by URL, cache first. A Range request is cut from the whole kept
-// file; the last few URLs are kept (each new build of them is a new one). A miss hands the
-// network's response back at once and writes the copy in waitUntil (Workbox's own fetchAndCachePut),
-// so unkernel can stream-compile its Wasm while the copy is stored.
-const images = new CacheFirst({
-  cacheName: IMAGES,
-  plugins: [new ExpirationPlugin({ maxEntries: 6, purgeOnQuotaError: true }), new RangeRequestsPlugin()],
-});
+const images = createImages(); // the kernel and fx's Wasm (sw/images-sw.js)
 
 const router = createRouter({
   preview: ({ request, url }) => viaPage(request, url, "preview-request"),
