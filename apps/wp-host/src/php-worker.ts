@@ -85,7 +85,9 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     basicConstraints: { ca: true },
   });
   progress(existing ? "Opening your site" : "Installing WordPress", 0.1);
-  handler = await bootWordPressAndRequestHandler({
+  // `repair`: an existing site's boot with the WordPress zip too, which fills in core files the
+  // site is missing (Playground's unzip skips every file that exists, so nothing else changes).
+  const start = (repair: boolean) => bootWordPressAndRequestHandler({
     createPhpRuntime: async () => {
       progress("Loading PHP", 0.15);
       const id = await loadWebRuntime(version, { tcpOverFetch: { CAroot } });
@@ -96,7 +98,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     siteUrl,
     maxPhpInstances: 1,
     cookieStore: cookies,
-    wordPressZip: existing ? undefined : wordpressZip(),
+    wordPressZip: existing && !repair ? undefined : wordpressZip(),
     sqliteIntegrationPluginZip: sqliteZip(),
     wordpressInstallMode: existing ? "install-from-existing-files-if-needed" : "download-and-install",
     constants: {
@@ -126,6 +128,21 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     },
     onProgress: (caption) => progress(human(caption)),
   });
+  try {
+    handler = await start(false);
+  } catch (e) {
+    // A site whose first save to storage was cut short (the tab closed) lacks some of
+    // WordPress's own files and fails on every boot. Put them back and start once more.
+    if (!existing) throw e;
+    console.warn("[wp] the site didn't start; putting back WordPress's own files", e);
+    progress("Repairing WordPress", 0.1);
+    // The mount is set from the boot's hook, which TypeScript doesn't see. The failed boot's
+    // PHP is left behind; the new one mounts the site again.
+    const mount = () => siteMount as DirectoryHandleMount | null;
+    siteMount = null;
+    handler = await start(true);
+    await mount()?.flush();
+  }
   php = await handler.getPrimaryPhp();
   if (!existing) {
     progress("Saving your site", 0.8);
