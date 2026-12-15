@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RELAY_EVENT, relayHealthy } from "@/relay";
+import { RELAY_EVENT, relayHealthy, relayPair } from "@/relay";
 import { extensionPresent } from "@/extension";
 
 // The two ways (NetworkWays.tsx, with its OS logos) load only when the dialog is about to open:
@@ -21,9 +21,10 @@ export function NetworkRelayDialog({ onOpenSettings }: { onOpenSettings: () => v
     const needed = async (e: Event) => {
       const url = (e as CustomEvent<{ url?: string }>).detail?.url;
       // Already connected (the extension answers, or the paired Relay does): the request failed for
-      // another reason (a blip, the site itself), so there is nothing to set up and no dialog.
+      // another reason (a blip, the site itself), so there is nothing to set up and no dialog. A
+      // running Relay this browser hasn't paired with yet gets one try to pair before anything opens.
       const [ext, relay] = await Promise.all([extensionPresent().catch(() => false), relayHealthy().catch(() => false), loadWays().catch(() => null)]);
-      if (ext || relay) return;
+      if (ext || relay || await relayPair()) return;
       let name = "this site";
       try { if (url) name = new URL(url).host; } catch {}
       setHost(name);

@@ -269,7 +269,8 @@ export async function relayHostPost(path: string, payload: Uint8Array<ArrayBuffe
 /** A request through the paired companion, or RelayUnavailable with a Settings prompt. */
 export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init);
-  const cred = await credential();
+  // Not paired yet: a running Relay pairs now, so the request goes through instead of asking.
+  let cred = await credential() ?? (await relayPair() ? await credential() : null);
   if (!cred) {
     announce(req.url);
     throw new RelayUnavailable("Install Noveo Relay and paste its pairing token in Settings.");
@@ -281,14 +282,18 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
   const bytes = req.method === "GET" || req.method === "HEAD" ? new Uint8Array() : new Uint8Array(await req.arrayBuffer());
   // The signature covers these exact bytes, so the Relay can tell nothing was changed on the way.
   const payload = new TextEncoder().encode(JSON.stringify({ url: req.url, method: req.method, headers, bodyBase64: bytes.length ? base64(bytes) : undefined }));
+  const send = async (c: Credential) => fetch(`${RELAY_URL}/fetch`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(await authHeader(c, "POST", "/fetch", payload)) },
+    body: payload,
+    signal: req.signal,
+  });
+  const refused = (r: Response) => (r.status === 401 || r.status === 403) && !r.headers.has("x-v0id-final-url");
   let res: Response;
   try {
-    res = await fetch(`${RELAY_URL}/fetch`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(await authHeader(cred, "POST", "/fetch", payload)) },
-      body: payload,
-      signal: req.signal,
-    });
+    res = await send(cred);
+    // A Relay that no longer knows this key (reinstalled, or it let the key go): pair once and resend.
+    if (refused(res) && await relayPair() && (cred = await credential())) res = await send(cred);
   } catch (e) {
     // A stopped turn (Stop, a timeout) is not a missing Relay.
     if ((e as Error)?.name === "AbortError" || req.signal.aborted) throw e;
@@ -297,7 +302,7 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
     throw new RelayUnavailable("Noveo Relay isn't running. Start it, or check its pairing token in Settings.");
   }
   // The Relay's own 401/403 (no target address on it) is the pairing; the provider's is its own.
-  if ((res.status === 401 || res.status === 403) && !res.headers.has("x-v0id-final-url")) {
+  if (refused(res)) {
     setRelayUp(false);
     announce(req.url);
     throw new RelayUnavailable("Noveo Relay rejected the pairing. Connect it again in Settings.");
