@@ -5,8 +5,8 @@
 // a new one), Linux images kept for other bakes, and caches this build no longer uses
 // (Cache Storage; fetched again when needed).
 
-/** The caches the current Service Worker uses (public/disk-sw.js, public/preview-sw.js, public/shell-sw.js). */
-const CURRENT_CACHES = new Set(["linux-disk-v2", "linux-images-v1", "app-shell-v1", "share-inbox-v1"]);
+/** The caches the current Service Worker uses (sw/disk-sw.js, sw/preview-sw.js, sw/shell-sw.js, sw/harness-sw.js). Downloaded CLIs (harness-v1) stay: freeing space never costs a reinstall download. */
+const CURRENT_CACHES = new Set(["linux-disk-v2", "linux-images-v1", "app-shell-v1", "share-inbox-v1", "harness-v1"]);
 
 const isQuota = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || /quota/i.test(e.message));
 export { isQuota as isQuotaError };

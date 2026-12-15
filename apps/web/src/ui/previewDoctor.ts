@@ -68,7 +68,7 @@ function trouble(frame: HTMLIFrameElement): "refused" | "unbridged" | "loading" 
     const path = w.location.pathname;
     if (!(path === "/preview" || path.startsWith("/preview/"))) return null;
     if (doc.documentElement.hasAttribute("data-v0id-preview-down")) return "refused";
-    // The Service Worker's own answers when the page did not reply (public/preview-sw.js).
+    // The Service Worker's own answers when the page did not reply (sw/bridge-sw.js).
     const text = doc.body?.innerText.trim() ?? "";
     if (/^(Linux did not answer in \d+ s\.|The factory page is not open\.)$/.test(text)) return "refused";
     // Only HTML gets the bridge's script: a route handler's JSON or text is fine as it is.

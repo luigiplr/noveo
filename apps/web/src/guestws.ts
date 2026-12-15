@@ -26,7 +26,7 @@ function frame(opcode: number, payload: Uint8Array): Uint8Array {
 
 /**
  * Paths Metro (an Expo project's dev server) answers at the root rather than under the base
- * path: its HMR socket is /hot. public/preview-sw.js routes the same pattern for HTTP.
+ * path: its HMR socket is /hot. sw/bridge-sw.js has the same pattern for HTTP.
  */
 export const METRO_ROOT = /^\/(node_modules|assets|_expo|\.expo)\/|^\/(symbolicate|hot|message|events|logs|open-stack-frame|status)$|\.(bundle|map)$/;
 

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KNIP_VERSION, formatUnused, unusedCommand } from "../src/projectUnused.ts";
@@ -20,14 +20,17 @@ function setup({ installed = true, packages = true } = {}) {
   if (installed) {
     writeFileSync(join(tools, ".version"), KNIP_VERSION);
     const knip = join(tools, "node_modules", ".bin", "knip");
-    writeFileSync(knip, `#!/bin/sh\nprintf '${REPORT.replace(/\n/g, "\\n")}'\n`);
+    // It counts its runs in ../runs, so a test can tell a cached report from a fresh one.
+    writeFileSync(knip, `#!/bin/sh\necho x >> "${join(root, "runs")}"\nprintf '${REPORT.replace(/\n/g, "\\n")}'\n`);
     chmodSync(knip, 0o755);
   }
   writeFileSync(join(app, "package.json"), "{}");
   if (packages) mkdirSync(join(app, "node_modules"));
   // No bun here: an install attempt fails, which is what the not-installed case checks.
-  const r = spawnSync("sh", ["-c", unusedCommand(tools)], { cwd: app, encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
-  return { code: r.status, output: r.stdout + r.stderr };
+  // The stand-in is a shell script, so sh starts it where Linux starts the real one with Bun.
+  const run = () => { const r = spawnSync("sh", ["-c", unusedCommand(tools, "sh")], { cwd: app, encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }); return { code: r.status, output: r.stdout + r.stderr }; };
+  const runs = () => { try { return readFileSync(join(root, "runs"), "utf8").split("\n").filter(Boolean).length; } catch { return 0; } };
+  return { ...run(), again: run, runs, app };
 }
 
 test("an installed knip runs and its report reaches the agent", () => {
@@ -66,4 +69,26 @@ test("each starter's knip.jsonc is valid JSON once its comments are gone", () =>
     const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, ""));
     assert.ok(config.entry || config.ignoreDependencies, `${kind} says something`);
   }
+});
+
+test("an unchanged project gets the last report again without running knip", () => {
+  const r = setup();
+  mkdirSync(join(r.app, "src"));
+  writeFileSync(join(r.app, "src/a.js"), "export const b = 1;\n");
+  // The first run started before src/a.js was written: it runs again.
+  assert.equal(r.again().code, 0);
+  const runs = r.runs();
+  assert.equal(r.again().output, REPORT, "the same report");
+  assert.equal(r.runs(), runs, "knip didn't run again");
+  // A changed file, a new one and a deleted one each bring a fresh run.
+  // The saved report is dated a few seconds back, so a change made now is newer than it.
+  const report = join(r.app, "node_modules/.cache", `noveo-unused-${KNIP_VERSION}`, "report");
+  const age = () => { const t = Date.now() / 1000 - 5; utimesSync(report, t, t); };
+  age(); writeFileSync(join(r.app, "src/a.js"), "export const b = 2;\n");
+  r.again(); assert.equal(r.runs(), runs + 1, "after an edit");
+  age(); writeFileSync(join(r.app, "src/c.js"), "");
+  r.again(); assert.equal(r.runs(), runs + 2, "after a new file");
+  age(); rmSync(join(r.app, "src/c.js"));
+  r.again(); assert.equal(r.runs(), runs + 3, "after a deletion");
+  r.again(); assert.equal(r.runs(), runs + 3, "and cached again after that");
 });

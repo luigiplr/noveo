@@ -7,6 +7,7 @@
 // The parsers are pure (scripts/diagnostics.test.mjs tests them without a VM).
 
 import { lintCommand } from "./projectLint.ts";
+import { GUEST_BUN } from "./guestBun.ts";
 
 export type ProblemSource = "tsc" | "eslint" | "oxlint" | "next" | "build" | "runtime" | "hydration";
 export type Problem = { source: ProblemSource; message: string; file?: string; line?: number; col?: number; severity: "error" | "warning" };
@@ -133,7 +134,10 @@ const TOOL_VERSIONS = "typescript@7.0.2 oxlint@1.95.0";
 const ENSURE_TOOLS = `T=${TOOLS}; [ -x "$T/node_modules/.bin/oxlint" ] && [ -x "$T/node_modules/.bin/tsc" ] && [ "$(cat "$T/.versions" 2>/dev/null)" = "${TOOL_VERSIONS}" ] && exit 0
 mkdir -p "$T" && cd "$T" && echo '{"private":true}' > package.json && bun add ${TOOL_VERSIONS} >/tmp/noveo-check.log 2>&1 && echo "${TOOL_VERSIONS}" > .versions`;
 /** oxlint with the project's own config, else the rules for its kind (src/projectLint.ts). */
-const OXLINT = lintCommand(`${TOOLS}/node_modules/.bin/oxlint`, `${TOOLS}/lint`);
+// The checkers' node_modules/.bin entries are `#!/usr/bin/env node` launchers, and Linux has no Node:
+// Bun runs them (src/guestBun.ts).
+const RUN = `${GUEST_BUN} --bun`;
+const OXLINT = lintCommand(`${RUN} ${TOOLS}/node_modules/.bin/oxlint`, `${TOOLS}/lint`);
 
 export type DiagnosticsResult = { problems: Problem[]; ran: ProblemSource[]; skipped: string[] };
 
@@ -151,7 +155,7 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
 
   if (native) {
     if (!pageDone) {
-      const tsc = await host.exec(`test -f tsconfig.json || exit 99; ${TOOLS}/node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
+      const tsc = await host.exec(`test -f tsconfig.json || exit 99; ${RUN} ${TOOLS}/node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
       // A config TypeScript 7 refuses (TS5xxx: options it dropped) falls back to the project's own tsc.
       const refused = tsc.code !== 99 && tsc.code !== null && configRefused(tsc.output);
       if (tsc.code === 99) skipped.push("tsc (no tsconfig.json in this project)");
@@ -166,7 +170,7 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
   } else {
     skipped.push("the fast checkers (they couldn't be installed; see /tmp/noveo-check.log)");
     if (!pageDone) await projectTsc(host, ran, skipped, problems);
-    const lint = await host.exec(`${HAS_ESLINT} || exit 99; node_modules/.bin/eslint -f json . 2>/dev/null`, 120_000);
+    const lint = await host.exec(`${HAS_ESLINT} || exit 99; ${RUN} node_modules/.bin/eslint -f json . 2>/dev/null`, 120_000);
     if (lint.code === 99) skipped.push("eslint (not set up in this project)");
     else if (lint.code === null) skipped.push("eslint (took over 2 minutes)");
     else { ran.push("eslint"); problems.push(...parseEslint(lint.output)); }
@@ -185,7 +189,7 @@ export async function runDiagnostics(host: DiagnosticsHost): Promise<Diagnostics
 
 /** The project's own tsc (JavaScript, slow on the emulated CPU): the fallback. */
 async function projectTsc(host: DiagnosticsHost, ran: ProblemSource[], skipped: string[], problems: Problem[]) {
-  const tsc = await host.exec(`${HAS_TSC} || exit 99; node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
+  const tsc = await host.exec(`${HAS_TSC} || exit 99; ${RUN} node_modules/.bin/tsc --noEmit --pretty false -p . 2>&1`, 120_000);
   if (tsc.code === 99) skipped.push("tsc (no TypeScript in this project)");
   else if (tsc.code === null) skipped.push("tsc (took over 2 minutes)");
   else { ran.push("tsc"); problems.push(...parseTsc(tsc.output)); }

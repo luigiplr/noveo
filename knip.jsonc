@@ -22,9 +22,11 @@
         "lab/*.ts",
         "vite.lab.config.ts",
         // vinext reads it as Next.js would.
-        "next.config.ts"
+        "next.config.ts",
+        // The Service Worker's entry, bundled by vite-sw.ts.
+        "sw/preview-sw.js"
       ],
-      "project": ["src/**", "app/**", "worker/**", "scripts/**", "lab/**", "e2e/**", "*.ts", "{src,app}/**/*.css"],
+      "project": ["src/**", "app/**", "worker/**", "scripts/**", "lab/**", "e2e/**", "sw/**", "*.ts", "{src,app}/**/*.css"],
       // Browser-side imports in the Playwright scripts (page.evaluate(() => import("/src/x.ts")))
       // load from the dev server's root: map them so their uses count.
       "paths": { "/src/*": ["./src/*"] },

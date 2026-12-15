@@ -285,6 +285,9 @@ await settle("snapshot boot");
 // Free what the kernel can rebuild before saving: the clean page cache (left out of a snapshot
 // anyway), dentries and inodes (not), then compact what is left, so fewer pages are in it.
 const before = (await sh("free -m | awk 'NR==2{print $3}'", undefined, true)).trim();
+// Turbopack's PostCSS worker sits idle once the page is warm: ~29 MiB of the snapshot (6 MiB on
+// the wire). Turbopack starts it again when a CSS file changes (measured 2026-12-15).
+await sh("pkill -f '[p]ool_entry'; sleep 1; true");
 await vm.exec("sh", ["-c", "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; true"], { user: "root" });
 console.log(T(), `caches dropped: ${before} → ${(await sh("free -m | awk 'NR==2{print $3}'", undefined, true)).trim()} MiB used`);
 let encoded;

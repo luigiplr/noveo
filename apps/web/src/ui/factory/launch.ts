@@ -3,13 +3,13 @@
 // - a project link (/app/<id>) launched into the open window (launch_handler focus-existing)
 //   opens that project;
 // - files shared to Noveo (share_target) are kept in Cache Storage by the Service Worker
-//   (public/shell-sw.js), which tells this page; the first .zip among them is imported the same way.
+//   (sw/shell-sw.js), which tells this page; the first .zip among them is imported the same way.
 import { openSource } from "../sources";
 import { urlProject } from "@/projectUrl";
 import { openProject } from "./projects";
 import { getState, linuxReady, set } from "./store";
 
-/** The Service Worker's inbox for shared files (public/shell-sw.js). */
+/** The Service Worker's inbox for shared files (sw/shell-sw.js). */
 const SHARE_INBOX = "share-inbox-v1";
 const PROJECT_PATH = /^\/app\/([A-Za-z0-9_-]{1,64})\/?$/;
 

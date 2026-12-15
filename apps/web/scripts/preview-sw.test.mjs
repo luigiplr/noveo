@@ -1,38 +1,32 @@
-// public/preview-sw.js: Wasm responses stream to the caller while their copies are cached.
+// sw/images-sw.js: a Wasm answer streams to the caller while its copy is cached.
+import { basic, swGlobals } from "./sw-node.mjs"; // first: it sets up what Workbox expects in Node
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import vm from "node:vm";
-
-const source = readFileSync(new URL("../public/preview-sw.js", import.meta.url), "utf8");
-
-function load(response) {
-  const stored = new Map();
-  const cache = {
-    match: async (request) => stored.get(request.url)?.clone(),
-    put: async (request, res) => { stored.set(request.url, res); },
-  };
-  const self = { location: new URL("https://noveo.dev/preview-sw.js"), addEventListener: () => {} };
-  const context = { self, caches: { open: async () => cache }, fetch: async () => response, importScripts: () => {}, URL, Request, Response };
-  vm.runInNewContext(source, context);
-  return { cachedImage: context.cachedImage, stored };
-}
+import { createImages } from "../sw/images-sw.js";
 
 test("a Wasm answer arrives before its cache copy has finished downloading", async () => {
   let stream;
-  const response = new Response(new ReadableStream({ start(controller) { stream = controller; } }), {
+  const response = basic(new Response(new ReadableStream({ start(controller) { stream = controller; } }), {
     status: 200,
     headers: { "content-type": "application/wasm", "cache-control": "public, max-age=31536000, immutable" },
-  });
-  const { cachedImage, stored } = load(response);
-  const waits = [];
-  const event = {
-    request: new Request("https://noveo.dev/_next/static/media/unkernel.hash.wasm"),
-    waitUntil: (promise) => waits.push(promise),
+  }));
+  const stored = new Map();
+  const cache = {
+    match: async (request) => stored.get(typeof request === "string" ? request : request.url)?.clone(),
+    put: async (request, res) => { stored.set(typeof request === "string" ? request : request.url, res); },
+    delete: async () => true,
+    keys: async () => [],
   };
-  const answer = await cachedImage(event, new URL(event.request.url));
+  const caches = { open: async () => cache, match: async () => undefined, delete: async () => true };
+  globalThis.location ??= new URL("https://noveo.dev/preview-sw.js");
+  swGlobals({ self: { location: globalThis.location }, caches, fetch: async () => response });
+
+  const waits = [];
+  const request = new Request("https://noveo.dev/_next/static/media/unkernel.hash.wasm");
+  const event = { request, waitUntil: (promise) => waits.push(promise) };
+  // The CacheFirst strategy the worker uses; Workbox's expiry plugin keeps its records in IndexedDB, which Node lacks.
+  const answer = await createImages([]).handle({ event, request });
   assert.equal(answer.status, 200);
-  assert.equal(waits.length, 1);
   assert.equal(stored.size, 0, "the response does not wait for the cache write");
 
   stream.enqueue(new Uint8Array([0, 97, 115, 109]));

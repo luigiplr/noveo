@@ -4,7 +4,7 @@ import type { ModelTrouble } from "@/modelRetry";
 import { presetOf, type ModelSettings } from "../settings";
 import { oauthOf } from "../oauth";
 import { modelLabel } from "../modelNames";
-import { takeRefusal } from "../oauth/refusal";
+import { takeRefusal } from "../oauth/refusal.ts";
 
 
 /** v0id-browser's tools (src/mcp/browserServer.ts) that act on the panel with the cursor. */

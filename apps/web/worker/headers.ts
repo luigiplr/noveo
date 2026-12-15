@@ -57,11 +57,8 @@ export const CACHE_RULES: [path: string, value: string][] = [
   // The packed CLI harnesses, under their version (scripts/pack-harness.mjs); the list revalidates.
   ["/harness/*", "public, max-age=31536000, immutable"],
   ["/harness/index.json", "no-cache"],
-  // The Service Worker and its import: revalidate, so a deploy reaches open tabs promptly.
+  // The Service Worker, one bundled script (vite-sw.ts): revalidate, so a deploy reaches open tabs promptly.
   ["/preview-sw.js", "no-cache"],
-  ["/disk-sw.js", "no-cache"],
-  ["/harness-sw.js", "no-cache"],
-  ["/shell-sw.js", "no-cache"],
   // The hashed files this deploy serves (scripts/keep-assets.mjs): the next deploy reads it.
   ["/deploy-assets.json", "no-cache"],
   // The extension's installer, builds and latest version (version.json): revalidate, so an update reaches people at once.

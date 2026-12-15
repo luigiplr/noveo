@@ -33,7 +33,7 @@ for (const f of Object.values(FRAMEWORKS)) {
 test("Expo: the preview's worker and WebSocket shim route the same Metro paths", async () => {
   const { readFile } = await import("node:fs/promises");
   const pattern = (text) => /const METRO_ROOT = (\/.+\/);/.exec(text)?.[1];
-  const sw = pattern(await readFile(new URL("../public/preview-sw.js", import.meta.url), "utf8"));
+  const sw = pattern(await readFile(new URL("../sw/bridge-sw.js", import.meta.url), "utf8"));
   const ws = pattern(await readFile(new URL("../src/guestws.ts", import.meta.url), "utf8"));
   assert.ok(sw && sw === ws, "one pattern in both");
   const re = new RegExp(sw.slice(1, -1));

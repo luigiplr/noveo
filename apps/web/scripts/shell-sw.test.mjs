@@ -1,12 +1,10 @@
-// public/shell-sw.js: which requests it answers, what it keeps, and what it prunes.
+// sw/shell-sw.js: which requests it answers, what it keeps, and what it prunes.
+import { basic, swGlobals } from "./sw-node.mjs";
+import { createShell, shellFile, shellPage, shellShare } from "../sw/shell-sw.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import vm from "node:vm";
 
-const source = readFileSync(new URL("../public/shell-sw.js", import.meta.url), "utf8");
-
-/** Loads the script with a fake origin, Cache Storage and network. */
+/** Loads the shell with a fake origin, Cache Storage and network. */
 function load(network, windows = []) {
   const stores = new Map();
   const open = async (name) => {
@@ -20,11 +18,14 @@ function load(network, windows = []) {
       keys: async () => [...m.keys()].map((u) => new Request(u)),
     };
   };
-  const caches = { open, keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n) };
-  const self = { clients: { matchAll: async () => windows }, location: new URL("https://noveo.dev/preview-sw.js") };
-  const fetch = async (r) => network(typeof r === "string" ? r : r.url);
-  vm.runInNewContext(source, { self, caches, fetch, URL, Response, Date, Object });
-  return { self, stores, open };
+  // Workbox's strategies match through caches.match with a cache name.
+  const caches = { open, match: async (r, { cacheName } = {}) => (await open(cacheName)).match(r), keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n) };
+  swGlobals({
+    self: { clients: { matchAll: async () => windows }, location: new URL("https://noveo.dev/preview-sw.js") },
+    caches,
+    fetch: async (r) => network(typeof r === "string" ? r : r.url),
+  });
+  return { self: { shellFile, shellPage, shellShare, ...createShell() }, stores, open };
 }
 
 /** A fetch event's surface: the request, and waitUntil collecting its promises. */
@@ -35,7 +36,7 @@ function event(url, { mode, ...init } = {}) {
   return { request, waitUntil: (p) => waits.push(p), waits };
 }
 
-const ok = (body, headers = {}) => Object.defineProperty(new Response(body, { status: 200, headers }), "type", { value: "basic" });
+const ok = (body, headers = {}) => basic(new Response(body, { status: 200, headers }));
 
 test("answers hashed files and the app's page only", () => {
   const { self } = load(() => { throw new Error("no network"); });
@@ -63,7 +64,8 @@ test("keeps only immutable files, and serves them from the cache after", async (
   const dev = load(() => ok("y", { "cache-control": "no-cache" }));
   const d = event("https://noveo.dev/assets/b.js");
   await dev.self.shellFileFetch(d);
-  assert.equal(d.waits.length, 0);
+  await Promise.all(d.waits);
+  assert.equal(await (await dev.open("app-shell-v1")).match("https://noveo.dev/assets/b.js"), undefined, "not kept");
 });
 
 test("the page comes from the network, or the last copy when offline; stale files are pruned", async () => {
