@@ -41,7 +41,7 @@ function noveo_split_sql($fh, callable $emit, ?callable $tick = null) {
 	while (($line = fgets($fh)) !== false) {
 		if ($tick && ($at = ftell($fh)) >= $next_tick) {
 			$tick($at);
-			$next_tick = $at + (4 << 20);
+			$next_tick = $at + (1 << 20);
 		}
 		if ($quote === '' && !$in_comment && ($stmt === '' || ctype_space($stmt))) {
 			$stmt = '';
