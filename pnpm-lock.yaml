@@ -441,6 +441,9 @@ importers:
       bippy:
         specifier: 0.7.3
         version: 0.7.3(@types/react@19.3.3)(react@19.3.1)
+      brotli-dec-wasm:
+        specifier: 2.3.2
+        version: 2.3.2
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -4451,6 +4454,9 @@ packages:
   braces@3.0.3:
     resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
     engines: {node: '>=8'}
+
+  brotli-dec-wasm@2.3.2:
+    resolution: {integrity: sha512-5H+k8eVLIJY6B4olN2HP9QzJAxcplf0jV7mWnkpxvOSeUE9Npg3dQ2pgLn30a9MUFHNro1iSmtdu6VNdlb+TIw==}
 
   browserslist@4.29.6:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
@@ -10525,6 +10531,8 @@ snapshots:
   braces@3.0.3:
     dependencies:
       fill-range: 7.1.1
+
+  brotli-dec-wasm@2.3.2: {}
 
   browserslist@4.29.6:
     dependencies:
