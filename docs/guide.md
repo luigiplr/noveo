@@ -130,3 +130,10 @@ The docs `search_docs` searches are static files on docs.noveo.dev, fetched once
 - Tailwind CSS (tailwindlabs/tailwindcss.com) is not openly licensed, so only its titles, headings and class names are indexed, with links.
 
 Local docs and memory search use Orama (Apache-2.0). The agent's other tools use bippy (MIT) to locate picked elements, axe-core (MPL-2.0) for accessibility checks, and web-tree-sitter (MIT) with the tree-sitter grammars in @vscode/tree-sitter-wasm (MIT) for code outlines, all unmodified npm packages. The data tools run DuckDB-Wasm (`@duckdb/duckdb-wasm`, MIT, with Apache Arrow, Apache-2.0) over the project's CSV, JSON and Parquet files and the official SQLite Wasm build (`@sqlite.org/sqlite-wasm`, public domain) on its SQLite files, both in the tab.
+
+Some tools run as WebAssembly in the tab, loaded from noveo.dev the first time they're used:
+
+- Formatting (the editor's Format Document and `format_files`): Biome's formatter (MIT OR Apache-2.0) as dprint-plugin-biome (`@dprint/biome`, MIT), run by `@dprint/formatter` (MIT).
+- `optimize_images`: jSquash (`@jsquash/webp`, `avif`, `jpeg`, `oxipng` and `resize`, Apache-2.0), Squoosh's builds of libwebp and libavif (BSD), MozJPEG (IJG and BSD), oxipng (MIT) and the resize crate (MIT); minimatch (BlueOak-1.0.0) matches its globs.
+- `make_pdf`: Typst (Apache-2.0) through typst.ts (`@myriaddreamin/typst.ts` and its web compiler, Apache-2.0), with Libertinus Serif and Libertinus Mono (OFL-1.1, from `@expo-google-fonts`, MIT). A document with math also downloads New Computer Modern Math (GUST Font License) from jsDelivr, from Typst's own typst-assets release, because no npm package ships a math font Typst can use.
+- `run_python`: Pyodide (MPL-2.0) and CPython (PSF License), unmodified. Packages the code imports (numpy, pandas and the rest of Pyodide's distribution) download from Pyodide's package index on jsDelivr, and extra pure-Python packages from PyPI through micropip; each keeps its own licence.

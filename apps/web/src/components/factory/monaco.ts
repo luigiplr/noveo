@@ -7,6 +7,7 @@ import JsonWorker from "monaco-editor/languages/features/json/json.worker.js?wor
 import CssWorker from "monaco-editor/languages/features/css/css.worker.js?worker";
 import HtmlWorker from "monaco-editor/languages/features/html/html.worker.js?worker";
 import TsWorker from "monaco-editor/languages/features/typescript/ts.worker.js?worker";
+import { registerFormatter } from "@/format/monacoFormat";
 
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string) {
@@ -91,6 +92,7 @@ function chrome(v: (n: string) => string, dark: boolean): Record<string, string>
 }
 
 loader.config({ monaco });
+registerFormatter(monaco);
 export { monaco };
 
 // Syntax colours come from Shiki (VS Code's own TextMate grammars), not Monaco's simpler
