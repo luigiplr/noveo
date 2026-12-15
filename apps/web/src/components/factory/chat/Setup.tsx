@@ -14,11 +14,17 @@ import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
 import { onOwnersAi, useCollab } from "@/collab/session";
 import { openSettingsPage } from "../plugins/openSettings";
+import { isCli } from "@/harness/catalog";
+import { harnessFor, useHarnessState } from "@/harness/state";
+import { routeFor } from "@/harness/launch";
 
 export const useSetup = () => {
   const setup = setupOf(useFactory((s) => s.settings));
+  const projectId = useFactory((s) => s.projectId);
+  const selected = harnessFor(useHarnessState(), projectId);
   // In someone's session on their AI, there's nothing to set up here.
   const owners = useCollab(onOwnersAi);
+  if (isCli(selected) && routeFor(selected)) return null;
   return owners ? null : setup;
 };
 

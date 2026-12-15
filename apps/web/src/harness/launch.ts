@@ -99,8 +99,8 @@ const codexProvider = (name: string, base: string) => [
 ];
 const OPENCODE_DEFAULTS = { autoupdate: false, share: "disabled", permission: { edit: "allow", bash: "allow", webfetch: "allow" } };
 
-/** Arguments and environment for a CLI on a route. */
-async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string> }> {
+/** Arguments and environment for a CLI on a route, shared by terminal and headless sessions. */
+export async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string> }> {
   const c = CLIS[id];
   const g = r.via === "gateway" ? r.gateway : null;
   const key = g ? gatewayKey(g) : "";

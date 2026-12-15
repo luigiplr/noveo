@@ -47,6 +47,8 @@ export type WpSettings = {
 };
 
 export type FileEntry = { path: string; data: Uint8Array };
+/** A small in-memory backup, or a picked file read in slices by the host. */
+export type BackupData = Uint8Array | Blob;
 
 // --- Noveo → host -------------------------------------------------------------------------
 export type ToHost =
@@ -65,7 +67,7 @@ export type ToHost =
    * Restores a backup into this project's site: its database and uploads stay in the host, and
    * the code under wp-content comes back in the reply for Noveo to put on the disk.
    */
-  | { type: "restore"; id: number; name: string; data: Uint8Array; skipUploads?: boolean }
+  | { type: "restore"; id: number; name: string; data: BackupData; skipUploads?: boolean }
   /**
    * The page the frame shows, as the agent's get_window_state sees it (SiteSnapshot): its
    * interactive elements, text and, with `screenshot`, the visible viewport as a PNG.

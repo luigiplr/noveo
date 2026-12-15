@@ -4,7 +4,7 @@
 // WordPress in a worker (src/php-worker.ts), shows the site in a frame (/site/<id>/…, answered
 // through the Service Worker, public/sw.js), and passes Noveo's calls (src/wp/protocol.ts) on.
 import { describeElements, geometry, interactiveElements, pageText, screenshot, settled } from "@noveo/page-snapshot";
-import { NOVEO_ORIGINS, type FromHost, type SiteSnapshot, type ToHost } from "@noveo/wp-protocol";
+import { NOVEO_ORIGINS, type FileEntry, type FromHost, type SiteSnapshot, type ToHost } from "@noveo/wp-protocol";
 import type { SiteRequest, SiteResponse, WorkerCall, WorkerOut } from "./messages";
 
 const VERSION = "1";
@@ -180,7 +180,8 @@ async function handle(m: ToHost): Promise<unknown> {
     }
     case "restore": {
       await ready;
-      const result = await call({ type: "restore", project, name: m.name, data: m.data, skipUploads: m.skipUploads }, [m.data.buffer]);
+      const transfer = m.data instanceof Uint8Array ? [m.data.buffer] : [];
+      const result = await call({ type: "restore", project, name: m.name, data: m.data, skipUploads: m.skipUploads }, transfer);
       // The restored site signs in as another user: start again with its settings.
       await reboot("/wp-admin/");
       return result;
@@ -195,8 +196,17 @@ async function handle(m: ToHost): Promise<unknown> {
 }
 
 function transferablesOf(v: unknown): Transferable[] {
-  if (v instanceof Uint8Array) return [v.buffer];
-  return [];
+  if (v instanceof Uint8Array) return [v.buffer as ArrayBuffer];
+  const files = (v as { files?: unknown } | null)?.files;
+  if (!Array.isArray(files)) return [];
+  const out: Transferable[] = [];
+  const seen = new Set<ArrayBufferLike>();
+  for (const f of files as FileEntry[]) {
+    if (!(f.data instanceof Uint8Array) || seen.has(f.data.buffer)) continue;
+    seen.add(f.data.buffer);
+    out.push(f.data.buffer as ArrayBuffer);
+  }
+  return out;
 }
 
 async function main() {

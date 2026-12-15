@@ -1,7 +1,15 @@
 // The diagnostics tool's parsers and runner, with a fake guest.   node --test scripts/diagnostics.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorsOf, fixPrompt, formatDiagnostics, parseEslint, parseNextLog, parseRuntime, parseTsc, runDiagnostics } from "../src/diagnostics.ts";
+import { errorsOf, fixPrompt, formatDiagnostics, parseEslint, parseNextLog, parseRuntime, parseTsc, runDiagnostics, writesNeedDiagnostics } from "../src/diagnostics.ts";
+
+test("data-only writes skip diagnostics; code and unknown files still run them", () => {
+  assert.equal(writesNeedDiagnostics([]), false);
+  assert.equal(writesNeedDiagnostics(["notes.txt", "public/logo.svg", "public/font.woff2"]), false);
+  assert.equal(writesNeedDiagnostics(["notes.txt", "app/page.jsx"]), true);
+  assert.equal(writesNeedDiagnostics(["README.md"]), true);
+  assert.equal(writesNeedDiagnostics(["data/custom"]), true);
+});
 
 test("tsc lines become problems, with continuation lines kept", () => {
   const p = parseTsc("app/page.tsx(3,5): error TS2322: Type 'string' is not assignable to type 'number'.\n  Details here.\nFound 1 error.\n");

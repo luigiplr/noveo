@@ -49,25 +49,31 @@ function tar(args, cwd) {
   // macOS's bsdtar would add AppleDouble files and extended attributes busybox tar trips on.
   const mac = process.platform === "darwin" ? ["--no-xattrs", "--no-mac-metadata"] : [];
   const r = spawnSync("tar", [...mac, ...args], { cwd, env: { ...process.env, COPYFILE_DISABLE: "1" }, maxBuffer: 1 << 30 });
-  if (r.status !== 0) throw new Error(`tar ${args.join(" ")}: ${r.stderr}`);
+  if (r.status !== 0) throw new Error(`tar ${args.join(" ")}: ${String(r.stderr)}`);
   return r.stdout;
+}
+
+/** @param {string} url @param {string} sha512 */
+async function fetchChecked(url, sha512) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  if (createHash("sha512").update(bytes).digest("hex") !== sha512) throw new Error(`${url} doesn't match the catalog's SHA-512`);
+  return bytes;
 }
 
 for (const c of Object.values(CLIS).filter((x) => x.pack)) {
   const dir = join(OUT, packName(c));
   if (existsSync(join(dir, "index.json"))) continue;
   const t0 = Date.now();
-  const res = await fetch(c.tarball);
-  if (!res.ok) throw new Error(`${c.tarball}: HTTP ${res.status}`);
-  const tgz = Buffer.from(await res.arrayBuffer());
-  if (createHash("sha512").update(tgz).digest("hex") !== c.sha512) throw new Error(`${c.tarball} doesn't match the catalog's SHA-512`);
+  const tgz = await fetchChecked(c.tarball, c.sha512);
   const tmp = mkdtempSync(join(tmpdir(), "noveo-pack-"));
   try {
     writeFileSync(join(tmp, "pkg.tgz"), tgz);
     mkdirSync(join(tmp, "x"));
     tar(["-xzf", "../pkg.tgz", ...c.files], join(tmp, "x"));
     let root = join(tmp, "x");
-    let files = c.files;
+    let files = [...c.files];
     if (c.extractBun) {
       const out = join(tmp, "unpacked");
       extractBun(join(root, "package/claude"), out);
@@ -79,6 +85,14 @@ for (const c of Object.values(CLIS).filter((x) => x.pack)) {
       root = out;
       files = ["."];
     }
+    for (const [i, extension] of (c.extensions ?? []).entries()) {
+      const archive = join(tmp, `extension-${i}.tgz`);
+      writeFileSync(archive, await fetchChecked(extension.tarball, extension.sha512));
+      const output = join(root, extension.path);
+      mkdirSync(output, { recursive: true });
+      tar(["-xzf", archive, "-C", output, "--strip-components", "1"], tmp);
+    }
+    files.push(...(c.extensions ?? []).map((extension) => extension.path));
     const plain = tar(["--format=ustar", "-cf", "-", ...files], root);
     const packed = zstdCompressSync(plain, { params: { [constants.ZSTD_c_compressionLevel]: 19, [constants.ZSTD_c_windowLog]: WINDOW_LOG } });
     rmSync(dir, { recursive: true, force: true });

@@ -2,7 +2,7 @@
 // WordPress project, and the calls of src/wp/protocol.ts over postMessage. Messages are taken
 // only from that iframe's window and the host's origin.
 import { useSyncExternalStore } from "react";
-import { hostOrigin, type FileEntry, type FromHost, type PhpResult, type RestoreResult, type SiteSnapshot, type ToHost, type WpSettings } from "./protocol";
+import { hostOrigin, type BackupData, type FileEntry, type FromHost, type PhpResult, type RestoreResult, type SiteSnapshot, type ToHost, type WpSettings } from "./protocol";
 
 type HostPhase = "off" | "loading" | "booting" | "ready" | "error";
 type PhpError = { message: string; path: string; at: number };
@@ -175,9 +175,10 @@ export async function exportSite(): Promise<Uint8Array> {
   await ready();
   return call<Uint8Array>({ type: "export" });
 }
-export async function restoreBackup(name: string, data: Uint8Array, skipUploads: boolean): Promise<RestoreResult> {
+export async function restoreBackup(name: string, data: BackupData, skipUploads: boolean): Promise<RestoreResult> {
   await ready();
-  const r = await call<RestoreResult>({ type: "restore", name, data, skipUploads }, [data.buffer as ArrayBuffer]);
+  const transfer = data instanceof Uint8Array ? [data.buffer as ArrayBuffer] : [];
+  const r = await call<RestoreResult>({ type: "restore", name, data, skipUploads }, transfer);
   set({ rev: state.rev + 1 });
   return r;
 }

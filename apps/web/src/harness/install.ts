@@ -96,6 +96,33 @@ function toolLines(c: Cli): string[] {
   });
 }
 
+/** Extra packages missing from an older install, then their auto-discovered copies. */
+function extensionFetchLines(c: Cli, dir: string): string[] {
+  return (c.extensions ?? []).map((extension, i) => {
+    const source = `${dir}/${extension.path}`;
+    const archive = `${dir}/.extension-${i}.tgz`;
+    const progress = `${dir}/.extension-${i}.progress`;
+    return `if ! [ -f ${q(`${source}/package.json`)} ]; then rm -rf ${q(source)} && mkdir -p ${q(source)} && bun /tmp/noveo-harness-fetch.mjs ${q(extension.tarball)} ${q(archive)} ${extension.sha512} ${q(progress)} && tar xzf ${q(archive)} -C ${q(source)} --strip-components 1 && rm -f ${q(archive)} ${q(progress)}; fi`;
+  });
+}
+
+function extensionSyncLines(c: Cli): string[] {
+  return (c.extensions ?? []).flatMap((extension) => {
+    if (!extension.target) return [];
+    const source = `${cliDir(c)}/${extension.path}`;
+    const parent = extension.target.slice(0, extension.target.lastIndexOf("/"));
+    return [`mkdir -p ${q(parent)} && rm -rf ${q(extension.target)} && cp -R ${q(source)} ${q(extension.target)}`];
+  });
+}
+
+/** Pi finds these in ~/.pi/agent/extensions. No sign-in data is part of the copy. */
+async function ensureExtensions(c: Cli) {
+  if (!c.extensions?.length) return;
+  await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
+  const r = await linux.exec(["set -e", ...extensionFetchLines(c, cliDir(c)), ...extensionSyncLines(c)].join("\n"), 5 * 60_000);
+  if (r.code !== 0) throw new Error(r.output.trim().split("\n").at(-1) || `Couldn't install ${c.name}'s extensions.`);
+}
+
 /** Beside a CLI start: its search tools, for a copy installed before it had them. Best effort. */
 export async function ensureTools(id: CliId) {
   const lines = toolLines(CLIS[id]);
@@ -116,6 +143,7 @@ fs.writeFileSync(f, JSON.stringify(c, null, 2));`;
 export async function prepareCli(id: CliId) {
   // The machine's guide (how small it is, what not to run) as the CLI's user-level instructions.
   await import("@/ui/fxEnvironment").then((m) => m.installCliGuide(id)).catch(() => {});
+  await ensureExtensions(CLIS[id]);
   if (id !== "claude") return;
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
   await linux.guestExec("sh", ["-lc", 'exec bun -e "$0" "$1" "$2"', CLAUDE_FIRST_RUN, linux.APP_DIR, theme]).catch(() => {});
@@ -174,10 +202,12 @@ export async function installCli(id: CliId) {
           ? `tar xf ${q(staged.path)} && rm -f progress`
           : `bun /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
         : [`bun /tmp/noveo-harness-fetch.mjs ${q(c.tarball)} pkg.tgz ${c.sha512} progress`, `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`]),
+      ...(!pack ? extensionFetchLines(c, part) : []),
       `chmod 755 ${q(c.bin)}`,
       // Older versions of this CLI go; the new one appears under its real name in one step.
       `for d in ${q(ROOT)}/${c.id}-*; do [ "$d" = ${q(part)} ] || rm -rf "$d"; done`,
       `mv ${q(part)} ${q(cliDir(c))}`,
+      ...extensionSyncLines(c),
       ...toolLines(c),
     ].join("\n");
     const r = await linux.exec(script, 45 * 60_000, signal);
@@ -200,6 +230,7 @@ export const cancelInstall = () => running?.abort();
 /** Frees the disk space a CLI takes. */
 export async function removeCli(id: CliId) {
   const c = CLIS[id];
-  await linux.exec(`rm -rf ${q(ROOT)}/${c.id}-*`, 60_000);
+  const extensions = (c.extensions ?? []).flatMap((extension) => extension.target ? [` ${q(extension.target)}`] : []).join("");
+  await linux.exec(`rm -rf ${q(ROOT)}/${c.id}-*${extensions}`, 60_000);
   setHarnessState({ installed: { ...harnessState().installed, [id]: false } });
 }

@@ -42,6 +42,7 @@ export function loadHarness() {
 }
 
 const save = () => kv.set(KEY, { all: state.all, byProject: state.byProject, model: state.model } satisfies Saved).catch(() => {});
+const reloadChat = () => { void import("@/ui/factory/chatLoad").then((m) => m.loadChat()).catch(() => {}); };
 
 /** The harness for a project: its own choice, else the one for all projects. */
 export const harnessFor = (s: HarnessState, projectId: string | null): HarnessId =>
@@ -54,6 +55,7 @@ export const harnessFor = (s: HarnessState, projectId: string | null): HarnessId
 export function preferHarness(projectId: string | null, id: HarnessId, all: HarnessId = id) {
   setHarnessState({ all, byProject: projectId ? { ...state.byProject, [projectId]: id } : state.byProject });
   void save();
+  reloadChat();
 }
 
 /** Picks a harness for this project, or for every project (which clears each project's own pick). */
@@ -61,6 +63,7 @@ export function chooseHarness(projectId: string | null, id: HarnessId, scope: "p
   if (scope === "all" || !projectId) setHarnessState({ all: id, byProject: {} });
   else setHarnessState({ byProject: { ...state.byProject, [projectId]: id } });
   void save();
+  reloadChat();
 }
 
 export function chooseModel(id: CliId, model: string) {
