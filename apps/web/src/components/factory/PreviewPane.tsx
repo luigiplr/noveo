@@ -28,6 +28,12 @@ const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduce
 
 /** Development only: `?preview=booting|idle|working|build-error|boot-error|disk-broken|disk-in-use|stopped` shows that state over the preview, to look at it. */
 const FORCED = import.meta.env.DEV ? new URLSearchParams(location.search).get("preview") : null;
+/**
+ * The idle scene over a project nothing has been built in yet ("Nothing built yet", the points
+ * morphing through example apps, PreviewStates' Idle). Off: the dev server's own page shows, the
+ * starter included. Kept so it can come back by turning this on.
+ */
+const IDLE_EXAMPLES = false;
 /** Development only: `?busy=1` acts as if a turn were running, to script a turn's writes. */
 const DEV_BUSY = import.meta.env.DEV && new URLSearchParams(location.search).has("busy");
 // [overlay, scene] pairs below are tuples, not lists: they take no key.
@@ -159,14 +165,15 @@ export function PreviewPane() {
   // The starter on screen is known, not a guess: no need to wait.
   const name = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.name);
   const starter = useStarter(frame, loaded && !booting, name);
-  // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404).
+  // An untouched project has nothing to show yet: the idle scene, not the starter (or a stale route's 404),
+  // while IDLE_EXAMPLES is on. Off, the starter is the page.
   const touchedKnown = useFactory((s) => s.touchedKnown);
   const untouched = touchedKnown && !touched && viewing === null;
   // An error page mid-turn (a 4xx or 5xx: a page not written yet, a build that's half done): the
   // building scene, not the error; after the turn it is real and shows as the page. A page that
   // answers 2xx and paints shows straight away, mid-turn too.
   const errorPage = useErrorPage(frame, loaded && !booting);
-  const blank = settled || starter || untouched || (errorPage && busy);
+  const blank = settled || (IDLE_EXAMPLES && (starter || untouched)) || (errorPage && busy);
   // Until the first page has painted (or is known to be the starter), it is still starting:
   // the boot scene stays, and hands over to the page itself.
   // A paint that has held a moment: by then the starter check (every 150 ms) has had its look.
@@ -174,8 +181,8 @@ export function PreviewPane() {
   const [wasPainted, setPainted] = useState(false);
   const painted = wasPainted || paintHeld;
   if (painted !== wasPainted) setPainted(painted);
-  // Held until it is known whether the project has changes, so its page never flashes up first.
-  const firstLoad = !FORCED && (!painted || !touchedKnown) && phase === "ready" && !blank;
+  // Held until it is known whether the project has changes, so its page never flashes up before the idle scene.
+  const firstLoad = !FORCED && (!painted || (IDLE_EXAMPLES && !touchedKnown)) && phase === "ready" && !blank;
   // The starter on screen from a next dev that answers is what the project's page is now (a few
   // of its files differ, not its page): nothing built yet, not a preview that stopped. A stale
   // page is the doctor's to reload (previewDoctor.ts).

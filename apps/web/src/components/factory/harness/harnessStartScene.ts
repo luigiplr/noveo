@@ -2,8 +2,8 @@
 // way the pane's boot mark is (paneField.ts): points drift in a loose field, then settle onto the
 // harness's logo one after another in a diagonal sweep, as if it were being drawn, laid on an even
 // dot grid with its edge a little brighter so the shape reads. "Starting pi" then types out under it
-// in points, three dots pulsing after it. Once the logo is built, bands of light sweep across it,
-// each point stirring and turning the agent's blue as one passes, so a slow start never looks
+// in points, three dots pulsing after it. Once the logo is built, a band of light sweeps across it
+// now and then, each point stirring and turning the agent's blue as it passes, so a slow start never looks
 // stuck; a faint field keeps drifting round it in the dark. When the CLI prints, leave() blows the
 // points outward and fades them, then calls back so the overlay can go. One THREE.Points draw call
 // with the motion in the shader; the targets are laid out once, around the centre in design px, so
@@ -50,8 +50,12 @@ void main() {
   vec2 q = drift;
   if (kind < 1.5) {                 // the logo: its grid, the edge brighter, swept by bands of light once built
     float edge = step(0.5, kind);
-    float sweep = pow(0.5 + 0.5 * sin(uTime * 2.4 - (tgt.x * 0.8 + tgt.y * 0.45) * 0.09), 10.0) * c * uStir;
-    q = mix(drift, tgt + shim * (0.3 + 1.8 * sweep), c);
+    // One band at a time: it crosses the logo diagonally (u runs about -1..1 over it), then waits
+    // off its edge for a beat before the next pass.
+    float u = (tgt.x * 0.8 + (tgt.y - ${LOGO_Y.toFixed(1)}) * 0.45) / ${(L0 * 0.62).toFixed(1)};
+    float pos = fract(uTime * 0.38) * 3.4 - 1.5;
+    float sweep = exp(-pow((u - pos) * 3.2, 2.0)) * c * uStir;
+    q = mix(drift, tgt + shim * (0.3 + 0.9 * sweep), c);
     a = mix(a, mix(0.82, 1.0, edge) * (1.0 - 0.2 * sweep) + 0.12 * sweep, c);
     s = mix(s, mix(2.3, 2.5, edge) * (1.0 + 0.3 * sweep), c);
     vTint = 0.75 * sweep; vLogo = 1.0;
