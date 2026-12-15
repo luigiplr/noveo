@@ -12,7 +12,7 @@ import { cn } from "@/ui/utils";
 import { SCENE_LINE } from "../BootStage";
 import { PaneScene } from "../PaneScene";
 import { useBootProgress } from "../VoidScene";
-import { stagePicture, useLinuxStage } from "./linuxStages";
+import { stagePicture, useLinuxStage, usePacedStage } from "./linuxStages";
 
 /** Linux is on its way up, with nothing for the visitor to act on. */
 function useLinuxStarting(): boolean {
@@ -42,16 +42,20 @@ export function useTakeover(cli: boolean): { on: boolean; state: TakeoverState }
     const t = setTimeout(() => setLate(true), 90_000);
     return () => clearTimeout(t);
   }, [booted, wp]);
-  const on = first && (linux || (wp && php !== null && (booted || linux) && !late));
+  // Linux's own steps (the image downloading, the kernel compiling, booting), each its picture,
+  // each shown for a moment at least: the sequence may finish just after Linux is up.
+  const { stage, downloading } = useLinuxStage(first);
+  const shownStage = usePacedStage(booted ? "up" : stage, first);
+  // With fx a site shows PHP's logo throughout; otherwise Linux's steps come first.
+  const steps = !wp || cli;
+  const machineOn = linux || (steps && booted && shownStage !== "up");
+  const on = first && (machineOn || (wp && php !== null && (booted || linux) && !late));
   if (first && booted && !on) setFirst(false);
   // The boot log's measure (the disk's download, the kernel's compile, its boot) reaches 0.5 at
   // "Linux up"; the rest is the dev server's, which the preview shows.
   const linuxProgress = Math.min(1, useBootProgress(first) * 2);
-  // Linux's own steps (the image downloading, the kernel compiling, booting), each its picture.
-  const { stage, downloading } = useLinuxStage(first);
-  const machine = stagePicture(stage, downloading);
-  // With fx a site shows PHP's logo throughout; with a CLI, Linux's steps first.
-  const showPhp = wp && (!cli || !linux);
+  const machine = stagePicture(shownStage, downloading);
+  const showPhp = wp && !(steps && machineOn);
   const line = !showPhp ? machine.line : linux ? "Starting WordPress" : php ?? "Starting PHP";
   // A site: Linux is the first half, PHP the second.
   const progress = !wp ? linuxProgress : linux ? linuxProgress * 0.5 : 0.5 + phpFraction * 0.5;

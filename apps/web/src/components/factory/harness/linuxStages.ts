@@ -42,6 +42,25 @@ export function useLinuxStage(active: boolean): { stage: LinuxStage; downloading
   return now;
 }
 
+/** How long each step's picture stays at least: its morph in (paneField.ts MORPH), then a moment whole. */
+const DWELL_MS = 1700;
+
+/**
+ * The step to show: it follows `real` one step at a time, each held DWELL_MS at least, so a fast
+ * boot (the image cached) still shows each picture in turn rather than skipping to the end.
+ * "up" once the last picture has had its time.
+ */
+export function usePacedStage(real: LinuxStage, active: boolean): LinuxStage {
+  const [shown, setShown] = useState<{ stage: LinuxStage; at: number }>(() => ({ stage: "download", at: performance.now() }));
+  const behind = ORDER.indexOf(shown.stage) < ORDER.indexOf(real);
+  useEffect(() => {
+    if (!active || !behind) return;
+    const t = setTimeout(() => setShown((s) => ({ stage: ORDER[ORDER.indexOf(s.stage) + 1]!, at: performance.now() })), Math.max(0, DWELL_MS - (performance.now() - shown.at)));
+    return () => clearTimeout(t);
+  }, [active, behind, shown]);
+  return shown.stage;
+}
+
 // --- the pictures ------------------------------------------------------------------------
 const rect = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}Z`;
 /** A frame `t` thick: the outside clockwise, the inside the other way, so it stays hollow. */

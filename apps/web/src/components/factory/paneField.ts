@@ -64,7 +64,7 @@ export type PaneField = {
 };
 
 /** Seconds: a morph, an app held in the idle cycle, "Ready" held before it, a file typed out, a typed file held, the morph onto a page's outline. */
-const MORPH = 1.6, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
+const MORPH = 1.1, HOLD_UI = 3.2, HOLD_READY = 1.4, TYPE_FILE = 9, HOLD_FILE = 1.4, MORPH_REVEAL = 0.5;
 
 /** The changed block in an edit: four lines, starting somewhere in the file's body. */
 const editStart = (variant: number) => Math.min(CODE_LINES - 5, 3 + (variant % 8));
