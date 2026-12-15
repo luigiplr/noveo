@@ -22,6 +22,8 @@ import "../src/download/core.js"; // globalThis.noveoDownload, the download code
 import { decompress } from "fzstd";
 import { factoryWindow, rootOfPreview, viaPage } from "./bridge-sw.js";
 import { corsFetch, findPreviewClients, notePreviewNavigation } from "./cors-sw.js";
+import wasm from "virtual:brotli-dec-wasm"; // brotli-dec-wasm's Wasm, base64 (vite-sw.ts)
+import { brotliStreams } from "./brotli-sw.js";
 import { createDisk } from "./disk-sw.js";
 import { createHarness } from "./harness-sw.js";
 import { createImages, createLargeFiles, IMAGES } from "./images-sw.js";
@@ -31,7 +33,8 @@ import { createShell, shellFile } from "./shell-sw.js";
 /** The asset host's origin in a build (vite-sw.ts, from src/assetHost.ts); "" in dev, where this origin serves everything. */
 const assets = typeof __NOVEO_ASSET_ORIGIN__ === "string" ? __NOVEO_ASSET_ORIGIN__ : "";
 const download = globalThis.noveoDownload;
-const disk = createDisk({ fzstd: { decompress }, download, assets });
+const brotli = brotliStreams(() => Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
+const disk = createDisk({ fzstd: { decompress }, brotli, download, assets });
 const harness = createHarness({ download, diskWarm: disk.diskWarm, assets });
 const shell = createShell();
 

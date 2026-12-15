@@ -11,7 +11,10 @@
 //   <distro>, snap/<i> (the snapshot in 20 MiB parts; packed as index.snapEncoding says)
 // Packed pieces are unpacked once, when they arrive, and kept unpacked: a later visit reads
 // them as they are, with no decoding. zstd has no DecompressionStream, so fzstd unpacks it
-// (a maintained 8 KB decoder, bundled into the Service Worker).
+// (a maintained 8 KB decoder, bundled into the Service Worker). A snapshot packed "br-stream"
+// (one brotli stream over the whole snapshot, cut into parts: scripts/split-disk.mjs says why)
+// can't be unpacked a part at a time: its parts are kept as shipped, and decoded in order, as
+// one stream, each time the snapshot is asked for (about a second; a restore needs it whole).
 // This answers each request from those pieces: the data disk's ranges are stitched from
 // the blocks they cover (zeros where a block is empty), the distro's are cut from the whole
 // file, and the snapshot is the parts end to end. Every piece is kept in Cache Storage under
@@ -65,13 +68,14 @@ async function rangeAnswer(request, size, read) {
 }
 
 /**
- * The disk's half of the Service Worker. `fzstd` unpacks zstd pieces; `download` is the shared
+ * The disk's half of the Service Worker. `fzstd` unpacks zstd pieces, `brotli()` starts a
+ * brotli stream decoder ({ push(bytes) → chunks, free() }: sw/brotli-sw.js); `download` is the shared
  * download code (src/download/core.js); `assets` is the asset host's origin ("" in dev: pieces
  * come from this origin). It reads `self`, `caches` and `fetch` as a Service Worker's globals,
  * and adds its Background Fetch listeners to `self`, so call it once, while the worker's script
  * first runs.
  */
-export function createDisk({ fzstd, download, assets = "" }) {
+export function createDisk({ fzstd, brotli, download, assets = "" }) {
   /** Where a piece's bytes come from: the asset host for /unk/<version>/…, else this origin. */
   const remote = (url) => new URL(assetUrl(new URL(url, self.location.origin).pathname, assets), self.location.origin).href;
 
@@ -136,7 +140,8 @@ export function createDisk({ fzstd, download, assets = "" }) {
     const rest = url.slice(`/unk/${index.version}/`.length);
     if (rest.startsWith("blocks/") && index.encoding) return { encoding: index.encoding, size: index.block };
     const part = /^snap\/(\d+)$/.exec(rest);
-    if (part && index.snapEncoding) return { encoding: index.snapEncoding, size: Math.min(index.part, index.snapshotSize - Number(part[1]) * index.part) };
+    // A "br-stream" part is a slice of one stream: kept as shipped (snapshotAnswer decodes them all).
+    if (part && index.snapEncoding && index.snapEncoding !== "br-stream") return { encoding: index.snapEncoding, size: Math.min(index.part, index.snapshotSize - Number(part[1]) * index.part) };
     return null;
   }
 
@@ -238,18 +243,23 @@ export function createDisk({ fzstd, download, assets = "" }) {
       p.catch(() => {});
       ahead.set(j, p);
     };
+    const stream = index.snapEncoding === "br-stream" ? brotli() : null;
     const body = new ReadableStream({
       async pull(c) {
-        if (i >= index.parts) return c.close();
+        if (i >= index.parts) { stream?.free(); return c.close(); }
         for (let j = i; j < i + download.PARALLEL.now; j++) start(j);
         const p = ahead.get(i);
         ahead.delete(i++);
         try {
-          c.enqueue(await p);
+          const bytes = await p;
+          if (!stream) return c.enqueue(bytes);
+          for (const chunk of stream.push(bytes)) if (chunk.length) c.enqueue(chunk);
         } catch (e) {
+          stream?.free();
           c.error(e);
         }
       },
+      cancel() { stream?.free(); },
     });
     return new Response(body, { status: 200, headers: { ...DISK_HEADERS, "content-length": String(index.snapshotSize) } });
   }

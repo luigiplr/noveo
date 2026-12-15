@@ -12,7 +12,9 @@ import { decompress } from "fzstd";
 
 type Assets = { fetch(request: Request | string): Promise<Response> };
 type Encoding = "gzip" | "zstd";
-type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; encoding?: Encoding; part: number; parts: number; snapshotSize: number; snapEncoding?: Encoding };
+/** How the snapshot is packed: as the blocks are, or one brotli stream cut into parts (scripts/split-disk.mjs). */
+type SnapEncoding = Encoding | "br-stream";
+type Index = { version: string; data: string; distro: string; snapshot?: string; size: number; block: number; blocks: number[]; encoding?: Encoding; part: number; parts: number; snapshotSize: number; snapEncoding?: SnapEncoding; snapPacked?: number };
 
 /** A piece's bytes, unpacked; `size` is how many there are (fzstd fills one buffer). */
 async function unpacked(r: Response, encoding: Encoding | undefined, size: number): Promise<Uint8Array> {
@@ -97,6 +99,16 @@ export async function serveDisk(request: Request, assets: Assets, pieces: Assets
   }
   if (index.snapshot && name === index.snapshot && index.parts) {
     if (request.method === "HEAD") return new Response(null, { headers: { ...HEADERS, "content-length": String(index.snapshotSize) } });
+    // One brotli stream: its parts end to end, sent as Content-Encoding: br for the browser to
+    // decode (encodeBody "manual": as it is, not compressed again), so the Worker unpacks nothing.
+    if (index.snapEncoding === "br-stream") {
+      const { readable, writable } = new FixedLengthStream(index.snapPacked ?? 0);
+      (async () => {
+        for (let i = 0; i < index.parts; i++) await (await asset(pieces, url.origin, `${base}snap/${i}`)).body!.pipeTo(writable, { preventClose: i < index.parts - 1 });
+      })().catch((e) => writable.abort(e).catch(() => {}));
+      // encodeBody is Cloudflare's, not in the DOM's ResponseInit.
+      return new Response(readable, { headers: { ...HEADERS, "content-encoding": "br" }, encodeBody: "manual" } as ResponseInit & { encodeBody: "manual" });
+    }
     const { readable, writable } = new FixedLengthStream(index.snapshotSize);
     (async () => {
       if (!index.snapEncoding) {
@@ -107,7 +119,7 @@ export async function serveDisk(request: Request, assets: Assets, pieces: Assets
       const w = writable.getWriter();
       for (let i = 0; i < index.parts; i++) {
         const size = Math.min(index.part, index.snapshotSize - i * index.part);
-        await w.write(await unpacked(await asset(pieces, url.origin, `${base}snap/${i}`), index.snapEncoding, size));
+        await w.write(await unpacked(await asset(pieces, url.origin, `${base}snap/${i}`), index.snapEncoding as Encoding, size));
       }
       await w.close();
     })().catch((e) => writable.abort(e).catch(() => {}));

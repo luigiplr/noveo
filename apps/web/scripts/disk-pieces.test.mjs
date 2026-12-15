@@ -6,28 +6,36 @@
 import { swGlobals } from "./sw-node.mjs";
 import "../src/download/core.js"; // globalThis.noveoDownload, as the Service Worker has it
 import { createDisk } from "../sw/disk-sw.js";
+import { brotliStreams } from "../sw/brotli-sw.js";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { constants, gzipSync, zstdCompressSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, constants, gzipSync, zstdCompressSync } from "node:zlib";
 
 const root = new URL("..", import.meta.url);
 const zstd = (b) => zstdCompressSync(b, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
 const BLOCK = 4096, PART = 6000, V = "t1";
 const block = (seed) => Uint8Array.from({ length: BLOCK }, (_, i) => (i * seed) & 0xff);
 const snapRaw = Uint8Array.from({ length: 2 * PART + 1234 }, (_, i) => (i * 7) & 0xff);
-const index = (encoding) => ({
-  version: V, data: `data-${V}.img`, distro: "alpine.erofs", snapshot: `next-${V}.snap.gz`,
-  size: 4 * BLOCK, block: BLOCK, blocks: [0, 2], encoding, part: PART, parts: 3, snapshotSize: snapRaw.length, snapEncoding: encoding,
+const index = (encoding, v = V) => ({
+  version: v, data: `data-${v}.img`, distro: "alpine.erofs", snapshot: `next-${v}.snap.gz`,
+  size: 4 * BLOCK, block: BLOCK, blocks: [0, 2], encoding: encoding === "br-stream" ? "zstd" : encoding, part: PART, parts: 3, snapshotSize: snapRaw.length, snapEncoding: encoding,
+  ...(encoding === "br-stream" ? { snapPacked: brStream.length } : {}),
 });
+// The snapshot as one brotli stream, cut into PART-sized slices (scripts/split-disk.mjs), sized so it takes three.
+const brStream = brotliCompressSync(snapRaw, { params: { [constants.BROTLI_PARAM_QUALITY]: 0 } });
 /** The site's files for a bake packed with `encoding`. */
-function site(encoding) {
-  const pack = encoding === "zstd" ? zstd : encoding === "gzip" ? (b) => gzipSync(b) : (b) => b;
-  const files = new Map([[`/unk/${V}/index.json`, Buffer.from(JSON.stringify(index(encoding)))], [`/unk/${V}/blocks/0`, pack(block(3))], [`/unk/${V}/blocks/2`, pack(block(5))]]);
-  for (let i = 0; i < 3; i++) files.set(`/unk/${V}/snap/${i}`, pack(snapRaw.subarray(i * PART, (i + 1) * PART)));
+function site(encoding, v = V) {
+  const pack = encoding === "zstd" || encoding === "br-stream" ? zstd : encoding === "gzip" ? (b) => gzipSync(b) : (b) => b;
+  const files = new Map([[`/unk/${v}/index.json`, Buffer.from(JSON.stringify(index(encoding, v)))], [`/unk/${v}/blocks/0`, pack(block(3))], [`/unk/${v}/blocks/2`, pack(block(5))]]);
+  const slice = encoding === "br-stream" ? Math.ceil(brStream.length / 3) : PART;
+  for (let i = 0; i < 3; i++) files.set(`/unk/${v}/snap/${i}`, encoding === "br-stream" ? brStream.subarray(i * slice, (i + 1) * slice) : pack(snapRaw.subarray(i * PART, (i + 1) * PART)));
   return files;
 }
+const wasmFile = createRequire(import.meta.url).resolve("brotli-dec-wasm/web/bg.wasm");
+const brotli = brotliStreams(() => readFileSync(wasmFile));
 
 /** sw/disk-sw.js, fresh; `files` is the network (by path, on any host), `cache` what Cache Storage already holds, `assets` the asset host. */
 function serviceWorker(files, cache = new Map(), assets = "") {
@@ -52,7 +60,7 @@ function serviceWorker(files, cache = new Map(), assets = "") {
       put: async (u, r) => { cache.set(u, { body: new Uint8Array(await r.arrayBuffer()), headers: Object.fromEntries(r.headers) }); },
     }) },
   });
-  const disk = createDisk({ fzstd: counted, download: globalThis.noveoDownload, assets });
+  const disk = createDisk({ fzstd: counted, brotli, download: globalThis.noveoDownload, assets });
   const get = (name, range) => disk.diskFetch(new Request(`https://v0id.test/unk/${name}`, { headers: range ? { range } : {} }), new URL(`https://v0id.test/unk/${name}`));
   return { get, fetched, hosts, cache, decodes: () => decodes };
 }
@@ -138,4 +146,31 @@ test("the Worker reads disk.json from its assets and the pieces from the asset h
   assert.deepEqual(new Uint8Array(await data.arrayBuffer()), expectData());
   assert.ok(remote.includes(`/unk/${V}/blocks/2`));
   assert.ok(!own.some((p) => p.includes("/blocks/")));
+});
+
+test("a snapshot packed as one brotli stream comes out whole; its parts are kept as shipped", async () => {
+  const files = site("br-stream");
+  const first = serviceWorker(files);
+  const r = await first.get(`next-${V}.snap.gz`);
+  assert.equal(r.headers.get("content-length"), String(snapRaw.length));
+  assert.deepEqual(new Uint8Array(await r.arrayBuffer()), snapRaw);
+  const kept = first.cache.get(`https://v0id.test/unk/${V}/snap/1`);
+  assert.deepEqual(kept.body, new Uint8Array(files.get(`/unk/${V}/snap/1`)), "a part is kept as shipped");
+  // A later visit decodes from the cache, with nothing downloaded.
+  const again = serviceWorker(files, first.cache);
+  assert.deepEqual(new Uint8Array(await (await again.get(`next-${V}.snap.gz`)).arrayBuffer()), snapRaw);
+  assert.ok(!again.fetched.some((p) => p.includes("/snap/")), "no download");
+});
+
+test("the Worker sends a brotli-stream snapshot as Content-Encoding: br, the parts end to end", async () => {
+  const { serveDisk } = await import("../worker/disk.ts");
+  const files = site("br-stream", "t2"); // its own version: the Worker keeps each version's index
+  const assets = { fetch: async (req) => { const b = files.get(new URL(req.url).pathname); return b ? new Response(b) : new Response("no", { status: 404 }); } };
+  // oxlint-disable-next-line no-useless-constructor -- drops FixedLengthStream's length, which TransformStream would reject
+  globalThis.FixedLengthStream ??= class extends TransformStream { constructor() { super(); } };
+  const snap = await serveDisk(new Request("https://v0id.test/unk/next-t2.snap.gz"), assets);
+  assert.equal(snap.headers.get("content-encoding"), "br");
+  const wire = new Uint8Array(await snap.arrayBuffer());
+  assert.deepEqual(wire, new Uint8Array(brStream), "the stream as it was cut");
+  assert.deepEqual(new Uint8Array(brotliDecompressSync(wire)), snapRaw, "which a browser decodes to the snapshot");
 });
