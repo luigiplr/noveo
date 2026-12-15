@@ -26,6 +26,8 @@ import { fileURLToPath } from "node:url";
 import { CACHE_RULES, SECURITY_HEADERS } from "../worker/headers.ts";
 import { CLIS } from "../src/harness/catalog.ts";
 import { LARGE_DIR } from "../vite-large-asset.ts";
+import { ASSET_ORIGIN } from "../src/assetHost.ts";
+import { fetchPublishedPack } from "./published-packs.mjs";
 
 const KEEP = 2;
 const root = fileURLToPath(new URL("..", import.meta.url)); // apps/web
@@ -52,6 +54,17 @@ cpSync(join(disks, keep.at(-1), "disk.json"), join(client, "unk", "disk.json"));
 {
   const packs = join(root, "dist-harness");
   const want = Object.values(CLIS).filter((c) => c.pack).map((c) => `${c.id}-${c.version}`);
+  // A version already on the asset host comes from there (./published-packs.mjs); only new ones are packed.
+  mkdirSync(packs, { recursive: true });
+  for (const n of want) {
+    if (existsSync(join(packs, n, "index.json"))) continue;
+    try {
+      if (await fetchPublishedPack(ASSET_ORIGIN, n, packs)) console.log(`downloaded the published pack ${n} from ${ASSET_ORIGIN}`);
+    } catch (e) {
+      // Packed here instead; the upload stops the deploy if that copy differs from a published one.
+      console.warn(`couldn't download the published pack ${n} (${e.message}); packing it here`);
+    }
+  }
   if (want.some((n) => !existsSync(join(packs, n, "index.json")))) {
     const r = spawnSync("node", ["scripts/pack-harness.mjs"], { cwd: root, stdio: "inherit" });
     if (r.status !== 0) throw new Error("scripts/pack-harness.mjs failed");
