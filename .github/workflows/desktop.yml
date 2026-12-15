@@ -35,11 +35,38 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Import Apple code-signing certificates
+        if: matrix.os == 'macos-latest'
+        id: certs
+        uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.APPSTORE_CERTIFICATES_FILE_BASE64 }}
+          p12-password: ${{ secrets.APPSTORE_CERTIFICATES_PASSWORD }}
+      - name: Choose the Developer ID identity
+        if: matrix.os == 'macos-latest'
+        env:
+          IDENTITIES: ${{ steps.certs.outputs.identities }}
+        run: |
+          hash=$(jq -r 'first(.[] | select(.name | startswith("Developer ID Application:")) | .hash)' <<<"$IDENTITIES")
+          if [ -z "$hash" ] || [ "$hash" = "null" ]; then
+            echo "No Developer ID Application certificate was imported" >&2
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$hash" >> "$GITHUB_ENV"
       - name: Build Noveo Relay
         run: pnpm --filter @noveo/relay-desktop build
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Notarize the macOS app
+        if: matrix.os == 'macos-latest'
+        uses: apple-actions/notarize@v1
+        with:
+          path: "apps/relay/src-tauri/target/release/bundle/macos/Noveo Relay.app"
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          timeout: 30m
       - name: Name the download and updater artifacts
         shell: bash
         run: |
