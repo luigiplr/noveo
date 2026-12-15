@@ -174,7 +174,8 @@ await sh("cat > ~/.local/bin/bun && chmod +x ~/.local/bin/bun", BUN_FILES.bun);
 await sh("cat > ~/.local/share/bun/pm && chmod +x ~/.local/share/bun/pm && for n in npm pnpm yarn; do ln -sf ~/.local/share/bun/pm ~/.local/bin/$n; done", BUN_FILES.pm);
 await sh("cat > ~/.local/share/bun/registry-proxy.mjs", BUN_FILES.proxy);
 await sh("printf '#!/bin/sh\\nexec \"$HOME/.local/bin/bun\" x \"$@\"\\n' > ~/.local/bin/bunx && chmod +x ~/.local/bin/bunx && ln -sf ~/.local/bin/bunx ~/.local/bin/npx");
-await sh("! command -v node >/dev/null && bun --version && npm --version && yarn --version && pnpm --version && du -sh ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
+// No Node on the disk (unkernel's own download-on-first-use shim stays last on PATH).
+await sh("! [ -e ~/.local/bin/node ] && ! [ -e ~/.local/share/node ] && bun --version && npm --version && yarn --version && pnpm --version && du -sh ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
 
 // How the tab starts next dev (devStart in src/linux.ts: keep the two the same), on Bun.
 const START_NEXT = `cd /home/user/app && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 setsid nohup /home/user/.local/share/bun/bun --bun node_modules/.bin/next dev --turbopack -p ${PORT} >> /tmp/next.log 2>&1 &)`;
