@@ -31,12 +31,12 @@ export function parseAdvertisement(body: string): RefAdvertisement {
   for (const raw of parsePktLines(body)) {
     const line = raw.replace(/\n$/, "");
     if (line.startsWith("#")) continue;
-    const [refPart, caps] = line.split("\0");
-    const m = /^([0-9a-f]{40}) (\S+)$/.exec(refPart);
-    if (!m) continue;
-    refs.set(m[2], m[1]);
-    const sym = caps && /(?:^| )symref=HEAD:(\S+)/.exec(caps);
-    if (sym) branch = sym[1].replace(/^refs\/heads\//, "");
+    const [refPart = "", caps] = line.split("\0");
+    const [, sha, ref] = /^([0-9a-f]{40}) (\S+)$/.exec(refPart) ?? [];
+    if (!sha || !ref) continue;
+    refs.set(ref, sha);
+    const head = caps && /(?:^| )symref=HEAD:(\S+)/.exec(caps)?.[1];
+    if (head) branch = head.replace(/^refs\/heads\//, "");
   }
   return { head: refs.get("HEAD") ?? (branch ? refs.get(`refs/heads/${branch}`) ?? null : null), branch, refs };
 }
