@@ -83,7 +83,7 @@ resource "cloudflare_ruleset" "assets_cache" {
   }]
 }
 
-# CORS and CORP on every answer, cached or not (see the top of this file).
+# CORS and CORP on every answer, cached or not (see the top of this file), and noindex.
 resource "cloudflare_ruleset" "assets_headers" {
   count       = var.assets_host != "" && var.primary_domain != "" ? 1 : 0
   zone_id     = cloudflare_zone.site[var.primary_domain].id
@@ -102,6 +102,8 @@ resource "cloudflare_ruleset" "assets_headers" {
         "Access-Control-Expose-Headers" = { operation = "set", value = "Content-Length, ETag" }
         "Cross-Origin-Resource-Policy"  = { operation = "set", value = "cross-origin" }
         "X-Content-Type-Options"        = { operation = "set", value = "nosniff" }
+        # The disk's pieces, the CLI packs and the Wasm: files, never pages for search engines.
+        "X-Robots-Tag" = { operation = "set", value = "noindex, nofollow" }
       }
     }
   }]

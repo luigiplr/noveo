@@ -26,6 +26,15 @@ dashboard, `terraform import` that ruleset into `cloudflare_ruleset.assets_cache
 `cloudflare_ruleset.assets_headers[0]` and add its rules to the file first. Apply it before
 the first deploy that needs it: the upload checks the host and stops if it doesn't answer.
 
+`security.tf` keeps bots off what costs money, within the Free plan: on `noveo.dev`, scanners
+probing for PHP, WordPress admin and dotfiles are blocked, calls to the API, `/turn` and
+`/mcp/` that send no User-Agent are blocked, AI crawlers are blocked everywhere but the
+marketing pages (as `apps/web/app/robots.ts` asks), and one rate limiting rule allows 120 of those calls
+per IP in 10 s (publishing's file uploads, `/api/sites/blobs/`, are left out); on the sites
+domain, 400 requests per IP in 10 s. Both zones run the Free Managed Ruleset. Bot Fight Mode
+stays off: it can't be skipped for a path on Free, and would challenge Stripe's webhooks, MCP
+clients and the Relay. The token needs Zone WAF edit for these.
+
 `turn.tf` makes the Cloudflare Realtime TURN key that shared sessions fall back to, with
 `turn-key.sh`: Cloudflare returns a key's token only when it is created, so the script creates the
 key and puts its id and token on the Worker as secrets in one step (through wrangler, so the token
