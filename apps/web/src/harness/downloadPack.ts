@@ -13,28 +13,41 @@ export type StagedPack = { file: ShmFile; path: string };
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** Stages a checked, unpacked tar in /dev/shm. The caller closes it after the guest runs tar. */
-export async function stagePack(shm: Shm, pack: Pack & { unpacked: number }, signal: AbortSignal, progress: (bytes: number) => void): Promise<StagedPack> {
+export async function stagePack(shm: Shm, pack: Pack & { unpacked: number }, signal: AbortSignal, progress: (bytes: number, preparing?: boolean) => void): Promise<StagedPack> {
   const ctl = new AbortController();
   const abort = () => ctl.abort(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
   const parts: (Uint8Array | null)[] = Array.from({ length: pack.parts }, () => null);
-  let next = 0, done = 0, file: ShmFile | undefined;
+  let next = 0, done = 0, lastProgress = performance.now(), file: ShmFile | undefined;
+  const advance = (n: number) => {
+    done += n;
+    const now = performance.now();
+    if (now - lastProgress >= 100) { lastProgress = now; progress(done); }
+  };
   const workers = Array.from({ length: Math.min(3, pack.parts) }, async () => {
     for (;;) {
       const i = next++;
       if (i >= pack.parts) return;
       const res = await fetch(new URL(pack.base + i, location.origin), { signal: ctl.signal, credentials: "omit" });
-      if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!res.ok || !res.body) throw new Error(`Download failed: HTTP ${res.status}`);
       const expected = Math.min(PACK_PART, pack.size - i * PACK_PART);
-      if (bytes.length !== expected) throw new Error("The download ended early.");
+      const bytes = new Uint8Array(expected), reader = res.body.getReader();
+      let at = 0;
+      for (;;) {
+        const { done: ended, value } = await reader.read();
+        if (ended) break;
+        if (at + value.length > expected) throw new Error("The download was larger than its manifest.");
+        bytes.set(value, at);
+        at += value.length;
+        advance(value.length);
+      }
+      if (at !== expected) throw new Error("The download ended early.");
       parts[i] = bytes;
-      done += bytes.length;
-      progress(done);
     }
   });
   try {
     await Promise.all(workers);
+    progress(done, true);
     const packed = new Uint8Array(pack.size);
     for (let i = 0, at = 0; i < parts.length; i++) {
       const bytes = parts[i]!;

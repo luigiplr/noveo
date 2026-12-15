@@ -47,6 +47,30 @@ test("the browser checks and decompresses a pack into one guest file", async (t)
   assert.equal(closed, true);
 });
 
+test("streamed bytes advance before the honest preparing state", async (t) => {
+  const { packed, pack } = packOf(new TextEncoder().encode("streamed progress"));
+  Object.defineProperty(globalThis, "location", { value: { origin: "https://noveo.test" }, configurable: true });
+  t.after(() => delete globalThis.location);
+  const half = Math.floor(packed.length / 2);
+  t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({ start: (ctl) => {
+    setTimeout(() => {
+      ctl.enqueue(packed.subarray(0, half));
+      setTimeout(() => { ctl.enqueue(packed.subarray(half)); ctl.close(); }, 120);
+    }, 120);
+  } })));
+  const shm = { create: async (_name, size) => {
+    const stored = new Uint8Array(size);
+    return { write: async (at, bytes) => stored.set(bytes, at), close: async () => {} };
+  } };
+  const events = [];
+  await stagePack(shm, pack, new AbortController().signal, (bytes, preparing) => events.push({ bytes, preparing: !!preparing }));
+  assert.deepEqual(events, [
+    { bytes: half, preparing: false },
+    { bytes: packed.length, preparing: false },
+    { bytes: packed.length, preparing: true },
+  ]);
+});
+
 test("a bad pack hash never creates a guest file", async (t) => {
   const { packed, pack } = packOf(new TextEncoder().encode("checked"));
   pack.sha512 = "0".repeat(128);

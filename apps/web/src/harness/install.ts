@@ -166,20 +166,20 @@ export async function installCli(id: CliId) {
   const part = `${cliDir(c)}.part`;
   const progress = `${part}/progress`;
   let staged: StagedPack | null = null;
-  const poll = setInterval(() => {
-    void linux.exec(`cat ${q(progress)} 2>/dev/null`, 5_000).then((r) => {
-      const bytes = Number(r.output.trim());
-      if (Number.isFinite(bytes) && bytes > 0 && harnessState().download?.id === id) setHarnessState({ download: { id, bytes, total } });
-    });
-  }, 1000);
+  let poll: ReturnType<typeof setInterval> | undefined;
+  const report = (bytes: number, preparing = false) => {
+    const d = harnessState().download;
+    if (d?.id !== id) return;
+    // Guest cat calls can finish out of order; never move the displayed byte count backwards.
+    const next = Math.max(d.bytes, Math.min(total, bytes));
+    if (next !== d.bytes || preparing !== !!d.preparing) setHarnessState({ download: { id, bytes: next, total, preparing } });
+  };
   try {
     await linuxReady;
     const shm = pack ? linux.guestSharedMemory() : undefined;
     const plainSize = pack?.unpacked;
     const staging = pack && plainSize && plainSize <= BROWSER_UNPACK_MAX && shm
-      ? stagePack(shm, { ...pack, unpacked: plainSize }, signal, (bytes) => {
-        if (harnessState().download?.id === id) setHarnessState({ download: { id, bytes, total } });
-      })
+      ? stagePack(shm, { ...pack, unpacked: plainSize }, signal, report)
       : null;
     // The browser download and the guest script write can wait on different CPUs: overlap them.
     const [scriptReady, got] = await Promise.allSettled([linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH), staging]);
@@ -191,6 +191,13 @@ export async function installCli(id: CliId) {
       setHarnessState({ download: { id, bytes: 0, total } });
     }
     if (pack && !staged) await linux.writeGuestFile("/tmp/noveo-harness-unpack.mjs", UNPACK);
+    // Browser-staged downloads report their own bytes; don't spend guest CPU polling them.
+    if (!staged) poll = setInterval(() => {
+      void linux.exec(`cat ${q(progress)} 2>/dev/null`, 5_000).then((r) => {
+        const bytes = Number(r.output.trim());
+        if (Number.isFinite(bytes) && bytes > 0) report(bytes);
+      });
+    }, 1000);
     const script = [
       "set -e",
       // Room for the download and what it unpacks to, with some to spare.
@@ -219,7 +226,7 @@ export async function installCli(id: CliId) {
     void linux.exec(`rm -rf ${q(part)}`, 30_000);
     setHarnessState({ download: null, error: cancelled ? null : { id, text: String((e as Error)?.message ?? e) } });
   } finally {
-    clearInterval(poll);
+    if (poll) clearInterval(poll);
     if (staged) await staged.file.close().catch(() => {});
     running = null;
   }

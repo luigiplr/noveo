@@ -23,7 +23,7 @@ export function HarnessSettings() {
 
   const status = (id: HarnessId) => {
     if (!isCli(id)) return { tone: "ok" as const, text: "Built in" };
-    if (s.download?.id === id) return { tone: "agent" as const, text: `Downloading, ${Math.round((s.download.bytes / s.download.total) * 100)}%` };
+    if (s.download?.id === id) return { tone: "agent" as const, text: s.download.preparing ? "Preparing" : `Downloading, ${Math.round((s.download.bytes / s.download.total) * 100)}%` };
     if (!routeFor(id)) return { tone: "warn" as const, text: `Needs ${connectName(id)} or a gateway` };
     return s.installed[id] ? { tone: "ok" as const, text: "Ready" } : { tone: "muted" as const, text: `${mb(downloadSize(id))} download` };
   };

@@ -42,8 +42,7 @@ async function boot() {
         "runner.mjs": { file: { contents: RUNNER } },
       } },
     });
-    console.log("[pi-worker] SDK files", await container.fs.readdir(SDK));
-    const process = await container.spawn("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: SDK });
+    const process = await container.spawn("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: ".noveo" });
     const code = await process.exit;
     if (code !== 0) throw new Error(`Could not install Pi in WebContainer (${code})`);
   })().catch((error) => { installing = undefined; throw error; });
@@ -90,9 +89,7 @@ export type PiWorkerProcess = {
 
 /** Mount the current project and its provider config, run one SDK turn, then sync edits back. */
 export async function spawnPiWebContainer(options: PiWorkerOptions): Promise<PiWorkerProcess> {
-  console.log("[pi-worker] booted");
   const container = await boot();
-  console.log("[pi-worker] mounting");
   const config = { providers: options.providers ?? {} };
   const agent: FileSystemTree = {
     "models.json": { file: { contents: JSON.stringify(config, null, 2) } },
@@ -115,9 +112,7 @@ export async function spawnPiWebContainer(options: PiWorkerOptions): Promise<PiW
     ...(selected.provider ? { NOVEO_PROVIDER: selected.provider } : {}),
     ...(selected.model ? { NOVEO_MODEL: selected.model } : {}),
   };
-  console.log("[pi-worker] spawning runner");
-  const process = await container.spawn("node", [".noveo/runner.mjs"], { env, cwd: ROOT });
-  console.log("[pi-worker] runner spawned");
+  const process = await container.spawn("node", [".noveo/runner.mjs"], { env, cwd: "." });
   return {
     output: encodeOutput(process),
     close: () => process.kill(),
@@ -145,7 +140,7 @@ async function finish(container: WebContainer, process: WebContainerProcess): Pr
 /** Bring files the SDK wrote back to Noveo's real project, never its installed dependencies. */
 async function syncBack(container: WebContainer) {
   const current = await liveFiles();
-  const list = await container.spawn("sh", ["-c", "find . -path './node_modules' -prune -o -path './.noveo' -prune -o -path './.git' -prune -o -path './.pi' -prune -o -type f -print"], { cwd: ROOT });
+  const list = await container.spawn("sh", ["-c", "find . -path './node_modules' -prune -o -path './.noveo' -prune -o -path './.git' -prune -o -path './.pi' -prune -o -type f -print"], { cwd: "." });
   let paths = "";
   await list.output.pipeTo(new WritableStream({ write(chunk) { paths += chunk; } }));
   await list.exit;
