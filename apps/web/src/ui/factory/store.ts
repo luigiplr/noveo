@@ -42,7 +42,7 @@ export type ChatItem =
       /** A sub-agent's steps (spawn_agent), as they happen. */
       steps?: { id: string; name: string; arg: string; state: "run" | "done" | "error" }[];
     }
-  | { kind: "meta"; id: number; text: string; tone?: "error" | "muted"; cost?: Cost; /** The turn's commit, when it changed files (Restore to here). */ checkpoint?: string };
+  | { kind: "meta"; id: number; text: string; tone?: "error" | "muted"; cost?: Cost; /** Token counts for the completed run (the speed benchmark reads these). */ usage?: import("libfx/browser").FxUsage; /** The turn's commit, when it changed files (Restore to here). */ checkpoint?: string };
 
 export type State = {
   phase: "booting" | "ready" | "error";

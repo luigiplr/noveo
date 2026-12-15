@@ -64,7 +64,8 @@ async function factoryRun(browser, run) {
       for (const line of text.split("\n")) {
         try {
           const body = JSON.parse(line.startsWith("data:") ? line.slice(5).trim() : line);
-          if (body.usage) item.usage = body.usage;
+          const usage = body.message?.usage ?? body.usage;
+          if (usage) item.usage = { ...item.usage, ...usage };
           if (body.model) item.responseModel = body.model;
           if (body.message?.model) item.responseModel = body.message.model;
         } catch {}
@@ -85,16 +86,32 @@ async function factoryRun(browser, run) {
     await page.waitForFunction(() => window.factory?.state.phase === "ready" && window.factory.state.linuxReady, null, { timeout: 600_000 });
     const bootMs = elapsed(bootAt);
     // Let the preview settle, but do not include one-time Linux or Turbopack startup in the turn.
-    await page.waitForFunction(() => window.factory.turboReady, null, { timeout: 600_000 });
-    // Adopt the warm dev-server preview now, not on the benchmarked write (the usual first visit
-    // switches from the instant lane here, which is boot work rather than agent work).
-    await page.evaluate(() => window.factory.show("/", true));
-    await page.waitForFunction(() => document.querySelector("#preview")?.contentWindow?.location.pathname.startsWith("/preview"), null, { timeout: 120_000 });
+    const instant = process.env.BENCH_LANE === "instant";
+    if (!instant) await page.waitForFunction(() => window.factory.turboReady, null, { timeout: 600_000 });
+    // Adopt the chosen warm preview now, not on the benchmarked write. BENCH_LANE=instant isolates
+    // the agent from Next.js entirely, useful when comparing model and fx overhead.
+    await page.evaluate((instant) => {
+      if (instant) window.factory.setLane("instant");
+      return window.factory.show("/", true);
+    }, instant);
+    await page.waitForFunction((instant) => document.querySelector("#preview")?.contentWindow?.location.pathname.startsWith(instant ? "/instant" : "/preview"), instant, { timeout: 120_000 });
     await page.evaluate(async (file) => {
       await window.factory.newChat();
       await window.factory.exec(`rm -f ${JSON.stringify(file)}`);
     }, FILE);
-    const settings = await page.evaluate(() => ({ preset: window.factory.state.settings.preset, model: window.factory.state.settings.model, effort: window.factory.state.settings.effort }));
+    await page.evaluate(async (lean) => {
+      const { TOOL_GROUPS, saveAgentConfig } = await import("/src/agentConfig.ts");
+      // Locked file tools stay. BENCH_LEAN turns everything else off to match the local Claude
+      // runner's single Write tool and measure the catalog; the dedicated profile resets after it.
+      const off = lean ? TOOL_GROUPS.flatMap((group) => group.tools).filter((tool) => !tool.locked && tool.name !== "write_file").map((tool) => tool.name) : [];
+      await saveAgentConfig({ off });
+    }, !!process.env.BENCH_LEAN);
+    const settings = await page.evaluate(async () => {
+      // This is specifically the built-in fx comparison, even if the profile picked a CLI harness.
+      const { setHarnessState } = await import("/src/harness/state.ts");
+      setHarnessState({ all: "fx", byProject: {} });
+      return { preset: window.factory.state.settings.preset, model: window.factory.state.settings.model, effort: window.factory.state.settings.effort };
+    });
     const sendStartedAt = performance.now();
     const turn = await within(page.evaluate(async ({ prompt, file, expected }) => {
       const f = window.factory;
@@ -140,6 +157,7 @@ async function factoryRun(browser, run) {
         firstTextMs: at(firstTextAt),
         firstToolMs: at(firstToolAt),
         tools: tools.map((tool) => ({ name: tool.name, startMs: at(tool.startedAt), endMs: at(tool.endedAt), error: !!tool.error })),
+        modelUsage: f.state.chat.filter((item) => item.kind === "meta" && item.usage).map((item) => item.usage),
         chat: f.state.chat.map((item) => item.kind === "tool" ? `tool ${item.name} [${item.state}]` : `${item.kind}: ${String(item.text ?? "").slice(0, 300)}`),
       };
     }, { prompt: PROMPT, file: FILE, expected: EXPECTED }));
@@ -155,7 +173,7 @@ async function factoryRun(browser, run) {
       usage: request.usage,
       error: request.error,
     }));
-    return { runner: "factory", run, startedAt, bootMs, settings, ...turn, network };
+    return { runner: "factory", harness: "fx", run, startedAt, bootMs, settings, ...turn, network };
   } finally {
     await page.evaluate((file) => window.factory?.exec(`rm -f ${JSON.stringify(file)}`), FILE).catch(() => {});
     await page.close();

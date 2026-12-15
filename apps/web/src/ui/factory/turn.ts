@@ -266,7 +266,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
     const label = r.stopReason === "end_turn" ? "Done" : r.stopReason === "max_model_turns" ? "Step limit reached" : r.stopReason === "max_output_tokens" ? "Output limit reached" : r.stopReason === "cancelled" ? "Stopped" : r.stopReason;
-    push({ kind: "meta", id: nextId(), text: `${label} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
+    push({ kind: "meta", id: nextId(), text: `${label} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}), usage: r.usage });
     const trouble = takeModelTrouble();
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
     else if (r.stopReason === "max_model_turns" || r.stopReason === "max_output_tokens") push({ kind: "meta", id: nextId(), text: "Send “continue” to pick up from here.", tone: "error" });

@@ -238,7 +238,10 @@ function providerOptions(route: ModelRoute, model?: string) {
   }
   const apiKey = route.apiKey?.trim();
   const token = route.token;
-  const anthropic = route.name === "anthropic" || route.name === "oauth-anthropic";
+  // Aperture's Claude models also speak Anthropic Messages. Besides avoiding a second protocol
+  // conversion upstream, the native request carries cache breakpoints; Chat Completions left every
+  // turn's full system prompt and tool schemas uncached.
+  const anthropic = route.name === "anthropic" || route.name === "oauth-anthropic" || (route.name === "aperture" && /^(?:anthropic\/)?claude-/i.test(model ?? ""));
   const transport = anthropic ? anthropicMessagesFetch(net, { subscription: route.name === "oauth-anthropic" }) : net;
   return {
     // libfx takes HTTPS, or HTTP on localhost (the dev server's same-origin proxies are the latter).
