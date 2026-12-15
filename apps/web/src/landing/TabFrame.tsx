@@ -30,6 +30,11 @@ export function TabFrame() {
 export const TAB_FRAME_CSS = `
 @property --tf-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .tf-area { position: relative; flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
+/* Past phone widths the window keeps a 16:10 ratio (its width is the site's column), so a tall
+   screen doesn't stretch it; a short one caps it to what's left of the screen above the strip. */
+@media (min-width: 641px) {
+  .tf-area { flex: none; min-height: min(calc(min(100vw - 2 * var(--gut), var(--wrap)) * .625 + 30px), calc(100svh - 68px - 150px)); }
+}
 /* The window spans the site's column (--wrap inside --gut), so its edges line up with the nav and the sections below. */
 .tf { position: absolute; z-index: 1; pointer-events: none; top: 24px; bottom: 6px; left: max(var(--gut), (100% - var(--wrap)) / 2); right: max(var(--gut), (100% - var(--wrap)) / 2); }
 .tf-line, .tf-glass { position: absolute; inset: 0; border-radius: 18px; }

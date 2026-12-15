@@ -57,7 +57,7 @@ export const CSS = `
 .d-src svg { width: 17px; height: 17px; }
 
 /* Hero: the SVG ridges, the shader over them once it draws, the words, what it's built on. */
-.d-hero { position: relative; overflow: hidden; min-height: max(720px, 100svh); display: flex; flex-direction: column; align-items: center; padding-top: 68px; box-sizing: border-box;
+.d-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; padding-top: 68px; box-sizing: border-box;
   background: linear-gradient(180deg, #2f4056 0%, #46586e 40%, #878a96 56%, #d6ac8e 70%, #0a0b0c 100%); }
 .d-ridges, .ws-ridges { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* The shader's picture as SVG (Ridges.tsx): the sky, then a layer per ridge that settles a few
@@ -67,6 +67,8 @@ export const CSS = `
 @keyframes d-ridge-rise { from { transform: translateY(var(--rise)); } }
 .d-ridges::after { content: ""; position: absolute; inset: auto 0 0; height: 10%;
   background: linear-gradient(0deg, #0a0b0c, rgb(10 11 12 / .84) 25%, rgb(10 11 12 / .5) 50%, rgb(10 11 12 / .16) 75%, rgb(10 11 12 / 0)); }
+/* Phones: the hero fills the screen; wider, the window's ratio sets its height (TabFrame.tsx). */
+@media (max-width: 640px) { .d-hero { min-height: max(640px, 100svh); } }
 @media (prefers-reduced-motion: reduce) { .d-ridges .d-ridge { animation: none; } .d-hero .d-sky { transition: none; } }
 /* The close's ridges stay in its lower third, under the buttons. */
 .d-close > svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30%; }
