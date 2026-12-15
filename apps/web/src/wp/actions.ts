@@ -71,7 +71,9 @@ export async function restoreIntoNewProject(name: string, file: File, opts: { ph
   const result = await restoreBackup(file.name, file, opts.skipUploads);
   opts.onStep?.("files");
   // The site saves to the host's storage while the code goes onto the disk: both before done.
-  await Promise.all([writeCode(result.files), siteSaved()]);
+  const t = performance.now();
+  const took = (what: string) => () => console.info(`[wp] restore: ${what} ${((performance.now() - t) / 1000).toFixed(1)}s`);
+  await Promise.all([writeCode(result.files).then(took("code onto the disk")), siteSaved().then(took("site saved"))]);
   const id = getState().projectId;
   if (id) await syncProject(id, true);
   opts.onStep?.("done");

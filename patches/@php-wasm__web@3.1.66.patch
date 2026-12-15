@@ -1,5 +1,5 @@
 diff --git a/index.js b/index.js
-index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..8b418ea32493a02b4036aed9e841f28cebdff551 100644
+index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b634347468950 100644
 --- a/index.js
 +++ b/index.js
 @@ -2703,7 +2703,28 @@ async function Q(s, e, t, r) {
@@ -82,3 +82,41 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..8b418ea32493a02b4036aed9e841f28c
        await a.flushSymlinks();
      } catch (K) {
        throw n.unshift(...f.slice(w)), K;
+@@ -2868,7 +2915,25 @@ function Ae(s, e, t, r = {}) {
+ }
+ class Rt {
+   constructor(e, t, r) {
+-    this.symlinksDirty = !1, this.php = e, this.opfs = t, this.memfsRoot = He(r);
++    this.symlinksDirty = !1, this.php = e, this.opfs = t, this.memfsRoot = He(r), this.dirs = /* @__PURE__ */ new Map();
++  }
++  /** The directory handle for path `t`'s parent, made if missing; lookups shared while cached. */
++  async dirFor(t) {
++    const parts = t.replace(/^\/+|\/+$/g, "").split("/").slice(0, -1);
++    let n = this.opfs, key = "";
++    for (const a of parts) {
++      if (!a) continue;
++      key += "/" + a;
++      let h = this.dirs.get(key);
++      if (!h) {
++        const parent = n;
++        h = parent.getDirectoryHandle(a, { create: !0 });
++        this.dirs.set(key, h);
++        h.catch(() => this.dirs.delete(key));
++      }
++      n = await h;
++    }
++    return n;
+   }
+   toOpfsPath(e) {
+     return He(e.substring(this.memfsRoot.length));
+@@ -2882,7 +2947,9 @@ class Rt {
+   async processEntry(e) {
+     if (!q(this.memfsRoot, e.path) || e.path === this.memfsRoot)
+       return;
+-    const t = this.toOpfsPath(e.path), r = await fe(this.opfs, t), n = vt(t);
++    // Noveo patch: a WRITE finds its directory through a cache (a restore writes thousands of
++    // files a few levels deep, each level a round trip); anything else clears it and looks up.
++    const t = this.toOpfsPath(e.path), r = e.operation === "WRITE" ? await this.dirFor(t) : (this.dirs.clear(), await fe(this.opfs, t)), n = vt(t);
+     if (n)
+       try {
+         if (t === "/" + T)

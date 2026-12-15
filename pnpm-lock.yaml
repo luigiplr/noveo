@@ -175,7 +175,7 @@ overrides:
   fflate@>=0.7.0 <0.7.5: 0.7.5
 
 patchedDependencies:
-  '@php-wasm/web@3.1.66': 0efc29668f6a91873046a31ca22bba6787f88485fcf2b2d361a3424037e682cb
+  '@php-wasm/web@3.1.66': 294e8c7e4c0d1b177999c963d91d72bb8e2f24ac9c53f9b84314ca30a2cbe72e
 
 importers:
 
@@ -288,9 +288,12 @@ importers:
       '@better-auth/stripe':
         specifier: 1.7.29
         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.9)(nanostores@1.5.5))(better-auth@1.7.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.12))
-      '@biomejs/wasm-web':
-        specifier: 2.6.9
-        version: 2.6.9
+      '@dprint/biome':
+        specifier: 0.15.8
+        version: 0.15.8
+      '@dprint/formatter':
+        specifier: 0.6.0
+        version: 0.6.0
       '@duckdb/duckdb-wasm':
         specifier: 1.32.0
         version: 1.32.0
@@ -301,9 +304,6 @@ importers:
         specifier: 0.4.0
         version: 0.4.0
       '@expo-google-fonts/libertinus-serif':
-        specifier: 0.4.0
-        version: 0.4.0
-      '@expo-google-fonts/stix-two-math':
         specifier: 0.4.0
         version: 0.4.0
       '@ffmpeg/core':
@@ -358,11 +358,11 @@ importers:
         specifier: 0.6.0
         version: 0.6.0
       '@myriaddreamin/typst-ts-web-compiler':
-        specifier: 0.7.0
-        version: 0.7.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@myriaddreamin/typst.ts':
-        specifier: 0.7.0
-        version: 0.7.0(@myriaddreamin/typst-ts-web-compiler@0.7.0)
+        specifier: 0.6.0
+        version: 0.6.0(@myriaddreamin/typst-ts-web-compiler@0.6.0)
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
@@ -459,9 +459,6 @@ importers:
       comlink:
         specifier: 4.4.2
         version: 4.4.2
-      culori:
-        specifier: 4.0.2
-        version: 4.0.2
       dockview-react:
         specifier: 8.11.0
         version: 8.11.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -628,9 +625,6 @@ importers:
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))
-      '@types/culori':
-        specifier: 4.0.1
-        version: 4.0.1
       '@types/qrcode':
         specifier: 1.5.5
         version: 1.5.5
@@ -699,7 +693,7 @@ importers:
         version: 3.1.66
       '@php-wasm/web':
         specifier: 3.1.66
-        version: 3.1.66(patch_hash=0efc29668f6a91873046a31ca22bba6787f88485fcf2b2d361a3424037e682cb)(bufferutil@4.2.0)
+        version: 3.1.66(patch_hash=294e8c7e4c0d1b177999c963d91d72bb8e2f24ac9c53f9b84314ca30a2cbe72e)(bufferutil@4.2.0)
       '@wp-playground/wordpress':
         specifier: 3.1.66
         version: 3.1.66
@@ -974,9 +968,6 @@ packages:
   '@better-fetch/fetch@1.3.3':
     resolution: {integrity: sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg==}
 
-  '@biomejs/wasm-web@2.6.9':
-    resolution: {integrity: sha512-Gkp57NnwEsxxfXWrfHr1cXPMVKOqOORyrEbsbac2UuPs9O25Rav7pVJog1qykwyIgmjnkuFoMPE79E+P58udtg==}
-
   '@cloudflare/kv-asset-handler@0.5.1':
     resolution: {integrity: sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww==}
     engines: {node: '>=22.0.0'}
@@ -1074,6 +1065,12 @@ packages:
 
   '@dimforge/rapier3d-compat@0.12.0':
     resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
+
+  '@dprint/biome@0.15.8':
+    resolution: {integrity: sha512-qLKqKVwEvU2ab2teznWdQWc1FWmBZtAkAP95Hgppdi5Hj+B994c++/oVEoXjSqMFubei6lHIsL64cHUB92Hhrw==}
+
+  '@dprint/formatter@0.6.0':
+    resolution: {integrity: sha512-otnYh2jmGWbekYkAd4xiF416lpdZwNCbhkDrLQcAanvvutp0PhTNSJrwJ4DKBEu6xtP36NUX70t9YQw3oC/ONg==}
 
   '@duckdb/duckdb-wasm@1.32.0':
     resolution: {integrity: sha512-IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==}
@@ -1263,9 +1260,6 @@ packages:
 
   '@expo-google-fonts/libertinus-serif@0.4.0':
     resolution: {integrity: sha512-oS0Iyf2lVIpt3w4FIZMry3ODQ+sop+dalzAyPY/dbs+zhY7bJlt6QO8OkvyILMowz4OTvnq0Adi6pqw+20oh7Q==}
-
-  '@expo-google-fonts/stix-two-math@0.4.0':
-    resolution: {integrity: sha512-bz8G/ODU4TX8nb6c1zKJd3RYGbdtZyTAFh5nSCtPoiJdf6Shimo+IFmBLo/0BBR/rEIn1Gkbnk7Wcnt589rRpA==}
 
   '@ffmpeg/core@0.12.10':
     resolution: {integrity: sha512-dzNplnn2Nxle2c2i2rrDhqcB19q9cglCkWnoMTDN9Q9l3PvdjZWd1HfSPjCNWc/p8Q3CT+Es9fWOR0UhAeYQZA==}
@@ -1757,14 +1751,14 @@ packages:
     resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
     engines: {node: '>=14.0.0'}
 
-  '@myriaddreamin/typst-ts-web-compiler@0.7.0':
-    resolution: {integrity: sha512-nMwMcfOBy5pABPDuVM7/u8425SxhPUM+OJe6daqqgVOT3+neCTz4JKwx2L8XasfEHTNvd0cUI07LR9q5ADo7Gw==}
+  '@myriaddreamin/typst-ts-web-compiler@0.6.0':
+    resolution: {integrity: sha512-P/eIJ5RnfElj0NYzn5PI296t/IwWtgqUyyTMi5Jm5X3V5kZfskkH+LI7mSQe8tEyxwgCvxbxvFe5adinA3K8Gg==}
 
-  '@myriaddreamin/typst.ts@0.7.0':
-    resolution: {integrity: sha512-JtO5Td/1QesH1IBKAZtbayFNK8u2sl3iz18Y67uYqBEdcXiu3z+wpZcDDKlmVJvAcCgSjHTnuk6ZLfkYclrGGQ==}
+  '@myriaddreamin/typst.ts@0.6.0':
+    resolution: {integrity: sha512-IUpetG0NyF2H6eXRm4j+NsbanJHIvyrffHEijqYb6q128sLWQgT1FYJS+h7dtjXmrBEfnIl1mI80DyfDR6kB/w==}
     peerDependencies:
-      '@myriaddreamin/typst-ts-renderer': ^0.7.0
-      '@myriaddreamin/typst-ts-web-compiler': ^0.7.0
+      '@myriaddreamin/typst-ts-renderer': ^0.6.0
+      '@myriaddreamin/typst-ts-web-compiler': ^0.6.0
     peerDependenciesMeta:
       '@myriaddreamin/typst-ts-renderer':
         optional: true
@@ -3940,9 +3934,6 @@ packages:
   '@types/command-line-usage@5.0.4':
     resolution: {integrity: sha512-BwR5KP3Es/CSht0xqBcUXS3qCAUVXwpRKsV2+arxeb65atasuXG9LykC9Ab10Cw3s2raH92ZqOeILaQbsB2ACg==}
 
-  '@types/culori@4.0.1':
-    resolution: {integrity: sha512-43M51r/22CjhbOXyGT361GZ9vncSVQ39u62x5eJdBQFviI8zWp2X5jzqg7k4M6PVgDQAClpy2bUe2dtwEgEDVQ==}
-
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
 
@@ -4751,10 +4742,6 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
-
-  culori@4.0.2:
-    resolution: {integrity: sha512-1+BhOB8ahCn4O0cep0Sh2l9KCOfOdY+BXJnKMHFFzDEouSr/el18QwXEMRlOj9UY5nCeA8UN3a/82rUWRBeyBw==}
-    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
   dashdash@1.14.1:
     resolution: {integrity: sha512-jRFi8UDGo6j+odZiEpjazZaWqEal3w/basFjQHQEwVtZJGDpxbH1MeYluwCS8Xq5wmLJooDlMgvVarmWfGM44g==}
@@ -7514,8 +7501,6 @@ snapshots:
 
   '@better-fetch/fetch@1.3.3': {}
 
-  '@biomejs/wasm-web@2.6.9': {}
-
   '@cloudflare/kv-asset-handler@0.5.1': {}
 
   '@cloudflare/unenv-preset@2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261127.1)':
@@ -7602,6 +7587,10 @@ snapshots:
       uuid: 8.3.2
 
   '@dimforge/rapier3d-compat@0.12.0': {}
+
+  '@dprint/biome@0.15.8': {}
+
+  '@dprint/formatter@0.6.0': {}
 
   '@duckdb/duckdb-wasm@1.32.0':
     dependencies:
@@ -7724,8 +7713,6 @@ snapshots:
   '@expo-google-fonts/libertinus-mono@0.4.0': {}
 
   '@expo-google-fonts/libertinus-serif@0.4.0': {}
-
-  '@expo-google-fonts/stix-two-math@0.4.0': {}
 
   '@ffmpeg/core@0.12.10': {}
 
@@ -8089,13 +8076,13 @@ snapshots:
 
   '@mozilla/readability@0.6.0': {}
 
-  '@myriaddreamin/typst-ts-web-compiler@0.7.0': {}
+  '@myriaddreamin/typst-ts-web-compiler@0.6.0': {}
 
-  '@myriaddreamin/typst.ts@0.7.0(@myriaddreamin/typst-ts-web-compiler@0.7.0)':
+  '@myriaddreamin/typst.ts@0.6.0(@myriaddreamin/typst-ts-web-compiler@0.6.0)':
     dependencies:
       idb: 7.1.1
     optionalDependencies:
-      '@myriaddreamin/typst-ts-web-compiler': 0.7.0
+      '@myriaddreamin/typst-ts-web-compiler': 0.6.0
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
     dependencies:
@@ -8949,7 +8936,7 @@ snapshots:
       '@php-wasm/scopes': 3.1.66
       '@php-wasm/universal': 3.1.66
 
-  '@php-wasm/web@3.1.66(patch_hash=0efc29668f6a91873046a31ca22bba6787f88485fcf2b2d361a3424037e682cb)(bufferutil@4.2.0)':
+  '@php-wasm/web@3.1.66(patch_hash=294e8c7e4c0d1b177999c963d91d72bb8e2f24ac9c53f9b84314ca30a2cbe72e)(bufferutil@4.2.0)':
     dependencies:
       '@php-wasm/fs-journal': 3.1.66
       '@php-wasm/logger': 3.1.66
@@ -10063,8 +10050,6 @@ snapshots:
 
   '@types/command-line-usage@5.0.4': {}
 
-  '@types/culori@4.0.1': {}
-
   '@types/debug@4.1.13':
     dependencies:
       '@types/ms': 2.1.0
@@ -10840,8 +10825,6 @@ snapshots:
   cssomnom@0.1.12: {}
 
   csstype@3.2.4: {}
-
-  culori@4.0.2: {}
 
   dashdash@1.14.1:
     dependencies:

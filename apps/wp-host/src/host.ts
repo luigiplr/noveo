@@ -169,8 +169,9 @@ async function handle(m: ToHost): Promise<unknown> {
       await ready;
       const transfer = m.data instanceof Uint8Array ? [m.data.buffer] : [];
       const result = await call({ type: "restore", project, name: m.name, data: m.data, skipUploads: m.skipUploads }, transfer);
-      // The worker already signs in as the restored site's admin: open its dashboard.
-      show("/wp-admin/");
+      // The worker already signs in as the restored site's admin: its dashboard opens once the
+      // site is saved, so the dashboard's PHP doesn't hold up the save in the same worker.
+      void call({ type: "saved" }).catch(() => {}).then(() => show("/wp-admin/"));
       return result;
     }
     case "saved":
