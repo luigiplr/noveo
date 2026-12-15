@@ -5,6 +5,7 @@
 // kept in IndexedDB, so the app survives a reload. Nothing here uses the network:
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
 import type { BootProgress, createKernel, HostCommand } from "unkernel/web";
+import { MISSING_DEPS } from "./harness/guestScripts";
 import { GUEST_BUN } from "./guestBun";
 import { METRO_ROOT, guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
@@ -832,16 +833,13 @@ async function nextProcessAlive(): Promise<boolean> {
   return r === 0;
 }
 
-/** Packages in the app's package.json that node_modules doesn't have (run with node in the guest). */
-const MISSING_DEPS = `const p = require("./package.json"), fs = require("fs");
-for (const n of Object.keys({ ...p.dependencies, ...p.devDependencies })) if (!fs.existsSync("node_modules/" + n + "/package.json")) console.log(n);`;
 /** node_modules missing or empty: a kind's first project (swapModules gives it none), installed before its dev server starts. */
 async function noModules(): Promise<boolean> {
   const r = await vm.exec("sh", ["-c", `[ -n "$(ls -A ${APP_DIR}/node_modules 2>/dev/null)" ]`]).catch(() => null);
   return r?.exitCode === 1;
 }
 async function missingDeps(): Promise<string[]> {
-  const r = await vm.exec(GUEST_BUN, ["-e", MISSING_DEPS], { cwd: devDirectory() }).catch(() => null);
+  const r = await vm.exec("sh", ["-c", MISSING_DEPS], { cwd: devDirectory() }).catch(() => null);
   return r?.exitCode === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
 }
 

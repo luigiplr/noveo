@@ -131,7 +131,9 @@ async function sh(cmd, input, quiet = false) {
 await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // git (apk: git and its libcurl, pcre2, expat; ~9 MiB). The GitHub CLI is not baked: GitHub's
 // API refuses browser requests, so it would work only with Noveo Relay paired.
-await sh("sudo apk add --no-cache git >/dev/null && git --version");
+// jq: the sh jobs Noveo runs before a CLI or dev server starts read and write JSON with it
+// (src/harness/guestScripts.ts; a shell starts ~10x faster than Bun on the emulated CPU).
+await sh("sudo apk add --no-cache git jq >/dev/null && git --version && jq --version");
 // ripgrep (apk: one binary of ~5 MiB; its pcre2 came with git): search_code's search
 // (src/tools/searchCommand.ts) and what harnesses like Claude Code reach for. Disks without it
 // fall back to busybox grep. It's in Alpine's community repository, which the image doesn't list

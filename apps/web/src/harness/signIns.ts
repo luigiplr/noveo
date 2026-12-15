@@ -14,7 +14,7 @@
 // names ("$NOVEO_SIGNIN_…"); OpenCode's go in OPENCODE_CONFIG_CONTENT, itself an environment
 // variable. A token is current when the CLI starts: one that expires while it runs needs a restart.
 import { guestExec } from "@/linux";
-import { GUEST_BUN } from "@/guestBun";
+import { PI_SIGNINS } from "./guestScripts";
 import { configFor } from "@/ui/settings";
 import { knownModels } from "@/ui/modelList";
 import { OAUTH_PROVIDERS, type OAuthProvider } from "@/ui/oauth";
@@ -78,28 +78,9 @@ export async function piSignIns(): Promise<{ env: Record<string, string>; model:
   return { env, model };
 }
 
-// Merges Noveo's providers into pi's models.json: its own "noveo-…" entries replaced, the person's
-// kept, and openai-codex's apiKey set or cleared. Run with the providers as JSON on stdin.
-const MERGE = `
-const fs = require("fs"), path = require("path");
-const dir = process.env.PI_CODING_AGENT_DIR || path.join(process.env.HOME, ".pi/agent");
-const file = path.join(dir, "models.json");
-let cur = {};
-try { cur = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
-const ours = JSON.parse(fs.readFileSync(0, "utf8"));
-const providers = { ...(cur.providers || {}) };
-for (const id of Object.keys(providers)) if (id.startsWith("noveo-")) delete providers[id];
-const codex = providers["openai-codex"];
-if (codex && typeof codex.apiKey === "string" && codex.apiKey.startsWith("$NOVEO_SIGNIN_")) {
-  delete codex.apiKey;
-  if (!Object.keys(codex).length) delete providers["openai-codex"];
-}
-for (const [id, p] of Object.entries(ours)) providers[id] = id === "openai-codex" ? { ...(providers[id] || {}), ...p } : p;
-fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(file, JSON.stringify({ ...cur, providers }, null, 2) + "\\n");
-`;
+// Noveo's providers merged into pi's models.json (PI_SIGNINS, src/harness/guestScripts.ts).
 async function writePiModels(providers: Record<string, unknown>) {
-  await guestExec(GUEST_BUN, ["-e", MERGE], { input: JSON.stringify(providers), timeoutMs: 30_000 }).catch(() => {});
+  await guestExec("sh", ["-lc", PI_SIGNINS, "sh"], { input: JSON.stringify(providers), timeoutMs: 30_000 }).catch(() => {});
 }
 
 /** OpenCode: its sign-ins as providers for OPENCODE_CONFIG_CONTENT (which is environment, so the token is inline). */
