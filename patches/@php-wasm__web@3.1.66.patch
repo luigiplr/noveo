@@ -1,8 +1,8 @@
 diff --git a/index.js b/index.js
-index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b634347468950 100644
+index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..f27e249c1780886ab52fad5161a2d7737bf2cda2 100644
 --- a/index.js
 +++ b/index.js
-@@ -2703,7 +2703,28 @@ async function Q(s, e, t, r) {
+@@ -2703,7 +2703,29 @@ async function Q(s, e, t, r) {
    await xe(s, e, n);
  }
  async function xe(s, e, t) {
@@ -19,9 +19,10 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b6343
 +      h = void 0;
 +    }
 +    if (h) {
-+      // Awaited for older Safari, whose handle methods returned promises.
++      // Awaited for older Safari, whose handle methods returned promises. No flush(): that is an
++      // fsync per file; close() writes the data, and the OS puts it on disk in its own time.
 +      try {
-+        await h.truncate(0), await h.write(t, { at: 0 }), await h.flush();
++        await h.truncate(0), await h.write(t, { at: 0 });
 +      } finally {
 +        await h.close();
 +      }
@@ -32,7 +33,7 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b6343
      // Google Chrome, Firefox, probably more browsers
      await r.createWritable()
    ) : (
-@@ -2796,7 +2817,18 @@ async function M(s, e) {
+@@ -2796,7 +2818,18 @@ async function M(s, e) {
    }
  }
  function Ae(s, e, t, r = {}) {
@@ -51,7 +52,7 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b6343
      n.push(u);
    }), a = new Rt(s, e, t);
    let o;
-@@ -2847,12 +2879,27 @@ function Ae(s, e, t, r = {}) {
+@@ -2847,12 +2880,27 @@ function Ae(s, e, t, r = {}) {
      if (n.length === 0)
        return;
      const u = await s.semaphore.acquire(), H = [...n];
@@ -82,7 +83,7 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b6343
        await a.flushSymlinks();
      } catch (K) {
        throw n.unshift(...f.slice(w)), K;
-@@ -2868,7 +2915,25 @@ function Ae(s, e, t, r = {}) {
+@@ -2868,7 +2916,25 @@ function Ae(s, e, t, r = {}) {
  }
  class Rt {
    constructor(e, t, r) {
@@ -109,7 +110,7 @@ index 67bde426d47f5ea78f9d24fb555884dbe9acd41d..5ec35e4f81cb1cbacbbbb4b8f36b6343
    }
    toOpfsPath(e) {
      return He(e.substring(this.memfsRoot.length));
-@@ -2882,7 +2947,9 @@ class Rt {
+@@ -2882,7 +2948,9 @@ class Rt {
    async processEntry(e) {
      if (!q(this.memfsRoot, e.path) || e.path === this.memfsRoot)
        return;
