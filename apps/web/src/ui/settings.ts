@@ -16,7 +16,9 @@ export type PresetId =
   /** Noveo credits (Pro): our Worker's /api/ai/v1 with the account's session (worker/credits). */
   | "noveo"
   /** Signed in with OAuth (src/ui/oauth). */
-  | OAuthId;
+  | OAuthId
+  /** A model provider an installed plugin declares (src/plugins/providers.ts). */
+  | `plugin:${string}`;
 type Header = { key: string; value: string };
 export type ModelSettings = {
   preset: PresetId;
@@ -143,6 +145,16 @@ export const PRESETS: Preset[] = [
 
 export const presetOf = (id: PresetId) => PRESETS.find((p) => p.id === id) ?? PRESETS.at(-1)!;
 
+/**
+ * Adds a preset after Custom, where plugins' providers go (src/plugins/providers.ts), so every
+ * list of sources shows it and the fallback above stays the last built-in. Returns its remover.
+ */
+export function addPreset(p: Preset): () => void {
+  if (PRESETS.some((x) => x.id === p.id)) throw new Error(`There's already a model source called ${p.id}.`);
+  PRESETS.splice(PRESETS.findIndex((x) => x.id === "custom") + 1, 0, p);
+  return () => { const i = PRESETS.indexOf(p); if (i >= 0) PRESETS.splice(i, 1); };
+}
+
 export function fromPreset(id: PresetId, keep?: Partial<ModelSettings>): ModelSettings {
   const p = presetOf(id);
   return { preset: id, baseUrl: p.baseUrl(), apiKey: keep?.apiKey ?? "", headers: keep?.headers ?? [], model: p.model };
@@ -173,7 +185,9 @@ export function loadSettings(): ModelSettings {
         // A saved Aperture preset follows the page's origin (the port can change).
         if (s.preset === "aperture") s.baseUrl = apertureBase(s.baseUrl);
         s.baseUrl = repairBaseUrl(s.baseUrl);
-        // A source that can't run here (ChatGPT from a browser) gives way to the default.
+        // A source that can't run here (ChatGPT from a browser) gives way to the default. A plugin's
+        // provider registers after this runs; its saved address and key are all a turn needs.
+        if (s.preset.startsWith("plugin:")) return s;
         if (presetOf(s.preset).id === s.preset && (presetOf(s.preset).available?.() ?? true)) return s;
       }
     }

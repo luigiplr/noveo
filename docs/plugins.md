@@ -189,6 +189,21 @@ The `contributes` key in `package.json` points Noveo's own surfaces at your serv
 - **Settings** become a form on your plugin's row in Settings → Plugins (`string`, with `enum` or
   `secret`; `number`, with `minimum` and `maximum`; `boolean`). Read them with `settings_get`.
 - **Panes**, **project kinds**, **templates** with a `tool` and **deploy targets** work as before.
+- **Model providers** need no tools: an OpenAI-compatible API joins Settings → AI providers, and the
+  person adds their key there. Noveo's own client calls it.
+
+  ```json
+  "providers": [{
+    "id": "acme", "label": "Acme AI", "baseUrl": "https://api.acme.ai/v1",
+    "auth": { "type": "header", "header": "x-api-key" }, "keyUrl": "https://acme.ai/keys",
+    "models": [{ "id": "acme-large", "label": "Acme Large", "context": 200000 }]
+  }]
+  ```
+
+  `auth` is `bearer` (the default), `header` with the header's name, or `none`.
+
+A database or another service the agent should work with is a tool server: a `run_sql` tool, a
+key through `secrets:request`, and settings for the rest.
 
 Hooks, actions and commands run on a copy of your server that Noveo keeps running while the
 plugin is on. The agent's own calls go to a copy made with each agent. Keep state you need in

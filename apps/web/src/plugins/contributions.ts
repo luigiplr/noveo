@@ -1,8 +1,9 @@
-// What installed, enabled packages add to Noveo's own surfaces, from their manifests'
+// What installed, enabled plugins add to Noveo's own surfaces, from their manifests'
 // `contributes`: project kinds (New project) and deploy targets (Publish) register in the same
-// registries as the built-ins (src/kinds.ts, src/deploy/targets.ts) under the package's name,
-// and come out again when it's turned off or removed. Panes are listed for the right-hand pane
-// (pluginPanes). Each one runs its tool in the package's sandbox when it's used, never before.
+// registries as the built-ins (src/kinds.ts, src/deploy/targets.ts) under the plugin's name,
+// model providers join Settings → AI providers (./providers.ts), and all come out again when the
+// plugin is turned off or removed. Panes are listed for the right-hand pane (pluginPanes). Each
+// one runs its tool in the plugin's sandbox when it's used, never before.
 import { isCompatible, type Manifest } from "./manifest";
 import { selectParts } from "./parts";
 import type { InstalledPlugin } from "./store";
@@ -47,12 +48,22 @@ export const extensionStart = (kind: string, start: string) => {
 };
 
 let applied = new Set<string>();
+let providersOff: Array<() => void> = [];
 
 async function apply(list: InstalledPlugin[]) {
-  const [{ projectKinds }, { deployTargets }] = await Promise.all([import("@/kinds"), import("@/deploy/targets")]);
+  const [{ projectKinds }, { deployTargets }, { registerProvider }] = await Promise.all([import("@/kinds"), import("@/deploy/targets"), import("./providers")]);
   for (const name of applied) { projectKinds.unregisterFrom(name); deployTargets.unregisterFrom(name); }
   applied = new Set();
   kindStarts.clear();
+  for (const off of providersOff) off();
+  providersOff = [];
+  // Model providers run no plugin code, so they need no tools: only the plugin on and runnable here.
+  for (const e of list.filter((x) => x.enabled && isCompatible(x.manifest))) {
+    for (const p of e.manifest.contributes.providers) {
+      try { providersOff.push(await registerProvider(e.name, pkgLabel(e), p)); }
+      catch (err) { console.warn(`[plugins] ${e.name}'s model provider ${p.id}:`, (err as Error).message); }
+    }
+  }
   for (const e of list.filter(runs)) {
     const c: Manifest["contributes"] = e.manifest.contributes;
     const origin = { kind: "extension" as const, pkg: e.name };

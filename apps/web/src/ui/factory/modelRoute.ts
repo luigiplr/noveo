@@ -7,6 +7,7 @@ import { relayOnly, viaTunnel } from "../modelNetwork";
 import { loadCredentials, saveCredentials } from "../chatgpt";
 import { loadCredentials as loadGrokCredentials, saveCredentials as saveGrokCredentials } from "../oauth/grok";
 import { oauthOf } from "../oauth";
+import { pluginKeyHeader } from "@/plugins/providers";
 import { chatAgent } from "./conversation";
 import { set } from "./store";
 
@@ -56,7 +57,10 @@ export function routeOf(s: ModelSettings): ModelRoute | null {
   // The connected Relay is read per request (agent.ts), so a cached agent needn't start over when it comes or goes.
   const tunnel = viaTunnel(s), forceRelay = relayOnly(s);
   if (s.preset === "gateway") return s.apiKey.trim() ? { kind: "gateway", apiKey: s.apiKey.trim(), headers, tunnel, forceRelay } : null;
-  // libfx reserves the provider names gateway, google, codex and grok.
-  const name = s.preset === "google" ? "gemini" : s.preset;
+  // libfx reserves the provider names gateway, google, codex and grok; a plugin's provider (plugin:…) gets a plain name.
+  const name = s.preset === "google" ? "gemini" : s.preset.replace(/[^\w-]/g, "_");
+  // A plugin's provider may take its key in a header of its own (src/plugins/providers.ts).
+  const keyHeader = pluginKeyHeader(s.preset);
+  if (keyHeader) return { kind: "openai", name, baseUrl: repairBaseUrl(s.baseUrl), apiKey: "", headers: { ...headers, [keyHeader]: s.apiKey.trim() }, tunnel, forceRelay };
   return { kind: "openai", name, baseUrl: repairBaseUrl(s.baseUrl), apiKey: s.apiKey, headers, tunnel, forceRelay };
 }

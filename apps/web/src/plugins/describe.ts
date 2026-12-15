@@ -44,7 +44,7 @@ export function contributionLines(c: Contributes): string[] {
   const out: string[] = [];
   for (const k of c.kinds) out.push(`${k.label} in New project`);
   for (const t of c.deployTargets) out.push(`${t.label} in Publish`);
-  // Backends and model providers a manifest declares aren't offered anywhere yet, so they aren't listed.
+  for (const p of c.providers) out.push(`${p.label} in AI providers`);
   for (const p of c.panes) out.push(`${p.title} beside the preview`);
   const slash = [...c.commands.map((x) => x.id), ...c.actions.map((x) => x.id)];
   if (slash.length) out.push(slash.length === 1 ? `/${slash[0]} in chat` : `${slash.length} chat commands`);

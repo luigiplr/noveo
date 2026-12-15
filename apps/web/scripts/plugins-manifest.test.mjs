@@ -31,7 +31,6 @@ test("a full manifest parses", () => {
       commands: [{ id: "fly-status", description: "Show the app's machines", prompt: "status" }],
       templates: [{ id: "fly-next", label: "Next on Fly", tool: "template" }],
       kinds: [{ id: "astro", label: "Astro", starts: [{ id: "blank", label: "Blank", tool: "create_astro" }] }],
-      backends: [{ id: "turso", label: "Turso", envNames: ["DATABASE_URL"], connect: "turso_connect" }],
     },
   }));
   assert.equal(r.ok, true, JSON.stringify(r.errors));

@@ -7,7 +7,7 @@
 // src/plugins/source.ts has the two kinds of source).
 //
 // A tool server's own MCP prompts and skills reach the agent too. The optional, VS Code-style
-// `contributes` block declares what Noveo's own surfaces show (kinds, deploy targets, backends,
+// `contributes` block declares what Noveo's own surfaces show (kinds, deploy targets,
 // model providers, panes, commands), each pointing at a server's tools or ui:// resources.
 //
 // No browser APIs: this also runs in the hub's indexer (worker/hub/) and the public plugin
@@ -97,16 +97,6 @@ const DeployTargetSchema = z.object({
   tool,
 });
 
-const BackendSchema = z.object({
-  id,
-  label,
-  tokenUrl: z.url({ protocol: /^https$/ }).optional(),
-  envNames: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/)).max(16).default([]),
-  /** Links the project (returns its variables); and run_sql's runner. */
-  connect: tool,
-  sql: tool.optional(),
-});
-
 const ModelSchema = z.object({
   id: z.string().min(1).max(120),
   label: label.optional(),
@@ -114,12 +104,15 @@ const ModelSchema = z.object({
   vision: z.boolean().optional(),
 });
 
-/** A model provider, declared only: Noveo's own client calls it, so it runs no code. */
+/**
+ * A model provider, declared only: Noveo's own client calls it, so it runs no code. It joins
+ * Settings → AI providers (src/plugins/providers.ts), where the person adds their key.
+ */
 const ProviderSchema = z.object({
   id,
   label,
-  /** An OpenAI-compatible (chat completions) or Anthropic Messages API. */
-  api: z.enum(["openai", "anthropic"]).default("openai"),
+  /** An OpenAI-compatible API (chat completions and /models), as every source in Noveo is. */
+  api: z.literal("openai").default("openai"),
   baseUrl: z.url({ protocol: /^https$/ }),
   auth: z.discriminatedUnion("type", [
     z.object({ type: z.literal("bearer") }),
@@ -171,8 +164,6 @@ const ContributesSchema = z.object({
   kinds: z.array(KindSchema).max(8).default([]),
   templates: z.array(TemplateSchema).max(64).default([]),
   deployTargets: z.array(DeployTargetSchema).max(8).default([]),
-  /** Declared for what's coming: Noveo doesn't offer a plugin's backends or model providers yet. */
-  backends: z.array(BackendSchema).max(8).default([]),
   providers: z.array(ProviderSchema).max(8).default([]),
   panes: z.array(PaneSchema).max(8).default([]),
   commands: z.array(CommandSchema).max(32).default([]),
@@ -258,10 +249,10 @@ const ManifestSchema = z
     const p = m.noveo.permissions;
     if (p.includes("net") && !m.noveo.net.length) ctx.addIssue({ code: "custom", path: ["noveo", "net"], message: "The net permission needs the hosts it reaches." });
     const c = m.contributes;
-    const needsServer = c.kinds.length + c.templates.filter((t) => t.tool).length + c.deployTargets.length + c.backends.length + c.panes.length + c.commands.length + c.hooks.length + c.actions.length;
+    const needsServer = c.kinds.length + c.templates.filter((t) => t.tool).length + c.deployTargets.length + c.panes.length + c.commands.length + c.hooks.length + c.actions.length;
     if (c.hooks.length && !p.includes("hooks")) ctx.addIssue({ code: "custom", path: ["noveo", "permissions"], message: "Hooks need the hooks permission." });
     if (needsServer && m.noveo.tools?.length === 0) ctx.addIssue({ code: "custom", path: ["noveo", "tools"], message: "Contributions that run tools need a tool server." });
-    for (const key of ["kinds", "templates", "deployTargets", "backends", "providers", "panes", "commands", "actions"] as const) {
+    for (const key of ["kinds", "templates", "deployTargets", "providers", "panes", "commands", "actions"] as const) {
       const seen = new Set<string>();
       c[key].forEach((x: { id: string }, i: number) => {
         if (seen.has(x.id)) ctx.addIssue({ code: "custom", path: ["contributes", key, i, "id"], message: `${x.id} is used twice.` });
