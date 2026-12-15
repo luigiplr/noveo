@@ -129,6 +129,8 @@ export async function installCli(id: CliId) {
   const c = CLIS[id];
   running = new AbortController();
   const signal = running.signal;
+  // An idle warm may be fetching every other CLI: put this one next instead of waiting for them.
+  navigator.serviceWorker?.controller?.postMessage({ type: "harness-warm", first: [id] });
   const pack = packFor(c);
   const total = pack?.size ?? c.download;
   const unpacked = pack?.unpacked ?? c.installed;
