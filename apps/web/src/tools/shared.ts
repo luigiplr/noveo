@@ -11,6 +11,7 @@ import type { AskQuestion } from "@/agent";
 import type { HostTool } from "./types";
 import type { ImagePlace } from "./imagePlace";
 import { auditTool } from "./audit";
+import { checkEverythingTool } from "./checkEverything";
 import { diagnosticsTool, findUnusedTool } from "./checks";
 import { codeOutlineTool } from "./outline";
 import { convertMediaTool } from "./convertMedia";
@@ -47,7 +48,7 @@ export type ToolHost = {
 };
 
 /** Names a sub-agent (spawn_agent) doesn't get: they reach the person or put things live, which is the main agent's call. */
-export const MAIN_AGENT_ONLY = new Set(["notify_user", "restore", "download_image", "audit_page", "security_check", "publish", "suggest_plugin", "open_pull_request"]);
+export const MAIN_AGENT_ONLY = new Set(["notify_user", "restore", "download_image", "audit_page", "security_check", "publish", "suggest_plugin", "open_pull_request", "check_everything"]);
 
 /** Noveo's tools, the same for every harness. */
 export function noveoTools(h: ToolHost): HostTool[] {
@@ -74,6 +75,8 @@ export function noveoTools(h: ToolHost): HostTool[] {
     runPythonTool(h.changed),
     ...(h.audit ? [auditTool(h.audit)] : []),
     securityTool(),
+    // The three checks above at once: only where the page's own diagnostics and audit run.
+    ...(h.diagnose && h.audit ? [checkEverythingTool] : []),
     openPullRequestTool,
     publishTool(),
   ];

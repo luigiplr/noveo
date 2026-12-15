@@ -71,8 +71,11 @@ export async function check(path?: string): Promise<string> {
   return `Built in the tab in ${build.ms} ms (instant preview; Turbopack is still starting).\n\n${errors}\n\nRendered text (${route}):\n${text.slice(0, 3000) || "(empty page)"}`;
 }
 
-/** The diagnostics tool's checks (src/diagnostics.ts), on a freshly loaded preview. */
-export async function diagnose(): Promise<DiagnosticsResult> {
+/**
+ * The diagnostics tool's checks (src/diagnostics.ts), on a freshly loaded preview. `before` holds
+ * the reload until it settles: Check everything's audit, which reads the page as it is.
+ */
+export async function diagnose(opts: { before?: Promise<unknown> } = {}): Promise<DiagnosticsResult> {
   const { runDiagnostics } = await import("@/diagnostics");
   return runDiagnostics({
     exec: (c, ms) => exec(c, ms),
@@ -80,6 +83,7 @@ export async function diagnose(): Promise<DiagnosticsResult> {
     nextLog: async () => (getState().turboReady ? nextLog() : null),
     buildErrors: () => { const build = currentBuild(); return getState().lane === "instant" && build && !build.ok ? build.errors : null; },
     runtimeErrors: async () => {
+      await opts.before?.catch(() => {});
       if (getState().viewing !== null) set({ viewing: null });
       await show(undefined, true);
       await sleep(1500); // hydration and effects

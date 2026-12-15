@@ -51,25 +51,32 @@ function formatViolations(v: Axe.Result[]): string[] {
   });
 }
 
-export async function auditPage(): Promise<string> {
+/** The page's axe run, for audit_page and Check everything (src/checks). Throws, in words, when there's no page or axe won't load. */
+export async function runAudit(): Promise<{ route: string; version: string; violations: Axe.Result[]; win: Win }> {
   const f = previewFrame();
   const w = f?.iframe.contentWindow as Win | null | undefined;
   const d = f?.iframe.contentDocument;
-  if (!w || !d?.body) return "The preview has no page to audit yet.";
+  if (!w || !d?.body) throw new Error("The preview has no page to audit yet.");
   if (!w.axe) {
     const s = d.createElement("script");
     s.textContent = await axeSource();
     (d.head ?? d.documentElement).append(s);
     s.remove();
   }
-  if (!w.axe) return "Couldn't load the accessibility checker into the page.";
+  if (!w.axe) throw new Error("Couldn't load the accessibility checker into the page.");
   const r = await w.axe.run(d, { resultTypes: ["violations"] });
   let route = "/";
   try { route = w.location.pathname.replace(/^\/(preview|instant)/, "") || "/"; } catch {}
-  const v = formatViolations(r.violations);
+  return { route, version: w.axe.version, violations: r.violations, win: w };
+}
+
+export async function auditPage(): Promise<string> {
+  let a;
+  try { a = await runAudit(); } catch (e) { return (e as Error).message; }
+  const v = formatViolations(a.violations);
   return [
-    `Audit of ${route} (axe-core ${w.axe.version}, WCAG 2 A/AA and best practices):`,
-    v.length ? `${r.violations.length} accessibility rule${r.violations.length === 1 ? "" : "s"} failed:\n${v.join("\n")}` : "No accessibility violations found.",
-    `Timing since the page last loaded (Linux here is emulated, so these are slower than on a real server; compare them with each other, not with targets):\n${(await timings(w)).map((l) => `- ${l}`).join("\n")}`,
+    `Audit of ${a.route} (axe-core ${a.version}, WCAG 2 A/AA and best practices):`,
+    v.length ? `${a.violations.length} accessibility rule${a.violations.length === 1 ? "" : "s"} failed:\n${v.join("\n")}` : "No accessibility violations found.",
+    `Timing since the page last loaded (Linux here is emulated, so these are slower than on a real server; compare them with each other, not with targets):\n${(await timings(a.win)).map((l) => `- ${l}`).join("\n")}`,
   ].join("\n\n");
 }
