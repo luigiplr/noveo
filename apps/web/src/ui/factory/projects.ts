@@ -96,7 +96,7 @@ export async function deleteProjects(ids: string[]) {
 
 async function dropProject(id: string) {
   await linux.deleteProject(id);
-  await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.drawn`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
+  await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.drawn`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`), kv.del(`chat.${id}.agent`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
   void import("../checkpoints").then((m) => m.dropCheckpoints(id)).catch(() => {});
   void import("@/envFile").then((m) => m.dropLegacyEnv(id)).catch(() => {});
