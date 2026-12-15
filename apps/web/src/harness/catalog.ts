@@ -31,6 +31,8 @@ export type Cli = {
   pack?: boolean;
   /** The packed copy is JavaScript recovered from the native Bun executable. */
   extractBun?: boolean;
+  /** Bumped when the packed copy of the same version changes, so an install of the old one is replaced. */
+  packRev?: number;
   /** Arguments for a session in the project. */
   args: (model: string) => string[];
   env?: Record<string, string>;
@@ -100,6 +102,8 @@ export const CLIS: Record<CliId, Cli> = {
     bin: "package/claude",
     pack: true,
     extractBun: true,
+    // 2: runs on the binary's own Bun (scripts/bun-runtime.mjs); revision 1 ran on the disk's and never drew.
+    packRev: 2,
     // Settings, the key helper and the first-run answers are added at launch (src/harness/launch.ts).
     args: (model) => ["--model", model],
     env: CLAUDE_ENV,

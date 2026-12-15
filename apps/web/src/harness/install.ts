@@ -52,7 +52,7 @@ async function packKept(id: CliId) {
 }
 
 const ROOT = "/home/user/.local/share/noveo/harness";
-const cliDir = (c: Cli) => `${ROOT}/${c.id}-${c.version}`;
+const cliDir = (c: Cli) => `${ROOT}/${c.id}-${c.version}${c.packRev ? `-r${c.packRev}` : ""}`;
 export const cliBin = (c: Cli) => `${cliDir(c)}/${c.bin}`;
 
 const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
