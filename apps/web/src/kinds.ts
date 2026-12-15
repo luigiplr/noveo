@@ -8,8 +8,12 @@ import { Registry } from "./registry";
 /** A kind's id: "next", or another registered one. */
 export type ProjectKind = string;
 
-/** One way to start a project of a kind: a starter, an import, a template. */
-export type ProjectStart = { id: string; label: string; hint: string; cta: string };
+/**
+ * One way to start a project of a kind: a starter, an import, a template. `existing`: it brings
+ * in something that already exists (a repo, a folder, a live site, a backup); the dialog groups
+ * those apart from the new ones.
+ */
+export type ProjectStart = { id: string; label: string; hint: string; cta: string; existing?: boolean };
 
 export type ProjectKindDef = {
   id: ProjectKind;
@@ -29,8 +33,8 @@ projectKinds.register({
   hint: "Full-stack React",
   starts: [
     { id: "starter", label: "Starter app", hint: "A small app to build on", cta: "Create" },
-    { id: "github", label: "GitHub repo", hint: "One of yours or any public repo", cta: "Choose repo" },
-    { id: "folder", label: "Folder", hint: "A project from this computer", cta: "Choose folder" },
+    { id: "github", label: "GitHub repo", hint: "One of yours or any public repo", cta: "Choose repo", existing: true },
+    { id: "folder", label: "Folder", hint: "A project from this computer", cta: "Choose folder", existing: true },
   ],
 });
 
@@ -40,11 +44,11 @@ projectKinds.register({
   label: "WordPress",
   hint: "Plugins, themes",
   starts: [
-    { id: "plugin", label: "New plugin", hint: "A plugin with a test site around it", cta: "Create" },
-    { id: "theme", label: "New theme", hint: "A block theme, active from the start", cta: "Create" },
+    { id: "plugin", label: "Plugin", hint: "A plugin with a test site around it", cta: "Create" },
+    { id: "theme", label: "Theme", hint: "A block theme, active from the start", cta: "Create" },
     { id: "empty", label: "Empty site", hint: "A fresh install to try things on", cta: "Create" },
-    { id: "live", label: "Your live site", hint: "Pull a copy, push changes back", cta: "Connect site" },
-    { id: "backup", label: "Backup file", hint: "A .zip, .wpress or .sql file", cta: "Choose backup" },
+    { id: "live", label: "Live site", hint: "Pull a copy, push changes back", cta: "Connect site", existing: true },
+    { id: "backup", label: "Backup file", hint: "A .zip, .wpress or .sql file", cta: "Choose backup", existing: true },
   ],
 });
 

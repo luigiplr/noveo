@@ -2,17 +2,10 @@ import { useState } from "react";
 import { projectName } from "@/projectNames";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import Archive from "lucide-react/icons/archive";
-import FolderInput from "lucide-react/icons/folder-input";
-import GitBranch from "lucide-react/icons/git-branch";
-import Globe from "lucide-react/icons/globe";
-import LayoutGrid from "lucide-react/icons/layout-grid";
-import LayoutTemplate from "lucide-react/icons/layout-template";
-import Link2 from "lucide-react/icons/link-2";
-import Plug from "lucide-react/icons/plug";
+import Import from "lucide-react/icons/import";
 import Sparkles from "lucide-react/icons/sparkles";
-import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -38,14 +31,13 @@ import { TemplateStart, useTemplates, type TemplatePick } from "../plugins/Templ
 import { extensionStart } from "@/plugins/contributions";
 import { CHOICE_CARD } from "../choiceCard";
 
-// The kinds and their starts come from the registry (src/kinds.ts); the icons are the dialog's.
-type Start = ProjectStart & { icon: LucideIcon };
-const ICONS: Record<string, LucideIcon> = { starter: Sparkles, github: GitBranch, folder: FolderInput, plugin: Plug, theme: LayoutTemplate, empty: Globe, live: Link2, backup: Archive };
-const STARTER: Start[] = [{ id: "starter", label: "Starter app", hint: "A small page to build on", icon: Sparkles, cta: "Create" }];
-const startsOf = (kind: ProjectKind): Start[] | undefined => projectKinds.get(kind)?.starts.map((s) => ({ ...s, icon: ICONS[s.id] ?? Sparkles }));
+// The kinds and their starts come from the registry (src/kinds.ts).
+type Start = ProjectStart;
+const STARTER: Start[] = [{ id: "starter", label: "Starter app", hint: "A small page to build on", cta: "Create" }];
+const startsOf = (kind: ProjectKind): Start[] | undefined => projectKinds.get(kind)?.starts;
 const typesOf = () => projectKinds.list().map((k) => ({ kind: k.id as ProjectKind, label: k.label, hint: k.hint, ext: k.origin.kind === "extension" }));
 /** Next.js apps can also start from a package's template (TemplateStart). */
-const TEMPLATE: Start = { id: "template", label: "Template", hint: "Ready-made apps from packages", icon: LayoutGrid, cta: "Create" };
+const TEMPLATE: Start = { id: "template", label: "Template", hint: "Ready-made apps from packages", cta: "Create" };
 /** Template sits second for Next.js, and only when there is one to pick (or a link asked for one). */
 const withTemplate = (kind: ProjectKind, list: Start[], offer: boolean) => (kind === "next" && offer ? [list[0]!, TEMPLATE, ...list.slice(1)] : list);
 
@@ -82,6 +74,10 @@ export function NewProjectDialog() {
   const templates = useTemplates();
   const list = withTemplate(kind, startsOf(kind) ?? STARTER, !!templates?.length || !!linked);
   const current = list.find((s) => s.id === start[kind]) ?? list[0]!;
+  const newStarts = list.filter((s) => !s.existing);
+  const importStarts = list.filter((s) => s.existing);
+  const group = current.existing ? importStarts : newStarts;
+  const choose = (id: string) => setStart((s) => ({ ...s, [kind]: id }));
   const wp = kind === "wordpress";
   const showVersions = wp && (current.id === "plugin" || current.id === "theme" || current.id === "empty");
   const close = () => { if (!busy) openWpDialog(null); };
@@ -124,7 +120,7 @@ export function NewProjectDialog() {
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       {/* Desktop: the stack's picture on the left, the form on the right, one fixed height so
           switching stacks never moves the dialog. A phone gets the form alone, as a sheet. */}
-      <DialogContent size="lg" className="sm:h-[min(660px,92dvh)] sm:max-w-[920px] sm:flex-row">
+      <DialogContent size="lg" className="sm:h-[min(600px,92dvh)] sm:max-w-[920px] sm:flex-row">
         <aside aria-hidden className="relative hidden w-[340px] shrink-0 overflow-hidden border-r bg-surface sm:block">
           <StackPicture kind={kind} className="absolute inset-0" />
           <div key={kind} className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-6 animate-in fade-in duration-300">
@@ -174,27 +170,33 @@ export function NewProjectDialog() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span id="np-start" className="text-ui font-medium">Start from</span>
-              <RadioGroupPrimitive.Root
-                value={current.id}
-                onValueChange={(v) => setStart((s) => ({ ...s, [kind]: v }))}
-                aria-labelledby="np-start"
-                // Two columns, each start with its hint; an odd last one spans both, never alone.
-                className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2"
-                disabled={busy}
-              >
-                {list.map((s) => (
-                  <RadioGroupPrimitive.Item key={s.id} value={s.id} className={cn(CARD, "group flex min-h-14 min-w-0 items-center gap-3 px-3 py-2")}>
-                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground transition-colors group-data-[state=checked]:bg-foreground group-data-[state=checked]:text-background" aria-hidden>
-                      <s.icon className="size-4" />
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-ui font-medium">{s.label}</span>
-                      <span className="text-xs leading-snug text-muted-foreground">{s.hint}</span>
-                    </span>
-                  </RadioGroupPrimitive.Item>
-                ))}
-              </RadioGroupPrimitive.Root>
+              {/* New or brought in, then which; one line says what the chosen one is. A stack
+                  with one start (a framework's starter) needs none of it. */}
+              {list.length > 1 && (
+                <>
+                  <span id="np-start" className="text-ui font-medium">Start from</span>
+                  {newStarts.length > 0 && importStarts.length > 0 && (
+                    <RadioGroupPrimitive.Root
+                      value={current.existing ? "import" : "new"}
+                      onValueChange={(g) => choose((g === "import" ? importStarts : newStarts)[0]!.id)}
+                      aria-labelledby="np-start"
+                      className="grid grid-cols-2 gap-1.5"
+                      disabled={busy}
+                    >
+                      {([["new", "New", Sparkles], ["import", "Import", Import]] as const).map(([g, label, Icon]) => (
+                        <RadioGroupPrimitive.Item key={g} value={g} className={cn(CARD, "group flex h-9 min-w-0 items-center gap-2 px-3")}>
+                          <Icon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
+                          <span className="truncate text-ui font-medium">{label}</span>
+                        </RadioGroupPrimitive.Item>
+                      ))}
+                    </RadioGroupPrimitive.Root>
+                  )}
+                  {group.length > 1 && (
+                    <Segmented value={current.id} onValueChange={choose} options={group.map((s) => ({ value: s.id, label: s.label }))} aria-label={current.existing ? "What to import" : "What to make"} disabled={busy} />
+                  )}
+                  <p className="text-xs text-muted-foreground">{current.hint}</p>
+                </>
+              )}
               {current.id === "template" && <TemplateStart value={template} onChange={(t) => { setTemplate(t); setError(null); }} initialSlug={linked} disabled={busy} />}
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (
