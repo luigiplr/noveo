@@ -26,6 +26,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "write_file", label: "Write a file", locked: true },
       { name: "edit_file", label: "Edit a file", locked: true },
       { name: "search_code", label: "Search the code" },
+      { name: "code_outline", label: "Outline the code" },
       { name: "restore", label: "Go back to a version" },
     ],
   },
