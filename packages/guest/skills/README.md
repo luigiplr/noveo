@@ -7,6 +7,7 @@ Noveo bakes these into the guest at `~/.factory/skills` (scripts/bake-disk.mjs).
 | `design/` | Noveo's own entry point: brief, tokens first, the rules in the app's DESIGN.md, a look at 390 px | this repo | Apache-2.0 (this repo) |
 | `nextjs/` | Noveo's own: where to check Next.js 16 before using an API | this repo | Apache-2.0 (this repo) |
 | `database/` | Noveo's own: the local Postgres (PGlite) and Drizzle, the database tools, and deploying with Supabase or Neon | this repo | Apache-2.0 (this repo) |
+| `sqlite/` | Noveo's own: SQLite in the visitor's browser (@sqlite.org/sqlite-wasm with OPFS) for a client-only app | this repo | Apache-2.0 (this repo) |
 | `vite/`, `astro/`, `sveltekit/`, `nuxt/`, `react-router/`, `expo/`, `wordpress/` | Noveo's own, one per kind of project (`src/targets.ts`): its base path, conventions, traps here, and where its docs are | this repo | Apache-2.0 (this repo) |
 
 ## Published skills, pinned

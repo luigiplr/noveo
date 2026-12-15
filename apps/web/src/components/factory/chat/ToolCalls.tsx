@@ -29,6 +29,8 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   db_schema: Database,
   db_query: Database,
   migrate: Database,
+  query_data: Database,
+  query_sqlite: Database,
   generate_image: ImagePlus,
   design_review: ScanEye,
   audit_page: Accessibility,
