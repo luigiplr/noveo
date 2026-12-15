@@ -31,7 +31,7 @@ let containerPromise: Promise<WebContainer> | undefined;
 let installing: Promise<void> | undefined;
 
 async function boot() {
-  const container = await (containerPromise ??= WebContainer.boot({ coep: "require-corp", workdirName: "pi-sdk-check" }));
+  const container = await (containerPromise ??= WebContainer.boot({ coep: "require-corp", workdirName: "pi-sdk-check" }).catch((error) => { containerPromise = undefined; throw error; }));
   installing ??= (async () => {
     await container.mount({
       ".noveo": { directory: {
@@ -142,7 +142,7 @@ async function finish(container: WebContainer, process: WebContainerProcess): Pr
 async function walk(container: WebContainer, dir = "."): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await container.fs.readdir(dir, { withFileTypes: true })) {
-    if (["node_modules", ".noveo", ".git", ".pi"].includes(entry.name)) continue;
+    if (["node_modules", ".noveo", ".git", ".pi", ".next", ".turbo", ".cache", ".yarn", ".pnpm-store", "dist", "build", "coverage"].includes(entry.name)) continue;
     const path = `${dir}/${entry.name}`;
     if (entry.isDirectory()) out.push(...await walk(container, path));
     else if (entry.isFile()) out.push(path.replace(/^\.\//, ""));
