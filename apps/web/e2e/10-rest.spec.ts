@@ -23,7 +23,7 @@ test("a hidden tab's dev server rests, then resumes warm", async ({ app }) => {
   }
   await expect.poll(() => logged(app, "dev server resumed")).toBe(resumed + 1);
   // Warm: it answers at once, no restart.
-  const r = await app.evaluate(() => window.factory.exec(`node -e "fetch('http://localhost:3000/preview').then((r) => console.log(r.status))"`));
+  const r = await app.evaluate(() => window.factory.exec(`bun -e "fetch('http://localhost:3000/preview').then((r) => console.log(r.status))"`));
   expect(r.output.trim()).toBe("200");
   expect(await logged(app, "restarting it")).toBe(0);
 });

@@ -286,7 +286,7 @@ test.describe("the agent's own tools, through a scripted turn", () => {
   });
 
   test("large command output is recoverable through paged read_file", async ({ app }) => {
-    const result = await app.evaluate(() => window.factory.exec(`node -e 'process.stdout.write("BEGIN" + "x".repeat(30000) + "END")'`));
+    const result = await app.evaluate(() => window.factory.exec(`bun -e 'process.stdout.write("BEGIN" + "x".repeat(30000) + "END")'`));
     expect(result.output).toContain("BEGIN");
     expect(result.output).toContain("END");
     const path = /Full output: (\/tmp\/noveo\/output\/[^.]+\.log)/.exec(result.output)?.[1];
@@ -313,7 +313,7 @@ test.describe("the agent's own tools, through a scripted turn", () => {
   test("add_integration asks for the key, installs, and says what to write", async ({ app }) => {
     test.setTimeout(420_000);
     // The install is real (bun from npm in the tab's Linux): without the registry, skip rather than fail.
-    const npm = await app.evaluate(() => window.factory.exec(`node -e "fetch('https://registry.npmjs.org/resend',{method:'HEAD'}).then((r)=>console.log(r.status),()=>console.log(0))"`));
+    const npm = await app.evaluate(() => window.factory.exec(`bun -e "fetch('https://registry.npmjs.org/resend',{method:'HEAD'}).then((r)=>console.log(r.status),()=>console.log(0))"`));
     test.skip(npm.output.trim() !== "200", "npm's registry isn't reachable from Linux in the tab");
     const question = app.getByRole("region", { name: "The agent asks" });
     try {

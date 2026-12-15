@@ -1,6 +1,6 @@
 // Linux in this tab: unkernel (a real Linux kernel compiled to WebAssembly, with an
 // emulated aarch64 user space) booted from two images served next to the page:
-// Alpine (read-only) and a baked data disk with Node.js and the starter Next.js app,
+// Alpine (read-only) and a baked data disk with Bun (no Node) and the starter Next.js app,
 // node_modules included (scripts/bake-disk.mjs). The tab's writes to the data disk are
 // kept in IndexedDB, so the app survives a reload. Nothing here uses the network:
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).

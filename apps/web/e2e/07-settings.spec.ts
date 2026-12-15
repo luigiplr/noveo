@@ -1,7 +1,7 @@
 // Settings: every page opens, the theme is set there, and it sticks.
 import { test, expect } from "./fixtures";
 
-const PAGES = [/AI provider/, /^General$/, /^Agent$/, /^Memory$/, /^Linux$/, /^Network$/, /^Backend$/, /^Plugins$/, /GitHub/];
+const PAGES = [/AI provider/, /^General$/, /^Agent$/, /^Memory$/, /^Linux$/, /^Computer$/, /^Backend$/, /^Plugins$/, /GitHub/, /^Figma$/];
 
 test("every settings page opens", async ({ app }) => {
   await app.getByRole("button", { name: "Settings", exact: true }).click();

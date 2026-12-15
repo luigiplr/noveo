@@ -4,8 +4,10 @@
 import { test, expect, current, openApp, ready } from "./fixtures";
 import type { Page } from "@playwright/test";
 
+// Whether the tab's dev server answers. Linux runs it on Bun now, where Next's "next-server"
+// process title doesn't show in the process list, so the answer is the check, not pgrep.
 const devServer = (page: Page) => page.evaluate(async () =>
-  (await window.factory.exec("pgrep -f 'next-serve[r]' >/dev/null && echo up || echo down")).output.trim());
+  (await window.factory.exec(`bun -e "fetch('http://localhost:3000/preview').then(() => console.log('up'), () => console.log('down'))"`)).output.trim());
 
 test("a project moves to another tab and back", async ({ app, ctx }) => {
   const home = (await current(app))!;

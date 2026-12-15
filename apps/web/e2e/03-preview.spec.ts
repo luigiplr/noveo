@@ -39,6 +39,8 @@ test("the address field opens a route of the app", async ({ app }) => {
 });
 
 test("the preview switches device sizes", async ({ app }) => {
+  // The test before deletes app/e2e-route; Next's dev client can ask for it once more after it's gone.
+  allowIssue(/404.*\/preview\/e2e-route/);
   const frame = app.locator("iframe#preview");
   const size = app.getByRole("button", { name: /^Preview size: / });
   // The size is remembered: start from Desktop.

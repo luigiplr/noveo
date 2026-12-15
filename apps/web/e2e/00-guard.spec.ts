@@ -33,11 +33,11 @@ test("a compile error in next dev fails the test", async ({ app }) => {
   test.fail();
   await app.evaluate(() => window.factory.writeFile("app/e2e-broken/page.jsx", "export default function Page() { return <p>unclosed; }\n"));
   try {
-    await app.evaluate(() => window.factory.exec(`node -e "fetch('http://localhost:3000/preview/e2e-broken').then((r) => console.log(r.status))"`));
+    await app.evaluate(() => window.factory.exec(`bun -e "fetch('http://localhost:3000/preview/e2e-broken').then((r) => console.log(r.status))"`));
   } finally {
     // Gone, and next dev done saying so, before the next test reads its log.
     await app.evaluate(() => window.factory.exec("rm -rf app/e2e-broken"));
-    await expect.poll(() => app.evaluate(async () => (await window.factory.exec(`node -e "fetch('http://localhost:3000/preview/e2e-broken').then((r) => console.log(r.status))"`)).output.trim()), { timeout: 60_000 }).toBe("404");
+    await expect.poll(() => app.evaluate(async () => (await window.factory.exec(`bun -e "fetch('http://localhost:3000/preview/e2e-broken').then((r) => console.log(r.status))"`)).output.trim()), { timeout: 60_000 }).toBe("404");
     await app.waitForTimeout(2000);
   }
 });

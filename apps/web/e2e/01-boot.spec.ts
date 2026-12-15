@@ -14,7 +14,7 @@ test("boots Linux and the dev server in the tab", async ({ app }) => {
 });
 
 test("the dev server answers inside Linux", async ({ app }) => {
-  const r = await app.evaluate(() => window.factory.exec(`node -e "fetch('http://localhost:3000/preview').then((r) => console.log(r.status))"`));
+  const r = await app.evaluate(() => window.factory.exec(`bun -e "fetch('http://localhost:3000/preview').then((r) => console.log(r.status))"`));
   expect(r.output.trim()).toBe("200");
 });
 
