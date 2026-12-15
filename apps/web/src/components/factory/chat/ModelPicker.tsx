@@ -6,7 +6,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus, Users } from "lucide-react";
 import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { configFor, isConfigured, latestModels, modelLabel, presetOf, PRESETS, saveProviderConfig, type ModelSettings } from "@/ui/settings";
-import { useModelLists } from "@/ui/modelList";
+import { useModelLists, useModelListsFailed } from "@/ui/modelList";
 import { LAB_ORDER, labLabel, labOf, type Lab } from "@/ui/modelLabs";
 import { pushRecentModel, useRecentModels } from "@/ui/recentModels";
 import { formatUsd } from "@/ui/prices";
@@ -30,7 +30,7 @@ const focusComposer = () => setTimeout(() => document.querySelector<HTMLTextArea
 /** A source with more models than this opens on top picks and a list by lab, not every model. */
 const BIG = 40;
 
-type Source = { s: ModelSettings; label: string; ids: string[]; loading: boolean };
+type Source = { s: ModelSettings; label: string; ids: string[]; loading: boolean; failed: boolean };
 
 /** Every source set up in this browser (signed in, or a key saved), the one in use first. */
 function readySources(current: ModelSettings): ModelSettings[] {
@@ -94,7 +94,8 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   // Read while the menu is open: sign-ins and saved keys change in Settings, which is closed by then.
   const configs = useMemo(() => (open ? readySources(settings) : []), [open, settings]);
   const lists = useModelLists(configs);
-  const sources: Source[] = configs.map((s, i) => ({ s, label: presetOf(s.preset).label, ids: modelsOf(s, lists[i] ?? null), loading: !lists[i] }));
+  const failed = useModelListsFailed(configs);
+  const sources: Source[] = configs.map((s, i) => ({ s, label: presetOf(s.preset).label, ids: modelsOf(s, lists[i] ?? null), loading: !lists[i] && !failed[i], failed: !lists[i] && !!failed[i] }));
   const shown = sources.find((x) => x.s.preset === view) ?? sources[0];
   const typed = q.trim();
 
@@ -189,7 +190,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
         <ProviderIcon id={p} className="size-4" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-ui font-medium">{source.label}</span>
-          <span className="truncate text-2xs text-muted-foreground">{inUse ? modelLabel(settings.model) : source.loading ? "Loading" : `${source.ids.length} models`}</span>
+          <span className="truncate text-2xs text-muted-foreground">{inUse ? modelLabel(settings.model) : source.loading ? "Loading" : source.failed ? "Couldn’t load" : `${source.ids.length} models`}</span>
         </span>
         {inUse && <StatusDot tone="agent" label="In use" />}
         {narrow && <ChevronRight className="size-3.5 text-muted-foreground" />}

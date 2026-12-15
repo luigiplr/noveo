@@ -46,11 +46,32 @@ export async function listModels(s: ModelSettings): Promise<string[]> {
   return ids;
 }
 
+/**
+ * Sources whose last ask this page load came back with nothing: an error, an empty list or no
+ * answer in time (Aperture from the browser without the Relay, say). In memory only, so the menu
+ * says so instead of "Loading" for good; the next ask clears it.
+ */
+let failed: Record<string, true> = {};
+function setFailed(key: string, on: boolean) {
+  if (!!failed[key] === on) return;
+  const next = { ...failed };
+  if (on) next[key] = true; else delete next[key];
+  failed = next;
+  for (const l of listeners) l();
+}
+/** How long a source has to answer before the menu stops saying it's loading (a late answer still counts). */
+const ANSWER_MS = 20_000;
+
 /** Loads the list once per page load, quietly: a failure keeps the last list (or none) and lets a later mount ask again. */
 function ensure(s: ModelSettings) {
   const key = keyOf(s);
   if (asked.has(key)) return;
-  const p = listModels(s).catch(() => { asked.delete(key); return lists[key] ?? []; });
+  setFailed(key, false);
+  const late = setTimeout(() => setFailed(key, true), ANSWER_MS);
+  const p = listModels(s).then(
+    (ids) => { clearTimeout(late); setFailed(key, !ids.length); return ids; },
+    () => { clearTimeout(late); asked.delete(key); setFailed(key, true); return lists[key] ?? []; },
+  );
   asked.set(key, p);
 }
 
@@ -69,4 +90,13 @@ export function useModelLists(sources: ModelSettings[]): (string[] | null)[] {
     const ids = all[keyOf(s)] ?? null;
     return ids && s.preset === "aperture" ? apertureModelIds(ids) : ids;
   });
+}
+
+/**
+ * Which of these sources can't give a list right now: set up wrong (nothing is asked), or the last
+ * ask failed, came back empty or hasn't answered in time. The menu says so in place of "Loading".
+ */
+export function useModelListsFailed(sources: ModelSettings[]): boolean[] {
+  const now = useSyncExternalStore(subscribe, () => failed);
+  return sources.map((s) => problems(s).some((p) => p.level === "error") || !!now[keyOf(s)]);
 }
