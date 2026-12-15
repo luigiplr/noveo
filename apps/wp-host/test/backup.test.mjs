@@ -134,6 +134,7 @@ test("a zip of a whole WordPress folder finds wp-content, the dump and the prefi
     "site/wp-content/uploads/2024/a.png": new Uint8Array(10),
     "site/wp-content/cache/x.html": strToU8("x"),
     "site/wp-content/plugins/foo/node_modules/x.js": strToU8("x"),
+    "site/wp-content/plugins/foo/node_modules/php-package/src/Example.php": strToU8("<?php // Composer runtime"),
     "site/wp-content/plugins/foo/install.sql": strToU8("CREATE TABLE x (y int);"),
     "site/wp-content/.DS_Store": new Uint8Array(4),
     "__MACOSX/site/._wp-config.php": new Uint8Array(4),
@@ -141,7 +142,7 @@ test("a zip of a whole WordPress folder finds wp-content, the dump and the prefi
   });
   const b = await readBackup("site.zip", zip);
   assert.equal(b.format, "zip");
-  assert.deepEqual([...b.code.keys()].sort(), ["mu-plugins/load.php", "plugins/foo/install.sql", "plugins/hello.php", "themes/t/style.css"]);
+  assert.deepEqual([...b.code.keys()].sort(), ["mu-plugins/load.php", "plugins/foo/install.sql", "plugins/foo/node_modules/php-package/src/Example.php", "plugins/hello.php", "themes/t/style.css"]);
   assert.deepEqual([...b.uploads.keys()], ["uploads/2024/a.png"]);
   assert.equal(text(b.sql), DUMP);
   assert.equal(b.prefix, "wp7_");
@@ -153,6 +154,21 @@ test("a zip of a whole WordPress folder finds wp-content, the dump and the prefi
   const skipped = await readBackup("site.zip", zip, { skipUploads: true });
   assert.equal(skipped.uploads.size, 0);
   assert.equal(skipped.skippedUploads, 10);
+});
+
+test("a zip Blob is read in slices, never as one giant ArrayBuffer", async () => {
+  const zip = zipSync({
+    "wp-content/plugins/a/a.php": strToU8("<?php // a"),
+    "wp-content/uploads/a.bin": new Uint8Array(12),
+    "wp-content/mysql.sql": strToU8(DUMP),
+  });
+  const blob = new Blob([zip]);
+  blob.arrayBuffer = () => { throw new Error("the whole Blob must not be read"); };
+  const b = await readBackup("site.zip", blob, { skipUploads: true });
+  assert.equal(text(b.code.get("plugins/a/a.php")), "<?php // a");
+  assert.equal(text(b.sql), DUMP);
+  assert.equal(b.uploads.size, 0);
+  assert.equal(b.skippedUploads, 12);
 });
 
 test("a managed host's own mu-plugins and server drop-ins are left out, each named once", async () => {

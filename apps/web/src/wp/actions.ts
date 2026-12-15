@@ -68,8 +68,7 @@ export async function restoreIntoNewProject(name: string, file: File, opts: { ph
   opts.onStep?.("site");
   await siteReady();
   opts.onStep?.("restore");
-  const data = new Uint8Array(await file.arrayBuffer());
-  const result = await restoreBackup(file.name, data, opts.skipUploads);
+  const result = await restoreBackup(file.name, file, opts.skipUploads);
   opts.onStep?.("files");
   await writeCode(result.files);
   const id = getState().projectId;

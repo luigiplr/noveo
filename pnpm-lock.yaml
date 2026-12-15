@@ -613,6 +613,9 @@ importers:
       '@wp-playground/wordpress':
         specifier: 3.1.66
         version: 3.1.66
+      '@zip.js/zip.js':
+        specifier: 2.7.57
+        version: 2.7.57
       fflate:
         specifier: 0.8.3
         version: 0.8.3

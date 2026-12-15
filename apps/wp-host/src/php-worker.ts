@@ -5,11 +5,11 @@
 // boot installs WordPress from the zip the host serves (scripts/fetch-assets.mjs) and copies it
 // there; later boots read it back. Every request and file write is journaled to OPFS as it
 // happens (createDirectoryHandleMountHandler), so a closed tab loses nothing.
-import { certificateToPEM, createDirectoryHandleMountHandler, generateCertificate, loadWebRuntime } from "@php-wasm/web";
+import { certificateToPEM, createDirectoryHandleMountHandler, generateCertificate, loadWebRuntime, type DirectoryHandleMount } from "@php-wasm/web";
 import type { PHP, PHPRequestHandler } from "@php-wasm/universal";
 import { bootWordPressAndRequestHandler } from "@wp-playground/wordpress";
 import { zipSync, type Zippable } from "fflate";
-import type { FileEntry, PhpResult, PhpVersion, RestoreResult } from "@noveo/wp-protocol";
+import type { BackupData, FileEntry, PhpResult, PhpVersion, RestoreResult } from "@noveo/wp-protocol";
 import { readBackup } from "./backup/read";
 import { phpRun } from "./phpRun";
 import { IMPORT_SQL_PHP } from "./backup/import-sql.php";
@@ -26,6 +26,7 @@ let handler: PHPRequestHandler | null = null;
 let php: PHP | null = null;
 let booting: Promise<void> | null = null;
 let siteUrl = "";
+let siteMount: DirectoryHandleMount | null = null;
 
 const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 const progress = (caption: string, fraction?: number) => post({ type: "progress", caption, fraction });
@@ -65,6 +66,7 @@ async function sqliteZip(): Promise<File> {
 
 async function boot(project: string, version: PhpVersion, origin: string, activate?: { plugin?: string; theme?: string }) {
   siteUrl = `${origin}/site/${project}`;
+  siteMount = null;
   const dir = await siteDir(project, true);
   if (!dir) throw new Error("This browser's storage isn't available");
   const existing = await hasFile(dir, "wp-load.php");
@@ -112,7 +114,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
     },
     hooks: {
       beforeWordPressFiles: async (p) => {
-        if (existing) await p.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "opfs-to-memfs", onProgress: (s) => progress("Opening your site", 0.1 + 0.5 * (s.files / Math.max(1, s.total))) } }));
+        if (existing) await p.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "opfs-to-memfs", onProgress: (s) => progress("Opening your site", 0.1 + 0.5 * (s.files / Math.max(1, s.total))) }, onMount: (m) => { siteMount = m; } }));
       },
     },
     onProgress: (caption) => progress(human(caption)),
@@ -120,7 +122,7 @@ async function boot(project: string, version: PhpVersion, origin: string, activa
   php = await handler.getPrimaryPhp();
   if (!existing) {
     progress("Saving your site", 0.8);
-    await php.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "memfs-to-opfs" } }));
+    await php.mount(DOC, createDirectoryHandleMountHandler(dir, { initialSync: { direction: "memfs-to-opfs" }, onMount: (m) => { siteMount = m; } }));
     await writeMeta(dir, { user: "admin" });
   }
   php.writeFile(LOADER_PATH, LOADER); // the database viewer's door, rewritten each boot (src/adminer.ts)
@@ -213,7 +215,7 @@ if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->fil
   \Elementor\Plugin::$instance->files_manager->clear_cache();
 }`;
 
-async function restore(project: string, name: string, data: Uint8Array, skipUploads: boolean): Promise<RestoreResult> {
+async function restore(project: string, name: string, data: BackupData, skipUploads: boolean): Promise<RestoreResult> {
   progress("Reading the backup", 0.05);
   const backup = await readBackup(name, data, { skipUploads });
   const dir = await siteDir(project, true);
@@ -251,6 +253,10 @@ echo json_encode(['tables' => count($GLOBALS['wpdb']->get_col('SHOW TABLES'))]);
   progress("Rebuilding styles", 0.9);
   await runPhp(REBUILD_CSS).catch(() => {});
   const active = backup.activePlugins ?? [];
+  // Rebooting terminates this worker. Drain the OPFS journal first, or a large restore can
+  // reopen with random plugin/theme files still missing even though MEMFS had them all.
+  progress("Saving your site", 0.95);
+  await siteMount?.flush();
   progress("Ready", 1);
   return {
     files: code,
@@ -336,6 +342,14 @@ self.addEventListener("message", async (e: MessageEvent<WorkerCall>) => {
         if (booting) await booting;
         const r = await restore(m.project, m.name, m.data, !!m.skipUploads);
         value = r;
+        // A restored site's code can be hundreds of MB. Move each buffer once instead of
+        // structured-cloning it into the host page (the host transfers it to Noveo the same way).
+        const seen = new Set<ArrayBufferLike>();
+        for (const f of r.files) {
+          if (seen.has(f.data.buffer)) continue;
+          seen.add(f.data.buffer);
+          transfer.push(f.data.buffer as ArrayBuffer);
+        }
         break;
       }
       case "forget":
