@@ -13,6 +13,7 @@ import type { ImagePlace } from "./imagePlace";
 import { auditTool } from "./audit";
 import { diagnosticsTool, findUnusedTool } from "./checks";
 import { codeOutlineTool } from "./outline";
+import { convertMediaTool } from "./convertMedia";
 import { dataTools } from "./data";
 import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
@@ -65,6 +66,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     suggestPluginTool(Boolean(h.ask)),
     downloadImageTool(h.changed, h.images),
     optimizeImagesTool(h.changed),
+    convertMediaTool(h.changed),
     makePdfTool(h.changed),
     runPythonTool(h.changed),
     ...(h.audit ? [auditTool(h.audit)] : []),
