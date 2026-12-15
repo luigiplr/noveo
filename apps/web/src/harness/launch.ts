@@ -98,8 +98,8 @@ const codexProvider = (name: string, base: string) => [
 ];
 const OPENCODE_DEFAULTS = { autoupdate: false, share: "disabled", permission: { edit: "allow", bash: "allow", webfetch: "allow" } };
 
-/** Arguments and environment for a CLI on a route. */
-async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string> }> {
+/** Arguments and environment for a CLI on a route, shared by terminal and headless sessions. */
+export async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string> }> {
   const c = CLIS[id];
   const g = r.via === "gateway" ? r.gateway : null;
   const key = g ? gatewayKey(g) : "";
@@ -126,6 +126,7 @@ async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: st
       return { args: c.args(model), env: { ...keys, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } };
     }
     case "pi": {
+      await import("./piModels").then((m) => m.routePi(g));
       if (g) return { args: c.args(model), env: { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key } };
       // Its keys and the person's sign-ins; a sign-in's model starts it when nothing else would give it one.
       const keys = keysFor(id), s = await piSignIns();

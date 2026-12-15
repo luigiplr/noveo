@@ -438,6 +438,8 @@ export async function bootLinux(status: Status) {
     cpus: r ? r.snap.cpus ?? 1 : cpus,
     memoryMiB: cfg.memoryMiB,
     jit: cfg.jit, // hot aarch64 code compiled to wasm while it runs
+    // Packed CLI parts go straight into a guest memfd, not through the HTTP proxy's 16 KiB frames.
+    shm: true,
     // Swap (cold boots only; a restore keeps the snapshot's): compressed RAM, or a file on the data disk behind zswap.
     ...(cfg.swap === "zram" ? { zram: true } : cfg.swap === "zswap" ? { zswap: true } : {}),
     // Known by its SHA-256, so the bake's snapshot (taken from a file) matches it.
@@ -591,6 +593,9 @@ export async function readFile(path: string): Promise<string | null> {
  * hand Turbopack a broken module mid-write.
  */
 const WRITE = 'set -e; d=$(dirname "$1"); mkdir -p "$d"; t=$(mktemp "$d/.fx-write.XXXXXX"); trap \'rm -f "$t"\' EXIT; cat > "$t"; chmod 644 "$t"; mv -f "$t" "$1"; trap - EXIT';
+/** Guest memfds for large binary transfers. Undefined on a kernel without the shm device. */
+export const guestSharedMemory = () => vm.shm;
+
 /** Writes a file anywhere in the guest (a scratch file under /tmp), not synced to the project. */
 export async function writeGuestFile(full: string, content: string) {
   const r = await vm.exec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", full], { input: content });

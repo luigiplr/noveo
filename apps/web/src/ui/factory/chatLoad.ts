@@ -15,6 +15,13 @@ let loadedFor: string | null = null;
 export async function loadChat() {
   const project = getState().projectId;
   const p = project ?? "default";
+  await loadHarness();
+  const harness = harnessFor(harnessState(), project);
+  if (isCli(harness)) {
+    await import("@/harness/headless/chat").then((m) => m.loadHeadlessChat(harness, project));
+    loadedFor = project;
+    return;
+  }
   const [items, conv, drawn, legacyCp, legacyBefore, cut] = await Promise.all([
     kv.get<ChatItem[]>(chatKey("items")),
     readConversation(p),

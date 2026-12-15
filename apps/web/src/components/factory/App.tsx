@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
-import { onShowChat } from "@/ui/agentView";
+import { onShowChat, showChat } from "@/ui/agentView";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
@@ -57,7 +57,6 @@ const FxTerminalPane = lazy(() => import("./FxTerminalPane").then((m) => ({ defa
 const LinuxPane = lazy(() => loadLinux().then((m) => ({ default: m.LinuxPane })));
 // A CLI harness (Claude Code, Codex, OpenCode, pi) in the left pane, when one is chosen.
 const HarnessPane = lazy(() => import("./harness/HarnessPane").then((m) => ({ default: m.HarnessPane })));
-const HarnessChatNotice = lazy(() => import("./harness/HarnessChatNotice").then((m) => ({ default: m.HarnessChatNotice })));
 // Settings (its pages, sign-ins and forms) loads the first time it opens, fetched at idle too.
 const loadSettings = () => import("./SettingsDialog");
 const SettingsDialog = lazy(() => loadSettings().then((m) => ({ default: m.SettingsDialog })));
@@ -220,8 +219,8 @@ export function App() {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
   };
-  // A CLI harness takes fx's tab (the first); the Chat is fx's, so it rests while a CLI runs.
-  // On a phone the Chat tab shows it instead.
+  // A CLI harness takes fx's native-terminal tab; Chat drives the same harness headlessly.
+  // On a phone the Chat tab switches between those two interfaces too.
   const cli = useCliHarness(useCallback(() => {
     setView("harness");
     setMtab("chat");
@@ -232,6 +231,7 @@ export function App() {
   const { on: takeover, state: takeoverState } = useTakeover(!!cli);
   const entering = useEntering(takeover);
   const agentView: AgentView = cli ? (view === "terminal" ? "harness" : view) : (view === "harness" ? "terminal" : view);
+  const nativeCli = cli && view === "harness";
   // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
   useEffect(() => onShowChat(() => {
     setView("chat");
@@ -267,15 +267,16 @@ export function App() {
               <HarnessPicker place="row" onOpenSettings={openSettings} />
               <span className="flex-1" />
               {cli && <HarnessActions id={cli} />}
+              {nativeCli && <Button size="sm" variant="ghost" onClick={showChat}>Chat</Button>}
             </div>
           )}
           {mtab !== "chat" && <ViewingBanner />}
           <div className="relative min-h-0 flex-1">
-            <div className="absolute inset-0" hidden={mtab !== "chat" || !!cli}>
+            <div className="absolute inset-0" hidden={mtab !== "chat" || !!nativeCli}>
               <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={openSettings} />}</Suspense>
             </div>
-            {cli && <div className="absolute inset-0" hidden={mtab !== "chat"}>
-              <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={mtab === "chat"} onOpenSettings={openSettings} /></Suspense>
+            {cli && <div className="absolute inset-0" hidden={mtab !== "chat" || !nativeCli}>
+              <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={mtab === "chat" && !!nativeCli} onOpenSettings={openSettings} /></Suspense>
             </div>}
             <div className="absolute inset-0" hidden={mtab !== "preview"}><ProjectPreview /></div>
             <div className="absolute inset-0" hidden={mtab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={mtab === "linux"} />}</Suspense></div>
@@ -327,12 +328,9 @@ export function App() {
               {cli && <div className="absolute inset-0" hidden={agentView !== "harness"}>
                 <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={agentView === "harness"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
               </div>}
-              <div className="absolute inset-0" hidden={agentView !== "chat" || !!cli}>
+              <div className="absolute inset-0" hidden={agentView !== "chat"}>
                 <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
               </div>
-              {cli && <div className="absolute inset-0" hidden={agentView !== "chat"}>
-                <Suspense fallback={null}><HarnessChatNotice id={cli} /></Suspense>
-              </div>}
               <HistoryPanel onView={() => setTab("preview")} />
             </div>
           </ResizablePanel>

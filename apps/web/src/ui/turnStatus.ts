@@ -74,7 +74,10 @@ function digest(items: ChatItem[]): string {
  */
 export function watchTurn(route: ModelRoute, settings: ModelSettings, items: () => ChatItem[]): () => void {
   const model = smallModel(settings);
-  let lastAt = 0;
+  // Short turns keep their local activity line and make no extra model request. A longer turn
+  // gets its first generated line after MIN_GAP_MS, then fresh lines as its steps move on.
+  let lastAt = Date.now();
+  let first = true;
   let seen = 0;
   let asking: AbortController | null = null;
   let stopped = false;
@@ -86,12 +89,11 @@ export function watchTurn(route: ModelRoute, settings: ModelSettings, items: () 
     const now = Date.now();
     const n = steps();
     const fresh = n - seen;
-    // The first line comes at once, from the ask alone, so the turn never sits on a bare "Thinking".
-    const first = lastAt === 0;
     if (!first) {
       if (fresh <= 0 || now - lastAt < MIN_GAP_MS) return;
       if (fresh < STEPS && now - lastAt < QUIET_MS) return;
-    }
+    } else if (now - lastAt < MIN_GAP_MS) return;
+    first = false;
     asking = new AbortController();
     seen = n;
     lastAt = now;
@@ -108,7 +110,6 @@ export function watchTurn(route: ModelRoute, settings: ModelSettings, items: () 
       asking = null;
     }
   };
-  void tick();
   const timer = setInterval(() => void tick(), 2_000);
   return () => {
     stopped = true;
