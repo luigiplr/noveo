@@ -36,6 +36,10 @@ Free never needs any of this. Pro's pieces, and what each needs before `ACCOUNTS
   (`wrangler deploy -c apps/sites/wrangler.jsonc`). Server sites need Workers for Platforms on the
   account: `sites_platform = true`, the `dispatch_namespaces` binding in `apps/sites/wrangler.jsonc`, and
   `SITES_API_TOKEN` (Workers Scripts edit) on the noveo Worker. Put the domain on the Public Suffix List.
+  A free account's first publish of a new site passes Turnstile (`turnstile.tf`; the Terraform token
+  needs Turnstile Sites edit): `TURNSTILE_SITE_KEY` in `wrangler.jsonc` vars and the secret
+  `TURNSTILE_SECRET` on the noveo Worker. The hourly cleanup (`worker/sites/sweep.ts`) needs
+  migration `0006_site_cleanup.sql` applied.
 - **Credits** (`credits.tf`, `worker/credits`): the `noveo` AI Gateway with zero data retention
   (`zdr`), and logs, Logpush and cache off. ZDR covers only Unified Billing, so no provider keys
   go in the gateway: load AI Gateway credits on the account instead (Cloudflare adds 5% to each

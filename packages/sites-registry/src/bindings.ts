@@ -8,7 +8,7 @@ type D1Statement = {
   first<T = Record<string, unknown>>(): Promise<T | null>;
   // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- D1's own signature: callers name the row type
   all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-  run(): Promise<unknown>;
+  run(): Promise<{ meta?: { changes?: number } }>;
 };
 
 export type KV = {
@@ -23,6 +23,13 @@ export type R2 = {
   get(key: string): Promise<(R2Object & { json<T>(): Promise<T> }) | null>;
   put(key: string, value: ArrayBuffer | string | ReadableStream, opts?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   delete(keys: string | string[]): Promise<void>;
+  /** Up to `limit` (1000 at most) keys after `startAfter`, in key order; with a delimiter, the "folders" in `delimitedPrefixes`. */
+  list(opts: { prefix?: string; delimiter?: string; startAfter?: string; cursor?: string; limit?: number }): Promise<{
+    objects: { key: string; uploaded: Date }[];
+    delimitedPrefixes: string[];
+    truncated: boolean;
+    cursor?: string;
+  }>;
 };
 
 /** Workers for Platforms: a site's Worker, by script name. */

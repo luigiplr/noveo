@@ -17,7 +17,7 @@ export type RunState = {
   fraction: number | null;
   startedAt: number | null;
   result: DeployOutcome | null;
-  error: { message: string; hint?: string; code?: "drops" } | null;
+  error: { message: string; hint?: string; code?: "drops" | "human" } | null;
   /** Started by Keep in sync or an agent turn ending, not by a click. */
   auto: boolean;
   /** Sites waiting their turn: `${projectId}:${siteId}`. */

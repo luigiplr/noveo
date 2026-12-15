@@ -26,13 +26,21 @@ async function api<T>(ctx: DeployContext, path: string, init: RequestInit = {}):
     if (ctx.signal.aborted) throw new DeployError("Cancelled.");
     throw new DeployError("Couldn't reach Noveo.", (e as Error).message);
   });
-  const body = (await r.json().catch(() => null)) as (T & { error?: string }) | null;
+  const body = (await r.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
+  // A new site on a free account needs the Turnstile check, and this run had no token that passed: Publish asks again.
+  if (body?.code === "human") throw new DeployError(body.error ?? "Confirm you're a person first.", undefined, "human");
   if (!r.ok) {
     const hint = r.status === 401 ? "Sign in to your Noveo account in Publish." : r.status === 402 ? "Pro includes hosting on noveo.site." : undefined;
     throw new DeployError(body?.error ?? `Noveo answered ${r.status}.`, hint);
   }
   return body as T;
 }
+
+/**
+ * The Turnstile token from Publish, on the calls that may claim a new name (worker/sites/api.ts
+ * `own`). The server reads it only for a new site of a free account; each token passes once.
+ */
+const human = (ctx: DeployContext): Record<string, string> => (ctx.human ? { "x-turnstile-token": ctx.human } : {});
 
 /** A few at a time, in order of the list; stops at the first failure. */
 async function pool<T>(items: T[], size: number, fn: (item: T, i: number) => Promise<void>) {
@@ -119,6 +127,9 @@ async function deployWorker(ctx: DeployContext, out: Awaited<ReturnType<DeployCo
 }
 
 export async function deployNoveo(ctx: DeployContext): Promise<DeployOutcome> {
+  // The name first, before anything is built or uploaded: a name someone else has, a full plan or a
+  // missing Turnstile check stops here, and a new site's token is spent while it's fresh.
+  await api(ctx, `/api/sites/${ctx.name}/claim`, { method: "POST", body: "{}", headers: human(ctx) });
   const vinext = await ctx.guest.hasVinext();
   ctx.log(vinext ? "vinext is installed: real Next.js with its server (vinext build)." : "A static export (next build, output: \"export\").", "step");
   const out = await ctx.guest.build(vinext ? "vinext" : "static", { name: ctx.name, ctx, env: buildEnv(ctx.env) });

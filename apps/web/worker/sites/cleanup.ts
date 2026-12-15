@@ -5,7 +5,7 @@ import type { D1, SitesEnv } from "./bindings";
 import { deleteScript } from "./platform";
 import { scriptName, siteKey } from "./registry";
 
-/** When an account is deleted: its sites come down (Better Auth's beforeDelete, worker/auth). */
+/** When an account is deleted: its sites come down (Better Auth's beforeDelete, worker/auth). Their files go with the next sweep (./sweep.ts). */
 export async function deleteSitesOf(env: AccountsEnv & SitesEnv, userId: string) {
   if (!env.DB || !env.SITES_KV) return;
   const db = env.DB as unknown as D1;
