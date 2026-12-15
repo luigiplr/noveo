@@ -128,7 +128,8 @@ A pnpm workspace, with [Turborepo](https://turborepo.com) running each package's
 | `packages/wp-protocol`, `packages/page-snapshot`, `packages/sites-registry`, `packages/protocol` | Code two apps share |
 | `packages/config` | The shared tsconfig |
 | `packages/noveo-saas-starter` | Published to npm on its own |
-| `packages/noveo-sculta` | Sculta's 3D engine as a Noveo extension (GPL-3.0), published to npm on its own |
+| `packages/noveo-sculta` | Sculta's 3D engine as a Noveo plugin (GPL-3.0), published to npm on its own |
+| `packages/noveo-design` | Design systems: import, try on, apply and stay on one. A Noveo plugin, published to npm on its own |
 | `infra` | Cloudflare, in Terraform |
 
 ## Learn more

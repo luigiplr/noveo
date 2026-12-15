@@ -1,0 +1,50 @@
+{
+  "name": "noveo-design",
+  "version": "0.1.0",
+  "description": "Bring any design system into a Noveo project: import a shadcn theme, Tailwind tokens or design tokens JSON, try it on in the preview, apply it, and keep the agent on it.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["noveo-plugin", "design-system", "design-tokens", "tailwind", "shadcn", "theme"],
+  "homepage": "https://github.com/luigiplr/noveo/tree/main/packages/noveo-design",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo.git",
+    "directory": "packages/noveo-design"
+  },
+  "engines": {
+    "noveo": "^1.1.0"
+  },
+  "files": ["tools", "skills", "commands", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs",
+    "test": "node build.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "culori": "4.0.2",
+    "esbuild": "0.28.2"
+  },
+  "noveo": {
+    "displayName": "Design systems",
+    "categories": ["design"],
+    "tools": ["tools/*.js"],
+    "skills": ["skills/*"],
+    "commands": ["commands/*.md"],
+    "templates": [],
+    "design": [],
+    "permissions": ["files:read", "files:write", "storage", "hooks", "preview:style"]
+  },
+  "contributes": {
+    "hooks": [
+      { "event": "tool:before", "tool": "design_check", "match": "^(write_file|edit_file)$" },
+      { "event": "tool:after", "tool": "design_check", "match": "^(write_file|edit_file)$" }
+    ],
+    "actions": [
+      { "id": "design-audit", "label": "Check the design system", "tool": "design_audit", "hint": "Find colours, fonts and sizes off the design system" }
+    ],
+    "settings": {
+      "notes": { "type": "boolean", "title": "Tell the agent about off-system values", "description": "After each file it writes", "default": true },
+      "strict": { "type": "boolean", "title": "Block off-system writes", "description": "The agent has to use the tokens", "default": false }
+    }
+  }
+}

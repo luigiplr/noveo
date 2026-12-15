@@ -205,6 +205,9 @@ The `contributes` key in `package.json` points Noveo's own surfaces at your serv
 A database or another service the agent should work with is a tool server: a `run_sql` tool, a
 key through `secrets:request`, and settings for the rest.
 
+`packages/noveo-design` uses most of these: hooks on the agent's writes, a strict setting, an
+action, a command and preview styling.
+
 Hooks, actions and commands run on a copy of your server that Noveo keeps running while the
 plugin is on. The agent's own calls go to a copy made with each agent. Keep state you need in
 both in `storage`.
