@@ -87,7 +87,7 @@ async function cachedImage(request, url) {
 self.addEventListener("message", (event) => {
   // The page's first script asks for the boot set as early as it can (app/layout.tsx).
   if (event.data?.type === "disk-warm") return event.waitUntil(self.diskWarm());
-  if (event.data?.type === "harness-warm") return event.waitUntil(self.harnessWarm(Array.isArray(event.data.first) ? event.data.first.filter((id) => typeof id === "string") : []));
+  if (event.data?.type === "harness-warm") return event.waitUntil(self.harnessWarm(Array.isArray(event.data.first) ? event.data.first.filter((id) => typeof id === "string") : [], event.data.urgent === true));
   if (event.data?.type === "disk-trace") return event.ports[0]?.postMessage(self.diskTrace());
   if (event.data?.type !== "disk-version") return;
   const version = /^data-(.+)\.img$/.exec(event.data.data ?? "")?.[1];
