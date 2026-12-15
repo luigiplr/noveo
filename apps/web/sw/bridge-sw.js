@@ -2,13 +2,11 @@
 //
 // Requests under /preview are answered by `next dev` on Linux in this tab: the request goes to
 // the factory page over a MessageChannel, and the page asks the guest over vsock. Requests under
-// /instant are answered from the page's own in-tab build, and /preview-image by the page's
-// extension or Relay. Nothing leaves the machine. Our own code: no library answers a fetch from
+// /instant are answered from the page's own in-tab build. Nothing leaves the machine. Our own code: no library answers a fetch from
 // another context's MessageChannel.
 
 export const PREFIX = "/preview"; // next dev on Linux in the tab
 export const INSTANT = "/instant"; // the page's own in-tab build
-export const IMAGE_PROXY = "/preview-image"; // a third-party image through the page's extension/Relay
 const HOP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
 // Metro (an Expo project's dev server) serves its bundles, assets and dev endpoints from the
 // root, whatever experiments.baseUrl says. Asked for by the preview, these paths go to the guest
