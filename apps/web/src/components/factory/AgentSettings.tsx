@@ -1,6 +1,7 @@
-// Settings → Agent: how the agent works. Its instructions (the person's own, and the built-in
-// prompt to read or rewrite), its tools and MCP servers with a switch each, and its skills
-// (SkillsSettings). Saved as they change (src/agentConfig.ts); the next message starts a new agent with them.
+// Settings → Agent: how the agent works. Its harness, its instructions (the person's own, and the
+// built-in prompt to read or rewrite), its tools with a switch each, and web search. Skills and
+// MCP servers are in Settings → Plugins. Saved as they change (src/agentConfig.ts); the next
+// message starts a new agent with them.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, Lock, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,8 +13,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { TOOL_GROUPS, agentConfig, loadAgentConfig, onAgentConfigChange, saveAgentConfig, toolOn } from "@/agentConfig";
 import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
-import { ConnectionsSettings } from "./ConnectionsSettings";
-import { SkillsSettings } from "./SkillsSettings";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { HarnessSettings } from "./harness/HarnessSettings";
@@ -33,15 +32,11 @@ export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) 
           <TabsTrigger value="harness" className="flex-none px-0">Harness</TabsTrigger>
           <TabsTrigger value="instructions" className="flex-none px-0">Instructions</TabsTrigger>
           <TabsTrigger value="tools" className="flex-none px-0">Tools</TabsTrigger>
-          <TabsTrigger value="skills" className="flex-none px-0">Skills</TabsTrigger>
-          <TabsTrigger value="mcp" className="flex-none px-0">MCP servers</TabsTrigger>
           <TabsTrigger value="search" className="flex-none px-0">Web search</TabsTrigger>
         </TabsList>
         <TabsContent value="harness" className="pt-3"><HarnessSettings /></TabsContent>
         <TabsContent value="instructions" className="pt-3"><Instructions /></TabsContent>
         <TabsContent value="tools" className="pt-3"><Tools /></TabsContent>
-        <TabsContent value="skills" className="pt-3"><SkillsSettings embedded /></TabsContent>
-        <TabsContent value="mcp" className="pt-3"><ConnectionsSettings embedded /></TabsContent>
         <TabsContent value="search" className="pt-3"><WebSearchSettings embedded /></TabsContent>
       </Tabs>
     </div>

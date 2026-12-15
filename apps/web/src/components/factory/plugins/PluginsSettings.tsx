@@ -1,12 +1,17 @@
-// Settings › Packages: what's installed, each with a switch, its parts with a switch each
-// (Pi-style filters, src/plugins/parts.ts), updates, and Remove; what Noveo ships built in, from the
-// same registries an extension adds to; and where the gallery's listings come from.
+// Settings › Plugins: everything that adds to Noveo, in one place. Installed: each plugin with a
+// switch, its parts with a switch each (Pi-style filters, src/plugins/parts.ts), updates and
+// Remove; what Noveo ships built in, from the same registries a plugin adds to; and where the
+// gallery's listings come from. MCP servers: the person's own (ConnectionsSettings). Skills: every
+// skill the agent can read, the person's own and the ones plugins bring (SkillsSettings).
 import { useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Blocks, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConnectionsSettings } from "../ConnectionsSettings";
+import { SkillsSettings } from "../SkillsSettings";
 import { PageHeader, SectionTitle } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -37,16 +42,34 @@ const forgetSkills = (e: InstalledPlugin) =>
   void import("@/mcp/skillHub").then((hub) => { for (const entry of e.parts.tools) hub.forgetSkills(`extension:${e.id}:${entry}`); });
 
 export function PluginsSettings() {
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        className="pr-8"
+        title="Plugins"
+        description="Plugins, your own MCP servers and your own skills."
+        actions={<Button variant="outline" size="sm" className="h-8" onClick={() => openPlugins()}><Blocks /> Browse</Button>}
+      />
+      <Tabs defaultValue="installed">
+        <TabsList variant="line" className="h-9 w-full justify-start gap-4 border-b px-0">
+          <TabsTrigger value="installed" className="flex-none px-0">Installed</TabsTrigger>
+          <TabsTrigger value="mcp" className="flex-none px-0">MCP servers</TabsTrigger>
+          <TabsTrigger value="skills" className="flex-none px-0">Skills</TabsTrigger>
+        </TabsList>
+        <TabsContent value="installed" className="pt-3"><Installed /></TabsContent>
+        <TabsContent value="mcp" className="pt-3"><ConnectionsSettings embedded /></TabsContent>
+        <TabsContent value="skills" className="pt-3"><SkillsSettings embedded /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/** The plugins installed in this browser, then the built-in ones and the catalogs. */
+function Installed() {
   const installed = useInstalled();
   const { entries } = useHub();
   return (
     <div className="space-y-5">
-      <PageHeader
-        className="pr-8"
-        title="Plugins"
-        description="Tools, skills, commands, templates and design systems. Tools run in their own sandbox."
-        actions={<Button variant="outline" size="sm" className="h-8" onClick={() => openPlugins()}><Blocks /> Browse</Button>}
-      />
       {!installed ? (
         <Skeleton className="h-14 rounded-lg" />
       ) : installed.length ? (
