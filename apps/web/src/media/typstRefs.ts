@@ -28,8 +28,9 @@ export function resolveRef(from: string, ref: string): string | null {
   return dir.length ? dir.join("/") : null;
 }
 
-/** The compiler's main file: the document included under a rule that points raw text at the bundled mono font. */
-export const wrapperSource = (path: string) => `#show raw: set text(font: ("DejaVu Sans Mono", "Libertinus Mono"))\n#include "/${path}"\n`;
-
-/** Whether Typst source has an equation: a `$` that isn't escaped. Raw text and comments can give a false yes, which only costs a font download. */
-export const usesMath = (source: string) => /(^|[^\\])\$/.test(source);
+/**
+ * The compiler's main file: the document included under rules that point raw text and equations
+ * at the bundled mono and math fonts (typstWork.ts). The document's own rules still win.
+ */
+export const wrapperSource = (path: string) =>
+  `#show raw: set text(font: ("DejaVu Sans Mono", "Libertinus Mono"))\n#show math.equation: set text(font: ("New Computer Modern Math", "STIX Two Math"))\n#include "/${path}"\n`;

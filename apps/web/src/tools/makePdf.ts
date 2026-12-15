@@ -2,8 +2,7 @@
 // the tab (src/media/typstWork.ts). The files the document reads are found in its source.
 import type { HostTool } from "./types";
 import { readFile } from "@/linux";
-import { netFetch } from "@/net";
-import { resolveRef, typstRefs, usesMath, wrapperSource } from "@/media/typstRefs";
+import { resolveRef, typstRefs, wrapperSource } from "@/media/typstRefs";
 import { appPath, kb, readBytes, writeBytes } from "./projectFiles";
 
 const MAX_FILES = 60;
@@ -13,28 +12,10 @@ const INLINE = ".noveo-inline.typ";
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-// Typst's math font, from the typst-assets release that matches typst.ts 0.6's Typst (0.13).
-// It's the one file make_pdf takes from a third party (jsDelivr), and only for a document with
-// math: no npm package ships a math font with its OpenType MATH table (src/media/typstWork.ts).
-const MATH_FONT = "https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts/NewCMMath-Regular.otf";
-let mathFont: Promise<Uint8Array> | undefined;
-function loadMathFont(): Promise<Uint8Array> {
-  mathFont ??= netFetch(MATH_FONT, { credentials: "omit", referrerPolicy: "no-referrer" })
-    .then(async (r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return new Uint8Array(await r.arrayBuffer());
-    })
-    .catch((e: unknown) => {
-      mathFont = undefined;
-      throw e;
-    });
-  return mathFont;
-}
-
 export function makePdfTool(changed: (path: string) => void): HostTool {
   return {
     name: "make_pdf",
-    description: "Compiles Typst to a PDF in the project, in the tab. Pass a .typ file or inline source. Images, includes and data files it names are read from the project. Fonts: Libertinus Serif and Mono, New Computer Modern Math, plus any .ttf/.otf passed in fonts. No @preview packages.",
+    description: "Compiles Typst to a PDF in the project, in the tab. Pass a .typ file or inline source. Images, includes and data files it names are read from the project. Fonts: Libertinus Serif and Mono, STIX Two Math, plus any .ttf/.otf passed in fonts. No @preview packages.",
     idempotent: false,
     writes: true,
     inputSchema: {
@@ -88,10 +69,6 @@ export function makePdfTool(changed: (path: string) => void): HostTool {
       for (const f of input.fonts ?? []) {
         const bytes = await readBytes(appPath(f), 30 * 2 ** 20);
         if (bytes) fonts.push(bytes); else missing.push(f);
-      }
-      if ([...files].some(([p, b]) => p.endsWith(".typ") && usesMath(dec.decode(b)))) {
-        // A copy: the bytes move to the worker, and the cached font stays here.
-        try { fonts.push((await loadMathFont()).slice()); } catch (e) { notes.push(`Couldn't get the math font (${(e as Error).message}); equations may fail.`); }
       }
 
       const { makePdf } = await import("@/media/typst");

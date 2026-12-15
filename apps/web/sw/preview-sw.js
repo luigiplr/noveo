@@ -8,7 +8,7 @@
 // 2. The Linux images (/unk/*, sw/disk-sw.js): stitched from the versioned pieces on the asset
 //    host (src/assetHost.ts), and kept in Cache Storage so a second visit boots without the network.
 //    The kernel (unkernel.wasm, ~13 MB) and fx's Wasm are kept there too, by URL, and so is the
-//    asset host's big Wasm (DuckDB's, ffmpeg's; sw/images-sw.js).
+//    asset host's big Wasm (DuckDB's, ffmpeg's, Biome's, Typst's; sw/images-sw.js).
 // 3. The packed CLI harnesses (sw/harness-sw.js), from the asset host too, kept so installing one
 //    again reads nothing from the network, and warmed when the page says it is idle.
 // 4. The preview's calls to other sites (sw/cors-sw.js): tried as the browser would, and through
