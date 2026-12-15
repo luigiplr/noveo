@@ -5,7 +5,7 @@
 // a new one), Linux images kept for other bakes, and caches this build no longer uses
 // (Cache Storage; fetched again when needed).
 
-/** The caches the current Service Worker uses (public/disk-sw.js, public/preview-sw.js, public/shell-sw.js). */
+/** The caches the current Service Worker uses (sw/disk-sw.js, sw/preview-sw.js, sw/shell-sw.js). */
 const CURRENT_CACHES = new Set(["linux-disk-v2", "linux-images-v1", "app-shell-v1", "share-inbox-v1"]);
 
 const isQuota = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || /quota/i.test(e.message));

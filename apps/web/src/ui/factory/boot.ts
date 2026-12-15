@@ -76,7 +76,7 @@ export async function start() {
       set({ bootWaiting: null });
     }
     // On a first visit the worker activates, then claims this page: wait for that, so the
-    // disk is read through it (public/disk-sw.js) and not stitched by the Worker.
+    // disk is read through it (sw/disk-sw.js) and not stitched by the Worker.
     if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener("controllerchange", r, { once: true }); setTimeout(r, 3000); });
     listenForPreview(instantAnswer, (r) =>
       fetchApp(r.path, { method: r.method, headers: r.headers, body: r.body && r.method !== "GET" && r.method !== "HEAD" ? r.body : undefined, redirect: "manual" }),

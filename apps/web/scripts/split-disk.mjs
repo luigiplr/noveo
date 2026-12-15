@@ -15,11 +15,11 @@
 //                    parts, each its own zstd frame (index.snapEncoding)
 // zstd -19 ships about two thirds of what gzip -9 did (measured on the snapshot: 55 against
 // 85 MiB). Browsers have no zstd DecompressionStream, so the Service Worker unpacks each
-// piece once with fzstd and keeps it unpacked (public/disk-sw.js); a later visit does no
+// piece once with fzstd and keeps it unpacked (sw/disk-sw.js); a later visit does no
 // decoding at all. Compressing takes minutes of one core: this runs at the lowest priority.
 //
 // The page still asks for /unk/<data>, /unk/<distro> and /unk/<snapshot>: the Service Worker
-// (public/preview-sw.js) answers those from these files, and the Worker (worker/disk.ts)
+// (sw/preview-sw.js) answers those from these files, and the Worker (worker/disk.ts)
 // does the same when no Service Worker is in control. scripts/stage-assets.mjs puts them
 // into the build.
 import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";

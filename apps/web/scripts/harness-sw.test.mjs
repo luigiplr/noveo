@@ -1,11 +1,12 @@
-// The packed harnesses' Service Worker part (public/harness-sw.js) against in-memory fakes of
+// The packed harnesses' Service Worker part (sw/harness-sw.js) against in-memory fakes of
 // fetch and Cache Storage: a part is downloaded once and then read from the cache, and a warm
 // fetches the chosen harness first, skips what is kept and drops versions the site no longer lists.
 //   node --test scripts/harness-sw.test.mjs
+import { basic, swGlobals } from "./sw-node.mjs";
+import "../src/download/core.js"; // globalThis.noveoDownload, as the Service Worker has it
+import { createHarness, harnessPart } from "../sw/harness-sw.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 
 const ORIGIN = "https://noveo.test";
 const packs = {
@@ -16,11 +17,16 @@ const packs = {
 function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hold = false } = {}) {
   const fetched = [], held = [];
   const cache = new Map(cached.map((u) => [u, "old"]));
-  const self = { location: { origin: ORIGIN }, navigator: { storage: { estimate: async () => storage } }, diskWarm: async () => {} };
-  const ctx = {
-    self, URL, Map, Set, Promise, Array, Object, Number, Error, AbortController, Uint8Array, Response, setTimeout,
-    // /download-sw.js is src/download/core.js; it defines globalThis.noveoDownload, which a Service Worker reads as self's.
-    importScripts: (...names) => { if (names.includes("/download-sw.js")) { runInNewContext(readFileSync(new URL("../src/download/core.js", import.meta.url), "utf8"), ctx); self.noveoDownload = ctx.noveoDownload; } },
+  // Workbox's strategies key a cache by Request; these fakes key by URL, as Cache Storage does.
+  const key = (u) => (typeof u === "string" ? u : u.url);
+  const store = {
+    match: async (u) => (cache.has(key(u)) ? new Response(cache.get(key(u))) : undefined),
+    put: async (u, r) => { cache.set(key(u), await r.text()); },
+    keys: async () => [...cache.keys()].map((url) => ({ url })),
+    delete: async (r) => cache.delete(r.url),
+  };
+  swGlobals({
+    self: { location: { origin: ORIGIN }, navigator: { storage: { estimate: async () => storage } } },
     fetch: async (input, init) => {
       const path = new URL(typeof input === "string" ? input : input.url, ORIGIN).pathname;
       fetched.push(path);
@@ -29,18 +35,11 @@ function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hol
         held.push(resolve);
         init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       });
-      const res = new Response(body ?? "no", { status: body ? 200 : 404 });
-      Object.defineProperty(res, "type", { value: "basic" });
-      return res;
+      return basic(new Response(body ?? "no", { status: body ? 200 : 404 }));
     },
-    caches: { open: async () => ({
-      match: async (u) => (cache.has(u) ? new Response(cache.get(u)) : undefined),
-      put: async (u, r) => { cache.set(u, await r.text()); },
-      keys: async () => [...cache.keys()].map((url) => ({ url })),
-      delete: async (r) => cache.delete(r.url),
-    }) },
-  };
-  runInNewContext(readFileSync(new URL("../public/harness-sw.js", import.meta.url), "utf8"), ctx);
+    caches: { open: async () => store, match: (u) => store.match(u) },
+  });
+  const self = { harnessPart, ...createHarness({ download: globalThis.noveoDownload, diskWarm: async () => {} }) };
   return { self, fetched, cache, release: () => held.splice(0).forEach((r) => r()) };
 }
 
@@ -92,4 +91,15 @@ test("with storage tight, only the chosen harnesses are warmed", async () => {
   const { self, fetched } = worker({ storage: { quota: 3 * 2 ** 30, usage: 2 * 2 ** 30 } });
   await self.harnessWarm(["pi"]);
   assert.deepEqual(fetched, ["/harness/index.json", "/harness/pi-1/0"]);
+});
+
+test("a part asked for while a warm fetches it waits for that copy", async () => {
+  const w = worker({ hold: true });
+  const warming = w.self.harnessWarm(["pi"]);
+  while (!w.fetched.includes("/harness/pi-1/0")) await new Promise((r) => setTimeout(r, 0));
+  const answer = w.self.harnessPartFetch({ request: new Request(part("/harness/pi-1/0")), waitUntil: () => {} });
+  while (w.cache.size < 3) { w.release(); await new Promise((r) => setTimeout(r, 0)); }
+  assert.equal(await (await answer).text(), "part /harness/pi-1/0");
+  await warming;
+  assert.equal(w.fetched.filter((p) => p === "/harness/pi-1/0").length, 1, "downloaded once");
 });

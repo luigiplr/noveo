@@ -1,14 +1,14 @@
 // How Noveo downloads its big files (the Linux disk's pieces, the packed CLI harnesses): one copy
-// of the code for the page and the Service Worker. It's a classic script, not a module, because a
-// Service Worker can only importScripts one. disk-sw.js and harness-sw.js load it as
-// /download-sw.js (vite.config.ts serves and emits this file under that name), and the page
-// imports it through ./index.ts. Either way it defines globalThis.noveoDownload.
+// of the code for the page and the Service Worker. The page imports it through ./index.ts, and
+// sw/preview-sw.js imports it into the Service Worker's bundle (vite-sw.ts). Either way it runs
+// as a plain script that defines globalThis.noveoDownload, which its test loads the same way.
+// The parallel pool is our own: Workbox has nothing that fetches a list several at a time.
 //
 // Everything is same-origin, immutable and served over HTTP/2 or 3, so several requests on one
 // connection fill the link where one at a time leaves it idle between parts. Progress is the
 // bytes that have actually arrived, counted as they arrive.
 (() => {
-  if (globalThis.noveoDownload) return; // importScripts'd by more than one script
+  if (globalThis.noveoDownload) return; // loaded twice in one global (a test, say): keep the first
 
   /** Requests at once: what the page is waiting for, and what's fetched ahead while nothing waits. */
   const PARALLEL = { now: 6, idle: 6 };

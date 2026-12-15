@@ -131,6 +131,8 @@ The docs `search_docs` searches are static files on docs.noveo.dev, fetched once
 
 Local docs and memory search use Orama (Apache-2.0). The agent's other tools use bippy (MIT) to locate picked elements, axe-core (MPL-2.0) for accessibility checks, and web-tree-sitter (MIT) with the tree-sitter grammars in @vscode/tree-sitter-wasm (MIT) for code outlines, all unmodified npm packages. The data tools run DuckDB-Wasm (`@duckdb/duckdb-wasm`, MIT, with Apache Arrow, Apache-2.0) over the project's CSV, JSON and Parquet files and the official SQLite Wasm build (`@sqlite.org/sqlite-wasm`, public domain) on its SQLite files, both in the tab.
 
+The Service Worker, which keeps the app, the Linux disk and the CLI harnesses for offline use, routes and caches with Workbox (`workbox-routing`, `workbox-strategies`, `workbox-expiration` and `workbox-range-requests`, MIT) and unpacks the disk's pieces with fzstd (MIT).
+
 Some tools run as WebAssembly in the tab, loaded from noveo.dev the first time they're used:
 
 - Formatting (the editor's Format Document and `format_files`): Biome's formatter (MIT OR Apache-2.0) as dprint-plugin-biome (`@dprint/biome`, MIT), run by `@dprint/formatter` (MIT).

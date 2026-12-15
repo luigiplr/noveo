@@ -1,7 +1,10 @@
-// The Linux disk's pieces without a browser: public/disk-sw.js and worker/disk.ts against
+// The Linux disk's pieces without a browser: sw/disk-sw.js and worker/disk.ts against
 // in-memory fakes of fetch and Cache Storage, with 4 KiB blocks instead of 4 MiB ones.
 // Checks zstd pieces are unpacked once and kept unpacked, and old gzip caches still read.
 //   node --test scripts/disk-pieces.test.mjs
+import { swGlobals } from "./sw-node.mjs";
+import "../src/download/core.js"; // globalThis.noveoDownload, as the Service Worker has it
+import { createDisk } from "../sw/disk-sw.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,19 +28,16 @@ function site(encoding) {
   return files;
 }
 
-/** disk-sw.js in a fresh context; `files` is the network, `cache` what Cache Storage already holds. */
+/** sw/disk-sw.js, fresh; `files` is the network, `cache` what Cache Storage already holds. */
 function serviceWorker(files, cache = new Map()) {
   const fetched = [];
   const fzstd = {};
   runInNewContext(readFileSync(new URL("node_modules/fzstd/umd/index.js", root), "utf8"), { self: fzstd });
   let decodes = 0;
   const counted = { decompress: (...a) => { decodes++; return fzstd.fzstd.decompress(...a); } };
-  const self = { location: { origin: "https://v0id.test" }, fzstd: counted, addEventListener: () => {} };
-  const ctx = {
-    self, URL, Response, Blob, ReadableStream, DecompressionStream, TextDecoder, Uint8Array, Promise, Map, Set, Math, Number, Date, JSON, Array, Error,
-    setTimeout,
-    // /download-sw.js is src/download/core.js; it defines globalThis.noveoDownload, which a Service Worker reads as self's.
-    importScripts: (...names) => { if (names.includes("/download-sw.js")) { runInNewContext(readFileSync(new URL("src/download/core.js", root), "utf8"), ctx); self.noveoDownload = ctx.noveoDownload; } },
+  const self = { location: { origin: "https://v0id.test" }, addEventListener: () => {} };
+  swGlobals({
+    self,
     fetch: async (u) => {
       const path = new URL(typeof u === "string" ? u : u.url, self.location.origin).pathname;
       fetched.push(path);
@@ -48,9 +48,9 @@ function serviceWorker(files, cache = new Map()) {
       match: async (u) => { const r = cache.get(u); return r ? new Response(r.body, { headers: r.headers }) : undefined; },
       put: async (u, r) => { cache.set(u, { body: new Uint8Array(await r.arrayBuffer()), headers: Object.fromEntries(r.headers) }); },
     }) },
-  };
-  runInNewContext(readFileSync(new URL("public/disk-sw.js", root), "utf8"), ctx);
-  const get = (name, range) => self.diskFetch(new Request(`https://v0id.test/unk/${name}`, { headers: range ? { range } : {} }), new URL(`https://v0id.test/unk/${name}`));
+  });
+  const disk = createDisk({ fzstd: counted, download: globalThis.noveoDownload });
+  const get = (name, range) => disk.diskFetch(new Request(`https://v0id.test/unk/${name}`, { headers: range ? { range } : {} }), new URL(`https://v0id.test/unk/${name}`));
   return { get, fetched, cache, decodes: () => decodes };
 }
 

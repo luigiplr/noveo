@@ -1,0 +1,71 @@
+// The Service Worker: sw/preview-sw.js and everything it imports (Workbox's modules, fzstd and
+// src/download/core.js) bundled into one classic script, served at /preview-sw.js, the URL it
+// has always had (the page registers it with scope /). A build emits it next to the app; dev
+// (`vite dev`, and the labs) bundles it again on each request, so an edit lands on the next
+// update check.
+//
+// Why our own Vite build of the entry, not workbox-build's injectManifest: nothing is precached
+// (sw/shell-sw.js says why), so there's no manifest to inject, and injectManifest would still
+// need a bundler for the imports. Why a classic script (IIFE), not a module worker: the page
+// registers it without { type: "module" } (app/layout.tsx, src/ui/factory/boot.ts), and nothing
+// it needs is loaded later, so there's nothing to import at run time.
+import { build, type Plugin } from "vite";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+const ENTRY = fileURLToPath(new URL("./sw/preview-sw.js", import.meta.url));
+const FILE = "preview-sw.js";
+
+/** The bundled Service Worker's code. Workbox leaves its dev-only logging out when NODE_ENV is production. */
+async function bundle(minify: boolean): Promise<string> {
+  const result = await build({
+    configFile: false,
+    root: ROOT,
+    publicDir: false,
+    logLevel: "warn",
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    build: {
+      write: false,
+      minify,
+      target: "es2022",
+      copyPublicDir: false,
+      emptyOutDir: false,
+      lib: { entry: ENTRY, formats: ["iife"], name: "noveoServiceWorker", fileName: () => FILE },
+    },
+  });
+  for (const out of Array.isArray(result) ? result : [result]) {
+    if (!("output" in out)) continue;
+    for (const chunk of out.output) if (chunk.type === "chunk" && chunk.isEntry) return chunk.code;
+  }
+  throw new Error("The Service Worker build produced no script.");
+}
+
+/** Emits /preview-sw.js in a build, and serves it in dev. */
+export function serviceWorker(): Plugin[] {
+  return [
+    {
+      name: "noveo-service-worker",
+      apply: "build",
+      async generateBundle() {
+        if (this.environment?.name !== "client") return;
+        this.emitFile({ type: "asset", fileName: FILE, source: await bundle(true) });
+      },
+    },
+    {
+      name: "noveo-service-worker-dev",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use(`/${FILE}`, (_req, res, next) => {
+          bundle(false).then((code) => {
+            res.setHeader("content-type", "text/javascript");
+            res.setHeader("cache-control", "no-cache");
+            // The worker is cross-origin isolated like its pages (the app's dev server sets these on everything already).
+            if (!res.hasHeader("cross-origin-embedder-policy")) res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+            if (!res.hasHeader("cross-origin-opener-policy")) res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+            res.end(code);
+          }, next);
+        });
+      },
+    },
+  ];
+}

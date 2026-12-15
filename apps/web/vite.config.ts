@@ -9,6 +9,7 @@ import { SocksProxyAgent } from "socks-proxy-agent";
 import { devtools } from "./vite-devtools";
 import { gzipAsset } from "./vite-gzip-asset";
 import { e2eModel } from "./e2e/mockModel";
+import { serviceWorker } from "./vite-sw";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
 // vercel.json sends the same headers when this is deployed as static files.
@@ -38,26 +39,13 @@ const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
  * serves them as static pieces that scripts/stage-assets.mjs adds after the build). The
  * public files the site needs are emitted into the client output here.
  */
-/** fzstd's classic-script build, which disk-sw.js importScripts as /fzstd-sw.js (a Service Worker can't import a module). */
-const FZSTD_UMD = fileURLToPath(new URL("./node_modules/fzstd/umd/index.js", import.meta.url));
-/** The download code the page and the Service Worker share (a classic script): importScripts'd as /download-sw.js. */
-const DOWNLOAD_CORE = fileURLToPath(new URL("./src/download/core.js", import.meta.url));
-
 function publicForBuild(): Plugin {
   return {
     name: "factory-public-for-build",
     apply: "build",
     generateBundle() {
       if (this.environment?.name !== "client") return;
-      this.emitFile({ type: "asset", fileName: "preview-sw.js", source: readFileSync(new URL("./public/preview-sw.js", import.meta.url)) });
-      // The Service Worker's disk answers (importScripts'd by preview-sw.js).
-      this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
-      this.emitFile({ type: "asset", fileName: "fzstd-sw.js", source: readFileSync(FZSTD_UMD) });
-      this.emitFile({ type: "asset", fileName: "download-sw.js", source: readFileSync(DOWNLOAD_CORE) });
-      // The packed CLI harnesses, kept and warmed (importScripts'd by preview-sw.js).
-      this.emitFile({ type: "asset", fileName: "harness-sw.js", source: readFileSync(new URL("./public/harness-sw.js", import.meta.url)) });
-      // The app's shell, kept for offline (importScripts'd by preview-sw.js).
-      this.emitFile({ type: "asset", fileName: "shell-sw.js", source: readFileSync(new URL("./public/shell-sw.js", import.meta.url)) });
+      // The Service Worker (/preview-sw.js) is bundled from sw/ by vite-sw.ts.
       // The web app manifest and its icons (app/layout.tsx); notifications use the mark and badge too (src/ui/notify.ts).
       for (const f of ["manifest.webmanifest", "noveo-mark.png", "noveo-mark.svg", "noveo-badge.png"]) this.emitFile({ type: "asset", fileName: f, source: readFileSync(new URL(`./public/${f}`, import.meta.url)) });
       // Where sign-in popups come back (src/ui/oauth/core.ts).
@@ -72,7 +60,7 @@ function publicForBuild(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
-  // Dev serves public/ as before (public/unk included); a build ships only the Service Worker.
+  // Dev serves public/ as before (public/unk included); a build ships only what publicForBuild lists.
   publicDir: command === "build" ? false : "public",
   plugins: [
     // The App Router (app/) with React and RSC; the factory itself renders on the client only.
@@ -99,20 +87,8 @@ export default defineConfig(({ command }) => ({
     },
     // The e2e run's scripted model (e2e/mockModel.ts): no spec spends tokens. Dev only.
     { name: "e2e-model", apply: "serve", configureServer(server) { server.middlewares.use("/e2e-model/v1", e2eModel); } },
-    {
-      name: "factory-fzstd-sw-dev",
-      apply: "serve",
-      configureServer(server) {
-        server.middlewares.use("/fzstd-sw.js", (_req, res) => {
-          res.setHeader("content-type", "text/javascript");
-          res.end(readFileSync(FZSTD_UMD));
-        });
-        server.middlewares.use("/download-sw.js", (_req, res) => {
-          res.setHeader("content-type", "text/javascript");
-          res.end(readFileSync(DOWNLOAD_CORE));
-        });
-      },
-    },
+    // The Service Worker at /preview-sw.js, bundled from sw/ (vite-sw.ts); in dev, after the isolation headers above.
+    ...serviceWorker(),
     {
       // Sign-in popups come back to /oauth/callback (src/ui/oauth/core.ts): public/oauth/callback.html,
       // which the Worker's assets serve at that path in production.
