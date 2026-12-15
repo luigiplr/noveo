@@ -401,7 +401,7 @@ export async function bootLinux(status: Status) {
   status("booting", "Linux (unkernel)");
   bootT0 = performance.now();
   bootNote(`unkernel: ${navigator.hardwareConcurrency} host threads, cross-origin isolated`);
-  cfg = await bootConfig(); // the defaults, with the memory of the project this tab opens
+  cfg = await bootConfig(); // the defaults, with the own settings of the project this tab opens
   setBootedConfig(cfg);
   const cpus = cpusOf(cfg);
   bootNote(`settings: ${cfg.cpus === "auto" ? `${cpus} CPUs (auto)` : `${cpus} CPUs`}, ${cfg.memoryMiB} MiB, JIT ${cfg.jit ? "on" : "off"}, swap ${cfg.swap}${cfg.snapshots ? "" : ", no snapshots"}`);
@@ -1150,7 +1150,7 @@ cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .ne
 // and which save of it (its `rev`), so a disk that is behind the saved files is never saved over
 // them (the project was opened and changed in another tab since).
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; workdir?: string; wp?: projects.ProjectMeta["wp"]; memoryMiB?: projects.ProjectMeta["memoryMiB"]; folder?: string };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; workdir?: string; wp?: projects.ProjectMeta["wp"]; memoryMiB?: projects.ProjectMeta["memoryMiB"]; linux?: projects.ProjectMeta["linux"]; folder?: string };
 
 // A WordPress project (src/wp/) is a site's code, previewed by the WordPress host rather than
 // next dev: while one is open next dev is stopped and its watchdog rests, and the factory's

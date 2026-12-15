@@ -16,6 +16,16 @@ import { getState, previewFrame, reload } from "./factory";
 import { frameScale } from "./previewDevice";
 import { appPath, currentPick, onPickChange, PICK_IMAGE, setPick, setPicking, type Picked } from "./selection";
 import * as design from "./design/session";
+import { present } from "@/collab/session";
+import { routeOf as pageRoute, selectorOf } from "@/comments/anchor";
+
+/** Your pick, for the others in a shared session (they see its outline; src/components/factory/collab/RemotePicks.tsx). */
+function sharePick(el: Element | null) {
+  if (!el) { present("pick", null); return; }
+  let route = "/";
+  try { route = pageRoute(el.ownerDocument.location.pathname); } catch {}
+  present("pick", { route, selector: selectorOf(el), label: label(el), at: Date.now() });
+}
 
 /** Next.js's and React's own wrappers: not what a person means by "this component". */
 const INTERNAL = /^(Inner|Outer)LayoutRouter$|^RenderFromTemplateContext$|ScrollAndFocusHandler$|Boundary(Handler)?$|^HTTPAccessFallback|^(App)?Router$|^HotReload$|^ServerRoot$|^Root$|^AppDevOverlay|^ReactDevOverlay|^Head(Manager)?$|^Segment|Provider$|^Suspense$|^Fragment$|^StrictMode$|^ClientPageRoot$|^ClientSegmentRoot$|^MetadataBoundary|^ViewportBoundary|^OutletBoundary|^__next|^PathnameContextProviderAdapter$|^Inner$|^App$/;
@@ -33,6 +43,8 @@ export function startPicking() {
   if (wantSourceMaps() && getState().lane === "instant") reload();
   setPicking(true);
   const hover = box(pane, "hover");
+  // The hovered element's parent, faintly: what Alt+↑ (or a click on its padding) would take.
+  const parent = box(pane, "parent");
   let doc: Document | null = null;
   let style: HTMLStyleElement | null = null;
   /** The text being edited in place (a double click), which takes the keys and presses meanwhile. */
@@ -41,15 +53,20 @@ export function startPicking() {
 
   const move = (e: Event) => {
     const el = elementOf(e.target);
-    if (edit || !el || el === doc?.documentElement || el === doc?.body) { hover.hidden = true; return; }
-    place(hover, el, label(el));
+    if (edit || !el || el === doc?.documentElement || el === doc?.body) { hover.hidden = true; parent.hidden = true; return; }
+    place(hover, el, hoverLabel(el));
+    const up = el.parentElement;
+    if (up && up !== doc?.body && up !== doc?.documentElement) place(parent, up, ""); else parent.hidden = true;
   };
+  const leave = () => { hover.hidden = true; parent.hidden = true; };
   // Every press in the page is the picker's, so the app's own handlers never run on it.
   const swallow = (e: Event) => { if (inEdit(e)) return; e.preventDefault(); e.stopPropagation(); };
   const click = (e: Event) => {
     if (inEdit(e)) return;
     swallow(e);
     edit?.cancel();
+    // The press is swallowed, so focus would stay where it was (the chat box): the page takes it, and with it Esc.
+    try { doc?.defaultView?.focus(); } catch {}
     const el = elementOf(e.target);
     if (el) void pick(el, pane);
   };
@@ -59,6 +76,7 @@ export function startPicking() {
     const el = elementOf(e.target) as HTMLElement | null;
     if (!el || edit || !textNodeOf(el)) return;
     hover.hidden = true;
+    parent.hidden = true;
     edit = editText(el, pane, () => { edit = null; });
   };
   const key = (e: KeyboardEvent) => {
@@ -93,6 +111,7 @@ export function startPicking() {
     style.textContent = "*,*::before,*::after{cursor:crosshair!important}[data-noveo-editing],[data-noveo-editing] *{cursor:text!important}";
     doc.head?.append(style);
     doc.addEventListener("pointermove", move, true);
+    doc.documentElement.addEventListener("pointerleave", leave);
     for (const t of SWALLOWED) doc.addEventListener(t, swallow, true);
     doc.addEventListener("click", click, true);
     doc.addEventListener("dblclick", dblclick, true);
@@ -104,6 +123,7 @@ export function startPicking() {
     if (!doc) return;
     style?.remove();
     doc.removeEventListener("pointermove", move, true);
+    doc.documentElement.removeEventListener("pointerleave", leave);
     for (const t of SWALLOWED) doc.removeEventListener(t, swallow, true);
     doc.removeEventListener("click", click, true);
     doc.removeEventListener("dblclick", dblclick, true);
@@ -115,8 +135,10 @@ export function startPicking() {
     iframe.removeEventListener("load", bind);
     pane.ownerDocument.removeEventListener("keydown", key, true);
     hover.remove();
+    parent.remove();
     stopCurrent = null;
     design.clear();
+    sharePick(null);
     setPicking(false);
   };
   bind();
@@ -196,11 +218,14 @@ export function deselect() {
 }
 
 /** An outline over the preview, in the pane (place() adds where the frame sits in it). */
-function box(pane: HTMLElement, kind: "hover" | "selected"): HTMLDivElement {
+function box(pane: HTMLElement, kind: "hover" | "selected" | "parent"): HTMLDivElement {
   const d = pane.ownerDocument.createElement("div");
   d.dataset.pick = kind;
   d.hidden = true;
-  d.style.cssText = `position:absolute;z-index:30;pointer-events:none;border-radius:3px;outline:${kind === "hover" ? "1.5px dashed" : "2px solid"} var(--primary);background:color-mix(in oklab, var(--primary) ${kind === "hover" ? 8 : 12}%, transparent)`;
+  d.style.cssText = kind === "parent"
+    ? "position:absolute;z-index:29;pointer-events:none;border-radius:4px;outline:1px dashed color-mix(in oklab, var(--primary) 40%, transparent)"
+    : `position:absolute;z-index:30;pointer-events:none;border-radius:3px;outline:${kind === "hover" ? "1.5px dashed" : "2px solid"} var(--primary);background:color-mix(in oklab, var(--primary) ${kind === "hover" ? 8 : 12}%, transparent)`;
+  if (kind === "parent") { pane.append(d); return d; }
   const tag = pane.ownerDocument.createElement("span");
   tag.style.cssText = "position:absolute;left:-2px;bottom:100%;margin-bottom:3px;max-width:22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:4px;padding:1px 6px;font:500 11px/18px var(--font-sans, system-ui);background:var(--primary);color:var(--primary-foreground)";
   d.append(tag);
@@ -218,10 +243,14 @@ function place(b: HTMLDivElement, el: Element, text: string) {
   const dx = f && p ? f.left - p.left + frame!.clientLeft * s : 0, dy = f && p ? f.top - p.top + frame!.clientTop * s : 0;
   const top = r.top * s + dy;
   Object.assign(b.style, { left: `${r.left * s + dx}px`, top: `${top}px`, width: `${r.width * s}px`, height: `${r.height * s}px` });
-  const tag = b.firstChild as HTMLSpanElement;
-  tag.textContent = text;
-  // Near the top edge the label goes inside the box.
-  Object.assign(tag.style, top < 22 ? { bottom: "auto", top: "2px", left: "2px", marginBottom: "0" } : { top: "auto", bottom: "100%", left: "-2px", marginBottom: "3px" });
+  const tag = b.firstChild as HTMLSpanElement | null;
+  if (tag) {
+    tag.textContent = text;
+    // Near the top edge the label goes inside the box, at its right: the agent's cursor rests top left.
+    Object.assign(tag.style, top < 22
+      ? { bottom: "auto", top: "2px", left: "auto", right: "2px", marginBottom: "0" }
+      : { top: "auto", bottom: "100%", left: "-2px", right: "auto", marginBottom: "3px" });
+  }
   b.hidden = false;
 }
 
@@ -249,6 +278,16 @@ function tagOf(el: Element): string {
   const cls = [...el.classList].slice(0, 3).map((c) => `.${c}`).join("");
   const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
   return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${cls}${text ? ` "${text.slice(0, 40)}${text.length > 40 ? "…" : ""}"` : ""}`;
+}
+
+/** The hover's tag: the components around it, then the element. "WeatherApp › Card › button "A month ago"". */
+function hoverLabel(el: Element): string {
+  const fiber = fiberOf(el);
+  const c = componentOf(fiber);
+  const outer = ownersOf(fiber).filter((o) => o !== c).slice(0, 1);
+  const text = textNodeOf(el) ? (el.textContent ?? "").replace(/\s+/g, " ").trim() : "";
+  const own = `${c ? `${c} · ` : ""}${el.tagName.toLowerCase()}${text ? ` "${text.length > 24 ? `${text.slice(0, 24)}…` : text}"` : ""}`;
+  return [...outer, own].join(" › ");
 }
 
 function label(el: Element): string {
@@ -453,9 +492,10 @@ function showSelected(el: Element, pane: HTMLElement, rebinding = false) {
     offPick();
     b.remove();
     if (selected?.box === b) selected = null;
-    if (!keepDesign) { lost = null; design.clear(); }
+    if (!keepDesign) { lost = null; design.clear(); sharePick(null); }
   };
   selected = { el, box: b, off };
+  if (!rebinding) sharePick(el);
   // A navigation or a rebuild replaces the page: the outline goes with it, and bind() finds the element again.
   previewFrame()?.iframe.addEventListener("load", () => { if (selected?.box === b) off(true); }, { once: true });
 }

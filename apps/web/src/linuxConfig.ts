@@ -2,7 +2,7 @@
 // Kept in localStorage so the boot reads them before anything else loads; they apply on
 // the next start of Linux (a restore resumes the machine a snapshot froze, with its CPUs
 // and memory, so findRestore skips a snapshot taken under other settings). These are the
-// defaults; a project can ask for its own memory (src/projectMemory.ts).
+// defaults; a project can ask for its own memory and any of the rest (src/projectMemory.ts).
 import { useSyncExternalStore } from "react";
 
 export type Swap = "off" | "zram" | "zswap";
@@ -16,6 +16,22 @@ export type LinuxConfig = {
   /** Resume a saved machine (next dev already warm) instead of booting cold. */
   snapshots: boolean;
 };
+
+/** A project's own choices besides memory (ProjectMeta.linux); what it leaves out comes from the defaults. */
+export type ProjectLinux = Partial<Pick<LinuxConfig, "cpus" | "jit" | "swap" | "snapshots">>;
+const SWAPS: Swap[] = ["off", "zram", "zswap"];
+const validCpus = (n: unknown): n is LinuxConfig["cpus"] => n === "auto" || (Number.isInteger(n) && (n as number) >= 1);
+
+/** The valid part of a saved ProjectLinux. */
+export function projectLinuxOf(o: unknown): ProjectLinux {
+  const v = (o ?? {}) as Record<string, unknown>;
+  const out: ProjectLinux = {};
+  if (validCpus(v.cpus)) out.cpus = v.cpus;
+  if (typeof v.jit === "boolean") out.jit = v.jit;
+  if (SWAPS.includes(v.swap as Swap)) out.swap = v.swap as Swap;
+  if (typeof v.snapshots === "boolean") out.snapshots = v.snapshots;
+  return out;
+}
 
 export const DEFAULT_LINUX: LinuxConfig = { cpus: "auto", memoryMiB: 2048, jit: true, swap: "off", snapshots: true };
 /** 1 GB to 4 GB in quarters (unkernel takes any size in MiB). */
@@ -37,9 +53,9 @@ function read(): LinuxConfig {
     if (saved.v !== VERSION && saved.memoryMiB === 3072) delete saved.memoryMiB;
     delete saved.v;
     const c = { ...DEFAULT_LINUX, ...saved };
-    if (c.cpus !== "auto" && !(Number.isInteger(c.cpus) && c.cpus >= 1)) c.cpus = "auto";
+    if (!validCpus(c.cpus)) c.cpus = "auto";
     if (!MEMORY_CHOICES.includes(c.memoryMiB)) c.memoryMiB = DEFAULT_LINUX.memoryMiB;
-    if (!["off", "zram", "zswap"].includes(c.swap)) c.swap = "off";
+    if (!SWAPS.includes(c.swap)) c.swap = "off";
     return c;
   } catch {
     return { ...DEFAULT_LINUX };
@@ -47,6 +63,12 @@ function read(): LinuxConfig {
 }
 
 export const linuxConfig = () => current;
+
+/** The machine a project gets: the defaults `cfg`, with its own memory and settings on top. */
+export function machineFor(cfg: LinuxConfig, own: { memoryMiB?: number; linux?: unknown } | null | undefined): LinuxConfig {
+  const memoryMiB = own?.memoryMiB && MEMORY_CHOICES.includes(own.memoryMiB) ? own.memoryMiB : undefined;
+  return { ...cfg, ...projectLinuxOf(own?.linux), ...(memoryMiB ? { memoryMiB } : {}) };
+}
 export function setLinuxConfig(patch: Partial<LinuxConfig>) {
   current = { ...current, ...patch };
   try { localStorage.setItem(KEY, JSON.stringify({ ...current, v: VERSION })); } catch {}

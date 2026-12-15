@@ -29,6 +29,7 @@ import { readSkillTool } from "./readSkill";
 import { runPythonTool } from "./runPython";
 import { securityTool } from "./security";
 import { getSelectionTool } from "./selection";
+import { commentTools } from "./comments";
 
 /** What the tools need from the page that runs them. */
 export type ToolHost = {
@@ -57,6 +58,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     codeOutlineTool,
     ...historyTools(h.changed),
     getSelectionTool,
+    ...commentTools,
     ...dbTools(h.changed),
     ...dataTools(h.changed),
     formatFilesTool(h.changed),

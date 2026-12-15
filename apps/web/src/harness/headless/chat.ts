@@ -93,6 +93,7 @@ export function stopHeadless(id: CliId) {
 /** A fresh native conversation and chat transcript, without touching the project's files. */
 export async function resetHeadless(id: CliId) {
   stopHeadless(id);
+  if (id === "pi") await import("../worker/piWebContainerProcess").then((m) => m.resetPiWebContainer());
   const key = keyOf(getState().projectId ?? "default", id);
   sessionOf(key).started = false;
   sessionOf(key).generation++;

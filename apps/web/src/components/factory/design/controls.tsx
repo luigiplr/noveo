@@ -267,14 +267,16 @@ export function ColorField({ label, value, computed, colors, onChange, disabled 
 const SIDE_NAMES = { t: "top", r: "right", b: "bottom", l: "left" } as const;
 
 /** Margin around padding around the element, one field per side, as in the browser's devtools. */
-export function SpacingBox({ padding, margin, computed, onChange, disabled }: {
+export function SpacingBox({ padding, margin, computed, size, onChange, disabled }: {
   padding: Sides;
   margin: Sides;
   computed: Record<string, string>;
+  /** The element's drawn size, shown in the middle. */
+  size: { w: number; h: number };
   onChange: (kind: "p" | "m", side: keyof Sides, v: string | null) => void;
   disabled?: boolean;
 }) {
-  const hint = (kind: "p" | "m", side: keyof Sides) => stepOf(computed[`${kind === "p" ? "padding" : "margin"}${{ t: "Top", r: "Right", b: "Bottom", l: "Left" }[side]}`] ?? "");
+  const hint = (kind: "p" | "m", side: keyof Sides) => stepOf(computed[`${kind === "p" ? "padding" : "margin"}${{ t: "Top", r: "Right", b: "Bottom", l: "Left" }[side]}`] ?? "") || "0";
   const field = (kind: "p" | "m", side: keyof Sides) => (
     <StepInput
       label={`${kind === "p" ? "Padding" : "Margin"} ${SIDE_NAMES[side]}`}
@@ -296,7 +298,7 @@ export function SpacingBox({ padding, margin, computed, onChange, disabled }: {
         <span className="absolute top-1 left-2 text-2xs text-muted-foreground">Padding</span>
         <span className="col-start-2">{field("p", "t")}</span>
         <span className="row-start-2">{field("p", "l")}</span>
-        <span aria-hidden className="row-start-2 h-5 w-full max-w-16 rounded-sm border border-foreground/15 bg-background" />
+        <span className="row-start-2 truncate rounded-sm border bg-background px-1.5 py-0.5 text-2xs text-muted-foreground tabular-nums" title="Size">{size.w} × {size.h}</span>
         <span className="row-start-2">{field("p", "r")}</span>
         <span className="col-start-2 row-start-3">{field("p", "b")}</span>
       </div>

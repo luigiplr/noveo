@@ -2,7 +2,7 @@
 // may resume. Milliseconds, one process.   node --test scripts/linux-config.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_LINUX, cpusOf, linuxConfig, machineDiffers, maxCpus, setLinuxConfig } from "../src/linuxConfig.ts";
+import { DEFAULT_LINUX, cpusOf, linuxConfig, machineDiffers, machineFor, maxCpus, setLinuxConfig } from "../src/linuxConfig.ts";
 import { machineMismatch } from "../src/snapshot.ts";
 
 test("starts from the defaults", () => {
@@ -25,6 +25,13 @@ test("setLinuxConfig updates what the next boot reads", () => {
   assert.equal(linuxConfig().memoryMiB, 4096);
   assert.equal(linuxConfig().swap, "zram");
   setLinuxConfig({ ...DEFAULT_LINUX });
+});
+
+test("a project's own settings go on top of the defaults, and bad ones are dropped", () => {
+  assert.deepEqual(machineFor(DEFAULT_LINUX, undefined), DEFAULT_LINUX);
+  assert.deepEqual(machineFor(DEFAULT_LINUX, { memoryMiB: 3072, linux: { cpus: 2, swap: "zram", jit: false, snapshots: false } }),
+    { cpus: 2, memoryMiB: 3072, swap: "zram", jit: false, snapshots: false });
+  assert.deepEqual(machineFor(DEFAULT_LINUX, { memoryMiB: 1000, linux: { cpus: 0, swap: "disk", jit: "no" } }), DEFAULT_LINUX);
 });
 
 test("a snapshot resumes only the machine it froze", () => {

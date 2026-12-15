@@ -4,6 +4,7 @@ import type { ModelTrouble } from "@/modelRetry";
 import { presetOf, type ModelSettings } from "../settings";
 import { oauthOf } from "../oauth";
 import { modelLabel } from "../modelNames";
+import { takeRefusal } from "../oauth/refusal";
 
 
 /** v0id-browser's tools (src/mcp/browserServer.ts) that act on the panel with the cursor. */
@@ -91,6 +92,15 @@ export function troubleText(t: ModelTrouble, s: ModelSettings): string {
   return `${name} is unavailable right now${t.status ? ` (HTTP ${t.status})` : ""}. Retry in a minute, or pick another model.`;
 }
 
+/** Anthropic's refusal categories (`stop_details.category`) in plain words; others show as sent. */
+const FILTERS: Record<string, string> = {
+  cyber: "cybersecurity",
+  bio: "biology",
+  frontier_llm: "AI development",
+  reasoning_extraction: "reasoning extraction",
+  general_harms: "harmful content",
+};
+
 /** A turn's error as one line, with what to do about it. */
 export function explain(err: string, s: ModelSettings): string {
   const blocked = err.match(/[\w.-]+(?::\d+)? doesn't allow requests from a browser tab\./);
@@ -98,8 +108,11 @@ export function explain(err: string, s: ModelSettings): string {
   // libfx reports a reply cut off by the provider's safety filter (OpenAI's finish_reason
   // "content_filter", which Anthropic's stop_reason "refusal" maps to) as a bare code.
   if (/\bContentFiltered\b/.test(err)) {
-    const model = s.model ? ` ${modelLabel(s.model)}` : "";
-    return `${presetOf(s.preset).label}${model} stopped the reply because its safety filter flagged it. Nothing went wrong on your side. Retry, reword the request, or pick another model.`;
+    const who = `${presetOf(s.preset).label}${s.model ? ` ${modelLabel(s.model)}` : ""}`;
+    const r = takeRefusal();
+    const filter = r?.category ? `${FILTERS[r.category] ?? r.category.replace(/_/g, " ")} filter` : "safety filter";
+    const why = r?.explanation ? ` ${r.explanation.replace(/[.\s]+$/, "")}.` : "";
+    return `${who} stopped the reply because its ${filter} flagged it.${why} Retry, reword the request, or pick another model.`;
   }
   if (err.includes("HostStreamFailed") || /Failed to fetch|NetworkError/i.test(err)) {
     if (s.preset === "gateway") return "The model request failed. Check the AI Gateway key in Settings.";

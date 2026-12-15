@@ -13,6 +13,8 @@ import { watchLayout } from "@/ui/popout";
 import { RemotePointers } from "./collab/Pointers";
 import { CommentsLayer } from "./comments/CommentsLayer";
 import { DesignSlot } from "./design/DesignSlot";
+import { MarkupBar } from "./MarkupBar";
+import { RemotePicks } from "./collab/RemotePicks";
 import { markOf } from "./wp/ProjectMark";
 import { DEVICE_RADIUS, DeviceChrome } from "./DeviceChrome";
 import { DeviceGrid } from "./DeviceGrid";
@@ -62,6 +64,8 @@ function usePaneSize(ref: React.RefObject<HTMLDivElement | null>): [number, numb
 /** The app's preview: the iframe the Service Worker serves, the agent's cursor, and the states around them. */
 export function PreviewPane() {
   const pane = useRef<HTMLDivElement>(null);
+  /** The pane and, when there's room, the design panel docked beside it. */
+  const row = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const phase = useFactory((s) => s.phase);
   // Once Linux is up, what's starting is the stack itself (its dev server, its first page): its logo
@@ -274,7 +278,8 @@ export function PreviewPane() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={pane} id="preview-pane" className={cn("relative min-h-0 flex-1 overflow-hidden", device ? "bg-surface" : "bg-background")}>
+      <div ref={row} className="relative flex min-h-0 flex-1">
+      <div ref={pane} id="preview-pane" className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", device ? "bg-surface" : "bg-background")}>
         {fit && view.device !== "desktop" && <DeviceChrome device={view.device} rotated={view.rotated} fit={fit} shown={!scene} />}
         {/* oxlint-disable-next-line react/iframe-missing-sandbox -- the preview is the visitor's own app, read same-origin (outlines, Next's overlay, the pilot) */}
         <iframe
@@ -291,6 +296,7 @@ export function PreviewPane() {
         {fit && view.device !== "desktop" && !scene && <IosChrome device={view.device} rotated={view.rotated} fit={fit} over="app" tone={tone} />}
         {/* Pins on the page; only over the app itself, never over a scene. */}
         <CommentsLayer hidden={!!scene || !visible || phase !== "ready"} />
+        <RemotePicks hidden={!!scene || !visible || phase !== "ready"} />
         <RemotePointers />
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
@@ -300,8 +306,10 @@ export function PreviewPane() {
         {fit && view.device !== "desktop" && (!scene || scene === "idle") && <DeviceGrid fit={fit} />}
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}
         {overlay && <div key={scene ?? "none"} className="absolute inset-0 z-20 animate-in fade-in duration-700 ease-out">{overlay}</div>}
-        {!scene && <DesignSlot />}
+        {!scene && <MarkupBar />}
         <Toast />
+      </div>
+      {!scene && <DesignSlot row={row} />}
       </div>
     </div>
   );

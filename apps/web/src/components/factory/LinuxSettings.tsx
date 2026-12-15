@@ -1,50 +1,34 @@
 // Settings → Linux: the machine defaults bootLinux() starts with (src/linuxConfig.ts). An open
-// project's own memory still determines its effective machine here; that override is edited in
+// project's own settings still determine its effective machine here; they are edited in
 // All projects → Project settings (ProjectSettings.tsx). Restart saves the project first.
 import { useState } from "react";
 import Check from "lucide-react/icons/check";
 import Cpu from "lucide-react/icons/cpu";
 import RotateCw from "lucide-react/icons/rotate-cw";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import {
-  autoCpus, cpusOf, DEFAULT_LINUX, machineDiffers, maxCpus, setLinuxConfig, useBootedConfig, useLinuxConfig, useRunning,
-  type LinuxConfig, type Swap,
-} from "@/linuxConfig";
+import { cpusOf, DEFAULT_LINUX, machineDiffers, machineFor, setLinuxConfig, useBootedConfig, useLinuxConfig, useRunning, type LinuxConfig } from "@/linuxConfig";
 import { cn } from "@/ui/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Spinner } from "@/components/ui/spinner";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
-import { StatusDot } from "@/components/ui/status-dot";
-import { gb, MemorySlider } from "./MemorySlider";
 import { useProjectMemory } from "@/projectMemory";
-
-const SWAPS: Array<[Swap, string]> = [["off", "Off"], ["zram", "Compressed"], ["zswap", "On disk"]];
-const SWAP_HINT: Record<Swap, string> = {
-  off: "When memory runs out, Linux stops the biggest process.",
-  zram: "Compresses idle memory so more fits. A little slower.",
-  zswap: "Moves idle memory to a file on the Linux disk.",
-};
-/** Under 2 GB, installs and builds can run out of memory. */
-const tooLittle = (mib: number) => mib < 2048;
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+import { gb, MemorySlider } from "./MemorySlider";
+import { CpuControl, cpuHint, jitHint, LinuxRow as Row, LinuxToggle as Toggle, plural, snapshotsHint, SWAP_HINT, SWAP_OPTIONS, tooLittle } from "./linuxFields";
 
 export function LinuxSettings() {
   const cfg = useLinuxConfig();
   const own = useProjectMemory();
-  // What the next start boots: the defaults, with the open project's memory.
-  const next = own?.memoryMiB ? { ...cfg, memoryMiB: own.memoryMiB } : cfg;
+  // What the next start boots: the defaults, with the open project's own settings.
+  const next = machineFor(cfg, own);
+  /** The open project sets this one itself, so a change to the default doesn't reach this machine. */
+  const ownKey = (k: keyof LinuxConfig) => (k === "memoryMiB" ? !!own?.memoryMiB : own?.linux[k] !== undefined);
   const booted = useBootedConfig();
   const running = useRunning();
   const [restarting, setRestarting] = useState(false);
   const changed = (k: keyof LinuxConfig) =>
-    !!booted && (k === "cpus" ? cpusOf(next) !== cpusOf(booted) : next[k] !== booted[k]);
+    !!booted && !ownKey(k) && (k === "cpus" ? cpusOf(next) !== cpusOf(booted) : next[k] !== booted[k]);
   const pending = !!booted && (machineDiffers(next, booted) || next.snapshots !== booted.snapshots);
   const isDefault = (Object.keys(DEFAULT_LINUX) as Array<keyof LinuxConfig>).every((k) => cfg[k] === DEFAULT_LINUX[k]);
-  const threads = navigator.hardwareConcurrency || 0;
   const short = !!running && !!booted && running.memoryMiB < booted.memoryMiB;
 
   async function restart() {
@@ -83,24 +67,11 @@ export function LinuxSettings() {
       </div>
       </div>
 
-      <Row label="CPUs" htmlFor="linux-cpus" changed={changed("cpus")}
-        hint={cfg.cpus === "auto"
-          ? `Auto uses ${autoCpus()} of this device's ${threads} threads.`
-          : `This device has ${threads} threads. More than ${autoCpus()} can slow the page down.`}>
-        <div className="flex items-center gap-4">
-          <Slider
-            id="linux-cpus" aria-label="CPUs" min={1} max={maxCpus()} step={1} value={[cpusOf(cfg)]}
-            onValueChange={([n]) => setLinuxConfig({ cpus: n })} className="max-w-md flex-1"
-          />
-          <span className="w-14 shrink-0 text-right text-ui font-medium tabular-nums">{plural(cpusOf(cfg), "CPU")}</span>
-          <Button
-            variant={cfg.cpus === "auto" ? "secondary" : "ghost"} size="sm" className="h-7 shrink-0 px-2.5 text-xs"
-            aria-pressed={cfg.cpus === "auto"} onClick={() => setLinuxConfig({ cpus: "auto" })}
-          >Auto</Button>
-        </div>
+      <Row label="CPUs" htmlFor="linux-cpus" changed={changed("cpus")} hint={cpuHint(cfg)} aside={<OwnNote on={ownKey("cpus")} />}>
+        <CpuControl id="linux-cpus" cfg={cfg} onChange={(cpus) => setLinuxConfig({ cpus })} />
       </Row>
 
-      <Row label="Memory" htmlFor="linux-memory" changed={!own?.memoryMiB && changed("memoryMiB")}
+      <Row label="Memory" htmlFor="linux-memory" changed={changed("memoryMiB")} aside={<OwnNote on={ownKey("memoryMiB")} />}
         hint={tooLittle(cfg.memoryMiB) ? `${gb(cfg.memoryMiB)} is tight. Installs and builds may run out.` : "Every project's default. More room for installs and builds. The browser may give less."}
         warn={tooLittle(cfg.memoryMiB)}>
         <div className="flex items-start gap-4">
@@ -110,8 +81,8 @@ export function LinuxSettings() {
         </div>
       </Row>
 
-      <Row label="Swap" changed={changed("swap")} hint={SWAP_HINT[cfg.swap]}>
-        <Segmented aria-label="Swap" value={cfg.swap} options={SWAPS.map(([value, label]) => ({ value, label }))} onValueChange={(swap) => setLinuxConfig({ swap })} />
+      <Row label="Swap" changed={changed("swap")} hint={SWAP_HINT[cfg.swap]} aside={<OwnNote on={ownKey("swap")} />}>
+        <Segmented aria-label="Swap" value={cfg.swap} options={SWAP_OPTIONS} onValueChange={(swap) => setLinuxConfig({ swap })} />
       </Row>
 
       <div className="space-y-4 border-t pt-4">
@@ -119,7 +90,8 @@ export function LinuxSettings() {
           id="linux-snapshots"
           label="Quick start"
           changed={changed("snapshots")}
-          hint={cfg.snapshots ? "Picks up where Linux left off, with the dev server already running." : "Linux boots from scratch every time. Slower to start."}
+          hint={snapshotsHint(cfg.snapshots)}
+          aside={<OwnNote on={ownKey("snapshots")} />}
           checked={cfg.snapshots}
           onChange={(snapshots) => setLinuxConfig({ snapshots })}
         />
@@ -127,7 +99,8 @@ export function LinuxSettings() {
           id="linux-jit"
           label="JIT compiler"
           changed={changed("jit")}
-          hint={cfg.jit ? "Compiles hot code as it runs. Turn it off only to chase a crash." : "Off. Everything runs several times slower."}
+          hint={jitHint(cfg.jit)}
+          aside={<OwnNote on={ownKey("jit")} />}
           warn={!cfg.jit}
           checked={cfg.jit}
           onChange={(jit) => setLinuxConfig({ jit })}
@@ -141,30 +114,8 @@ export function LinuxSettings() {
   );
 }
 
-/** A dot beside a label whose value differs from the running machine's. */
-function ChangedDot({ on }: { on: boolean }) {
+/** Beside a default the open project replaces with its own. */
+function OwnNote({ on }: { on: boolean }) {
   if (!on) return null;
-  return <StatusDot tone="warn" label="Changed" title="Changed. Restart to apply." />;
-}
-
-function Row({ label, htmlFor, hint, changed, warn, children }: { label: string; htmlFor?: string; hint: string; changed: boolean; warn?: boolean; children: React.ReactNode }) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={htmlFor}>{label}<ChangedDot on={changed} /></FieldLabel>
-      {children}
-      <FieldDescription className={cn(warn && "text-destructive")}>{hint}</FieldDescription>
-    </Field>
-  );
-}
-
-function Toggle({ id, label, hint, checked, changed, warn, onChange }: { id: string; label: string; hint: string; checked: boolean; changed: boolean; warn?: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="grid gap-1.5">
-        <Label htmlFor={id} className="flex items-center gap-1.5 text-ui">{label}<ChangedDot on={changed} /></Label>
-        <p className={cn("text-xs", warn ? "text-warn-text" : "text-muted-foreground")}>{hint}</p>
-      </div>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
-    </div>
-  );
+  return <span className="text-2xs text-muted-foreground">This project sets its own</span>;
 }

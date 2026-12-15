@@ -6,6 +6,8 @@
 // here. The subscription request layout, tool prefix, billing attestation and 64k clamp
 // follow pi-sub-anthropic; see anthropicMessages.LICENSE.txt.
 
+import { noteRefusal } from "./refusal.ts";
+
 // oxlint-disable-next-line typescript/no-explicit-any -- untrusted wire JSON in two protocols, read defensively (?., String(), typeof) where used
 export type Json = Record<string, any>;
 type Fetch = typeof fetch;
@@ -311,6 +313,7 @@ export function toOpenAIStream(upstream: ReadableStream<Uint8Array>, requestedMo
       usage = { ...usage, ...e.usage };
       if (e.delta?.stop_reason && !finished) {
         finished = true;
+        if (e.delta.stop_reason === "refusal") noteRefusal(e.delta.stop_details ?? e.stop_details);
         chunk(controller, {}, finishReason(e.delta.stop_reason));
       }
     } else if (e.type === "message_stop") {
@@ -353,6 +356,7 @@ export function toOpenAIStream(upstream: ReadableStream<Uint8Array>, requestedMo
 }
 
 function toOpenAICompletion(message: Json, subscription: boolean): Json {
+  if (message.stop_reason === "refusal") noteRefusal(message.stop_details);
   let content = "", reasoning = "";
   const calls: Json[] = [];
   for (const block of message.content ?? []) {
