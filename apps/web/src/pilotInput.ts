@@ -302,14 +302,35 @@ export async function pressKey(input: PressInput): Promise<string> {
 
 export type ScrollInput = Target & { direction?: "up" | "down" | "left" | "right"; amount?: number; by?: "line" | "page" };
 
-function scrollable(el: Element | null): Element | null {
-  const W = win();
-  for (let e = el; e && e !== doc().documentElement && e !== doc().body; e = e.parentElement) {
-    const s = W.getComputedStyle(e);
-    if ((/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight) || (/(auto|scroll)/.test(s.overflowX) && e.scrollWidth > e.clientWidth)) return e;
-  }
-  return null;
+/** Whether `e` scrolls on that axis (its own overflow allows it and its content is larger). */
+function scrollsOn(e: Element, axis: "x" | "y") {
+  const s = win().getComputedStyle(e);
+  return axis === "y" ? /(auto|scroll|overlay)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1 : /(auto|scroll|overlay)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1;
 }
+
+/** Room left to scroll `e` by (dx, dy): false at its end that way. */
+function hasRoom(e: Element, dx: number, dy: number) {
+  if (dy > 0) return e.scrollTop + e.clientHeight < e.scrollHeight - 1;
+  if (dy < 0) return e.scrollTop > 0;
+  if (dx > 0) return e.scrollLeft + e.clientWidth < e.scrollWidth - 1;
+  return e.scrollLeft > 0;
+}
+
+/**
+ * What a wheel at `el` would scroll, as a browser chains it: the nearest scroll container with room
+ * that way, else the page. Null when nothing can move (the page is at its end too).
+ */
+function scrollTarget(el: Element | null, dx: number, dy: number): Element | null {
+  const axis = dy !== 0 ? "y" : "x";
+  const page = doc().scrollingElement ?? doc().documentElement;
+  for (let e = el; e && e !== doc().documentElement && e !== doc().body; e = e.parentElement) {
+    if (scrollsOn(e, axis) && hasRoom(e, dx, dy)) return e;
+  }
+  return hasRoom(page, dx, dy) ? page : null;
+}
+
+/** Two frames: layout, lazy images' observers and scroll listeners have run. */
+const settled = () => new Promise<void>((r) => win().requestAnimationFrame(() => win().requestAnimationFrame(() => r())));
 
 export async function scroll(input: ScrollInput): Promise<string> {
   ready();
@@ -317,23 +338,37 @@ export async function scroll(input: ScrollInput): Promise<string> {
   const amount = Math.max(1, Math.min(50, input.amount ?? 3));
   say(`scroll ${dir}`);
   const W = win();
-  let hit = await aim(input, false);
+  // A stale or missing element (the page re-rendered since get_window_state) still scrolls: at the
+  // viewport's centre, as a person's wheel would, and the result says so.
+  let note = "";
+  let hit = await aim(input, false).catch((e: unknown) => {
+    if (!(e instanceof PilotError)) throw e;
+    note = ` (${e.message.split(":")[0]}: scrolled the page instead)`;
+    return null;
+  });
   if (!hit) {
     const c = { x: Math.round(W.innerWidth / 2), y: Math.round(W.innerHeight / 2) };
     await glide(c.x, c.y);
     hit = { el: doc().elementFromPoint(c.x, c.y), ...c };
   }
-  const box = scrollable(hit.el);
-  const unit = input.by === "page" ? (box ? box.clientHeight : W.innerHeight) * 0.85 : 100;
+  const sign = dir === "down" || dir === "right" ? 1 : -1;
+  const [ux, uy] = dir === "down" || dir === "up" ? [0, sign] : [sign, 0];
+  const box = scrollTarget(hit.el, ux, uy);
+  const page = doc().scrollingElement ?? doc().documentElement;
+  if (!box) return `Already at the ${dir === "down" ? "bottom" : dir === "up" ? "top" : dir === "left" ? "left edge" : "right edge"}: nothing scrolls further ${dir}.${note}`;
+  const unit = input.by === "page" ? (box === page ? W.innerHeight : box.clientHeight) * 0.85 : 100;
   const d = amount * unit;
-  const [dx, dy] = dir === "down" ? [0, d] : dir === "up" ? [0, -d] : dir === "right" ? [d, 0] : [-d, 0];
+  const [dx, dy] = [ux * d, uy * d];
   if (hit.el) mouse(hit.el, "wheel", hit.x, hit.y, { deltaX: dx, deltaY: dy });
-  (box ?? W).scrollBy({ left: dx, top: dy, behavior: "smooth" });
-  await sleep(450);
-  const where = box
-    ? `${describeEl(box)} scrolled to ${Math.round(box.scrollLeft)},${Math.round(box.scrollTop)} of ${box.scrollWidth}x${box.scrollHeight}`
-    : `page scrolled to ${Math.round(W.scrollX)},${Math.round(W.scrollY)} of ${doc().documentElement.scrollWidth}x${doc().documentElement.scrollHeight}`;
-  return `Scrolled ${dir} ${amount} ${input.by ?? "line"}${amount > 1 ? "s" : ""}: ${where}. Frames moved; call get_window_state to see them.`;
+  // Instant, so the position read back below is where it ended (a smooth scroll may still be moving).
+  box.scrollBy({ left: dx, top: dy, behavior: "instant" as ScrollBehavior });
+  await settled();
+  await sleep(120);
+  const where = box === page
+    ? `page scrolled to ${Math.round(W.scrollX)},${Math.round(W.scrollY)} of ${page.scrollWidth}x${page.scrollHeight}`
+    : `${describeEl(box)} scrolled to ${Math.round(box.scrollLeft)},${Math.round(box.scrollTop)} of ${box.scrollWidth}x${box.scrollHeight}`;
+  const end = !hasRoom(box, dx, dy) ? ` It's at the ${dir === "down" ? "bottom" : dir === "up" ? "top" : "edge"} now.` : "";
+  return `Scrolled ${dir} ${amount} ${input.by ?? "line"}${amount > 1 ? "s" : ""}: ${where}.${end}${note} Frames moved; call get_window_state to see them.`;
 }
 
 export async function moveCursor(input: { x: number; y: number }): Promise<string> {
