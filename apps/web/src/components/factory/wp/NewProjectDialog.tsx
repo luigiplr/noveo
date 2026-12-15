@@ -179,18 +179,22 @@ export function NewProjectDialog() {
                 value={current.id}
                 onValueChange={(v) => setStart((s) => ({ ...s, [kind]: v }))}
                 aria-labelledby="np-start"
-                className="flex flex-wrap gap-1.5"
+                // Two columns, each start with its hint; an odd last one spans both, never alone.
+                className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2"
                 disabled={busy}
               >
                 {list.map((s) => (
-                  <RadioGroupPrimitive.Item key={s.id} value={s.id} title={s.hint} className={cn(CARD, "group flex h-9 min-w-0 items-center gap-2 px-3")}>
-                    <s.icon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
-                    <span className="truncate text-ui font-medium">{s.label}</span>
+                  <RadioGroupPrimitive.Item key={s.id} value={s.id} className={cn(CARD, "group flex h-14 min-w-0 items-center gap-3 px-3")}>
+                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground transition-colors group-data-[state=checked]:bg-foreground group-data-[state=checked]:text-background" aria-hidden>
+                      <s.icon className="size-4" />
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-ui font-medium">{s.label}</span>
+                      <span className="truncate text-xs text-muted-foreground">{s.hint}</span>
+                    </span>
                   </RadioGroupPrimitive.Item>
                 ))}
               </RadioGroupPrimitive.Root>
-              {/* What the chosen one is, once, under the row. */}
-              <p className="text-xs text-muted-foreground">{current.hint}</p>
               {current.id === "template" && <TemplateStart value={template} onChange={(t) => { setTemplate(t); setError(null); }} initialSlug={linked} disabled={busy} />}
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (

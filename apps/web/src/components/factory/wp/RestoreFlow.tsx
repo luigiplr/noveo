@@ -9,7 +9,6 @@ import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/ui/utils";
 import { restoreIntoNewProject } from "@/wp/actions";
 import { useHost } from "@/wp/host";
@@ -60,7 +59,6 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [php, setPhp] = useState(initialPhp);
-  const [skipUploads, setSkipUploads] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
   const [result, setResult] = useState<RestoreResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,8 +74,6 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
     if (!f) return;
     setFile(f);
     setError(null);
-    // A big backup is mostly uploads: leave them out unless asked.
-    setSkipUploads(f.size > 400 * 2 ** 20);
   };
 
   async function go() {
@@ -85,7 +81,7 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
     setError(null);
     try {
       const title = name?.trim() || file.name.replace(/\.(zip|wpress|sql|gz|tgz|tar)$/gi, "") || "Restored site";
-      setResult(await restoreIntoNewProject(title, file, { php, skipUploads, onStep: setStep }));
+      setResult(await restoreIntoNewProject(title, file, { php, skipUploads: false, onStep: setStep }));
     } catch (e) {
       setError((e as Error).message);
       setStep(null);
@@ -133,16 +129,7 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
                 { label: "Copy the code into the project", state: state(3), note: result ? `${result.files.length} files` : undefined },
               ]} />
             ) : (
-              <>
-                <label className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
-                  <span className="flex flex-1 flex-col gap-0.5">
-                    <span className="text-ui font-medium">Leave out uploads</span>
-                    <span className="text-xs text-muted-foreground">Faster for big sites. Images won't show.</span>
-                  </span>
-                  <Switch checked={skipUploads} onCheckedChange={setSkipUploads} aria-label="Leave out uploads" />
-                </label>
-                <PhpPicker value={php} onChange={setPhp} />
-              </>
+              <PhpPicker value={php} onChange={setPhp} />
             )}
             {result && <Unsupported names={result.unsupported} />}
           </>
