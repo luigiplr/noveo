@@ -14,10 +14,13 @@
 // - Push: one commit through the git data API (a tree with every file, text inline, binary
 //   files as blobs), parented on the branch's head, then the branch moved to it. It refuses
 //   when the branch has commits the project didn't start from, unless asked to push anyway.
+// - Pull request: after a push, one from that branch into the default one (pulls.create), or the
+//   open one already there (src/githubPullRequest.ts).
 import type { Octokit } from "@octokit/rest";
 import { kv } from "@/ui/kv";
 import type { GithubApp } from "@/githubApp";
 import type { SignInTab } from "@/ui/signInTab";
+import type { Grant, PullsApi } from "@/githubPull";
 
 export { parseRepo } from "./githubRepo";
 
@@ -318,4 +321,24 @@ export async function pushFiles(opts: { owner: string; name: string; branch: str
   else await ok.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: commit.sha });
   log(`Pushed ${commit.sha.slice(0, 7)} to ${branch}.`);
   return { sha: commit.sha, url: `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(branch)}` };
+}
+
+// --- pull requests (src/githubPullRequest.ts) ----------------------------------------------------
+/** What the saved sign-in may do (src/githubPull.ts prBlocker): the app's installation permissions, or a token's scopes. */
+export async function githubGrant(): Promise<Grant | null> {
+  const s = await loadGithub();
+  if (!s) return null;
+  if (!s.app) return { kind: "token", fineGrained: s.token.startsWith("github_pat_"), ...(s.scopes !== undefined ? { scopes: s.scopes } : {}) };
+  if (!s.installationId) return { kind: "app" };
+  const a = (await (await octokit()).auth({ type: "installation" })) as { permissions?: Record<string, string> };
+  return { kind: "app", ...(a.permissions ? { permissions: a.permissions } : {}) };
+}
+
+/** pulls.list and pulls.create on one repository, for openOrReuse. */
+export async function pullsApi(owner: string, repo: string): Promise<PullsApi> {
+  const ok = await octokit();
+  return {
+    list: async (head, base) => (await ok.rest.pulls.list({ owner, repo, head, base, state: "open", per_page: 1 })).data,
+    create: async (p) => (await ok.rest.pulls.create({ owner, repo, ...p })).data,
+  };
 }

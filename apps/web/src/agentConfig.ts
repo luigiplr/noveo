@@ -106,6 +106,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "ask_user", label: "Ask you questions" },
       { name: "notify_user", label: "Notifications" },
       { name: "publish", label: "Publish" },
+      { name: "open_pull_request", label: "Open pull requests" },
     ],
   },
 ];
