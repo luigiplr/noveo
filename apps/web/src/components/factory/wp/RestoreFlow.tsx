@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/ui/utils";
 import { restoreIntoNewProject } from "@/wp/actions";
+import { useHost } from "@/wp/host";
 import type { PhpVersion, RestoreResult } from "@/wp/protocol";
 import { PhpPicker } from "./PhpPicker";
 
@@ -25,7 +26,7 @@ export function Steps({ steps }: { steps: { label: string; state: StepState; not
         <li key={s.label} className={cn("flex min-h-7 items-center gap-2.5 text-ui", s.state === "next" && "text-muted-foreground")}>
           {s.state === "done" ? <Check className="size-4 text-ok-text" strokeWidth={2.5} /> : s.state === "now" ? <Spinner className="size-4" /> : <Circle className="size-4" />}
           <span className="flex-1">{s.label}</span>
-          {s.note && <span className="text-xs text-muted-foreground">{s.note}</span>}
+          {s.note && <span className="text-xs tabular-nums text-muted-foreground">{s.note}</span>}
         </li>
       ))}
     </ol>
@@ -66,6 +67,8 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const busy = step !== null && step !== "done";
+  // The host's own progress while the backup goes in: a big database takes minutes.
+  const restoring = useHost((s) => (step === "restore" && s.caption && s.fraction < 1 ? `${Math.round(s.fraction * 100)}%` : undefined));
   const reportBusy = useEffectEvent((b: boolean) => onBusy?.(b));
   useEffect(() => reportBusy(busy), [busy]);
 
@@ -126,7 +129,7 @@ export function RestoreFlow({ name, php: initialPhp, onBack, onClose, onBusy }: 
               <Steps steps={[
                 { label: "Make the project", state: state(0) },
                 { label: "Start WordPress", state: state(1) },
-                { label: "Move the database to SQLite", state: state(2), note: result ? `${result.tables} tables` : undefined },
+                { label: "Move the database to SQLite", state: state(2), note: result ? `${result.tables} tables` : restoring },
                 { label: "Copy the code into the project", state: state(3), note: result ? `${result.files.length} files` : undefined },
               ]} />
             ) : (

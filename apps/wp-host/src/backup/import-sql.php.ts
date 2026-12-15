@@ -8,8 +8,9 @@
 // are the addresses replaced.
 //
 // Its last output line is JSON: { tables, failed, statements, errors, userId, wpVersion, oldUrl,
-// replaced, output } or { error }. `errors` holds the first five failures; `output` anything else
-// PHP printed, cut short.
+// replaced, seconds, output } or { error }. `errors` holds the first five failures; `seconds`
+// times the dump, the address replacement and the rest; `output` anything else PHP printed, cut
+// short.
 //
 // The dump is read a line at a time and split by hand: no maintained PHP library splits MySQL
 // dumps as a stream, and WP-CLI's `db import` hands the file to the mysql client, which the
@@ -30,13 +31,18 @@ final class Noveo_Skip extends Exception {}
  * DELIMITER sections (stored routines and triggers, which are skipped) are understood.
  * Calls $emit with each statement, without its ";".
  */
-function noveo_split_sql($fh, callable $emit) {
+function noveo_split_sql($fh, callable $emit, ?callable $tick = null) {
 	$stmt = '';
+	$next_tick = 0;
 	$quote = '';
 	$in_comment = false;
 	$delimiter = ';';
 	$specials = "'\"\x60;-#/";
 	while (($line = fgets($fh)) !== false) {
+		if ($tick && ($at = ftell($fh)) >= $next_tick) {
+			$tick($at);
+			$next_tick = $at + (4 << 20);
+		}
 		if ($quote === '' && !$in_comment && ($stmt === '' || ctype_space($stmt))) {
 			$stmt = '';
 			if (preg_match('~^\s*DELIMITER\s+(\S+)~i', $line, $m)) {
@@ -117,6 +123,13 @@ final class Noveo_Importer {
 	private $head_re;
 	private $batch = 0;
 	private $in_tx = false;
+	/** The driver's own PDO, for the fast path; null when it isn't reachable. */
+	private $pdo = null;
+	/** Rows waiting in the staging table: table, cols, ignore, stmt, rows. */
+	private $stage = null;
+	/** Each table's column names, for INSERTs without a column list. */
+	private $columns = array();
+	private static $esc = array('\\0' => "\0", "\\'" => "'", '\\"' => '"', '\\b' => "\x08", '\\n' => "\n", '\\r' => "\r", '\\t' => "\t", '\\Z' => "\x1a", '\\\\' => '\\', '\\%' => '\\%', '\\_' => '\\_', "''" => "'");
 
 	public function __construct($from, $to) {
 		$this->from = $from;
@@ -126,6 +139,14 @@ final class Noveo_Importer {
 			. '|REPLACE(?:\s+(?:LOW_PRIORITY|DELAYED))?(?:\s+INTO)?'
 			. '|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|ALTER\s+(?:IGNORE\s+)?TABLE|TRUNCATE(?:\s+TABLE)?'
 			. '|LOCK\s+TABLES)\s+\x60?)' . preg_quote($from, '~') . '~i';
+		global $wpdb;
+		if (method_exists($wpdb, 'get_driver')) {
+			try {
+				$this->pdo = $wpdb->get_driver()->get_connection()->get_pdo();
+			} catch (Throwable $e) {
+				$this->pdo = null;
+			}
+		}
 	}
 
 	/** The statement with its table renamed, or null for one to skip. */
@@ -151,7 +172,10 @@ final class Noveo_Importer {
 	public function statement($sql) {
 		$sql = $this->rewrite($sql);
 		if ($sql === null) return;
+		if ($this->pdo && $this->fast_insert($sql)) return;
+		$this->flush();
 		if (preg_match('~^CREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\x60?([^\x60\s(]+)~i', $sql, $m)) {
+			unset($this->columns[$m[1]]);
 			$this->run("DROP TABLE IF EXISTS \x60" . $m[1] . "\x60");
 			if ($this->run($sql)) {
 				$this->tables++;
@@ -160,6 +184,173 @@ final class Noveo_Importer {
 			return;
 		}
 		$this->run($sql);
+	}
+
+	/**
+	 * The fast path for a dump's INSERT ... VALUES: the driver parses every statement with a
+	 * MySQL grammar written in PHP, which is slow on megabyte-long INSERTs. Plain rows (quoted
+	 * strings, numbers, NULL) go into an untyped staging table through PDO instead, and reach
+	 * the real table through one INSERT ... SELECT, which the driver casts per column exactly as
+	 * it casts VALUES. Anything else (hex, functions, odd escapes) returns false for the driver.
+	 */
+	private function fast_insert($sql) {
+		if (!preg_match('~^INSERT\s+(IGNORE\s+)?INTO\s+\x60([^\x60]+)\x60\s*(?:\(([^)]*)\)\s*)?VALUES\s*~i', $sql, $m)) return false;
+		$table = $m[2];
+		$ignore = trim($m[1]) !== '';
+		if (isset($m[3]) && trim($m[3]) !== '') {
+			$cols = array();
+			foreach (explode(',', $m[3]) as $c) $cols[] = trim($c, " \t\r\n\x60");
+		} else {
+			$cols = $this->columns_of($table);
+			if (!$cols) return false;
+		}
+		$rows = $this->parse_rows($sql, strlen($m[0]), count($cols));
+		if ($rows === null) return false;
+		try {
+			$this->stage_for($table, $cols, $ignore);
+			foreach ($rows as $row) $this->stage['stmt']->execute($row);
+			$this->stage['rows'] += count($rows);
+		} catch (Throwable $e) {
+			// Nothing was staged when the table couldn't be made; let the driver try the statement.
+			if (!$this->stage || $this->stage['rows'] === 0) {
+				$this->stage = null;
+				return false;
+			}
+			$this->fail($sql, $e->getMessage());
+			return true;
+		}
+		if ($this->stage['rows'] >= 20000) $this->flush();
+		return true;
+	}
+
+	/**
+	 * The rows of a VALUES list from $pos, each with $n values, or null when one isn't plain.
+	 * Strings are scanned with strcspn: a regex over a multi-megabyte value hits PCRE's limits.
+	 */
+	private function parse_rows($sql, $pos, $n) {
+		$len = strlen($sql);
+		$rows = array();
+		while (true) {
+			$pos += strspn($sql, " \t\r\n", $pos);
+			if ($pos >= $len || $sql[$pos] !== '(') return null;
+			$pos++;
+			$row = array();
+			while (true) {
+				$pos += strspn($sql, " \t\r\n", $pos);
+				if ($pos >= $len) return null;
+				if ($sql[$pos] === "'") {
+					$j = $pos + 1;
+					while (true) {
+						$k = $j + strcspn($sql, "'\\", $j);
+						if ($k >= $len) return null;
+						if ($sql[$k] === '\\' || ($k + 1 < $len && $sql[$k + 1] === "'")) {
+							$j = $k + 2;
+							continue;
+						}
+						break;
+					}
+					$s = $this->unescape(substr($sql, $pos + 1, $k - $pos - 1));
+					if ($s === null) return null;
+					$row[] = $s;
+					$pos = $k + 1;
+				} elseif (preg_match('~\G(?:(NULL)|[-+]?(?:\d++(?:\.\d*+)?|\.\d++)(?:[eE][-+]?\d++)?)(?![\w.])~i', $sql, $v, 0, $pos) === 1) {
+					$row[] = isset($v[1]) && $v[1] !== '' ? null : $v[0];
+					$pos += strlen($v[0]);
+				} else {
+					return null;
+				}
+				$pos += strspn($sql, " \t\r\n", $pos);
+				if ($pos >= $len) return null;
+				$c = $sql[$pos++];
+				if ($c === ')') break;
+				if ($c !== ',') return null;
+			}
+			if (count($row) !== $n) return null;
+			$rows[] = $row;
+			$pos += strspn($sql, " \t\r\n", $pos);
+			if ($pos >= $len) return $rows;
+			if ($sql[$pos] !== ',') return null;
+			$pos++;
+		}
+	}
+
+	/** A MySQL string literal's body as bytes, or null for an escape this doesn't know. */
+	private function unescape($s) {
+		if (strpos($s, '\\') === false) return strpos($s, "''") === false ? $s : str_replace("''", "'", $s);
+		if (preg_match('~\\\\[^0\x27"bnrtZ\\\\%_]~', $s)) return null;
+		return strtr($s, self::$esc);
+	}
+
+	private function columns_of($table) {
+		global $wpdb;
+		if (!isset($this->columns[$table])) {
+			$cols = $wpdb->get_col("SHOW COLUMNS FROM \x60" . $table . "\x60", 0);
+			$this->columns[$table] = is_array($cols) ? $cols : array();
+		}
+		return $this->columns[$table];
+	}
+
+	private function stage_for($table, array $cols, $ignore) {
+		if ($this->stage && $this->stage['table'] === $table && $this->stage['cols'] === $cols && $this->stage['ignore'] === $ignore) return;
+		$this->release();
+		global $wpdb;
+		$defs = array();
+		foreach ($cols as $c) $defs[] = "\x60" . $c . "\x60 LONGTEXT NULL";
+		$wpdb->query("DROP TABLE IF EXISTS \x60_noveo_stage\x60");
+		if ($wpdb->query("CREATE TABLE \x60_noveo_stage\x60 (" . implode(', ', $defs) . ")") === false) {
+			throw new RuntimeException('The staging table could not be made: ' . $wpdb->last_error);
+		}
+		$stmt = $this->pdo->prepare('INSERT INTO "_noveo_stage" VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')');
+		$this->stage = array('table' => $table, 'cols' => $cols, 'ignore' => $ignore, 'stmt' => $stmt, 'rows' => 0);
+	}
+
+	/** Moves the staged rows into their table; row by row through the driver if that fails. */
+	public function flush() {
+		$s = $this->stage;
+		if (!$s || $s['rows'] === 0) return;
+		$this->stage['rows'] = 0;
+		$list = "\x60" . implode("\x60, \x60", $s['cols']) . "\x60";
+		$insert = 'INSERT ' . ($s['ignore'] ? 'IGNORE ' : '') . "INTO \x60" . $s['table'] . "\x60 ($list)";
+		$failed = $this->failed;
+		$errors = $this->errors;
+		if (!$this->run("$insert SELECT $list FROM \x60_noveo_stage\x60")) {
+			// One bad row fails the whole chunk: put the counts back and find it.
+			$this->failed = $failed;
+			$this->errors = $errors;
+			// Read them all first: a failed statement rolls back, which aborts any open cursor.
+			foreach ($this->pdo->query('SELECT * FROM "_noveo_stage"')->fetchAll(PDO::FETCH_NUM) as $row) {
+				$vals = array();
+				foreach ($row as $v) $vals[] = $v === null ? 'NULL' : "'" . strtr((string) $v, array('\\' => '\\\\', "'" => "\\'", "\0" => '\\0')) . "'";
+				$this->run("$insert VALUES (" . implode(', ', $vals) . ')');
+			}
+		}
+		$this->pdo->exec('DELETE FROM "_noveo_stage"');
+	}
+
+	/** Flushes the stage and lets go of its statement: SQLite won't drop a table one still holds. */
+	private function release() {
+		if (!$this->stage) return false;
+		$this->flush();
+		$this->stage['stmt']->closeCursor();
+		$this->stage = null;
+		return true;
+	}
+
+	public function pdo() {
+		return $this->pdo;
+	}
+
+	/** Drops the staging table once the dump is in. */
+	public function finish() {
+		global $wpdb;
+		if ($this->release()) $wpdb->query("DROP TABLE IF EXISTS \x60_noveo_stage\x60");
+	}
+
+	private function fail($sql, $error) {
+		$this->failed++;
+		if (count($this->errors) < 5) {
+			$this->errors[] = substr(preg_replace('~\s+~', ' ', substr($sql, 0, 200)), 0, 100) . ' ... ' . substr((string) $error, 0, 300);
+		}
 	}
 
 	private function run($sql) {
@@ -172,12 +363,7 @@ final class Noveo_Importer {
 			$ok = false;
 			$error = $e->getMessage();
 		}
-		if (!$ok) {
-			$this->failed++;
-			if (count($this->errors) < 5) {
-				$this->errors[] = substr(preg_replace('~\s+~', ' ', substr($sql, 0, 200)), 0, 100) . ' ... ' . substr((string) $error, 0, 300);
-			}
-		}
+		if (!$ok) $this->fail($sql, $error);
 		if (defined('SAVEQUERIES') && SAVEQUERIES) $wpdb->queries = array();
 		// Commit in batches: one transaction per statement is slow on the browser's storage.
 		if (++$this->batch >= 200) $this->commit(true);
@@ -257,8 +443,12 @@ function noveo_url_map(array $olds, $new) {
 	return $map;
 }
 
-/** Replaces addresses in the text columns of $tables, row by row. Returns the rows changed. */
-function noveo_search_replace(array $tables, array $map, $needle) {
+/**
+ * Replaces addresses in the text columns of $tables, row by row. Returns the rows changed.
+ * Rows are read and written through the driver's PDO when it's reachable: the tables are plain
+ * SQLite tables underneath, and parsing tens of thousands of small UPDATEs as MySQL is slow.
+ */
+function noveo_search_replace(array $tables, array $map, $needle, $pdo = null) {
 	global $wpdb;
 	$changed = 0;
 	foreach ($tables as $table) {
@@ -274,9 +464,13 @@ function noveo_search_replace(array $tables, array $map, $needle) {
 		// Like WP-CLI, a table without a single-column primary key is left alone.
 		if (count($pk) !== 1) continue;
 		$pk = $pk[0];
-		$like = $wpdb->prepare('LIKE %s', '%' . $wpdb->esc_like($needle) . '%');
 		foreach ($text as $col) {
 			if ($col === $pk) continue;
+			if ($pdo) {
+				$changed += noveo_search_replace_pdo($pdo, $table, $pk, $col, $map, $needle);
+				continue;
+			}
+			$like = $wpdb->prepare('LIKE %s', '%' . $wpdb->esc_like($needle) . '%');
 			$last = null;
 			do {
 				$after = $last === null ? '' : $wpdb->prepare(" AND \x60$pk\x60 > %s", $last);
@@ -296,6 +490,36 @@ function noveo_search_replace(array $tables, array $map, $needle) {
 		}
 	}
 	return $changed;
+}
+
+/** One column's addresses, through PDO: instr() is as case-sensitive as the replacement. */
+function noveo_search_replace_pdo(PDO $pdo, $table, $pk, $col, array $map, $needle) {
+	$q = function ($name) { return '"' . str_replace('"', '""', $name) . '"'; };
+	$select = $pdo->prepare('SELECT ' . $q($pk) . ', ' . $q($col) . ' FROM ' . $q($table) . ' WHERE instr(' . $q($col) . ', ?) > 0 AND ' . $q($pk) . ' > ? ORDER BY ' . $q($pk) . ' LIMIT 2000');
+	$first = $pdo->prepare('SELECT ' . $q($pk) . ', ' . $q($col) . ' FROM ' . $q($table) . ' WHERE instr(' . $q($col) . ', ?) > 0 ORDER BY ' . $q($pk) . ' LIMIT 2000');
+	$update = $pdo->prepare('UPDATE ' . $q($table) . ' SET ' . $q($col) . ' = ? WHERE ' . $q($pk) . ' = ?');
+	$changed = 0;
+	$last = null;
+	do {
+		$stmt = $last === null ? $first : $select;
+		$stmt->execute($last === null ? array($needle) : array($needle, $last));
+		$rows = $stmt->fetchAll(PDO::FETCH_NUM);
+		foreach ($rows as $row) {
+			$last = $row[0];
+			if (!is_string($row[1])) continue;
+			$new = noveo_replace_value($row[1], $map);
+			if ($new !== $row[1]) {
+				$update->execute(array($new, $row[0]));
+				$changed++;
+			}
+		}
+	} while (count($rows) === 2000);
+	return $changed;
+}
+
+/** Tells the page how far the import is, when PHP runs in Playground. */
+function noveo_progress($phase, $fraction) {
+	if (function_exists('post_message_to_js')) post_message_to_js(json_encode(array('noveoImport' => $phase, 'fraction' => min(1, $fraction))));
 }
 
 function noveo_option_raw($name) {
@@ -319,10 +543,17 @@ function noveo_import() {
 	$wpdb->suppress_errors(true);
 	$wpdb->show_errors(false);
 
+	$t0 = microtime(true);
 	$importer = new Noveo_Importer($from, $to);
 	$importer->commit(true);
-	noveo_split_sql($fh, array($importer, 'statement'));
+	$size = max(1, (int) @filesize($cfg['sqlPath']));
+	noveo_split_sql($fh, array($importer, 'statement'), function ($at) use ($size) {
+		noveo_progress('import', $at / $size);
+	});
+	$importer->finish();
 	$importer->commit(false);
+	noveo_progress('addresses', 1);
+	$t1 = microtime(true);
 	fclose($fh);
 	wp_cache_flush();
 
@@ -346,10 +577,13 @@ function noveo_import() {
 	$tables = array_values(array_unique(array_filter($importer->created, function ($t) use ($to) {
 		return strncmp($t, $to, strlen($to)) === 0;
 	})));
+	$importer->commit(true); // one transaction for the replacement, not one per row
 	foreach ($olds as $old) {
 		$host = parse_url(preg_match('~^[a-z][a-z0-9+.-]*:~i', $old) ? $old : 'http://' . ltrim($old, '/'), PHP_URL_HOST);
-		if ($host) $replaced += noveo_search_replace($tables, noveo_url_map(array($old), $new_url), $host);
+		if ($host) $replaced += noveo_search_replace($tables, noveo_url_map(array($old), $new_url), $host, $importer->pdo());
 	}
+	$importer->commit(false);
+	$t2 = microtime(true);
 	foreach (array('siteurl', 'home') as $name) {
 		$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", $new_url, $name));
 	}
@@ -409,6 +643,7 @@ function noveo_import() {
 		'wpVersion' => $GLOBALS['wp_version'],
 		'oldUrl' => $olds ? $olds[0] : null,
 		'replaced' => $replaced,
+		'seconds' => array('import' => round($t1 - $t0, 2), 'addresses' => round($t2 - $t1, 2), 'rest' => round(microtime(true) - $t2, 2)),
 	);
 }
 

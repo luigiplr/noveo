@@ -230,7 +230,16 @@ async function restore(project: string, name: string, data: BackupData, skipUplo
     progress("Moving the database to SQLite", 0.3);
     php!.writeFile("/tmp/noveo-import.sql", backup.sql);
     php!.writeFile("/tmp/noveo-import.json", JSON.stringify({ sqlPath: "/tmp/noveo-import.sql", fromPrefix: backup.prefix ?? "wp_", toPrefix: "wp_", newUrl: siteUrl, oldUrl: backup.siteUrl ?? backup.homeUrl ?? "" }));
-    const r = await phpRun(php!, { code: IMPORT_SQL_PHP });
+    // The import posts how far into the dump it is (noveo_progress in import-sql.php.ts).
+    const stop = php!.onMessage((data) => {
+      try {
+        const m = JSON.parse(data) as { noveoImport?: string; fraction?: number };
+        if (m.noveoImport === "import") progress("Moving the database to SQLite", 0.3 + 0.35 * (m.fraction ?? 0));
+        else if (m.noveoImport === "addresses") progress("Updating the site's address", 0.66);
+      } catch {}
+    });
+    let r: Awaited<ReturnType<typeof phpRun>>;
+    try { r = await phpRun(php!, { code: IMPORT_SQL_PHP }); } finally { await stop(); }
     const last = r.text.trim().split("\n").pop() ?? "";
     let out: { tables?: number; failed?: number; errors?: string[]; wpVersion?: string } = {};
     try { out = JSON.parse(last); } catch { throw new Error(`The database didn't import: ${(r.errors || r.text).slice(-400)}`); }
