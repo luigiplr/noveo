@@ -22,7 +22,6 @@ The house rules live in `DESIGN.md` at the app's root, when the project has one 
 | When | Read |
 |---|---|
 | A landing page, a brand, anything where the look is the point | `~/.factory/skills/frontend-design/SKILL.md` (Anthropic) |
-| Marketing copy: headlines, feature text, pricing | `~/.factory/skills/design-taste/SKILL.md`, then its `references/copy-tells.md` |
 | A review pass on forms, focus, accessibility, motion, copy | `~/.factory/skills/web-design-guidelines/references/command.md` (Vercel) |
 
 Where those files disagree with DESIGN.md, DESIGN.md wins. It knows what is installed here.

@@ -8,7 +8,6 @@ Noveo bakes these into the guest at `~/.factory/skills` (scripts/bake-disk.mjs).
 | `nextjs/` | Noveo's own: where to check Next.js 16 before using an API | this repo | Apache-2.0 (this repo) |
 | `database/` | Noveo's own: the local Postgres (PGlite) and Drizzle, the database tools, and deploying with Supabase or Neon | this repo | Apache-2.0 (this repo) |
 | `vite/`, `astro/`, `sveltekit/`, `nuxt/`, `react-router/`, `expo/`, `wordpress/` | Noveo's own, one per kind of project (`src/targets.ts`): its base path, conventions, traps here, and where its docs are | this repo | Apache-2.0 (this repo) |
-| `design-taste/` | The rules of tasteskill 2.5.1 that hold without its kit and scripts, rewritten for this environment; `references/copy-tells.md` unchanged | `design-taste-frontend` 2.5.1 by Leonxlnx | MIT, `design-taste/LICENSE` (© 2026 Leonxlnx) |
 
 ## Published skills, pinned
 
@@ -29,7 +28,6 @@ Left out on purpose:
 
 - **shadcn's skill** (shadcn-ui/ui `skills/shadcn`, MIT). It drives the `shadcn` CLI against ui.shadcn.com, which the guest can't reach, and the starter has no components.json yet. Add it when the starter ships shadcn components.
 - **Next.js's own docs** are not copied here. They already ship with Next.js at `node_modules/next/dist/docs/` (MIT), and the bake keeps them.
-- **tasteskill's scripts, assets and browser gate.** They need Chrome, ffmpeg and Claude Code hooks.
 
 The chat agent's index lists only the built-in guides that fit the open project's kind (`guides` in `src/targets.ts`); every guide stays readable. Visitors turn guides off and add their own in Settings → Skills (`src/skillsCatalog.ts`). Added ones go to `~/.factory/skills/user/<name>/` and stay in the browser's IndexedDB too, so a fresh disk gets them back on boot. The agent's prompt lists only the guides that are on, one line each, and `read_file` refuses the rest.
 

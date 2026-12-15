@@ -41,7 +41,7 @@ export type Target = {
 };
 
 // Guides every web kind can use; Expo's screens are React Native, so the web checklists don't fit it.
-const DESIGN = ["design", "frontend-design", "design-taste", "web-design-guidelines"];
+const DESIGN = ["design", "frontend-design", "web-design-guidelines"];
 
 const NODE_CHECK = "call check_preview (pass path for another route). Fix every build or runtime error it reports.";
 

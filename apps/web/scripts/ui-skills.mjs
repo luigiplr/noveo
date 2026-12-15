@@ -1,5 +1,5 @@
 // Settings → Skills end to end in real Chrome with a fresh profile: the list, turning
-// design-taste off (gone from the agent's index, refused by read_file), adding one from
+// frontend-design off (gone from the agent's index, refused by read_file), adding one from
 // GitHub and one by hand, both surviving a reload and a disk without them, then one cheap
 // agent turn (Haiku through Aperture) that reads the hand-made one.
 // URL=http://localhost:5197/ node scripts/ui-skills.mjs [--headed]   (a dev server with APERTURE_URL)
@@ -49,16 +49,16 @@ await openSkills();
 await shot("list-1440-light");
 const before = await cat();
 ok(before.skills.filter((s) => !s.id.startsWith("user/")).length >= 6, `lists the built-in guides (${before.skills.map((s) => s.id).join(", ")})`);
-ok(before.prompt.includes("design-taste/SKILL.md"), "the index has design-taste while it's on");
+ok(before.prompt.includes("frontend-design/SKILL.md"), "the index has frontend-design while it's on");
 
 // 2. Off: gone from the index, refused by read_file.
-await page.locator('[data-skill="design-taste"] [role="switch"]').click();
+await page.locator('[data-skill="frontend-design"] [role="switch"]').click();
 await page.waitForTimeout(300);
 const off = await cat();
-ok(!off.prompt.includes("design-taste"), "the index no longer has design-taste");
+ok(!off.prompt.includes("frontend-design"), "the index no longer has frontend-design");
 const refused = await page.evaluate(async () => {
   const m = await import("/src/skills.ts");
-  try { await m.readSkillFile("~/.factory/skills/design-taste/SKILL.md"); return "read it"; } catch (e) { return e.message; }
+  try { await m.readSkillFile("~/.factory/skills/frontend-design/SKILL.md"); return "read it"; } catch (e) { return e.message; }
 });
 ok(/turned off/.test(refused), `read_file refuses it: "${refused}"`);
 const stillReads = await page.evaluate(async () => (await (await import("/src/skills.ts")).readSkillFile("~/.factory/skills/design/SKILL.md")).slice(0, 20));
@@ -97,12 +97,12 @@ await page.waitForTimeout(1200);
 await shot("read-1440-light");
 await page.getByRole("button", { name: "Back to skills" }).click();
 
-// 6. Reload: still there, design-taste still off.
+// 6. Reload: still there, frontend-design still off.
 await page.reload();
 await ready();
 const after = await cat();
 ok(after.skills.some((s) => s.id === "user/project-codename") && after.skills.some((s) => s.id === `user/${ghName}`), "added skills survive a reload");
-ok(after.skills.find((s) => s.id === "design-taste")?.on === false, "design-taste is still off after a reload");
+ok(after.skills.find((s) => s.id === "frontend-design")?.on === false, "frontend-design is still off after a reload");
 
 // 7. A disk without them gets them back.
 await page.evaluate(() => window.factory.exec("rm -rf ~/.factory/skills/user"));
@@ -157,7 +157,7 @@ const chat = await page.evaluate(() => window.factory.state.chat);
 const reads = chat.filter((c) => c.kind === "tool" && c.name === "read_file").map((c) => c.input?.path ?? c.arg);
 const answer = chat.filter((c) => c.kind === "agent").at(-1)?.text ?? "";
 console.log("reads:", reads, "| answer:", answer.slice(0, 160), "|", chat.filter((c) => c.kind === "meta").map((c) => c.text).join(" / "));
-ok(systems.length > 0 && systems[0].includes("project-codename") && !systems[0].includes("design-taste"), `the turn's prompt lists project-codename and not design-taste (${systems.length} requests)`);
+ok(systems.length > 0 && systems[0].includes("project-codename") && !systems[0].includes("frontend-design"), `the turn's prompt lists project-codename and not frontend-design (${systems.length} requests)`);
 ok(reads.some((p) => String(p).includes("user/project-codename")), "the agent read the added skill");
 ok(/BLUEHERON/.test(answer), "it answered from the skill");
 await shot("turn-1440-light");

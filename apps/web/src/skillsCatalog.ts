@@ -109,7 +109,6 @@ const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; 
   "antfu-vite": { hint: "Vite config, plugins and SSR, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
   "antfu-nuxt": { hint: "Nuxt routing, data fetching and modules, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
   vue: { hint: "Vue 3 Composition API and reactivity, by Anthony Fu", label: "antfu/skills", url: "https://github.com/antfu/skills", license: "MIT" },
-  "design-taste": { hint: "rules for landing pages, company sites and marketing copy", label: "tasteskill by Leonxlnx", license: "MIT" },
   // One guide per kind of project (src/targets.ts): its docs, conventions and traps here.
   vite: { hint: "Vite 8 here: base path, React or plain HTML, where its docs are", label: "Noveo", license: "Apache-2.0" },
   astro: { hint: "Astro 7 here: pages, islands, the base path, where its docs are", label: "Noveo", license: "Apache-2.0" },
