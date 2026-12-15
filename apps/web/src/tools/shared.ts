@@ -17,6 +17,7 @@ import { downloadImageTool } from "./downloadImage";
 import { historyTools } from "./history";
 import { addIntegrationTool } from "./integrations";
 import { notifyUserTool } from "./notify";
+import { findPluginsTool, suggestPluginTool } from "./plugins";
 import { publishTool } from "./publish";
 import { readSkillTool } from "./readSkill";
 import { securityTool } from "./security";
@@ -37,7 +38,7 @@ export type ToolHost = {
 };
 
 /** Names a sub-agent (spawn_agent) doesn't get: they reach the person or put things live, which is the main agent's call. */
-export const MAIN_AGENT_ONLY = new Set(["notify_user", "restore", "download_image", "audit_page", "security_check", "publish"]);
+export const MAIN_AGENT_ONLY = new Set(["notify_user", "restore", "download_image", "audit_page", "security_check", "publish", "suggest_plugin"]);
 
 /** Noveo's tools, the same for every harness. */
 export function noveoTools(h: ToolHost): HostTool[] {
@@ -50,6 +51,9 @@ export function noveoTools(h: ToolHost): HostTool[] {
     getSelectionTool,
     ...dbTools(h.changed),
     addIntegrationTool(h.ask),
+    findPluginsTool,
+    // The Chat (the one host with ask) shows the offer as a card; a CLI harness gets a toast.
+    suggestPluginTool(Boolean(h.ask)),
     downloadImageTool(h.changed, h.images),
     ...(h.audit ? [auditTool(h.audit)] : []),
     securityTool(),

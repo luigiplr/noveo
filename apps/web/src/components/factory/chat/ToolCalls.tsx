@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/ui/utils";
 import { useCopy } from "./Markdown";
+import { PluginSuggestion } from "./PluginSuggestion";
 import type { ToolArtifact } from "./runtime";
 import { Thought } from "./Thought";
 
@@ -54,8 +55,10 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
 /** A tool's own name, without an MCP server's prefix. */
 const bare = (name: string) => name.replace(/^.*(__|\.)/, "");
 
-/** Thinking and tool calls side by side are one run of steps. */
-export const groupSteps = groupPartByType({ reasoning: ["group-steps"], "tool-call": ["group-steps"] });
+const byType = groupPartByType({ reasoning: ["group-steps"], "tool-call": ["group-steps"] });
+/** Thinking and tool calls side by side are one run of steps; a suggested plugin stays out, so a folded run never hides it. */
+export const groupSteps = (...[part, ctx]: Parameters<typeof byType>): readonly "group-steps"[] | null =>
+  part.type === "tool-call" && bare(part.toolName) === "suggest_plugin" ? null : byType(part, ctx);
 
 /**
  * A run of steps (thinking and tool calls). Four or more tool calls fold to one line; while
@@ -155,6 +158,7 @@ export function ToolRow({ toolName, args, result, artifact }: ToolCallMessagePar
   if (bare(toolName) === "update_todos") return null;
   // A step that runs shows as the reply's live status line (Step) until it is done.
   if (a.state === "run") return null;
+  if (bare(toolName) === "suggest_plugin" && a.state === "done") return <PluginSuggestion args={args} />;
   const Icon = TOOL_ICON[bare(toolName)] ?? Wrench;
   const detail = typeof result === "string" ? result : result === undefined ? "" : JSON.stringify(result, null, 2);
   const input = args && Object.keys(args).length ? (args as Record<string, unknown>) : null;

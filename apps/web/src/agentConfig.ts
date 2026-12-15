@@ -91,6 +91,8 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "spawn_agent", label: "Sub-agents" },
       { name: "update_todos", label: "Step checklist" },
       { name: "add_integration", label: "Add integrations" },
+      { name: "find_plugins", label: "Find plugins" },
+      { name: "suggest_plugin", label: "Suggest plugins" },
       { name: "generate_image", label: "Make images" },
       { name: "download_image", label: "Download an image" },
       { name: "ask_user", label: "Ask you questions" },

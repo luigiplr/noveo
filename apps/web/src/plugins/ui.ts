@@ -73,6 +73,14 @@ export function loadHub(retry = false) {
   })());
 }
 
+/** The hub's index outside React (the agent's find_plugins): loads it once, then reads it. */
+export async function hubIndex(): Promise<IndexEntry[]> {
+  if (hub.error) await loadHub(true);
+  else await loadHub();
+  if (!hub.entries) throw new Error(hub.error ?? "The plugin index didn't load.");
+  return hub.entries;
+}
+
 /** The hub's index, loaded on first use; `idle`: not until the page is idle (the top bar, at boot). */
 export function useHub(idle = false): Hub {
   useEffect(() => {

@@ -1,7 +1,7 @@
 // The agent's tools below the browser: fx's command lines (src/ui/shellArgs.ts), search_code's
 // command run for real against a folder (src/tools/searchCommand.ts), add_integration's pins and
 // install command (src/tools/integrationCatalog.ts), the checklist's folding (src/ui/todos.ts) and
-// the e2e run's scripted model (e2e/mockModel.ts).   node --test scripts/agent-tools.test.mjs
+// find_plugins' ranking (src/tools/plugins.ts) and the e2e run's scripted model (e2e/mockModel.ts).   node --test scripts/agent-tools.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -13,6 +13,7 @@ import { argsOf, todosOf, words } from "../src/ui/shellArgs.ts";
 import { searchCommand } from "../src/tools/searchCommand.ts";
 import { CATALOG, installCommand } from "../src/tools/integrationCatalog.ts";
 import { todoRows } from "../src/ui/todos.ts";
+import { rankPlugins } from "../src/tools/plugins.ts";
 import { e2eModel } from "../e2e/mockModel.ts";
 
 test("words: quotes and escapes as a shell reads them", () => {
@@ -165,4 +166,16 @@ test("the scripted model finds the harness's own shell tool, and fails when told
     req.emit("end");
   });
   assert.deepEqual(failed, { status: 400, body: { error: { message: "The model said no", type: "invalid_request_error" } } });
+});
+
+test("find_plugins: spellings meet, names outrank descriptions, incompatible ones drop out", () => {
+  const entry = (id, extra) => ({ id, name: id, description: "", keywords: [], categories: [], templates: [], types: ["tool"], downloads: 0, reviewed: false, compatible: true, ...extra });
+  const all = [
+    entry("npm:mentions", { description: "Talks about 3D models now and then" }),
+    entry("npm:sculpt", { displayName: "Sculpt", keywords: ["3d", "modeling"], downloads: 5 }),
+    entry("npm:old-3d", { keywords: ["3d", "modelling"], compatible: false }),
+    entry("npm:charts", { keywords: ["charts"] }),
+  ];
+  assert.deepEqual(rankPlugins(all, "3D modelling").map((e) => e.id), ["npm:sculpt", "npm:mentions"]);
+  assert.deepEqual(rankPlugins(all, "  "), []);
 });
