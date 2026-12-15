@@ -5,7 +5,7 @@
 // with how far it is. The
 // panes under it are hidden so their own scenes rest. It fades out once everything is up.
 // A boot that waits on another tab or fails isn't covered: the panes say what to do then.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { siPhp } from "simple-icons";
 import { useFactory } from "@/ui/factory";
 import { useHost } from "@/wp/host";
@@ -63,7 +63,7 @@ export function useTakeover(cli: boolean): { on: boolean; state: TakeoverState }
   return { on, state: { line, logo: showPhp ? siPhp.path : machine.logo, progress } };
 }
 
-export function LinuxTakeover({ on, state, children }: { on: boolean; state: TakeoverState; children?: ReactNode }) {
+export function LinuxTakeover({ on, state }: { on: boolean; state: TakeoverState }) {
   const [mounted, setMounted] = useState(on);
   // Never backwards (a new stage starts at its own zero): the bar holds until it is passed.
   const [shown, setShown] = useState(0);
@@ -88,7 +88,6 @@ export function LinuxTakeover({ on, state, children }: { on: boolean; state: Tak
             <div data-scene-meter role="progressbar" aria-label={state.line} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 w-56 max-sm:w-40" />
             <span data-void-text="tight" className="w-8 text-right text-xs text-muted-foreground tabular-nums">{pct}%</span>
           </div>
-          {children && <div data-void-text="tight" className="mt-4">{children}</div>}
         </div>
         </div>
       </div>

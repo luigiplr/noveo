@@ -18,8 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { getState, openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
-import { chooseHarness } from "@/harness/state";
+import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
 import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
 import { cn } from "@/ui/utils";
 import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
@@ -317,9 +316,7 @@ export function App() {
       <div className="flex h-full flex-col">
         <TopBar onOpenSettings={openSettings} onOpenAccount={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
         <div className="relative flex min-h-0 flex-1">
-        <LinuxTakeover on={takeover} state={takeoverState}>
-          {cli && <Button size="sm" variant="ghost" onClick={() => chooseHarness(getState().projectId, "fx")}>Use fx instead</Button>}
-        </LinuxTakeover>
+        <LinuxTakeover on={takeover} state={takeoverState} />
         <ResizablePanelGroup
           orientation="horizontal"
           className={cn("isolate min-h-0 flex-1", takeover && "hidden!")}
