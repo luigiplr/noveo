@@ -60,6 +60,7 @@ import { formatSecs, useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
 import { ChatScene } from "./chat/ChatScene";
 import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
+import { FigmaChip } from "./chat/FigmaChip";
 import { ExampleCards } from "./chat/ExampleCards";
 import { restoreCheckpoint } from "./HistoryPanel";
 import { StepGroup, ToolRow, groupSteps } from "./chat/ToolCalls";
@@ -251,6 +252,7 @@ function Composer() {
               <PickChip />
               <ComposerPrimitive.Attachments>{() => <ComposerAttachment />}</ComposerPrimitive.Attachments>
               <MatchDesignChip />
+              <FigmaChip />
             </div>
             <ComposerPrimitive.Input
               className="chat-input block max-h-52 min-h-[2.75rem] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-6 outline-none placeholder:text-muted-foreground/70"

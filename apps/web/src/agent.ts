@@ -195,7 +195,7 @@ export const imageFetch = (net: typeof fetch): typeof fetch => async (input, ini
     msgs.splice(end + 1, 0, {
       role: "user",
       content: [
-        { type: "text", text: `get_window_state's screenshot${ids.length > 1 ? "s" : ""} ${ids.map((i) => `[${i}]`).join(" ")}:` },
+        { type: "text", text: `The image${ids.length > 1 ? "s" : ""} from ${ids.map((i) => `[${i}]`).join(" ")}:` },
         ...ids.map((i) => ({ type: "image_url", image_url: { url: screenshots.get(i)! } })),
       ],
     });
@@ -282,6 +282,17 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
   }));
   return { tools, instructions: mcp.instructions, close: async () => { await mcp.close(); await conn.server.close(); } };
 }
+
+/** Another tool's images (figma_frame's render) reach an OpenAI-compatible provider by the same marker. */
+const withImageMarker = (route: ModelRoute) => (t: FxAgentHostTool): FxAgentHostTool => !needsImageMarkers(route) ? t : {
+  ...t,
+  async execute(input: unknown, ctx: FxToolContext) {
+    const r = (await t.execute(input, ctx)) as { type?: unknown; text?: unknown; images?: { data: string; mimeType: string }[] } | null | undefined;
+    const img = r?.type === "libfx.tool-result" ? r.images?.[0] : undefined;
+    if (!img || typeof r?.text !== "string" || /\[shot-\d+\]/.test(r.text)) return r;
+    return { ...r, text: `${rememberScreenshot(`data:${img.mimeType};base64,${img.data}`)} ${r.text}` };
+  },
+};
 
 /**
  * fx's tools: the preview's (v0id-browser), any authorized native tools, the app's files, search,
@@ -594,7 +605,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     tools: [
       ...hostTools(browser.tools, ui, images, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
       ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
-    ].filter((t) => on(t) && (toolInProfile(t.name, profile))).map((t) => withPluginHooks(planGuard(t, turnMode))), // a Plan or Ask turn only looks (src/plan.ts); plugins' hooks (src/plugins/hooks.ts)
+    ].filter((t) => on(t) && (toolInProfile(t.name, profile))).map((t) => withPluginHooks(planGuard(withImageMarker(route)(t), turnMode))), // a Plan or Ask turn only looks (src/plan.ts); plugins' hooks (src/plugins/hooks.ts)
   });
   // A custom provider can omit its model's effort metadata. As for the small status model,
   // retry the agent itself without the optional level instead of refusing every turn.

@@ -2,7 +2,7 @@
 // themselves are their owners' trademarks); providers it doesn't carry get a neutral glyph.
 // OpenAI's mark is providerMarks.ts's vendored copy (simple-icons dropped it). The model menu also
 // passes a lab (src/ui/modelLabs.ts): meta, qwen, perplexity, nvidia. xAI has no mark here.
-import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMeta, siMistralai, siMoonshotai, siNeon, siNvidia, siOpenrouter, siPerplexity, siQwen, siSupabase, siTailscale, siVercel } from "simple-icons";
+import { siAnthropic, siDeepseek, siFigma, siGithub, siGooglegemini, siMeta, siMistralai, siMoonshotai, siNeon, siNvidia, siOpenrouter, siPerplexity, siQwen, siSupabase, siTailscale, siVercel } from "simple-icons";
 import { MARKS } from "./providerMarks";
 import Bell from "lucide-react/icons/bell";
 import Blocks from "lucide-react/icons/blocks";
@@ -45,6 +45,7 @@ const LOGOS: Record<string, SimpleIcon> = {
   gateway: siVercel,
   aperture: siTailscale,
   github: siGithub,
+  figma: siFigma,
   supabase: siSupabase,
   neon: siNeon,
 };

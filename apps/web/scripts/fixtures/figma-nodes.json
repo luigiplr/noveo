@@ -1,0 +1,104 @@
+{
+  "name": "Marketing site",
+  "nodes": {
+    "12:34": {
+      "document": {
+        "id": "12:34",
+        "name": "Pricing",
+        "type": "FRAME",
+        "absoluteBoundingBox": { "x": 0, "y": 0, "width": 1440, "height": 900 },
+        "layoutMode": "VERTICAL",
+        "itemSpacing": 48,
+        "paddingTop": 96,
+        "paddingBottom": 96,
+        "paddingLeft": 120,
+        "paddingRight": 120,
+        "counterAxisAlignItems": "CENTER",
+        "fills": [{ "type": "SOLID", "color": { "r": 1, "g": 1, "b": 1, "a": 1 } }],
+        "children": [
+          {
+            "id": "12:35",
+            "name": "Title",
+            "type": "TEXT",
+            "absoluteBoundingBox": { "x": 520, "y": 96, "width": 400, "height": 56 },
+            "layoutSizingHorizontal": "HUG",
+            "layoutSizingVertical": "HUG",
+            "characters": "Simple pricing",
+            "style": { "fontFamily": "Inter", "fontWeight": 600, "fontSize": 48, "lineHeightPx": 56, "letterSpacing": -0.96, "textAlignHorizontal": "CENTER" },
+            "styles": { "text": "S:heading", "fill": "S:ink" },
+            "fills": [{ "type": "SOLID", "color": { "r": 0.0667, "g": 0.0941, "b": 0.1529, "a": 1 } }]
+          },
+          {
+            "id": "12:36",
+            "name": "Hidden note",
+            "type": "TEXT",
+            "visible": false,
+            "characters": "Remove before launch",
+            "style": { "fontFamily": "Inter", "fontSize": 14 }
+          },
+          {
+            "id": "12:40",
+            "name": "Plans",
+            "type": "FRAME",
+            "absoluteBoundingBox": { "x": 120, "y": 200, "width": 1200, "height": 520 },
+            "layoutMode": "HORIZONTAL",
+            "itemSpacing": 24,
+            "layoutSizingHorizontal": "FILL",
+            "layoutSizingVertical": "HUG",
+            "children": [
+              {
+                "id": "12:41",
+                "name": "Plan card",
+                "type": "INSTANCE",
+                "componentId": "C:card",
+                "componentProperties": { "Tier": { "type": "VARIANT", "value": "Pro" }, "Badge#4:2": { "type": "BOOLEAN", "value": true } },
+                "absoluteBoundingBox": { "x": 120, "y": 200, "width": 384, "height": 520 },
+                "layoutMode": "VERTICAL",
+                "itemSpacing": 16,
+                "paddingTop": 32, "paddingRight": 32, "paddingBottom": 32, "paddingLeft": 32,
+                "layoutSizingHorizontal": "FILL",
+                "cornerRadius": 16,
+                "strokeWeight": 1,
+                "strokes": [{ "type": "SOLID", "color": { "r": 0.898, "g": 0.906, "b": 0.922, "a": 1 } }],
+                "fills": [{ "type": "SOLID", "color": { "r": 0.1451, "g": 0.3882, "b": 0.9216, "a": 1 }, "boundVariables": { "color": { "id": "V:brand" } } }],
+                "effects": [{ "type": "DROP_SHADOW", "visible": true, "radius": 24, "offset": { "x": 0, "y": 8 }, "color": { "r": 0, "g": 0, "b": 0, "a": 0.08 } }],
+                "children": [
+                  {
+                    "id": "I12:41;1:2",
+                    "name": "Check",
+                    "type": "FRAME",
+                    "absoluteBoundingBox": { "x": 152, "y": 232, "width": 24, "height": 24 },
+                    "children": [
+                      { "id": "I12:41;1:3", "name": "Vector", "type": "VECTOR", "absoluteBoundingBox": { "x": 156, "y": 238, "width": 16, "height": 12 } }
+                    ]
+                  },
+                  {
+                    "id": "I12:41;1:4",
+                    "name": "Price",
+                    "type": "TEXT",
+                    "absoluteBoundingBox": { "x": 152, "y": 272, "width": 120, "height": 40 },
+                    "characters": "$24 / month",
+                    "style": { "fontFamily": "Inter", "fontWeight": 700, "fontSize": 32, "lineHeightPx": 40 },
+                    "fills": [{ "type": "SOLID", "color": { "r": 1, "g": 1, "b": 1, "a": 1 } }]
+                  }
+                ]
+              },
+              {
+                "id": "12:42",
+                "name": "Photo",
+                "type": "RECTANGLE",
+                "absoluteBoundingBox": { "x": 528, "y": 200, "width": 384, "height": 520 },
+                "layoutSizingHorizontal": "FILL",
+                "rectangleCornerRadii": [16, 16, 0, 0],
+                "fills": [{ "type": "IMAGE", "imageRef": "abc" }]
+              }
+            ]
+          }
+        ]
+      },
+      "components": { "C:card": { "name": "Tier=Pro", "componentSetId": "CS:card" } },
+      "componentSets": { "CS:card": { "name": "Plan card" } },
+      "styles": { "S:heading": { "name": "Heading/XL", "styleType": "TEXT" }, "S:ink": { "name": "Ink", "styleType": "FILL" } }
+    }
+  }
+}

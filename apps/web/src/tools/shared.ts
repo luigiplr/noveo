@@ -17,6 +17,7 @@ import { convertMediaTool } from "./convertMedia";
 import { dataTools } from "./data";
 import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
+import { figmaFrameTool } from "./figma";
 import { formatFilesTool } from "./formatFiles";
 import { historyTools } from "./history";
 import { makePdfTool } from "./makePdf";
@@ -67,6 +68,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     // The Chat (the one host with ask) shows the offer as a card; a CLI harness gets a toast.
     suggestPluginTool(Boolean(h.ask)),
     downloadImageTool(h.changed, h.images),
+    figmaFrameTool(h.changed),
     optimizeImagesTool(h.changed),
     convertMediaTool(h.changed),
     makePdfTool(h.changed),
