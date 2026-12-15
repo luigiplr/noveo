@@ -2,9 +2,5 @@
   "name": "noveo-guest-net",
   "private": true,
   "type": "module",
-  "description": "The guest's network proxy: baked onto the Linux disk by scripts/bake-disk.mjs.",
-  "dependencies": {
-    "@peculiar/x509": "3.1.0",
-    "reflect-metadata": "0.2.2"
-  }
+  "description": "The guest's network proxy: baked onto the Linux disk by scripts/bake-disk.mjs."
 }

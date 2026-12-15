@@ -55,8 +55,8 @@ const filesUnder = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }
 /** The guest's Bun: its static musl build for aarch64 (packages/guest/bun/version.json, shared with scripts/frameworks-live.mjs). */
 const BUN = JSON.parse(readFileSync(GUEST + "bun/version.json", "utf8"));
 const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pm: readFileSync(GUEST + "bun/pm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
-/** The guest's network proxy and its pinned dependencies (packages/guest/net; src/guestNet.ts starts it). */
-const NET_FILES = Object.fromEntries(["package.json", "package-lock.json", "proxy.mjs", "certs.mjs"].map((f) => [f, readFileSync(GUEST + "net/" + f, "utf8")]));
+/** The guest's network proxy, which needs no packages (packages/guest/net; src/guestNet.ts starts it). */
+const NET_FILES = Object.fromEntries(["package.json", "proxy.mjs", "certs.mjs", "der.mjs"].map((f) => [f, readFileSync(GUEST + "net/" + f, "utf8")]));
 // Noveo's own guides (packages/guest/skills) and the published ones pinned in packages/guest/skills-lock.json,
 // restored into packages/guest/.agents/skills (pnpm skills:install) before they are read.
 execFileSync("pnpm", ["skills:install"], { stdio: "inherit", cwd: fileURLToPath(new URL("..", import.meta.url)) });
@@ -133,7 +133,9 @@ await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // API refuses browser requests, so it would work only with Noveo Relay paired.
 // jq: the sh jobs Noveo runs before a CLI or dev server starts read and write JSON with it
 // (src/harness/guestScripts.ts; a shell starts ~10x faster than Bun on the emulated CPU).
-await sh("sudo apk add --no-cache git jq >/dev/null && git --version && jq --version");
+// socat: the Postgres forwarder (src/pg/index.ts), each connection to 127.0.0.1:5432 joined to
+// the page's PGlite through a host command, with no Bun process kept running for it.
+await sh("sudo apk add --no-cache git jq socat >/dev/null && git --version && jq --version && socat -V | head -n 2 | tail -n 1");
 // ripgrep (apk: one binary of ~5 MiB; its pcre2 came with git): search_code's search
 // (src/tools/searchCommand.ts) and what harnesses like Claude Code reach for. Disks without it
 // fall back to busybox grep. It's in Alpine's community repository, which the image doesn't list
@@ -166,17 +168,11 @@ await sh([
   "find ~/app/node_modules ~/.bun/install/cache -type f \\( -name '*.md' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -not -path '*/next/dist/compiled/*' -not -path '*/next/dist/docs/*' -delete",
   "rm -rf /tmp/npm-cache",
 ].join(" && "));
-// The guest's network proxy (packages/guest/net/proxy.mjs), run on Bun, its packages installed by
-// Bun from the lockfile. No CA here: each disk makes its own the first time the proxy runs in
+// The guest's network proxy (packages/guest/net/proxy.mjs), run on Bun, with no packages: it
+// writes its certificates itself (der.mjs). No CA here: each disk makes its own the first time the proxy runs in
 // a tab, so no two visitors share one.
-for (const [path, content] of Object.entries(NET_FILES)) await sh(`mkdir -p /tmp/noveo-net && cat > /tmp/noveo-net/${path}`, content, true);
-await sh([
-  "cd /tmp/noveo-net && BUN_INSTALL_CACHE_DIR=/tmp/bun-net-cache ~/.local/share/bun/bun install --production --ignore-scripts --no-save && rm -rf /tmp/bun-net-cache",
-  "find node_modules -type f \\( -name '*.md' -o -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -delete",
-  "mkdir -p ~/.local/share/noveo-net && cp -a /tmp/noveo-net/. ~/.local/share/noveo-net/",
-  "rm -rf /tmp/noveo-net /tmp/npm-cache",
-  "du -sh ~/.local/share/noveo-net",
-].join(" && "));
+for (const [path, content] of Object.entries(NET_FILES)) await sh(`mkdir -p ~/.local/share/noveo-net && cat > ~/.local/share/noveo-net/${path}`, content, true);
+await sh("du -sh ~/.local/share/noveo-net");
 // bun's wrapper (starts the registry proxy for the commands that fetch), bunx and npx, and npm,
 // pnpm and yarn as bun (one script, linked under each name: packages/guest/bun/pm).
 await sh("cat > ~/.local/bin/bun && chmod +x ~/.local/bin/bun", BUN_FILES.bun);
