@@ -6,7 +6,7 @@
 // here. The subscription request layout, tool prefix, billing attestation and 64k clamp
 // follow pi-sub-anthropic; see anthropicMessages.LICENSE.txt.
 
-import { noteRefusal } from "./refusal";
+import { noteRefusal } from "./refusal.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- untrusted wire JSON in two protocols, read defensively (?., String(), typeof) where used
 export type Json = Record<string, any>;
