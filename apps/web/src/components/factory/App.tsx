@@ -15,6 +15,7 @@ import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
 import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import { AllProjects } from "./AllProjects";
 import { DeployButton } from "./deploy/DeployButton";
 import { AccountMenu } from "./account/AccountMenu";
 import type { SettingsPage } from "./SettingsDialog";
@@ -22,6 +23,7 @@ import { Notifications } from "./Notifications";
 import { Invite, Welcome } from "./Welcome";
 import { PopoutSlot, PoppedStrip, ReopenHint } from "./PopoutPane";
 import { AddressField, FullscreenButton, WindowMenu } from "./PreviewBar";
+import { LiveButton } from "./LiveButton";
 import { StartingStatus, useBootStepLabel } from "./BootStage";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DevtoolsWindow } from "./DevtoolsPane";
@@ -216,6 +218,7 @@ export function App() {
   const dialogs = (
     <>
       <ReopenHint />
+      <AllProjects />
       <DevtoolsWindow />
       <Suspense fallback={null}>{settingsSeen && <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />}</Suspense>
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
@@ -352,7 +355,7 @@ function MobileTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         </a>
         <div className="min-w-0 [&_button]:text-title [&_button]:font-semibold"><ProjectSwitcher /></div>
       </div>
-      <div className="[&_button]:h-8 [&_button]:rounded-full [&_button]:border [&_button]:px-3 [&_button]:text-foreground"><DeployButton /></div>
+      <div className="[&>div]:h-8 [&>div]:rounded-full [&_button]:h-8"><DeployButton /></div>
       <HistoryButton className="size-11 [&_svg]:size-[18px]" />
       <Button variant="ghost" size="icon" className="size-11 text-muted-foreground hover:text-foreground" onClick={onOpenSettings} aria-label="Settings">
         <Settings2 className="size-[18px]" />
@@ -499,6 +502,7 @@ function PreviewToolbar() {
         <DeviceToggle />
         <PickButton />
         <CommentsButton />
+        <LiveButton />
         <PreviewMenu />
       </div>
     </div>

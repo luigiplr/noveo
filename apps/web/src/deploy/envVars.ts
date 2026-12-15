@@ -14,7 +14,7 @@ export type DeployEnv = {
   /** Name to value. Values are secrets: never logged, never in a file that is uploaded. */
   env: Record<string, string>;
   /** Where DATABASE_URL came from, if it is set. */
-  databaseFrom: "secrets" | "field" | null;
+  databaseFrom: "secrets" | "field" | "backend" | "site" | null;
   /** Both were set and differ: Deploy's field was not used. */
   fieldOverridden: boolean;
 };
@@ -35,6 +35,17 @@ export function mergeDeployEnv(secrets: Record<string, string> | undefined, data
   };
 }
 
+/**
+ * A site's variables: the project's (secrets and Deploy's field), then its environment's backend
+ * (each environment's own database, or production's), then the site's own, each over the last.
+ */
+export function layerEnv(base: DeployEnv, backend: Record<string, string> | null, site: Record<string, string> | null): DeployEnv {
+  const env = { ...base.env };
+  for (const layer of [backend, site]) for (const [k, v] of Object.entries(layer ?? {})) if (NAME.test(k) && typeof v === "string" && v) env[k] = v;
+  const databaseFrom = site?.DATABASE_URL ? "site" : backend?.DATABASE_URL ? "backend" : base.databaseFrom;
+  return { env, databaseFrom, fieldOverridden: base.fieldOverridden && databaseFrom === "field" };
+}
+
 const isPublic = (name: string) => name.startsWith("NEXT_PUBLIC_");
 
 /** The names, sorted, for the UI and the log. */
@@ -48,9 +59,14 @@ export function envSummary(names: string[]): string | null {
   return `Sends ${names.length} environment variable${names.length === 1 ? "" : "s"}: ${names.join(", ")}`;
 }
 
-/** Vercel: one project env per variable (POST /v10/projects/:id/env, upsert), read by its builds and the live app. */
-export function vercelEnvBodies(env: Record<string, string>) {
-  return envEntries(env).map(([key, value]) => ({ key, value, type: "encrypted" as const, target: ["production" as const, "preview" as const] }));
+/**
+ * Vercel: one project env per variable (POST /v10/projects/:id/env, upsert), read by its builds and
+ * the live app. A production site sets production's; the others set preview's (Vercel's deploys
+ * that aren't production build with those). Two non-production sites on one Vercel project share them.
+ */
+export function vercelEnvBodies(env: Record<string, string>, production = true) {
+  const target = production ? ["production" as const] : ["preview" as const];
+  return envEntries(env).map(([key, value]) => ({ key, value, type: "encrypted" as const, target }));
 }
 
 /**

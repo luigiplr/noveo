@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronsUpDown, LayoutGrid, LogIn, NotebookPen, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Globe, LayoutGrid, LogIn, Plus, Settings2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { openProject, refreshProjects, useFactory } from "@/ui/factory";
 import { ProjectExportMenu, ProjectSourcesDialogs } from "./ProjectSources";
-import { AllProjects, openAllProjects } from "./AllProjects";
-import { ProjectInstructionsDialog } from "./ProjectInstructions";
+import { openAllProjects } from "./AllProjects";
 import { useCollab } from "@/collab/session";
 import { openJoin, openLeave } from "./collab/joinEvents";
 import { preloadWordPressDialogs, WordPressDialogs } from "./wp/lazyWordPress";
@@ -35,7 +34,6 @@ export function ProjectSwitcher() {
   const ready = useFactory((s) => s.linuxReady);
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
-  const [instructions, setInstructions] = useState(false);
   const current = projects.find((p) => p.id === projectId);
   // The five most recently edited, the open one among them always.
   const recent = [...projects].sort((a, b) => (b.id === projectId ? 1 : 0) - (a.id === projectId ? 1 : 0) || b.updatedAt - a.updatedAt).slice(0, 5);
@@ -61,10 +59,8 @@ export function ProjectSwitcher() {
     <>
     <ProjectSourcesDialogs />
     <WordPressDialogs />
-    <AllProjects />
     <MoveProjectDialogs />
     <MemoryDialogs />
-    <ProjectInstructionsDialog open={instructions} onOpenChange={setInstructions} name={current?.name} />
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <button type="button" onPointerEnter={preloadWordPressDialogs} className="flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-ui text-foreground hover:bg-accent data-[state=open]:bg-accent">
@@ -103,8 +99,11 @@ export function ProjectSwitcher() {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <div className="px-2 pt-1.5 pb-1 text-2xs text-muted-foreground">This project</div>
-        <DropdownMenuItem onSelect={() => setInstructions(true)} className="gap-2 text-ui">
-          <NotebookPen className="size-3.5 text-muted-foreground" /> Instructions
+        <DropdownMenuItem onSelect={() => openAllProjects(current?.id)} className="gap-2 text-ui">
+          <Settings2 className="size-3.5 text-muted-foreground" /> Project settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openAllProjects(current?.id, "sites")} className="gap-2 text-ui">
+          <Globe className="size-3.5 text-muted-foreground" /> Sites
         </DropdownMenuItem>
         <ProjectExportMenu run={run} />
       </DropdownMenuContent>

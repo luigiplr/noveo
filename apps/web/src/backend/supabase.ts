@@ -20,7 +20,7 @@ export const SUPABASE_REGIONS = [
 async function call<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await netFetch(`${API}${path}`, {
     ...init,
-    headers: withDefaults({ authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) }, init.headers),
+    headers: withDefaults({ authorization: `Bearer ${token}`, ...(init.body && !(init.body instanceof FormData) ? { "content-type": "application/json" } : {}) }, init.headers),
   });
   const text = await res.text();
   if (!res.ok) {
@@ -65,3 +65,29 @@ export const supabaseQuery = (token: string, ref: string, query: string) =>
 /** Supabase's security advisor (its Splinter lints). Marked experimental by Supabase. */
 export const supabaseSecurityLints = (token: string, ref: string) =>
   call<{ lints?: unknown[] }>(token, `/projects/${encodeURIComponent(ref)}/advisors/security`).then((r) => r?.lints ?? []);
+
+/** The project's Auth settings this needs: its main address and the addresses it may send people back to. */
+export const supabaseAuthConfig = (token: string, ref: string) =>
+  call<{ site_url?: string | null; uri_allow_list?: string | null }>(token, `/projects/${encodeURIComponent(ref)}/config/auth`);
+
+export const setSupabaseAuthConfig = (token: string, ref: string, patch: { site_url?: string; uri_allow_list?: string }) =>
+  call<unknown>(token, `/projects/${encodeURIComponent(ref)}/config/auth`, { method: "PATCH", body: JSON.stringify(patch) });
+
+export type SupabaseBranch = { id: string; name: string; project_ref: string; status?: string };
+
+/** A branch of the project (Supabase branching, on paid plans): its own database and keys. */
+export const createSupabaseBranch = (token: string, ref: string, name: string) =>
+  call<SupabaseBranch>(token, `/projects/${encodeURIComponent(ref)}/branches`, { method: "POST", body: JSON.stringify({ branch_name: name, persistent: true }) });
+
+export const supabaseBranches = (token: string, ref: string) => call<SupabaseBranch[]>(token, `/projects/${encodeURIComponent(ref)}/branches`).then((b) => b ?? []);
+
+/**
+ * Deploys one Edge Function from its files (supabase/functions/<slug>/...): multipart, each file
+ * under its path in the folder, and the entry point in the metadata. Supabase bundles it.
+ */
+export async function deploySupabaseFunction(token: string, ref: string, slug: string, files: { path: string; bytes: Uint8Array }[], entry = "index.ts") {
+  const form = new FormData();
+  form.append("metadata", JSON.stringify({ entrypoint_path: entry, name: slug, verify_jwt: true }));
+  for (const f of files) form.append("file", new Blob([f.bytes as BlobPart]), f.path);
+  return call<{ id?: string; slug?: string; version?: number }>(token, `/projects/${encodeURIComponent(ref)}/functions/deploy?slug=${encodeURIComponent(slug)}`, { method: "POST", body: form });
+}

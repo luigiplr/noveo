@@ -38,6 +38,9 @@ export const fixtureGuest: Guest = {
     return SOURCE.map((f) => ({ ...f }));
   },
   hasVinext: async () => true,
+  // No migrations in the fixture app: a fixture publish never reaches a real database.
+  migrations: async () => [],
+  folder: async () => [],
   async build(kind, { ctx }): Promise<BuildOutput> {
     ctx.log("Building in Linux: node_modules/.bin/vinext build (a copy in /home/user/.v0id-deploy; the emulated CPU makes this take a few minutes)", "step");
     ctx.progress("Building", null);
@@ -107,6 +110,12 @@ export const fixtureNet: typeof fetch = async (input, init) => {
     if (path === "/v2/user") return json({ user: { id: "u_fixture", username: "ada", email: "ada@example.com", defaultTeamId: "team_fixture" } });
     if (path === "/v2/teams") return json({ teams: [{ id: "team_fixture", slug: "ada-projects", name: "Ada's projects" }, { id: "team_two", slug: "acme", name: "Acme" }] });
     if (/^\/v10\/projects\/[^/]+\/env$/.test(path) && req.method === "POST") { const { key } = await req.json(); return json({ created: { key, type: "encrypted", target: ["production", "preview"] } }, 201); }
+    // Sites: a preview's alias, Promote, Roll back, and a domain with its DNS.
+    if (/^\/v2\/deployments\/[^/]+\/aliases$/.test(path) && req.method === "POST") { const { alias } = await req.json(); return json({ uid: "al_fixture", alias, created: new Date().toISOString() }); }
+    if (/^\/v10\/projects\/[^/]+\/promote\/[^/]+$/.test(path)) return new Response(null, { status: 201 });
+    if (/^\/v1\/projects\/[^/]+\/rollback\/[^/]+$/.test(path)) return new Response(null, { status: 201 });
+    if (/^\/v10\/projects\/[^/]+\/domains$/.test(path) && req.method === "POST") { const { name } = await req.json(); return json({ name, apexName: name, projectId: "prj_fixture", verified: true }); }
+    if (/^\/v6\/domains\/[^/]+\/config$/.test(path)) return json({ configuredBy: null, misconfigured: true, recommendedIPv4: [{ rank: 1, value: ["76.76.21.21"] }], recommendedCNAME: [{ rank: 1, value: "cname.vercel-dns.com." }], acceptedChallenges: [] });
     if (path.startsWith("/v9/projects/")) return vercelProject ? json({ id: "prj_fixture", name: decodeURIComponent(path.split("/").pop()!) }) : json({ error: { code: "not_found", message: "Project not found" } }, 404);
     if (path === "/v11/projects" && req.method === "POST") { vercelProject = true; return json({ id: "prj_fixture", name: (await req.json()).name }); }
     if (path === "/v13/deployments" && req.method === "POST") {

@@ -2,9 +2,9 @@
 // ~/.local/share/noveo/harness on the Linux disk (outside the project folder, so it is never
 // part of a project's files, versions or exports). The guest fetches it itself, with the
 // disk's Node through the page's network proxy (src/guestNet.ts), so a few hundred MB never
-// pass through the page's memory. An open-source CLI comes from Noveo's own static assets,
-// packed small (scripts/pack-harness.mjs, listed in /harness/index.json); otherwise, and under
-// pnpm dev, from npm. Either is checked against its SHA-512 and lands under a temporary name, so
+// pass through the page's memory. A packed CLI comes from Noveo's own static assets
+// (scripts/pack-harness.mjs, listed in /harness/index.json); otherwise, and under pnpm dev,
+// from npm. Either is checked against its SHA-512 and lands under a temporary name, so
 // a cut or wrong download leaves nothing that looks installed.
 import * as linux from "@/linux";
 import { linuxReady } from "@/ui/factory";
@@ -131,6 +131,7 @@ export async function installCli(id: CliId) {
   const signal = running.signal;
   const pack = packFor(c);
   const total = pack?.size ?? c.download;
+  const unpacked = pack?.unpacked ?? c.installed;
   setHarnessState({ download: { id, bytes: 0, total }, error: null });
   const part = `${cliDir(c)}.part`;
   const progress = `${part}/progress`;
@@ -147,7 +148,7 @@ export async function installCli(id: CliId) {
     const script = [
       "set -e",
       // Room for the download and what it unpacks to, with some to spare.
-      `need=$(( (${total} + ${c.installed}) / 1024 + 65536 )); mkdir -p ${q(ROOT)}`,
+      `need=$(( (${total} + ${unpacked}) / 1024 + 65536 )); mkdir -p ${q(ROOT)}`,
       `free=$(df -Pk ${q(ROOT)} | awk 'NR==2 {print $4}'); if [ "$free" -lt "$need" ]; then echo "Linux needs $(( need / 1024 )) MB free for this and has $(( free / 1024 )) MB." >&2; exit 4; fi`,
       `rm -rf ${q(part)} && mkdir -p ${q(part)} && cd ${q(part)}`,
       ...(pack

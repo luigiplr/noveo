@@ -117,7 +117,7 @@ impl HostState {
     }
 
     fn grant(&self, client: &str) -> Result<Grant, (u16, String)> {
-        self.inner.lock().map_err(|_| internal("host lock poisoned"))?.grants.get(client).cloned().ok_or((403, "Choose and allow a workspace in Settings → Network first.".into()))
+        self.inner.lock().map_err(|_| internal("host lock poisoned"))?.grants.get(client).cloned().ok_or((403, "Choose and allow a workspace in Settings → Workspace first.".into()))
     }
 
     fn list(&self, client: &str, body: &[u8]) -> Result<Value, (u16, String)> {

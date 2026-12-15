@@ -14,7 +14,6 @@ import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
 import { ConnectionsSettings } from "./ConnectionsSettings";
 import { SkillsSettings } from "./SkillsSettings";
-import { ProjectInstructionsField } from "./ProjectInstructions";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { HarnessSettings } from "./harness/HarnessSettings";
@@ -88,8 +87,6 @@ function Instructions() {
         />
         <FieldDescription>Added to every chat.</FieldDescription>
       </Field>
-
-      <ProjectInstructionsField rows={4} note="For this project only." />
 
       <Field>
         <div className="flex items-center justify-between gap-2">

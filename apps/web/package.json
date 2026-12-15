@@ -120,6 +120,7 @@
     "@types/turndown": "5.0.6",
     "@vitejs/plugin-react": "6.3.0",
     "@vitejs/plugin-rsc": "0.5.39",
+    "bun-unpacker": "0.12.2",
     "chii": "1.15.5",
     "chobitsu": "1.8.6",
     "oxc-transform-react": "0.156.0",

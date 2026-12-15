@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { hostAuthorize, hostRevoke, hostStatus, type HostStatus } from "@/host";
 
-/** Settings → Network → Relay: native access is requested in Relay's own dialogs, never here. */
+/** Settings → Workspace: native access is requested in Relay's own dialogs, never here. */
 export function NativeWorkspace() {
   const [status, setStatus] = useState<HostStatus | null>(null);
   const [busy, setBusy] = useState(false);

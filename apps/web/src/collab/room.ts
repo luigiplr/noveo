@@ -29,7 +29,7 @@ import { modelLabel, providerLabel } from "@/ui/settings";
 import { chatMode, setChatMode } from "@/ui/planMode";
 import { colorsFor, myColor, savedName } from "./identity";
 import { getCollab as state, setCollab as set, setupDone, type OwnerAi, type Peer } from "./session";
-import { deriveKeys, newCode, parseCode, shortCode, type RoomKeys } from "./code";
+import { deriveKeys, newCode, parseCode, parsePairCode, shortCode, type RoomKeys } from "./code";
 import { MAX_SHARED_CHARS, looksBinary, shared } from "./paths";
 import { textEdit } from "./textEdit";
 import type { PeerLink, Transport } from "./transport";
@@ -145,12 +145,21 @@ export async function startSharing(): Promise<void> {
 /** Joins by code. quiet: connect and bring the project in without showing you yet, while an
  *  invite asks your name (announce() shows you). Linux need not be up: the project waits for it. */
 export async function join(input: string, opts: { quiet?: boolean } = {}): Promise<void> {
-  const code = parseCode(input);
-  if (!code) { set({ error: "That code doesn't look right. It's three words and three digits." }); return; }
+  const pair = parsePairCode(input);
+  let code = pair ? null : parseCode(input);
+  if (!pair && !code) { set({ error: "That code doesn't look right. It's three words and three digits, or 8 characters." }); return; }
   if (state().phase !== "idle") return;
   cancelled = false;
-  set({ phase: "joining", code, role: "guest", error: null, ended: null, join: { found: false, link: null, copied: null } });
+  set({ phase: "joining", code: pair ?? code, role: "guest", error: null, ended: null, join: { found: false, link: null, copied: null } });
   try {
+    // A phone's pairing code: the laptop answers with the session's own code (pair.ts).
+    if (pair) {
+      code = await (await import("./pair")).redeemPairing(pair);
+      if (cancelled) throw new Error("cancelled");
+      if (!code) throw new Error("not-found");
+      set({ code });
+    }
+    if (!code) throw new Error("not-found");
     const [keys] = await Promise.all([deriveKeys(code), loadTransport()]);
     s = newSession(keys, !opts.quiet);
     set({ me: person() });

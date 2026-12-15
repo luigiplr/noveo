@@ -1,7 +1,8 @@
 // Deploy credentials and per-project deploy choices, in this browser's IndexedDB only.
 // A database of its own ("v0id-deploy"), so "Forget" is one delete and nothing here is
 // ever written to the guest's disk, to localStorage, or to a log.
-import type { DeployRecord, ProjectDeployPrefs } from "./types";
+import { patchSite, sitesOf, withRecord, withSites } from "./sites.ts";
+import type { DeployRecord, ProjectDeployPrefs, Site } from "./types";
 
 const DB = "v0id-deploy";
 const SECRETS = "credentials";
@@ -84,6 +85,23 @@ export async function deployKey(fingerprint: string | undefined, env: Record<str
   return `${fingerprint}+${Array.from(sum.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * A site's own variables (Project settings › Sites): names to values, sent to that site's host on
+ * top of the project's secrets. Values are secrets, so they live here with the tokens.
+ */
+const siteVarsKey = (projectId: string, siteId: string) => `site:${projectId}:${siteId}`;
+export const siteVars = {
+  get: (projectId: string, siteId: string) => run<Record<string, string> | undefined>(SECRETS, "readonly", (s) => s.get(siteVarsKey(projectId, siteId))).then((v) => v ?? {}, () => ({})),
+  async set(projectId: string, siteId: string, vars: Record<string, string>) {
+    const clean = Object.fromEntries(Object.entries(vars).filter(([k, v]) => k && v));
+    if (Object.keys(clean).length) await run(SECRETS, "readwrite", (s) => s.put(clean, siteVarsKey(projectId, siteId)));
+    else await run(SECRETS, "readwrite", (s) => s.delete(siteVarsKey(projectId, siteId)));
+    changed();
+  },
+  /** Every site's variables of a project, when the project goes. */
+  dropAll: (projectId: string) => run(SECRETS, "readwrite", (s) => s.delete(IDBKeyRange.bound(`site:${projectId}:`, `site:${projectId}:\uffff`))),
+};
+
 const emptyPrefs = (): ProjectDeployPrefs => ({ target: null, names: {}, last: {}, ids: {} });
 
 export const projectPrefs = {
@@ -94,10 +112,26 @@ export const projectPrefs = {
   async patch(projectId: string, fn: (p: ProjectDeployPrefs) => ProjectDeployPrefs) {
     const next = fn(await projectPrefs.get(projectId));
     await run(PREFS, "readwrite", (s) => s.put(next, projectId));
+    sitesChanged(projectId);
     return next;
   },
-  async record(projectId: string, rec: DeployRecord) {
-    return projectPrefs.patch(projectId, (p) => ({ ...p, target: rec.provider, last: { ...p.last, [rec.provider]: rec } }));
+  /** The project's sites (./sites.ts), the old per-provider records read as sites. */
+  sites: (projectId: string) => projectPrefs.get(projectId).then((p) => sitesOf(p)),
+  /** Changes the sites (and the button's site) together; written as sites from then on. */
+  patchSites(projectId: string, fn: (sites: Site[], prefs: ProjectDeployPrefs) => Site[] | { sites: Site[]; primary: string | null }) {
+    return projectPrefs.patch(projectId, (p) => {
+      const out = fn(sitesOf(p), p);
+      return Array.isArray(out) ? withSites(p, out) : withSites(p, out.sites, out.primary);
+    });
   },
-  del: (projectId: string) => Promise.all([run(PREFS, "readwrite", (s) => s.delete(projectId)), projectSecrets.set(projectId, {})]).then(() => {}),
+  /** One site changed by id. */
+  patchSite: (projectId: string, siteId: string, fn: (s: Site) => Site) => projectPrefs.patchSites(projectId, (sites) => patchSite(sites, siteId, fn)),
+  /** A deploy at the top of the site's history. */
+  record: (projectId: string, siteId: string, rec: DeployRecord) => projectPrefs.patchSite(projectId, siteId, (s) => withRecord(s, rec)),
+  del: (projectId: string) => Promise.all([run(PREFS, "readwrite", (s) => s.delete(projectId)), projectSecrets.set(projectId, {}), siteVars.dropAll(projectId)]).then(() => sitesChanged(projectId)),
 };
+
+/** Sites saved: the button, the card, Project settings and the preview's address bar read again. */
+const siteListeners = new Set<(projectId: string) => void>();
+const sitesChanged = (projectId: string) => { for (const l of siteListeners) l(projectId); };
+export const onSitesChange = (l: (projectId: string) => void) => (siteListeners.add(l), () => void siteListeners.delete(l));

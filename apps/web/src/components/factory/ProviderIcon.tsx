@@ -4,7 +4,7 @@
 // passes a lab (src/ui/modelLabs.ts): meta, qwen, perplexity, nvidia. xAI has no mark here.
 import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMeta, siMistralai, siMoonshotai, siNeon, siNvidia, siOpenrouter, siPerplexity, siQwen, siSupabase, siTailscale, siVercel } from "simple-icons";
 import { MARKS } from "./providerMarks";
-import { Bell, Blocks, BookOpen, Bot, Cpu, Database, Globe, KeyRound, Network, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
+import { Bell, Blocks, BookOpen, Bot, Brain, Cpu, Database, Globe, Laptop, KeyRound, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { oauthOf } from "@/ui/oauth";
 
@@ -44,8 +44,9 @@ const GLYPHS: Record<string, LucideIcon> = {
   skills: BookOpen,
   connections: Plug,
   agent: Bot,
+  memory: Brain,
   linux: Cpu,
-  network: Network,
+  computer: Laptop,
   backend: Database,
   packages: Blocks,
   noveo: UserRound,

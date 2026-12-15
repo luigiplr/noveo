@@ -8,7 +8,7 @@ import { accountState, PRO_LIVE } from "@/account/session";
 import { getState } from "@/ui/factory/store";
 import { LOGO_PATHS, NOVEO_DOT } from "./logos";
 import { credentials, type CredentialProvider, type Credentials } from "./store";
-import type { DeployContext, DeployOutcome, DeployRecord, ProviderId } from "./types";
+import type { DeployContext, DeployOutcome, DeployRecord, ProviderId, SiteEnv } from "./types";
 
 // Noveo hosting's sites (./noveo.ts, loaded only to publish: a static import here would pull
 // fflate and modern-tar into the app's first chunk).
@@ -38,8 +38,8 @@ export type DeployTarget = {
   /** The part of the mark drawn in the accent (the Noveo mark's dot). */
   logoAccent?: string;
   logoEvenOdd?: boolean;
-  /** Where a deploy under `name` ends up, as shown before it runs. */
-  hostname(name: string, last?: DeployRecord): string;
+  /** Where a deploy under `name` ends up, as shown before it runs (`env`: the site's environment). */
+  hostname(name: string, last?: DeployRecord, env?: SiteEnv): string;
   /**
    * Where its account comes from when it isn't a saved token (Noveo hosting: the Noveo
    * account, src/account). Truthy when signed in.
@@ -59,7 +59,18 @@ export type DeployTarget = {
   liveSite?: boolean;
   /** Runs the deploy. `cred` is the saved credential, already renewed, when `needsAccount` (none with `account`). */
   deploy(ctx: DeployContext, cred: unknown): Promise<DeployOutcome>;
+  /** Puts another site's deploy (`from`, same host) live on ctx.site without building it again. */
+  promote?(ctx: DeployContext, cred: unknown, from: DeployRecord): Promise<DeployOutcome>;
+  /** Puts an earlier deploy of ctx.site live again. */
+  rollback?(ctx: DeployContext, cred: unknown, to: DeployRecord): Promise<DeployOutcome>;
+  /** Whether that deploy can go live again (Noveo keeps static versions, not server ones). */
+  rollbackable?(rec: DeployRecord): boolean;
+  /** Adds a domain to ctx.site on the host and says which DNS records to set (./domains.ts). */
+  addDomain?(ctx: DeployContext, cred: unknown, domain: string): Promise<DomainSetup>;
 };
+
+/** A domain on a host: whether it already points there, and the records to set if not. */
+export type DomainSetup = { ok: boolean; records: { type: string; name: string; value: string }[]; note?: string };
 
 export const deployTargets = new Registry<DeployTarget>("deploy target");
 
@@ -107,16 +118,34 @@ deployTargets.register({
   account: () => accountState().user,
   hostname: (name) => `${name}.${SITES_DOMAIN}`,
   deploy: async (ctx) => (await import("./noveo")).deployNoveo(ctx),
+  promote: async (ctx, _cred, from) => (await import("./noveo")).pointNoveo(ctx, from),
+  rollback: async (ctx, _cred, to) => (await import("./noveo")).pointNoveo(ctx, to),
+  rollbackable: (rec) => rec.mode === "static" && !!rec.id,
 });
 
 // Next.js, and an Expo app's web build (./vercel `vercelBuild`). The other Node frameworks keep
 // their base path at /preview in their own config files, which a host build would keep too.
 deployTargets.register({
   id: "vercel", label: "Vercel", blurb: "Full Next.js", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.vercel, kinds: ["next", "expo"],
-  hostname: (name) => `${name}.vercel.app`,
+  // Production answers at the project's name; the other environments at an alias of their own.
+  hostname: (name, _last, env) => `${env && env !== "production" ? `${name}-${env === "development" ? "dev" : env}` : name}.vercel.app`,
   async deploy(ctx, cred) {
     const [{ deployVercel }, { freshVercelCredential }] = await Promise.all([import("./vercel"), import("./vercelSignIn")]);
     return deployVercel(ctx, await freshVercelCredential(cred as Credentials["vercel"]));
+  },
+  async promote(ctx, cred, from) {
+    const [{ promoteVercel }, { freshVercelCredential }] = await Promise.all([import("./vercel"), import("./vercelSignIn")]);
+    return promoteVercel(ctx, await freshVercelCredential(cred as Credentials["vercel"]), from);
+  },
+  async rollback(ctx, cred, to) {
+    const [{ rollbackVercel }, { freshVercelCredential }] = await Promise.all([import("./vercel"), import("./vercelSignIn")]);
+    return rollbackVercel(ctx, await freshVercelCredential(cred as Credentials["vercel"]), to);
+  },
+  // Vercel rolls production back; a preview deployment is only ever its own link.
+  rollbackable: (rec) => !!rec.id,
+  async addDomain(ctx, cred, domain) {
+    const [{ addVercelDomain }, { freshVercelCredential }] = await Promise.all([import("./vercel"), import("./vercelSignIn")]);
+    return addVercelDomain(ctx, await freshVercelCredential(cred as Credentials["vercel"]), domain);
   },
 });
 

@@ -1,0 +1,42 @@
+{
+  "name": "noveo-vantage",
+  "version": "0.1.0",
+  "description": "Business reporting with a local SVG dashboard, workflow steps, editorial notes and pricing.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/saas/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-vantage"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "Vantage SaaS",
+    "image": "templates/saas/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

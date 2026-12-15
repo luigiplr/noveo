@@ -1,0 +1,142 @@
+// The card under the Publish button when a project has more than one site: each site's link and
+// state, with one action each (Update, Promote, or Copy), and Add a site. A project with one
+// site keeps today's card (./PublishCard).
+import { useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, Plus, RefreshCw, Settings2, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
+import { cancelDeploy, canPromote } from "@/deploy";
+import { ago } from "@/deploy/publishPlan";
+import { ENV_LABEL, liveOf, newerElsewhere, promoteSource } from "@/deploy/sites";
+import { siteRunOf, useDeployRun } from "@/deploy/state";
+import { useSyncStatus } from "@/deploy/sync";
+import type { DeployRecord, Site } from "@/deploy/types";
+import { cn } from "@/ui/utils";
+
+export type SiteActions = {
+  update: (site: Site, allowDrops?: boolean) => void;
+  promote: (site: Site, from: DeployRecord, allowDrops?: boolean) => void;
+  add: () => void;
+  settings: () => void;
+};
+
+/** Re-renders every half minute, for "2 min ago". */
+function useNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+export function SitesCard({ projectId, sites, primary, changed, linuxReady, actions }: {
+  projectId: string;
+  sites: Site[];
+  primary: string | null;
+  changed: Record<string, boolean>;
+  linuxReady: boolean;
+  actions: SiteActions;
+}) {
+  const live = sites.filter((s) => liveOf(s)).length;
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2 px-1 pb-1">
+        <span className="flex-1 text-xs text-muted-foreground">{live ? `Live in ${live} ${live === 1 ? "place" : "places"}` : "Not published yet"}</span>
+        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Sites settings" title="Sites settings" onClick={actions.settings}>
+          <Settings2 className="size-3.5" />
+        </Button>
+      </div>
+      {sites.map((s) => (
+        <SiteRow key={s.id} projectId={projectId} site={s} sites={sites} primary={s.id === primary} changed={!!changed[s.id]} linuxReady={linuxReady} actions={actions} />
+      ))}
+      <div className="mt-1.5 flex gap-1.5 border-t pt-2">
+        <Button size="sm" variant="outline" className="flex-1" onClick={actions.add}><Plus className="size-3.5" /> Add a site</Button>
+      </div>
+    </div>
+  );
+}
+
+function SiteRow({ projectId, site, sites, primary, changed, linuxReady, actions }: {
+  projectId: string;
+  site: Site;
+  sites: Site[];
+  primary: boolean;
+  changed: boolean;
+  linuxReady: boolean;
+  actions: SiteActions;
+}) {
+  const now = useNow();
+  const run = useDeployRun((s) => siteRunOf(s, projectId, site.id));
+  const error = useDeployRun((s) => (siteRunOf(s, projectId, site.id) === "error" ? s.error : null));
+  const phase = useDeployRun((s) => s.phase);
+  const action = useDeployRun((s) => s.action);
+  const syncing = useSyncStatus().sites[site.id]?.state;
+  const last = liveOf(site);
+  const url = last?.url;
+  const newer = site.env === "production" ? newerElsewhere(sites, site) : undefined;
+  const from = newer && canPromote(site.provider) ? promoteSource(sites, site) : null;
+  const sick = last?.health && !last.health.ok;
+
+  const sub =
+    run === "running" ? phase || "Publishing" :
+    run === "queued" ? "Waits for the deploy before it" :
+    error ? error.message :
+    !last ? "Not published yet" :
+    sick ? `Answered ${last.health?.status ?? "nothing"} after its last deploy` :
+    changed ? `Changes since ${ago(last.at, now)}` :
+    from ? `Live ${ago(last.at, now)} · ${ENV_LABEL[from.site.env]} is newer` :
+    syncing === "synced" || site.updates === "change" ? "In sync" :
+    `Live ${ago(last.at, now)}`;
+
+  return (
+    <div className={cn("flex items-center gap-2.5 rounded-md px-2 py-2", primary && "bg-accent/60")}>
+      <span className="flex w-3 shrink-0 justify-center">
+        {run === "running" ? <Spinner className="size-3 text-agent" /> :
+          error || sick ? <StatusDot tone="error" /> :
+          site.updates === "change" ? <RefreshCw aria-label="Kept in sync" className="size-3 text-ok" /> :
+          changed ? <span aria-label="Changes waiting" className="size-1.5 rounded-full bg-agent" /> :
+          last ? <StatusDot tone="ok" /> : <span className="size-1.5 rounded-full bg-muted-foreground/40" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        {url ? (
+          <a href={url} target="_blank" rel="noreferrer" className="block truncate font-mono text-xs font-medium underline-offset-2 hover:underline">{url.replace(/^https:\/\//, "")}</a>
+        ) : (
+          <span className="block truncate font-mono text-xs font-medium">{site.name}</span>
+        )}
+        <span className={cn("block truncate text-2xs text-muted-foreground", (error || sick) && "text-destructive")} title={sub}>
+          {ENV_LABEL[site.env]}{primary ? " · default" : ""} · {sub}
+        </span>
+      </div>
+      {run === "running" ? (
+        <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={cancelDeploy}><Square className="size-2.5 fill-current" /> Stop</Button>
+      ) : error?.code === "drops" ? (
+        <Button size="xs" variant="outline" className="shrink-0" onClick={() => (from && action === "promote" ? actions.promote(site, from.rec, true) : actions.update(site, true))}>Run it anyway</Button>
+      ) : changed || !last || error ? (
+        <Button size="xs" variant={primary ? "default" : "outline"} className="shrink-0" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>
+          {!last ? "Publish" : error ? "Try again" : "Update"}
+        </Button>
+      ) : from ? (
+        <Button size="xs" variant="outline" className="shrink-0" onClick={() => actions.promote(site, from.rec)}>Promote</Button>
+      ) : url ? (
+        <span className="flex shrink-0">
+          <CopyIcon url={url} />
+          <Button asChild size="icon-xs" variant="ghost" className="text-muted-foreground">
+            <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${url.replace(/^https:\/\//, "")}`}><ExternalLink className="size-3.5" /></a>
+          </Button>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function CopyIcon({ url }: { url: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Copy link"
+      onClick={() => void navigator.clipboard?.writeText(url).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}>
+      {done ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
+    </Button>
+  );
+}

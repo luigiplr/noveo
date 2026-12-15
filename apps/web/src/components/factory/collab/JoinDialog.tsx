@@ -42,7 +42,7 @@ export function JoinDialog() {
       <DialogContent size="sm" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>Join a session</DialogTitle>
-          <DialogDescription>Enter the code someone shared with you.</DialogDescription>
+          <DialogDescription>Enter the code someone shared with you, or the 8-character code from your computer.</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
           {busy ? <Steps /> : (
@@ -61,7 +61,7 @@ export function JoinDialog() {
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && valid && linuxReady) go(); }}
-                  placeholder="kite-482-lamp-river"
+                  placeholder="kite-482-lamp-river or 7K2M 9QXD"
                   spellCheck={false}
                   className="h-12 font-mono text-heading tracking-wide text-foreground"
                 />

@@ -9,9 +9,12 @@ import { setEnv as writeEnv } from "@/envFile";
 import type { HostTool } from "@/tools/types";
 import { backends } from "./registry";
 import { freshToken, storeCredential } from "./credential";
-import { ENV_NAMES, envFor, migrationPath, rowsText, SUPABASE_FILES, SUPABASE_PACKAGES, type BackendLink, type BackendProvider } from "./format";
+import { ENV_NAMES, envFor, migrationPath, rowsText, SUPABASE_FILES, SUPABASE_PACKAGES, tabLink, type BackendLink, type BackendProvider } from "./format";
 
-export const BACKEND_EVENT = "noveo:backend";
+import { BACKEND_EVENT, readLink } from "./link";
+import { CREATE_TRACKING, TRACKING_TABLE } from "@/deploy/migrationsPlan";
+
+export { BACKEND_EVENT };
 const linkKey = (project: string) => `backend.link.${project}`;
 const project = () => openProjectId() ?? "default";
 const changed = () => window.dispatchEvent(new Event(BACKEND_EVENT));
@@ -25,7 +28,7 @@ export async function saveToken(p: BackendProvider, token: string) {
 }
 
 /** The open project's backend, or null. */
-export const currentLink = (p = project()) => kv.get<BackendLink>(linkKey(p)).then((l) => l ?? null).catch(() => null);
+export const currentLink = (p = project()) => readLink(p);
 
 /** Steps the card shows while it connects. */
 export type Step = (text: string) => void;
@@ -54,7 +57,7 @@ export async function connectSupabase(token: string, link: BackendLink, step: St
   const anon = await supabaseAnonKey(token, link.id, signal);
   step("Adding the keys");
   await setEnv(envFor(link, anon));
-  await kv.set(linkKey(project()), link);
+  await kv.set(linkKey(project()), { ...link, anonKey: anon });
   changed();
   for (const [path, text] of Object.entries(SUPABASE_FILES)) if ((await readFile(path)) === null) await writeFile(path, text);
   if (!(await hasPackages(SUPABASE_PACKAGES))) {
@@ -123,7 +126,10 @@ export async function backendTools(fileChanged: (path: string) => void): Promise
       if (!now || now.provider !== link.provider || now.id !== link.id) return "That backend isn't connected any more.";
       const text = String(sql ?? "").trim();
       if (!text) return "No SQL given.";
-      const rows = await backend.sql.run(now, await savedToken(now.provider), text);
+      const token = await savedToken(now.provider);
+      // The tab's database: Development's own while the tab uses it, else the linked one.
+      const db = tabLink(now);
+      const rows = await backend.sql.run(db, token, text);
       // Saved once it has run, so a failed change leaves no file behind.
       let saved = "";
       if (name?.trim()) {
@@ -131,6 +137,9 @@ export async function backendTools(fileChanged: (path: string) => void): Promise
         await writeFile(path, text + "\n");
         fileChanged(path);
         saved = `Saved ${path}.\n`;
+        // Counted as applied on this database, so publishing (src/deploy/data.ts) doesn't run it again.
+        const file = path.slice(path.lastIndexOf("/") + 1).replace(/'/g, "''");
+        await backend.sql.run(db, token, CREATE_TRACKING).then(() => backend.sql.run(db, token, `insert into ${TRACKING_TABLE} (name) values ('${file}') on conflict do nothing`)).catch(() => {});
       }
       return saved + rowsText(rows);
     },

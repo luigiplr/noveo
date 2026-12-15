@@ -565,6 +565,9 @@ importers:
       '@vitejs/plugin-rsc':
         specifier: 0.5.39
         version: 0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))(uglify-js@3.19.3)))(react@19.3.1)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.4))
+      bun-unpacker:
+        specifier: 0.12.2
+        version: 0.12.2
       chii:
         specifier: 1.15.5
         version: 1.15.5(bufferutil@4.2.0)(supports-color@8.1.1)
@@ -4255,6 +4258,11 @@ packages:
   bufferutil@4.2.0:
     resolution: {integrity: sha512-gyy58jET9kst2IGyBKb96a4Y2bPGTHXGyCd0/1eqIV3hr1Sz3VxtA8n7bXh8fLIuE2K6Z0Upax5a5Msx+HU1IQ==}
     engines: {node: '>=6.14.2'}
+
+  bun-unpacker@0.12.2:
+    resolution: {integrity: sha512-h+faxLSrroYOIg2DlKThNQNJ4PrjvophU+553xyzk/+GpwT7t5ZbfNLqv9MvR2H5oZBby3zVxr6yTVZAuDU4PQ==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   bytes@3.1.2:
     resolution: {integrity: sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==}
@@ -10130,6 +10138,8 @@ snapshots:
     dependencies:
       node-gyp-build: 4.8.4
     optional: true
+
+  bun-unpacker@0.12.2: {}
 
   bytes@3.1.2: {}
 

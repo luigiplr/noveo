@@ -1,0 +1,42 @@
+{
+  "name": "noveo-form-function",
+  "version": "0.1.0",
+  "description": "Searchable editorial blog with category filters and seven static long-form articles.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/blog/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-form-function"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "Form & Function Journal",
+    "image": "templates/blog/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

@@ -1,31 +1,38 @@
-// What the Publish button does on a click, and the "Published 2 min ago" wording (src/deploy/publishPlan.ts).
+// What the Publish button does on a click, and the "Published 2 min ago" wording
+// (src/deploy/sites.ts publishPlan, src/deploy/publishPlan.ts).
 //   node --test scripts/publish-plan.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, changedSince, publishPlan } from "../src/deploy/publishPlan.ts";
+import { ago, changedSince } from "../src/deploy/publishPlan.ts";
+import { publishPlan, sitesOf } from "../src/deploy/sites.ts";
 
 const rec = { provider: "vercel", url: "https://my-app.vercel.app", at: 1000, hash: "abc" };
 const prefs = (over = {}) => ({ target: "vercel", names: { vercel: "my-app" }, last: { vercel: rec }, ids: {}, ...over });
+const plan = (p, ...rest) => publishPlan(sitesOf(p), p?.primary, ...rest);
 const yes = () => true;
+const HOSTS = ["noveo", "vercel", "cloudflare", "railway"];
 
 test("never published: pick a host", () => {
-  assert.deepEqual(publishPlan(null, yes), { kind: "pick" });
-  assert.deepEqual(publishPlan(prefs({ target: null }), yes), { kind: "pick" });
-  assert.deepEqual(publishPlan(prefs({ last: {} }), yes), { kind: "pick" });
+  assert.deepEqual(plan(null, yes), { kind: "pick" });
+  assert.deepEqual(plan(prefs({ last: {} }), yes), { kind: "pick" });
 });
 
 test("a download is not a host", () => {
-  assert.deepEqual(publishPlan(prefs({ target: "zip", last: { zip: { ...rec, provider: "zip" } } }), yes), { kind: "pick" });
+  assert.deepEqual(plan(prefs({ target: "zip", last: { zip: { ...rec, provider: "zip" } } }), yes, undefined, HOSTS), { kind: "pick" });
 });
 
-test("published: update the same place, under the same name", () => {
-  assert.deepEqual(publishPlan(prefs(), yes), { kind: "update", provider: "vercel", name: "my-app", last: rec });
-  assert.equal(publishPlan(prefs({ names: {} }), yes).name, "my-app");
+test("published: update the same site, under the same name", () => {
+  const p = plan(prefs(), yes);
+  assert.equal(p.kind, "update");
+  assert.equal(p.site.id, "vercel");
+  assert.equal(p.site.name, "my-app");
+  assert.deepEqual(p.last, rec);
+  assert.equal(plan(prefs({ names: {} }), yes).site.name, "my-app");
 });
 
 test("a forgotten token or an unreachable host goes back to the picker", () => {
-  assert.equal(publishPlan(prefs(), () => false).kind, "pick");
-  assert.equal(publishPlan(prefs(), yes, () => false).kind, "pick");
+  assert.equal(plan(prefs(), () => false).kind, "pick");
+  assert.equal(plan(prefs(), yes, () => false).kind, "pick");
 });
 
 test("changes since the last publish", () => {

@@ -39,9 +39,14 @@ export async function railwayConnect(net: typeof fetch, token: string): Promise<
 
 type Ids = { projectId: string; environmentId: string; serviceId: string; domain?: string };
 
+/** The Railway ids, on the site being deployed. */
+const saveIds = (ctx: DeployContext, railway: Ids) =>
+  ctx.site ? projectPrefs.patchSite(ctx.projectId, ctx.site.id, (s) => ({ ...s, ids: { ...s.ids, railway } })) : projectPrefs.patch(ctx.projectId, (x) => ({ ...x, ids: { ...x.ids, railway } }));
+
 async function ensureProject(ctx: DeployContext, cred: Credentials["railway"]): Promise<Ids> {
   const { net, signal, log } = ctx;
-  const saved = (await projectPrefs.get(ctx.projectId)).ids.railway;
+  // Each site keeps its own Railway project (sites read from old prefs carry theirs over).
+  const saved = ctx.site ? (await projectPrefs.sites(ctx.projectId)).find((s) => s.id === ctx.site!.id)?.ids?.railway : (await projectPrefs.get(ctx.projectId)).ids.railway;
   if (saved) {
     const ok = await gql<{ project: { id: string; services: { edges: { node: { id: string } }[] } } | null }>(
       net, cred.token, `query($id: String!) { project(id: $id) { id services { edges { node { id } } } } }`, { id: saved.projectId }, signal,
@@ -65,7 +70,7 @@ async function ensureProject(ctx: DeployContext, cred: Credentials["railway"]): 
     net, cred.token, `mutation($input: ServiceCreateInput!) { serviceCreate(input: $input) { id } }`, { input: { projectId: p.projectCreate.id, name: "web" } }, signal,
   );
   const ids = { projectId: p.projectCreate.id, environmentId: env.id, serviceId: s.serviceCreate.id };
-  await projectPrefs.patch(ctx.projectId, (x) => ({ ...x, ids: { ...x.ids, railway: ids } }));
+  await saveIds(ctx, ids);
   log(`Created Railway project "${ctx.name}" with a service "web".`, "ok");
   return ids;
 }
@@ -119,7 +124,7 @@ export async function deployRailway(ctx: DeployContext, cred: Credentials["railw
       net, cred.token, `mutation($input: ServiceDomainCreateInput!) { serviceDomainCreate(input: $input) { domain } }`, { input: { environmentId: ids.environmentId, serviceId: ids.serviceId } }, signal,
     ).then((d) => d.serviceDomainCreate.domain, (e) => { log(`Couldn't add a public domain: ${(e as Error).message}`, "warn"); return undefined; });
   }
-  if (domain) await projectPrefs.patch(ctx.projectId, (x) => ({ ...x, ids: { ...x.ids, railway: { ...ids, domain } } }));
+  if (domain) await saveIds(ctx, { ...ids, domain });
 
   ctx.progress("Building on Railway", null);
   const seen = new Set<string>();

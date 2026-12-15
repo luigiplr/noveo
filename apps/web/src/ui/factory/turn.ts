@@ -88,6 +88,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   if (why) return why;
   const s = getState().settings;
   const route = routeOf(s)!;
+  const memoryProjectId = getState().projectId ?? "default";
   // Visual edit: the element picked in the preview goes with the message, as text and a crop.
   const picked = resume ? null : takePick();
   if (picked) {
@@ -225,15 +226,15 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
   // search_docs looks in this kind's docs (src/mcp/docsSearch.ts).
   void import("@/mcp/docsSearch").then((m) => m.setDocsKind(kind));
-  const guides = `${kind}\0${await import("@/skillsCatalog").then((m) => m.guidesPrompt(kind))}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}\0${await import("@/host").then((m) => m.hostSignature()).catch(() => "offline")}`;
+  const guides = `${kind}\0${await import("@/skillsCatalog").then((m) => m.guidesPrompt(kind))}\0${await agentConfigKey()}\0${await loadInstructions(getState().projectId ?? "default")}\0${await import("@/backend/connect").then((m) => m.backendPrompt()).catch(() => "")}\0${await import("@/host").then((m) => m.hostSignature()).catch(() => "offline")}\0${await import("@/agentMemory/store").then((m) => m.memoryAgentKey()).catch(() => "off")}`;
   const servers = `${await import("@/mcp/userServers").then((m) => m.serversSignature()).catch(() => "")}\0${await import("@/ext/agentTools").then((m) => m.extensionsSignature()).catch(() => "")}`;
   if (chatAgent.pair && (agentGuides !== guides || agentServers !== servers)) dropAgent();
   agentGuides = guides;
   agentServers = servers;
-  const { makeAgent, runTurn } = await agentModule();
+  const { makeAgent, runTurn, askSmall } = await agentModule();
   // A turn carrying on after a reload starts from the conversation with its steps so far in it.
   if (resume) dropAgent();
-  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, s.effort);
+  chatAgent.pair ??= await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, s.effort, memoryProjectId);
   // This turn's agent, even if agentPair is reset meanwhile (the relay check, a settings change).
   let pair = chatAgent.pair;
   controller = new AbortController();
@@ -245,10 +246,12 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   const t0 = performance.now();
   // "/<command> <arguments>" for an installed package's prompt: the agent gets the prompt itself (src/ext/prompts.ts).
   const packagePrompt = !resume && text.startsWith("/") ? await import("@/ext/prompts").then((m) => m.expandPromptCommand(text)).catch(() => null) : null;
+  // Relevant long-term memories travel with this request only; search and storage stay local.
+  const recalled = resume ? "" : await import("@/agentMemory/recall").then((m) => m.memoryPrompt(memoryProjectId, text)).catch(() => "");
   // Attached files go along as text, each in its own fenced block.
   // What Claude Code, Codex, OpenCode or pi did since fx's last turn (src/harness/handoff.ts).
-  const handoff = resume ? "" : await import("@/harness/handoff").then((m) => m.fxHandoff(getState().projectId ?? "default")).catch(() => "");
-  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``), handoff].filter(Boolean).join("\n\n");
+  const handoff = resume ? "" : await import("@/harness/handoff").then((m) => m.fxHandoff(memoryProjectId)).catch(() => "");
+  const withFiles = [resume ? "" : takeRestoredNote(), resume ? "" : modeNote(mode), recalled, packagePrompt ?? text, ...files.map((f) => `${f.name}:\n\`\`\`\n${f.text}\n\`\`\``), handoff].filter(Boolean).join("\n\n");
   const prompt = resume ? resume.prompt : images.length
     ? [...(withFiles ? [{ type: "text" as const, text: withFiles }] : []), ...images.map((im) => ({ type: "image" as const, data: im.data, mimeType: im.mimeType }))]
     : withFiles;
@@ -272,7 +275,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // Nothing ran: rebuild once without it and replay from before the prompt.
     if (r.error?.code === "LIBFX_MODEL_UNSUPPORTED_EFFORT" && s.effort && getState().chat.length === since) {
       dropAgent();
-      chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, undefined);
+      chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, resume ? resume.checkpoint : chatAgent.savedCheckpoint, kind, undefined, memoryProjectId);
       r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
     }
     // libfx refused the saved conversation before doing anything: carry on from its finished
@@ -284,7 +287,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
           console.warn("[factory] the saved conversation was refused; starting from", cp ? "its finished turns" : "a fresh one");
           dropAgent();
           chatAgent.savedCheckpoint = cp;
-          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind, s.effort);
+          chatAgent.pair = pair = await makeAgent(route, s.model.trim(), ui, getState().turboReady, cp, kind, s.effort, memoryProjectId);
           r = await runTurn(pair.session(), rec.turn(prompt), ui, controller.signal);
           if (!r.error || !repair.isJournalError(r.error) || getState().chat.length !== since) break;
         }
@@ -339,6 +342,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       if (meta && meta.kind === "meta") { patchItem(meta.id, { checkpoint: commit.sha }); void kv.set(chatKey("items"), getState().chat).catch(() => {}); }
       void (await import("../checkpoints")).checkpointTurn(getState().projectId ?? "default", commit.sha, text);
     }
+    // A bounded background pass may merge overlapping memories; it never holds up this reply.
+    void import("@/agentMemory/dream").then((m) => m.dreamMemories(memoryProjectId, (instructions, prompt) => askSmall(route, s.model.trim(), instructions, prompt), true)).catch((e) => console.warn("[memory] cleanup failed", e));
   }
   return null;
 }

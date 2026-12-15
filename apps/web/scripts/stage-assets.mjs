@@ -7,8 +7,8 @@
 //   newest KEEP versions: the current one, and the previous one so a tab opened before the
 //   deploy can still read the disk it booted. /unk/disk.json is the newest one's manifest.
 // - dist-harness/<id>-<version>/ (scripts/pack-harness.mjs, run here when a version is missing)
-//   → dist/client/harness/, with /harness/index.json listing them: the open-source CLI
-//   harnesses, packed small, for the guest to download (src/harness/install.ts).
+//   → dist/client/harness/, with /harness/index.json listing them: the CLI harnesses,
+//   packed small, for the guest to download (src/harness/install.ts).
 // - `_headers`: the security headers on every asset and the cache policy by path
 //   (worker/headers.ts), after vinext's own rules.
 //
@@ -66,7 +66,7 @@ cpSync(join(disks, keep.at(-1), "disk.json"), join(unk, "disk.json"));
   for (const n of want) {
     place(join(packs, n), join(out, n));
     const ix = JSON.parse(readFileSync(join(packs, n, "index.json"), "utf8"));
-    index[ix.id] = { version: ix.version, base: `/harness/${n}/`, size: ix.size, sha512: ix.sha512, parts: ix.parts, windowLog: ix.windowLog };
+    index[ix.id] = { version: ix.version, base: `/harness/${n}/`, size: ix.size, unpacked: ix.unpacked, sha512: ix.sha512, parts: ix.parts, windowLog: ix.windowLog };
   }
   writeFileSync(join(out, "index.json"), JSON.stringify(index));
   console.log(`staged the packed harnesses (${want.join(", ")}) into dist/client/harness`);

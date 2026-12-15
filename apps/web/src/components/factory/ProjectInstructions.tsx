@@ -1,8 +1,7 @@
 // "Project instructions": one text per project that every agent reads (src/projectInstructions.ts).
-// The same field opens from the project menu (a dialog) and sits in Settings → Agent.
+// Edited inside the project's details in All projects (ProjectSettings.tsx).
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useFactory } from "@/ui/factory";
@@ -12,8 +11,9 @@ import { cn } from "@/ui/utils";
 const PLACEHOLDER = "How this project should look, sound and behave. The agent reads this every time.";
 
 /** The open project's instructions, saved a moment after typing stops (and when the field goes). */
-export function ProjectInstructionsField({ rows = 8, autoFocus = false, label = true, note }: { rows?: number; autoFocus?: boolean; label?: boolean; note?: string }) {
-  const id = useFactory((s) => s.projectId) ?? "default";
+export function ProjectInstructionsField({ rows = 8, autoFocus = false, label = true, note, projectId }: { rows?: number; autoFocus?: boolean; label?: boolean; note?: string; projectId?: string }) {
+  const openId = useFactory((s) => s.projectId);
+  const id = projectId ?? openId ?? "default";
   const [text, setText] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const last = useRef("");
@@ -70,18 +70,3 @@ export function ProjectInstructionsField({ rows = 8, autoFocus = false, label = 
   );
 }
 
-export function ProjectInstructionsDialog({ open, onOpenChange, name }: { open: boolean; onOpenChange: (o: boolean) => void; name?: string }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg">
-        <DialogHeader>
-          <DialogTitle>Project instructions</DialogTitle>
-          <DialogDescription>{name ? `For ${name} only. Saved as you type.` : "For this project only. Saved as you type."}</DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {open && <ProjectInstructionsField rows={10} autoFocus label={false} />}
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
-  );
-}

@@ -99,6 +99,7 @@ async function dropProject(id: string) {
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
   void import("../checkpoints").then((m) => m.dropCheckpoints(id)).catch(() => {});
   void import("@/envFile").then((m) => m.dropLegacyEnv(id)).catch(() => {});
+  void import("@/agentMemory/store").then((m) => m.clearAgentMemories(id, "project")).catch(() => {});
   // A WordPress project's site lives in wp.noveo.dev's storage (reached only if this tab opened it).
   void import("@/wp/host").then((w) => w.forgetSite(id)).catch(() => {});
   const { clearFx } = await import("../fxHost");

@@ -1,14 +1,15 @@
-// The card under the Publish button: the live link with Copy, Open and a QR code, when it was
-// published, and Update. A running publish shows its steps; a failed one its reason.
+// The card under the Publish button for a project with one site: the live link with Copy, Open
+// and a QR code, when it was published, and Update. A running publish shows its steps; a failed
+// one its reason. With more sites, ./SitesCard lists them all.
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Settings2, Square } from "lucide-react";
+import { Check, Copy, ExternalLink, Plus, Settings2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cancelDeploy } from "@/deploy";
 import { useDeployEnvNames } from "@/deploy/env";
 import { envSummary } from "@/deploy/envVars";
 import { ago } from "@/deploy/publishPlan";
-import { useDeployRun } from "@/deploy/state";
-import type { DeployRecord, ProviderId } from "@/deploy/types";
+import { siteRunOf, useDeployRun } from "@/deploy/state";
+import type { DeployRecord, Site } from "@/deploy/types";
 import { cn } from "@/ui/utils";
 import { Logo } from "./Logo";
 import { Spinner } from "@/components/ui/spinner";
@@ -58,34 +59,39 @@ function useNow() {
   return now;
 }
 
-export function PublishCard({ provider, last, projectId, changed, linuxReady, onUpdate, onSettings }: {
-  provider: ProviderId;
+export function PublishCard({ site, last, projectId, changed, linuxReady, onUpdate, onSettings, onAdd }: {
+  site: Site;
   last: DeployRecord;
   projectId: string;
   changed: boolean;
   linuxReady: boolean;
-  onUpdate: () => void;
+  onUpdate: (allowDrops?: boolean) => void;
   onSettings: () => void;
+  onAdd: () => void;
 }) {
   const now = useNow();
-  const mine = useDeployRun((s) => s.projectId === projectId && s.provider === provider);
+  const mine = useDeployRun((s) => siteRunOf(s, projectId, site.id));
   const status = useDeployRun((s) => s.status);
   const phase = useDeployRun((s) => s.phase);
   const fraction = useDeployRun((s) => s.fraction);
   const error = useDeployRun((s) => s.error);
   const running = status === "running";
-  const ownRun = mine && running;
-  const failed = mine && status === "error";
+  const ownRun = mine === "running";
+  const failed = mine === "error";
   const url = last.url;
-  const envLine = envSummary(useDeployEnvNames(projectId, status));
+  const envLine = envSummary(useDeployEnvNames(projectId, status, site));
+  const sick = last.health && !last.health.ok;
 
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <Logo provider={provider} className="size-3.5 text-muted-foreground" />
+        <Logo provider={site.provider} className="size-3.5 text-muted-foreground" />
         <span className="text-xs text-muted-foreground">Live at</span>
         <span className="flex-1" />
-        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Publish settings" title="Publish settings" onClick={onSettings}>
+        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Add a site" title="Add a site" onClick={onAdd}>
+          <Plus className="size-3.5" />
+        </Button>
+        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Sites settings" title="Sites settings" onClick={onSettings}>
           <Settings2 className="size-3.5" />
         </Button>
       </div>
@@ -100,7 +106,7 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
           <Button asChild size="sm" variant="outline" className="justify-start">
             <a href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open</a>
           </Button>
-          <span className="mt-auto truncate text-2xs text-muted-foreground">Published {ago(last.at, now)}</span>
+          <span className={cn("mt-auto truncate text-2xs text-muted-foreground", sick && "text-destructive")}>{sick ? `Answered ${last.health?.status ?? "nothing"} after publishing` : `Published ${ago(last.at, now)}`}</span>
         </div>
       </div>
 
@@ -124,13 +130,13 @@ export function PublishCard({ provider, last, projectId, changed, linuxReady, on
         <div className="space-y-2">
           <p className="truncate text-xs text-destructive" title={error.message}>{error.message}</p>
           <div className="flex gap-1.5">
-            <Button size="sm" className="flex-1" onClick={onUpdate} disabled={!linuxReady}>Try again</Button>
+            {error.code === "drops" ? <Button size="sm" className="flex-1" onClick={() => onUpdate(true)} disabled={!linuxReady}>Run it anyway</Button> : <Button size="sm" className="flex-1" onClick={() => onUpdate()} disabled={!linuxReady}>Try again</Button>}
             <Button size="sm" variant="ghost" onClick={onSettings}>Details</Button>
           </div>
         </div>
       ) : (
-        <Button size="sm" className="w-full" variant={changed ? "default" : "outline"} onClick={onUpdate} disabled={!changed || !linuxReady || running}>
-          {!linuxReady && changed ? <><Spinner /> Starting Linux…</> : running ? "Another publish is running" : changed ? "Update" : "Up to date"}
+        <Button size="sm" className="w-full" variant={changed ? "default" : "outline"} onClick={() => onUpdate()} disabled={!changed || !linuxReady || running || mine === "queued"}>
+          {!linuxReady && changed ? <><Spinner /> Starting Linux…</> : mine === "queued" ? "Waiting its turn" : running ? "Another publish is running" : changed ? "Update" : "Up to date"}
         </Button>
       )}
       {envLine && <p className="-mt-1 truncate text-2xs text-muted-foreground" title={envLine}>{envLine}</p>}

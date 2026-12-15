@@ -2,11 +2,11 @@
 // card above the composer (PublishRequestCard) answers it. Nothing goes out without a click;
 // "Not now", a new chat or a stopped turn all answer no.
 import { useSyncExternalStore } from "react";
-import type { ProviderId } from "./types";
+import type { ProviderId, SiteEnv } from "./types";
 
 export type PublishAsk =
   /** Publish (or update) to a connected target. */
-  | { kind: "publish"; target: ProviderId; projectName: string; host: string; update: boolean; pick?: string[] }
+  | { kind: "publish"; target: ProviderId; projectName: string; host: string; update: boolean; pick?: string[]; env?: SiteEnv; promote?: string }
   /** The target needs setting up in Publish first (an account, the Relay, a linked site). */
   | { kind: "setup"; target: ProviderId; projectName: string; reason: string };
 
@@ -43,5 +43,5 @@ export function answerPublish(id: number, answer: PublishAnswer) {
 /** The oldest request still waiting, for the card. */
 export const usePublishRequest = () => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => queue[0] ?? null);
 
-/** Opens the Publish dialog (the top bar's DeployButton listens), for a target that needs setting up. */
+/** Opens the Publish dialog (the top bar's DeployButton listens), for a target that needs setting up; detail { add: true } opens Add a site. */
 export const OPEN_PUBLISH_EVENT = "noveo:open-publish";

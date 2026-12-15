@@ -2,7 +2,7 @@
 //   node --test scripts/deploy-env.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildEnv, cloudflareBindings, envSummary, mergeDeployEnv, railwayVariables, shellEnv, vercelEnvBodies } from "../src/deploy/envVars.ts";
+import { buildEnv, cloudflareBindings, envSummary, layerEnv, mergeDeployEnv, railwayVariables, shellEnv, vercelEnvBodies } from "../src/deploy/envVars.ts";
 
 const SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "eyJanon" };
 const NEON = "postgres://u:pw@ep-1.neon.tech/db";
@@ -19,12 +19,23 @@ test("empty values and names that aren't variables are left out", () => {
   assert.deepEqual(mergeDeployEnv({ EMPTY: "", "bad-name": "x", lower: "y", OK_1: "z" }).env, { OK_1: "z" });
 });
 
-test("Vercel: one encrypted project env each, for production and preview", () => {
+test("Vercel: one encrypted project env each, for the site's environment", () => {
   assert.deepEqual(vercelEnvBodies({ ...SUPABASE, DATABASE_URL: NEON }), [
-    { key: "DATABASE_URL", value: NEON, type: "encrypted", target: ["production", "preview"] },
-    { key: "NEXT_PUBLIC_SUPABASE_ANON_KEY", value: "eyJanon", type: "encrypted", target: ["production", "preview"] },
-    { key: "NEXT_PUBLIC_SUPABASE_URL", value: "https://abc.supabase.co", type: "encrypted", target: ["production", "preview"] },
+    { key: "DATABASE_URL", value: NEON, type: "encrypted", target: ["production"] },
+    { key: "NEXT_PUBLIC_SUPABASE_ANON_KEY", value: "eyJanon", type: "encrypted", target: ["production"] },
+    { key: "NEXT_PUBLIC_SUPABASE_URL", value: "https://abc.supabase.co", type: "encrypted", target: ["production"] },
   ]);
+  assert.deepEqual(vercelEnvBodies({ A: "1" }, false), [{ key: "A", value: "1", type: "encrypted", target: ["preview"] }]);
+});
+
+test("a site's variables: the project's, then its environment's backend, then its own", () => {
+  const base = mergeDeployEnv({ ...SUPABASE, DATABASE_URL: NEON, KEEP: "k" });
+  const branch = "postgres://u:pw@ep-preview.neon.tech/db";
+  const out = layerEnv(base, { DATABASE_URL: branch }, { KEEP: "site", EMPTY: "" });
+  assert.deepEqual(out.env, { ...SUPABASE, DATABASE_URL: branch, KEEP: "site" });
+  assert.equal(out.databaseFrom, "backend");
+  assert.equal(layerEnv(base, null, { DATABASE_URL: "postgres://mine/db" }).databaseFrom, "site");
+  assert.deepEqual(layerEnv(base, null, null), base);
 });
 
 test("Cloudflare: NEXT_PUBLIC_* as plain vars, the rest as secrets", () => {

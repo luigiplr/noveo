@@ -43,3 +43,19 @@ test("migration files and rows", () => {
   assert.equal(rowsText([]), "Done. No rows.");
   assert.match(rowsText(Array.from({ length: 250 }, (_, i) => ({ i }))), /\(50 more rows\)$/);
 });
+
+test("each environment's backend variables: its own database, else production's", async () => {
+  const { backendVarsFor, tabLink, envDbName } = await import("../src/backend/format.ts");
+  const neon = { provider: "neon", id: "p1", name: "shop", databaseUrl: "postgres://main" };
+  assert.deepEqual(backendVarsFor(neon, "production"), { vars: { DATABASE_URL: "postgres://main" }, own: true });
+  assert.deepEqual(backendVarsFor(neon, "preview"), { vars: { DATABASE_URL: "postgres://main" }, own: false });
+  const branched = { ...neon, envs: { preview: { provider: "neon", branchId: "b1", name: "shop-preview", databaseUrl: "postgres://preview", at: 1 } } };
+  assert.deepEqual(backendVarsFor(branched, "preview"), { vars: { DATABASE_URL: "postgres://preview" }, own: true });
+  const sb = { provider: "supabase", id: "abcd", name: "shop", anonKey: "anon-main", envs: { development: { provider: "supabase", ref: "dev1", name: "shop-dev", anonKey: "anon-dev", at: 1 } } };
+  assert.deepEqual(backendVarsFor(sb, "development").vars, { NEXT_PUBLIC_SUPABASE_URL: "https://dev1.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-dev" });
+  // An older link without its anon key: only the URL, so .env.local's key stays.
+  assert.deepEqual(backendVarsFor({ provider: "supabase", id: "abcd", name: "shop" }, "production").vars, { NEXT_PUBLIC_SUPABASE_URL: "https://abcd.supabase.co" });
+  assert.equal(tabLink({ ...sb, tab: "development" }).id, "dev1");
+  assert.equal(tabLink(sb).id, "abcd");
+  assert.equal(envDbName("My Shop", "development"), "my-shop-dev");
+});

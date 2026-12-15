@@ -2,7 +2,7 @@
 // shared, the edit that turns one text into another, and the room's turn lock.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeInHash, deriveKeys, linkOf, newCode, parseCode, seal, shortCode, unseal } from "../src/collab/code.ts";
+import { codeInHash, deriveKeys, linkOf, newCode, newPairCode, parseCode, parsePairCode, seal, shortCode, showPairCode, unseal } from "../src/collab/code.ts";
 import { shared } from "../src/collab/paths.ts";
 import { textEdit } from "../src/collab/textEdit.ts";
 import { EMPTY, enqueue, finish, nextFor, reap, start, unqueue, waiting, whoRuns } from "../src/collab/turns.ts";
@@ -163,4 +163,19 @@ test("POST /turn hands out Cloudflare's ICE servers, only to our page, without p
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("a pairing code is 8 Crockford characters, typed forgivingly, and found in a link", () => {
+  for (let i = 0; i < 50; i++) {
+    const c = newPairCode();
+    assert.match(c, /^[0-9A-HJKMNP-TV-Z]{8}$/);
+    assert.equal(parsePairCode(showPairCode(c).toLowerCase()), c);
+  }
+  assert.equal(parsePairCode("7k2m-9qxd"), "7K2M9QXD");
+  assert.equal(parsePairCode("OIL0 0000"), "01100000");
+  assert.equal(parsePairCode("7K2M9QX"), null);
+  assert.equal(parsePairCode("kite-482-lamp-river"), null);
+  assert.equal(parseCode("7K2M9QXD"), null, "not a session code");
+  assert.equal(codeInHash("#join=7K2M9QXD"), "7K2M9QXD");
+  assert.equal(parsePairCode(linkOf("7K2M9QXD")), "7K2M9QXD");
 });

@@ -22,6 +22,7 @@ import {
 } from "@/collab/session";
 import { openLeave } from "./joinEvents";
 import { Avatar } from "./Avatar";
+import { PhonePair } from "./PhonePair";
 import type { ShareScene, ShareView } from "./shareScene";
 
 export function ShareSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -107,6 +108,7 @@ function LivePanel({ onDone }: { onDone: () => void }) {
             {copied ? "Copied" : "Copy link"}
           </Button>
         </div>
+        <PhonePair />
         <div className="flex flex-col gap-2.5">
           <span className="text-2xs font-medium tracking-wider text-muted-foreground uppercase">Here now</span>
           {peers.map((p) => (

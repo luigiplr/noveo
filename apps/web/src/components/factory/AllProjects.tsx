@@ -1,6 +1,7 @@
 // All projects (⌘O, the project menu, /projects): every project on this disk, as cards with their
 // latest preview or as a list, in folders. Search (across every folder), a filter by stack (shown
-// once there is more than one), a sort, and per project: open, rename, move to a folder, delete.
+// once there is more than one), a sort, and per project: open, settings, rename, move to a folder, delete.
+// Settings stays inside this dialog (ProjectSettings.tsx): overview, instructions, memories and Linux.
 // Select (or a checkbox) picks several to move or delete at once: shift-click for a range, ⌘A for
 // all shown, Esc to stop. A project can also be dragged onto a folder. The view and the sort are
 // kept in this browser. The items are ProjectTiles.tsx; the folders, src/ui/projectFolders.ts.
@@ -18,19 +19,22 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { kindOf } from "@/kinds";
-import { useFactory } from "@/ui/factory";
+import { openProject, useFactory } from "@/ui/factory";
+import { useCollab } from "@/collab/session";
 import { createFolder, moveToFolder, useFolders } from "@/ui/projectFolders";
 import { cn } from "@/ui/utils";
 import { openWpDialog } from "@/wp/dialogs";
+import { askToMove } from "@/ui/projectMove";
 import { NameInput } from "./NameInput";
 import { ProjectMark } from "./wp/ProjectMark";
 import { registerSlashCommand } from "./chat/commands";
 import { DeleteProjectsDialog } from "./DeleteProjectsDialog";
+import { ProjectSettings } from "./ProjectSettings";
 import { FolderCard, FolderRow, kindId, LIST_COLS, NewProjectRow, ProjectCard, ProjectRow, useDropTarget, type ProjectMeta } from "./ProjectTiles";
 
 const OPEN = "noveo:all-projects";
-/** Opens All projects. */
-export const openAllProjects = () => window.dispatchEvent(new CustomEvent(OPEN));
+/** Opens All projects, optionally straight to one project's settings. */
+export const openAllProjects = (projectId?: string, tab = "overview") => window.dispatchEvent(new CustomEvent(OPEN, { detail: projectId ? { id: projectId, tab } : undefined }));
 
 registerSlashCommand({ id: "projects", description: "All your projects", icon: Search, run: () => { openAllProjects(); } });
 
@@ -52,6 +56,8 @@ function readPrefs(): { view: View; sort: Sort } {
 
 export function AllProjects() {
   const [open, setOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState("overview");
   const [query, setQuery] = useState("");
   const [stack, setStack] = useState("all");
   const [{ view, sort }, setPrefs] = useState(readPrefs);
@@ -64,6 +70,7 @@ export function AllProjects() {
   const [folder, setFolder] = useState<string | null>(null);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const projects = useFactory((s) => s.projects);
+  const guest = useCollab((s) => s.role === "guest" && s.phase === "live");
   const projectId = useFactory((s) => s.projectId);
   const busy = useFactory((s) => s.busy);
   const folders = useFolders();
@@ -75,15 +82,19 @@ export function AllProjects() {
   const startOver = useStartOver() !== null;
 
   useEffect(() => {
-    const show = () => setOpen(true);
+    const show = (event: Event) => {
+      if (guest) return;
+      const d = (event as CustomEvent<{ id: string; tab: string } | undefined>).detail;
+      setDetailId(d?.id ?? null); setDetailTab(d?.tab ?? "overview"); setOpen(true);
+    };
     // ⌘O / Ctrl+O, anywhere in the app (the browser's own Open file is no use here).
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") { e.preventDefault(); setOpen(true); }
+      if (!guest && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") { e.preventDefault(); setOpen(true); }
     };
     window.addEventListener(OPEN, show);
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener(OPEN, show); window.removeEventListener("keydown", onKey); };
-  }, []);
+  }, [guest]);
 
   const sorted = useMemo(() => [...projects].sort(SORTS[sort].cmp), [projects, sort]);
   // The stacks on this disk, by how many projects use each.
@@ -128,8 +139,8 @@ export function AllProjects() {
     setAnchor(p.id);
   };
 
-  // Closing clears the search, the stack filter, the folder and any selection.
-  const close = () => { setOpen(false); setQuery(""); setStack("all"); setFolder(null); stopSelecting(); };
+  // Closing clears the details, search, stack filter, folder and any selection.
+  const close = () => { setOpen(false); setDetailId(null); setDetailTab("overview"); setQuery(""); setStack("all"); setFolder(null); stopSelecting(); };
   const startNew = () => { close(); openWpDialog({ kind: "new" }); };
   const newFolder = async () => { const name = await createFolder("New folder"); setRenamingFolder(name); };
   // "Projects" in the breadcrumb takes a dragged project out of its folder.
@@ -138,7 +149,7 @@ export function AllProjects() {
   const grid = view === "grid";
   const itemProps = (p: ProjectMeta) => ({
     p, current: p.id === projectId, busy, onOpen: close, selecting, selectable: selectable(p), picked: picked.has(p.id),
-    onPick: (range: boolean) => pick(p, range), folders, showFolder: !!q,
+    onPick: (range: boolean) => pick(p, range), folders, showFolder: !!q, onDetails: () => { setDetailId(p.id); setDetailTab("overview"); },
   });
   const folderProps = (f: { name: string; projects: ProjectMeta[] }) => ({
     name: f.name, projects: f.projects, onOpen: () => setFolder(f.name), disabled: selecting,
@@ -146,13 +157,24 @@ export function AllProjects() {
   });
   if (startOver && open) close();
   const empty = shown.length === 0 && !(showFolders && folderItems.length);
+  const detail = projects.find((p) => p.id === detailId);
+  const openDetail = () => {
+    if (!detail) return;
+    const p = detail;
+    close();
+    if (p.id === projectId) return;
+    if (p.elsewhere) { askToMove(p); return; }
+    void openProject(p.id).catch((e) => console.error("[factory] open project", e));
+  };
+
+  if (guest) { if (open) close(); return null; }
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
       <DialogContent
         className="sm:h-[min(720px,90dvh)] sm:max-w-[880px]"
         // Esc stops selecting first, then leaves a folder, and closes the dialog only after that.
-        onEscapeKeyDown={(e) => { if (selecting) { e.preventDefault(); stopSelecting(); } else if (inFolder && !renamingFolder) { e.preventDefault(); setFolder(null); } }}
+        onEscapeKeyDown={(e) => { if (detail) { e.preventDefault(); setDetailId(null); } else if (selecting) { e.preventDefault(); stopSelecting(); } else if (inFolder && !renamingFolder) { e.preventDefault(); setFolder(null); } }}
         onKeyDown={(e) => {
           // ⌘A / Ctrl+A selects every project shown, selecting or not (a text field keeps its own).
           if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "a") return;
@@ -166,7 +188,15 @@ export function AllProjects() {
         <DialogHeader className="gap-3 pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle className="mr-auto flex min-w-0 items-center gap-1">
-              {inFolder ? (
+              {detail ? (
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => setDetailId(null)} className="-ml-2 gap-1 px-2 text-base font-semibold text-muted-foreground hover:text-foreground">
+                    <ChevronLeft className="size-4" /> Projects
+                  </Button>
+                  <span className="text-muted-foreground">/</span>
+                  <span className="flex min-w-0 items-center gap-1.5 pl-1"><ProjectMark kind={detail.kind} className="size-4 shrink-0" /><span className="truncate">{detail.name}</span></span>
+                </>
+              ) : inFolder ? (
                 <>
                   <Button
                     variant="ghost" size="sm" onClick={() => setFolder(null)} {...top.props}
@@ -179,7 +209,7 @@ export function AllProjects() {
                 </>
               ) : "Projects"}
             </DialogTitle>
-            <div className="flex w-full items-center gap-1.5 sm:w-auto">
+            {!detail && <div className="flex w-full items-center gap-1.5 sm:w-auto">
               <InputGroup className="h-8 min-w-0 flex-1 sm:w-56 sm:flex-none">
                 <InputGroupAddon><Search /></InputGroupAddon>
                 <InputGroupInput autoFocus aria-label="Find a project" placeholder="Find a project" value={query} onChange={(e) => setQuery(e.target.value)} className="text-ui md:text-ui" />
@@ -212,10 +242,10 @@ export function AllProjects() {
               <Button size="sm" variant={selecting ? "secondary" : "outline"} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
                 {selecting ? "Done" : "Select"}
               </Button>
-            </div>
+            </div>}
           </div>
-          <DialogDescription className="sr-only">Every project in this browser, in folders. Open one, rename it, move it or delete it.</DialogDescription>
-          {stacks.length > 1 && (
+          <DialogDescription className={detail ? "" : "sr-only"}>{detail ? `${kindOf(kindId(detail)).label} project settings` : "Every project in this browser, in folders. Open one, rename it, move it or delete it."}</DialogDescription>
+          {!detail && stacks.length > 1 && (
             <ToggleGroup type="single" variant="outline" size="sm" value={stack} onValueChange={(v) => setStack(v || "all")} aria-label="Stack" className="flex-wrap">
               <ToggleGroupItem value="all" className="px-3 text-xs">All <span className="text-muted-foreground">{projects.length}</span></ToggleGroupItem>
               {stacks.map(([k, n]) => (
@@ -228,7 +258,9 @@ export function AllProjects() {
           {busy && <p className="text-xs text-muted-foreground">The agent is working. You can switch projects when it's done.</p>}
         </DialogHeader>
         <DialogBody className="border-t pt-4">
-          {empty && q ? (
+          {detail ? (
+            <ProjectSettings key={detail.id} project={detail} current={detail.id === projectId} busy={busy} onOpen={openDetail} tab={detailTab} onTab={setDetailTab} />
+          ) : empty && q ? (
             <Empty className="border">
               <EmptyDescription>No project called “{query.trim()}”.</EmptyDescription>
               <Button size="sm" variant="outline" onClick={startNew}><Plus /> New project</Button>
@@ -272,7 +304,7 @@ export function AllProjects() {
             </div>
           )}
         </DialogBody>
-        {selecting && (
+        {!detail && selecting && (
           <DialogFooter className="flex-row items-center gap-3 sm:justify-start">
             <span className="text-ui font-medium tabular-nums">{picked.size} selected</span>
             <Button size="inline" variant="link" className="text-ui text-muted-foreground hover:text-foreground" onClick={pickAll}>Select all</Button>

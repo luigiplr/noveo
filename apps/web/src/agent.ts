@@ -47,6 +47,7 @@ import { instructionsPrompt } from "./projectGuide";
 import { basePrompt, subAgentContext } from "./agentPrompt";
 import { targetOf } from "./targets";
 import { nativeHostTools } from "./tools/host";
+import { agentMemoryTools } from "./agentMemory/tools";
 
 const save = writeFile;
 
@@ -427,7 +428,7 @@ const MAX_SUB = 4;
 function spawnAgent(route: ModelRoute, model: string, browser: FxAgentHostTool[], ui: AgentUi, full: boolean, kind: string, native: HostTool[]) {
   return {
     name: "spawn_agent",
-    description: "Runs a sub-agent on one self-contained task, with your tools except page interaction, and returns its report. Several can run at once (call it several times in one step). The task must say everything: the goal, the files it owns, the conventions.",
+    description: "Runs a sub-agent on one self-contained task and returns its short report. role: explore is read-only and fits broad code/docs research that would fill your context; builder can write the files its task owns. Several can run at once. The task must say everything: the goal, files it may own, conventions, and research already done so nobody duplicates it.",
     idempotent: false,
     // Each sub-agent writes only the files its task gives it, so calls run side by side (libfx runs
     // a tool that may write alone, one call after another).
@@ -540,10 +541,11 @@ let agentSeq = 0;
 const ACTIVE_TURNS = new Set<FxSession>();
 
 /** `kind`: the open project's (src/targets.ts), which picks the prompt, the guides and where images go. */
-export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next", effort?: "low" | "medium" | "high"): Promise<AgentPair> {
+export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, full: boolean, checkpoint?: Uint8Array, kind = "next", effort?: "low" | "medium" | "high", projectId = "default"): Promise<AgentPair> {
   const images = targetOf(kind).images;
   // Settings → Agent: the person's instructions, their rewrite of the prompt, the tools they turned off.
   const cfg = await loadAgentConfig();
+  const memoriesOn = await import("./agentMemory/store").then((m) => m.memoryState().then((s) => s.enabled)).catch(() => false);
   const on = (t: { name: string }) => toolOn(cfg, t.name);
   const off = cfg.off.length ? `The user turned these tools off; don't ask for them: ${cfg.off.join(", ")}.` : "";
   const extra = cfg.extra.trim() ? `From the user, for every chat\n${cfg.extra.trim()}` : "";
@@ -586,7 +588,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
-      ...asFxTools([downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
+      ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
   });
   // A custom provider can omit its model's effort metadata. As for the small status model,

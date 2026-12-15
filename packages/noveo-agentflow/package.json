@@ -1,0 +1,42 @@
+{
+  "name": "noveo-agentflow",
+  "version": "0.1.0",
+  "description": "AI operations agent with an automation conversation, playbooks, customer proof and pricing.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/agent/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-agentflow"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "Agentflow",
+    "image": "templates/agent/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

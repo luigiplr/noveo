@@ -2,7 +2,17 @@
 // records, the variables it sets, its dashboard, the line the agent gets, and the files a Supabase
 // app starts with. No browser or guest calls here, so scripts/backend.test.mjs can run it in Node.
 
+import type { SiteEnv } from "../deploy/types";
+
 export type BackendProvider = "supabase" | "neon";
+
+/**
+ * A database of its own for a non-production environment (Project settings › Backend): a Neon
+ * branch of the linked project, or a second Supabase project. Production is the link itself.
+ */
+export type EnvDb =
+  | { provider: "neon"; branchId: string; name: string; databaseUrl: string; parent?: string; at: number }
+  | { provider: "supabase"; ref: string; name: string; anonKey: string; dbPassword?: string; at: number };
 
 /** One project's backend, kept in this browser's IndexedDB (src/backend/store.ts). */
 export type BackendLink = {
@@ -14,6 +24,12 @@ export type BackendLink = {
   dbPassword?: string;
   /** Neon: the pooled connection string, the password in it. */
   databaseUrl?: string;
+  /** Supabase: the browser key of the linked (production) project, kept since sites have environments. */
+  anonKey?: string;
+  /** Databases of their own for Preview and Development sites. */
+  envs?: Partial<Record<Exclude<SiteEnv, "production">, EnvDb>>;
+  /** Which database this tab's dev server (.env.local) uses: the linked one, or Development's. */
+  tab?: "production" | "development";
 };
 
 export const PROVIDER_LABEL: Record<BackendProvider, string> = { supabase: "Supabase", neon: "Neon" };
@@ -23,6 +39,35 @@ export function envFor(link: BackendLink, anonKey?: string): Record<string, stri
   if (link.provider === "supabase") return { NEXT_PUBLIC_SUPABASE_URL: supabaseUrl(link.id), NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey ?? "" };
   return { DATABASE_URL: link.databaseUrl ?? "" };
 }
+/** An environment's own database's variables. */
+export function envDbVars(db: EnvDb): Record<string, string> {
+  return db.provider === "supabase" ? { NEXT_PUBLIC_SUPABASE_URL: supabaseUrl(db.ref), NEXT_PUBLIC_SUPABASE_ANON_KEY: db.anonKey } : { DATABASE_URL: db.databaseUrl };
+}
+
+/**
+ * The backend variables a site in `env` gets: its environment's own database when it has one,
+ * else the linked project's. `own` says which: a site without its own database shares production's.
+ * Empty values are left out (an older Supabase link has no anon key kept: the project's secrets keep theirs).
+ */
+export function backendVarsFor(link: BackendLink, env: SiteEnv): { vars: Record<string, string>; own: boolean } {
+  const db = env === "production" ? undefined : link.envs?.[env];
+  const vars = db ? envDbVars(db) : envFor(link, link.anonKey);
+  return { vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v)), own: !!db || env === "production" };
+}
+
+/**
+ * The link as run_sql and the tab use it: aimed at Development's database while the tab uses it,
+ * so the agent's changes land there first and reach production through a publish.
+ */
+export function tabLink(link: BackendLink): BackendLink {
+  const dev = link.tab === "development" ? link.envs?.development : undefined;
+  if (!dev) return link;
+  return dev.provider === "neon" ? { ...link, databaseUrl: dev.databaseUrl } : { ...link, id: dev.ref, anonKey: dev.anonKey };
+}
+
+/** A Neon branch's or Supabase project's name for an environment: "acme-preview". */
+export const envDbName = (base: string, env: SiteEnv) => `${base}-${env === "development" ? "dev" : env}`.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 60);
+
 export const ENV_NAMES: Record<BackendProvider, string[]> = {
   supabase: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
   neon: ["DATABASE_URL"],

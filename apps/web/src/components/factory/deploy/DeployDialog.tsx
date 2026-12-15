@@ -6,7 +6,7 @@ import { TextLink } from "@/components/ui/text-link";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { cancelDeploy, nameFor, needsBridge, resetDeploy, runDeploy, targetOf, useDeployRun, type ProviderId } from "@/deploy";
+import { cancelDeploy, nameFor, needsBridge, publishSite, resetDeploy, runDownload, targetOf, useDeployRun, type ProviderId } from "@/deploy";
 import { deployTargets, targetOffered, targetsFor } from "@/deploy/targets";
 import { useDeployEnvNames } from "@/deploy/env";
 import { envSummary } from "@/deploy/envVars";
@@ -15,8 +15,10 @@ import { ago } from "@/deploy/publishPlan";
 import { useReachBlocked } from "@/deploy/reach";
 import { slug } from "@/deploy/source";
 import { projectPrefs, projectSecrets, type CredentialProvider } from "@/deploy/store";
-import { setSyncLink, useSyncStatus, type SyncStatus } from "@/deploy/sync";
-import type { DeployRecord, LogLine, ProjectDeployPrefs } from "@/deploy/types";
+import { defaultUpdates, ENV_LABEL, ENVS, liveOf, newSite, nextEnv, primaryOf } from "@/deploy/sites";
+import { useProjectSites } from "@/deploy/useSites";
+import type { DeployRecord, LogLine, ProjectDeployPrefs, Site, SiteEnv } from "@/deploy/types";
+import { Segmented } from "@/components/ui/segmented";
 import { useFactory } from "@/ui/factory";
 import { openWpDialog } from "@/wp/dialogs";
 import { AgentHandoff } from "./AgentHandoff";
@@ -43,17 +45,15 @@ import { Badge } from "@/components/ui/badge";
 /** The connect form's id: the footer's Connect button submits it. */
 const CONNECT_FORM = "deploy-connect";
 
-function usePrefs(projectId: string, rev: unknown) {
-  const [prefs, setPrefs] = useState<ProjectDeployPrefs | null>(null);
-  useEffect(() => {
-    let live = true;
-    void projectPrefs.get(projectId).then((p) => live && setPrefs(p));
-    return () => { live = false; };
-  }, [projectId, rev]);
-  return prefs;
-}
+/** A non-production site's name on a host that needs one per site: "my-app-preview". */
+const envName = (base: string, env: SiteEnv, max: number) => (env === "production" ? base : slug(`${base}-${env === "development" ? "dev" : env}`, max));
 
-export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+/**
+ * Publish: the first publish picks a host and makes the project's first site; Add a site (`add`)
+ * makes another. With sites, it opens on the default one, to reconnect its host or publish it.
+ * Each site's settings live in Project settings › Sites.
+ */
+export function DeployDialog({ open, add = false, onOpenChange }: { open: boolean; add?: boolean; onOpenChange: (o: boolean) => void }) {
   const projects = useFactory((s) => s.projects);
   const projectId = useFactory((s) => s.projectId);
   const linuxReady = useFactory((s) => s.linuxReady);
@@ -62,7 +62,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const pid = projectId ?? "default";
   // Each kind of project is offered its own targets (src/deploy/targets.ts `kinds`).
   const kind = project?.kind ?? "next";
-  const site = project?.wp?.site;
+  const wpSite = project?.wp?.site;
   const ids = targetsFor(kind).filter((p) => !targetOf(p).own);
   const firstTarget = ids.includes("vercel") ? "vercel" : ids[0] ?? "zip";
   const [handoff, setHandoff] = useState(false);
@@ -72,25 +72,43 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const status = useDeployRun((s) => s.status);
   const runProvider = useDeployRun((s) => s.provider);
   const runProject = useDeployRun((s) => s.projectId);
-  const prefs = usePrefs(pid, status);
-  const [envRev, setEnvRev] = useState(0);
-  const envLine = envSummary(useDeployEnvNames(open ? pid : null, `${status}:${envRev}`));
+  const runSite = useDeployRun((s) => s.siteId);
+  const { sites, primary } = useProjectSites(open ? pid : null);
+  const [prefs, setPrefs] = useState<ProjectDeployPrefs | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void projectPrefs.get(pid).then((p) => live && setPrefs(p));
+    return () => { live = false; };
+  }, [open, pid, status]);
 
   const [target, setTarget] = useState<ProviderId>("vercel");
   const [name, setName] = useState("");
+  const [env, setEnv] = useState<SiteEnv>("production");
+  const [updates, setUpdates] = useState<Site["updates"]>("click");
+  // The site this publishes: an existing one (its host chosen again), or null for a new one.
+  const [siteId, setSiteId] = useState<string | null>(null);
 
-  // Picked again when the dialog opens, the saved target changes, or the project does.
-  const pickKey = `${open}:${prefs?.target}:${pid}:${kind}`;
+  /** The name a new site on `t` in `e` gets: Vercel shares the project with the other environments (each has its own alias). */
+  const nameForNew = (t: ProviderId, e: SiteEnv, list: Site[]) => {
+    const same = list.find((x) => x.provider === t && x.env === "production");
+    if (t === "vercel" && same) return same.name;
+    return envName(nameFor(t, projectName), e, targetOf(t).nameMax);
+  };
+
+  // Picked again when the dialog opens, the sites are read, or the project changes.
+  const pickKey = `${open}:${add}:${!!sites}:${pid}:${kind}`;
   const [pickedFor, setPickedFor] = useState<string | null>(null);
-  if (pickKey !== pickedFor) {
+  if (pickKey !== pickedFor && (!open || sites)) {
     setPickedFor(pickKey);
     if (!open) { setHandoff(false); setNotice(null); }
-    if (open && prefs) {
-      if (status === "running" && runProvider) setTarget(runProvider);
-      else {
-        const t = prefs.target && targetOffered(prefs.target, kind) ? prefs.target : firstTarget;
-        setTarget(t);
-        setName(prefs.names[t] ?? nameFor(t, projectName));
+    if (open && sites) {
+      const site = add ? undefined : status === "running" && runProject === pid && runSite ? sites.find((x) => x.id === runSite) : primaryOf(sites, primary);
+      if (site && targetOffered(site.provider, kind)) {
+        setSiteId(site.id); setTarget(site.provider); setName(site.name); setEnv(site.env); setUpdates(site.updates);
+      } else {
+        const e = nextEnv(sites);
+        setSiteId(null); setTarget(firstTarget); setEnv(e); setUpdates(defaultUpdates(e)); setName(nameForNew(firstTarget, e, sites));
       }
     }
   }
@@ -99,8 +117,20 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (status === "running") return;
     setTarget(t);
     setNotice(null);
-    setName(prefs?.names[t] ?? nameFor(t, projectName));
+    const same = sites?.find((x) => x.id === siteId);
+    // Back to the site's own host: that site again. Another host: a new site.
+    if (same && same.provider === t) { setName(same.name); setEnv(same.env); setUpdates(same.updates); }
+    else {
+      const e = add || !same ? env : nextEnv(sites ?? []);
+      if (same) setSiteId(null);
+      setEnv(e); setUpdates(defaultUpdates(e)); setName(nameForNew(t, e, sites ?? []));
+    }
     if (status !== "idle") resetDeploy();
+  };
+  const chooseEnv = (e: SiteEnv) => {
+    setEnv(e);
+    setUpdates((u) => (u === "change" && e === "production" ? "click" : u === "click" && e !== "production" ? defaultUpdates(e) : u));
+    if (!siteId) setName(nameForNew(target, e, sites ?? []));
   };
 
   const t = targetOf(target);
@@ -109,9 +139,13 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const cred = useCredential((tokenTarget ? target : "vercel") as CredentialProvider);
   // Noveo hosting signs in to a Noveo account (src/account), not a pasted token.
   const account = useAccount((s) => s.user);
-  const connected = !t.needsAccount || (target === "noveo" ? !!account : t.liveSite ? !!site : !!cred);
+  const connected = !t.needsAccount || (target === "noveo" ? !!account : t.liveSite ? !!wpSite : !!cred);
   // A host serves the app at a link; a live site is the person's own; a download is neither.
   const hosting = t.host && !t.liveSite;
+  const site = sites?.find((x) => x.id === siteId && x.provider === target);
+  const siteForEnv = site ?? (hosting ? { id: "new", env } : undefined);
+  const [envRev, setEnvRev] = useState(0);
+  const envLine = envSummary(useDeployEnvNames(open ? pid : null, `${status}:${envRev}`, siteForEnv));
   // A WordPress project pushes the folders ticked here (src/deploy/wordpress.ts).
   const folders = useCodeFolders(open && kind === "wordpress" && (linuxReady || fixtureMode()));
   const [pick, setPick] = useState<string[]>([]);
@@ -128,30 +162,43 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const reach = useReachBlocked(open && bridged, open && needsBridge(target));
   const blocked = needsBridge(target) && reach.ok === false;
   const checking = needsBridge(target) && reach.ok === undefined;
-  const sync = useSyncStatus();
-  const linkedTo = sync.projectId === pid ? sync.provider : null;
   const otherRun = status === "running" && runProject !== pid ? projects.find((p) => p.id === runProject)?.name ?? "Another project" : null;
-  const last = prefs?.last[target];
+  const last = site && liveOf(site);
   const cleanName = slug(name || projectName, targetOf(target).nameMax);
   const fixture = fixtureMode();
-  const showRun = status !== "idle" && runProvider === target && runProject === pid;
+  const showRun = status !== "idle" && runProject === pid && (runSite ? runSite === siteId : runProvider === target);
   const running = status === "running";
   const waitingLinux = !fixture && !linuxReady;
   const zipDone = showRun && status === "done" && !t.host;
   const mode = blocked && !showRun ? "bridge" : !showRun || zipDone ? "idle" : running ? "launch" : status === "done" ? "done" : "error";
+  // A second site under a name another site uses, on a host where names are one site each.
+  const taken = !site && target !== "vercel" && !!sites?.some((x) => x.provider === target && x.name === cleanName);
 
   // The security check runs first (./security): a must fix holds the publish until it's fixed or waived.
   const security = useSecurityGate(pid, open && hosting);
   const held = security.blocked && hosting && !showRun;
   const noPick = !!t.liveSite && !pick.length;
-  const deploy = async (anyway = false) => {
-    if (running || !connected || waitingLinux || blocked || checking || security.checking || noPick) return;
+  const deploy = async (anyway = false, allowDrops = false) => {
+    if (running || !connected || waitingLinux || blocked || checking || security.checking || noPick || taken) return;
     setName(cleanName);
     if (anyway) waiveSecurity();
     else if (hosting && !fixture && !(await security.pass())) return;
-    void runDeploy(target, { projectId: pid, projectName, name: cleanName, ...(t.liveSite ? { pick } : {}) });
+    if (!t.host) { void runDownload(target, { projectId: pid, projectName }); return; }
+    let id = site?.id;
+    if (site) {
+      if (site.name !== cleanName || site.env !== env || site.updates !== updates) await projectPrefs.patchSite(pid, site.id, (x) => ({ ...x, name: cleanName, env, updates }));
+    } else {
+      await projectPrefs.patchSites(pid, (list) => {
+        const made = { ...newSite({ provider: target, name: cleanName, env, sites: list }), updates };
+        id = made.id;
+        return [...list, made];
+      });
+      setSiteId(id!);
+    }
+    void publishSite(pid, id!, { projectName, allowDrops, ...(t.liveSite ? { pick } : {}) });
   };
   const linkSite = () => { onOpenChange(false); openWpDialog({ kind: "connect", newProject: false }); };
+  const runError = useDeployRun((s) => (showRun ? s.error : null));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -163,25 +210,26 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         <div className="contents" hidden={!!notice}>
         {handoff ? (
           <AgentHandoff
-            handoff={{ kind, projectName, file: `${slug(projectName)}.zip`, site, folders: kind === "wordpress" ? (pick.length ? pick : folders ?? []) : undefined }}
+            handoff={{ kind, projectName, file: `${slug(projectName)}.zip`, site: wpSite, folders: kind === "wordpress" ? (pick.length ? pick : folders ?? []) : undefined }}
             ready={linuxReady || fixture}
             onBack={() => setHandoff(false)}
           />
         ) : (<>
         <DialogBody className="pt-5">
           <DialogHeader className="flex-row items-center gap-2 p-0 pr-6">
-            <DialogTitle className="text-title">Publish</DialogTitle>
+            <DialogTitle className="text-title">{add ? "Add a site" : "Publish"}</DialogTitle>
             <span className="max-w-48 truncate rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{projectName}</span>
             {fixture && <Badge variant="warn">fixture</Badge>}
             <DialogDescription className="sr-only">To your own account.</DialogDescription>
           </DialogHeader>
 
-          {PRO_LIVE && ids.length !== targetsFor(kind).length && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={targetOf("noveo").hostname(cleanName)} last={prefs?.last.noveo} linked={linkedTo === "noveo"} onChoose={() => choose("noveo")} />}
+          {PRO_LIVE && ids.length !== targetsFor(kind).length && <NoveoTarget on={target === "noveo"} disabled={running && target !== "noveo"} host={targetOf("noveo").hostname(cleanName)} last={sites?.find((x) => x.provider === "noveo") && liveOf(sites.find((x) => x.provider === "noveo")!)} linked={!!sites?.some((x) => x.provider === "noveo" && x.updates === "change")} onChoose={() => choose("noveo")} />}
           {PRO_LIVE && ids.length !== targetsFor(kind).length && <p className="-mb-1.5 px-0.5 text-2xs text-muted-foreground">Or your own account</p>}
           <div role="radiogroup" aria-label="Target" className={cn("grid gap-1.5", COLS[ids.length] ?? "grid-cols-4")}>
             {ids.map((p) => {
               const on = target === p;
               const off = needsBridge(p) && reach.ok === false;
+              const mine = sites?.filter((x) => x.provider === p) ?? [];
               return (
                 <button type="button"
                   key={p}
@@ -201,7 +249,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   {deployTargets.get(p)?.origin.kind === "extension"
                     ? <Badge variant="muted" className="h-4 px-1 text-2xs font-normal" title={targetOf(p).blurb || undefined}>Extension</Badge>
                     : <span className="hidden text-2xs leading-none text-muted-foreground sm:block">{targetOf(p).blurb}</span>}
-                  {off ? <Cable aria-label="Needs setup" className="absolute top-1.5 right-1.5 size-3 text-muted-foreground/70" /> : <TargetDot provider={p} last={prefs?.last[p]} linked={linkedTo === p} />}
+                  {off ? <Cable aria-label="Needs setup" className="absolute top-1.5 right-1.5 size-3 text-muted-foreground/70" /> : <TargetDot provider={p} sites={mine} />}
                 </button>
               );
             })}
@@ -223,7 +271,7 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           ) : (
             <>
               {target === "noveo" && (account ? <NoveoAccountRow email={account.email} name={account.name} /> : <SignInPanel title="Sign in to host on Noveo" line="Your code, chats and keys stay in this browser. We keep your email and the sites you publish." />)}
-              {t.liveSite && <WpLivePanel site={site} folders={folders} pick={pick} onPick={setPick} />}
+              {t.liveSite && <WpLivePanel site={wpSite} folders={folders} pick={pick} onPick={setPick} />}
               {tokenTarget && (cred === undefined ? <div className="h-9" /> : cred ? <ConnectedRow provider={target as CredentialProvider} cred={cred} /> : <ConnectForm provider={target as CredentialProvider} id={CONNECT_FORM} onBusyChange={setConnecting} onNotice={(warning, go) => setNotice({ warning, go })} />)}
               {connected && !t.liveSite && (
                 <div className="flex h-9 items-center rounded-md border bg-background pr-3 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
@@ -236,10 +284,17 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     spellCheck={false}
                     className="h-full min-w-0 flex-1 border-0 bg-transparent font-mono text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
-                  <span className="shrink-0 truncate font-mono text-2xs text-muted-foreground">{targetOf(target).hostname(cleanName, last).slice(cleanName.length)}</span>
+                  <span className="shrink-0 truncate font-mono text-2xs text-muted-foreground">{targetOf(target).hostname(cleanName, last, env).slice(cleanName.length)}</span>
                 </div>
               )}
-              {connected && hosting && <SyncRow provider={target} projectId={pid} name={cleanName} linkedTo={linkedTo} sync={sync} />}
+              {taken && <p className="text-xs text-destructive">Another site here uses that name. Pick another.</p>}
+              {connected && hosting && (
+                <div className="flex h-8 items-center gap-2.5 text-ui">
+                  <span id="publish-env" className="flex-1">Environment</span>
+                  <Segmented aria-labelledby="publish-env" size="sm" fill={false} value={env} onValueChange={chooseEnv} options={ENVS.map((e) => ({ value: e, label: ENV_LABEL[e] }))} />
+                </div>
+              )}
+              {connected && hosting && <SyncRow env={env} on={updates === "change"} onChange={(on) => setUpdates(on ? "change" : env === "production" ? "click" : "turn")} />}
               {connected && hosting && <DatabaseRow projectId={pid} linuxReady={linuxReady && !fixture} fromSecrets={!!envLine?.includes("DATABASE_URL")} onChange={() => setEnvRev((n) => n + 1)} />}
               {connected && hosting && envLine && <p className="truncate text-xs text-muted-foreground" title={envLine}>{envLine}</p>}
               {connected && hosting && <SecurityLine projectId={pid} onSent={() => onOpenChange(false)} />}
@@ -273,8 +328,10 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <Button type="submit" form={CONNECT_FORM} disabled={connecting}>
               {connecting && <Spinner />} Connect
             </Button>
+          ) : showRun && status === "error" && runError?.code === "drops" ? (
+            <Button onClick={() => void deploy(false, true)}>Run it anyway</Button>
           ) : (
-            <Button onClick={() => void deploy()} disabled={!connected || waitingLinux || checking || security.checking || noPick || (running && !showRun)}>
+            <Button onClick={() => void deploy()} disabled={!connected || waitingLinux || checking || security.checking || noPick || taken || (running && !showRun)}>
               {waitingLinux || security.checking ? <Spinner /> : t.liveSite ? <Upload className="size-3.5" /> : <Rocket className="size-3.5" />}
               {waitingLinux ? "Starting Linux…" : security.checking ? "Checking…" : !t.host ? "Download" : showRun && status === "error" ? "Try again" : t.liveSite ? `Push ${pick.length} folder${pick.length === 1 ? "" : "s"}` : last || (showRun && status === "done") ? "Update" : "Publish"}
             </Button>
@@ -290,44 +347,25 @@ export function DeployDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 /** The target grid's columns, by how many targets the kind is offered. */
 const COLS: Record<number, string> = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
 
-function TargetDot({ provider, last, linked }: { provider: ProviderId; last?: DeployRecord; linked: boolean }) {
+/** A host's mark in the grid: running, kept in sync, or live, for this project's sites there. */
+function TargetDot({ provider, sites }: { provider: ProviderId; sites: Site[] }) {
   const status = useDeployRun((s) => (s.provider === provider ? s.status : "idle"));
   if (status === "running") return <Spinner className="absolute top-1.5 right-1.5 size-3 text-agent" />;
-  if (linked) return <RefreshCw aria-label="Kept in sync" className="absolute top-1.5 right-1.5 size-3 text-ok" />;
+  if (sites.some((x) => x.updates === "change")) return <RefreshCw aria-label="Kept in sync" className="absolute top-1.5 right-1.5 size-3 text-ok" />;
+  const last = sites.map(liveOf).filter(Boolean).sort((a, b) => b!.at - a!.at)[0];
   if (last) return <span className="absolute top-2 right-2 size-1.5 rounded-full bg-ok" title={`Live, ${ago(last.at)}`} />;
   return null;
 }
 
-const SYNC_NOTE: Record<SyncStatus["state"], string> = {
-  off: "Deploys after each change",
-  pending: "Syncs in a moment",
-  checking: "Checking for changes",
-  deploying: "Syncing",
-  synced: "Up to date",
-  failed: "The last sync failed",
-};
-
-/** Keep in sync: one provider per project redeploys after each change (src/deploy/sync.ts). */
-function SyncRow({ provider, projectId, name, linkedTo, sync }: { provider: ProviderId; projectId: string; name: string; linkedTo: ProviderId | null; sync: SyncStatus }) {
-  const [saving, setSaving] = useState(false);
-  const linked = linkedTo === provider;
-  const note = linked ? (sync.state === "pending" && sync.wait) || SYNC_NOTE[sync.state] : linkedTo ? `Syncing to ${targetOf(linkedTo).label}` : SYNC_NOTE.off;
-  const toggle = async (on: boolean) => {
-    setSaving(true);
-    try {
-      // The name in the box is the one it syncs to, deployed yet or not.
-      if (on) await projectPrefs.patch(projectId, (p) => ({ ...p, names: { ...p.names, [provider]: name } }));
-      await setSyncLink(projectId, on ? provider : null);
-    } finally {
-      setSaving(false);
-    }
-  };
+/** Keep in sync for the site: it deploys after each change. Production can, with a warning. */
+function SyncRow({ env, on, onChange }: { env: SiteEnv; on: boolean; onChange: (on: boolean) => void }) {
+  const note = on && env === "production" ? "Visitors see every change" : on ? "Deploys after each change" : env === "production" ? "Updates on a click" : "Updates after each turn";
   return (
     <label className="flex h-8 cursor-pointer items-center gap-2.5 text-ui">
-      <Switch checked={linked} disabled={saving} onCheckedChange={(on) => void toggle(on)} />
+      <Switch checked={on} onCheckedChange={onChange} />
       <span className="shrink-0">Keep in sync</span>
       <span className="flex-1" />
-      <span className={cn("min-w-0 truncate text-xs text-muted-foreground", linked && sync.state === "failed" && "text-destructive")}>{note}</span>
+      <span className={cn("min-w-0 truncate text-xs text-muted-foreground", on && env === "production" && "text-warn-text")}>{note}</span>
     </label>
   );
 }

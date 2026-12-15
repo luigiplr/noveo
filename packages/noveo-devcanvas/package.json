@@ -1,0 +1,42 @@
+{
+  "name": "noveo-devcanvas",
+  "version": "0.1.0",
+  "description": "AI developer-tool marketing with a product demo, feature bento, workflow tabs, testimonials and pricing.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-devcanvas"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "DevCanvas",
+    "image": "templates/devcanvas/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

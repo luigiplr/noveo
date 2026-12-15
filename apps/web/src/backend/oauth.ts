@@ -42,15 +42,18 @@ const supabaseServer = {
 };
 // What the card and run_sql use (api.supabase.com/api/v1-json x-oauth-scope): organizations and
 // projects (list, create), the project's API keys (its browser key), and SQL and the advisors.
-const SUPABASE_SCOPE = "organizations:read projects:read projects:write secrets:read database:read database:write";
+// Since sites have environments, also the sign-in addresses (auth), Edge Functions, and branches
+// (environment) for a Preview or Development database.
+const SUPABASE_SCOPE = "organizations:read projects:read projects:write secrets:read database:read database:write auth:read auth:write edge_functions:read edge_functions:write environment:read environment:write";
 const CLIENT_KEY = "backend.supabase.client";
-type Registered = { redirect: string; clientId: string; clientSecret?: string; post?: boolean };
+type Registered = { redirect: string; clientId: string; clientSecret?: string; post?: boolean; scope?: string };
 
 /** This browser's registration for this page's callback, made on the first sign-in. */
 async function supabaseClient(): Promise<Registered> {
   const redirect = redirectUri();
   const saved = await kv.get<Registered>(CLIENT_KEY).catch(() => undefined);
-  if (saved?.clientId && saved.redirect === redirect) return saved;
+  // A registration made for fewer scopes is made again, so the next sign-in can ask for them all.
+  if (saved?.clientId && saved.redirect === redirect && (saved.scope ?? "") === SUPABASE_SCOPE) return saved;
   const body = await jsonOrThrow(await netFetch(`${SUPABASE}/platform/oauth/apps/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -66,6 +69,7 @@ async function supabaseClient(): Promise<Registered> {
   if (typeof body.client_id !== "string") throw new Error("Supabase didn't set up the sign-in. Paste a token instead.");
   const reg: Registered = {
     redirect,
+    scope: SUPABASE_SCOPE,
     clientId: body.client_id,
     ...(typeof body.client_secret === "string" ? { clientSecret: body.client_secret } : {}),
     ...(body.token_endpoint_auth_method === "client_secret_post" ? { post: true } : {}),

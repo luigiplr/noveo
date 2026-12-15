@@ -1,9 +1,9 @@
-// shadcn's slider (Radix).
+// shadcn's slider (Radix). Local change: aria-label goes on each thumb, which carries the slider role.
 import * as React from "react"
 import { Slider as SliderPrimitive } from "radix-ui"
 import { cn } from "@/ui/utils"
 
-function Slider({ className, defaultValue, value, min = 0, max = 100, ...props }: React.ComponentProps<typeof SliderPrimitive.Root>) {
+function Slider({ className, defaultValue, value, min = 0, max = 100, "aria-label": ariaLabel, ...props }: React.ComponentProps<typeof SliderPrimitive.Root>) {
   const values = React.useMemo(() => (Array.isArray(value) ? value : Array.isArray(defaultValue) ? defaultValue : [min, max]), [value, defaultValue, min, max])
   return (
     <SliderPrimitive.Root
@@ -16,7 +16,7 @@ function Slider({ className, defaultValue, value, min = 0, max = 100, ...props }
       </SliderPrimitive.Track>
       {values.map((_, i) => (
         <SliderPrimitive.Thumb
-          data-slot="slider-thumb" key={i}
+          data-slot="slider-thumb" key={i} aria-label={ariaLabel}
           className="block size-4 shrink-0 rounded-full border border-foreground/60 bg-background shadow-sm transition-[color,box-shadow] hover:ring-4 hover:ring-ring/30 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-hidden disabled:pointer-events-none"
         />
       ))}

@@ -1,0 +1,42 @@
+{
+  "name": "noveo-release-notes",
+  "version": "0.1.0",
+  "description": "Filterable product releases with migration details, code samples and subscriptions.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/changelog/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-release-notes"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "Release Notes",
+    "image": "templates/changelog/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

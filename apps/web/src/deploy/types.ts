@@ -6,7 +6,7 @@ export type BuiltinProviderId = "noveo" | "vercel" | "cloudflare" | "railway" | 
 export type LogLevel = "info" | "step" | "warn" | "error" | "build" | "ok";
 export type LogLine = { t: number; level: LogLevel; text: string };
 
-/** The last deployment of a project to one provider (kept per Noveo project). */
+/** A deployment of a project to one site (kept per Noveo project, newest first in Site.history). */
 export type DeployRecord = {
   provider: ProviderId;
   url: string;
@@ -18,9 +18,46 @@ export type DeployRecord = {
   mode?: string;
   /** The fingerprint of the shipped files when it started (Guest.fingerprint), for Keep in sync. */
   hash?: string;
+  /** How it got there when it wasn't a fresh build: promoted from another site's deploy, or rolled back to. */
+  via?: "promote" | "rollback";
+  /** Whether the site answered right after (./check.ts). */
+  health?: { ok: boolean; status?: number; note?: string };
+};
+
+/** Which audience a site serves. Production is the live site; the others are for checking first. */
+export type SiteEnv = "production" | "preview" | "development";
+/** When a site updates by itself: only on a click, after each agent turn, or after every quiet change (Keep in sync). */
+export type SiteUpdates = "click" | "turn" | "change";
+
+/**
+ * One place a project is published (./sites.ts): a host, the name on it, an environment, and
+ * its deploys. A project has any number; one is the Publish button's default.
+ */
+export type Site = {
+  id: string;
+  provider: ProviderId;
+  /** The name on the host (project, Worker, Railway project, noveo.site name), already slugged. */
+  name: string;
+  env: SiteEnv;
+  updates: SiteUpdates;
+  /** The team or account it deploys to, when not the connected credential's own choice. */
+  account?: { id: string | null; name: string };
+  /** Newest first, at most HISTORY_MAX (./sites.ts). */
+  history: DeployRecord[];
+  /** Provider-side ids to reuse (Railway's project, environment and service). */
+  ids?: { railway?: { projectId: string; environmentId: string; serviceId: string; domain?: string } };
+  /** A domain added to the host for this site (./domains.ts). */
+  domain?: string;
+  /** Build from GitHub: the host builds what is pushed to this repository's branch (./github.ts). */
+  github?: { owner: string; name: string; branch: string; sha?: string };
+  createdAt: number;
 };
 
 export type ProjectDeployPrefs = {
+  /** The project's sites (./sites.ts). Missing on prefs saved before sites: sitesOf() makes them from the fields below. */
+  sites?: Site[];
+  /** The Publish button's site, when chosen; otherwise primaryOf() picks one. */
+  primary?: string | null;
   /** The target chosen last for this project. */
   target: ProviderId | null;
   /** The name used on each provider (project / Worker / Railway project). */
@@ -53,6 +90,8 @@ export type DeployContext = {
   pick?: string[];
   /** The name to use on the provider (already slugged). */
   name: string;
+  /** The site being published (./sites.ts). Absent only in a download, which has none. */
+  site?: Site;
   /** Variables the host gets (the project's secrets and DATABASE_URL, ./envVars): never logged, never in an uploaded file. */
   env: Record<string, string>;
 };
@@ -60,7 +99,8 @@ export type DeployContext = {
 export type DeployOutcome = { url: string; id?: string; dashboard?: string; mode?: string };
 
 export class DeployError extends Error {
-  constructor(message: string, readonly hint?: string) {
+  /** `code` "drops": a production migration drops data and waits for a yes (./data.ts). */
+  constructor(message: string, readonly hint?: string, readonly code?: "drops") {
     super(message);
   }
 }
@@ -73,6 +113,10 @@ export type Guest = {
   hasVinext(): Promise<boolean>;
   /** One hash over the files a deploy ships, or undefined when it can't tell (always deploy). */
   fingerprint?(): Promise<string | undefined>;
+  /** The .sql files in one of the app's folders (db/migrations, supabase/migrations), by name. */
+  migrations?(dir: string): Promise<{ name: string; text: string }[]>;
+  /** Every text file under one of the app's folders (supabase/functions), by path from the app's root. */
+  folder?(dir: string): Promise<{ path: string; text: string }[]>;
   /**
    * Builds a copy of the app in the guest; returns the output's files (paths relative to `out`).
    * `env`: the build's environment (NEXT_PUBLIC_* only, ./envVars buildEnv), never written into the copy.

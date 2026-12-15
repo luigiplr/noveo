@@ -1,0 +1,42 @@
+{
+  "name": "noveo-northstar",
+  "version": "0.1.0",
+  "description": "Bold launch marketing with audience experiments, four plans and a strong call to action.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/startup/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-northstar"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "Northstar Startup",
+    "image": "templates/startup/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

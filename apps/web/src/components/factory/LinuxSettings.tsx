@@ -1,6 +1,6 @@
-// Settings → Linux: the machine bootLinux() starts (src/linuxConfig.ts), and the open project's
-// own memory (src/projectMemory.ts). Changes apply the next time Linux starts; the restart
-// button saves the open project and reloads the page.
+// Settings → Linux: the machine defaults bootLinux() starts with (src/linuxConfig.ts). An open
+// project's own memory still determines its effective machine here; that override is edited in
+// All projects → Project settings (ProjectSettings.tsx). Restart saves the project first.
 import { useState } from "react";
 import { Check, Cpu, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusDot } from "@/components/ui/status-dot";
 import { gb, MemorySlider } from "./MemorySlider";
-import { setProjectMemory, useProjectMemory } from "@/projectMemory";
+import { useProjectMemory } from "@/projectMemory";
 
 const SWAPS: Array<[Swap, string]> = [["off", "Off"], ["zram", "Compressed"], ["zswap", "On disk"]];
 const SWAP_HINT: Record<Swap, string> = {
@@ -107,24 +107,6 @@ export function LinuxSettings() {
           <span className="w-[46px] shrink-0" aria-hidden />
         </div>
       </Row>
-
-      {own && (
-        <Row label="This project" htmlFor="linux-project-memory" changed={!!own.memoryMiB && changed("memoryMiB")}
-          hint={own.memoryMiB ? (tooLittle(own.memoryMiB) ? `${gb(own.memoryMiB)} is tight. Installs and builds may run out.` : `This project always gets ${gb(own.memoryMiB)}.`) : `Uses the default, ${gb(cfg.memoryMiB)}.`}
-          warn={!!own.memoryMiB && tooLittle(own.memoryMiB)}>
-          <div className="flex items-start gap-4">
-            <MemorySlider
-              id="linux-project-memory" label="Memory for this project" value={next.memoryMiB} risky={tooLittle} className="max-w-md flex-1 pt-1.5"
-              onChange={(m) => void setProjectMemory(own.id, m)}
-            />
-            <span className="w-16 shrink-0 pt-0.5 text-right text-ui font-medium tabular-nums">{gb(next.memoryMiB)}</span>
-            <Button
-              variant={own.memoryMiB ? "ghost" : "secondary"} size="sm" className="h-7 shrink-0 px-2.5 text-xs"
-              aria-pressed={!own.memoryMiB} onClick={() => void setProjectMemory(own.id, undefined)}
-            >Default</Button>
-          </div>
-        </Row>
-      )}
 
       <Row label="Swap" changed={changed("swap")} hint={SWAP_HINT[cfg.swap]}>
         <Segmented aria-label="Swap" value={cfg.swap} options={SWAPS.map(([value, label]) => ({ value, label }))} onValueChange={(swap) => setLinuxConfig({ swap })} />

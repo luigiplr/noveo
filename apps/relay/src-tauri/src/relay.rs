@@ -54,6 +54,7 @@ pub fn origin_allowed(origin: &str) -> bool {
 pub struct RelayState {
     pub pairing: Arc<crate::pairing::Pairing>,
     pub host: Arc<crate::host::HostState>,
+    pub phone: Arc<crate::phone::PhoneState>,
     running: Arc<AtomicBool>,
     error: Mutex<Option<String>>,
     wisp: std::sync::Once,
@@ -61,12 +62,14 @@ pub struct RelayState {
 
 impl RelayState {
     pub fn new() -> Result<Self, String> {
-        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), host: Arc::new(crate::host::HostState::default()), running: Arc::new(AtomicBool::new(false)), error: Mutex::new(None), wisp: std::sync::Once::new() };
+        let running = Arc::new(AtomicBool::new(false));
+        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), host: Arc::new(crate::host::HostState::default()), phone: Arc::new(crate::phone::PhoneState::new(running.clone())), running, error: Mutex::new(None), wisp: std::sync::Once::new() };
         install_native_host()?;
         Ok(state)
     }
 
     pub fn is_running(&self) -> bool { self.running.load(Ordering::Relaxed) }
+
 
     pub fn error(&self) -> Option<String> { self.error.lock().ok().and_then(|e| e.clone()) }
 
@@ -104,10 +107,11 @@ impl RelayState {
         let running = self.running.clone();
         let pairing = self.pairing.clone();
         let host = self.host.clone();
+        let phone = self.phone.clone();
         std::thread::spawn(move || {
             while running.load(Ordering::Relaxed) {
                 match server.recv_timeout(Duration::from_millis(300)) {
-                    Ok(Some(request)) => handle(request, &pairing, &host),
+                    Ok(Some(request)) => handle(request, &pairing, &host, &phone),
                     Ok(None) => continue,
                     Err(_) => continue,
                 }
@@ -118,6 +122,7 @@ impl RelayState {
 
     pub fn stop(&self) {
         self.host.revoke_all();
+        self.phone.disable();
         self.running.store(false, Ordering::SeqCst);
     }
 
@@ -130,7 +135,7 @@ impl RelayState {
     }
 }
 
-fn handle(mut request: Request, pairing: &crate::pairing::Pairing, host: &Arc<crate::host::HostState>) {
+fn handle(mut request: Request, pairing: &crate::pairing::Pairing, host: &Arc<crate::host::HostState>, phone: &Arc<crate::phone::PhoneState>) {
     let origin = header(&request, "origin");
     let allowed_origin = origin.as_deref().filter(|o| origin_allowed(o));
     // The plain port, or the TLS one in front of it (local_tls.rs), which passes requests on as they are.
@@ -173,6 +178,23 @@ fn handle(mut request: Request, pairing: &crate::pairing::Pairing, host: &Arc<cr
             (Some(o), Err(_)) => respond(request, 500, "couldn't save the pairing", Some(o)),
             (None, _) => respond(request, 403, "forbidden", None),
         };
+    }
+    // Phone pairing for Noveo's Settings (phone.rs): turns the LAN server on and reads the code, or turns it off.
+    if (path == "/phone/code" || path == "/phone/stop") && method == Method::Post {
+        if !signed(b"") { return respond(request, 403, "invalid signature", allowed_origin); }
+        if path == "/phone/stop" { phone.disable(); return respond_json(request, 200, "{}", allowed_origin); }
+        return match phone.enable() {
+            Ok(()) => respond_json(request, 200, &phone.screen().to_string(), allowed_origin),
+            Err(e) => respond(request, 503, &e, allowed_origin),
+        };
+    }
+    // The open session's join link, for the phone page (phone.rs). Only a paired Noveo page can set it.
+    if path == "/phone/offer" && method == Method::Post {
+        let mut body = String::new();
+        if request.as_reader().take(1024).read_to_string(&mut body).is_err() { return respond(request, 400, "invalid request", allowed_origin); }
+        if !signed(body.as_bytes()) { return respond(request, 403, "invalid signature", allowed_origin); }
+        let link = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["link"].as_str().map(str::to_string)).unwrap_or_default();
+        return if phone.set_offer(&link) { respond_json(request, 200, "{}", allowed_origin) } else { respond(request, 400, "not a Noveo link", allowed_origin) };
     }
     if path.starts_with("/host/") {
         if method != Method::Post { return respond(request, 405, "POST required", allowed_origin); }

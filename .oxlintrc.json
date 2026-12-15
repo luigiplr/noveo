@@ -138,8 +138,7 @@
     "**/.wxt/**",
     "**/target/**",
     "packages/guest/**",
-    "packages/noveo-saas-starter/**",
-    "packages/noveo-sculta/**",
+    "packages/noveo-*/**",
     "apps/sites/**",
     "apps/extension/safari/**/Resources/**",
     "**/*.d.ts"

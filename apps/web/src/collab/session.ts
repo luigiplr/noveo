@@ -8,7 +8,7 @@ import type { Awareness } from "y-protocols/awareness";
 import { getState as factoryState, type PromptFile, type PromptImage } from "@/ui/factory";
 import { setupOf } from "@/components/factory/chat/setupCheck";
 import { saveName, savedName } from "./identity";
-import { codeInHash, linkOf, parseCode, shortCode } from "./code";
+import { codeInHash, linkOf, parseCode, parsePairCode, shortCode } from "./code";
 import type { PeerLink } from "./transport";
 import { EMPTY, type Person, type TurnState } from "./turns";
 
@@ -77,8 +77,8 @@ export function useCollab<T>(pick: (s: CollabState) => T): T {
 export const live = () => state.phase === "live";
 export const inviteLink = () => (state.code ? linkOf(state.code, location.origin) : "");
 export { shortCode };
-/** A session code from what someone typed, or null. */
-export const parseCodeInput = parseCode;
+/** A session code or a phone pairing code from what someone typed, or null. */
+export const parseCodeInput = (input: string) => parseCode(input) ?? parsePairCode(input);
 
 // --- the live half, loaded on first use -------------------------------------------------------------
 let room: typeof import("./room") | null = null;

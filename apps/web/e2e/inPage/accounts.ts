@@ -8,6 +8,12 @@ import { loadCredential, storeCredential } from "@/backend/credential";
 
 export type Live = "github" | "vercel" | "cloudflare" | "railway" | "supabase" | "neon" | "exa" | "tavily";
 
+/**
+ * Whether this browser can reach an API that refuses browser tabs (Cloudflare's, Neon's): the
+ * extension, or a Relay, paired now if one runs here (as the Network dialog pairs it).
+ */
+export const reach = async (): Promise<boolean> => (await import("@/deploy/reach")).canReachBlocked(true);
+
 /** The signed-in account's name, from a real call with the stored token; null when not signed in. */
 export async function account(p: Live): Promise<string | null> {
   switch (p) {
@@ -47,8 +53,8 @@ export async function account(p: Live): Promise<string | null> {
   }
 }
 
-/** Saves a token as the app's paste form does, after the same check it makes. */
-export async function paste(p: Live, token: string): Promise<void> {
+/** Saves a token as the app's paste form does, after the same check it makes. `accountId`: Cloudflare's, for an account-owned token (cfat_…), as the form's account field takes it. */
+export async function paste(p: Live, token: string, accountId?: string): Promise<void> {
   const net = deployNet();
   switch (p) {
     case "github":
@@ -60,8 +66,8 @@ export async function paste(p: Live, token: string): Promise<void> {
       return;
     }
     case "cloudflare": {
-      const accounts = await (await import("@/deploy/cloudflare")).cloudflareConnect(net, token);
-      const pick = accounts[0];
+      const accounts = await (await import("@/deploy/cloudflare")).cloudflareConnect(net, token, accountId);
+      const pick = accounts.find((a) => a.id === accountId) ?? (accountId ? { id: accountId, name: accountId.slice(0, 8) + "…" } : accounts[0]);
       if (!pick) throw new Error("The token works, but can't list accounts.");
       await credentials.set("cloudflare", { token, accountId: pick.id, accountName: pick.name, choices: accounts });
       return;

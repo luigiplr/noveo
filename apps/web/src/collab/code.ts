@@ -58,11 +58,37 @@ export function parseCode(input: string): string | null {
 /** The invite link for a code, on this origin. */
 export const linkOf = (code: string, origin = "https://noveo.dev") => `${origin}/app#join=${code}`;
 
-/** The code in a URL's fragment (#join=...), or null. */
+/** The code in a URL's fragment (#join=...), or null. It may be a session code or a phone pairing code. */
 export function codeInHash(hash: string): string | null {
   const m = /(?:^#|&)join=([^&]+)/.exec(hash);
-  return m ? parseCode(m[1]!) : null;
+  return m ? (parseCode(m[1]!) ?? parsePairCode(m[1]!)) : null;
 }
+
+// A phone's pairing code: 8 characters of Crockford base32 (40 bits), good for one minute and one
+// use (pair.ts). It is not the session's secret, only the rendezvous where the laptop hands that
+// over, so it can be short and can rotate. A guess costs the same PBKDF2 work as a session code.
+const PAIR_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/** How long a pairing code works (a new one takes its place). */
+export const PAIR_TTL_MS = 60_000;
+
+/** A new pairing code: "7K2M9QXD". */
+export function newPairCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => PAIR_ALPHABET[b & 31]).join("");
+}
+
+/** A pairing code from what someone typed (any case, spaces or dashes, O/I/L read as 0/1/1), or null. */
+export function parsePairCode(input: string): string | null {
+  let s = input.trim();
+  const at = s.toLowerCase().indexOf("join=");
+  if (at >= 0) s = s.slice(at + 5).replace(/[&?#].*$/, "");
+  const folded = s.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(folded) ? folded : null;
+}
+
+/** The code as shown: "7K2M 9QXD". */
+export const showPairCode = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 export type RoomKeys = {
   /** Trystero's room id. */

@@ -3,7 +3,7 @@
 // there, or onto "Projects" in the breadcrumb to take it out. Covers come from each project's
 // checkpoints (src/ui/checkpoints.ts).
 import { useEffect, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
-import { Folder, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Folder, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -21,6 +21,7 @@ import { askToMove } from "@/ui/projectMove";
 import { cn } from "@/ui/utils";
 import { NameInput } from "./NameInput";
 import { ProjectMark } from "./wp/ProjectMark";
+import { StackPicture } from "./StackPicture";
 
 export type ProjectMeta = ReturnType<typeof getState>["projects"][number];
 export const kindId = (p: ProjectMeta) => p.kind ?? DEFAULT_KIND;
@@ -39,12 +40,14 @@ function useCover(id: string, updatedAt: number) {
   return cover;
 }
 
-function Cover({ p, className }: { p: ProjectMeta; className?: string }) {
+/** `animated`: the full-size Overview placeholder gathers the stack's logo in points; cards stay static. */
+export function ProjectCover({ p, className, animated = false }: { p: ProjectMeta; className?: string; animated?: boolean }) {
   const cover = useCover(p.id, p.updatedAt);
   return (
     <span className={cn("relative block overflow-hidden border bg-surface", className)}>
       {cover === undefined ? <Skeleton className="absolute inset-0 rounded-none" />
         : cover ? <img src={cover} alt="" className="size-full object-cover object-top" />
+        : animated ? <StackPicture kind={kindId(p)} className="absolute inset-0" />
         : <span className="grid size-full place-items-center"><ProjectMark kind={kindId(p)} className="size-[34%] min-w-3 max-w-7 text-muted-foreground/60" /></span>}
     </span>
   );
@@ -77,6 +80,8 @@ type ItemProps = {
   folders: string[];
   /** Shows the folder it's in (search results span every folder). */
   showFolder?: boolean;
+  /** Opens this project's details inside All projects. */
+  onDetails: () => void;
 };
 
 /** A project's open, rename and delete, and its menu, the same for a card and a row. */
@@ -98,7 +103,7 @@ function statusLine(p: ProjectMeta) {
   return p.elsewhere ? "Open in another tab" : p.wp?.site ? `Linked to ${new URL(p.wp.site).hostname}` : p.updatedAt ? `Edited ${ago(p.updatedAt)}` : "Not edited yet";
 }
 
-function ProjectMenu({ p, folders, onRename, onDelete, className }: { p: ProjectMeta; folders: string[]; onRename: () => void; onDelete: () => void; className?: string }) {
+function ProjectMenu({ p, folders, onDetails, onRename, onDelete, className }: { p: ProjectMeta; folders: string[]; onDetails: () => void; onRename: () => void; onDelete: () => void; className?: string }) {
   const [naming, setNaming] = useState(false);
   return (
     <DropdownMenu modal={false} onOpenChange={(o) => { if (!o) setNaming(false); }}>
@@ -108,6 +113,7 @@ function ProjectMenu({ p, folders, onRename, onDelete, className }: { p: Project
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem onSelect={onDetails} className="text-ui"><Settings2 /> Project settings</DropdownMenuItem>
         <DropdownMenuItem onSelect={onRename} className="text-ui"><Pencil /> Rename</DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="text-ui"><FolderInput /> Move to</DropdownMenuSubTrigger>
@@ -167,7 +173,7 @@ const dragProps = (p: ProjectMeta, on: boolean) => on ? {
 } : {};
 
 export function ProjectCard(props: ItemProps) {
-  const { p, current, selecting, selectable, picked, onPick, folders, showFolder } = props;
+  const { p, current, selecting, selectable, picked, onPick, folders, showFolder, onDetails } = props;
   const { mode, setMode, blocked, open, remove } = useProject(props);
   const kind = kindId(p);
   return (
@@ -184,7 +190,7 @@ export function ProjectCard(props: ItemProps) {
         )}
       >
         <span className="relative m-1.5 mb-0 block">
-          <Cover p={p} className="aspect-[4/3] rounded-lg" />
+          <ProjectCover p={p} className="aspect-[4/3] rounded-lg" />
           {mode === "working" && <span className="absolute inset-0 grid place-items-center rounded-lg bg-background/60"><Spinner className="size-5" /></span>}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5 px-3 pt-2 pb-2.5">
@@ -207,7 +213,7 @@ export function ProjectCard(props: ItemProps) {
       {mode === "delete" && <DeleteAsk name={p.name} open={current} onKeep={() => setMode("idle")} onDelete={remove} className="absolute inset-x-1.5 bottom-1.5" />}
       {!p.elsewhere && mode === "idle" && !selecting && (
         <ProjectMenu
-          p={p} folders={folders} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
+          p={p} folders={folders} onDetails={onDetails} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
           className="absolute top-3 right-3 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
         />
       )}
@@ -223,7 +229,7 @@ const THUMB = "relative aspect-[4/3] w-9 shrink-0";
 const PICK_ON_THUMB = "absolute top-1/2 left-[17px] -translate-y-1/2";
 
 export function ProjectRow(props: ItemProps) {
-  const { p, current, selecting, selectable, picked, onPick, folders, showFolder } = props;
+  const { p, current, selecting, selectable, picked, onPick, folders, showFolder, onDetails } = props;
   const { mode, setMode, blocked, open, remove } = useProject(props);
   const kind = kindId(p);
   return (
@@ -238,7 +244,7 @@ export function ProjectRow(props: ItemProps) {
       >
         <span className="flex min-w-0 items-center gap-3">
           <span className={THUMB}>
-            <Cover p={p} className={cn("size-full rounded-[5px] transition-opacity", (selecting || picked) && selectable && "opacity-40")} />
+            <ProjectCover p={p} className={cn("size-full rounded-[5px] transition-opacity", (selecting || picked) && selectable && "opacity-40")} />
             {mode === "working" && <span className="absolute inset-0 grid place-items-center rounded-[5px] bg-background/60"><Spinner className="size-3.5" /></span>}
           </span>
           <span className="truncate text-ui font-medium">{p.name}</span>
@@ -259,7 +265,7 @@ export function ProjectRow(props: ItemProps) {
       {mode === "delete" && <DeleteAsk name={p.name} open={current} onKeep={() => setMode("idle")} onDelete={remove} className="absolute top-full right-2 z-10 w-64" />}
       {!p.elsewhere && mode === "idle" && !selecting && (
         <ProjectMenu
-          p={p} folders={folders} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
+          p={p} folders={folders} onDetails={onDetails} onRename={() => setMode("rename")} onDelete={() => setMode("delete")}
           className="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
         />
       )}
@@ -329,7 +335,7 @@ export function FolderCard({ name, projects, onOpen, renaming, onRenamed, disabl
         className="flex w-full flex-col overflow-hidden rounded-xl border bg-card text-left outline-none transition-colors hover:border-foreground/25 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
       >
         <span className="m-1.5 mb-0 grid aspect-[4/3] grid-cols-2 grid-rows-2 gap-1 rounded-lg border bg-surface p-1">
-          {latest.map((p) => <Cover key={p.id} p={p} className="rounded-[5px]" />)}
+          {latest.map((p) => <ProjectCover key={p.id} p={p} className="rounded-[5px]" />)}
           {Array.from({ length: 4 - latest.length }, (_, k) => <span key={k} className="rounded-[5px] border border-dashed" />)}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5 px-3 pt-2 pb-2.5">

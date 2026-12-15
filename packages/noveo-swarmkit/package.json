@@ -1,0 +1,42 @@
+{
+  "name": "noveo-swarmkit",
+  "version": "0.1.0",
+  "description": "Agent SDK docs with language tabs, copyable code, traces, usage metrics and cloud pricing.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/devtool/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-swarmkit"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "SwarmKit",
+    "image": "templates/devtool/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

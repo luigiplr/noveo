@@ -1,9 +1,9 @@
-// The harnesses the chat can run: fx (built in, the default) and four coding CLIs, unmodified,
-// in the project's Linux. Each CLI is its publisher's own npm package (the registry answers the
+// The harnesses the chat can run: fx (built in, the default) and four coding CLIs in the
+// project's Linux. Each starts from its publisher's own npm package (the registry answers the
 // tab; GitHub's release downloads don't): the linux-arm64 musl builds of Codex and OpenCode,
-// Claude Code's JavaScript bundle on the disk's Bun, and pi's on its Node. Each is
+// Claude Code's embedded JavaScript on the disk's Bun, and pi's bundle on its Node. Each is
 // pinned by version and SHA-512 (npm's `dist.integrity`, as hex). Claude Code is proprietary:
-// Noveo never hosts or changes it, the guest downloads it from npm, and each person signs in
+// its checked native package is unpacked without its Bun or bytecode, and each person signs in
 // with their own key (https://code.claude.com/docs/en/legal-and-compliance). Codex is
 // Apache-2.0; OpenCode and pi are MIT.
 import type { PresetId } from "@/ui/settings";
@@ -27,10 +27,10 @@ export type Cli = {
   /** What is taken from the tarball (paths inside it), and the file that runs. */
   files: string[];
   bin: string;
-  /** A guest runtime for a JavaScript entry point; omitted for a native executable. */
-  runtime?: "bun";
-  /** Open source: Noveo serves these files packed as its own static assets, with npm as fallback. */
+  /** Noveo serves a smaller packed copy; the npm tarball is the fallback (pnpm dev). */
   pack?: boolean;
+  /** The packed copy is JavaScript recovered from the native Bun executable. */
+  extractBun?: boolean;
   /** Arguments for a session in the project. */
   args: (model: string) => string[];
   env?: Record<string, string>;
@@ -72,18 +72,17 @@ export const CLIS: Record<CliId, Cli> = {
     // Not ANTHROPIC_API_KEY: Claude Code asks to approve that one and keeps part of it in
     // ~/.claude.json. A key helper that prints this variable keeps the key off the disk.
     keys: { anthropic: "NOVEO_ANTHROPIC_KEY" },
-    // The last release published as JavaScript; newer packages only launch a native binary
-    // with another Bun embedded. This runs on the Bun already on the disk instead.
-    version: "2.1.112",
-    tarball: "https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.112.tgz",
-    sha512: "f4552027410ebc82f2848ab114a35596279b8948cbebc770a445b77864927b4be4543275739a8c0cd59cdb6816df3903ef3440aad7d03d21afd2de2f30cd833c",
-    download: 18_679_326,
-    installed: 13_711_831,
-    // Not the other platforms' ripgrep, audio capture or seccomp binaries.
-    files: ["package/cli.js", "package/LICENSE.md"],
-    bin: "package/cli.js",
-    runtime: "bun",
-    args: (model) => ["--settings", JSON.stringify({ apiKeyHelper: 'printf %s "$NOVEO_ANTHROPIC_KEY"' }), "--model", model],
+    version: "2.1.332",
+    tarball: "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64-musl/-/claude-code-linux-arm64-musl-2.1.332.tgz",
+    sha512: "8dd8e49092df010f4cd476d3d39b591d0a463595043d479b6305bfc6988cca965d741d253651e507d9977ce555fd450f3b42428218f5352423c618497382f808",
+    download: 175_579_523,
+    installed: 373_170_864,
+    files: ["package/claude", "package/LICENSE.md"],
+    bin: "package/claude",
+    pack: true,
+    extractBun: true,
+    // Settings, the key helper and the first-run answers are added at launch (src/harness/launch.ts).
+    args: (model) => ["--model", model],
     env: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1", USE_BUILTIN_RIPGREP: "0" },
     tools: ["rg"],
     models: [
@@ -91,7 +90,7 @@ export const CLIS: Record<CliId, Cli> = {
       { id: "claude-sonnet-5-5", label: "Sonnet 5.5", note: "Faster" },
       { id: "claude-haiku-5-5", label: "Haiku 5.5", note: "Quickest" },
     ],
-    line: "Anthropic’s CLI, unmodified.",
+    line: "Anthropic’s CLI, on the disk’s Bun.",
     terms: { label: "Anthropic’s Commercial Terms", url: "https://www.anthropic.com/legal/commercial-terms" },
   },
   codex: {

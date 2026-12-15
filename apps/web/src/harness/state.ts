@@ -67,7 +67,7 @@ export function chooseModel(id: CliId, model: string) {
   setHarnessState({ model: { ...state.model, [id]: model } });
   void save();
 }
-export type Pack = { version: string; base: string; size: number; sha512: string; parts: number; windowLog: number };
+export type Pack = { version: string; base: string; size: number; unpacked?: number; sha512: string; parts: number; windowLog: number };
 /** Reads which CLIs this site serves packed. Same origin; absent under pnpm dev. */
 export const loadPacks = () => fetch("/harness/index.json", { cache: "no-cache" })
   .then((r) => (r.ok ? r.json() : {}), () => ({}))

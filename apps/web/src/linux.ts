@@ -340,7 +340,7 @@ let fullSlots: string[] = [];
 let diskGone = false;
 
 /**
- * "Move it here": asks the tab that holds the disk to let go of it, waits (at most 20 s) until
+ * "Move it here": asks the tab that holds the disk (when all are taken, one of them) to pause and let go of it, waits (at most 20 s) until
  * it has, and reloads this page, which then boots with it.
  */
 export async function takeDiskHere(): Promise<void> {
@@ -1182,7 +1182,7 @@ cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .ne
 // and which save of it (its `rev`), so a disk that is behind the saved files is never saved over
 // them (the project was opened and changed in another tab since).
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; wp?: projects.ProjectMeta["wp"]; folder?: string };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; wp?: projects.ProjectMeta["wp"]; memoryMiB?: projects.ProjectMeta["memoryMiB"]; folder?: string };
 
 // A WordPress project (src/wp/) is a site's code, previewed by the WordPress host rather than
 // next dev: while one is open next dev is stopped and its watchdog rests, and the factory's

@@ -4,7 +4,8 @@
 //
 // For each provider named, either:
 //   - a token: E2E_<PROVIDER>_TOKEN (E2E_GITHUB_TOKEN, E2E_VERCEL_TOKEN…) is saved the way the
-//     app's paste form saves it. Keep tokens in 1Password and pass them with
+//     app's paste form saves it (an account-owned Cloudflare token also takes
+//     E2E_CLOUDFLARE_ACCOUNT_ID, as the form's account field does). Keep tokens in 1Password and pass them with
 //     `op run --env-file=… -- pnpm e2e live`, never in a file in the repo.
 //   - or you: in a headed run (E2E_HEADED=1) without a token, the test opens where that sign-in
 //     lives and waits up to five minutes while you sign in in the window, as a visitor would.
@@ -13,16 +14,17 @@
 // gitignored). An account that was already signed in before the test is checked and kept.
 // Traces are off here: they would record the token.
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect, allowIssue } from "./fixtures";
 import type { Live } from "./inPage/accounts";
 
-const PROVIDERS: Record<Live, { label: string; open: (app: Page) => Promise<string> }> = {
+/** `bridge`: its API refuses browser tabs, so the app reaches it through the extension or a paired Relay. */
+const PROVIDERS: Record<Live, { label: string; open: (app: Page) => Promise<string>; bridge?: boolean }> = {
   github: { label: "GitHub", open: (app) => settings(app, /GitHub/) },
   vercel: { label: "Vercel", open: (app) => publish(app, "Vercel") },
-  cloudflare: { label: "Cloudflare", open: (app) => publish(app, "Cloudflare") },
+  cloudflare: { label: "Cloudflare", open: (app) => publish(app, "Cloudflare"), bridge: true },
   railway: { label: "Railway", open: (app) => publish(app, "Railway") },
   supabase: { label: "Supabase", open: (app) => settings(app, /^Backend$/) },
-  neon: { label: "Neon", open: (app) => settings(app, /^Backend$/) },
+  neon: { label: "Neon", open: (app) => settings(app, /^Backend$/), bridge: true },
   exa: { label: "Exa", open: (app) => settings(app, /^Agent$/, "web search") },
   tavily: { label: "Tavily", open: (app) => settings(app, /^Agent$/, "web search") },
 };
@@ -32,14 +34,16 @@ const chosen = (wanted.includes("all") ? Object.keys(PROVIDERS) : wanted) as Liv
 for (const p of chosen) if (!(p in PROVIDERS)) throw new Error(`E2E_LIVE: no provider "${p}"; one of ${Object.keys(PROVIDERS).join(", ")}, or all`);
 
 test.use({ trace: "off" });
+const RUN = Date.now();
 
 /** The in-page helpers (e2e/inPage/accounts.ts), served by the dev server. */
-async function inPage<R>(app: Page, op: "account" | "paste" | "forget", p: Live, token?: string): Promise<R> {
-  const r: unknown = await app.evaluate(async ([o, id, t]) => {
-    const url = "/e2e/inPage/accounts.ts";
-    const m = (await import(/* @vite-ignore */ url)) as Record<string, (p: string, t?: string) => Promise<unknown>>;
-    return m[o](id, t ?? undefined);
-  }, [op, p, token ?? null] as const);
+async function inPage<R>(app: Page, op: "account" | "paste" | "forget" | "reach", p: Live, token?: string, extra?: string): Promise<R> {
+  const r: unknown = await app.evaluate(async ([o, id, t, x, v]) => {
+    // ?v: this run's copy, even when the dev server's watcher missed an edit to it.
+    const url = `/e2e/inPage/accounts.ts?v=${v}`;
+    const m = (await import(/* @vite-ignore */ url)) as Record<string, (p: string, t?: string, x?: string) => Promise<unknown>>;
+    return m[o](id, t ?? undefined, x ?? undefined);
+  }, [op, p, token ?? null, extra ?? null, RUN] as const);
   return r as R;
 }
 
@@ -57,16 +61,23 @@ async function publish(app: Page, target: string) {
 }
 
 for (const p of chosen) {
-  const { label, open } = PROVIDERS[p];
+  const { label, open, bridge } = PROVIDERS[p];
   test(`${label}: a real sign-in, checked with a real call`, async ({ app }) => {
     test.setTimeout(420_000);
     const token = process.env[`E2E_${p.toUpperCase()}_TOKEN`]?.trim();
-    const before = await inPage<string | null>(app, "account", p).catch(() => null);
+    if (bridge) {
+      test.skip(!(await inPage<boolean>(app, "reach", p)), `${label}'s API refuses browser tabs: run the Noveo Relay (or install the extension) and this pairs with it`);
+      // The tab's own try comes first (src/net.ts), and the browser logs its CORS refusal.
+      allowIssue(/CORS policy|net::ERR_FAILED/);
+    }
+    // Not caught: a stored token the provider refuses, or a broken import, should fail here.
+    const before = await inPage<string | null>(app, "account", p);
     try {
       if (before) {
         console.info(`  ${label}: already signed in as ${before}; checking it and keeping it.`);
       } else if (token) {
-        await inPage(app, "paste", p, token);
+        // An account-owned Cloudflare token (cfat_…) verifies against its account: E2E_CLOUDFLARE_ACCOUNT_ID.
+        await inPage(app, "paste", p, token, process.env[`E2E_${p.toUpperCase()}_ACCOUNT_ID`]?.trim());
       } else {
         test.skip(!process.env.E2E_HEADED, `no E2E_${p.toUpperCase()}_TOKEN, and signing in by hand needs a headed run (E2E_HEADED=1)`);
         const where = await open(app);

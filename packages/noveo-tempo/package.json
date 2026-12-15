@@ -1,0 +1,42 @@
+{
+  "name": "noveo-tempo",
+  "version": "0.1.0",
+  "description": "Scheduling app marketing with an interactive phone, planning demos, reviews and FAQs.",
+  "license": "MIT",
+  "homepage": "https://luigiplr.github.io/noveo-templates/mobile/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigiplr/noveo-templates.git",
+    "directory": "packages/noveo-tempo"
+  },
+  "keywords": [
+    "noveo-package",
+    "nextjs",
+    "template",
+    "tailwindcss"
+  ],
+  "engines": {
+    "noveo": "^1.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "noveo": {
+    "displayName": "Tempo Mobile",
+    "image": "templates/mobile/preview.jpg",
+    "categories": [
+      "templates",
+      "design"
+    ],
+    "extensions": [],
+    "templates": [
+      "templates/*"
+    ],
+    "skills": [],
+    "prompts": [],
+    "themes": []
+  }
+}

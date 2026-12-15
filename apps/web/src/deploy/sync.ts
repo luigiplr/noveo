@@ -1,18 +1,20 @@
-// Keep in sync: a project linked to a provider deploys again by itself after its files change,
-// once things are quiet: the agent's turn is over, Linux is up, the build isn't broken, no
-// deploy is running, and nothing has changed for a few seconds. Whether anything changed is the
-// guest's fingerprint of the shipped files (Guest.fingerprint) against the one the live deploy
-// was made from, so shell edits count, and a reload or a reopened project catches up.
-// A failed sync is not retried until the files change again.
+// Sites that update by themselves (./sites.ts `updates`): "change" (Keep in sync) deploys again
+// after the files change and things are quiet; "turn" deploys when the agent's turn ends with
+// something changed. Both wait for: Linux up, the build not broken, no deploy running, and (for
+// "change") nothing changed for a few seconds. Whether anything changed is the guest's
+// fingerprint of the shipped files (and the site's variables) against the one its live deploy
+// was made from, so shell edits count, and a reload or a reopened project catches up. A failed
+// sync is not retried until the files change again. Production never syncs on every change.
 //
 // The top bar feeds it the factory's state (DeployButton); everything heavy (the deployers,
 // the guest) loads only when a sync runs.
 import { useSyncExternalStore } from "react";
 import { deployRun, fixtureMode, type RunState } from "./state";
 import { loadDeployEnv } from "./env";
-import { deployKey, onCredentialsChange, projectPrefs } from "./store";
+import { liveOf, sitesOf, updatesAllowed } from "./sites";
+import { deployKey, onCredentialsChange, onSitesChange, projectPrefs } from "./store";
 import { targetConnected } from "./targets";
-import type { ProjectDeployPrefs, ProviderId } from "./types";
+import type { Site } from "./types";
 
 export type SyncSnapshot = {
   projectId: string | null;
@@ -24,29 +26,44 @@ export type SyncSnapshot = {
   run: RunState["status"];
 };
 
+type SyncState = "off" | "pending" | "checking" | "deploying" | "synced" | "failed";
 export type SyncStatus = {
   projectId: string | null;
-  provider: ProviderId | null;
-  /** off: not linked. pending: changes wait (`wait` says on what, as a sentence). synced: live matches the files. */
-  state: "off" | "pending" | "checking" | "deploying" | "synced" | "failed";
+  /** The project's sites that update by themselves, each with its state, and what a pending one waits on. */
+  sites: Record<string, { state: SyncState; wait?: string }>;
+  /** The button's summary: the busiest state among them ("off" with none). */
+  state: SyncState;
   wait?: string;
 };
 
-/** How long the files stay untouched before a sync starts. */
+/** How long the files stay untouched before a "change" site syncs. */
 const QUIET_MS = 8000;
+/** After a turn ends, a short pause for the last writes. */
+const TURN_MS = 1500;
 
 let snap: SyncSnapshot | null = null;
-let link: ProjectDeployPrefs["link"] = null;
-let linkFor: string | null = null;
+let auto: Site[] = [];
+let autoFor: string | null = null;
 let dirty = false;
+let turnEnded = false;
+/** The first check after a project opens looks at every site, "turn" ones included, without deploying those. */
+let checkAll = false;
 let lastChange = 0;
 let working = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-let status: SyncStatus = { projectId: null, provider: null, state: "off" };
+let status: SyncStatus = { projectId: null, sites: {}, state: "off" };
 const listeners = new Set<() => void>();
-function setStatus(next: Partial<SyncStatus>) {
-  status = { ...status, ...next };
+const ORDER: SyncState[] = ["off", "synced", "pending", "checking", "failed", "deploying"];
+function setSite(id: string, next: { state: SyncState; wait?: string }) {
+  const sites = { ...status.sites, [id]: next };
+  const top = Object.values(sites).reduce<{ state: SyncState; wait?: string }>((a, b) => (ORDER.indexOf(b.state) > ORDER.indexOf(a.state) ? b : a), { state: "off" });
+  status = { ...status, sites, state: top.state, wait: top.wait };
+  for (const l of listeners) l();
+}
+function reset(projectId: string | null, sites: Site[]) {
+  // Nothing known to be waiting until the first check says so.
+  status = { projectId, sites: Object.fromEntries(sites.map((s) => [s.id, { state: "synced" }])), state: sites.length ? "synced" : "off" };
   for (const l of listeners) l();
 }
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
@@ -57,25 +74,25 @@ function schedule(ms: number) {
   timer = setTimeout(() => void tick(), ms);
 }
 
-/** Something may differ from the live deploy: check once things are quiet. */
+/** Something may differ from the live deploys: check once things are quiet. */
 function changed(at = Date.now()) {
-  if (!link) return;
+  if (!auto.length) return;
   dirty = true;
   lastChange = at;
-  if (!working) setStatus({ state: "pending", wait: undefined });
 }
 
 async function load(projectId: string | null) {
-  link = null;
-  linkFor = projectId;
+  auto = [];
+  autoFor = projectId;
   dirty = false;
-  setStatus({ projectId, provider: null, state: "off", wait: undefined });
+  reset(projectId, []);
   if (!projectId) return;
-  const prefs = await projectPrefs.get(projectId);
+  const sites = sitesOf(await projectPrefs.get(projectId));
   if (snap?.projectId !== projectId) return;
-  link = prefs.link ?? null;
-  if (!link) return;
-  setStatus({ provider: link.provider });
+  auto = sites.filter((s) => s.updates !== "click" && updatesAllowed(s.env, s.updates));
+  reset(projectId, auto);
+  if (!auto.length) return;
+  checkAll = true;
   changed(0); // edits made while the tab was closed, or in another project's session
   schedule(0);
 }
@@ -87,67 +104,64 @@ export function feedSync(next: SyncSnapshot) {
   if (!prev || prev.projectId !== next.projectId) { void load(next.projectId); return; }
   if (next.filesRev !== prev.filesRev) changed();
   // A turn's shell commands write files without a filesRev bump: look again when it ends.
-  else if (prev.busy && !next.busy) changed();
-  // A deploy by hand to the linked provider: see whether it left the project in sync.
-  else if (prev.run === "running" && next.run !== "running" && !deployRun().auto && deployRun().provider === link?.provider) changed(0);
-  if (dirty) schedule(0);
+  if (prev.busy && !next.busy) { turnEnded = true; changed(); }
+  // A deploy by hand to a site that syncs: see whether it left the project in sync.
+  else if (prev.run === "running" && next.run !== "running" && !deployRun().auto && auto.some((s) => s.id === deployRun().siteId)) changed(0);
+  if (dirty) schedule(turnEnded ? TURN_MS : 0);
 }
 
 // A sync that waited on an account goes once it's connected; a new database URL redeploys.
-onCredentialsChange(() => { if (link && !working) { changed(0); schedule(0); } });
-
-/** Link the project to `provider` (and sync now), or unlink it. */
-export async function setSyncLink(projectId: string, provider: ProviderId | null) {
-  const value = provider ? { provider, since: Date.now() } : null;
-  await projectPrefs.patch(projectId, (p) => ({ ...p, link: value }));
-  if (snap?.projectId !== projectId) return;
-  link = value;
-  linkFor = projectId;
-  if (!value) { dirty = false; setStatus({ provider: null, state: "off", wait: undefined }); return; }
-  setStatus({ provider: value.provider });
-  changed(0);
-  schedule(0);
-}
+onCredentialsChange(() => { if (auto.length && !working) { changed(0); schedule(0); } });
+onSitesChange((projectId) => { if (snap?.projectId === projectId && !working) void load(projectId); });
 
 async function tick() {
   const s = snap;
-  if (!s?.projectId || !link || !dirty || working || linkFor !== s.projectId) return;
+  if (!s?.projectId || !auto.length || !dirty || working || autoFor !== s.projectId) return;
   const wait =
     !s.linuxReady && !fixtureMode() ? "Syncs once Linux is up" :
     s.busy ? "Syncs when fx is done" :
     s.buildError ? "Syncs once the build works" :
     s.run === "running" ? "Syncs after this deploy" : null;
-  if (wait) { setStatus({ state: "pending", wait }); return; }
+  if (wait) { for (const site of auto) setSite(site.id, { state: "pending", wait }); return; }
   const left = lastChange + QUIET_MS - Date.now();
-  if (left > 0) { setStatus({ state: "pending", wait: undefined }); schedule(left); return; }
+  // "change" sites wait for quiet; a turn's end lets "turn" sites go now (the first check looks at them too).
+  const ready = auto.filter((x) => x.updates === "turn" ? turnEnded || checkAll : left <= 0);
+  for (const x of auto) if (!ready.includes(x)) setSite(x.id, { state: "pending", wait: x.updates === "turn" ? "Updates after the agent's turn" : undefined });
+  if (!ready.length) { if (left > 0) schedule(left); return; }
 
-  const mine = link;
   const projectId = s.projectId;
-  const still = () => link === mine && snap?.projectId === projectId;
-  dirty = false;
+  const mine = auto;
+  const still = () => auto === mine && snap?.projectId === projectId;
+  if (ready.length === auto.length || left <= 0) dirty = false;
+  const endedTurn = turnEnded;
+  turnEnded = false;
+  checkAll = false;
   working = true;
   try {
-    setStatus({ state: "checking", wait: undefined });
     const mod = await import("./index");
-    const p = mine.provider;
-    // Noveo hosting's "credential" is the Noveo account (src/account); the others, a saved token (./targets).
-    if (!(await targetConnected(p))) { setStatus({ state: "pending", wait: `Connect ${mod.targetOf(p).label} to sync` }); return; }
-    if (mod.needsBridge(p) && !(await (await import("./reach")).canReachBlocked())) { setStatus({ state: "pending", wait: "Sync needs the extension or Relay" }); return; }
     const guest = fixtureMode() ? (await import("./fixtures")).fixtureGuest : (await import("./guest")).linuxGuest;
-    const { env } = await loadDeployEnv(projectId);
-    const hash = await deployKey(await guest.fingerprint?.().catch(() => undefined), env);
-    const prefs = await projectPrefs.get(projectId);
-    if (!still()) return;
-    if (hash && prefs.last[p]?.hash === hash) { setStatus({ state: "synced" }); return; }
-    if (deployRun().status === "running") { dirty = true; return; } // a click got there first
-    setStatus({ state: "deploying" });
-    const name = prefs.names[p] ?? mod.nameFor(p, s.projectName);
-    const out = await mod.runDeploy(p, { projectId, projectName: s.projectName, name, auto: true, hash });
-    if (still()) setStatus({ state: out ? "synced" : "failed" });
+    const fingerprint = await guest.fingerprint?.().catch(() => undefined);
+    for (const site of ready) {
+      if (!still()) return;
+      setSite(site.id, { state: "checking" });
+      // Noveo hosting's "credential" is the Noveo account (src/account); the others, a saved token (./targets).
+      if (!(await targetConnected(site.provider))) { setSite(site.id, { state: "pending", wait: `Connect ${mod.targetOf(site.provider).label} to sync` }); continue; }
+      if (mod.needsBridge(site.provider) && !(await (await import("./reach")).canReachBlocked())) { setSite(site.id, { state: "pending", wait: "Sync needs the extension or Relay" }); continue; }
+      const hash = await deployKey(fingerprint, (await loadDeployEnv(projectId, site)).env);
+      const fresh = (await projectPrefs.sites(projectId)).find((x) => x.id === site.id);
+      if (!fresh || !still()) return;
+      if (hash && liveOf(fresh)?.hash === hash) { setSite(site.id, { state: "synced" }); continue; }
+      // Opened with changes since: a "turn" site waits for the agent's next turn.
+      if (site.updates === "turn" && !endedTurn) { setSite(site.id, hash ? { state: "pending", wait: "Updates after the agent's turn" } : { state: "synced" }); continue; }
+      setSite(site.id, { state: "deploying" });
+      const out = await mod.publishSite(projectId, site.id, { projectName: s.projectName, auto: true, hash });
+      if (still()) setSite(site.id, { state: out ? "synced" : "failed" });
+    }
   } catch {
-    if (still()) setStatus({ state: "failed" });
+    if (still()) for (const site of ready) if (status.sites[site.id]?.state !== "synced") setSite(site.id, { state: "failed" });
   } finally {
     working = false;
     if (dirty) schedule(0);
   }
 }
+

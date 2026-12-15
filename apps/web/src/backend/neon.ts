@@ -37,14 +37,14 @@ export const neonProjects = (token: string, org?: string) =>
 export const createNeonProject = (token: string, name: string, org?: string) =>
   call<{ project: NeonProject }>(token, "/projects", { method: "POST", body: JSON.stringify({ project: { name, ...(org ? { org_id: org } : {}) } }) }).then((r) => r.project);
 
-/** The pooled connection string for the project's default branch and its first database. */
-export async function neonDatabaseUrl(token: string, project: string): Promise<string> {
+/** The pooled connection string for a branch (the project's default one when left out) and its first database. */
+export async function neonDatabaseUrl(token: string, project: string, branchId?: string): Promise<string> {
   const id = encodeURIComponent(project);
   // A new project's branch can take a moment to show; a few tries cover it.
   for (let i = 0; ; i++) {
     try {
       const { branches } = await call<{ branches: Array<{ id: string; default?: boolean }> }>(token, `/projects/${id}/branches`);
-      const branch = branches.find((b) => b.default) ?? branches[0];
+      const branch = branchId ? branches.find((b) => b.id === branchId) : branches.find((b) => b.default) ?? branches[0];
       if (!branch) throw new Error("That project has no branch yet.");
       const { databases } = await call<{ databases: Array<{ name: string; owner_name: string }> }>(token, `/projects/${id}/branches/${encodeURIComponent(branch.id)}/databases`);
       const db = databases[0];
@@ -63,3 +63,21 @@ export async function neonQuery(databaseUrl: string, query: string): Promise<unk
   const { neon } = await import("@neondatabase/serverless");
   return neon(databaseUrl).query(query);
 }
+
+export type NeonBranch = { id: string; name: string; parent_id?: string; default?: boolean };
+
+/** A branch of the project's default branch, with its own compute: a copy of production's data and schema. */
+export async function createNeonBranch(token: string, project: string, name: string): Promise<NeonBranch> {
+  const r = await call<{ branch: NeonBranch }>(token, `/projects/${encodeURIComponent(project)}/branches`, {
+    method: "POST",
+    body: JSON.stringify({ branch: { name }, endpoints: [{ type: "read_write" }] }),
+  });
+  return r.branch;
+}
+
+/** The branch made again from its parent's data as it is now (Neon's restore). */
+export const resetNeonBranch = (token: string, project: string, branch: string, parent: string) =>
+  call<unknown>(token, `/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/restore`, { method: "POST", body: JSON.stringify({ source_branch_id: parent }) });
+
+export const deleteNeonBranch = (token: string, project: string, branch: string) =>
+  call<unknown>(token, `/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}`, { method: "DELETE" });

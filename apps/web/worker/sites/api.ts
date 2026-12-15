@@ -137,6 +137,22 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
     return json(200, { url: url(env, name), version: v });
   }
 
+  // POST /api/sites/:name/point { from, version }: Promote and Roll back. The name serves a static
+  // version that's already stored (its own earlier one, or one of another site of this account).
+  if (request.method === "POST" && parts[1] === "point") {
+    const previous = await own(env, userId, name);
+    const { from, version: v } = await body<{ from?: string; version?: string }>(request);
+    const source = from || name;
+    if (!v || !/^[0-9a-z]+-[0-9a-f]{8}$/.test(v) || nameProblem(source)) throw new Fail(400, "Send the site and version to point at.");
+    if (source !== name) {
+      const row = await db(env).prepare(`select "userId" from "site" where "name" = ?`).bind(source).first<{ userId: string }>();
+      if (row?.userId !== userId) throw new Fail(404, "That site isn't yours.");
+    }
+    if (!(await env.SITES_BUCKET.head(manifestKey(source, v)))) throw new Fail(404, "That version isn't kept any more.");
+    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(source, v) }, undefined, previous);
+    return json(200, { url: url(env, name), version: v });
+  }
+
   // Server code: /api/sites/:name/worker/{session,bucket,script}.
   if (request.method === "POST" && parts[1] === "worker") {
     if (!env.SITES_NAMESPACE || !env.CF_ACCOUNT_ID || !env.SITES_API_TOKEN) throw new Fail(503, "Server sites aren't set up here yet. Static sites work.");

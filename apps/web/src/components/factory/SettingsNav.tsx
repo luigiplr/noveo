@@ -9,7 +9,7 @@ import { ProviderIcon } from "./ProviderIcon";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-export type Section = "model" | "general" | "agent" | "linux" | "network" | "backend" | "packages" | "noveo" | "billing" | "github";
+export type Section = "model" | "general" | "agent" | "memory" | "linux" | "computer" | "backend" | "packages" | "noveo" | "billing" | "github";
 
 const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }] : []), ...(PRO_LIVE ? [{ id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
 
@@ -25,8 +25,9 @@ export function Rail({ section, active, onSelect }: { section: Section; active: 
           <RailTab value="model" icon={active && active !== "custom" ? active : "ai"} label="AI providers" detail={active ? shortLabel(presetOf(active).label) : undefined} dot={!!active} />
           <RailTab value="general" icon="appearance" label="General" />
           <RailTab value="agent" icon="agent" label="Agent" />
+          <RailTab value="memory" icon="memory" label="Memory" />
           <RailTab value="linux" icon="linux" label="Linux" />
-          <RailTab value="network" icon="network" label="Network" />
+          <RailTab value="computer" icon="computer" label="Computer" />
           <RailTab value="backend" icon="backend" label="Backend" />
           <RailTab value="packages" icon="packages" label="Packages" />
           <p className="mt-4 px-2 pb-1 text-2xs font-medium text-muted-foreground">Account</p>
@@ -70,8 +71,9 @@ export function MobilePicker({ section, active, onSelect }: { section: Section; 
         <NativeSelectOption value="model">{active ? `AI providers · ${shortLabel(presetOf(active).label)}` : "AI providers"}</NativeSelectOption>
         <NativeSelectOption value="general">General</NativeSelectOption>
         <NativeSelectOption value="agent">Agent</NativeSelectOption>
+        <NativeSelectOption value="memory">Memory</NativeSelectOption>
         <NativeSelectOption value="linux">Linux</NativeSelectOption>
-        <NativeSelectOption value="network">Network</NativeSelectOption>
+        <NativeSelectOption value="computer">Computer</NativeSelectOption>
         <NativeSelectOption value="backend">Backend</NativeSelectOption>
         <NativeSelectOption value="packages">Packages</NativeSelectOption>
         {ACCOUNTS.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.label}</NativeSelectOption>)}

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Registry } from "../src/registry.ts";
-import { publishPlan } from "../src/deploy/publishPlan.ts";
+import { publishPlan, sitesOf } from "../src/deploy/sites.ts";
 
 const ext = (pkg) => ({ kind: "extension", pkg });
 
@@ -50,6 +50,6 @@ test("entries are frozen copies", () => {
 test("Publish updates an extension's host when the app passes the registry's hosts", () => {
   const rec = { provider: "fly", url: "https://my-app.fly.dev", at: 1 };
   const prefs = { target: "fly", names: { fly: "my-app" }, last: { fly: rec }, ids: {} };
-  assert.equal(publishPlan(prefs, () => true).kind, "pick");
-  assert.equal(publishPlan(prefs, () => true, undefined, ["vercel", "fly"]).kind, "update");
+  assert.equal(publishPlan(sitesOf(prefs), null, () => true, undefined, ["noveo", "vercel"]).kind, "pick");
+  assert.equal(publishPlan(sitesOf(prefs), null, () => true, undefined, ["vercel", "fly"]).kind, "update");
 });

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Packs the open-source CLI harnesses (src/harness/catalog.ts, `pack`) for Noveo's own static
-// assets: from each npm tarball (checked against the catalog's SHA-512), only the files the CLI
-// runs, as one tar compressed with zstd -19 and cut into parts Workers Static Assets can hold.
-// Codex's npm package is 179 MB, mostly voice libraries a tab can't use; packed it's about 83 MB.
-// Claude Code isn't packed: it isn't open source, and the guest takes it from npm as published.
+// Packs the CLI harnesses (src/harness/catalog.ts, `pack`) for Noveo's own static assets: from
+// each npm tarball (checked against the catalog's SHA-512), only the files the CLI runs, as one
+// tar compressed with zstd -19 and cut into parts Workers Static Assets can hold. Codex's npm
+// package is 179 MB, mostly voice libraries a tab can't use; packed it's about 83 MB. Claude
+// Code's native package is 176 MB with its own Bun and bytecode; bun-unpacker recovers its
+// JavaScript and assets, and a tiny launcher runs them on the disk's Bun (about 18 MB packed).
 //
 //   node scripts/pack-harness.mjs     # dist-harness/<id>-<version>/{0,1,…,index.json}
 //
@@ -11,12 +12,13 @@
 // /harness/, listed in /harness/index.json; the guest unpacks it with Node's zstd
 // (src/harness/install.ts). Compressing takes minutes of one core: lowest priority.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, setPriority } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { constants, zstdCompressSync } from "node:zlib";
+import { BinaryReader, inspectContainer, processFile, readSlice, writeFile } from "bun-unpacker";
 import { CLIS } from "../src/harness/catalog.ts";
 
 setPriority(19);
@@ -27,6 +29,19 @@ const WINDOW_LOG = 27;
 
 /** Directory name and served path for a packed CLI. */
 const packName = (c) => `${c.id}-${c.version}`;
+
+/** The JavaScript and assets, not the executable's runtime or bytecode cache. */
+function extractBun(binary, outputDir) {
+  mkdirSync(outputDir);
+  using reader = BinaryReader.open(binary);
+  const container = inspectContainer(reader);
+  for (const slice of container.slices) {
+    const payload = readSlice(reader, container, slice);
+    for (const file of payload.files) writeFile(reader, processFile(file, { outputDir, patchPaths: true }), { outputDir, includeBytecode: false });
+  }
+  // Newer AOT-only executables have no JavaScript to run on another Bun. Never ship an empty one.
+  if (!statSync(join(outputDir, "cli")).size) throw new Error(`${binary} has no JavaScript entry point`);
+}
 
 function tar(args, cwd) {
   // macOS's bsdtar would add AppleDouble files and extended attributes busybox tar trips on.
@@ -49,7 +64,18 @@ for (const c of Object.values(CLIS).filter((x) => x.pack)) {
     writeFileSync(join(tmp, "pkg.tgz"), tgz);
     mkdirSync(join(tmp, "x"));
     tar(["-xzf", "../pkg.tgz", ...c.files], join(tmp, "x"));
-    const plain = tar(["--format=ustar", "-cf", "-", ...c.files], join(tmp, "x"));
+    let root = join(tmp, "x");
+    let files = c.files;
+    if (c.extractBun) {
+      const out = join(tmp, "unpacked");
+      extractBun(join(root, "package/claude"), out);
+      mkdirSync(join(out, "package"));
+      copyFileSync(join(root, "package/LICENSE.md"), join(out, "package/LICENSE.md"));
+      writeFileSync(join(out, "package/claude"), '#!/bin/sh\nexec "$HOME/.local/bin/bun" "$(dirname "$0")/../cli" "$@"\n', { mode: 0o755 });
+      root = out;
+      files = ["."];
+    }
+    const plain = tar(["--format=ustar", "-cf", "-", ...files], root);
     const packed = zstdCompressSync(plain, { params: { [constants.ZSTD_c_compressionLevel]: 19, [constants.ZSTD_c_windowLog]: WINDOW_LOG } });
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });

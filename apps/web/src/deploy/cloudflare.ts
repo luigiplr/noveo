@@ -11,6 +11,7 @@ import Cloudflare, { APIError } from "cloudflare";
 import { base64, digest } from "./archive";
 import { buildEnv, cloudflareBindings } from "./envVars";
 import { ApiError, errorText, hintFor, sleep } from "./http";
+import { allPages } from "./pages";
 import type { Credentials } from "./store";
 import { DeployError, type BuildOutput, type DeployContext, type DeployOutcome, type SourceFile } from "./types";
 
@@ -61,9 +62,9 @@ export async function cloudflareConnect(net: typeof fetch, token: string, accoun
 
 /** The accounts a token can see. A sign-in's token (./signIn.ts) has no token to verify, so it starts here. */
 export async function cloudflareAccounts(net: typeof fetch, token: string): Promise<CfAccount[]> {
-  const accounts: CfAccount[] = [];
-  for await (const a of client(net, token).accounts.list({ per_page: 50 })) accounts.push({ id: a.id, name: a.name });
-  return accounts;
+  const cf = client(net, token);
+  const all = await allPages((page, per_page) => cf.accounts.list({ per_page, page }), (a) => a.id);
+  return all.map((a) => ({ id: a.id, name: a.name }));
 }
 
 /** Who a sign-in is: the account's email (scope user:read), or undefined. */

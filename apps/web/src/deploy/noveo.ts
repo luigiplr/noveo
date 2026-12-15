@@ -129,3 +129,16 @@ export async function deployNoveo(ctx: DeployContext): Promise<DeployOutcome> {
   ctx.log("Live now; other regions follow within half a minute.");
   return result;
 }
+
+/**
+ * Promote and Roll back on noveo.site: the site's name points at a static version that's already
+ * there (its own earlier one, or another site's of this account). Nothing is uploaded or built.
+ * Versions with server code aren't kept, so those can't go back (./targets rollbackable).
+ */
+export async function pointNoveo(ctx: DeployContext, to: { url: string; id?: string; mode?: string }): Promise<DeployOutcome> {
+  if (to.mode !== "static" || !to.id) throw new DeployError("Only static versions can go live again.", "Publish the current files instead.");
+  const from = new URL(to.url).hostname.split(".")[0]!;
+  const r = await api<{ url: string; version: string }>(ctx, `/api/sites/${ctx.name}/point`, { method: "POST", body: JSON.stringify({ from, version: to.id }) });
+  ctx.log("Live now; other regions follow within half a minute.");
+  return { url: r.url, id: r.version, mode: "static" };
+}

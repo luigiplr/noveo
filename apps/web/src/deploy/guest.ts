@@ -2,7 +2,7 @@
 // of the app, so the running `next dev` and its .next are never touched:
 //   /home/user/.v0id-deploy/<copy of the app's own files>, node_modules -> the app's.
 // The build runs in the background; its log is tailed into the deploy log.
-import { APP_DIR, exec, guestExec, holdSnapshots } from "@/linux";
+import { APP_DIR, exec, guestExec, holdSnapshots, readFile } from "@/linux";
 import { shellEnv } from "./envVars";
 import { collectSource, deployNextConfig } from "./source";
 import { DeployError, type BuildOutput, type DeployContext, type Guest, type SourceFile, type WranglerConfig } from "./types";
@@ -141,6 +141,19 @@ export const linuxGuest: Guest = {
     const r = await exec(FINGERPRINT, 60_000);
     const hash = r.output.trim().split("\n").at(-1)?.split(/\s/)[0];
     return r.code === 0 && hash && /^[0-9a-f]{32}$/.test(hash) ? hash : undefined;
+  },
+  async migrations(dir) {
+    if (!/^[\w./-]+$/.test(dir)) return [];
+    const r = await exec(`ls ${dir} 2>/dev/null | grep '\\.sql$' || true`, 15_000);
+    const names = r.output.split("\n").map((n) => n.trim()).filter(Boolean);
+    return Promise.all(names.map(async (name) => ({ name, text: (await readFile(`${dir}/${name}`)) ?? "" })));
+  },
+  async folder(dir) {
+    if (!/^[\w./-]+$/.test(dir)) return [];
+    const r = await exec(`find ${dir} -type f -not -path '*/node_modules/*' -size -2M 2>/dev/null | head -500 || true`, 20_000);
+    const paths = r.output.split("\n").map((n) => n.trim()).filter(Boolean);
+    const files = await Promise.all(paths.map(async (path) => ({ path, text: await readFile(path) })));
+    return files.filter((f): f is { path: string; text: string } => f.text !== null);
   },
   async hasVinext() {
     const r = await exec("test -x node_modules/.bin/vinext && test -d node_modules/@cloudflare/vite-plugin && test -d node_modules/vite", 20_000);

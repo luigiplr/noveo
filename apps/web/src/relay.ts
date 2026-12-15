@@ -297,3 +297,45 @@ export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): 
   for (const key of ["connection", "content-length", "content-encoding", "transfer-encoding", "set-cookie"]) outHeaders.delete(key);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: outHeaders });
 }
+
+/**
+ * Hands the Relay the open session's join link, for the page it serves to a paired phone
+ * (apps/relay/src-tauri/src/phone.rs). Best effort: false without a paired, running Relay.
+ */
+export async function relayOfferPhone(link: string): Promise<boolean> {
+  const cred = await credential().catch(() => null);
+  if (!cred || isLegacy(cred)) return false;
+  try {
+    const payload = new TextEncoder().encode(JSON.stringify({ link }));
+    const r = await fetch(`${RELAY_URL}/phone/offer`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(await authHeader(cred, "POST", "/phone/offer", payload)) },
+      body: payload,
+      cache: "no-store",
+      signal: AbortSignal.timeout(2000),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+export type PhonePairing = { code: string; left: number; qr: string | null; phones: number };
+
+/**
+ * Phone pairing on the Relay (apps/relay/src-tauri/src/phone.rs): "code" turns the phone server on and
+ * returns the current code, its QR (SVG) and the seconds it has left; "stop" turns it off and forgets
+ * every phone. Null when there's no paired, running Relay, or this one is too old to know it.
+ */
+export async function relayPhone(op: "code" | "stop", signal?: AbortSignal): Promise<PhonePairing | null> {
+  const cred = await credential().catch(() => null);
+  if (!cred || isLegacy(cred)) return null;
+  const path = `/phone/${op}`;
+  try {
+    const r = await fetch(`${RELAY_URL}${path}`, { method: "POST", headers: await authHeader(cred, "POST", path), cache: "no-store", signal });
+    if (!r.ok) return null;
+    return op === "code" ? ((await r.json()) as PhonePairing) : null;
+  } catch {
+    return null;
+  }
+}

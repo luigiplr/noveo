@@ -3,6 +3,7 @@
 mod host;
 mod local_tls;
 mod pairing;
+mod phone;
 mod relay;
 mod wisp;
 
