@@ -84,6 +84,18 @@ While granted, the agent gets `host_list_files`, `host_read_file`, `host_write_f
 
 Safari blocks a call from an `https` page to `http://127.0.0.1`, so on a Mac the Relay sets itself up for Safari the first time it starts (and **Set up Safari** in the menu does it again). It makes a certificate for this Mac alone. The root can vouch only for `localhost`, `127.0.0.1` and `::1` (X.509 name constraints), and its private key is thrown away once it has signed the one server certificate, so nothing can sign with it again. macOS asks for your password to trust that root in the login keychain, for SSL only. Turn the prompt down and the Relay won't ask at every launch; the menu item asks again. After that the Relay also answers on `https://127.0.0.1:47834` and `wss://127.0.0.1:47835`. Those ports only decrypt and pass each connection to the plain ones, which make the same checks. Safari uses them; other browsers keep plain loopback.
 
+### Agents on this computer
+
+An agent on your computer, like Claude Code or Cursor, can ask an open Noveo tab to build. The work happens in that tab, as if you'd typed the request: the agent, the files, Linux and the preview stay in your browser. It's off by default. Turn it on in Settings → Computer → Agents, then make a token for each agent. The Relay asks you in its own dialog before it makes one, shows it to the tab once, and keeps only a SHA-256 hash of it. Revoke a token there and that agent is locked out.
+
+While it's on, the Relay serves an MCP endpoint (streamable HTTP, [rmcp](https://github.com/modelcontextprotocol/rust-sdk)) at `http://127.0.0.1:47837/mcp`. It binds loopback only and takes a request only with `Host: 127.0.0.1:47837` or `localhost:47837` and `Authorization: Bearer <token>`. A request from a browser page is refused unless its Origin is Noveo's own, and no CORS headers are sent, so a web page can't drive it. Add it to Claude Code with:
+
+```sh
+claude mcp add --transport http noveo http://127.0.0.1:47837/mcp --header "Authorization: Bearer <token>"
+```
+
+It has six tools: `list_projects`, `open_project` (by id, or a new one from a starter), `build` (sends the prompt to the project's agent, waits for the turn, streams its progress, and returns the summary, the files changed and the preview URL), `get_preview_url`, `read_file` (never `.env*` files) and `publish` (with your approval on a card in the tab, as when Noveo's own agent publishes). The Relay runs none of them. It hands each call to the paired tab, which long-polls it with signed requests only while the setting is on, runs the call with its own functions and sends the answer back. With no tab open, a call fails with "Open noveo.dev in a browser to build." One tab takes calls at a time. While an agent builds, a bar at the top of the tab names it and offers Stop, and its request shows in the chat under its name. The preview URL opens only in the browser where that tab is open. Turning the setting off, stopping the Relay or quitting it closes the endpoint and fails any call still waiting.
+
 ```sh
 pnpm desktop        # run the tray app
 pnpm desktop:build  # build the Mac app; the GitHub workflow builds Mac, Windows and Linux

@@ -266,6 +266,26 @@ export async function relayHostPost(path: string, payload: Uint8Array<ArrayBuffe
   }
 }
 
+/** A signed request to the Relay's bridge for agents on this computer (src/outsideAgents/bridge.ts). */
+export async function relayAgentsPost(path: string, value: unknown = {}, signal?: AbortSignal): Promise<Response> {
+  if (!/^\/agents\/[a-z]+$/.test(path)) throw new Error("Invalid agents route.");
+  const cred = await credential();
+  if (!cred || isLegacy(cred)) throw new RelayUnavailable("Connect Noveo Relay in Settings first.");
+  const payload = new TextEncoder().encode(JSON.stringify(value));
+  try {
+    return await fetch(`${RELAY_URL}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(await authHeader(cred, "POST", path, payload)) },
+      body: payload,
+      cache: "no-store",
+      signal,
+    });
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError" || signal?.aborted) throw e;
+    throw new RelayUnavailable("Noveo Relay isn't running. Start it and try again.");
+  }
+}
+
 /** A request through the paired companion, or RelayUnavailable with a Settings prompt. */
 export async function relayFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init);

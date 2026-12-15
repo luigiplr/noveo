@@ -55,6 +55,8 @@ pub struct RelayState {
     pub pairing: Arc<crate::pairing::Pairing>,
     pub host: Arc<crate::host::HostState>,
     pub phone: Arc<crate::phone::PhoneState>,
+    /// Agents on this computer driving the open tab over MCP (agents.rs, mcp.rs): off by default.
+    pub agents: Arc<crate::agents::Agents>,
     running: Arc<AtomicBool>,
     error: Mutex<Option<String>>,
     wisp: std::sync::Once,
@@ -63,7 +65,8 @@ pub struct RelayState {
 impl RelayState {
     pub fn new() -> Result<Self, String> {
         let running = Arc::new(AtomicBool::new(false));
-        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), host: Arc::new(crate::host::HostState::default()), phone: Arc::new(crate::phone::PhoneState::new(running.clone())), running, error: Mutex::new(None), wisp: std::sync::Once::new() };
+        let agents = Arc::new(crate::agents::Agents::new(running.clone())?);
+        let state = Self { pairing: Arc::new(crate::pairing::Pairing::load()?), host: Arc::new(crate::host::HostState::default()), phone: Arc::new(crate::phone::PhoneState::new(running.clone())), agents, running, error: Mutex::new(None), wisp: std::sync::Once::new() };
         install_native_host()?;
         Ok(state)
     }
@@ -104,14 +107,17 @@ impl RelayState {
             if crate::wisp::spawn(self.pairing.clone(), origin_allowed, self.running.clone()).is_ok() { WISP_UP.store(true, Ordering::SeqCst); }
         });
         self.start_tls();
+        // The MCP endpoint, if agents were left on (mcp.rs). It stops with the Relay.
+        self.agents.serve();
         let running = self.running.clone();
         let pairing = self.pairing.clone();
         let host = self.host.clone();
         let phone = self.phone.clone();
+        let agents = self.agents.clone();
         std::thread::spawn(move || {
             while running.load(Ordering::Relaxed) {
                 match server.recv_timeout(Duration::from_millis(300)) {
-                    Ok(Some(request)) => handle(request, &pairing, &host, &phone),
+                    Ok(Some(request)) => handle(request, &pairing, &host, &phone, &agents),
                     Ok(None) => continue,
                     Err(_) => continue,
                 }
@@ -124,6 +130,7 @@ impl RelayState {
         self.host.revoke_all();
         self.phone.disable();
         self.running.store(false, Ordering::SeqCst);
+        self.agents.bridge.close();
     }
 
     /// The TLS ports for Safari (local_tls.rs), once this Mac has its certificate. They bind once
@@ -135,7 +142,7 @@ impl RelayState {
     }
 }
 
-fn handle(mut request: Request, pairing: &Arc<crate::pairing::Pairing>, host: &Arc<crate::host::HostState>, phone: &Arc<crate::phone::PhoneState>) {
+fn handle(mut request: Request, pairing: &Arc<crate::pairing::Pairing>, host: &Arc<crate::host::HostState>, phone: &Arc<crate::phone::PhoneState>, agents: &Arc<crate::agents::Agents>) {
     let origin = header(&request, "origin");
     let allowed_origin = origin.as_deref().filter(|o| origin_allowed(o));
     // The plain port, or the TLS one in front of it (local_tls.rs), which passes requests on as they are.
@@ -195,6 +202,27 @@ fn handle(mut request: Request, pairing: &Arc<crate::pairing::Pairing>, host: &A
         if !signed(body.as_bytes()) { return respond(request, 403, "invalid signature", allowed_origin); }
         let link = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["link"].as_str().map(str::to_string)).unwrap_or_default();
         return if phone.set_offer(&link) { respond_json(request, 200, "{}", allowed_origin) } else { respond(request, 400, "not a Noveo link", allowed_origin) };
+    }
+    // Agents on this computer (agents.rs): the page turns them on, makes tokens (after the Relay's
+    // own dialog) and takes their calls with a long poll. Signed like /host/*, each on its own thread.
+    if path.starts_with("/agents/") {
+        if method != Method::Post { return respond(request, 405, "POST required", allowed_origin); }
+        let mut body = Vec::new();
+        if request.as_reader().take((MAX_REQUEST_BODY + 1) as u64).read_to_end(&mut body).is_err() || body.len() > MAX_REQUEST_BODY {
+            return respond(request, 413, "request too large", allowed_origin);
+        }
+        let Some(client) = auth.as_deref().and_then(|a| pairing.verify_client(method.as_str(), &target, a, &body)) else {
+            return respond(request, 403, "invalid signature", allowed_origin);
+        };
+        let origin = allowed_origin.map(str::to_string);
+        let (agents, host) = (agents.clone(), host.clone());
+        std::thread::spawn(move || {
+            match agents.handle(&host, &client, &path, &body) {
+                Ok(value) => respond_json(request, 200, &value.to_string(), origin.as_deref()),
+                Err((status, text)) => respond(request, status, &text, origin.as_deref()),
+            }
+        });
+        return;
     }
     if path.starts_with("/host/") {
         if method != Method::Post { return respond(request, 405, "POST required", allowed_origin); }
