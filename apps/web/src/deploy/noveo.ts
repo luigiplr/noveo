@@ -1,4 +1,4 @@
-// Noveo hosting (Pro): name.noveo.site, from the build this tab makes in its own Linux. Our
+// Noveo hosting (free, more with Pro): name.noveo.site, from the build this tab makes in its own Linux. Our
 // Worker (worker/sites/api.ts) checks the account, stores the files and points the name at them.
 //   static  `next build` with output: "export": each file goes up once, by its SHA-256, then a
 //           manifest of paths

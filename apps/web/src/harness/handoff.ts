@@ -70,7 +70,7 @@ process.stdout.write(JSON.stringify({ session, turns: turns.slice(-30) }));`;
 /** Reads one CLI's newest session for the project from Linux, or null when it can't. */
 async function readCli(id: CliId): Promise<Read | null> {
   try {
-    const r = await linux.guestExec("sh", ["-lc", 'exec node -e "$0" "$1" "$2"', READ_SESSION, id, linux.APP_DIR], { timeoutMs: 20_000 });
+    const r = await linux.guestExec("sh", ["-lc", 'exec bun -e "$0" "$1" "$2"', READ_SESSION, id, linux.APP_DIR], { timeoutMs: 20_000 });
     if (r.exitCode !== 0) return null;
     const out = JSON.parse(new TextDecoder().decode(r.stdout)) as Read;
     return Array.isArray(out?.turns) ? out : null;

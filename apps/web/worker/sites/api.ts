@@ -1,21 +1,22 @@
-// /api/sites: publishing to name.noveo.site (Pro). The tab builds the site in its own Linux and
-// sends the output here; this Worker checks the account, stores the files and points the
-// site's name at them. Two kinds:
+// /api/sites: publishing to name.noveo.site (free with a Noveo account, more with Pro: ./plan.ts).
+// The tab builds the site in its own Linux and sends the output here; this Worker checks the
+// account, stores the files and points the site's name at them. Two kinds:
 //   static  files in R2 under their content hash (each one uploaded once, ever), and a manifest
 //           per version; apps/sites/worker.ts serves them
 //   worker  server code (a vinext build): its own Worker in our Workers for Platforms namespace,
 //           with its assets (./platform.ts); apps/sites/worker.ts dispatches to it
 import { sessionOf, type AccountsEnv } from "../auth";
-import { hasPro } from "../billing/entitlement";
 import type { D1, SitesEnv } from "./bindings";
+import { hasPro } from "../billing/entitlement";
+import { planFor, type HostingPlan, type PlanEnv } from "./plan";
 import { assetSession, deleteScript, putScript, uploadBucket, type ScriptModule } from "./platform";
 import { blobKey, HEX64, manifestKey, nameProblem, scriptName, siteKey, type SitePointer, type StaticManifest } from "./registry";
 
-type Env = AccountsEnv & SitesEnv;
+type Env = AccountsEnv & SitesEnv & PlanEnv;
 
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 20_000;
-const MAX_SITE = 500 * 1024 * 1024;
+const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 class Fail extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -32,15 +33,14 @@ async function body<T>(request: Request): Promise<T> {
 type SiteRow = { name: string; userId: string; kind: string | null; version: string | null; projectName: string | null; updatedAt: number };
 
 /** The name for this account: claimed now if it's free, refused if someone else has it. */
-async function own(env: Env, userId: string, name: string): Promise<SiteRow | null> {
+async function own(env: Env, userId: string, name: string, plan?: HostingPlan): Promise<SiteRow | null> {
   const problem = nameProblem(name);
   if (problem) throw new Fail(400, problem);
   const row = await db(env).prepare(`select * from "site" where "name" = ?`).bind(name).first<SiteRow>();
   if (row && row.userId !== userId) throw new Fail(409, "That name is taken. Pick another.");
-  if (row) return row;
-  const limit = Number(env.SITES_PER_USER ?? 10);
+  if (row || !plan) return row;
   const count = await db(env).prepare(`select count(*) as n from "site" where "userId" = ?`).bind(userId).first<{ n: number }>();
-  if ((count?.n ?? 0) >= limit) throw new Fail(403, `You have ${limit} sites already. Delete one first.`);
+  if ((count?.n ?? 0) >= plan.sites) throw new Fail(403, plan.pro ? `You have ${plan.sites} sites already. Delete one first.` : `Free accounts can have ${plan.sites} sites. Delete one first, or get more with Pro.`);
   const now = Date.now();
   await db(env).prepare(`insert into "site" ("name", "userId", "createdAt", "updatedAt") values (?, ?, ?, ?)`).bind(name, userId, now, now).run();
   return null;
@@ -55,6 +55,21 @@ async function point(env: Env, name: string, userId: string, to: SitePointer, pr
 }
 
 const url = (env: Env, name: string) => `https://${name}.${env.SITES_DOMAIN ?? "noveo.site"}`;
+
+const badge = (plan: HostingPlan) => (plan.badge ? { badge: true } : {});
+
+/**
+ * One publish (or one new file) against the plan's daily cap. A KV counter per account and UTC day: KV is eventually
+ * consistent, so a burst can run a little past the cap, which is fine for a cap meant to slow abuse.
+ */
+async function spend(env: Env, userId: string, plan: HostingPlan, what: "publishes" | "uploads" = "publishes") {
+  const cap = what === "publishes" ? plan.publishesPerDay : plan.uploadsPerDay;
+  if (!Number.isFinite(cap)) return;
+  const key = `${what}:${userId}:${new Date().toISOString().slice(0, 10)}`;
+  const used = Number(await env.SITES_KV!.get(key, { type: "json" })) || 0;
+  if (used >= cap) throw new Fail(429, what === "publishes" ? `Free accounts can publish ${cap} times a day. Try again tomorrow.` : `Free accounts can upload ${cap} new files a day. Try again tomorrow.`);
+  await env.SITES_KV!.put(key, String(used + 1), { expirationTtl: 2 * 86_400 });
+}
 
 /** Every file the manifest names, already in R2 (heads, a few at a time). */
 async function missingBlobs(env: Env, hashes: string[]) {
@@ -81,10 +96,22 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
 
   if (request.method === "GET" && parts.length === 0) {
     const { results } = await db(env).prepare(`select "name", "kind", "projectName", "updatedAt" from "site" where "userId" = ? order by "updatedAt" desc`).bind(userId).all<SiteRow>();
-    return json(200, { sites: results.map((r) => ({ name: r.name, kind: r.kind, projectName: r.projectName, updatedAt: r.updatedAt, url: url(env, r.name) })), pro: await hasPro(env, userId) });
+    const plan = planFor(env, await hasPro(env, userId));
+    return json(200, { sites: results.map((r) => ({ name: r.name, kind: r.kind, projectName: r.projectName, updatedAt: r.updatedAt, url: url(env, r.name) })), pro: !!plan?.pro, hosting: plan && { sites: plan.sites, siteBytes: plan.siteBytes } });
   }
 
-  if (!(await hasPro(env, userId))) throw new Fail(402, "Hosting on Noveo comes with Pro.");
+  // Deleting needs no plan: a site outlives the plan it was published under.
+  if (request.method === "DELETE" && parts.length === 1 && parts[0]) {
+    const name = parts[0];
+    const row = await own(env, userId, name);
+    await env.SITES_KV.delete(siteKey(name));
+    if (row?.kind === "worker") await deleteScript(env, scriptName(name));
+    await db(env).prepare(`delete from "site" where "name" = ? and "userId" = ?`).bind(name, userId).run();
+    return json(200, { ok: true });
+  }
+
+  const plan = planFor(env, await hasPro(env, userId));
+  if (!plan) throw new Fail(402, "Hosting on Noveo comes with Pro.");
 
   // Static files: which are new, and each new one's bytes (checked against its hash).
   if (parts[0] === "blobs") {
@@ -99,6 +126,7 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       const bytes = await request.arrayBuffer();
       if (bytes.byteLength > MAX_FILE) throw new Fail(413, "Files can be 25 MB at most.");
       if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== parts[1]) throw new Fail(400, "The file doesn't match its hash.");
+      await spend(env, userId, plan, "uploads");
       await env.SITES_BUCKET.put(blobKey(parts[1]), bytes);
       return json(200, { ok: true });
     }
@@ -108,17 +136,9 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
   const name = parts[0];
   if (!name) throw new Fail(404, "Not found.");
 
-  if (request.method === "DELETE" && parts.length === 1) {
-    const row = await own(env, userId, name);
-    await env.SITES_KV.delete(siteKey(name));
-    if (row?.kind === "worker") await deleteScript(env, scriptName(name));
-    await db(env).prepare(`delete from "site" where "name" = ? and "userId" = ?`).bind(name, userId).run();
-    return json(200, { ok: true });
-  }
-
   // POST /api/sites/:name/static { manifest, projectName }: every file must be uploaded already.
   if (request.method === "POST" && parts[1] === "static") {
-    const previous = await own(env, userId, name);
+    const previous = await own(env, userId, name, plan);
     const { manifest, projectName } = await body<{ manifest?: StaticManifest; projectName?: string }>(request);
     const files = manifest?.files && typeof manifest.files === "object" ? Object.entries(manifest.files) : null;
     if (!files || !files.length || files.length > MAX_FILES) throw new Fail(400, "The site has no files, or too many.");
@@ -127,20 +147,21 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       if (!path.startsWith("/") || path.includes("..") || !HEX64.test(f?.hash ?? "") || !(f.size >= 0)) throw new Fail(400, `Bad file entry: ${path.slice(0, 80)}`);
       total += f.size;
     }
-    if (total > MAX_SITE) throw new Fail(413, "A site can be 500 MB at most.");
+    if (total > plan.siteBytes) throw new Fail(413, plan.pro ? `A site can be ${mb(plan.siteBytes)} at most.` : `A free site can be ${mb(plan.siteBytes)} at most.`);
     const missing = await missingBlobs(env, [...new Set(files.map(([, f]) => f.hash))]);
     if (missing.length) return json(409, { error: "Some files aren't uploaded yet.", missing });
+    await spend(env, userId, plan);
     const v = version();
     const clean: StaticManifest = { files: Object.fromEntries(files.map(([p, f]) => [p, { hash: f.hash, size: f.size, type: String(f.type || "application/octet-stream").slice(0, 100) }])) };
     await env.SITES_BUCKET.put(manifestKey(name, v), JSON.stringify(clean), { httpMetadata: { contentType: "application/json" } });
-    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(name, v) }, projectName?.slice(0, 120), previous);
+    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(name, v), ...badge(plan) }, projectName?.slice(0, 120), previous);
     return json(200, { url: url(env, name), version: v });
   }
 
   // POST /api/sites/:name/point { from, version }: Promote and Roll back. The name serves a static
   // version that's already stored (its own earlier one, or one of another site of this account).
   if (request.method === "POST" && parts[1] === "point") {
-    const previous = await own(env, userId, name);
+    const previous = await own(env, userId, name, plan);
     const { from, version: v } = await body<{ from?: string; version?: string }>(request);
     const source = from || name;
     if (!v || !/^[0-9a-z]+-[0-9a-f]{8}$/.test(v) || nameProblem(source)) throw new Fail(400, "Send the site and version to point at.");
@@ -149,18 +170,23 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       if (row?.userId !== userId) throw new Fail(404, "That site isn't yours.");
     }
     if (!(await env.SITES_BUCKET.head(manifestKey(source, v)))) throw new Fail(404, "That version isn't kept any more.");
-    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(source, v) }, undefined, previous);
+    await spend(env, userId, plan);
+    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(source, v), ...badge(plan) }, undefined, previous);
     return json(200, { url: url(env, name), version: v });
   }
 
   // Server code: /api/sites/:name/worker/{session,bucket,script}.
   if (request.method === "POST" && parts[1] === "worker") {
     if (!env.SITES_NAMESPACE || !env.CF_ACCOUNT_ID || !env.SITES_API_TOKEN) throw new Fail(503, "Server sites aren't set up here yet. Static sites work.");
-    const previous = await own(env, userId, name);
+    const previous = await own(env, userId, name, plan);
     const step = parts[2];
     if (step === "session") {
       const { manifest } = await body<{ manifest?: Record<string, { hash: string; size: number }> }>(request);
-      if (!manifest || Object.keys(manifest).length > MAX_FILES) throw new Fail(400, "Send the assets' manifest.");
+      const entries = manifest && typeof manifest === "object" ? Object.values(manifest) : null;
+      if (!entries || entries.length > MAX_FILES) throw new Fail(400, "Send the assets' manifest.");
+      const total = entries.reduce((n, f) => n + (Number(f?.size) || 0), 0);
+      if (total > plan.siteBytes) throw new Fail(413, plan.pro ? `A site can be ${mb(plan.siteBytes)} at most.` : `A free site can be ${mb(plan.siteBytes)} at most.`);
+      await spend(env, userId, plan);
       const s = await assetSession(env, scriptName(name), manifest);
       const id = crypto.randomUUID();
       await env.SITES_KV.put(`upload:${id}`, JSON.stringify({ userId, name, jwt: s.jwt ?? "", completion: s.buckets?.length ? undefined : s.jwt } satisfies UploadSession), { expirationTtl: 3600 });
@@ -198,7 +224,7 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       });
       await env.SITES_KV.delete(`upload:${id}`);
       const v = r.etag?.slice(0, 16) || version();
-      await point(env, name, userId, { kind: "worker", version: v, script }, b.projectName?.slice(0, 120), previous);
+      await point(env, name, userId, { kind: "worker", version: v, script, ...badge(plan) }, b.projectName?.slice(0, 120), previous);
       return json(200, { url: url(env, name), version: v });
     }
   }

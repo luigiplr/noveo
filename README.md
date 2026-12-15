@@ -42,7 +42,7 @@
 | **Undo anything** | Every turn is a commit you can go back to |
 | **WordPress** | A full WordPress in about four seconds, or link your live site |
 | **Packages** | Templates, extensions, skills and themes from npm and GitHub, each sandboxed |
-| **Publish** | To Vercel, Cloudflare, Railway, GitHub or your WordPress site, or download a .zip |
+| **Publish** | Free on noveo.site with a Noveo account, or to Vercel, Cloudflare, Railway, GitHub or your WordPress site, or download a .zip |
 | **Build together** | Share a session, end-to-end encrypted |
 
 Noveo's built-in skills are also an MCP server for agents outside the browser: `claude mcp add --transport http noveo https://noveo.dev/mcp/skills`.

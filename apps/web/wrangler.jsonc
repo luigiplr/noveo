@@ -24,7 +24,7 @@
   "preview_urls": true,
   // Hourly: anonymous accounts nobody uses any more are deleted (worker/auth/cleanup.ts).
   "triggers": { "crons": ["17 * * * *"] },
-  "vars": { "PRIMARY_HOST": "noveo.dev", "SITES_DOMAIN": "noveo.site", "SITES_NAMESPACE": "noveo-sites", "CF_ACCOUNT_ID": "265acb62852095888449294d69cab519", "AI_GATEWAY_ID": "noveo", "PRO_LIVE": "0" },
+  "vars": { "PRIMARY_HOST": "noveo.dev", "SITES_DOMAIN": "noveo.site", "SITES_NAMESPACE": "noveo-sites", "CF_ACCOUNT_ID": "265acb62852095888449294d69cab519", "AI_GATEWAY_ID": "noveo", "PRO_LIVE": "0", "FREE_HOSTING": "1" },
   // POST /turn (worker/turn.ts): a few TURN credential asks a minute per address. Its secrets,
   // TURN_KEY_ID and TURN_KEY_API_TOKEN, come from the key in infra/turn.tf (wrangler secret put).
   // Noveo accounts (worker/auth): Better Auth's tables, from migrations/ (scripts/auth-schema.mjs).

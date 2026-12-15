@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const PRO_MONTHLY = 20_000_000;
 
-/** Settings › Plan and credits. Free has every feature; Pro adds credits and hosting. */
+/** Settings › Plan and credits. Free has every feature and 3 sites; Pro adds credits and more hosting. */
 export function BillingSettings() {
   const user = useAccount((s) => s.user);
   const [c, setC] = useState<Credits | null | undefined>(undefined);
@@ -69,6 +69,7 @@ export function BillingSettings() {
           <p className="text-lg font-semibold">$0</p>
           <p className="text-xs text-muted-foreground">Every feature, always</p>
           <p className="text-xs text-muted-foreground">Your own keys and hosts</p>
+          <p className="text-xs text-muted-foreground">3 sites on noveo.site</p>
         </div>
         <div className={`space-y-1 rounded-lg border p-3.5 ${c.pro ? "border-foreground/30 bg-accent/50" : ""}`}>
           <div className="flex items-center gap-2">
@@ -79,7 +80,7 @@ export function BillingSettings() {
           </div>
           <p className="text-lg font-semibold">$20<span className="text-xs font-normal text-muted-foreground"> a month</span></p>
           <p className="text-xs text-muted-foreground">$20 of credits a month, no key needed</p>
-          <p className="text-xs text-muted-foreground">Your sites on noveo.site</p>
+          <p className="text-xs text-muted-foreground">10 sites on noveo.site, no badge</p>
         </div>
       </section>
 

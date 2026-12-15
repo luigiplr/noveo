@@ -12,6 +12,7 @@ type Site = { name: string; kind: "static" | "worker" | null; projectName: strin
 export function Sites() {
   const [sites, setSites] = useState<Site[] | null>(null);
   const [pro, setPro] = useState(false);
+  const [limit, setLimit] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,10 +20,11 @@ export function Sites() {
   function load() {
     return fetch("/api/sites", { credentials: "same-origin" })
       .catch(() => null)
-      .then((r) => (r?.ok ? (r.json() as Promise<{ sites: Site[]; pro: boolean }>) : null))
+      .then((r) => (r?.ok ? (r.json() as Promise<{ sites: Site[]; pro: boolean; hosting?: { sites: number } | null }>) : null))
       .then((body) => {
         setSites(body?.sites ?? []);
         setPro(!!body?.pro);
+        setLimit(body?.hosting?.sites ?? null);
       });
   }
   useEffect(() => { void load(); }, []);
@@ -42,7 +44,7 @@ export function Sites() {
     <section className="space-y-2">
       <div className="flex items-baseline gap-2">
         <h3 className="flex-1 text-ui font-medium">Sites</h3>
-        <span className="text-xs text-muted-foreground">{pro ? "Pro" : "Hosting comes with Pro"}</span>
+        <span className="text-xs text-muted-foreground">{pro ? "Pro" : limit ? `Free · ${sites.length} of ${limit}` : "Hosting comes with Pro"}</span>
       </div>
       {sites.length ? (
         <div className="divide-y rounded-lg border">

@@ -137,14 +137,22 @@ async function finish(container: WebContainer, process: WebContainerProcess): Pr
   return { type: "exit", code };
 }
 
+async function walk(container: WebContainer, dir = "."): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await container.fs.readdir(dir, { withFileTypes: true })) {
+    if (["node_modules", ".noveo", ".git", ".pi"].includes(entry.name)) continue;
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...await walk(container, path));
+    else if (entry.isFile()) out.push(path.replace(/^\.\//, ""));
+  }
+  return out;
+}
+
 /** Bring files the SDK wrote back to Noveo's real project, never its installed dependencies. */
 async function syncBack(container: WebContainer) {
   const current = await liveFiles();
-  const list = await container.spawn("sh", ["-c", "find . -path './node_modules' -prune -o -path './.noveo' -prune -o -path './.git' -prune -o -path './.pi' -prune -o -type f -print"], { cwd: "." });
-  let paths = "";
-  await list.output.pipeTo(new WritableStream({ write(chunk) { paths += chunk; } }));
-  await list.exit;
-  for (const path of paths.split("\n").map((line) => line.trim().replace(/^\.\//, "")).filter(Boolean)) {
+  const paths = await walk(container);
+  for (const path of paths) {
     const next = await container.fs.readFile(path, "utf8");
     if (current.get(path) !== next) await writeFile(path, next);
   }

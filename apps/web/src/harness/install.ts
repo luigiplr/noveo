@@ -1,12 +1,13 @@
 // Downloads a CLI into the guest, once per browser: every project uses the same copy, under
 // ~/.local/share/noveo/harness on the Linux disk (outside the project folder, so it is never
 // part of a project's files, versions or exports). The guest fetches it itself, with the
-// disk's Node through the page's network proxy (src/guestNet.ts), so a few hundred MB never
+// disk's Bun through the page's network proxy (src/guestNet.ts), so a few hundred MB never
 // pass through the page's memory. A packed CLI comes from Noveo's own static assets
 // (scripts/pack-harness.mjs, listed in /harness/index.json); otherwise, and under pnpm dev,
 // from npm. Either is checked against its SHA-512 and lands under a temporary name, so
 // a cut or wrong download leaves nothing that looks installed.
 import * as linux from "@/linux";
+import { CLAUDE_FIRST_RUN, FETCH } from "./guestScripts";
 import { linuxReady } from "@/ui/factory";
 import { CLIS, TOOLS, isCli, type Cli, type CliId } from "./catalog";
 import { harnessState, loadHarness, loadPacks, packFor, setHarnessState } from "./state";
@@ -59,24 +60,6 @@ export const cliBin = (c: Cli) => `${cliDir(c)}/${c.bin}`;
 
 const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 
-// Node, not wget: Node follows the proxy and trusts its CA in every login shell, and streams
-// the hash as it writes. Progress goes to a file the page reads every second.
-const FETCH = `import { createWriteStream, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-const [url, out, sum, progress] = process.argv.slice(2);
-const res = await fetch(url);
-if (!res.ok || !res.body) { console.error("download failed: HTTP " + res.status); process.exit(2); }
-const hash = createHash("sha512"); const file = createWriteStream(out);
-let n = 0, last = 0;
-for await (const chunk of res.body) {
-  hash.update(chunk); n += chunk.length;
-  if (!file.write(chunk)) await new Promise((r) => file.once("drain", r));
-  if (Date.now() - last > 500) { last = Date.now(); writeFileSync(progress, String(n)); }
-}
-await new Promise((r, j) => file.end((e) => (e ? j(e) : r())));
-writeFileSync(progress, String(n));
-if (hash.digest("hex") !== sum) { console.error("the download didn't match npm's checksum"); process.exit(3); }
-`;
 
 /** Asks the guest which CLIs are installed. */
 async function checkInstalled() {
@@ -92,7 +75,7 @@ function toolLines(c: Cli): string[] {
     const tool = TOOLS[t];
     const dir = `${ROOT}/tools/${t}`;
     const bin = `${dir}/${tool.file}`;
-    return `if ! [ -x ${q(bin)} ]; then rm -rf ${q(dir)} && mkdir -p ${q(dir)} && cd ${q(dir)} && node /tmp/noveo-harness-fetch.mjs ${q(tool.tarball)} t.tgz ${tool.sha512} progress && tar xzf t.tgz ${q(tool.file)} && rm -f t.tgz progress; fi; mkdir -p "$HOME/.local/bin" && ln -sf ${q(bin)} "$HOME/.local/bin/${t}"`;
+    return `if ! [ -x ${q(bin)} ]; then rm -rf ${q(dir)} && mkdir -p ${q(dir)} && cd ${q(dir)} && sh /tmp/noveo-harness-fetch.sh ${q(tool.tarball)} t.tgz ${tool.sha512} progress && tar xzf t.tgz ${q(tool.file)} && rm -f t.tgz progress; fi; mkdir -p "$HOME/.local/bin" && ln -sf ${q(bin)} "$HOME/.local/bin/${t}"`;
   });
 }
 
@@ -102,7 +85,7 @@ function extensionFetchLines(c: Cli, dir: string): string[] {
     const source = `${dir}/${extension.path}`;
     const archive = `${dir}/.extension-${i}.tgz`;
     const progress = `${dir}/.extension-${i}.progress`;
-    return `if ! [ -f ${q(`${source}/package.json`)} ]; then rm -rf ${q(source)} && mkdir -p ${q(source)} && node /tmp/noveo-harness-fetch.mjs ${q(extension.tarball)} ${q(archive)} ${extension.sha512} ${q(progress)} && tar xzf ${q(archive)} -C ${q(source)} --strip-components 1 && rm -f ${q(archive)} ${q(progress)}; fi`;
+    return `if ! [ -f ${q(`${source}/package.json`)} ]; then rm -rf ${q(source)} && mkdir -p ${q(source)} && sh /tmp/noveo-harness-fetch.sh ${q(extension.tarball)} ${q(archive)} ${extension.sha512} ${q(progress)} && tar xzf ${q(archive)} -C ${q(source)} --strip-components 1 && rm -f ${q(archive)} ${q(progress)}; fi`;
   });
 }
 
@@ -118,7 +101,7 @@ function extensionSyncLines(c: Cli): string[] {
 /** Pi finds these in ~/.pi/agent/extensions. No sign-in data is part of the copy. */
 async function ensureExtensions(c: Cli) {
   if (!c.extensions?.length) return;
-  await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
+  await linux.writeGuestFile("/tmp/noveo-harness-fetch.sh", FETCH);
   const r = await linux.exec(["set -e", ...extensionFetchLines(c, cliDir(c)), ...extensionSyncLines(c)].join("\n"), 5 * 60_000);
   if (r.code !== 0) throw new Error(r.output.trim().split("\n").at(-1) || `Couldn't install ${c.name}'s extensions.`);
 }
@@ -127,17 +110,11 @@ async function ensureExtensions(c: Cli) {
 export async function ensureTools(id: CliId) {
   const lines = toolLines(CLIS[id]);
   if (!lines.length) return;
-  await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
+  await linux.writeGuestFile("/tmp/noveo-harness-fetch.sh", FETCH);
   await linux.exec(["set -e", ...lines].join("\n"), 5 * 60_000).catch(() => {});
 }
 
-// Claude Code keeps its first-run answers in ~/.claude.json (no secrets: the key stays in the
-// environment). Merged before each start so it opens straight into a session in the project.
-const CLAUDE_FIRST_RUN = `const fs = require("node:fs"), f = process.env.HOME + "/.claude.json", dir = process.argv[1], theme = process.argv[2];
-let c = {}; try { c = JSON.parse(fs.readFileSync(f, "utf8")); } catch {}
-Object.assign(c, { hasCompletedOnboarding: true, bypassPermissionsModeAccepted: true, theme: c.theme || theme });
-c.projects = c.projects || {}; c.projects[dir] = { ...c.projects[dir], hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
-fs.writeFileSync(f, JSON.stringify(c, null, 2));`;
+// Claude Code's first-run answers (src/harness/guestScripts.ts) are merged before each start.
 
 /** Before a CLI starts: answers its first-run questions, so it doesn't ask them. */
 export async function prepareCli(id: CliId) {
@@ -146,7 +123,7 @@ export async function prepareCli(id: CliId) {
   await ensureExtensions(CLIS[id]);
   if (id !== "claude") return;
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-  await linux.guestExec("sh", ["-lc", 'exec node -e "$0" "$1" "$2"', CLAUDE_FIRST_RUN, linux.APP_DIR, theme]).catch(() => {});
+  await linux.guestExec("sh", ["-lc", CLAUDE_FIRST_RUN, "sh", linux.APP_DIR, theme]).catch(() => {});
 }
 
 let running: AbortController | null = null;
@@ -182,7 +159,7 @@ export async function installCli(id: CliId) {
       ? stagePack(shm, { ...pack, unpacked: plainSize }, signal, report)
       : null;
     // The browser download and the guest script write can wait on different CPUs: overlap them.
-    const [scriptReady, got] = await Promise.allSettled([linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH), staging]);
+    const [scriptReady, got] = await Promise.allSettled([linux.writeGuestFile("/tmp/noveo-harness-fetch.sh", FETCH), staging]);
     if (got.status === "fulfilled") staged = got.value;
     if (scriptReady.status === "rejected") throw scriptReady.reason;
     if (got.status === "rejected") {
@@ -207,8 +184,8 @@ export async function installCli(id: CliId) {
       ...(pack
         ? [staged
           ? `tar xf ${q(staged.path)} && rm -f progress`
-          : `node /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
-        : [`node /tmp/noveo-harness-fetch.mjs ${q(c.tarball)} pkg.tgz ${c.sha512} progress`, `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`]),
+          : `bun /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
+        : [`sh /tmp/noveo-harness-fetch.sh ${q(c.tarball)} pkg.tgz ${c.sha512} progress`, `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`]),
       ...(!pack ? extensionFetchLines(c, part) : []),
       `chmod 755 ${q(c.bin)}`,
       // Older versions of this CLI go; the new one appears under its real name in one step.

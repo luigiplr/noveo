@@ -54,8 +54,8 @@
   // packages/guest is what goes onto the Linux disk, not code this repo imports.
   "ignoreWorkspaces": ["apps/relay", "packages/guest", "packages/config"],
   // Command-line tools from outside node_modules: portless (mise.toml), php for the wp-host
-  // backup test, rsvg-convert and uvx for the icon and OG image scripts.
-  "ignoreBinaries": ["portless", "php", "rsvg-convert", "uvx"],
+  // backup test, rsvg-convert and uvx for the icon and OG image scripts, jq for the guest-scripts test.
+  "ignoreBinaries": ["portless", "php", "rsvg-convert", "uvx", "jq"],
   "ignoreIssues": {
     // shadcn components stay close to upstream (AGENTS.md), which exports every part and variant.
     "apps/web/src/components/ui/**": ["exports", "types"],

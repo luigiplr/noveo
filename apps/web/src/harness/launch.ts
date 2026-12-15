@@ -6,6 +6,7 @@
 // env_key names it, OpenCode and pi from the environment. The guest's memory then holds a key,
 // so Linux takes no more snapshots until it restarts, as with the project's own secrets.
 import { APP_DIR, holdSnapshots, spawnProgram } from "@/linux";
+import { GUEST_BUN } from "@/guestBun";
 import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings";
 import { oauthOf } from "@/ui/oauth";
 import { CLIS, connectName, type CliId } from "./catalog";
@@ -152,5 +153,6 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   const bin = cliBin(c);
   // The tab's xterm draws 24-bit colour; without COLORTERM a CLI rounds its theme to 256 colours.
   const options = { ...size, cwd: APP_DIR, env: { COLORTERM: "truecolor", ...c.env, ...env } };
-  return spawnProgram(bin, args, options);
+  // A CLI that is a JavaScript file (pi) runs on the disk's Bun: there is no Node.
+  return bin.endsWith(".js") ? spawnProgram(GUEST_BUN, [bin, ...args], options) : spawnProgram(bin, args, options);
 }

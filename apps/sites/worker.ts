@@ -6,6 +6,7 @@
 // Deployed on its own: wrangler deploy -c apps/sites/wrangler.jsonc (infra/hosting.tf routes it).
 import type { Dispatcher, KV, R2 } from "@noveo/sites-registry/bindings";
 import { blobKey, type SitePointer, type StaticManifest } from "@noveo/sites-registry/registry";
+import { withBadge } from "./badge";
 
 type Env = { SITES_KV: KV; SITES_BUCKET: R2; DISPATCHER?: Dispatcher; SITES_DOMAIN: string };
 
@@ -81,10 +82,12 @@ export default {
     if (!name || name.includes(".")) return page(404, "Not found", "There's no Noveo site here.");
     const site = (await env.SITES_KV.get(`site:${name}`, { type: "json", cacheTtl: 30 })) as SitePointer | null;
     if (!site) return page(404, "Not found", "There's no Noveo site at this name yet.");
-    if (site.kind === "static") return serveStatic(request, env, site);
+    // A free site's pages carry the "Made with Noveo" link (./badge.ts).
+    const badged = (r: Response) => (site.badge ? withBadge(r, name, env.SITES_DOMAIN) : r);
+    if (site.kind === "static") return badged(await serveStatic(request, env, site));
     if (!env.DISPATCHER) return page(503, "Unavailable", "This site can't run right now.");
     try {
-      return await env.DISPATCHER.get(site.script, {}, { limits: { cpuMs: 50, subRequests: 50 } }).fetch(request);
+      return badged(await env.DISPATCHER.get(site.script, {}, { limits: { cpuMs: 50, subRequests: 50 } }).fetch(request));
     } catch (e) {
       console.error("[sites] dispatch", name, e);
       return page(502, "This site hit an error", "Its owner can check it in Noveo.");

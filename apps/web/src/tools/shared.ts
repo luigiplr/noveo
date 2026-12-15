@@ -12,14 +12,21 @@ import type { HostTool } from "./types";
 import type { ImagePlace } from "./imagePlace";
 import { auditTool } from "./audit";
 import { diagnosticsTool, findUnusedTool } from "./checks";
+import { codeOutlineTool } from "./outline";
+import { convertMediaTool } from "./convertMedia";
+import { dataTools } from "./data";
 import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
+import { formatFilesTool } from "./formatFiles";
 import { historyTools } from "./history";
+import { makePdfTool } from "./makePdf";
 import { addIntegrationTool } from "./integrations";
 import { notifyUserTool } from "./notify";
+import { optimizeImagesTool } from "./optimizeImages";
 import { findPluginsTool, suggestPluginTool } from "./plugins";
 import { publishTool } from "./publish";
 import { readSkillTool } from "./readSkill";
+import { runPythonTool } from "./runPython";
 import { securityTool } from "./security";
 import { getSelectionTool } from "./selection";
 
@@ -47,14 +54,21 @@ export function noveoTools(h: ToolHost): HostTool[] {
     notifyUserTool,
     ...(h.diagnose ? [diagnosticsTool(h.diagnose)] : []),
     findUnusedTool,
+    codeOutlineTool,
     ...historyTools(h.changed),
     getSelectionTool,
     ...dbTools(h.changed),
+    ...dataTools(h.changed),
+    formatFilesTool(h.changed),
     addIntegrationTool(h.ask),
     findPluginsTool,
     // The Chat (the one host with ask) shows the offer as a card; a CLI harness gets a toast.
     suggestPluginTool(Boolean(h.ask)),
     downloadImageTool(h.changed, h.images),
+    optimizeImagesTool(h.changed),
+    convertMediaTool(h.changed),
+    makePdfTool(h.changed),
+    runPythonTool(h.changed),
     ...(h.audit ? [auditTool(h.audit)] : []),
     securityTool(),
     publishTool(),

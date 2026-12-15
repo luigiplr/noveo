@@ -173,7 +173,7 @@ const PROFILE = `# This project's Postgres, in the browser tab (written by Noveo
 const START = `set -e; d=${DIR}; mkdir -p "$d"; printf '%s' "$1" > "$d/bridge.mjs"
 printf '%s' "$2" | sudo -n tee /etc/profile.d/noveo-pg.sh > /dev/null 2>&1 || true
 pkill -f '[p]glite-server' || true
-pgrep -f 'noveo-pg/bridg[e]' >/dev/null || (setsid nohup node "$d/bridge.mjs" > /tmp/noveo-pg.log 2>&1 &)`;
+pgrep -f 'noveo-pg/bridg[e]' >/dev/null || (setsid nohup bun "$d/bridge.mjs" > /tmp/noveo-pg.log 2>&1 &)`;
 
 let commands: Promise<void> | null = null;
 let bridgeUp: Promise<void> | null = null;

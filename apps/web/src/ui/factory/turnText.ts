@@ -26,6 +26,7 @@ export function doing(name: string, input: Record<string, unknown>): string | nu
     case "edit_file": return `editing ${s("path")}`;
     case "read_file": return `reading ${s("path")}`;
     case "list_files": return "looking at the files";
+    case "format_files": return "formatting files";
     case "host_write_file": return `writing native ${s("path")}`;
     case "host_edit_file": return `editing native ${s("path")}`;
     case "host_read_file": return `reading native ${s("path")}`;
@@ -36,8 +37,13 @@ export function doing(name: string, input: Record<string, unknown>): string | nu
     case "design_review": return "reviewing the design";
     case "audit_page": return "auditing the page";
     case "security_check": return "checking security";
-    case "db_schema": case "db_query": case "migrate": return "working on the database";
+    case "db_schema": case "db_query": case "migrate": case "query_sqlite": return "working on the database";
+    case "query_data": return "querying data files";
     case "generate_image": return "making an image";
+    case "optimize_images": return "optimizing images";
+    case "convert_media": return `converting ${s("path")}`;
+    case "make_pdf": return "making a PDF";
+    case "run_python": return "running Python";
     case "diff_since": return "looking at what changed";
     case "restore": return `going back to ${s("ref")}`;
     case "directions": return s("action") === "start" ? "trying another way" : s("action") === "switch" ? `switching to ${s("name")}` : "looking at the directions";

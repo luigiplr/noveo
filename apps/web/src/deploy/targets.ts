@@ -4,7 +4,7 @@
 // targets register beside them (src/plugins/). Each target names the project kinds it serves, and
 // its code loads only when it deploys.
 import { Registry } from "@/registry";
-import { accountState, PRO_LIVE } from "@/account/session";
+import { accountState, HOSTING_LIVE } from "@/account/session";
 import { getState } from "@/ui/factory/store";
 import { LOGO_PATHS, NOVEO_DOT } from "./logos";
 import { credentials, type CredentialProvider, type Credentials } from "./store";
@@ -45,7 +45,7 @@ export type DeployTarget = {
    * account, src/account). Truthy when signed in.
    */
   account?: () => unknown;
-  /** Noveo's own hosting: shown above the others in Publish, and only while Pro is offered. */
+  /** Noveo's own hosting: shown above the others in Publish, and only while it's offered (HOSTING_LIVE). */
   own?: boolean;
   /**
    * The project kinds it publishes (src/kinds.ts). Omitted: every kind but WordPress, whose
@@ -101,10 +101,10 @@ export function openProject(id?: string) {
 /** Whether a target serves projects of this kind (./targets `kinds`). */
 const servesKind = (t: DeployTarget, kind: string) => (t.kinds ? t.kinds.includes(kind) : kind !== "wordpress");
 
-/** Whether a target is offered here: for this kind of project, and Noveo's own hosting only while Pro is offered. */
-export const targetOffered = (id: ProviderId, kind: string = openProject().kind) => deployTargets.has(id) && (!targetOf(id).own || PRO_LIVE) && servesKind(targetOf(id), kind);
+/** Whether a target is offered here: for this kind of project, and Noveo's own hosting only while it's offered. */
+export const targetOffered = (id: ProviderId, kind: string = openProject().kind) => deployTargets.has(id) && (!targetOf(id).own || HOSTING_LIVE) && servesKind(targetOf(id), kind);
 
-/** The targets a kind of project is offered, in registry order (Noveo's own while Pro is offered). */
+/** The targets a kind of project is offered, in registry order (Noveo's own while it's offered). */
 export const targetsFor = (kind: string): ProviderId[] => deployTargets.ids().filter((id) => targetOffered(id, kind));
 
 /** The targets that serve the app at a link (Publish's hosts), in registry order. */
@@ -112,9 +112,9 @@ export const hostIds = (): ProviderId[] => deployTargets.list().filter((t) => t.
 
 // --- built in ------------------------------------------------------------------------------
 
-// Pro: hosted by us on noveo.site (./noveo). The account is Noveo's own (src/account), not a token.
+// Hosted by us on noveo.site (./noveo): free with a Noveo account, more room with Pro. The account is Noveo's own (src/account), not a token.
 deployTargets.register({
-  id: "noveo", label: "Noveo", blurb: "Hosted by us, with Pro", needsAccount: true, host: true, nameMax: 40, logo: LOGO_PATHS.noveo, logoAccent: NOVEO_DOT, own: true, kinds: ["next"],
+  id: "noveo", label: "Noveo", blurb: "Hosted by us, free", needsAccount: true, host: true, nameMax: 40, logo: LOGO_PATHS.noveo, logoAccent: NOVEO_DOT, own: true, kinds: ["next"],
   account: () => accountState().user,
   hostname: (name) => `${name}.${SITES_DOMAIN}`,
   deploy: async (ctx) => (await import("./noveo")).deployNoveo(ctx),

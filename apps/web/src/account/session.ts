@@ -18,6 +18,12 @@ export const ACCOUNTS_LIVE = true;
  */
 export const PRO_LIVE = false;
 
+/**
+ * Hosting on noveo.site is offered: free with a signed-in account, with more room on Pro. Off, no
+ * Noveo hosting shows. The Worker has its own switch, the FREE_HOSTING var in wrangler.jsonc.
+ */
+export const HOSTING_LIVE = true;
+
 export type AccountUser = { id: string; email: string; name: string; image?: string | null; isAnonymous?: boolean | null };
 /** `user`: a real account (signed in). `guest`: this browser's anonymous account's id. */
 export type AccountState = { status: "out" | "loading" | "in"; user: AccountUser | null; guest: string | null };

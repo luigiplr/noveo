@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { backends } from "@/backend/registry";
 import { deployTargets } from "@/deploy/targets";
-import { PRO_LIVE } from "@/account/session";
+import { HOSTING_LIVE } from "@/account/session";
 import { countOf, grantLines, KIND_LABEL, partName, partSummary, sourceLinks, titleOf } from "@/plugins/describe";
 import featured from "@/plugins/featured.json";
 import { HUB } from "@/plugins/hubIndex";
@@ -176,7 +176,7 @@ function useRegistry<T extends { id: string; label: string }>(r: Registry<T>) {
 /** What ships with Noveo, made the same way an extension's contributions are. */
 function BuiltIn() {
   const kinds = useRegistry(projectKinds);
-  const targets = useRegistry(deployTargets).filter((t) => !t.own || PRO_LIVE);
+  const targets = useRegistry(deployTargets).filter((t) => !t.own || HOSTING_LIVE);
   const bes = useRegistry(backends);
   const rows: Array<[string, string]> = [
     ...kinds.map((k) => [k.label, "Project type"] as [string, string]),

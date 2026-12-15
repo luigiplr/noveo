@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { devtools } from "./vite-devtools";
+import { gzipAsset } from "./vite-gzip-asset";
 import { e2eModel } from "./e2e/mockModel";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
@@ -39,6 +40,8 @@ const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
  */
 /** fzstd's classic-script build, which disk-sw.js importScripts as /fzstd-sw.js (a Service Worker can't import a module). */
 const FZSTD_UMD = fileURLToPath(new URL("./node_modules/fzstd/umd/index.js", import.meta.url));
+/** The download code the page and the Service Worker share (a classic script): importScripts'd as /download-sw.js. */
+const DOWNLOAD_CORE = fileURLToPath(new URL("./src/download/core.js", import.meta.url));
 
 function publicForBuild(): Plugin {
   return {
@@ -50,6 +53,7 @@ function publicForBuild(): Plugin {
       // The Service Worker's disk answers (importScripts'd by preview-sw.js).
       this.emitFile({ type: "asset", fileName: "disk-sw.js", source: readFileSync(new URL("./public/disk-sw.js", import.meta.url)) });
       this.emitFile({ type: "asset", fileName: "fzstd-sw.js", source: readFileSync(FZSTD_UMD) });
+      this.emitFile({ type: "asset", fileName: "download-sw.js", source: readFileSync(DOWNLOAD_CORE) });
       // The packed CLI harnesses, kept and warmed (importScripts'd by preview-sw.js).
       this.emitFile({ type: "asset", fileName: "harness-sw.js", source: readFileSync(new URL("./public/harness-sw.js", import.meta.url)) });
       // The app's shell, kept for offline (importScripts'd by preview-sw.js).
@@ -76,6 +80,8 @@ export default defineConfig(({ command }) => ({
     vinext({ react: { compiler: true } }),
     // DevTools for the preview (chii's frontend + chobitsu), served from node_modules at /devtools/.
     devtools(isolation),
+    // DuckDB's Wasm, gzipped in a build (src/data/duckdb.ts).
+    gzipAsset(),
     // Production runs on Cloudflare Workers (wrangler.jsonc, worker/index.ts). Dev stays
     // vinext's own server with the dev-only plugins below.
     ...(command === "build" ? [cloudflare({ viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] } }), publicForBuild()] : []),
@@ -100,6 +106,10 @@ export default defineConfig(({ command }) => ({
         server.middlewares.use("/fzstd-sw.js", (_req, res) => {
           res.setHeader("content-type", "text/javascript");
           res.end(readFileSync(FZSTD_UMD));
+        });
+        server.middlewares.use("/download-sw.js", (_req, res) => {
+          res.setHeader("content-type", "text/javascript");
+          res.end(readFileSync(DOWNLOAD_CORE));
         });
       },
     },
@@ -199,11 +209,11 @@ export default defineConfig(({ command }) => ({
   preview: { headers: isolation, port: 4173, strictPort: true },
   // The Aperture host only under `pnpm dev` (Settings fills it in); a build never carries a tailnet name.
   define: { __DEV_PORT__: JSON.stringify(command === "serve" ? process.env.PORT ?? "" : ""), __APERTURE__: JSON.stringify(command === "serve" && Boolean(aperture)), __APERTURE_HOST__: JSON.stringify(command === "serve" && aperture ? new URL(aperture).host : "") },
-  // libfx and unkernel find their .wasm next to their entry (`new URL(..., import.meta.url)`):
-  // keep both out of the dependency pre-bundle so neither is moved away from it.
+  // libfx, unkernel, @rolldown/browser, jSquash and Pyodide find their .wasm (ffmpeg.wasm its worker) next to their entry (`new URL(..., import.meta.url)`):
+  // keep them out of the dependency pre-bundle so none is moved away from it.
   // Shiki and its Monaco bridge share one copy of vscode-textmate (its INITIAL state must be
   // the same object the grammars were built with), so they're pre-bundled together.
-  optimizeDeps: { exclude: ["libfx", "unkernel", "@electric-sql/pglite", "@tsrs/wasm"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/monaco > @shikijs/vscode-textmate"] },
+  optimizeDeps: { exclude: ["libfx", "unkernel", "@electric-sql/pglite", "@tsrs/wasm", "@rolldown/browser", "@jsquash/avif", "@jsquash/jpeg", "@jsquash/oxipng", "@jsquash/resize", "@jsquash/webp", "pyodide", "@ffmpeg/ffmpeg"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/monaco > @shikijs/vscode-textmate"] },
   // The site's pages (app/plugins) read the extension manifest, which uses semver, a CommonJS
   // package: dev's server-side module runner can't run it raw, so it's pre-bundled there too.
   environments: { rsc: { optimizeDeps: { include: ["semver/functions/satisfies.js", "semver/functions/valid.js", "semver/ranges/valid.js", "semver/functions/rcompare.js"] } } },

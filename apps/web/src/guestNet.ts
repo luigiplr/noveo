@@ -19,14 +19,14 @@ type Guest = {
 };
 
 // The CA goes into the system bundle (curl, git, apk, Python's ssl) and a copy of that bundle
-// for the tools that read an environment variable instead; Node and bun take NODE_EXTRA_CA_CERTS.
+// for the tools that read an environment variable instead; Bun takes NODE_EXTRA_CA_CERTS.
 // The environment is set only while the proxy runs, so a shell never points at a dead one.
 const PROFILE = `# The tab's network for this Linux (written at boot by Noveo: src/guestNet.ts).
 if _p=$(cat /tmp/noveo-net/proxy.pid 2>/dev/null) && kill -0 "$_p" 2>/dev/null; then
   export HTTP_PROXY=http://127.0.0.1:${PROXY_PORT} HTTPS_PROXY=http://127.0.0.1:${PROXY_PORT}
   export http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY
   export NO_PROXY=localhost,127.0.0.1,::1,.localhost no_proxy=localhost,127.0.0.1,::1,.localhost
-  export NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/home/user/.config/noveo-net/ca.pem
+  export NODE_EXTRA_CA_CERTS=/home/user/.config/noveo-net/ca.pem
   export SSL_CERT_FILE=/home/user/.config/noveo-net/bundle.pem CURL_CA_BUNDLE=/home/user/.config/noveo-net/bundle.pem
   export GIT_SSL_CAINFO=/home/user/.config/noveo-net/bundle.pem REQUESTS_CA_BUNDLE=/home/user/.config/noveo-net/bundle.pem PIP_CERT=/home/user/.config/noveo-net/bundle.pem
 fi
@@ -45,7 +45,7 @@ printf '%s\\n' "$1" > "$dir/mode"
 alive() { p=$(cat "$run/proxy.pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null; }
 if ! alive; then
   rm -f "$run/proxy.pid"
-  (cd / && env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY NODE_COMPILE_CACHE="$HOME/.cache/node" setsid nohup node "$proxy" >> "$run/proxy.log" 2>&1 < /dev/null &)
+  (cd / && env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY setsid nohup "$HOME/.local/share/bun/bun" "$proxy" >> "$run/proxy.log" 2>&1 < /dev/null &)
   i=0; while ! alive && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
   alive || { tail -3 "$run/proxy.log" >&2; exit 4; }
 fi

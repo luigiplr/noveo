@@ -350,7 +350,7 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, images: ImagePlace, 
     updateTodosTool,
     {
       name: "run",
-      description: `Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Node available. Foreground commands have a 60 s limit. Large output keeps its full text in a guest file and returns a preview plus its path.${tasks ? " Set background: true for a long build or test; it returns a task id and completion arrives automatically." : ""}`,
+      description: `Runs a shell command (busybox sh) in /home/user/app on the in-tab Linux, with Bun available (no Node: run scripts with bun). Foreground commands have a 60 s limit. Large output keeps its full text in a guest file and returns a preview plus its path.${tasks ? " Set background: true for a long build or test; it returns a task id and completion arrives automatically." : ""}`,
       idempotent: false,
       inputSchema: { type: "object", properties: { command: { type: "string" }, ...(tasks ? { background: { type: "boolean", description: "Run without the 60 s foreground limit. Default false." } } : {}) }, required: ["command"] },
       async execute({ command, background }: { command: string; background?: boolean }, { signal }: { signal: AbortSignal }) {
