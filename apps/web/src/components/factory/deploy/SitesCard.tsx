@@ -1,6 +1,7 @@
 // The card under the Publish button: every site of the project, one row each with its link, its
 // environment and state, and one action (Update, Promote, or Copy and Open). The default site is
-// highlighted. Underneath: Add a site, and the QR code of the default site's link.
+// highlighted. Underneath: Add a site, and the QR code of the default site's link. A project with
+// one site gets a fuller card instead: the site's picture, its link, and the one thing to do now.
 import { useEffect, useState } from "react";
 import Check from "lucide-react/icons/check";
 import Copy from "lucide-react/icons/copy";
@@ -12,6 +13,7 @@ import Settings2 from "lucide-react/icons/settings-2";
 import Square from "lucide-react/icons/square";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { StatusDot } from "@/components/ui/status-dot";
 import { cancelDeploy, canPromote } from "@/deploy";
 import { ago } from "@/deploy/publishPlan";
 import { ENV_LABEL, liveOf, newerElsewhere, promoteSource } from "@/deploy/sites";
@@ -19,6 +21,7 @@ import { siteRunOf, useDeployRun } from "@/deploy/state";
 import { useSyncStatus } from "@/deploy/sync";
 import type { DeployRecord, Site } from "@/deploy/types";
 import { cn } from "@/ui/utils";
+import { SitePicture } from "../SitePicture";
 
 export type SiteActions = {
   update: (site: Site, allowDrops?: boolean) => void;
@@ -94,7 +97,7 @@ export function SitesCard({ projectId, sites, primary, changed, linuxReady, acti
   );
 }
 
-/** One site: the live site's link, what visitors see, and the one thing to do now. */
+/** One site: its picture and link, how it's doing, and the one thing to do now. */
 function OneSite({ projectId, site, changed, linuxReady, actions }: { projectId: string; site: Site; changed: boolean; linuxReady: boolean; actions: SiteActions }) {
   const now = useNow();
   const [qr, setQr] = useState(false);
@@ -104,17 +107,26 @@ function OneSite({ projectId, site, changed, linuxReady, actions }: { projectId:
   const fraction = useDeployRun((s) => s.fraction);
   const last = liveOf(site);
   const url = last?.url;
-  const sick = last?.health && !last.health.ok;
+  const sick = !!last?.health && !last.health.ok;
   const testable = site.provider === "vercel" || site.provider === "noveo";
+  const kind = site.env === "production" ? "Live" : ENV_LABEL[site.env];
+  const status = !last ? "Not online yet" : changed ? `${kind} · your changes aren't in it yet` : `${kind} · updated ${ago(last.at, now)}`;
   return (
     <div className="flex flex-col gap-3 p-1.5">
-      <div className="flex items-center gap-2">
-        <span className="flex-1 text-xs text-muted-foreground">{site.env === "production" ? "Your live site" : ENV_LABEL[site.env]}</span>
-        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Sites settings" title="Sites settings" onClick={actions.settings}><Settings2 className="size-3.5" /></Button>
-      </div>
-      <div className="-mt-1.5 space-y-0.5">
-        {url ? <a href={url} target="_blank" rel="noreferrer" className="block truncate font-mono text-sm font-medium underline-offset-2 hover:underline">{url.replace(/^https:\/\//, "")}</a> : <span className="block font-mono text-sm font-medium">{site.name}</span>}
-        <p className="text-xs text-muted-foreground">{last ? `Visitors see the version from ${ago(last.at, now)}.` : "Not online yet."}</p>
+      <div className="flex items-center gap-3">
+        <SitePicture stage={{ live: last ? 1 : 0, busy: run === "running" ? 1 : 0, error: error || sick ? 1 : 0 }} className="h-14 w-16 shrink-0" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex min-w-0 items-center gap-1">
+            {url
+              ? <a href={url} target="_blank" rel="noreferrer" className="min-w-0 truncate font-mono text-ui font-medium underline-offset-2 hover:underline">{url.replace(/^https:\/\//, "")}</a>
+              : <span className="min-w-0 truncate font-mono text-ui font-medium">{site.name}</span>}
+            {url && <CopyIcon url={url} />}
+          </div>
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <StatusDot tone={error || sick ? "error" : !last ? "muted" : changed ? "agent" : "ok"} />
+            <span className="truncate">{status}</span>
+          </p>
+        </div>
       </div>
       {run === "running" ? (
         <div className="space-y-1.5 rounded-lg border bg-surface p-3">
@@ -127,32 +139,31 @@ function OneSite({ projectId, site, changed, linuxReady, actions }: { projectId:
           {error && <p className="text-xs text-muted-foreground">{error.message}</p>}
           <Button size="sm" className="w-full" disabled={!linuxReady} onClick={() => actions.update(site, error?.code === "drops")}>{error?.code === "drops" ? "Delete the data and update" : "Try again"}</Button>
         </div>
-      ) : changed ? (
-        <div className="space-y-2.5 rounded-lg border border-agent/25 bg-agent/5 p-3">
-          <p className="text-ui">You've made changes since then.</p>
-          <Button className="w-full" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>{!linuxReady ? "Starting Linux…" : site.env === "production" ? "Update live site" : "Update"}</Button>
-          {testable && site.env === "production" && <button type="button" onClick={actions.test} className="mx-auto block text-xs text-muted-foreground hover:text-foreground">Try them on a test link first</button>}
+      ) : changed || !last ? (
+        <div className="space-y-2">
+          <Button className="w-full" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>{!linuxReady ? "Starting Linux…" : !last ? "Put it online" : site.env === "production" ? "Update live site" : "Update"}</Button>
+          {last && testable && site.env === "production" && <button type="button" onClick={actions.test} className="mx-auto block text-xs text-muted-foreground hover:text-foreground">Try them on a test link first</button>}
         </div>
       ) : null}
       {url && (
         <div className="flex gap-1.5">
-          <CopyButton url={url} />
-          <Button asChild size="sm" variant="outline" className="flex-1"><a href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open</a></Button>
-          <Button size="sm" variant="outline" className="flex-1" aria-pressed={qr} onClick={() => setQr((v) => !v)}><QrCode className="size-3.5" /> QR code</Button>
+          <Button asChild size="sm" variant="outline" className="flex-1"><a href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open site</a></Button>
+          <Button size="sm" variant={qr ? "secondary" : "outline"} aria-pressed={qr} onClick={() => setQr((v) => !v)}><QrCode className="size-3.5" /> QR code</Button>
         </div>
       )}
-      {qr && url && <div className="flex justify-center"><Qr url={url} /></div>}
-      {!changed && testable && site.env === "production" && !run && <button type="button" onClick={actions.test} className="self-start text-xs text-muted-foreground hover:text-foreground"><Plus className="mr-1 inline size-3" />Add a test link</button>}
+      {qr && url && (
+        <div className="flex items-center gap-3 rounded-lg border bg-surface p-2.5">
+          <Qr url={url} />
+          <p className="text-xs text-muted-foreground">Scan it to open the site on a phone.</p>
+        </div>
+      )}
+      <div className="-mx-1.5 -mb-1.5 flex items-center justify-between gap-2 border-t px-1.5 pt-1.5">
+        {testable && site.env === "production" && last && !changed && !run
+          ? <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={actions.test}><Plus className="size-3" /> Add a test link</Button>
+          : <span />}
+        <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={actions.settings}><Settings2 className="size-3" /> Site settings</Button>
+      </div>
     </div>
-  );
-}
-
-function CopyButton({ url }: { url: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button size="sm" variant="outline" className="flex-1" onClick={() => void navigator.clipboard?.writeText(url).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}>
-      {done ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />} {done ? "Copied" : "Copy link"}
-    </Button>
   );
 }
 
