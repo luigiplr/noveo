@@ -1,7 +1,6 @@
 // The preview's requests to other sites (sw/cors-sw.js): the browser's way first, the factory
 // page's (extension or Relay) when CORS blocks it, and the origin remembered for next time.
 //   node --test scripts/sw-cors.test.mjs
-import "./sw-node.mjs";
 import { swGlobals } from "./sw-node.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

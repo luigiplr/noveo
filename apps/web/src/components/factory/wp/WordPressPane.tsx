@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import ChevronDown from "lucide-react/icons/chevron-down";
 import Database from "lucide-react/icons/database";
 import Globe from "lucide-react/icons/globe";
@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { attachHost, exportSite, navigate, reloadSite, runPhp, useHost } from "@/wp/host";
+import { showDatabase, useDatabaseShown } from "@/wp/database";
 import { openWpDialog } from "@/wp/dialogs";
 import { pullLiveSite, updateWordPressSettings } from "@/wp/actions";
 import { PHP_VERSIONS, type PhpVersion } from "@/wp/protocol";
@@ -25,8 +26,13 @@ import { PaneScene } from "../PaneScene";
 import { BootStage, SCENE_LINE, StartingStatus } from "../BootStage";
 import { markOf, ProjectMark } from "./ProjectMark";
 
+// The Database view's code loads the first time it's chosen.
+const DatabaseView = lazy(() => import("./DatabaseView").then((m) => ({ default: m.DatabaseView })));
+
 /** The open WordPress project's site: the WordPress host's frame, and what shows while it starts. */
 export function WordPressPane() {
+  const projectId = useFactory((s) => s.projectId);
+  const database = useDatabaseShown(projectId);
   const phase = useHost((s) => s.phase);
   const caption = useHost((s) => s.caption);
   const error = useHost((s) => s.error);
@@ -39,6 +45,7 @@ export function WordPressPane() {
   return (
     <div className="absolute inset-0 bg-muted/40">
       <div ref={box} className="absolute inset-0" />
+      {database && phase === "ready" && <Suspense fallback={<div className="absolute inset-0 z-20 bg-background" />}><DatabaseView /></Suspense>}
       <PaneScene mode={starting ? "boot" : null} logo={markOf("wordpress").path} word="" />
       {starting && (
         <div role="status" aria-live="polite" className="absolute inset-0 z-30">
@@ -61,9 +68,6 @@ export function WordPressPane() {
     </div>
   );
 }
-
-/** Adminer on the site's SQLite database (apps/wp-host/src/adminer.ts). */
-const DATABASE = "/wp-admin/noveo-database.php";
 
 // The last page seen on each side, per project, so Site and Admin go back to it. Kept in this
 // browser only; storage can be off (a private window), and then they go to the start.
@@ -139,15 +143,17 @@ export function WordPressToolbar() {
   const starting = !ready && phase !== "error";
   const [wasStarting, setWasStarting] = useState(false);
   if (starting !== wasStarting) { setWasStarting(starting); setSince(starting ? () => Date.now() : null); }
-  const admin = path.startsWith("/wp-admin") || path.startsWith("/wp-login");
-  const go = (p: string) => void navigate(p).catch(() => {});
-  const host = wp?.site ? new URL(wp.site).hostname : null;
   const projectId = project?.id;
+  const database = useDatabaseShown(projectId);
+  const admin = !database && (path.startsWith("/wp-admin") || path.startsWith("/wp-login"));
+  // Going anywhere in the site leaves the Database view.
+  const go = (p: string) => { showDatabase(null); void navigate(p).catch(() => {}); };
+  const host = wp?.site ? new URL(wp.site).hostname : null;
   const [icon, refreshIcon] = useSiteIcon(ready, projectId);
   useEffect(() => {
-    if (projectId && ready && path && !path.startsWith("/wp-login")) rememberPath(projectId, admin ? "admin" : "site", path);
-  }, [projectId, ready, path, admin]);
-  const side = (v: "site" | "admin") => go((projectId && lastPaths()[projectId]?.[v]) || (v === "admin" ? "/wp-admin/" : "/"));
+    if (projectId && ready && path && !path.startsWith("/wp-login")) rememberPath(projectId, path.startsWith("/wp-admin") ? "admin" : "site", path);
+  }, [projectId, ready, path]);
+  const side = (v: "site" | "admin" | "database") => v === "database" ? showDatabase(projectId ?? null) : go((projectId && lastPaths()[projectId]?.[v]) || (v === "admin" ? "/wp-admin/" : "/"));
   const [finding, setFinding] = useState(false);
   async function editThis() {
     setFinding(true);
@@ -178,16 +184,17 @@ export function WordPressToolbar() {
   const view = (
     <DropdownMenu modal={false} onOpenChange={(o) => { if (o) refreshIcon(); }}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="flex h-[22px] shrink-0 items-center gap-1.5 rounded-[5px] bg-muted pr-1.5 pl-1.5 text-2xs font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50" aria-label={`View: ${admin ? "Admin" : "Site"}`}>
-          {admin ? <ProjectMark kind="wordpress" className="size-3 opacity-80" /> : <SiteMark icon={icon} className="size-3" />}
-          {admin ? "Admin" : "Site"}
+        <button type="button" className="flex h-[22px] shrink-0 items-center gap-1.5 rounded-[5px] bg-muted pr-1.5 pl-1.5 text-2xs font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50" aria-label={`View: ${database ? "Database" : admin ? "Admin" : "Site"}`}>
+          {database ? <Database className="size-3 opacity-80" /> : admin ? <ProjectMark kind="wordpress" className="size-3 opacity-80" /> : <SiteMark icon={icon} className="size-3" />}
+          {database ? "Database" : admin ? "Admin" : "Site"}
           <ChevronDown className="size-3 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuRadioGroup value={admin ? "admin" : "site"} onValueChange={(v) => side(v as "site" | "admin")}>
-          <DropdownMenuRadioItem value="site" className="gap-2 text-ui"><SiteMark icon={icon} />Site<DropdownMenuShortcut className="font-mono">/</DropdownMenuShortcut></DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="admin" className="gap-2 text-ui"><ProjectMark kind="wordpress" className="text-muted-foreground" />Admin<DropdownMenuShortcut className="font-mono">/wp-admin/</DropdownMenuShortcut></DropdownMenuRadioItem>
+      <DropdownMenuContent align="start" className="min-w-48">
+        <DropdownMenuRadioGroup value={database ? "database" : admin ? "admin" : "site"} onValueChange={(v) => side(v as "site" | "admin" | "database")}>
+          <DropdownMenuRadioItem value="site" className="gap-2 text-ui"><SiteMark icon={icon} />Site<DropdownMenuShortcut className="pl-4 font-mono tracking-normal whitespace-nowrap">/</DropdownMenuShortcut></DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="admin" className="gap-2 text-ui"><ProjectMark kind="wordpress" className="text-muted-foreground" />Admin<DropdownMenuShortcut className="pl-4 font-mono tracking-normal whitespace-nowrap">/wp-admin/</DropdownMenuShortcut></DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="database" className="gap-2 text-ui"><Database className="text-muted-foreground" />Database</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -195,7 +202,7 @@ export function WordPressToolbar() {
 
   return (
     <div className={cn("flex min-w-0 flex-1 items-center gap-1 pl-2", !ready && "pointer-events-none opacity-60")}>
-      {!admin && (
+      {!admin && !database && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Edit this page" disabled={finding} onClick={() => void editThis()}>
@@ -235,7 +242,6 @@ export function WordPressToolbar() {
             <DropdownMenuItem className="gap-2 text-ui" onSelect={() => openWpDialog({ kind: "connect", newProject: false })}><Link2 className="size-3.5" /> Link a live site…</DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="gap-2 text-ui" onSelect={() => go(DATABASE)}><Database className="size-3.5" /> Database</DropdownMenuItem>
           <DropdownMenuItem className="gap-2 text-ui" onSelect={() => void download()}><FolderDown className="size-3.5" /> Download wp-content</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
