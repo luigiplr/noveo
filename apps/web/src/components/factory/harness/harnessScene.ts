@@ -1,14 +1,16 @@
 // The CLI pane's waiting picture, in the factory's points: a terminal window. While Linux starts,
 // a light runs round its frame; once Linux is up the window settles and its cursor blinks; while
 // the CLI downloads, points stream into a bar that fills with the download (sweeping while there
-// is no number yet). The phases blend into each other on one canvas, so a change of state never
+// is no number yet); while the CLI starts, the window types its prompt and output over and over,
+// the cursor riding the line. The phases blend into each other on one canvas, so a change of state never
 // flashes. One THREE.Points draw call, everything in the shader; a renderer of its own, made when
-// the picture shows and let go when it goes (the pane's terminal isn't up at the same time).
+// the picture shows and let go when it goes (while the CLI starts it lies over the pane's
+// terminal for a few seconds, then goes with the first thing the CLI prints).
 import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { sceneLoop } from "../sceneLoop";
 import { cssColor, mulberry } from "../voidField";
 
-export type WaitPhase = "boot" | "idle" | "load";
+export type WaitPhase = "boot" | "idle" | "load" | "start";
 
 const FRAME = 0, TEXT = 1, CURSOR = 2, BAR = 3, STREAM = 4, FIELD = 5;
 // The picture is twice as wide as it is tall (HarnessPicture's box): steps are in its height.
@@ -17,6 +19,8 @@ type Rect = readonly [x: number, y: number, w: number, h: number];
 const WIN: Rect = [0.2, 0.08, 0.6, 0.84];
 const BAR_X = 0.28, BAR_W = 0.44, BAR_Y = 0.75;
 const g = (n: number) => n.toFixed(4);
+// The prompt line and the output line under it; typing runs PX..PX+TYPE_W on each.
+const PX = 0.27, PY = 0.42, OUT_DY = 0.13, TYPE_W = 0.3, CUR_X = PX + 0.235;
 
 const VERT = /* glsl */ `
 uniform float uTime;
@@ -24,6 +28,7 @@ uniform float uDpr;
 uniform vec2 uSize;
 uniform float uBoot;      // 0..1, how much each phase shows (eased on the CPU)
 uniform float uLoad;
+uniform float uStart;
 uniform float uProgress;  // the download, 0..1 (0: no number yet)
 attribute vec4 aData;     // x, y (fractions of the picture), z: kind, w: seed (frame: where on it; bar: how far along)
 varying float vAlpha;
@@ -34,15 +39,22 @@ void main() {
   float unknown = 1.0 - step(0.004, uProgress);
   float sweep = fract(uTime * 0.45);
   float head = mix(uProgress, sweep, unknown);
+  // Starting: one pass types the prompt line (0..1), then the output (1..2), then holds a moment.
+  float cyc = mod(uTime * 0.45, 2.6);
+  vec2 typed = vec2(${g(PX)} + ${g(TYPE_W)} * min(fract(min(cyc, 1.999)) + step(1.999, cyc), 1.0), ${g(PY)} + ${g(OUT_DY)} * step(1.0, cyc));
   if (kind < 0.5) {                 // the frame: a light runs round it while Linux starts
     float d = abs(fract(uTime * 0.3) - seed); d = min(d, 1.0 - d);
     float lit = exp(-d * d * 160.0);
     a = mix(0.6, 0.14 + 0.82 * lit, uBoot); vTint = uBoot * lit; s = 1.5 + uBoot * lit * 0.9;
   } else if (kind < 1.5) {          // the title bar's dots and the lines of text
-    a = mix(0.42, 0.1, uBoot);
+    float order = step(${g(PY + OUT_DY / 2)}, aData.y) + (aData.x - ${g(PX)}) / ${g(TYPE_W)};
+    float shown = step(order, cyc);
+    float fresh = shown * exp(-(cyc - order) * 6.0);
+    a = mix(mix(0.42, 0.1, uBoot), 0.12 + 0.68 * shown, uStart); vTint = uStart * fresh; s = 1.5 + uStart * fresh * 0.6;
   } else if (kind < 2.5) {          // the cursor: blinks once Linux is up, holds while downloading
     float blink = step(0.45, fract(uTime * 0.9));
-    a = 0.9 * (1.0 - uBoot) * mix(blink, 1.0, uLoad); vTint = 1.0; s = 1.7;
+    a = 0.9 * (1.0 - uBoot) * mix(blink, 1.0, max(uLoad, uStart)); vTint = 1.0; s = 1.7;
+    p += (typed - vec2(${g(CUR_X)}, ${g(PY)})) * uSize * uStart;   // rides the typing
   } else if (kind < 3.5) {          // the bar: its track, filled to the download, a glint along the fill
     float filled = step(seed, uProgress) * (1.0 - unknown);
     float swept = unknown * smoothstep(0.1, 0.0, abs(seed - sweep));
@@ -111,13 +123,13 @@ function points(dark: boolean) {
   line(as(FRAME), x, bar, x + w, bar, STEP, rand, (u) => (u * w * ASPECT) / round); // under the title
   for (let i = 0; i < 3; i++) dot(as(TEXT), x + w * 0.05 + i * w * 0.045, y + h * 0.085, 0.022, 10, rand);
   // A prompt (a chevron), a command typed after it, and a line of output under it.
-  const py = 0.42, px = 0.27;
+  const py = PY, px = PX;
   line(as(TEXT), px, py - 0.04, px + 0.018, py, STEP * 0.8, rand);
   line(as(TEXT), px + 0.018, py, px, py + 0.04, STEP * 0.8, rand);
   line(as(TEXT), px + 0.04, py, px + 0.22, py, STEP * 1.5, rand);
-  line(as(TEXT), px, py + 0.13, px + 0.3, py + 0.13, STEP * 1.7, rand);
+  line(as(TEXT), px, py + OUT_DY, px + TYPE_W, py + OUT_DY, STEP * 1.7, rand);
   // The cursor: a small block of points after the command.
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 7; j++) as(CURSOR)(px + 0.235 + i * 0.0045, py - 0.035 + j * 0.0115, rand());
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 7; j++) as(CURSOR)(CUR_X + i * 0.0045, py - 0.035 + j * 0.0115, rand());
   // The bar: three rows; each point's seed is how far along the bar it is.
   for (const dy of [-0.016, 0, 0.016]) line(as(BAR), BAR_X, BAR_Y + dy, BAR_X + BAR_W, BAR_Y + dy, 0.009, rand, (u) => u);
   for (let i = 0; i < 70; i++) as(STREAM)(0, 0, rand());
@@ -140,17 +152,18 @@ export function createHarnessScene(container: HTMLElement, opts: { still: boolea
   const geometry = new BufferGeometry();
   geometry.setAttribute("aData", new BufferAttribute(data, 4));
   geometry.setAttribute("position", new BufferAttribute(new Float32Array((data.length / 4) * 3), 3));
-  const target = { boot: 0, load: 0, progress: 0 };
+  const target = { boot: 0, load: 0, start: 0, progress: 0 };
   const aim = (phase: WaitPhase, progress: number) => {
     target.boot = phase === "boot" ? 1 : 0;
     target.load = phase === "load" ? 1 : 0;
+    target.start = phase === "start" ? 1 : 0;
     target.progress = phase === "load" ? Math.min(1, Math.max(0, progress)) : 0;
   };
   aim(opts.phase, opts.progress);
   const uniforms = {
     // A still picture shows the light partway round the frame, the cursor on.
     uTime: { value: opts.still ? 0.9 : 0 }, uDpr: { value: dpr }, uSize: { value: [1, 1] as [number, number] },
-    uBoot: { value: target.boot }, uLoad: { value: target.load }, uProgress: { value: target.progress },
+    uBoot: { value: target.boot }, uLoad: { value: target.load }, uStart: { value: target.start }, uProgress: { value: target.progress },
     // On light, the tokens' exact colours (the shader writes them to the canvas as they are).
     uColor: { value: cssColor(opts.fg, !opts.dark) }, uAccent: { value: cssColor(opts.accent, !opts.dark) },
   };
@@ -183,6 +196,7 @@ export function createHarnessScene(container: HTMLElement, opts: { still: boolea
     const k = Math.min(1, dt * 4);
     ease(uniforms.uBoot, target.boot, k);
     ease(uniforms.uLoad, target.load, k);
+    ease(uniforms.uStart, target.start, k);
     // A download that starts again (or a new number below the last) jumps back rather than easing down.
     if (target.progress < uniforms.uProgress.value) uniforms.uProgress.value = target.progress;
     else ease(uniforms.uProgress, target.progress, k);
@@ -193,7 +207,7 @@ export function createHarnessScene(container: HTMLElement, opts: { still: boolea
     set(phase: WaitPhase, progress: number) {
       aim(phase, progress);
       if (!opts.still) return;
-      uniforms.uBoot.value = target.boot; uniforms.uLoad.value = target.load; uniforms.uProgress.value = target.progress;
+      uniforms.uBoot.value = target.boot; uniforms.uLoad.value = target.load; uniforms.uStart.value = target.start; uniforms.uProgress.value = target.progress;
       draw();
     },
     dispose() {

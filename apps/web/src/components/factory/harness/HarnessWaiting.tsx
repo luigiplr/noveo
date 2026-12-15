@@ -1,6 +1,6 @@
 // The CLI pane while its CLI can't run yet: Linux still starting, or the CLI not downloaded or
 // downloading. A picture in points (harnessScene.ts, loaded when it shows) over what's going on.
-// Every waiting state renders this one component, so the picture carries on from one state to
+// Session lays it over the terminal while the CLI starts, until it prints. Every waiting state renders this one component, so the picture carries on from one state to
 // the next instead of starting over. Without WebGL there's no picture; the words say it all.
 import { useEffect, useRef, type ReactNode } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -9,7 +9,7 @@ import type { WaitPhase } from "./harnessScene";
 
 type Scene = { set(phase: WaitPhase, progress: number): void; dispose(): void };
 
-export function HarnessWaiting({ phase, progress = 0, title, body, children }: { phase: WaitPhase; progress?: number; title: string; body: string; children?: ReactNode }) {
+export function HarnessWaiting({ phase, progress = 0, title, body, children }: { phase: WaitPhase; progress?: number; title: string; body?: string; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene | null>(null);
   const now = useRef({ phase, progress });
@@ -40,7 +40,7 @@ export function HarnessWaiting({ phase, progress = 0, title, body, children }: {
       <div ref={box} aria-hidden className="aspect-[2/1] w-full max-w-sm" />
       <EmptyHeader>
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{body}</EmptyDescription>
+        {body && <EmptyDescription>{body}</EmptyDescription>}
       </EmptyHeader>
       {children}
     </Empty>

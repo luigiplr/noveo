@@ -202,5 +202,8 @@ export default defineConfig(({ command }) => ({
   // Shiki and its Monaco bridge share one copy of vscode-textmate (its INITIAL state must be
   // the same object the grammars were built with), so they're pre-bundled together.
   optimizeDeps: { exclude: ["libfx", "unkernel", "@electric-sql/pglite", "@tsrs/wasm"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/monaco > @shikijs/vscode-textmate"] },
+  // The site's pages (app/plugins) read the extension manifest, which uses semver, a CommonJS
+  // package: dev's server-side module runner can't run it raw, so it's pre-bundled there too.
+  environments: { rsc: { optimizeDeps: { include: ["semver/functions/satisfies.js", "semver/functions/valid.js", "semver/ranges/valid.js", "semver/functions/rcompare.js"] } } },
   build: { target: "es2022" },
 }));

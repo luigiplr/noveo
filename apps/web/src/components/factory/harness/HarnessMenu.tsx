@@ -1,6 +1,6 @@
 // The harness picker, on the left pane's first tab (App.tsx): fx by default, or Claude Code,
 // Codex, OpenCode or pi in this project's Linux, swapped from outside the chat as well. Each row
-// says whether that harness can run now; one that needs a download or a key offers it in place,
+// says whether that harness can run now; one that needs a download offers it in place,
 // and a download shows its progress there (the chevron shimmers while it runs). With a CLI
 // picked, the composer's model menu (chat/ModelPicker.tsx) lists that CLI's models (CliModels).
 import { useEffect, useState } from "react";
@@ -78,9 +78,9 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
         </div>
       );
     }
-    const ready = !!route && installed;
     const failed = s.error?.id === id;
-    const note = !route ? `Needs ${connectName(id)} or a gateway` : !installed ? (failed ? "Didn’t download" : mb(downloadSize(id))) : `Ready · ${route.label}`;
+    // No "connect" here: a harness that can't reach a model yet says so in its pane once picked.
+    const note = !installed ? (failed ? "Didn’t download" : mb(downloadSize(id))) : route ? `Ready · ${route.label}` : "Ready";
     const body = (
       <>
         <HarnessMark id={id} on={on} />
@@ -90,7 +90,7 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
         </span>
       </>
     );
-    if (ready) {
+    if (installed) {
       return (
         <button key={id} type="button" onClick={() => { select(id); close(); }} className={cn(row, "group w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50", on ? "bg-accent" : "hover:bg-accent/60")}>
           {body}
@@ -101,11 +101,7 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
     return (
       <div key={id} className={row}>
         {body}
-        {!route ? (
-          <Button size="xs" variant="outline" onClick={() => { setOpen(false); onOpenSettings(); }}>Connect</Button>
-        ) : (
-          <Button size="xs" variant="outline" disabled={!!s.download} onClick={() => void installCli(id)}>{failed ? "Try again" : "Download"}</Button>
-        )}
+        <Button size="xs" variant="outline" disabled={!!s.download} onClick={() => void installCli(id)}>{failed ? "Try again" : "Download"}</Button>
       </div>
     );
   };

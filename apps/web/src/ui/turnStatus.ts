@@ -14,7 +14,7 @@ const QUIET_MS = 20_000;
 /** Never sooner than this after the last line, nor before the turn is this old. */
 const MIN_GAP_MS = 8_000;
 
-const INSTRUCTIONS = `You write the status line of a coding agent's chat. From what it was asked and its steps so far, say what it is doing right now, in 3 to 8 words, present progressive, like "Wiring the timer to the sets list". With only the ask to go on, say how it is starting, like "Sketching the tip calculator". Plain, warm words for a non-programmer, no file paths unless they matter, nothing alarming, no quotes, no trailing punctuation. Answer with the line only.`;
+const INSTRUCTIONS = `You write the status line of a coding agent's chat. From what it was asked and its steps so far, say what it is doing right now, in 3 to 8 words, present progressive, like "Wiring the timer to the sets list". With only the ask to go on, say how it is starting, like "Sketching the tip calculator". Plain, warm words for a non-programmer, no file paths unless they matter, nothing alarming, no quotes, no trailing punctuation. Answer with the line only. If a current line is given and the agent is still on that same task, answer with the current line exactly as it is; write a new one only when the work has moved on.`;
 
 let line: string | null = null;
 const listeners = new Set<() => void>();
@@ -97,7 +97,9 @@ export function watchTurn(route: ModelRoute, settings: ModelSettings, items: () 
     lastAt = now;
     try {
       const { askSmall } = await import("@/agent");
-      const text = await askSmall(route, model, INSTRUCTIONS, digest(items()), asking.signal);
+      // The current line goes along so the same task keeps the same words (and its timer).
+      const input = line ? `${digest(items())}\n\nCurrent line: ${line}` : digest(items());
+      const text = await askSmall(route, model, INSTRUCTIONS, input, asking.signal);
       const said = text.split("\n").find((l) => l.trim())?.trim().replace(/^["'“]|["'”.…]+$/g, "") ?? "";
       if (!stopped && said && said.length <= 90) publish(said);
     } catch {

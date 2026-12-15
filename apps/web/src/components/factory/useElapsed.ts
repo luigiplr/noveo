@@ -25,3 +25,11 @@ export function useSeconds(since: number | null): number {
   }, [since]);
   return since === null ? 0 : Math.max(0, (now - since) / 1000);
 }
+
+/** "42s", "18m 9s", "1h 2m". */
+export function formatSecs(secs: number): string {
+  const s = Math.floor(secs);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}

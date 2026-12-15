@@ -47,7 +47,7 @@ import { useChatMode } from "@/ui/planMode";
 import { AskedBy, RoomTurn, TypingNote, noteTyping, roomPlaceholder } from "./collab/ChatBits";
 import { useCollab } from "@/collab/session";
 import { ModelPicker, ProjectPicker, SlashCost, SlashHelp, SlashMenu, SlashProvider } from "./chat/Slash";
-import { useSeconds } from "./useElapsed";
+import { formatSecs, useSeconds } from "./useElapsed";
 import { ChatSkeleton } from "./LoadingSkeleton";
 import { ChatScene } from "./chat/ChatScene";
 import { FromPictureButton, MatchDesignChip } from "./chat/FromPicture";
@@ -511,12 +511,22 @@ function Step({ phase }: { phase: "text" | "reasoning" | "tool" | "thinking" }) 
   const secs = useSeconds(started);
   const step = phase === "text" ? "Writing" : phase === "tool" && activity && activity !== "thinking" ? activity[0]!.toUpperCase() + activity.slice(1) : "Thinking";
   // A line still in progress trails off, as Claude's does: "Wiring the timer…".
-  const label = note ?? `${(summary ?? step).replace(/[.…]+$/, "")}…`;
+  const task = summary ?? step;
+  const label = note ?? `${task.replace(/[.…]+$/, "")}…`;
+  // The clock counts from when the line last changed; a retry note doesn't restart it.
+  const [since, setSince] = useState({ task, at: secs });
+  if (since.task !== task) setSince({ task, at: secs });
+  const taskSecs = Math.max(0, secs - since.at);
   return (
     <div className="flex h-6 min-w-0 items-center gap-2 text-ui" role="status" aria-live="polite">
       <Particles />
       <span className="text-shimmer min-w-0 truncate">{label}</span>
-      {secs >= 5 && <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{Math.floor(secs)} s</span>}
+      {secs >= 5 && (
+        <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">
+          {formatSecs(taskSecs)}
+          {secs - taskSecs >= 5 && <span className="text-muted-foreground/50"> · {formatSecs(secs)}</span>}
+        </span>
+      )}
     </div>
   );
 }

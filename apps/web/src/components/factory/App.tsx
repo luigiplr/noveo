@@ -45,6 +45,7 @@ import { harnessName } from "@/harness/catalog";
 import { HarnessMark } from "./harness/HarnessMark";
 import { HarnessActions } from "./harness/HarnessActions";
 import { HarnessPicker } from "./harness/HarnessMenu";
+import { LinuxTakeover, useLinuxStarting } from "./harness/LinuxTakeover";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -92,6 +93,7 @@ export function App() {
   const appUp = useAppUp();
   // While Linux boots (again, after a restart or a project switch) only the preview's boot scene shows.
   const booting = !useFactory((s) => s.linuxReady);
+  const linuxStarting = useLinuxStarting();
   const mobile = useMobile();
   const [mtab, setMtab] = usePref<MobileTab>("mtab", "chat");
   usePageTitle();
@@ -207,6 +209,8 @@ export function App() {
     setMtab("chat");
     try { localStorage.setItem(VIEW_KEY, "harness"); } catch {}
   }, [setMtab]));
+  // A CLI harness waits on Linux, so its start takes the whole width (both panes hidden under it).
+  const takeover = !!cli && linuxStarting;
   const agentView: AgentView = cli ? (view === "terminal" ? "harness" : view) : (view === "harness" ? "terminal" : view);
   // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
   useEffect(() => onShowChat(() => {
@@ -269,10 +273,11 @@ export function App() {
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
         <TopBar onOpenSettings={openSettings} onOpenAccount={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
+        <LinuxTakeover on={takeover} name={cli ? harnessName(cli) : ""} />
         <ResizablePanelGroup
           orientation="horizontal"
-          className="min-h-0 flex-1"
+          className={cn("isolate min-h-0 flex-1", takeover && "hidden")}
           defaultLayout={layout ?? undefined}
           onLayoutChanged={(l) => prefs.set("layout", l)}
         >
