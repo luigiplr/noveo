@@ -181,6 +181,7 @@ export function FilesPane({ active: shown }: { active: boolean }) {
     try {
       await writeFile(path, text);
       disk.current[path] = text;
+      void import("@/plugins/hooks").then((h) => h.notifyHook("file:saved", { path }));
       markDirty(path, false);
       setConflicts(({ [path]: _, ...rest }) => rest);
       fileChanged();

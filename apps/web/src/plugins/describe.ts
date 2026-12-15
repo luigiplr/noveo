@@ -44,10 +44,12 @@ export function contributionLines(c: Contributes): string[] {
   const out: string[] = [];
   for (const k of c.kinds) out.push(`${k.label} in New project`);
   for (const t of c.deployTargets) out.push(`${t.label} in Publish`);
-  for (const b of c.backends) out.push(`${b.label} as a backend`);
-  for (const p of c.providers) out.push(`${p.label} as a model source`);
+  // Backends and model providers a manifest declares aren't offered anywhere yet, so they aren't listed.
   for (const p of c.panes) out.push(`${p.title} beside the preview`);
-  if (c.commands.length) out.push(c.commands.length === 1 ? `/${c.commands[0]!.id} in chat` : `${c.commands.length} chat commands`);
+  const slash = [...c.commands.map((x) => x.id), ...c.actions.map((x) => x.id)];
+  if (slash.length) out.push(slash.length === 1 ? `/${slash[0]} in chat` : `${slash.length} chat commands`);
+  if (c.hooks.length) out.push(c.hooks.length === 1 ? "A hook on what the agent does" : `${c.hooks.length} hooks on what the agent does`);
+  if (Object.keys(c.settings).length) out.push("Settings of its own");
   return out;
 }
 

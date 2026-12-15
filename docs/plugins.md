@@ -121,8 +121,12 @@ the hosts it names and do only what it was granted. Ask for what you need in the
 | `files:read` / `files:write` | Read or change the open project's files |
 | `guest:exec` | Run commands in the tab's Linux |
 | `net` | Reach the hosts listed in `noveo.net` |
-| `storage` | Keep a little data of its own |
+| `storage` | Keep a little data of its own, per browser or per project |
 | `secrets:request` | Ask the person to type a key |
+| `hooks` | Hear what the agent does, stop a tool call, add a note to a result |
+| `preview:read` | Read the page in the preview and take screenshots |
+| `preview:style` | Add CSS to the preview (the project's files don't change) |
+| `model` | Ask the person's model for an answer, on their key or credits |
 
 People see these before installing and can grant less. An update that asks for more waits until
 they agree. Skills, commands, templates and design systems run no code and need no permissions.
@@ -130,12 +134,65 @@ they agree. Skills, commands, templates and design systems run no code and need 
 The bundle talks to Noveo through `globalThis.noveoHost`:
 
 - `noveoHost.transport()` is an MCP transport to Noveo's own server (`noveo-host`), which has the
-  tools your grant allows: `read_file`, `write_file`, `exec`, `fetch`, `storage_get`… `write_file`
-  takes `encoding: "base64"` for binary files.
+  tools your grant allows:
+
+  | Tool | Needs |
+  |---|---|
+  | `list_files`, `read_file` (`encoding: "base64"` for binary files) | `files:read` |
+  | `write_file` (`encoding: "base64"` too), `delete_file` | `files:write` |
+  | `exec` | `guest:exec` |
+  | `fetch` | `net` |
+  | `storage_get`, `storage_set` (`scope: "project"` for one record per project) | `storage` |
+  | `preview_snapshot`, `preview_screenshots` | `preview:read` |
+  | `preview_style` | `preview:style` |
+  | `settings_get` | nothing: your own settings |
+
 - `noveoHost.wasm("engine.wasm")` compiles a WebAssembly module your plugin ships, and
   `noveoHost.file(path)` returns its bytes. Put `.wasm` files in the bundle's folder or below it:
   install keeps them with the bundle, checked like every other file, and paths are relative to
   the bundle's folder. Compile from these bytes; the sandbox can't fetch your plugin's files.
+- With `secrets:request`, your server asks for a key with MCP elicitation. With `model`, it asks
+  the model with MCP sampling (`sampling/createMessage`): Noveo answers with one call on the model
+  the person picked. Text in, text out.
+
+### What tools can add to Noveo
+
+The `contributes` key in `package.json` points Noveo's own surfaces at your server's tools:
+
+```json
+"contributes": {
+  "hooks": [{ "event": "tool:after", "tool": "check_tokens", "match": "write_file|edit_file" }],
+  "actions": [{ "id": "audit", "label": "Audit the design", "tool": "audit" }],
+  "commands": [{ "id": "brief", "description": "Write a design brief", "prompt": "brief" }],
+  "settings": {
+    "strict": { "type": "boolean", "title": "Block off-system colours", "default": false },
+    "brand": { "type": "string", "title": "Brand", "enum": ["Ember", "Slate"] }
+  }
+}
+```
+
+- **Hooks** (needs `hooks`) call your tool with `{ event, ...payload }`:
+
+  | Event | Payload | Your tool may answer |
+  |---|---|---|
+  | `tool:before` | `tool`, `args` | `{ "block": "why" }` to stop it, `{ "args": {…} }` to change them |
+  | `tool:after` | `tool`, `args`, `result` | `{ "note": "…" }`, which the agent sees after the result |
+  | `turn:end` | `projectId` | nothing |
+  | `file:saved` | `path` (saved in the editor) | nothing |
+  | `project:open` | `projectId` | nothing |
+  | `preview:load` | `route` | nothing |
+
+  `match` is a regular expression on the agent's tool names. Tool hooks run for Noveo's own
+  agent. A hook that fails, or takes longer than a few seconds, is skipped.
+- **Actions** are slash commands that call a tool and show what it answered.
+- **Commands** are slash commands that put one of your server's MCP prompts in the composer.
+- **Settings** become a form on your plugin's row in Settings → Plugins (`string`, with `enum` or
+  `secret`; `number`, with `minimum` and `maximum`; `boolean`). Read them with `settings_get`.
+- **Panes**, **project kinds**, **templates** with a `tool` and **deploy targets** work as before.
+
+Hooks, actions and commands run on a copy of your server that Noveo keeps running while the
+plugin is on. The agent's own calls go to a copy made with each agent. Keep state you need in
+both in `storage`.
 
 `packages/noveo-sculta` is a complete example: a 3D modeling engine in WebAssembly behind an
 MCP server, with a test that runs the built bundle against a stub sandbox.

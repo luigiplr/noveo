@@ -4,9 +4,9 @@
 // what the agent gets, with $ARGUMENTS replaced by whatever follows the command; a body without
 // $ARGUMENTS gets the arguments after it. "/review the pricing page" runs the review prompt.
 //
-// Prompts are plain text from the package's verified files (./store.ts), so they reach the agent
-// the way a typed message does and need no extension running. Package extensions' own MCP
-// prompts (contributes.commands) are a separate path.
+// Prompts are plain text from the plugin's verified files (./store.ts), so they reach the agent
+// the way a typed message does and need no tools running. A tool server's own MCP prompts
+// (contributes.commands) and actions (contributes.actions) join the same menu (./actions.ts).
 import { parse as parseYaml } from "yaml";
 // A named import: `import("lucide-react")` keeps every icon, and the bundler then puts all of
 // them in a chunk every page loads, the landing page included.
@@ -97,15 +97,24 @@ export async function expandPromptCommand(text: string, store?: PluginStore): Pr
 
 let registered: Array<() => void> = [];
 
-/** Puts each prompt in the composer's slash menu (again, after packages change). */
+/** Puts each command in the composer's slash menu (again, after plugins change): Markdown ones, then the tool servers' (./actions.ts). */
 export async function syncPromptCommands(): Promise<void> {
-  const [prompts, { registerSlashCommand }] = await Promise.all([listPrompts(), import("@/components/factory/chat/commands")]);
+  const [prompts, { registerSlashCommand }, { contributedCommands }, { pluginStore }] = await Promise.all([
+    listPrompts(), import("@/components/factory/chat/commands"), import("./actions"), import("./store"),
+  ]);
+  const fromServers = await contributedCommands(await pluginStore(), new Set(prompts.map((p) => p.command)), RESERVED).catch((e) => {
+    console.warn("[plugins] commands:", e);
+    return [];
+  });
   for (const off of registered) off();
-  registered = prompts.map((p) => registerSlashCommand({
-    id: p.command,
-    description: p.description || p.name,
-    icon: FileText,
-    // The menu takes its own "/word" out once this runs: the command goes back in for the arguments.
-    run: (c) => void setTimeout(() => { c.setText(`/${p.command} `); document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(); }, 0),
-  }));
+  registered = [
+    ...prompts.map((p) => registerSlashCommand({
+      id: p.command,
+      description: p.description || p.name,
+      icon: FileText,
+      // The menu takes its own "/word" out once this runs: the command goes back in for the arguments.
+      run: (c) => void setTimeout(() => { c.setText(`/${p.command} `); document.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(); }, 0),
+    })),
+    ...fromServers.map((x) => registerSlashCommand(x.slash)),
+  ];
 }

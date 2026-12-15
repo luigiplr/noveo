@@ -30,6 +30,8 @@ async function sync() {
 /** Starts once; later calls wait for the first sync. Changes to the store sync again, one at a time. */
 export function activatePlugins(): Promise<void> {
   return (started ??= (async () => {
+    // Plugins' hooks hear of events from the start, not only once an agent is made (./hooks.ts).
+    void import("./hooks").then((h) => h.watchHooks()).catch((e) => console.warn("[plugins] hooks:", e));
     const { pluginStore } = await import("./store");
     (await pluginStore()).subscribe(() => { queue = queue.then(sync, sync); });
     queue = queue.then(sync);

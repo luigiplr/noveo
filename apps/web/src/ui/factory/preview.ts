@@ -36,6 +36,8 @@ export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   iframe.addEventListener("load", () => {
     set({ frame: { loaded: true, blank: isBlank() }, framePath: currentRoute() });
     watchFrame();
+    // Plugins' preview styles go back in, and their preview:load hooks hear of it (src/plugins/previewAccess.ts).
+    void import("@/plugins/previewAccess").then((m) => m.previewLoaded(currentRoute())).catch(() => {});
   });
   // A React page renders after its load event, and the agent's writes change it: look again.
   setInterval(() => {

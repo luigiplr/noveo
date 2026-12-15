@@ -12,6 +12,7 @@ import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConnectionsSettings } from "../ConnectionsSettings";
 import { SkillsSettings } from "../SkillsSettings";
+import { PluginSettingsForm } from "./PluginSettingsForm";
 import { PageHeader, SectionTitle } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -139,6 +140,7 @@ function Row({ e, newer }: { e: InstalledPlugin; newer: string | null }) {
               </ul>
             </div>
           ))}
+          <PluginSettingsForm e={e} />
           {grantLines(e.grant).length > 0 && (
             <div className="space-y-1">
               <p className="text-2xs font-medium text-muted-foreground">Allowed</p>
@@ -152,7 +154,7 @@ function Row({ e, newer }: { e: InstalledPlugin; newer: string | null }) {
               <span className="flex items-center gap-1">
                 <span className="mr-1 text-xs">Remove {name}?</span>
                 <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setConfirm(false)}>Keep</Button>
-                <Button variant="destructive" size="sm" className="h-7 px-2 text-xs" onClick={() => void withStore((s) => s.uninstall(e.id)).then(() => { forgetSkills(e); toast(`Removed ${name}`); }, fail)}>Remove</Button>
+                <Button variant="destructive" size="sm" className="h-7 px-2 text-xs" onClick={() => void withStore((s) => s.uninstall(e.id)).then(() => { forgetSkills(e); void import("@/plugins/settings").then((m) => m.forgetSettings(e.id)); toast(`Removed ${name}`); }, fail)}>Remove</Button>
               </span>
             ) : (
               <Button variant="quiet" size="inline" className="text-xs" onClick={() => setConfirm(true)}>Remove</Button>

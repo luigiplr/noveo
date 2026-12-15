@@ -129,3 +129,21 @@ test("an installed plugin saved before 1.1 is read with today's kinds", async ()
   assert.deepEqual(e.filter, { commands: [] });
   assert.deepEqual(e.manifest.noveo.tools, ["extensions/a.js"]);
 });
+
+test("hooks need the hooks permission; settings and actions are checked", () => {
+  const hook = { event: "tool:after", tool: "lint", match: "write_file|edit_file" };
+  const no = parseManifest(base({ noveo: { tools: ["tools/a.js"] }, contributes: { hooks: [hook] } }));
+  assert.equal(no.ok, false);
+  assert.match(no.errors.join("\n"), /Hooks need the hooks permission/);
+  const yes = parseManifest(base({ noveo: { tools: ["tools/a.js"], permissions: ["hooks"] }, contributes: { hooks: [hook], actions: [{ id: "lint", label: "Lint", tool: "lint" }], settings: { strict: { type: "boolean", title: "Strict", default: true }, brand: { type: "string", title: "Brand", enum: ["a", "b"] } } } }));
+  assert.equal(yes.ok, true, JSON.stringify(yes.errors));
+  assert.equal(parseManifest(base({ noveo: { permissions: ["hooks"] }, contributes: { hooks: [{ ...hook, match: "(" }] } })).ok, false, "a bad regular expression");
+  assert.equal(parseManifest(base({ contributes: { settings: { x: { type: "color", title: "X" } } } })).ok, false, "an unknown setting type");
+});
+
+test("settings: the person's values over the defaults, only the ones that fit", async () => {
+  const { effectiveSettings } = await import("../src/plugins/settings.ts");
+  const fields = { strict: { type: "boolean", title: "Strict", default: true }, size: { type: "number", title: "Size", minimum: 1, maximum: 10 }, brand: { type: "string", title: "Brand", enum: ["a", "b"], default: "a" } };
+  assert.deepEqual(effectiveSettings(fields, { strict: false, size: 99, brand: "c", gone: 1 }), { strict: false, brand: "a" });
+  assert.deepEqual(effectiveSettings(fields, { size: 4, brand: "b" }), { strict: true, size: 4, brand: "b" });
+});

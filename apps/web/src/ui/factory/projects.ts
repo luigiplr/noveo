@@ -27,6 +27,7 @@ async function opened() {
   await loadChat();
   await openHistory();
   set((s) => ({ viewing: null, projectRev: s.projectRev + 1, filesRev: s.filesRev + 1, buildError: null }));
+  void import("@/plugins/hooks").then((h) => h.notifyHook("project:open", { projectId: getState().projectId ?? "default" }));
   // Back from a WordPress project to an app that never had next dev this visit: start it now.
   if (!getState().turboReady && !linux.nextIsPaused()) void adoptNext(true);
   // next dev sees the swapped files a moment after they land: until then "/" is its 404.

@@ -327,6 +327,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     }
     await rec.end();
     await toTerminal();
+    void import("@/plugins/hooks").then((h) => h.notifyHook("turn:end", { projectId: getState().projectId ?? "default" }));
 
     // The transcript as it renders, with no tool still spinning.
     void kv.set(chatKey("items"), getState().chat.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" } : c)));

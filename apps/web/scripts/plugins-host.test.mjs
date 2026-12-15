@@ -11,6 +11,7 @@ const { createHostServer, refusedPath } = await import("../src/plugins/hostServe
 function fakeDeps() {
   const files = new Map([["app/page.tsx", "export default 1"], [".env.local", "SECRET=1"]]);
   let saved = {};
+  let project = {};
   const fetched = [];
   return {
     files, fetched,
@@ -24,7 +25,18 @@ function fakeDeps() {
       const redirect = url.includes("redirect") ? "https://evil.com/x" : url;
       return Object.defineProperty(new Response("ok", { status: 200 }), "url", { value: redirect });
     },
-    storage: { get: async () => saved, set: async (v) => { saved = v; } },
+    readBytes: async (p) => { const v = files.get(p); return v === undefined ? null : typeof v === "string" ? new TextEncoder().encode(v) : v; },
+    storage: {
+      get: async (scope) => (scope === "project" ? project : saved),
+      set: async (v, scope) => { if (scope === "project") project = v; else saved = v; },
+    },
+    settings: async () => ({ size: 3 }),
+    preview: {
+      styles: [],
+      snapshot: async ({ screenshot }) => ({ route: "/", text: "Hello", ...(screenshot ? { image: { data: "AAAA", mimeType: "image/png" } } : {}) }),
+      screenshots: async (widths) => widths.map((w) => ({ label: `${w} px light`, data: "AAAA", mimeType: "image/png" })),
+      setStyle: async function (css) { this.styles.push(css); },
+    },
   };
 }
 
@@ -41,19 +53,20 @@ async function connect(grant, deps = fakeDeps()) {
   return { client, server, deps, call, names: (await client.listTools()).tools.map((t) => t.name).sort() };
 }
 
-test("no grant, no tools", async () => {
-  const { names, client } = await connect({ permissions: [], net: [] });
-  assert.deepEqual(names, []);
+test("no grant, only its own settings", async () => {
+  const { names, call, client } = await connect({ permissions: [], net: [] });
+  assert.deepEqual(names, ["settings_get"]);
+  assert.equal((await call("settings_get")).text, '{"size":3}');
   await client.close();
 });
 
 test("each permission adds only its tools", async () => {
-  const all = await connect({ permissions: ["files:read", "files:write", "guest:exec", "net", "storage", "secrets:request"], net: ["api.fly.io"] });
-  assert.deepEqual(all.names, ["delete_file", "exec", "fetch", "list_files", "read_file", "storage_get", "storage_set", "write_file"]);
+  const all = await connect({ permissions: ["files:read", "files:write", "guest:exec", "net", "storage", "secrets:request", "hooks", "preview:read", "preview:style", "model"], net: ["api.fly.io"] });
+  assert.deepEqual(all.names, ["delete_file", "exec", "fetch", "list_files", "preview_screenshots", "preview_snapshot", "preview_style", "read_file", "settings_get", "storage_get", "storage_set", "write_file"]);
   const read = await connect({ permissions: ["files:read"], net: [] });
-  assert.deepEqual(read.names, ["list_files", "read_file"]);
+  assert.deepEqual(read.names, ["list_files", "read_file", "settings_get"]);
   const netNoHosts = await connect({ permissions: ["net"], net: [] });
-  assert.deepEqual(netNoHosts.names, []);
+  assert.deepEqual(netNoHosts.names, ["settings_get"]);
   await Promise.all([all.client.close(), read.client.close(), netNoHosts.client.close()]);
 });
 
@@ -98,4 +111,35 @@ test("files: binary writes go as base64, and bad base64 is refused", async () =>
   assert.equal((await call("write_file", { path: "x.bin", text: "not base64!", encoding: "base64" })).error, true);
   assert.equal(deps.files.has("x.bin"), false);
   await client.close();
+});
+
+test("files: binary reads come as base64", async () => {
+  const { call, deps, client } = await connect({ permissions: ["files:read"], net: [] });
+  deps.files.set("logo.png", new Uint8Array([137, 80, 78, 71]));
+  assert.equal((await call("read_file", { path: "logo.png", encoding: "base64" })).text, Buffer.from([137, 80, 78, 71]).toString("base64"));
+  assert.equal((await call("read_file", { path: ".env.local", encoding: "base64" })).error, true);
+  await client.close();
+});
+
+test("storage: a project's record is apart from the browser's", async () => {
+  const { call, client } = await connect({ permissions: ["storage"], net: [] });
+  await call("storage_set", { key: "k", value: 1 });
+  await call("storage_set", { key: "k", value: 2, scope: "project" });
+  assert.equal((await call("storage_get", { key: "k" })).text, "1");
+  assert.equal((await call("storage_get", { key: "k", scope: "project" })).text, "2");
+  await client.close();
+});
+
+test("preview: reading and styling are separate permissions", async () => {
+  const read = await connect({ permissions: ["preview:read"], net: [] });
+  const shot = await read.client.callTool({ name: "preview_snapshot", arguments: { screenshot: true } });
+  assert.deepEqual(shot.content.map((c) => c.type), ["text", "image"]);
+  const views = await read.client.callTool({ name: "preview_screenshots", arguments: { widths: [400] } });
+  assert.deepEqual(views.content.map((c) => c.type), ["text", "image"]);
+  assert.equal(read.names.includes("preview_style"), false);
+  const style = await connect({ permissions: ["preview:style"], net: [] });
+  assert.equal((await style.call("preview_style", { css: "body{color:red}" })).text, "Set.");
+  assert.deepEqual(style.deps.preview.styles, ["body{color:red}"]);
+  assert.equal(style.names.includes("preview_snapshot"), false);
+  await Promise.all([read.client.close(), style.client.close()]);
 });

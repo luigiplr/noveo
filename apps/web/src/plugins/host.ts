@@ -102,21 +102,55 @@ export type RunningTools = { name: string; client: Client; frame: HTMLIFrameElem
 
 const READY_MS = 20_000;
 
-/** The host's side of everything an extension may touch, from the tab's own modules. */
-async function appDeps(id: string): Promise<HostDeps> {
-  const [linux, { netFetch }, { kv }, { storageKey }] = await Promise.all([import("@/linux"), import("@/net"), import("@/ui/kv"), import("./store")]);
+/** The host's side of everything a plugin may touch, from the tab's own modules. */
+async function appDeps(ext: InstalledPlugin): Promise<HostDeps> {
+  const [linux, { netFetch }, { kv }, { storageKey }, settings, preview, { getState }] = await Promise.all([
+    import("@/linux"), import("@/net"), import("@/ui/kv"), import("./store"), import("./settings"), import("./previewAccess"), import("@/ui/factory"),
+  ]);
+  const id = ext.id;
+  // A project's record is its own key, so removing the plugin or the project can drop it whole.
+  const keyOf = (scope?: "project") => (scope === "project" ? `${storageKey(id)}.project.${getState().projectId ?? "default"}` : storageKey(id));
   return {
     listFiles: () => linux.listFiles(),
     readFile: (p) => linux.readFile(p),
+    readBytes: async (p) => {
+      const r = await linux.guestExec("cat", ["--", p], { timeoutMs: 30_000 });
+      return r.exitCode === 0 ? r.stdout : null;
+    },
     writeFile: (p, t) => linux.writeFile(p, t),
     deleteFile: async (p) => { await linux.exec(`rm -f -- ${JSON.stringify(p)}`, 15_000); },
     exec: async (cmd, ms, signal) => { const r = await linux.exec(cmd, ms, signal); return { code: r.code ?? -1, output: r.output }; },
     fetch: netFetch,
     storage: {
-      get: async () => (await kv.get<Record<string, unknown>>(storageKey(id))) ?? {},
-      set: (v) => kv.set(storageKey(id), v),
+      get: async (scope) => (await kv.get<Record<string, unknown>>(keyOf(scope))) ?? {},
+      set: (v, scope) => kv.set(keyOf(scope), v),
+    },
+    settings: async () => settings.effectiveSettings(ext.manifest.contributes.settings, await settings.savedSettings(id)),
+    preview: {
+      snapshot: (o) => preview.peekPreview(o),
+      screenshots: (w) => preview.previewShots(w),
+      setStyle: (css) => preview.setPluginStyle(id, css),
     },
   };
+}
+
+/**
+ * The model, for a plugin granted it: MCP sampling answered with one tool-less call on the model
+ * the person picked (src/agent.ts askSmall), on their key or their credits. Text in, text out.
+ */
+async function sample(ext: InstalledPlugin, params: { messages?: Array<{ role: string; content: unknown }>; systemPrompt?: string }) {
+  const [{ askSmall }, { getState, routeOf }] = await Promise.all([import("@/agent"), import("@/ui/factory")]);
+  const s = getState().settings;
+  const route = routeOf(s);
+  if (!route) throw new Error("No model is set up in Settings → AI providers.");
+  const textOf = (c: unknown): string => {
+    const parts = Array.isArray(c) ? c : [c];
+    return parts.map((p) => (p && typeof p === "object" && (p as { type?: unknown }).type === "text" ? String((p as { text?: unknown }).text ?? "") : "")).join("\n");
+  };
+  const prompt = (params.messages ?? []).map((m) => `${m.role === "assistant" ? "Assistant" : "User"}: ${textOf(m.content)}`).join("\n\n");
+  const instructions = [`You answer for ${ext.manifest.noveo.displayName ?? ext.name}, a Noveo plugin.`, params.systemPrompt ?? ""].filter(Boolean).join("\n\n");
+  const text = await askSmall(route, s.model.trim(), instructions, prompt);
+  return { role: "assistant" as const, content: { type: "text" as const, text }, model: s.model.trim(), stopReason: "endTurn" as const };
 }
 
 /** A loaded extension frame, with noveo-host connected, before anyone talks to its own server. */
@@ -166,7 +200,7 @@ export async function openSandbox(ext: InstalledPlugin, entry: string, bundle: U
     if (state["noveo/failed"]) throw new Error(`${ext.name} failed to load: ${String(state["noveo/failed"])}`);
 
     // noveo-host first, so the extension can call it as soon as it's initialized.
-    hostServer = createHostServer(ext.name, ext.grant, deps ?? (await appDeps(ext.id)));
+    hostServer = createHostServer(ext.name, ext.grant, deps ?? (await appDeps(ext)));
     await hostServer.connect(new EnvelopeTransport(win, url.origin));
     const host = hostServer;
     return {
@@ -191,11 +225,13 @@ export async function startTools(ext: InstalledPlugin, entry: string, bundle: Ui
   const box = await openSandbox(ext, entry, bundle, assets, deps);
   try {
     const asks = ext.grant.permissions.includes("secrets:request");
-    const client = new Client({ name: "noveo", version: "1.0.0" }, { capabilities: asks ? { elicitation: { form: {} } } : {} });
+    const samples = ext.grant.permissions.includes("model");
+    const client = new Client({ name: "noveo", version: "1.0.0" }, { capabilities: { ...(asks ? { elicitation: { form: {} } } : {}), ...(samples ? { sampling: {} } : {}) } });
     if (asks) {
       client.setRequestHandler("elicitation/create", async ({ params }) =>
         secretPrompt ? secretPrompt(ext.name, params as { message: string; requestedSchema?: unknown }) : { action: "decline" as const });
     }
+    if (samples) client.setRequestHandler("sampling/createMessage", async ({ params }) => sample(ext, params as Parameters<typeof sample>[1]));
     await client.connect(new PostMessageTransport(box.win, box.win));
     return {
       name: ext.name,

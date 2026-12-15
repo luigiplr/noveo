@@ -26,7 +26,7 @@ export const KEYWORDS = [KEYWORD, "noveo-package"] as const;
 
 // --- permissions ---------------------------------------------------------------------------
 
-export const PERMISSIONS = ["files:read", "files:write", "guest:exec", "net", "storage", "secrets:request"] as const;
+export const PERMISSIONS = ["files:read", "files:write", "guest:exec", "net", "storage", "secrets:request", "hooks", "preview:read", "preview:style", "model"] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** Each permission in plain words, for the permission sheet and the public pages. */
@@ -37,6 +37,10 @@ export const PERMISSION_TEXT: Record<Permission, { label: string; detail: string
   net: { label: "Talk to the sites it names", detail: "It can send requests from this browser to the hosts it names:" },
   storage: { label: "Keep its own settings", detail: "It can save a little data of its own in this browser." },
   "secrets:request": { label: "Ask you for keys", detail: "It can ask you to type an API key or token." },
+  hooks: { label: "Follow what the agent does", detail: "It's told when the agent uses a tool, a turn ends, a file is saved or the preview loads, and it can stop a tool call or add a note to what the agent sees." },
+  "preview:read": { label: "See your preview", detail: "It can read the page in the preview and take screenshots of it." },
+  "preview:style": { label: "Restyle your preview", detail: "It can add CSS to the page in the preview while it's installed. Your files don't change." },
+  model: { label: "Use your AI model", detail: "It can ask the model you picked for an answer. That uses your key or your Noveo credits." },
 };
 
 // --- schema --------------------------------------------------------------------------------
@@ -141,14 +145,40 @@ const CommandSchema = z.object({
   prompt: z.string().min(1).max(64),
 });
 
+/** What a hook is told about (src/plugins/hooks.ts has what each one carries and may answer). */
+const HOOK_EVENTS = ["tool:before", "tool:after", "turn:end", "file:saved", "project:open", "preview:load"] as const;
+export type HookEvent = (typeof HOOK_EVENTS)[number];
+
+/** A hook: the server's tool Noveo calls when the event happens. Needs the hooks permission. */
+const HookSchema = z.object({
+  event: z.enum(HOOK_EVENTS),
+  tool,
+  /** For tool events: which of the agent's tools, as a regular expression on its name ("write_file|edit_file"). */
+  match: z.string().max(200).refine((r) => { try { return RegExp(r) instanceof RegExp; } catch { return false; } }, "Not a regular expression.").optional(),
+});
+
+/** One setting the person can change, shown as a field on the plugin's row in Settings → Plugins. */
+const SettingSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("string"), title: label, description: hint.optional(), default: z.string().max(2000).optional(), enum: z.array(z.string().max(100)).min(1).max(32).optional(), secret: z.boolean().optional() }),
+  z.object({ type: z.literal("number"), title: label, description: hint.optional(), default: z.number().optional(), minimum: z.number().optional(), maximum: z.number().optional() }),
+  z.object({ type: z.literal("boolean"), title: label, description: hint.optional(), default: z.boolean().optional() }),
+]);
+
+/** Something the person can run from the command menu: calls the tool with no arguments. */
+const ActionSchema = z.object({ id, label, tool, hint: hint.default("") });
+
 const ContributesSchema = z.object({
   kinds: z.array(KindSchema).max(8).default([]),
   templates: z.array(TemplateSchema).max(64).default([]),
   deployTargets: z.array(DeployTargetSchema).max(8).default([]),
+  /** Declared for what's coming: Noveo doesn't offer a plugin's backends or model providers yet. */
   backends: z.array(BackendSchema).max(8).default([]),
   providers: z.array(ProviderSchema).max(8).default([]),
   panes: z.array(PaneSchema).max(8).default([]),
   commands: z.array(CommandSchema).max(32).default([]),
+  hooks: z.array(HookSchema).max(32).default([]),
+  settings: z.record(z.string().regex(/^[a-zA-Z][\w.-]{0,47}$/, "Name a setting with letters, digits, dots, dashes and underscores."), SettingSchema).refine((o) => Object.keys(o).length <= 32, "Up to 32 settings.").default({}),
+  actions: z.array(ActionSchema).max(16).default([]),
 });
 
 const CATEGORIES = ["deploy", "backend", "models", "templates", "design", "testing", "data", "productivity", "other"] as const;
@@ -228,9 +258,10 @@ const ManifestSchema = z
     const p = m.noveo.permissions;
     if (p.includes("net") && !m.noveo.net.length) ctx.addIssue({ code: "custom", path: ["noveo", "net"], message: "The net permission needs the hosts it reaches." });
     const c = m.contributes;
-    const needsServer = c.kinds.length + c.templates.filter((t) => t.tool).length + c.deployTargets.length + c.backends.length + c.panes.length + c.commands.length;
+    const needsServer = c.kinds.length + c.templates.filter((t) => t.tool).length + c.deployTargets.length + c.backends.length + c.panes.length + c.commands.length + c.hooks.length + c.actions.length;
+    if (c.hooks.length && !p.includes("hooks")) ctx.addIssue({ code: "custom", path: ["noveo", "permissions"], message: "Hooks need the hooks permission." });
     if (needsServer && m.noveo.tools?.length === 0) ctx.addIssue({ code: "custom", path: ["noveo", "tools"], message: "Contributions that run tools need a tool server." });
-    for (const key of ["kinds", "templates", "deployTargets", "backends", "providers", "panes", "commands"] as const) {
+    for (const key of ["kinds", "templates", "deployTargets", "backends", "providers", "panes", "commands", "actions"] as const) {
       const seen = new Set<string>();
       c[key].forEach((x: { id: string }, i: number) => {
         if (seen.has(x.id)) ctx.addIssue({ code: "custom", path: ["contributes", key, i, "id"], message: `${x.id} is used twice.` });

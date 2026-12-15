@@ -34,6 +34,7 @@ import { formatTextPage } from "./tools/output";
 import { PROGRESS_STEER, TurnProgress } from "./tools/progress";
 import { EXPLORE_PROMPT, exploreTools } from "./tools/explore";
 import { planGuard } from "./plan";
+import { withPluginHooks } from "./plugins/hooks";
 import { turnMode } from "./ui/planMode";
 import { currentInstructions } from "./projectInstructions";
 import { instructionsPrompt } from "./projectGuide";
@@ -551,7 +552,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     tools: [
       ...hostTools(browser.tools, ui, images, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
       ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
-    ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
+    ].filter(on).map((t) => withPluginHooks(planGuard(t, turnMode))), // a Plan or Ask turn only looks (src/plan.ts); plugins' hooks (src/plugins/hooks.ts)
   });
   // A custom provider can omit its model's effort metadata. As for the small status model,
   // retry the agent itself without the optional level instead of refusing every turn.
