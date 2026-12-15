@@ -9,9 +9,9 @@ import { ProviderIcon } from "./ProviderIcon";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 /** The rail's pages. Model holds every source (one dropdown, grouped); more accounts (deploy tokens) go in ACCOUNTS. */
-export type Section = "model" | "general" | "agent" | "memory" | "linux" | "computer" | "backend" | "plugins" | "noveo" | "billing" | "github";
+export type Section = "model" | "general" | "agent" | "memory" | "linux" | "computer" | "backend" | "plugins" | "noveo" | "billing" | "github" | "figma";
 
-const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }] : []), ...(PRO_LIVE ? [{ id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }];
+const ACCOUNTS: Array<{ id: "noveo" | "billing" | "github" | "figma"; label: string }> = [...(ACCOUNTS_LIVE ? [{ id: "noveo" as const, label: "Noveo" }] : []), ...(PRO_LIVE ? [{ id: "billing" as const, label: "Plan and credits" }] : []), { id: "github", label: "GitHub" }, { id: "figma", label: "Figma" }];
 
 export const shortLabel = (label: string) => label.replace("Tailscale ", "").replace("Vercel ", "");
 

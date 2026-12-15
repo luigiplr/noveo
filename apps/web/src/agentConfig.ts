@@ -99,6 +99,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "suggest_plugin", label: "Suggest plugins" },
       { name: "generate_image", label: "Make images" },
       { name: "download_image", label: "Download an image" },
+      { name: "figma_frame", label: "Read Figma designs" },
       { name: "optimize_images", label: "Optimize images" },
       { name: "convert_media", label: "Convert audio and video" },
       { name: "make_pdf", label: "Make PDFs" },

@@ -97,6 +97,7 @@ const BUILTIN_META: Record<string, { hint: string; label: string; url?: string; 
   nextjs: { hint: "where to check a Next.js 16 API you're unsure of", label: "Noveo", license: "Apache-2.0" },
   database: { hint: "a local Postgres (PGlite) with Drizzle, and deploying with Supabase or Neon", label: "Noveo", license: "Apache-2.0" },
   sqlite: { hint: "SQLite in the visitor's browser with OPFS, for a client-only app", label: "Noveo", license: "Apache-2.0" },
+  figma: { hint: "a Figma frame from figma_frame as the project's components and tokens", label: "Noveo", license: "Apache-2.0" },
   "frontend-design": { hint: "Anthropic's guide to a distinctive visual direction", label: "Anthropic", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" },
   "web-design-guidelines": { hint: "Vercel's checklist for reviewing UI, accessibility and UX", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines", license: "MIT" },
   "vercel-react-best-practices": { hint: "Vercel's React and Next.js performance rules", label: "Vercel", url: "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices", license: "MIT" },

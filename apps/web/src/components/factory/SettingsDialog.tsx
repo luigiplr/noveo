@@ -21,6 +21,7 @@ import { OAuthAccount } from "./OAuthAccount";
 import { oauthOf } from "@/ui/oauth";
 import { listModels } from "@/ui/modelList";
 import { GithubAccount } from "./GithubAccount";
+import { FigmaAccount } from "./FigmaAccount";
 import { AccountSettings } from "./account/AccountSettings";
 import { BillingSettings } from "./account/BillingSettings";
 import { ACCOUNTS_LIVE, PRO_LIVE } from "@/account/session";
@@ -40,7 +41,7 @@ import { BaseUrl, Callout, Headers, ModelField } from "./ModelSourceFields";
 import { ProviderHeader, ProviderList, type WayFilter } from "./ProviderList";
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
-export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "backend" | "plugins" | "account" | "billing" | `signin:${string}`;
+export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "backend" | "plugins" | "figma" | "account" | "billing" | `signin:${string}`;
 
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
@@ -83,7 +84,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     if (!open) return;
     // oxlint-disable-next-line react/set-state-in-effect -- opening sets the form from the settings store as it is now
     if (page === "network" || page === "workspace" || page === "phone") { setProvider(null); setComputerTab(page); setSection("computer"); return; }
-    if (page === "memory" || page === "backend" || page === "plugins") { setProvider(null); setSection(page); return; }
+    if (page === "memory" || page === "backend" || page === "plugins" || page === "figma") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
     if (page === "billing" && PRO_LIVE) { setProvider(null); setSection("billing"); return; }
     setSignInOnly(!!page?.startsWith("signin:"));
@@ -200,6 +201,11 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <div className="space-y-4">
                 <Header id="github" title="GitHub" />
                 <GithubAccount />
+              </div>
+            ) : section === "figma" ? (
+              <div className="space-y-4">
+                <Header id="figma" title="Figma" note="Lets the agent read the Figma frames you share in the chat." />
+                <FigmaAccount />
               </div>
             ) : section === "general" ? (
               <General />
