@@ -1,14 +1,82 @@
-// The hero's ridges without WebGL, and under the shader until it draws (ridge.js): the same five
-// ridges at the same heights and tones, stretched to the hero like the shader's, so the shader
-// fading in over them reads as the scene coming alive rather than a different picture.
+import type { CSSProperties } from "react";
+import { RIDGES, RIDGE_FROM, RIDGE_SCALE, RIDGE_STEP } from "./ridgeHeights";
+
+// The hero's ridges at dusk without WebGL, and under the shader until it draws (ridge.js): the same
+// sky, glow, ridge lines and mist, worked out from the shader's own numbers, so the shader taking
+// over changes nothing you can see. The viewBox is the shader's space (the hero's height is 1 unit
+// and x runs out from its middle), and `slice` crops its sides the way the shader's wider or
+// narrower canvas does. On load each ridge settles a few pixels, the near ones furthest.
+
+const S = RIDGE_SCALE;
+const W = Math.round(-2 * RIDGE_FROM * S);
+const VIEW = `0 0 ${W} ${S}`;
+
+type RGB = readonly [number, number, number];
+const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const css = (c: RGB) => `rgb(${c.map((v) => Math.round(Math.min(255, v))).join(" ")})`;
+
+/** The shader's sky at height `y` (0 at the bottom, 1 at the top). */
+function sky(y: number): RGB {
+  let c = mix([70, 88, 110], [47, 64, 86], smooth(0.5, 1, y));
+  c = mix([135, 138, 150], c, smooth(0.3, 0.52, y));
+  return mix([214, 172, 142], c, smooth(0.22, 0.36, y));
+}
+const SKY = Array.from({ length: 41 }, (_, i) => ({ at: i / 40, color: css(sky(1 - i / 40)) }));
+// The glow over the horizon: exp(-3.2r) of a warm white, added (plus-lighter) like the shader's,
+// on an ellipse 1.5 of its r across.
+const GLOW_R = 1.5;
+const GLOW = Array.from({ length: 13 }, (_, i) => {
+  const k = 0.32 * Math.exp(-3.2 * GLOW_R * (i / 12)) * 255;
+  return { at: i / 12, color: css([k, k * 0.82, k * 0.62]) };
+});
+
+// Mist's mean over the ridges: the shader's 0.35 + 0.5 × its noise, whose mean is about 0.47.
+const MIST = 0.35 + 0.5 * 0.47;
+const LAYERS = RIDGES.map((row, i) => {
+  const d = i / 4;
+  const path = `M0 ${S - row[0]!}${row.slice(1).map((h, j) => `l${Math.round(RIDGE_STEP * S)} ${row[j]! - h}`).join("")}V${S}H0Z`;
+  return {
+    path,
+    fill: css(mix([124, 142, 163], [10, 11, 12], Math.pow(d, 0.8))),
+    mist: css(mix([190, 178, 172], [60, 74, 90], d)),
+    mistAmount: +(MIST * (1 - d * 0.9)).toFixed(3),
+    // How far it settles on load: the near ridges move more, so the hills seem to have depth.
+    rise: [2, 3, 5, 7, 10][i]!,
+  };
+});
+
 export function Ridges() {
   return (
-    <svg className="d-ridges" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 603C10 604 40 609 60 611C80 613 100 616 120 617C140 618 160 618 180 618C200 618 220 616 240 615C260 614 280 614 300 613C320 612 340 611 360 611C380 611 400 611 420 611C440 611 460 610 480 610C500 610 520 609 540 608C560 607 580 606 600 605C620 604 640 603 660 603C680 603 700 604 720 604C740 604 760 606 780 606C800 606 820 607 840 607C860 607 880 606 900 604C920 602 940 600 960 598C980 596 1000 593 1020 591C1040 589 1060 587 1080 586C1100 585 1120 585 1140 585C1160 585 1180 587 1200 588C1220 589 1240 591 1260 592C1280 593 1300 595 1320 596C1340 597 1360 598 1380 599C1400 600 1430 602 1440 602V900H0Z" fill="#7c8ea3" />
-      <path d="M0 666C10 665 40 662 60 661C80 660 100 658 120 658C140 658 160 657 180 658C200 659 220 661 240 662C260 663 280 664 300 665C320 666 340 666 360 665C380 664 400 663 420 661C440 659 460 656 480 654C500 652 520 649 540 647C560 645 580 644 600 643C620 642 640 641 660 641C680 641 700 641 720 641C740 641 760 642 780 642C800 642 820 642 840 642C860 642 880 644 900 645C920 646 940 648 960 650C980 652 1000 655 1020 658C1040 661 1060 664 1080 666C1100 668 1120 669 1140 669C1160 669 1180 669 1200 668C1220 667 1240 665 1260 664C1280 663 1300 661 1320 660C1340 659 1360 660 1380 660C1400 660 1430 662 1440 663V900H0Z" fill="#566371" />
-      <path d="M0 711C10 710 40 708 60 707C80 706 100 704 120 703C140 702 160 701 180 700C200 699 220 697 240 695C260 693 280 691 300 690C320 689 340 689 360 689C380 689 400 690 420 692C440 694 460 697 480 700C500 703 520 707 540 710C560 713 580 716 600 717C620 718 640 719 660 719C680 719 700 718 720 717C740 716 760 715 780 715C800 715 820 715 840 715C860 715 880 716 900 717C920 718 940 718 960 719C980 720 1000 721 1020 721C1040 721 1060 720 1080 720C1100 720 1120 720 1140 720C1160 720 1180 720 1200 721C1220 722 1240 723 1260 724C1280 725 1300 726 1320 726C1340 726 1360 725 1380 723C1400 721 1430 717 1440 716V900H0Z" fill="#3b434c" />
-      <path d="M0 752C10 753 40 758 60 760C80 762 100 763 120 764C140 765 160 766 180 766C200 766 220 766 240 766C260 766 280 767 300 768C320 769 340 770 360 771C380 772 400 773 420 773C440 773 460 773 480 773C500 773 520 772 540 771C560 770 580 770 600 770C620 770 640 771 660 772C680 773 700 776 720 778C740 780 760 783 780 784C800 785 820 786 840 786C860 786 880 784 900 782C920 780 940 777 960 774C980 771 1000 766 1020 763C1040 760 1060 758 1080 756C1100 754 1120 753 1140 752C1160 751 1180 750 1200 750C1220 750 1240 749 1260 749C1280 749 1300 748 1320 748C1340 748 1360 747 1380 747C1400 747 1430 750 1440 750V900H0Z" fill="#21262b" />
-      <path d="M0 822C10 822 40 819 60 819C80 819 100 819 120 820C140 821 160 824 180 826C200 828 220 832 240 835C260 838 280 840 300 841C320 842 340 842 360 842C380 842 400 840 420 838C440 836 460 834 480 832C500 830 520 827 540 825C560 823 580 822 600 820C620 818 640 818 660 816C680 814 700 811 720 809C740 807 760 804 780 802C800 800 820 798 840 797C860 796 880 796 900 797C920 798 940 800 960 802C980 804 1000 808 1020 810C1040 812 1060 816 1080 817C1100 818 1120 818 1140 818C1160 818 1180 816 1200 815C1220 814 1240 812 1260 811C1280 810 1300 810 1320 810C1340 810 1360 812 1380 813C1400 814 1430 818 1440 819V900H0Z" fill="#0a0b0c" />
-    </svg>
+    <div className="d-ridges" aria-hidden="true">
+      <svg viewBox={VIEW} preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="d-ridges-sky" x1="0" y1="0" x2="0" y2="1">
+            {SKY.map((s) => <stop key={s.at} offset={s.at} stopColor={s.color} />)}
+          </linearGradient>
+          <radialGradient id="d-ridges-glow">
+            {GLOW.map((s) => <stop key={s.at} offset={s.at} stopColor={s.color} />)}
+          </radialGradient>
+        </defs>
+        <rect width={W} height={S} fill="url(#d-ridges-sky)" />
+        <ellipse cx={W / 2} cy={S * 0.7} rx={(GLOW_R / 0.55) * S} ry={(GLOW_R / 1.6) * S} fill="url(#d-ridges-glow)" style={{ mixBlendMode: "plus-lighter" }} />
+      </svg>
+      {LAYERS.map((l, i) => (
+        <svg key={i} className="d-ridge" viewBox={VIEW} preserveAspectRatio="xMidYMid slice" style={{ "--rise": `${l.rise}px` } as CSSProperties}>
+          {/* The shader mixes mist in over 0.16 below each crest: the ridge's shape blurred down that
+              far is how deep each point sits, and the mist goes in by that much. */}
+          <filter id={`d-ridges-mist-${i}`} x="0" y="-0.05" width="1" height="1.1" colorInterpolationFilters="sRGB">
+            <feGaussianBlur in="SourceAlpha" stdDeviation={`0 ${Math.round((0.16 * S) / Math.sqrt(12))}`} />
+            <feOffset dy={0.08 * S} result="depth" />
+            <feFlood floodColor={l.mist} floodOpacity={l.mistAmount} />
+            <feComposite in2="depth" operator="in" />
+            <feComposite in2="SourceGraphic" operator="over" />
+            <feComposite in2="SourceAlpha" operator="in" />
+            <feGaussianBlur stdDeviation={0.0015 * S} />
+          </filter>
+          <path d={l.path} fill={l.fill} filter={`url(#d-ridges-mist-${i})`} />
+        </svg>
+      ))}
+    </div>
   );
 }

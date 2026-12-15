@@ -14,6 +14,7 @@ import { sceneLoop } from "./sceneLoop";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, MathUtils, NormalBlending, OrthographicCamera, Points, Scene, ShaderMaterial, WebGLRenderer } from "three";
 import { cssColor, markPoint, mulberry } from "./voidField";
 import { NET_LAYOUT } from "./netLayout";
+import { EARTH_GLSL, earthPoints } from "./earth";
 
 const NODE = 0, SITE = 1, WALL = 2, BLOCKED = 3, OVER = 4, FIELD = 5, UNDER = 6, BOX = 7, EXT = 8;
 
@@ -33,6 +34,7 @@ attribute vec4 aData;    // x, y (nodes: offsets; the wall and field: fractions)
 varying float vAlpha;
 varying float vTint;
 varying float vDanger;
+${EARTH_GLSL}
 void main() {
   float kind = aData.z, seed = aData.w;
   vec2 tab = vec2(uSize.x * ${g(L.tabX)}, uSize.y * ${g(L.midY)});
@@ -45,16 +47,10 @@ void main() {
     bool onDot = seed > 0.5;
     p = tab + aData.xy * (1.0 + 0.02 * sin(uTime * 1.4)); a = onDot ? 0.95 : 0.85; s = 1.7;
     vTint = onDot ? 1.0 : 0.0;
-  } else if (kind < 1.5) {     // the site: a globe, its meridians turning; brighter once something reaches it
-    float ang = aData.x, part = aData.y;
-    vec2 q;
-    if (part < 0.5) q = vec2(cos(ang), sin(ang));                                   // the rim
-    else if (part < 1.5) q = vec2(cos(ang), sin(ang) * 0.16);                       // the equator
-    else if (part < 2.5) q = vec2(cos(ang) * 0.82, -0.52 + sin(ang) * 0.12);        // a latitude above
-    else if (part < 3.5) q = vec2(cos(ang) * 0.82, 0.52 + sin(ang) * 0.12);         // and below
-    else { float turn = uTime * 0.35 + (part - 4.0) * 1.0472; q = vec2(sin(ang) * cos(turn), cos(ang)); } // three meridians
-    p = site + q * uR * 0.95;
-    a = (part < 0.5 ? 0.6 : 0.32) + 0.3 * max(ways, uConnected); s = part < 0.5 ? 1.7 : 1.4;
+  } else if (kind < 1.5) {     // the site: the earth (earth.ts), turning; brighter once something reaches it. kind 1.3 is land
+    vec3 r = earthTurn(vec3(aData.xy, seed), uTime), e = earthLook(r, kind > 1.2 ? 1.0 : 0.0);
+    p = site + vec2(r.x, -r.y) * uR * 0.95;
+    a = e.x * (0.6 + 0.4 * max(ways, uConnected)); s = 1.5 * e.y;
     vTint = uConnected * (0.45 + 0.2 * sin(uTime * 2.2 + seed * 3.0));
   } else if (kind < 2.5) {     // the wall, faintly red, shimmering where it is hit; a dim trace once a way is in use
     float y = mix(uSize.y * ${g(L.wallTop)}, uSize.y * ${g(L.wallBottom)}, aData.y);
@@ -130,9 +126,8 @@ export function createNetworkScene(container: HTMLElement, opts: { still: boolea
   const r = Math.min(container.clientWidth || 400, container.clientHeight || 160) * 0.17;
   // The mark, dense enough to read as the logo; seed over 0.5 marks the dot (drawn blue).
   for (let i = 0; i < 560; i++) { const [mx, my, dot] = markPoint(rand); data.push(mx * r * 1.1, -my * r * 1.1, NODE, dot ? 0.75 : rand() * 0.5); }
-  // The globe: (angle, part) for the shader; 0 rim, 1 equator, 2 and 3 latitudes, 4..6 meridians.
-  const globe = (n: number, part: number) => { for (let i = 0; i < n; i++) data.push(rand() * Math.PI * 2, part, SITE, rand()); };
-  globe(150, 0); globe(50, 1); globe(36, 2); globe(36, 3); globe(44, 4); globe(44, 5); globe(44, 6);
+  // The site: the earth, as (x, y, kind, z) with the land's kind a little over SITE.
+  for (const [x, y, z, land] of earthPoints(900, rand)) data.push(x, y, SITE + land * 0.3, z);
   for (let i = 0; i < 160; i++) add((rand() - 0.5) * 3, rand(), WALL);
   for (let i = 0; i < 120; i++) add(0, 0, BLOCKED);
   for (let i = 0; i < 160; i++) add(0, 0, OVER);

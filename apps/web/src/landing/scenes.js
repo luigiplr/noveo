@@ -8,21 +8,26 @@
 //   bStack   the browser tab taken apart in 3D: your app, fx, the runtime, Linux, your files; the
 //            runtime layer dissolves and gathers again as each stack a project can be (logos.stacks)
 //   bBand    a browser window in points holding each stack in turn, its tile lit beside it (band.js)
-//   bModels  provider logos round the mark, a stream of points from the active one
+//   bModels  provider tiles round the mark, prompt and reply streaming to the lit one (models.js)
 //   bWall    requests breaking on a wall; the extension and the Relay app going round it to a globe
-//   bDeploy  your app built, bundled into a package and shipped to each host in turn (deploy3d.js)
-//   bClose   "Build in private." in points over the page's own heading, a padlock beside it
+//   bPrivacy your computer, our servers (left empty) and one picture per privacy point (privacy3d.js)
+//   bDeploy  your app built, bundled into a package and shipped into each host in turn (deploy3d.js)
+//   bClose   "Build in …" in points over the page's own heading, its lit word turning, a padlock beside it (close3d.js)
 //   bMark    the mark in the nav, in points (mark.js)
 //   bNav     the nav's active pill in points, gliding to the section in view (navpill.js)
 //   bStars   faint twinkling stars over the hero's sky (stars.js)
 //   bRidge   the hero's ridges at dusk, a shader rather than points (ridge.js)
 import * as THREE from "three";
 import { makeRidge } from "./ridge.js";
-import { DEPLOY_VERT, DEPLOY_PERIOD, DEPLOY_STAGES, deployPoints } from "./deploy3d.js";
+import { DEPLOY_VERT, DEPLOY_PERIOD, DEPLOY_STILL, deployFrame, deployPoints } from "./deploy3d.js";
 import { MARK_VERT, markPoints } from "./mark.js";
 import { makeStars } from "./stars.js";
 import { NAV_VERT, navPoints } from "./navpill.js";
 import { BAND_VERT, bandPoints } from "./band.js";
+import { MODELS_VERT, MODELS_EVERY, MODELS_SWAP, modelsPoints } from "./models.js";
+import { EARTH_GLSL, earthPoints } from "@/components/factory/earth";
+import { CLOSE_VERT, CLOSE_WORDS, CLOSE_EVERY, CLOSE_SWAP } from "./close3d.js";
+import { PRIVACY_VERT, PRIVACY_EVERY, PRIVACY_SWAP, PRIVACY_N, PRIVACY_LABELS, PRIVACY_SPOTS, privacyShapes } from "./privacy3d.js";
 
 /**
  * The landing's scenes, for createRunner (sceneRunner.js). `logos`: the six providers' paths
@@ -53,6 +58,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     uniform float uTime, uDpr, uHead, uBlink, uActive, uPx, uMorph, uFade;
     uniform vec2 uCaret, uA, uB, uSize;
     uniform float uWallX, uGlobeR;
+    ${EARTH_GLSL}
     attribute vec2 aFrom;
     attribute vec4 aInfo;
     varying float vAlpha, vTint, vGlow, vDanger;
@@ -102,14 +108,9 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
         a = on * 0.9 * smoothstep(0.0, 0.08, tt) * (1.0 - smoothstep(0.85, 1.0, tt)); tint = 1.0;
       } else if (kind > 15.5 && kind < 16.5) {
         // The globe: a point of a sphere (position, a unit vector) turning about its axis; land (ord 1) brighter.
-        vec3 v = position;
-        float ang = uTime * 0.22, cs = cos(ang), sn = sin(ang);
-        vec3 r = vec3(v.x * cs + v.z * sn, v.y, -v.x * sn + v.z * cs);
-        float tilt = 0.38; r = vec3(r.x, r.y * cos(tilt) - r.z * sin(tilt), r.y * sin(tilt) + r.z * cos(tilt));
-        float front = r.z * 0.5 + 0.5;
+        vec3 r = earthTurn(position, uTime), e = earthLook(r, ord);
         p = uB + vec2(r.x, -r.y) * uGlobeR;
-        a = mix(0.04, ord > 0.5 ? 0.95 : 0.32, smoothstep(0.25, 1.0, front));
-        s *= mix(0.7, 1.25, front); tint = ord > 0.5 ? 0.0 : 0.55;
+        a = e.x; s *= e.y; tint = e.z;
       } else if (kind > 16.5) {
         // A provider's logo in its tile: lit while that tile is the one streaming into the mark.
         float on = 1.0 - step(0.5, abs(ord - uActive));
@@ -374,16 +375,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       const A = [w * 0.16, h * 0.5], B = [w * 0.84, h * 0.5], wallX = w * 0.5, size = Math.min(w, h) * 0.24;
       mark2(A[0], A[1], size, 800, pts);
       // The internet: a globe of points (a Fibonacci sphere), its land from a few broad waves.
-      const GN = 2600;
-      for (let i = 0; i < GN; i++) {
-        const y = 1 - (i / (GN - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.39996;
-        const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
-        const lat = Math.asin(y), lon = Math.atan2(z, x);
-        const landish = Math.sin(3 * lon + 1.3) * Math.cos(2.2 * lat) + 0.55 * Math.sin(5 * lon - 2 * lat + 0.7) + 0.3 * Math.cos(7 * lon + 3 * lat);
-        const land = landish > 0.42 && Math.abs(lat) < 1.25;
-        if (!land && rand() < 0.55) continue;
-        pts.push({ x, y, z, kind: 16, ord: land ? 1 : 0 });
-      }
+      for (const [x, y, z, land] of earthPoints(2600, rand)) pts.push({ x, y, z, kind: 16, ord: land });
       for (let i = 0; i < 200; i++) pts.push({ x: wallX + (rand() - 0.5) * 3, y: h * 0.32 + rand() * h * 0.36, kind: 9 });
       // Where each way goes round: a browser window over the wall (the extension), a computer under it (the Relay app).
       const ic = Math.min(w, h) * 0.1, topY = h * 0.2, botY = h * 0.78;
@@ -399,83 +391,6 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       for (let i = 0; i < 220; i++) pts.push({ x: 0, y: 0, kind: 8 });
       field(w, h, Math.round(w * h / 2600), pts);
       return { pts, px: 1, wall: { A, B, wallX, globeR: size * 0.32 } };
-    },
-    bModels(w, h) {
-      const pts = [];
-      const cx = w * 0.5, cy = h * 0.5, size = Math.min(w, h) * 0.3;
-      mark2(cx, cy, size, 1700, pts);
-      const R = Math.min(w * 0.34, h * 0.36), N = 6, tile = Math.min(w, h) * 0.13;
-      for (let i = 0; i < N; i++) {
-        const ang = -Math.PI / 2 + (i / N) * Math.PI * 2;
-        const tx = cx + Math.cos(ang) * R * 1.35, ty = cy + Math.sin(ang) * R;
-        roundRectPoints(tx - tile / 2, ty - tile / 2, tile, tile, tile * 0.24, Math.round(tile * 3.4), pts);
-        pathPoints(LOGOS[i], tx, ty, tile * 0.56, 0.75).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 17, ord: i }));
-        // Each stream lands on the mark's blue dot (52, 16 on its 64 grid).
-        for (let k = 0; k < 130; k++) pts.push({ x: tx, y: ty, kind: 11, ord: i, from: [cx + (52 - 32) / 64 * size, cy + (16 - 32) / 64 * size] });
-      }
-      field(w, h, Math.round(w * h / 3200), pts);
-      return { pts, px: 1.05, cycle: { n: N, every: 2.6 } };
-    },
-    bDeploy(w, h) {
-      const pts = [];
-      // Your app: a window with a header, a heading, a line, a button and two cards.
-      const W = Math.min(w * 0.36, 230), H = W * 0.74, ax = w * 0.08, ay = h / 2 - H / 2;
-      roundRectPoints(ax, ay, W, H, 12, Math.round((W + H) * 2.2), pts);
-      linePoints(ax, ay + H * 0.17, ax + W, ay + H * 0.17, Math.round(W * 0.9), pts);
-      const fill = (x, y, fw, fh, n, kind) => { for (let i = 0; i < n; i++) { const px = x + rand() * fw, py = y + rand() * fh; pts.push({ x: px, y: py, kind, delay: rand(), from: [px + (rand() - 0.5) * 160, py + (rand() - 0.5) * 120] }); } };
-      fill(ax + W * 0.1, ay + H * 0.3, W * 0.55, H * 0.08, 140, 0);
-      fill(ax + W * 0.1, ay + H * 0.44, W * 0.38, H * 0.04, 60, 0);
-      fill(ax + W * 0.1, ay + H * 0.55, W * 0.26, H * 0.1, 110, 1);
-      fill(ax + W * 0.1, ay + H * 0.72, W * 0.36, H * 0.18, 70, 0);
-      fill(ax + W * 0.54, ay + H * 0.72, W * 0.36, H * 0.18, 70, 0);
-      // Where it goes: five tiles down the right, each with its mark, and a stream to the one deploying.
-      const N = logos.targets.length, tile = Math.min(h * 0.13, 54), tx = w * 0.86;
-      const out = [ax + W, ay + H / 2];
-      for (let i = 0; i < N; i++) {
-        const ty = h * (0.14 + (i / (N - 1)) * 0.72);
-        roundRectPoints(tx - tile / 2, ty - tile / 2, tile, tile, tile * 0.26, Math.round(tile * 3.2), pts);
-        pathPoints(logos.targets[i], tx, ty, tile * 0.5, 0.75).forEach((p) => pts.push({ x: p.x, y: p.y, kind: 17, ord: i }));
-        for (let k = 0; k < 120; k++) pts.push({ x: out[0], y: out[1], kind: 11, ord: i, from: [tx - tile / 2 - 6, ty] });
-      }
-      field(w, h, Math.round(w * h / 3200), pts);
-      return { pts, px: 1.05, cycle: { n: N, every: 2.2 } };
-    },
-    bClose(w, h, v) {
-      // "Build in private." in points, laid exactly over the page's own heading (its words are
-      // [data-close-word] spans, measured by the page into v.words: where each sits on the canvas,
-      // its font size, face, weight and tracking); "private." glows.
-      // The padlock gathers beside it when there is room.
-      const pts = [];
-      let right = 0, midY = h * 0.42, size = 0;
-      for (const wd of v.words ?? []) {
-        // In the heading's own face, weight and tracking, so the points sit on its letters.
-        textPoints(wd.text, wd.x, wd.y, wd.fs, 0.55, wd.weight, wd.family, 160, wd.track)
-          .forEach((p) => pts.push({ x: p.x, y: p.y, kind: wd.lit ? 1 : 0, delay: rand() * 0.8, from: [p.x + (rand() - 0.5) * w * 0.5, p.y + (rand() - 0.5) * h * 0.8] }));
-        right = Math.max(right, wd.right); midY = wd.y; size = wd.fs;
-      }
-      // The padlock, right of the heading, if it fits.
-      const S = Math.max(size * 1.15, 90), cx = right + S * 0.95, cy = midY - S * 0.05;
-      if (logos.padlock !== false && cx + S * 0.6 < w) {
-        const from = () => [cx + (rand() - 0.5) * S * 3, cy + (rand() - 0.5) * S * 2.4];
-        for (let i = 0; i < 900; i++) {
-          const t = rand(), a = Math.PI + t * Math.PI, r = S * 0.3 + (rand() - 0.5) * S * 0.07;
-          const leg = rand() < 0.35;
-          const x = leg ? cx + (rand() < 0.5 ? -1 : 1) * S * 0.3 + (rand() - 0.5) * S * 0.07 : cx + Math.cos(a) * r;
-          const y = leg ? cy - S * 0.12 + rand() * S * 0.18 : cy - S * 0.12 + Math.sin(a) * r;
-          pts.push({ x, y, kind: 0, delay: rand(), from: from() });
-        }
-        for (let i = 0; i < 1700; i++) {
-          const u = rand(), edge = rand() < 0.55;
-          let x, y;
-          if (edge) [x, y] = onRoundRect(cx - S * 0.48, cy + S * 0.04, S * 0.96, S * 0.72, S * 0.1, u);
-          else { x = cx - S * 0.48 + rand() * S * 0.96; y = cy + S * 0.04 + rand() * S * 0.72; }
-          const kx = x - cx, ky = y - (cy + S * 0.36);
-          const inHole = Math.hypot(kx, ky + S * 0.04) < S * 0.08 || (Math.abs(kx) < S * 0.035 && ky > -S * 0.02 && ky < S * 0.16);
-          if (!edge && rand() < 0.62 && !inHole) continue;
-          pts.push({ x, y, kind: inHole ? 1 : 0, delay: rand(), from: from() });
-        }
-      }
-      return { pts, px: 1 };
     },
 
   };
@@ -627,7 +542,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("aCube", new THREE.BufferAttribute(cube, 3));
     geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
-    const mat = material(DEPLOY_VERT, tone, { uActive: { value: 0 } });
+    const mat = material(DEPLOY_VERT, tone, { uActive: { value: 0 }, uRow: { value: 0 } });
     const points = new THREE.Points(geo, mat); points.frustumCulled = false;
     const scene = new THREE.Scene(); scene.add(points);
     return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { deploy: true }, w, h };
@@ -645,6 +560,122 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     const points = new THREE.Points(geo, mat); points.frustumCulled = false;
     const scene = new THREE.Scene(); scene.add(points);
     return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { band: true }, w, h };
+  }
+  function makeModels(w, h, tone) {
+    seed = 64;
+    // Each logo's ink on an even grid, `step` px apart: crisp next to the mark, no random gaps.
+    const grid = (d, size, step) => {
+      const n = Math.max(8, Math.round(size / step)), c = ctx2d();
+      c.canvas.width = n; c.canvas.height = n;
+      c.setTransform(n / 24, 0, 0, n / 24, 0, 0); c.fill(new Path2D(d));
+      const data = c.getImageData(0, 0, n, n).data, k = size / n, out = [];
+      for (let i = 3; i < data.length; i += 4) if (data[i] >= 110) { const q = (i - 3) / 4; out.push({ x: ((q % n) + 0.5 - n / 2) * k, y: (Math.floor(q / n) + 0.5 - n / 2) * k }); }
+      return out;
+    };
+    const { pts, uniforms: U } = modelsPoints(w, h, LOGOS, grid, onRoundRect, rand), n = pts.length;
+    const pos = new Float32Array(n * 3), info = new Float32Array(n * 4);
+    pts.forEach((p, i) => { pos.set([p.x, p.y, 0], i * 3); info.set(p.info, i * 4); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const mat = material(MODELS_VERT, tone, {
+      uSlot: { value: 0 }, uPrev: { value: 0 }, uSwap: { value: 1 }, uIn: { value: 0 }, uTile: { value: U.tile },
+      uC: { value: new THREE.Vector2(...U.c) }, uR: { value: new THREE.Vector2(...U.r) }, uDot: { value: new THREE.Vector2(...U.dot) },
+    });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { models: true, n: LOGOS.length }, w, h };
+  }
+  /**
+   * "Build in" and each ending (CLOSE_WORDS) in points, laid over the page's own heading: its words
+   * are [data-close-word] spans the page measures into v.words (place, size, face, weight,
+   * tracking). Each ending's line is centred where the heading's is, or on two lines when it
+   * won't fit. Every line gets the same number of points (spares hidden), and the padlock beside
+   * it is the same in all of them, so only the words move.
+   */
+  function makeClose(w, h, tone, v) {
+    seed = 1717;
+    const words = v.words ?? [], base = words.find((wd) => !wd.lit), lit = words.find((wd) => wd.lit);
+    const lines = [];
+    if (base && lit) {
+      const c = ctx2d(), fs = base.fs;
+      const width = (text) => { c.font = `${base.weight} ${fs}px ${base.family}`; c.letterSpacing = `${(base.track * fs).toFixed(2)}px`; return c.measureText(text).width; };
+      const gap = lit.y === base.y ? lit.x - base.right : width(" ");
+      const wB = width(base.text), mid = lit.y === base.y ? (base.x + lit.right) / 2 : w / 2, y = (base.y + lit.y) / 2;
+      const text = (t, x, yy, kind) => textPoints(t, x, yy, fs, 0.55, base.weight, base.family, 160, base.track).map((q) => ({ x: q.x, y: q.y, kind }));
+      let right = 0;
+      for (const word of CLOSE_WORDS) {
+        const wA = width(word), total = wB + gap + wA;
+        let pts;
+        if (total <= w * 0.94) { const x0 = mid - total / 2; pts = [...text(base.text, x0, y, 0), ...text(word, x0 + wB + gap, y, 1)]; right = Math.max(right, x0 + total); }
+        else pts = [...text(base.text, w / 2 - wB / 2, y - fs * 0.55, 0), ...text(word, w / 2 - wA / 2, y + fs * 0.55, 1)];
+        for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pts[i], pts[j]] = [pts[j], pts[i]]; }
+        lines.push(pts);
+      }
+      // The padlock, right of the widest line, if it fits.
+      const lock = [], S = Math.max(fs * 1.15, 90), cx = right + S * 0.95, cy = y - S * 0.05;
+      if (right && logos.padlock !== false && cx + S * 0.6 < w) {
+        const pts = lock;
+        for (let i = 0; i < 900; i++) {
+          const t = rand(), a = Math.PI + t * Math.PI, r = S * 0.3 + (rand() - 0.5) * S * 0.07;
+          const leg = rand() < 0.35;
+          const x = leg ? cx + (rand() < 0.5 ? -1 : 1) * S * 0.3 + (rand() - 0.5) * S * 0.07 : cx + Math.cos(a) * r;
+          const y = leg ? cy - S * 0.12 + rand() * S * 0.18 : cy - S * 0.12 + Math.sin(a) * r;
+          pts.push({ x, y, kind: 0 });
+        }
+        for (let i = 0; i < 1700; i++) {
+          const u = rand(), edge = rand() < 0.55;
+          let x, y;
+          if (edge) [x, y] = onRoundRect(cx - S * 0.48, cy + S * 0.04, S * 0.96, S * 0.72, S * 0.1, u);
+          else { x = cx - S * 0.48 + rand() * S * 0.96; y = cy + S * 0.04 + rand() * S * 0.72; }
+          const kx = x - cx, ky = y - (cy + S * 0.36);
+          const inHole = Math.hypot(kx, ky + S * 0.04) < S * 0.08 || (Math.abs(kx) < S * 0.035 && ky > -S * 0.02 && ky < S * 0.16);
+          if (!edge && rand() < 0.62 && !inHole) continue;
+          pts.push({ x, y, kind: inHole ? 1 : 0 });
+        }
+      }
+      const n = Math.max(...lines.map((l) => l.length));
+      lines.forEach((l) => { const real = l.length; while (l.length < n) { const q = l[Math.floor(rand() * real)]; l.push({ x: q.x, y: q.y, kind: 2 }); } l.push(...lock); });
+    }
+    const n = lines[0]?.length ?? 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    geo.setAttribute("aB", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const info = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) info.set([rand(), 0, 0, rand()], i * 4);
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    const put = (attr, k) => {
+      const A = geo.getAttribute(attr), off = attr === "position" ? 1 : 2;
+      (lines[k] ?? []).forEach((q, i) => { A.array[i * 3] = q.x; A.array[i * 3 + 1] = q.y; info[i * 4 + off] = q.kind; });
+      A.needsUpdate = true; geo.getAttribute("aInfo").needsUpdate = true;
+    };
+    put("position", 0); put("aB", 0);
+    const mat = material(CLOSE_VERT, tone, { uMorph: { value: 1 }, uIn: { value: 0 } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.OrthographicCamera(0, w, 0, h, -10, 10), u: mat.uniforms, geo, mat, spec: { close: true, put, n: lines.length }, w, h };
+  }
+  function makePrivacy(w, h, tone) {
+    seed = 2024;
+    const shapes = privacyShapes(onRoundRect, rand, logos.providers, (d, keep) => pathPoints(d, 0, 0, 1, keep), earthPoints(2600, rand)), n = PRIVACY_N;
+    const names = ["position", "aA1", "aA2", "aB0", "aB1", "aB2"];
+    const geo = new THREE.BufferGeometry();
+    names.forEach((k) => geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), 3)));
+    const info = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) info.set([rand(), 0, 0, 0.2 + 0.12 * rand()], i * 4);
+    geo.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+    // Picture k into the before (a) or after (b) half of the buffers.
+    const put = (half, k) => {
+      const [x, y, z] = half === "a" ? ["position", "aA1", "aA2"] : ["aB0", "aB1", "aB2"];
+      const A = geo.getAttribute(x), B = geo.getAttribute(y), C = geo.getAttribute(z);
+      shapes[k].forEach((p, i) => { A.array.set(p.p0, i * 3); B.array.set(p.p1, i * 3); C.array.set(p.p2, i * 3); info[i * 4 + (half === "a" ? 1 : 2)] = p.kind; });
+      A.needsUpdate = B.needsUpdate = C.needsUpdate = true; geo.getAttribute("aInfo").needsUpdate = true;
+    };
+    put("a", 0); put("b", 0);
+    const mat = material(PRIVACY_VERT, tone, { uMorph: { value: 1 }, uLogos: { value: logos.providers.length }, uSince: { value: 99 } });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    const scene = new THREE.Scene(); scene.add(points);
+    return { scene, camera: new THREE.PerspectiveCamera(30, w / h, 0.1, 100), u: mat.uniforms, geo, mat, spec: { privacy: true, put, n: shapes.length }, w, h };
   }
   function make3D(w, h, tone) {
     seed = 4242;
@@ -776,7 +807,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
 
   function build(v, w, h) {
     const tone = TONES[v.tone] ?? TONES.dark, n = v.name;
-    return n === "bRidge" ? makeRidge(w, h) : n === "bDeploy" ? makeDeploy(w, h, tone) : n === "bMark" ? makeMark(w, h, tone) : n === "bStars" ? makeStars(w, h, dpr) : n === "bNav" ? makeNav(w, h, tone) : n === "bBand" ? makeBand(w, h, tone) : n === "bForm" ? makeForm(w, h, tone) : n === "aStack" || n === "bStack" ? make3D(w, h, tone) : make2D(n, w, h, tone, v);
+    return n === "bRidge" ? makeRidge(w, h) : n === "bDeploy" ? makeDeploy(w, h, tone) : n === "bMark" ? makeMark(w, h, tone) : n === "bStars" ? makeStars(w, h, dpr) : n === "bNav" ? makeNav(w, h, tone) : n === "bBand" ? makeBand(w, h, tone) : n === "bModels" ? makeModels(w, h, tone) : n === "bPrivacy" ? makePrivacy(w, h, tone) : n === "bClose" ? makeClose(w, h, tone, v) : n === "bForm" ? makeForm(w, h, tone) : n === "aStack" || n === "bStack" ? make3D(w, h, tone) : make2D(n, w, h, tone, v);
   }
   const v3 = new THREE.Vector3();
   /** Eases v.lean toward the pointer by `k` a 60th of a second, so it moves alike at any frame rate (spec.fps). */
@@ -789,7 +820,9 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
     const u = b.u, w = b.w, h = b.h;
     if (b.spec.ridge) {
       leanTo(v, t, 0.04);
-      u.uMouse.value.set(v.lean[0] * 0.5, -v.lean[1] * 0.5);
+      // No lean until the hero's canvas has faded in over its SVG (landingCss .d-hero .d-sky), so the two match.
+      const on = (reduced ? 1 : Math.min(1, Math.max(0, (t - 3.2) / 2))) * 0.5;
+      u.uMouse.value.set(v.lean[0] * on, -v.lean[1] * on);
     } else if (b.spec.nav) {
       // Glide the pill to the link for the section in view (v.navRect, measured by the page);
       // fade it when there is none.
@@ -806,16 +839,18 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       leanTo(v, t, 0.03);
       u.uLean.value.set(-v.lean[0], -v.lean[1]);
     } else if (b.spec.deploy) {
-      // Reduced motion: one still frame with the app built and the first host lit.
-      const tt = reduced ? 1.9 : t, act = Math.floor(tt / DEPLOY_PERIOD) % 5, c = tt % DEPLOY_PERIOD;
-      emit(`cycle:${v.name}`, act);
-      emit("stage", DEPLOY_STAGES.reduce((s, at, i) => (c >= at ? i : s), 0));
+      // Reduced motion: one still frame, the package on its way to the first host.
+      const tt = reduced ? DEPLOY_STILL : t, act = Math.floor(tt / DEPLOY_PERIOD) % 5;
+      if (b.act !== act) { b.act = act; emit(`cycle:${v.name}`, act); }
       u.uTime.value = tt; u.uActive.value = act;
+      // Narrow canvases stack the hosts in a row under the window.
+      const aspect = w / h, row = aspect < 1.2 ? 1 : 0, fr = deployFrame(row), tan = Math.tan((15 * Math.PI) / 180);
+      u.uRow.value = row;
       leanTo(v, t, 0.05);
-      const dist = 11.5 * Math.max(1, 1.6 / (w / h));
-      b.camera.aspect = w / h;
-      b.camera.position.set(0.4 + v.lean[0] * 0.9, 1.0 - v.lean[1] * 0.4, dist);
-      b.camera.lookAt(0.4, 0, 0);
+      const dist = 1.1 * Math.max(fr.h / (2 * tan), fr.w / (2 * tan * aspect));
+      b.camera.aspect = aspect;
+      b.camera.position.set(fr.cx + v.lean[0] * 0.9, fr.cy + 0.9 - v.lean[1] * 0.4, dist);
+      b.camera.lookAt(fr.cx, fr.cy, 0);
       b.camera.updateProjectionMatrix();
     } else if (b.spec.form) {
       // Which outline it's leaving and making, and how far: eased toward the page's numbers.
@@ -823,6 +858,44 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       const want = v.prog ?? 0;
       b.prog = reduced || b.prog === undefined || Math.abs(want - b.prog) > 0.6 ? want : b.prog + (want - b.prog) * 0.12;
       u.uProg.value = b.prog;
+    } else if (b.spec.close) {
+      // The lit word turns: each ending melts into the next while "Build in" slides to stay centred.
+      const s = b.spec;
+      u.uIn.value = reduced ? 9 : t;
+      if (v.cur === undefined || v.cur >= s.n) { v.cur = 0; v.swapAt = -10; v.next = CLOSE_EVERY + 1.2; }
+      if (!reduced && s.n > 1 && t >= v.next) { const k = (v.cur + 1) % s.n; s.put("position", v.cur); s.put("aB", k); v.cur = k; v.swapAt = t; v.next = t + CLOSE_EVERY; }
+      u.uMorph.value = reduced ? 1 : Math.min(1, (t - v.swapAt) / CLOSE_SWAP);
+    } else if (b.spec.privacy) {
+      // One picture after another, or the one whose item the pointer is on (v.hold); each swap a melt.
+      const want = v.hold ?? null, s = b.spec;
+      if (v.cur === undefined) { v.cur = 0; v.swapAt = -10; v.next = PRIVACY_EVERY; emit(`cycle:${v.name}`, 0); }
+      const go = (k) => { s.put("a", v.cur); s.put("b", k); v.cur = k; v.swapAt = t; v.next = t + PRIVACY_EVERY; emit(`cycle:${v.name}`, k); };
+      if (want !== null && want !== v.cur) go(want);
+      else if (want === null && !reduced && t >= v.next) go((v.cur + 1) % s.n);
+      u.uTime.value = t; u.uMorph.value = reduced ? 1 : Math.min(1, (t - v.swapAt) / PRIVACY_SWAP); u.uSince.value = reduced ? 99 : t - v.swapAt;
+      leanTo(v, t, 0.05);
+      // Wide enough for the pictures' 6 units across and 3.6 high, whatever the canvas's shape.
+      const dist = Math.max(4.1 / 0.536, 6.4 / (0.536 * (w / h)));
+      b.camera.aspect = w / h;
+      b.camera.position.set(v.lean[0] * 1.2, 0.1 - v.lean[1] * 0.6, dist);
+      b.camera.lookAt(0, 0, 0);
+      b.camera.updateProjectionMatrix();
+      if (v.labels) {
+        // Each label centred under its thing: a mono character is about 0.6em of the label's 11.5px.
+        const at = (p, text, op) => { v3.set(...p).project(b.camera); return [((v3.x + 1) / 2) * w - text.length * 3.5, ((1 - v3.y) / 2) * h, op]; };
+        const right = PRIVACY_LABELS[v.cur] ?? "", fade = reduced ? 1 : Math.min(1, Math.max(0, ((t - v.swapAt) - PRIVACY_SWAP * 0.6) / 0.5));
+        emit(`labels:${v.name}`, { texts: ["Your computer", "Our servers", right], at: [at(PRIVACY_SPOTS.computer, "Your computer", 1), at(PRIVACY_SPOTS.servers, "Our servers", 1), at(PRIVACY_SPOTS.right, right, right ? fade : 0)] });
+      }
+    } else if (b.spec.models) {
+      // One provider after another (v.hold, if a page sends one, holds it); each a crossfade.
+      // Reduced motion: a still frame, the first one lit.
+      const n = b.spec.n, want = v.hold ?? null;
+      if (v.cur === undefined) { v.cur = v.prev = 0; v.swapAt = -10; v.next = MODELS_EVERY; emit(`cycle:${v.name}`, 0); }
+      const go = (k) => { v.prev = v.cur; v.cur = k; v.swapAt = t; v.next = t + MODELS_EVERY; emit(`cycle:${v.name}`, k); };
+      if (want !== null && want !== v.cur) go(want);
+      else if (want === null && !reduced && t >= v.next) go((v.cur + 1) % n);
+      u.uTime.value = reduced ? 1.3 : t; u.uIn.value = reduced ? 1 : Math.min(1, t / 1.6);
+      u.uSlot.value = v.cur; u.uPrev.value = v.prev; u.uSwap.value = reduced ? 1 : Math.min(1, (t - v.swapAt) / MODELS_SWAP);
     } else if (b.spec.band) {
       // One stack after another, or the one whose tile the pointer is on (v.hold); each swap a dissolve.
       u.uIn.value = reduced ? 1 : Math.min(1, t / 1.6);

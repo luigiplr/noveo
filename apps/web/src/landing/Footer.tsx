@@ -1,12 +1,15 @@
 // The landing's footer, on the home page and each platform page: who makes Noveo and where, the
 // licence, and the legal links.
 import { FlagDots } from "./FlagDots";
+import { FooterSparks } from "./FooterSparks";
+import { FOOTER_SPARKS_CSS } from "./islandCss";
 
 const GITHUB = "https://github.com/luigiplr/noveo";
 
 export function Footer() {
   return (
     <footer className="d-foot">
+      <style dangerouslySetInnerHTML={{ __html: FOOTER_SPARKS_CSS }} />
       <div className="d-made">
         <FlagDots className="d-flag" />
         <div>
@@ -18,6 +21,7 @@ export function Footer() {
           </p>
         </div>
       </div>
+      <FooterSparks />
       <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={GITHUB} target="_blank" rel="noopener">GitHub</a></nav>
     </footer>
   );

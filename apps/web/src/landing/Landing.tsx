@@ -53,11 +53,20 @@ const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
 const POLLINATIONS = "M12 2a4 4 0 0 1 4 4 4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-8 0 4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4-4zm0 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
 const EUROUTER = "M3 5h7v2H5v4h4v2H5v4h5v2H3zm9 0h2v10a3 3 0 0 0 6 0V5h2v10a5 5 0 0 1-10 0z";
 const ZIP = "M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17zM4 19h16v2H4z";
+/** Where a project can go, in the deploy scene's order (logos.targets). Cloudflare's and Railway's APIs refuse
+ *  calls from a browser tab, so those deploys go out through the Relay app (src/deploy/targets.ts). */
+const HOSTS: Array<[string, string, string]> = [
+  ["Vercel", pathOf(vercel), "One click"],
+  ["Cloudflare", pathOf(cloudflare), "With the Noveo Relay app"],
+  ["Railway", pathOf(railway), "With the Noveo Relay app"],
+  ["GitHub", pathOf(github), "Save your code to a repository"],
+  ["Download", ZIP, "Your code as a .zip"],
+];
 /** The marks the scenes draw in points (scenes.js). */
 const LOGOS = {
   padlock: false,
   providers: [MARKS.openai, MARKS.anthropic, pathOf(openrouter), pathOf(huggingface), POLLINATIONS, EUROUTER],
-  targets: [pathOf(vercel), pathOf(cloudflare), pathOf(railway), pathOf(github), ZIP],
+  targets: HOSTS.map(([, d]) => d),
   fx: FX_PATH, next: pathOf(nextjs), node: pathOf(nodejs), wasm: pathOf(wasm),
   // The stack's runtime layer takes each of these in turn, as STACKS lists them.
   stacks: [
@@ -233,7 +242,7 @@ export function Landing() {
         <section id="models" className="d-s d-split" aria-labelledby="models-title">
           <div className="d-copy">
             <h2 id="models-title">Use the AI you already pay for</h2>
-            <p>Sign in or paste a key. Noveo sells no credits.</p>
+            <p>Sign in or paste a key.</p>
             <ul className="d-marks" aria-label="Providers">
               {PROVIDERS.map(([n, d]) => <li key={n} title={n}><Glyph d={d} label={n} /></li>)}
             </ul>
@@ -244,28 +253,31 @@ export function Landing() {
 
         <section id="deploy" className="d-s d-split" aria-labelledby="deploy-title">
           <div className="d-copy">
-            <h2 id="deploy-title">Put it online when it is ready</h2>
-            <p>Deploy to your own account, push to GitHub, or download a .zip.</p>
-          </div>
-          <div className="d-deploy">
-            <div className="d-scene short"><canvas className="l-scene" data-scene="bDeploy" aria-hidden="true" /></div>
-            <ul className="d-marks" aria-label="Where it can go">
-              {([["Vercel", pathOf(vercel)], ["Cloudflare", pathOf(cloudflare)], ["Railway", pathOf(railway)], ["GitHub", pathOf(github)], ["Download a .zip", ZIP]] as const).map(([n, d]) => <li key={n} title={n}><Glyph d={d} label={n} /></li>)}
+            <h2 id="deploy-title">Put it online in one click</h2>
+            <p>Sign in to Vercel and publish to your own account.</p>
+            <ul className="d-hosts" aria-label="Where it can go" data-cycle="bDeploy">
+              {HOSTS.map(([n, d, note]) => <li key={n}><Glyph d={d} /><b>{n}</b><span>{note}</span></li>)}
             </ul>
           </div>
+          <div className="d-scene deploy"><canvas className="l-scene" data-scene="bDeploy" aria-hidden="true" /></div>
         </section>
 
-        <section id="privacy" className="d-s" aria-labelledby="privacy-title">
+        <section id="privacy" className="d-s d-split d-priv" aria-labelledby="privacy-title">
           <div className="d-copy">
-            <h2 id="privacy-title">Private, and still reachable</h2>
-            <p>Code, chats and keys stay in your browser. Blocked sites go through the extension or Relay app, on your computer.</p>
+            <h2 id="privacy-title">We never see your work</h2>
+            <p>It's made and saved on your computer, not on our servers.</p>
+            <ul className="d-plist" data-cycle="bPrivacy">
+              <li><b>Saved on your device</b><span>Your projects and chats stay in this browser.</span></li>
+              <li><b>Straight to your AI</b><span>Your messages go right to the AI you chose.</span></li>
+              <li><b>No account</b><span>No sign-up, no email. Just start.</span></li>
+              <li><b>Private sharing</b><span>Build with friends. Only the people you invite can see it.</span></li>
+              <li><b>Open source</b><span>Anyone can read the code and check for themselves.</span></li>
+              <li><b>Your computer does the work</b><span>Your app runs on your own machine, not ours.</span></li>
+            </ul>
           </div>
-          <div className="d-scene wall">
-            <canvas className="l-scene" data-scene="bWall" aria-hidden="true" />
-            <span className="lab lit" style={{ left: "59%", top: "20%" }} aria-hidden="true">Extension</span>
-            <span className="lab lit" style={{ left: "59%", top: "78%" }} aria-hidden="true">Relay app</span>
-            <span className="lab" style={{ left: "16%", top: "68%", transform: "translate(-50%, -50%)" }} aria-hidden="true">Your session</span>
-            <span className="lab" style={{ left: "84%", top: "68%", transform: "translate(-50%, -50%)" }} aria-hidden="true">The internet</span>
+          <div className="d-scene priv">
+            <canvas className="l-scene" data-scene="bPrivacy" aria-hidden="true" />
+            <div data-labels="bPrivacy" aria-hidden="true" />
           </div>
         </section>
 

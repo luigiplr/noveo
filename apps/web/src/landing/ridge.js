@@ -3,12 +3,16 @@
 // lean a little with the pointer, and a fine grain keeps the gradients from banding. It draws at
 // a fraction of the canvas's size (spec.scale) and is scaled up, since nothing in it is sharp, and
 // at 30 fps (spec.fps): it's the heaviest shader on the page and its mist moves slowly.
-// The SVG ridges under the canvas (Landing.tsx) stand in without WebGL.
+// The ridge lines come from a table (ridgeHeights.ts) that the SVG under the canvas (Ridges.tsx)
+// draws too, so the two are the same picture and the page can show one before the other.
 import * as THREE from "three";
+import { RIDGES, RIDGE_FROM, RIDGE_STEP, RIDGE_SCALE } from "./ridgeHeights.ts";
+
+const N = RIDGES[0].length;
 
 const FRAG = `
   precision highp float;
-  uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse;
+  uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse; uniform sampler2D uLines;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -16,6 +20,12 @@ const FRAG = `
   }
   float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
   vec3 rgb(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
+  // Ridge i's height at ax, straight between the table's samples like the SVG's path.
+  float line(float i, float ax) {
+    float u = clamp((ax - ${RIDGE_FROM.toFixed(4)}) / ${RIDGE_STEP.toFixed(4)}, 0.0, ${(N - 1).toFixed(1)});
+    float k = min(floor(u), ${(N - 2).toFixed(1)}), y = (i + 0.5) / 5.0;
+    return mix(texture2D(uLines, vec2((k + 0.5) / ${N.toFixed(1)}, y)).r, texture2D(uLines, vec2((k + 1.5) / ${N.toFixed(1)}, y)).r, u - k);
+  }
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes;
     float ax = (uv.x - 0.5) * uRes.x / uRes.y;
@@ -25,9 +35,9 @@ const FRAG = `
     col += vec3(1.0, 0.82, 0.62) * exp(-length(vec2(ax * 0.55, (uv.y - 0.30) * 1.6)) * 3.2) * 0.32;
     for (int i = 0; i < 5; i++) {
       float d = float(i) / 4.0;
-      float x = ax * mix(1.3, 0.8, d) + float(i) * 7.31 + uMouse.x * mix(0.01, 0.06, d);
-      float h = mix(0.33, 0.09, d) + mix(0.05, 0.07, d) * (fbm(vec2(x * 1.6, float(i) * 3.7)) * 2.0 - 1.0)
-        + 0.010 * noise(vec2(x * 9.0, float(i))) + uMouse.y * mix(0.0, 0.012, d);
+      float k = mix(1.3, 0.8, d), lean = uMouse.x * mix(0.01, 0.06, d);
+      float x = ax * k + float(i) * 7.31 + lean;
+      float h = line(float(i), ax + lean / k) + uMouse.y * mix(0.0, 0.012, d);
       vec3 rc = mix(rgb(124.0, 142.0, 163.0), rgb(10.0, 11.0, 12.0), pow(d, 0.8));
       float depth = clamp((h - uv.y) / 0.16, 0.0, 1.0);
       float m = fbm(vec2(x * 2.2 - uTime * 0.012 * (1.0 + d), uv.y * 9.0 + float(i) * 5.0));
@@ -43,11 +53,14 @@ const FRAG = `
 /** Builds the ridge scene for a canvas `w`×`h` CSS px; scenes.js renders it like the others. */
 export function makeRidge(w, h) {
   const geo = new THREE.PlaneGeometry(2, 2);
+  const lines = new THREE.DataTexture(Float32Array.from(RIDGES.flat(), (v) => v / RIDGE_SCALE), N, RIDGES.length, THREE.RedFormat, THREE.FloatType);
+  lines.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({
     vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: FRAG, depthTest: false, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() } },
+    uniforms: { uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() }, uLines: { value: lines } },
   });
+  mat.addEventListener("dispose", () => lines.dispose());
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
   const scene = new THREE.Scene(); scene.add(mesh);
   return { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), u: mat.uniforms, geo, mat, spec: { ridge: true, scale: 0.5, fps: 30 }, w, h };

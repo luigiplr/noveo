@@ -55,20 +55,28 @@ export const CSS = `
 .d-src { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 15px; color: color-mix(in oklch, #fff 80%, transparent) !important; transition: color .15s; }
 .d-src:hover { color: #fff !important; }
 .d-src svg { width: 17px; height: 17px; }
-/* The deploy's stages under its scene: a word over a hairline each, lit with the scene. */
-.d-stage { display: flex; gap: 8px; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11.5px; color: #6b747d; }
-.d-stage span { width: 72px; padding-bottom: 8px; border-bottom: 1px solid #2a2f34; transition: color .3s, border-color .3s; }
-.d-stage span.on { color: var(--l-ink); border-color: var(--d-warm); }
 
 /* Hero: the SVG ridges, the shader over them once it draws, the words, what it's built on. */
 .d-hero { position: relative; overflow: hidden; min-height: max(720px, 100svh); display: flex; flex-direction: column; align-items: center; padding-top: 68px; box-sizing: border-box;
   background: linear-gradient(180deg, #2f4056 0%, #46586e 40%, #878a96 56%, #d6ac8e 70%, #0a0b0c 100%); }
 .d-ridges, .ws-ridges { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The shader's picture as SVG (Ridges.tsx): the sky, then a layer per ridge that settles a few
+   pixels on load, then the shader's fade to black along the bottom tenth. */
+.d-ridges svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.d-ridges .d-ridge { animation: d-ridge-rise 2.2s cubic-bezier(.22,.61,.36,1) both; }
+@keyframes d-ridge-rise { from { transform: translateY(var(--rise)); } }
+.d-ridges::after { content: ""; position: absolute; inset: auto 0 0; height: 10%;
+  background: linear-gradient(0deg, #0a0b0c, rgb(10 11 12 / .84) 25%, rgb(10 11 12 / .5) 50%, rgb(10 11 12 / .16) 75%, rgb(10 11 12 / 0)); }
+@media (prefers-reduced-motion: reduce) { .d-ridges .d-ridge { animation: none; } .d-hero .d-sky { transition: none; } }
 /* The close's ridges stay in its lower third, under the buttons. */
 .d-close > svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30%; }
 /* Slow and eased, so the scene settles over the ridges rather than flashing in. */
 .d-sky { opacity: 0; transition: opacity 2.4s cubic-bezier(.22,.61,.36,1) .15s; }
 .landing[data-points="on"] .d-sky { opacity: 1; }
+/* The hero's shader draws what the SVG under it shows: it fades in once the ridges have settled,
+   too alike to notice, and then the mist drifts and the ridges lean with the pointer. */
+.d-hero .d-sky { transition: opacity 1s linear 2.2s; }
+.d-hero .d-stars { transition-duration: 2.4s; }
 .d-stars { pointer-events: none; }
 /* The nav: fixed over the page, the links in a quiet track in the middle; a dark backdrop fades in
    once the page scrolls off the hero's sky. */
@@ -150,7 +158,6 @@ export const CSS = `
 .d-list span { text-align: right; }
 .d-scene { position: relative; min-height: 480px; align-self: stretch; }
 .d-scene.tall { min-height: 560px; }
-.d-scene.short { min-height: 340px; }
 .d-scene.wall { margin-top: 48px; min-height: 0; aspect-ratio: 15 / 8; border: 1px solid #1d2125; border-radius: 16px; overflow: hidden; background: #0b0e14; }
 .l-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .landing .lab { position: absolute; font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.02em; white-space: nowrap; pointer-events: none; color: var(--l-muted); transform: translateY(-50%); transition: opacity .3s; }
@@ -163,9 +170,17 @@ export const CSS = `
 .d-marks svg { width: 22px; height: 22px; }
 .d-more { font-size: 14px; color: #7d868f; max-width: 440px; }
 
-/* Deploy: the scene over the list it lights, one target at a time. */
-.d-deploy { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.d-deploy .d-marks { margin: 0; justify-content: center; }
+/* Deploy: where it can go, a row each, lit in step with the host the scene is shipping to. */
+.d-hosts { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; max-width: 440px; font-size: 15px; }
+.d-hosts li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 0 0 16px; border-left: 1px solid #2a2f34; transition: border-color .3s; }
+.d-hosts svg { width: 18px; height: 18px; flex: none; color: #6b747d; transition: color .3s; }
+.d-hosts b { font-weight: 500; color: var(--l-muted); transition: color .3s; }
+.d-hosts span { margin-left: auto; padding-left: 12px; text-align: right; font-size: 14px; color: #6b747d; transition: color .3s; }
+.d-hosts li.on { border-color: var(--d-warm); }
+.d-hosts li.on svg, .d-hosts li.on b { color: var(--l-ink); }
+.d-hosts li.on span { color: var(--l-muted); }
+.d-scene.deploy { min-height: 440px; }
+@media (max-width: 900px) { .d-scene.deploy { min-height: 380px; } }
 .l-targets { list-style: none; margin: 0; padding: 4px; display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 2px; border-radius: 22px;
   border: 1px solid #23272b; background: color-mix(in oklch, var(--l-ink) 3%, transparent); }
 .l-targets li { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 15px; border-radius: 999px; color: var(--l-muted); font-size: 14px; font-weight: 500; transition: color .3s, background-color .3s; }
@@ -303,6 +318,20 @@ export const CSS = `
 .d-caps li { display: flex; flex-direction: column; gap: 6px; padding-top: 16px; border-top: 1px solid #2a2f34; font-size: 14.5px; }
 .d-caps b { font-weight: 500; }
 .d-caps span { color: var(--l-muted); }
+/* Privacy: titles in a list that lights in step with its picture (bPrivacy), the pointer on one
+   holding it; the lit one's sentence shows in the space kept under the list, so nothing moves.
+   Without the scene (no WebGL) every sentence shows under its title. */
+.d-priv { align-items: center; }
+.d-plist { position: relative; list-style: none; margin: 8px 0 0; padding: 0 0 3.4em; display: flex; flex-direction: column; font-size: 15px; }
+.d-plist li { padding: 7px 0 7px 16px; border-left: 1px solid #2a2f34; cursor: default; transition: border-color .3s; }
+.d-plist b { font-weight: 500; color: var(--l-muted); transition: color .3s; }
+.d-plist span { position: absolute; left: 0; bottom: 0; max-width: 440px; color: var(--l-muted); line-height: 1.5; opacity: 0; transition: opacity .35s; }
+.d-plist li.on { border-color: var(--d-warm); }
+.d-plist li.on b { color: var(--l-ink); }
+.d-plist li.on span { opacity: 1; }
+.landing:not([data-points="on"]) .d-plist { padding-bottom: 0; gap: 8px; }
+.landing:not([data-points="on"]) .d-plist span { position: static; display: block; opacity: 1; margin-top: 2px; }
+.d-scene.priv { min-height: 460px; }
 .wd { height: clamp(420px, 38vw, 520px); }
 .wd-seg { align-self: flex-start; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #0f1215; border: 1px solid #2a2f34; }
 .wd-seg button { border: 0; background: none; color: var(--l-muted); font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 6px; cursor: pointer; min-height: 26px; }

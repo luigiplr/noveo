@@ -60,7 +60,7 @@ function mount(root: HTMLElement, what: Kind, leanHost: string) {
       const box = root.querySelector<HTMLElement>(`[data-labels="${name}"]`);
       if (!box) return;
       els = texts.map((_, i) => {
-        const s = document.createElement("span"); s.className = "lab" + (i === 1 || i === 5 ? " lit" : "");
+        const s = document.createElement("span"); s.className = "lab" + ((name === "bPrivacy" ? i === 0 : i === 1 || i === 5) ? " lit" : "");
         s.style.left = s.style.top = "0";
         box.appendChild(s); return s;
       });
@@ -141,8 +141,8 @@ function mount(root: HTMLElement, what: Kind, leanHost: string) {
       const onSet = (e: Event) => p.set(id, (e as CustomEvent<ViewPatch>).detail);
       c.addEventListener("scene-set", onSet);
       off.push(() => c.removeEventListener("scene-set", onSet));
-      // The band's tiles: the pointer on one holds its stack in the window.
-      if (name === "bBand") {
+      // The band's tiles and the privacy list: the pointer on one holds its picture.
+      if (name === "bBand" || name === "bPrivacy") {
         let hold: number | null = null;
         cycleEls.get(name)?.forEach((el, i) => {
           const enter = () => { hold = i; p.set(id, { hold }); };

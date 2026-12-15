@@ -1,4 +1,4 @@
-// The CSS of the landing's client islands (Marquee.tsx, StackTicker.tsx), kept out of their
+// The CSS of the landing's client islands (Marquee.tsx, StackTicker.tsx, FooterSparks.tsx), kept out of their
 // "use client" modules so the server-rendered page (Landing.tsx) can inline it: a server
 // component importing a constant from a client module gets a reference, not the string.
 export const MARQUEE_CSS = `
@@ -24,4 +24,14 @@ export const STACK_TICKER_CSS = `
 .st-item svg { width: .9em; height: .9em; flex: none; }
 .st-pts { position: absolute; left: 0; top: 0; pointer-events: none; }
 .st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+`;
+
+// The footer's hover sparks (FooterSparks.tsx): a layer over the footer that never takes the
+// pointer or changes the layout; the spans in it are placed and animated from script.
+export const FOOTER_SPARKS_CSS = `
+.d-foot { position: relative; }
+.d-sparks { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.d-spark { position: absolute; border-radius: 50%; background: currentColor; box-shadow: 0 0 5px currentColor; opacity: 0; will-change: transform, opacity; }
+.d-spark.star { border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+@media (prefers-reduced-motion: reduce) { .d-sparks { display: none; } }
 `;
