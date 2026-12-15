@@ -8,7 +8,7 @@ export default function Terms() {
   return (
     <LegalShell title="Terms of Use" other={{ href: "/privacy", label: "Privacy Policy" }}>
       <p className="mb-8 text-[15px] leading-relaxed text-pretty text-muted-foreground">
-        These terms cover your use of Noveo at noveo.dev, its package catalog, Noveo accounts and Pro (hosting on noveo.site and AI credits), the Noveo Relay app and the Noveo Network extension (together, “Noveo”). Noveo is run by Luigi Poole, as a sole proprietor (“we”, “us”). By using Noveo you agree to them. If you don’t agree, don’t use it.
+        These terms cover your use of Noveo at noveo.dev, its package catalog, Noveo accounts, hosting on noveo.site and Pro (more hosting and AI credits), the Noveo Relay app and the Noveo Network extension (together, “Noveo”). Noveo is run by Luigi Poole, as a sole proprietor (“we”, “us”). By using Noveo you agree to them. If you don’t agree, don’t use it.
       </p>
 
       <Section n={1} title="What Noveo is">
@@ -27,8 +27,8 @@ export default function Terms() {
       </Section>
 
       <Section n={4} title="Noveo accounts and Pro">
-        <p>Everything that works without signing in stays free and never asks you to sign up. Agreeing to these terms gives your browser an anonymous account, described in the Privacy Policy. Signing in is only for Pro. Keep your sign-in methods safe: you’re responsible for what happens under your account. Give us an email address that works, since sign-in codes and billing notices go there.</p>
-        <p>Pro costs <strong>$20 (US) a month</strong>, plus any taxes, billed by Stripe in advance each month until you cancel. It includes hosting on noveo.site and $20 of AI credits each month. You can cancel any time in Settings › Plan and credits; Pro then lasts to the end of the month you paid for. Payments aren’t refunded for part of a month, except where the law requires. If the price changes, we’ll tell you by email at least 30 days before it applies to you, and you can cancel before then.</p>
+        <p>Everything that works without signing in stays free and never asks you to sign up. Agreeing to these terms gives your browser an anonymous account, described in the Privacy Policy. Signing in is only for hosting on noveo.site and for Pro. Keep your sign-in methods safe: you’re responsible for what happens under your account. Give us an email address that works, since sign-in codes and billing notices go there.</p>
+        <p>Pro costs <strong>$20 (US) a month</strong>, plus any taxes, billed by Stripe in advance each month until you cancel. It includes more room on noveo.site and $20 of AI credits each month. You can cancel any time in Settings › Plan and credits; Pro then lasts to the end of the month you paid for. Payments aren’t refunded for part of a month, except where the law requires. If the price changes, we’ll tell you by email at least 30 days before it applies to you, and you can cancel before then.</p>
       </Section>
 
       <Section n={5} title="AI credits">
@@ -36,7 +36,7 @@ export default function Terms() {
       </Section>
 
       <Section n={6} title="Hosting on noveo.site">
-        <p>Sites you publish are public, and you’re responsible for them and what they do. They must follow the acceptable use rules below; no phishing pages, malware, spam or content you don’t have the right to publish. Each site runs within limits on size, requests and computing time, and we may slow, pause or remove a site that breaks these terms, harms others or puts the service at risk, with notice when we reasonably can. Sites go when your account is deleted, and can go if Pro ends; keep your own copy of anything you publish.</p>
+        <p>Sites you publish are public, and you’re responsible for them and what they do. They must follow the acceptable use rules below; no phishing pages, malware, spam or content you don’t have the right to publish. Each site runs within limits on size, requests and computing time, and we may slow, pause or remove a site that breaks these terms, harms others or puts the service at risk, with notice when we reasonably can. A signed-in account can host a few small sites for free, each with a small “Made with Noveo” link; Pro raises the limits and removes the link. Free hosting is offered as is and its limits can change. Sites go when your account is deleted, and sites past the free limits can go if Pro ends; keep your own copy of anything you publish.</p>
       </Section>
 
       <Section n={7} title="What the agent makes">

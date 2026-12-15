@@ -2,10 +2,14 @@
 // The noveo.dev Worker writes them (./api.ts); the dispatch Worker on *.noveo.site reads them
 // (apps/sites/worker.ts).
 
-/** KV `site:<name>`: what name.noveo.site serves now. */
+/**
+ * KV `site:<name>`: what name.noveo.site serves now. `badge`: a free site, whose pages get a small
+ * "Made with Noveo" link (apps/sites/worker.ts). It's set at publish time, so a site keeps the
+ * plan it was published under until it's published again.
+ */
 export type SitePointer =
-  | { kind: "static"; version: string; manifest: string }
-  | { kind: "worker"; version: string; script: string };
+  | { kind: "static"; version: string; manifest: string; badge?: boolean }
+  | { kind: "worker"; version: string; script: string; badge?: boolean };
 
 /** A static version (R2 `manifests/<name>/<version>.json`): each path's content hash. Files live once, at `blobs/<hash>`. */
 export type StaticManifest = { files: Record<string, { hash: string; size: number; type: string }> };

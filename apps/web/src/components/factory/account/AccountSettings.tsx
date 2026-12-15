@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyRound, LogOut, Mail, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { PRO_LIVE, useAccount } from "@/account/session";
+import { HOSTING_LIVE, PRO_LIVE, useAccount } from "@/account/session";
 import {
   addPasskey, deleteAccount, listLinked, listPasskeys, removePasskey, signInSocial, signOut, unlink,
   type LinkedAccount, type PasskeyRow,
@@ -31,7 +31,7 @@ export function AccountSettings() {
         {/* pr-8 keeps the text clear of the dialog's close button. */}
         <PageHeader
           title="Noveo account"
-          description={`You don't need one. Every feature works on your own keys and hosts. ${PRO_LIVE ? "An account is for what Pro adds: hosting on noveo.site and model credits." : "Hosting on noveo.site and model credits will come with an account."} Your code, chats and keys stay in this browser.`}
+          description={`You don't need one. Every feature works on your own keys and hosts. ${HOSTING_LIVE ? `An account gets you free hosting on noveo.site.${PRO_LIVE ? " Pro adds model credits and more sites." : ""}` : PRO_LIVE ? "An account is for what Pro adds: hosting on noveo.site and model credits." : "Hosting on noveo.site and model credits will come with an account."} Your code, chats and keys stay in this browser.`}
           className="pr-8"
         />
         <SignInPanel title={null} className="rounded-lg border bg-card p-5" />
@@ -132,12 +132,12 @@ function SignedIn({ user }: { user: { email: string; name: string } }) {
         {error && <p className="text-xs text-destructive">{error}</p>}
       </section>
 
-      {PRO_LIVE && <Sites />}
+      {(HOSTING_LIVE || PRO_LIVE) && <Sites />}
 
       <section className="flex flex-wrap items-center gap-4 border-t pt-5">
         <div className="min-w-0 flex-1">
           <p className="text-ui font-medium">Delete account</p>
-          <p className="text-xs text-muted-foreground">{PRO_LIVE ? "Takes your Noveo sites down. Projects in this browser stay." : "Projects in this browser stay."}</p>
+          <p className="text-xs text-muted-foreground">{HOSTING_LIVE || PRO_LIVE ? "Takes your Noveo sites down. Projects in this browser stay." : "Projects in this browser stay."}</p>
         </div>
         {confirmDelete ? (
           <div className="flex items-center gap-2">

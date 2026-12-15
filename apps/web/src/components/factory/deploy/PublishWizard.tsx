@@ -266,7 +266,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
                   const tt = targetOf(id);
                   const ext = deployTargets.get(id)?.origin.kind === "extension";
                   const best = i === 0 && (id === "vercel" || id === "wp-live");
-                  const badge = best ? "Recommended" : tt.own ? "With Pro" : ext ? "Extension" : needsBridge(id) ? "Needs Relay" : null;
+                  const badge = best ? "Recommended" : tt.own ? "Free" : ext ? "Extension" : needsBridge(id) ? "Needs Relay" : null;
                   return <Choice key={id} on={host === id} onClick={() => choose(id)} provider={id} title={tt.host ? tt.label : downloadTitle(id)} badge={badge} good={best} line={(!ext && LINE[id]) || tt.blurb} />;
                 })}
               </div>
@@ -295,7 +295,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
                     <DialogDescription className="text-ui leading-relaxed">
                       {resume && !connected ? `${t.label} needs you to sign in again before ${resume.name} can update.` :
                         t.liveSite ? (wpSite ? "Your folders go straight to it." : "Install the Noveo Connect plugin on your site and link it here. Your folders go straight to it.") :
-                        host === "noveo" ? "Hosting on Noveo comes with your Noveo account." :
+                        host === "noveo" ? "Free with a Noveo account. Your site gets a small Made with Noveo link." :
                         connected ? "It goes on this account. Pick a team if you have more than one." :
                         `Your app goes on your own ${t.label} account, so it stays yours.${host === "vercel" ? " It takes a few seconds, and makes a free account if you need one." : ""}`}
                     </DialogDescription>

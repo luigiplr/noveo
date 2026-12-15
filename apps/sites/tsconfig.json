@@ -1,4 +1,4 @@
 {
   "extends": "@noveo/config/tsconfig.base.json",
-  "include": ["worker.ts"]
+  "include": ["worker.ts", "badge.ts"]
 }
