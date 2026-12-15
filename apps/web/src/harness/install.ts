@@ -146,19 +146,23 @@ export async function installCli(id: CliId) {
   }, 1000);
   try {
     await linuxReady;
-    await linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH);
-    if (pack) await linux.writeGuestFile("/tmp/noveo-harness-unpack.mjs", UNPACK);
     const shm = pack ? linux.guestSharedMemory() : undefined;
     const plainSize = pack?.unpacked;
-    if (pack && plainSize && plainSize <= BROWSER_UNPACK_MAX && shm) try {
-      staged = await stagePack(shm, { ...pack, unpacked: plainSize }, signal, (bytes) => {
+    const staging = pack && plainSize && plainSize <= BROWSER_UNPACK_MAX && shm
+      ? stagePack(shm, { ...pack, unpacked: plainSize }, signal, (bytes) => {
         if (harnessState().download?.id === id) setHarnessState({ download: { id, bytes, total } });
-      });
-    } catch (e) {
-      if (signal.aborted) throw e;
+      })
+      : null;
+    // The browser download and the guest script write can wait on different CPUs: overlap them.
+    const [scriptReady, got] = await Promise.allSettled([linux.writeGuestFile("/tmp/noveo-harness-fetch.mjs", FETCH), staging]);
+    if (got.status === "fulfilled") staged = got.value;
+    if (scriptReady.status === "rejected") throw scriptReady.reason;
+    if (got.status === "rejected") {
+      if (signal.aborted) throw got.reason;
       // A kernel without a usable memfd keeps the proxy installer. A failed fetch is retried there too.
       setHarnessState({ download: { id, bytes: 0, total } });
     }
+    if (pack && !staged) await linux.writeGuestFile("/tmp/noveo-harness-unpack.mjs", UNPACK);
     const script = [
       "set -e",
       // Room for the download and what it unpacks to, with some to spare.
