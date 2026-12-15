@@ -5,7 +5,7 @@ import { MessagePrimitive, groupPartByType, useAuiState, type ToolCallMessagePar
 import {
   Bot,
   ArrowDownUp, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Split, Keyboard, MousePointer2, MousePointerClick, Accessibility, Database, ShieldCheck, KeyRound, ScanEye, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
+  GitCompare, History, Split, Keyboard, MousePointer2, MousePointerClick, Accessibility, Database, ShieldCheck, ScanEye, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -28,7 +28,6 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   db_schema: Database,
   db_query: Database,
   migrate: Database,
-  list_secrets: KeyRound,
   generate_image: ImagePlus,
   design_review: ScanEye,
   audit_page: Accessibility,

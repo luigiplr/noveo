@@ -1,8 +1,7 @@
 // An extension asking the person for a key (MCP elicitation, offered only with the
 // secrets:request permission; ./host.ts). Each request waits here until the chat's card
-// (SecretRequestCard) answers it. A saved value is kept as one of the project's secrets
-// (src/secrets.ts, this browser's IndexedDB) and handed to the extension that asked. It goes
-// to that extension only: never into the conversation, so the model never sees it.
+// (SecretRequestCard) answers it. A saved value goes in the project's .env.local (src/envFile.ts)
+// and to the extension that asked, not into the conversation.
 import { useSyncExternalStore } from "react";
 import type { SecretPrompt } from "./host";
 
@@ -45,13 +44,13 @@ function settle(id: number, answer: Answer) {
   emit();
 }
 
-/** Saves the values as the project's secrets, then gives them to the extension. */
+/** Saves the values in .env.local, then gives them to the extension. */
 export async function saveSecretRequest(id: number, values: Record<string, string>) {
   const req = queue.find((r) => r.id === id);
   if (!req) return;
-  const { setSecret } = await import("@/secrets");
+  const { setEnv } = await import("@/envFile");
   const given = req.fields.flatMap((f) => (values[f.key] ? [[f, values[f.key]!] as const] : []));
-  for (const [f, v] of given) await setSecret(f.name, v);
+  await setEnv(Object.fromEntries(given.map(([f, v]) => [f.name, v])));
   settle(id, { action: "accept", content: Object.fromEntries(given.map(([f, v]) => [f.key, v])) });
 }
 

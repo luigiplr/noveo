@@ -1,9 +1,9 @@
 // The variables a deploy sends, and each host's shape for them. Import-free, so it runs under
 // `node --test` (scripts/deploy-env.test.mjs).
 //
-// What goes: the project's secrets (src/secrets.ts: Supabase's URL and anon key, Neon's
+// What goes: the project's .env.local (src/envFile.ts: Supabase's URL and anon key, Neon's
 // DATABASE_URL, any key the user gave the agent), plus Deploy's own database URL field. When
-// both set DATABASE_URL, the project's secret wins: it is the one the app ran with here.
+// both set DATABASE_URL, .env.local wins: it is the one the app ran with here.
 //
 // Where they go: the host's own environment, never a file in the upload. NEXT_PUBLIC_* are
 // inlined into the client bundle by `next build`, so they must exist when the build runs: on

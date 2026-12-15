@@ -98,7 +98,7 @@ async function dropProject(id: string) {
   await Promise.all([kv.del(`chat.${id}.items`), kv.del(`chat.${id}.drawn`), kv.del(`chat.${id}.checkpoint`), kv.del(`chat.${id}.before`)]);
   void import("@/store").then((s) => s.saveVersions(id, [])).catch(() => {});
   void import("../checkpoints").then((m) => m.dropCheckpoints(id)).catch(() => {});
-  void import("@/secrets").then((s) => s.dropSecrets(id)).catch(() => {});
+  void import("@/envFile").then((m) => m.dropLegacyEnv(id)).catch(() => {});
   // A WordPress project's site lives in wp.noveo.dev's storage (reached only if this tab opened it).
   void import("@/wp/host").then((w) => w.forgetSite(id)).catch(() => {});
   const { clearFx } = await import("../fxHost");

@@ -1,6 +1,5 @@
 // An extension asks for a key: a card above the composer, like the agent's questions. The value
-// is saved as one of the project's secrets in this browser and handed to that extension only;
-// it never enters the conversation (src/ext/secretRequests.ts).
+// is saved in the project's .env.local and handed to that extension (src/ext/secretRequests.ts).
 import { useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,7 +63,7 @@ export function SecretRequestCard() {
           {error && <p className="text-xs text-destructive">{error}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <p className="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-              <KeyRound className="size-3.5 shrink-0" />Kept in this browser. The model never sees it.
+              <KeyRound className="size-3.5 shrink-0" />Saved in .env.local
             </p>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => declineSecretRequest(req.id)}>Not now</Button>
             <Button type="submit" size="sm" disabled={!ready || busy}>{busy && <Spinner />} Save</Button>

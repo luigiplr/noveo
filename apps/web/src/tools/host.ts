@@ -4,11 +4,6 @@
 import { hostList, hostRead, hostRun, hostWrite } from "@/host";
 import type { HostTool } from "./types";
 
-const SECRETS_FILE = /(^|\/)\.env(\..*)?\.local$/;
-function notSecrets(path: string) {
-  if (SECRETS_FILE.test(path.trim())) throw new Error("Native secret files aren't readable or writable through the agent.");
-}
-
 export function nativeHostTools(workspace: string): HostTool[] {
   return [
     {
@@ -30,7 +25,6 @@ export function nativeHostTools(workspace: string): HostTool[] {
       inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
       async execute(input) {
         const { path } = input as { path: string };
-        notSecrets(path);
         return hostRead(path);
       },
     },
@@ -41,7 +35,6 @@ export function nativeHostTools(workspace: string): HostTool[] {
       inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
       async execute(input) {
         const { path, content } = input as { path: string; content: string };
-        notSecrets(path);
         const bytes = await hostWrite(path, content);
         return `wrote ${path} (${bytes} bytes) in the native workspace`;
       },
@@ -53,7 +46,6 @@ export function nativeHostTools(workspace: string): HostTool[] {
       inputSchema: { type: "object", properties: { path: { type: "string" }, old_text: { type: "string" }, new_text: { type: "string" } }, required: ["path", "old_text", "new_text"] },
       async execute(input) {
         const { path, old_text, new_text } = input as { path: string; old_text: string; new_text: string };
-        notSecrets(path);
         const text = await hostRead(path);
         const at = text.indexOf(old_text);
         if (at < 0) throw new Error("old_text was not found; read the file again");

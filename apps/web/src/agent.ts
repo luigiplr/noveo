@@ -27,11 +27,9 @@ import type { HostTool } from "./tools/types";
 import { historyTools } from "./tools/history";
 import { getSelectionTool } from "./tools/selection";
 import { dbTools } from "./tools/db";
-import { listSecretsTool } from "./tools/secrets";
 import { addIntegrationTool } from "./tools/integrations";
 import { searchCodeTool } from "./tools/search";
 import { updateTodosTool } from "./tools/todos";
-import { redact } from "./secrets";
 import { imageTool } from "./tools/image";
 import { downloadImageTool } from "./tools/downloadImage";
 import { designReviewTool, type Capture } from "./tools/designReview";
@@ -83,8 +81,6 @@ export type AgentUi = {
 export type AskQuestion = {
   question: string;
   options?: { label: string; description?: string }[];
-  /** A secret's variable name (STRIPE_SECRET_KEY): the answer is masked and stored, never shown to the model (src/secrets.ts). */
-  secret?: string;
 };
 
 /** v0id-browser's tools that only look: safe for libfx to run again. */
@@ -288,21 +284,9 @@ async function browserTools(route: ModelRoute, ui: AgentUi) {
   return { tools, instructions: mcp.instructions, close: async () => { await mcp.close(); await conn.server.close(); } };
 }
 
-/** A tool's result with any of the app's secret values masked (src/secrets.ts). */
-function redacted(r: unknown): unknown {
-  if (typeof r === "string") return redact(r);
-  if (r && typeof r === "object" && "text" in r && typeof r.text === "string") return { ...r, text: redact(r.text) };
-  return r;
-}
-/** .env*.local is the secrets' link (src/secrets.ts): the agent neither reads nor writes it. */
-const SECRETS_FILE = /(^|\/)\.env(\..*)?\.local$/;
-function notSecrets(path: string) {
-  if (SECRETS_FILE.test(String(path ?? "").trim())) throw new Error("The app's secrets aren't readable or writable here. ask_user with a secret field stores one; list_secrets names them; code reads process.env.NAME.");
-}
-
 /** The tools every agent here has: the preview's (v0id-browser), the app's files, run, notify_user, and any authorized native tools. */
 function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] = [], tasks?: BackgroundTasks): FxAgentHostTool[] {
-  return withRedaction([
+  return asFxTools([
     ...browser,
     ...native,
     readSkillTool,
@@ -322,7 +306,6 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
       inputSchema: { type: "object", properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 500, maximum: 100_000 } }, required: ["path"] },
       async execute({ path, offset, limit }: { path: string; offset?: number; limit?: number }) {
         if (isSkillPath(path)) return formatTextPage(path, await readSkillFile(path), offset, limit);
-        notSecrets(path);
         const text = await readFile(path);
         if (text === null) throw new Error(`${path} does not exist`);
         return formatTextPage(path, text, offset, limit);
@@ -338,7 +321,6 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
         required: ["path", "content"],
       },
       async execute({ path, content }: { path: string; content: string }) {
-        notSecrets(path);
         await save(path, content);
         ui.changed(path);
         return `wrote ${path} (${content.length} chars)`;
@@ -354,7 +336,6 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
         required: ["path", "old_text", "new_text"],
       },
       async execute({ path, old_text, new_text }: { path: string; old_text: string; new_text: string }) {
-        notSecrets(path);
         const text = await readFile(path);
         if (text === null) throw new Error(`${path} does not exist`);
         const at = text.indexOf(old_text);
@@ -404,7 +385,6 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
     ...historyTools((p) => ui.changed(p)),
     getSelectionTool,
     ...dbTools((p) => ui.changed(p)),
-    listSecretsTool,
     searchCodeTool,
     updateTodosTool,
     addIntegrationTool(ui.ask ? (q, signal) => ui.ask!(q, signal) : undefined),
@@ -425,8 +405,9 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, native: HostTool[] =
     ...(tasks ? backgroundTools(tasks) : []),
   ]);
 }
-const withRedaction = (tools: (FxAgentHostTool | HostTool)[]): FxAgentHostTool[] =>
-  tools.map((t) => ({ ...t, execute: async (input: unknown, ctx: FxToolContext) => redacted(await t.execute(input, ctx as FxToolContext & Record<string, unknown>)) }));
+/** Noveo's host tools as libfx takes them. */
+const asFxTools = (tools: (FxAgentHostTool | HostTool)[]): FxAgentHostTool[] =>
+  tools.map((t) => ({ ...t, execute: (input: unknown, ctx: FxToolContext) => t.execute(input, ctx as FxToolContext & Record<string, unknown>) }));
 
 /** Tools that drive the one shared preview (the cursor, the page's state): the main agent's alone. */
 const DRIVING_TOOLS = new Set(["click", "type_text", "set_value", "press_key", "scroll", "move_cursor", "navigate"]);
@@ -525,7 +506,6 @@ function askUser(ui: AgentUi) {
             type: "object",
             properties: {
               question: { type: "string", description: "The question, one or two sentences." },
-              secret: { type: "string", pattern: "^[A-Z][A-Z0-9_]{0,63}$", description: "For an API key, token or password: the env var name to keep it under (e.g. STRIPE_SECRET_KEY). The person types it masked; it is saved for this project and put in .env.local, and you get only a note that it was saved, never the value. Read it in server code as process.env.NAME. No options with it." },
               options: {
                 type: "array",
                 maxItems: 5,
@@ -539,11 +519,10 @@ function askUser(ui: AgentUi) {
       required: ["questions"],
     },
     async execute({ questions }: { questions: AskQuestion[] }, ctx: { signal?: AbortSignal; observation?: FxToolObservation }) {
-      const qs = (questions ?? []).slice(0, 4).map((q) => {
-        const secret = typeof q.secret === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(q.secret) ? q.secret : undefined;
-        const options = secret ? [] : (q.options ?? []).slice(0, 5).map((o) => ({ label: String(o.label ?? "").slice(0, 60), ...(o.description ? { description: String(o.description).slice(0, 200) } : {}) }));
-        return { question: String(q.question ?? "").slice(0, 600), options, ...(secret ? { secret } : {}) };
-      });
+      const qs = (questions ?? []).slice(0, 4).map((q) => ({
+        question: String(q.question ?? "").slice(0, 600),
+        options: (q.options ?? []).slice(0, 5).map((o) => ({ label: String(o.label ?? "").slice(0, 60), ...(o.description ? { description: String(o.description).slice(0, 200) } : {}) })),
+      }));
       if (!qs.length || qs.some((q) => !q.question)) throw new Error("ask_user needs at least one question");
       const run = async () => ({ outcome: "accepted" as const, answers: await ui.ask!(qs, ctx.signal) });
       // libfx's observation (when on) records the wait as a question; the answers come from the card either way.
@@ -607,7 +586,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
-      ...withRedaction([downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
+      ...asFxTools([downloadImageTool((p) => ui.changed(p), images), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(ui.audit ? [auditTool(ui.audit)] : []), securityTool(), publishTool(), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
     ].filter(on).map((t) => planGuard(t, turnMode)), // a Plan or Ask turn only looks (src/plan.ts)
   });
   // A custom provider can omit its model's effort metadata. As for the small status model,

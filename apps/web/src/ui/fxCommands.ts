@@ -25,8 +25,8 @@ function todos(args: string[]): { code: number; output: string } {
 
 /** The chat's question card, with a toast pointing to it: fx's terminal view hides the chat. */
 async function askInChat(questions: Parameters<typeof askUser>[0], signal?: AbortSignal) {
-  const id = toast("fx needs a key", {
-    description: questions.map((q) => q.secret ?? q.question).join(", "),
+  const id = toast("fx has a question", {
+    description: questions.map((q) => q.question).join(" "),
     duration: Infinity,
     action: { label: "Answer", onClick: showChat },
   });

@@ -607,8 +607,7 @@ export async function writeFile(path: string, content: string | Uint8Array) {
 /** App-relative paths of the app's own files (no node_modules, .next or .git). */
 export async function listFiles(): Promise<string[]> {
   const r = await vm.exec("find", [".", "-path", "./node_modules", "-prune", "-o", "-path", "./.next", "-prune", "-o", "-path", "./.git", "-prune", "-o", "-type", "f", "-print"], { cwd: APP_DIR });
-  // .env*.local holds the app's secrets (src/secrets.ts): never listed, so never shown or read back.
-  return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts" && !/^\.env(\..*)?\.local$/.test(f)).sort();
+  return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts").sort();
 }
 
 // next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there).
@@ -741,9 +740,9 @@ async function firstStart(onLog?: (line: string) => void) {
 }
 
 /** The tab's snapshot keeper; a full disk (quota) makes room once, and stops it the second time. */
-// Secrets live in guest memory (src/secrets.ts), and a snapshot saves that memory: once any
-// were written this boot, no snapshot is taken until Linux starts again. Freed pages are not
-// wiped, so removing the file later would not be enough.
+// Some keys pass through guest memory (a deploy's token, a harness's key), and a snapshot saves
+// that memory: once any were written this boot, no snapshot is taken until Linux starts again.
+// Freed pages are not wiped, so removing them later would not be enough.
 let secretsInMemory = false;
 /** Called before secrets are written into the guest: snapshots stop for the rest of this boot. */
 export const holdSnapshots = () => { secretsInMemory = true; };

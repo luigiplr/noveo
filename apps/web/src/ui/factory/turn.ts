@@ -78,7 +78,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   pendingResume = null;
   // A question is open: what they type is the answer (to the first question; the card takes several).
   const open = getState().question;
-  if (!resume && questionOpen() && open && text.trim()) { void answerQuestion(open.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
+  if (!resume && questionOpen() && open && text.trim()) { answerQuestion(open.questions.map((_, i) => (i === 0 ? text.trim() : ""))); return null; }
   text = text.trim();
   // "/plan <ask>" and "/ask <ask>" switch to that mode and ask.
   const command = resume ? null : modeCommand(text);

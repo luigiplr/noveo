@@ -1,7 +1,4 @@
-// The secrets' text forms (src/secrets.ts), kept apart so scripts/secrets.test.mjs runs them without a VM.
-
-/** The IndexedDB key (src/ui/kv) of a project's secrets; deploys read it too (src/deploy/env.ts). */
-export const secretsKey = (project: string) => `secrets.${project}`;
+// .env.local's text forms (src/envFile.ts), kept apart so scripts/env-file.test.mjs runs them without a VM.
 
 /**
  * A dotenv line as Next.js reads it (@next/env: dotenv, then dotenv-expand). `$` is escaped so
@@ -14,17 +11,13 @@ export function envLine(name: string, value: string): string {
   return `${name}="${v.replace(/\r?\n/g, "\\n")}"`;
 }
 
-/** `text` with each value (longest first) replaced by a marker. */
-export function redactWith(values: string[], text: string): string {
-  for (const v of values) if (text.includes(v)) text = text.split(v).join("[secret]");
-  return text;
-}
+const LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/;
 
 /** KEY=value lines of a plain .env file (quotes taken off; comments and other lines skipped). */
 export function parseEnv(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]{0,63})\s*=\s*(.*?)\s*$/.exec(line);
+    const m = LINE.exec(line);
     if (!m) continue;
     let v = m[2]!;
     if (/^'.*'$/.test(v)) v = v.slice(1, -1);
@@ -33,4 +26,23 @@ export function parseEnv(text: string): Record<string, string> {
     out[m[1]!] = v.replace(/\\\$/g, "$");
   }
   return out;
+}
+
+/**
+ * `text` with each variable set: an existing line is replaced where it stands, a new one is
+ * added at the end, and an empty value removes the line. Comments and other lines stay.
+ */
+export function setEnvText(text: string, vars: Record<string, string>): string {
+  const left = new Map(Object.entries(vars));
+  const lines = text.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  const out = lines.flatMap((line) => {
+    const name = LINE.exec(line)?.[1];
+    if (!name || !left.has(name)) return [line];
+    const value = left.get(name)!;
+    left.delete(name);
+    return value ? [envLine(name, value)] : [];
+  });
+  for (const [name, value] of left) if (value) out.push(envLine(name, value));
+  return out.length ? `${out.join("\n")}\n` : "";
 }

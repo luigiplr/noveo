@@ -51,8 +51,8 @@ export async function refreshGitVersions() {
 
 /** On opening a project: its repository (git init on first open) and its versions. */
 export async function openHistory() {
-  // The project's secrets in .env.local, at run time only (src/secrets.ts).
-  void import("@/secrets").then((m) => m.openSecrets());
+  // Keys an older Noveo kept outside the project move into its .env.local (src/envFile.ts).
+  void import("@/envFile").then((m) => m.adoptLegacyEnv()).catch((e) => console.warn("[factory] .env.local", e));
   // The project's database server, if it has one (src/db/guestDb.ts).
   void import("@/db/guestDb").then((m) => m.startIfUsed()).catch((e) => console.warn("[factory] database", e));
   void import("../checkpoints").then((m) => m.loadCheckpoints(getState().projectId ?? "default"));

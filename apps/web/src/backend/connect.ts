@@ -1,12 +1,11 @@
 // Backend in one step: links the open project to a Supabase or Neon project, puts its variables in
-// .env.local through the project's secrets (src/secrets.ts: IndexedDB, and a file in guest
-// memory that .env.local links to, so nothing lands in the project's files or commits), sets up
+// .env.local (src/envFile.ts; .gitignore keeps it out of commits), sets up
 // the Supabase packages and client files, and gives the agent its line and run_sql.
 // Tokens are this browser's (IndexedDB, ./credential.ts), pasted or from a sign-in (./oauth.ts);
 // the link is per project.
 import { kv } from "@/ui/kv";
 import { exec, openProjectId, readFile, writeFile } from "@/linux";
-import { setSecret } from "@/secrets";
+import { setEnv as writeEnv } from "@/envFile";
 import type { HostTool } from "@/tools/types";
 import { backends } from "./registry";
 import { freshToken, storeCredential } from "./credential";
@@ -32,7 +31,7 @@ export const currentLink = (p = project()) => kv.get<BackendLink>(linkKey(p)).th
 export type Step = (text: string) => void;
 
 async function setEnv(vars: Record<string, string>) {
-  for (const [name, value] of Object.entries(vars)) await setSecret(name, value);
+  await writeEnv(vars);
   // .env.local stays out of Git, even on an older disk where no repository was set up yet.
   const { withIgnores } = await import("@/gitHistory");
   const ignores = withIgnores(await readFile(".gitignore"));

@@ -1,15 +1,14 @@
-// A project's deploy variables, read from this browser: its secrets (src/secrets.ts, in the
-// kv store) and Deploy's database URL field (./store), merged by ./envVars. Nothing here
-// touches the guest, so the deploy dialog and the Publish button can ask cheaply.
+// A project's deploy variables: its .env.local (src/envFile.ts, read from the open project's
+// Linux) and Deploy's database URL field (./store), merged by ./envVars.
 import { useEffect, useState } from "react";
-import { secretsKey } from "@/secretsFormat";
-import { kv } from "@/ui/kv";
+import { openProjectId } from "@/linux";
+import { readEnv } from "@/envFile";
 import { envNames, mergeDeployEnv, type DeployEnv } from "./envVars";
 import { projectSecrets } from "./store";
 
 export async function loadDeployEnv(projectId: string): Promise<DeployEnv> {
   const [secrets, field] = await Promise.all([
-    kv.get<Record<string, string>>(secretsKey(projectId)).catch(() => undefined),
+    projectId === (openProjectId() ?? "default") ? readEnv().catch(() => undefined) : Promise.resolve(undefined),
     projectSecrets.get(projectId).then((s) => s.databaseUrl, () => undefined),
   ]);
   return mergeDeployEnv(secrets, field);

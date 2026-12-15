@@ -35,7 +35,7 @@ export function secretFindings(hits: SecretHit[], client: Map<string, string>): 
         check: "secret", level: "must", file: h.path, line: h.line,
         title: `${h.kind} in browser code`,
         detail: `${why} Treat it as leaked: make a new one with the provider.`,
-        fix: `Take the ${h.kind} out of ${h.path}:${h.line}. Use it only in server code (a route handler or server action) through process.env, ask me for the new key with ask_user's secret field, and remind me to revoke the old one.`,
+        fix: `Take the ${h.kind} out of ${h.path}:${h.line}. Use it only in server code (a route handler or server action) through process.env, ask me for the new key and put it in .env.local, and remind me to revoke the old one.`,
       };
     }
     const sample = TESTISH.test(h.path) || DOCS.test(h.path);
@@ -45,7 +45,7 @@ export function secretFindings(hits: SecretHit[], client: Map<string, string>): 
       detail: sample
         ? "It looks like a real key in a test or doc. If it is, it goes wherever the code goes."
         : "It stays on the server, but it goes wherever the code goes: Git, the host, anyone you share the project with.",
-      fix: `Move the ${h.kind} in ${h.path}:${h.line} out of the code: read it from process.env and ask me for the value with ask_user's secret field, which keeps it in .env.local.`,
+      fix: `Move the ${h.kind} in ${h.path}:${h.line} out of the code: read it from process.env and put the value in .env.local.`,
     };
   });
 }
@@ -61,7 +61,7 @@ export async function publicEnvFindings(env: Record<string, string>, kind: Kind,
       check: "public-env", level: "must",
       title: `${name} is a secret in the browser`,
       detail: `${k ? `Its value is a ${k}. ` : ""}Next.js copies every NEXT_PUBLIC_ variable into the page's JavaScript, where anyone can read it.`,
-      fix: `${name} must not be public. Rename it without the NEXT_PUBLIC_ prefix, use it only in server code, update every place that reads it, and ask me to set the renamed secret with ask_user's secret field.`,
+      fix: `${name} must not be public. Rename it without the NEXT_PUBLIC_ prefix, use it only in server code, update every place that reads it, and rename it in .env.local too.`,
     });
   }
   return out;
@@ -124,19 +124,19 @@ export async function envFileFindings(files: SourceText[], gitignore: string | n
       check: "env-file", level: "must", file: f.path, line: found.line,
       title: `${f.path} would be committed`,
       detail: `${found.name} holds a ${found.what}, and .gitignore doesn't cover ${f.path}, so Git keeps it with the project's history. Deploys from here leave .env files out.`,
-      fix: `Move the secrets in ${f.path} into the project's secrets (ask me for each with ask_user's secret field, which keeps them in .env.local), delete ${f.path} or keep only placeholders in a .env.example, and add .env* (with !.env.example) to .gitignore.`,
+      fix: `Move the secrets in ${f.path} into .env.local, delete ${f.path} or keep only placeholders in a .env.example, and add .env* (with !.env.example) to .gitignore.`,
     });
   }
   return out;
 }
 
-/** .env.local holds the app's secrets here; a .gitignore that lets it through is worth a look. */
+/** .env.local holds the app's keys; a .gitignore that lets it through would commit them. */
 export function gitignoreFindings(gitignore: string | null): Finding[] {
   if (gitignore !== null && ignore().add(gitignore).ignores(".env.local")) return [];
   return [{
     check: "gitignore", level: "note", file: ".gitignore",
     title: gitignore === null ? "No .gitignore" : ".gitignore lets .env.local through",
-    detail: "Here .env.local only links to secrets kept in this browser, but a copy of the project elsewhere would commit the real file.",
+    detail: "Git would commit .env.local, and the keys in it, with everything else.",
     fix: "Add .env*.local to .gitignore.",
   }];
 }
