@@ -1,11 +1,14 @@
 // Noveo's Worker (wrangler.jsonc `main`, built by `vite build` with @cloudflare/vite-plugin).
 //
 // It runs only for requests no static asset answers: Workers Static Assets serves every
-// file in the build (the page, /_next/static, the Service Worker, the disk's pieces under
-// /unk/<version>/) without invoking it, for free, with the headers in `_headers`
-// (scripts/stage-assets.mjs). What is left for it:
+// file in the build (the page, /_next/static, the Service Worker, /unk/disk.json) without
+// invoking it, for free, with the headers in `_headers` (scripts/stage-assets.mjs). The large
+// files (the disk's pieces, the packed harnesses, the big Wasm) are on the asset host, an R2
+// bucket behind the edge cache that no Worker runs for (src/assetHost.ts). What is left for it:
 //   /unk/<data|distro|snapshot>  stitched from the disk's pieces (worker/disk.ts), for a page
 //                                the Service Worker does not control yet
+//   /unk/<version>/…, /harness/<id>-<version>/…  redirected to the asset host, for a page (or an
+//                                older Service Worker) that asks this origin for a piece
 //   /turn                        short-lived TURN credentials for a shared session (worker/turn.ts)
 //   /mcp/skills                  the built-in guides over MCP, public and read-only (worker/mcpSkills.ts)
 //   /api/auth/*                  Noveo accounts, for Pro's hosting and credits (worker/auth)
@@ -17,6 +20,7 @@
 // Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
 import { serveDisk } from "./disk";
+import { ASSET_ORIGIN, assetUrl, onAssetHost } from "../src/assetHost";
 import { errorHtml, wantsHtml } from "./errorPage";
 import { SECURITY_HEADERS } from "./headers";
 import { serveTurn, type TurnEnv } from "./turn";
@@ -30,6 +34,9 @@ import { allBuiltinSkills } from "../src/skillFiles";
 import { githubAppUrl } from "./githubOpen";
 
 const skillsMcp = createSkillsMcp(allBuiltinSkills);
+
+/** A bake's pieces, from the asset host (through its edge cache) for worker/disk.ts. */
+const assetPieces = { fetch: (r: Request | string) => fetch(assetUrl(new URL(typeof r === "string" ? r : r.url).pathname, ASSET_ORIGIN)) };
 
 type Env = TurnEnv & AccountsEnv & CreditsEnv & {
   ASSETS: { fetch(request: Request | string): Promise<Response> };
@@ -100,8 +107,13 @@ export default {
       const app = await env.ASSETS.fetch(new Request(new URL("/app", url), request));
       if (app.ok) return secured(app);
     }
+    // A piece or a part, asked of this origin: Service Workers from before the asset host, and a
+    // page no Service Worker controls (a hard reload). The asset host answers it with CORS.
+    if ((request.method === "GET" || request.method === "HEAD") && onAssetHost(url.pathname)) {
+      return secured(new Response(null, { status: 302, headers: { location: assetUrl(url.pathname + url.search, ASSET_ORIGIN), "cache-control": "public, max-age=86400" } }));
+    }
     try {
-      const disk = await serveDisk(request, env.ASSETS);
+      const disk = await serveDisk(request, env.ASSETS, assetPieces);
       if (disk) return secured(disk);
     } catch (e) {
       if (wantsHtml(request)) return secured(page(503, "Linux is unavailable", "Its files didn't load. Try again in a minute."));

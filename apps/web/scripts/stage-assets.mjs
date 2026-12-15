@@ -1,24 +1,31 @@
 #!/usr/bin/env node
-// After `vite build`: puts the Linux disk into the static assets and writes `_headers`.
+// After `vite build`: names the large files the build points at and writes `_headers`.
 // Run by `pnpm build` (scripts/deploy.mjs); `wrangler deploy` then uploads dist/client (only files whose hash
-// it has not seen, so an unchanged bake costs nothing to redeploy).
+// it has not seen, so an unchanged build costs little to redeploy).
 //
-// - dist-disk/<version>/ (scripts/split-disk.mjs) → dist/client/unk/<version>/, for the
+// The large files aren't static assets any more: they live on the asset host (src/assetHost.ts,
+// an R2 bucket behind the edge cache), and scripts/upload-assets.mjs puts them there from the
+// list this writes, dist/large-files.json, before the Worker deploys. Nothing big is copied
+// into dist/client.
+// - dist-disk/<version>/ (scripts/split-disk.mjs) → unk/<version>/ on the asset host, for the
 //   newest KEEP versions: the current one, and the previous one so a tab opened before the
-//   deploy can still read the disk it booted. /unk/disk.json is the newest one's manifest.
+//   deploy can still read the disk it booted. /unk/disk.json, the newest one's manifest, is a
+//   static asset: it's what makes a page use a bake, and it goes live with the deploy.
 // - dist-harness/<id>-<version>/ (scripts/pack-harness.mjs, run here when a version is missing)
-//   → dist/client/harness/, with /harness/index.json listing them: the CLI harnesses,
-//   packed small, for the guest to download (src/harness/install.ts).
+//   → harness/<id>-<version>/ on the asset host, with /harness/index.json (a static asset)
+//   listing them: the CLI harnesses, packed small, for the guest to download (src/harness/install.ts).
+// - dist/large/ (vite-large-asset.ts: DuckDB's and ffmpeg's Wasm) → assets/ on the asset host.
 // - `_headers`: the security headers on every asset and the cache policy by path
 //   (worker/headers.ts), after vinext's own rules.
 //
 //   node scripts/stage-assets.mjs
-import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CACHE_RULES, SECURITY_HEADERS } from "../worker/headers.ts";
 import { CLIS } from "../src/harness/catalog.ts";
+import { LARGE_DIR } from "../vite-large-asset.ts";
 
 const KEEP = 2;
 const root = fileURLToPath(new URL("..", import.meta.url)); // apps/web
@@ -26,6 +33,8 @@ const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const client = join(root, "dist/client");
 const disks = join(root, "dist-disk");
 if (!existsSync(client)) throw new Error("dist/client is missing: run `vite build` first");
+/** What scripts/upload-assets.mjs uploads: each folder's files under its prefix, paths relative to apps/web. */
+const large = { folders: [] };
 
 // 1. The disk.
 // Only splits in the static layout (split-disk.mjs writes `parts`; older ones were for R2).
@@ -33,24 +42,11 @@ const split = (v) => { try { return Number.isInteger(JSON.parse(readFileSync(joi
 const versions = existsSync(disks) ? readdirSync(disks).filter(split).sort() : [];
 if (!versions.length) throw new Error("no split disk in dist-disk/: run `node scripts/split-disk.mjs` (after `node scripts/bake-disk.mjs`)");
 const keep = versions.slice(-KEEP);
-const unk = join(client, "unk");
-rmSync(unk, { recursive: true, force: true });
-/** Hard links where possible (the pieces are ~0.6 GB a bake), copies elsewhere. */
-function place(src, dst) {
-  if (statSync(src).isDirectory()) {
-    mkdirSync(dst, { recursive: true });
-    for (const f of readdirSync(src)) place(join(src, f), join(dst, f));
-    return;
-  }
-  try { linkSync(src, dst); } catch { cpSync(src, dst); }
-}
-let files = 0;
-for (const v of keep) {
-  place(join(disks, v), join(unk, v));
-  const ix = JSON.parse(readFileSync(join(disks, v, "index.json"), "utf8"));
-  files += ix.blocks.length + ix.parts + 3;
-}
-cpSync(join(disks, keep.at(-1), "disk.json"), join(unk, "disk.json"));
+// Builds before the asset host copied the pieces here.
+rmSync(join(client, "unk"), { recursive: true, force: true });
+mkdirSync(join(client, "unk"), { recursive: true });
+for (const v of keep) large.folders.push({ prefix: `unk/${v}/`, dir: `dist-disk/${v}` });
+cpSync(join(disks, keep.at(-1), "disk.json"), join(client, "unk", "disk.json"));
 
 // 1b. The packed CLI harnesses: the catalog's versions only.
 {
@@ -62,15 +58,21 @@ cpSync(join(disks, keep.at(-1), "disk.json"), join(unk, "disk.json"));
   }
   const out = join(client, "harness");
   rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
   const index = {};
   for (const n of want) {
-    place(join(packs, n), join(out, n));
+    large.folders.push({ prefix: `harness/${n}/`, dir: `dist-harness/${n}` });
     const ix = JSON.parse(readFileSync(join(packs, n, "index.json"), "utf8"));
     index[ix.id] = { version: ix.version, base: `/harness/${n}/`, size: ix.size, unpacked: ix.unpacked, sha512: ix.sha512, parts: ix.parts, windowLog: ix.windowLog };
   }
   writeFileSync(join(out, "index.json"), JSON.stringify(index));
-  console.log(`staged the packed harnesses (${want.join(", ")}) into dist/client/harness`);
+  console.log(`listed the packed harnesses (${want.join(", ")}) in dist/client/harness/index.json`);
 }
+
+// 1c. The big Wasm, named by content hash (vite-large-asset.ts).
+if (existsSync(join(root, LARGE_DIR, "assets"))) large.folders.push({ prefix: "assets/", dir: `${LARGE_DIR}/assets` });
+writeFileSync(join(root, "dist/large-files.json"), JSON.stringify(large, null, 2) + "\n");
+console.log(`dist/large-files.json: ${large.folders.map((f) => f.prefix).join(", ")} for the asset host (scripts/upload-assets.mjs)`);
 
 // 2. _headers (Workers Static Assets: https://developers.cloudflare.com/workers/static-assets/headers/).
 // A header set by two matching rules is joined with a comma, so each Cache-Control rule
@@ -115,9 +117,10 @@ writeFileSync(file, lines.join("\n"));
   console.log(`staged the extension's zips (${zips.filter((f) => !f.includes("sources")).join(", ")}) into dist/client/extension`);
 }
 
-// .assetsignore: ship everything in dist/client (the disk included).
+// .assetsignore: ship everything in dist/client.
 rmSync(join(client, ".assetsignore"), { force: true });
 
-const count = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
-const total = count(client);
-console.log(`staged disk ${keep.join(", ")} (${files} files) into dist/client/unk; ${total} asset files in all (Workers Static Assets allows 20,000 per version on the Free plan)`);
+const listed = readdirSync(client, { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+const tooBig = listed.map((e) => join(e.parentPath, e.name)).filter((f) => statSync(f).size > 25 * 2 ** 20);
+if (tooBig.length) throw new Error(`over Workers Static Assets' 25 MiB: ${tooBig.join(", ")}. Import it with ?large (vite-large-asset.ts) so it goes to the asset host.`);
+console.log(`disk ${keep.join(", ")} for the asset host; ${listed.length} asset files in all (Workers Static Assets allows 20,000 per version on the Free plan)`);

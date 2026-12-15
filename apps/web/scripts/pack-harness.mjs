@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Packs the CLI harnesses (src/harness/catalog.ts, `pack`) for Noveo's own static assets: from
-// each npm tarball (checked against the catalog's SHA-512), only the files the CLI runs, as one
-// tar compressed with zstd -19 and cut into parts Workers Static Assets can hold. Codex's npm
+// Packs the CLI harnesses (src/harness/catalog.ts, `pack`) for Noveo's asset host
+// (src/assetHost.ts): from each npm tarball (checked against the catalog's SHA-512), only the
+// files the CLI runs, as one tar compressed with zstd -19 and cut into 20 MiB parts, which the
+// page downloads several at a time. Codex's npm
 // package is 179 MB, mostly voice libraries a tab can't use; packed it's about 83 MB. Claude
 // Code's native package is 176 MB with its own Bun and bytecode; bun-unpacker recovers its
 // JavaScript and assets, and a tiny launcher runs them on that Bun with the app cut off
@@ -9,9 +10,11 @@
 //
 //   node scripts/pack-harness.mjs     # dist-harness/<id>-<version>/{0,1,…,index.json}
 //
-// scripts/stage-assets.mjs runs this when a version is missing and serves the result under
-// /harness/, listed in /harness/index.json; the guest unpacks it with Node's zstd
-// (src/harness/install.ts). Compressing takes minutes of one core: lowest priority.
+// scripts/stage-assets.mjs runs this when a version is missing and lists the result in
+// /harness/index.json; scripts/upload-assets.mjs puts it on the asset host under
+// harness/<id>-<version>/, where it's immutable: a pack that changes needs a new version.
+// The page or the guest unpacks it (src/harness/install.ts). Compressing takes minutes of one
+// core: lowest priority.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, setPriority } from "node:os";

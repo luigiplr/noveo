@@ -7,7 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { devtools } from "./vite-devtools";
-import { gzipAsset } from "./vite-gzip-asset";
+import { largeAsset } from "./vite-large-asset";
 import { e2eModel } from "./e2e/mockModel";
 import { serviceWorker } from "./vite-sw";
 
@@ -36,8 +36,8 @@ const socks = process.env.TAILFUSE_SOCKS ?? "socks5h://127.0.0.1:43100";
 
 /**
  * In a build, public/ is not copied (public/unk holds the 4 GiB dev disk images; production
- * serves them as static pieces that scripts/stage-assets.mjs adds after the build). The
- * public files the site needs are emitted into the client output here.
+ * serves their pieces from the asset host, src/assetHost.ts). The public files the site needs
+ * are emitted into the client output here.
  */
 function publicForBuild(): Plugin {
   return {
@@ -68,8 +68,8 @@ export default defineConfig(({ command }) => ({
     vinext({ react: { compiler: true } }),
     // DevTools for the preview (chii's frontend + chobitsu), served from node_modules at /devtools/.
     devtools(isolation),
-    // DuckDB's Wasm, gzipped in a build (src/data/duckdb.ts).
-    gzipAsset(),
+    // DuckDB's and ffmpeg's Wasm (`?large`): on the asset host in a build (src/data/duckdb.ts, src/media/ffmpeg.ts).
+    largeAsset(),
     // Production runs on Cloudflare Workers (wrangler.jsonc, worker/index.ts). Dev stays
     // vinext's own server with the dev-only plugins below.
     ...(command === "build" ? [cloudflare({ viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] } }), publicForBuild()] : []),

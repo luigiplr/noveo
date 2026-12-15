@@ -3,12 +3,12 @@
 // the single-threaded one otherwise or when that fails. One database for the tab, made on the
 // first call and ended after a quiet spell; each call registers its files and drops them after.
 import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
-import coiWasm from "@duckdb/duckdb-wasm/dist/duckdb-coi.wasm?gzip";
-import ehWasm from "@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?gzip";
+// The Wasm is over Workers Static Assets' 25 MiB: a build serves it from the asset host (vite-large-asset.ts).
+import coiWasm from "@duckdb/duckdb-wasm/dist/duckdb-coi.wasm?large";
+import ehWasm from "@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?large";
 import coiWorker from "@duckdb/duckdb-wasm/dist/duckdb-browser-coi.worker.js?url";
 import coiPthread from "@duckdb/duckdb-wasm/dist/duckdb-browser-coi.pthread.worker.js?url";
 import ehWorker from "@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url";
-import { gzipAssetUrl } from "@/gzipAsset";
 import { formatTable, MAX_ROWS } from "./table.ts";
 
 const IDLE_MS = 2 * 60_000;
@@ -20,16 +20,13 @@ async function start(threads: boolean): Promise<AsyncDuckDB> {
   const duckdb = await import("@duckdb/duckdb-wasm");
   const worker = new Worker(threads ? coiWorker : ehWorker);
   const instance = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-  const wasm = await gzipAssetUrl(threads ? coiWasm : ehWasm, "application/wasm", "DuckDB");
   try {
-    await instance.instantiate(wasm.url, threads ? coiPthread : null);
+    await instance.instantiate(threads ? coiWasm : ehWasm, threads ? coiPthread : null);
     await instance.open({ maximumThreads: threads ? Math.min(4, navigator.hardwareConcurrency || 2) : 1, query: { castDecimalToDouble: true, castTimestampToDate: true } });
     return instance;
   } catch (e) {
     await instance.terminate().catch(() => {});
     throw e;
-  } finally {
-    wasm.done();
   }
 }
 

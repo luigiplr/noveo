@@ -2,8 +2,8 @@
 // ~/.local/share/noveo/harness on the Linux disk (outside the project folder, so it is never
 // part of a project's files, versions or exports). The guest fetches it itself, with the
 // disk's Bun through the page's network proxy (src/guestNet.ts), so a few hundred MB never
-// pass through the page's memory. A packed CLI comes from Noveo's own static assets
-// (scripts/pack-harness.mjs, listed in /harness/index.json); otherwise, and under pnpm dev,
+// pass through the page's memory. A packed CLI comes from Noveo's asset host, through the Service
+// Worker (scripts/pack-harness.mjs, listed in /harness/index.json); otherwise, and under pnpm dev,
 // from npm. Either is checked against its SHA-512 and lands under a temporary name, so
 // a cut or wrong download leaves nothing that looks installed.
 import * as linux from "@/linux";

@@ -1,12 +1,11 @@
 // convert_media's engine: ffmpeg.wasm (@ffmpeg/ffmpeg runs it in its own Web Worker), started on
 // first use, kept for a minute, and terminated when a run passes its timeout or is cancelled,
 // since a running exec can't be interrupted from outside. The next run starts a fresh one.
-// The core (GPL-2.0-or-later) loads as its own files from our origin, never inside our bundle:
-// its JS as a plain asset and its 32 MB Wasm gzipped (vite-gzip-asset.ts).
+// The core (GPL-2.0-or-later) loads as its own files, never inside our bundle: its JS as a plain
+// asset and its 32 MB Wasm from the asset host (vite-large-asset.ts), too big for the static assets.
 import type { FFFSType, FFmpeg } from "@ffmpeg/ffmpeg";
 import coreUrl from "@ffmpeg/core?url";
-import coreWasm from "@ffmpeg/core/wasm?gzip";
-import { gzipAssetUrl } from "@/gzipAsset";
+import coreWasm from "@ffmpeg/core/wasm?large";
 
 const IDLE_MS = 60_000;
 const LOG_LINES = 400;
@@ -31,14 +30,11 @@ async function start(): Promise<FFmpeg> {
     log.push(message);
     if (log.length > LOG_LINES) log.splice(0, log.length - LOG_LINES);
   });
-  const wasm = await gzipAssetUrl(coreWasm, "application/wasm", "ffmpeg");
   try {
-    await f.load({ coreURL: new URL(coreUrl, location.href).href, wasmURL: wasm.url });
+    await f.load({ coreURL: new URL(coreUrl, location.href).href, wasmURL: new URL(coreWasm, location.href).href });
   } catch (e) {
     f.terminate();
     throw e;
-  } finally {
-    wasm.done();
   }
   return f;
 }

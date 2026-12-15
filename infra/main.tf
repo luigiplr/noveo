@@ -1,7 +1,7 @@
-# What Noveo needs on Cloudflare. The Worker's code and its static assets (the app and the
-# Linux disk's pieces) are deployed by wrangler (pnpm deploy); Terraform owns everything
-# around it: the zones, the Worker's domains and the redirects. There is no R2 bucket: the
-# disk fits in Workers Static Assets (scripts/split-disk.mjs), which is free to serve.
+# What Noveo needs on Cloudflare. The Worker's code and its static assets (the app) are
+# deployed by wrangler (pnpm deploy); Terraform owns everything around it: the zones, the
+# Worker's domains and the redirects. The large files (the Linux disk's pieces, the packed
+# CLIs, the big Wasm) are in R2 on their own domain, behind the edge cache (assets.tf).
 
 # Domains registered through Cloudflare Registrar on this account (the primary one). The
 # provider has no registration resource yet, so this runs the API through a script; it is

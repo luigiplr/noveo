@@ -1,7 +1,9 @@
 // The packed CLI harnesses, kept in Cache Storage (sw/preview-sw.js routes their parts here).
 //
-// scripts/pack-harness.mjs serves each CLI as immutable parts under /harness/<id>-<version>/<n>,
-// listed in /harness/index.json. A CLI is installed on a Linux disk (src/harness/install.ts),
+// scripts/pack-harness.mjs packs each CLI as immutable parts under /harness/<id>-<version>/<n>,
+// listed in /harness/index.json. The parts live on the asset host (src/assetHost.ts, an R2
+// bucket behind the edge cache): this keeps each under its same-origin URL, the one the page and
+// the guest ask for, and fetches it from there. A CLI is installed on a Linux disk (src/harness/install.ts),
 // and every tab's disk slot and every new bake starts without it, so the parts are kept here:
 // installing again unpacks from this browser instead of downloading. The guest's download
 // reaches them through the page's fetch (src/guestNet.ts), which this worker answers, cache
@@ -15,6 +17,7 @@
 // Workbox module fetches a list in a priority order that changes as it runs.
 
 import { CacheFirst } from "workbox-strategies";
+import { assetUrl } from "../src/assetHost.ts";
 
 const HARNESS_CACHE = "harness-v1";
 const HARNESS_PART = /^\/harness\/[a-z0-9]+-[^/]+\/\d+$/;
@@ -38,10 +41,14 @@ async function harnessRoomForAll() {
 
 /**
  * The harnesses' half of the Service Worker. `download` is the shared download code
- * (src/download/core.js); `diskWarm` warms the disk's boot set, which comes first. It reads
- * `self`, `caches` and `fetch` as a Service Worker's globals.
+ * (src/download/core.js); `diskWarm` warms the disk's boot set, which comes first; `assets` is
+ * the asset host's origin ("" in dev: parts come from this origin). It reads `self`, `caches`
+ * and `fetch` as a Service Worker's globals.
  */
-export function createHarness({ download, diskWarm }) {
+export function createHarness({ download, diskWarm, assets = "" }) {
+  /** Where a part's bytes come from: the asset host, or this origin in dev. */
+  const remote = (url) => new URL(assetUrl(url, assets), self.location.origin).href;
+
   const harnessInflight = new Map(); // absolute URL → Promise<void>, a part being put in the cache
 
   /** Fetches one part into the cache (with the shared download code's retries), or joins the fetch already doing it. */
@@ -49,7 +56,7 @@ export function createHarness({ download, diskWarm }) {
     let p = harnessInflight.get(url);
     if (!p) {
       p = (async () => {
-        const bytes = await download.fetchBytes(url, { init });
+        const bytes = await download.fetchBytes(remote(url), { init });
         const headers = { "content-type": "application/octet-stream", "content-length": String(bytes.length) };
         await (await caches.open(HARNESS_CACHE)).put(url, new Response(bytes, { headers }));
       })().finally(() => harnessInflight.delete(url));
@@ -68,11 +75,14 @@ export function createHarness({ download, diskWarm }) {
   const parts = new CacheFirst({
     cacheName: HARNESS_CACHE,
     plugins: [{
-      // Keyed by URL alone, as keepHarnessPart keeps them.
+      // Keyed by the same-origin URL alone, as keepHarnessPart keeps them.
       cacheKeyWillBeUsed: async ({ request }) => request.url,
+      // Fetched from the asset host. Workbox keeps the copy under the request it was asked for.
+      requestWillFetch: async ({ request }) => (assets ? new Request(remote(request.url), { signal: request.signal, credentials: "omit" }) : request),
       // Being warmed right now: wait for that copy instead of downloading it twice.
       cachedResponseWillBeUsed: async ({ cachedResponse, request }) => cachedResponse ?? (await warmedCopy(request.url)),
-      cacheWillUpdate: async ({ response }) => (response.status === 200 && response.type === "basic" ? response : null),
+      // "cors": the asset host's answer (a redirect there too, for an older worker); "basic": dev's own origin.
+      cacheWillUpdate: async ({ response }) => (response.status === 200 && (response.type === "basic" || response.type === "cors") ? response : null),
     }],
   });
 

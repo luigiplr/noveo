@@ -108,7 +108,7 @@ Every model source has a **Connection** setting. **Automatic** tries the browser
 
 ## Hosting
 
-`pnpm deploy` (`apps/web/scripts/deploy.mjs`) publishes to Cloudflare Workers Static Assets. The disk image ships as static files that the page's Service Worker puts back together. [noveo.dev](https://noveo.dev) serves the landing page and the app (at /app). [vøid.dev](https://vøid.dev) and [v0id.build](https://v0id.build), its old names, redirect to it. `infra/` holds the Terraform for the zones, domains and redirects.
+`pnpm deploy` (`apps/web/scripts/deploy.mjs`) publishes the app to Cloudflare Workers Static Assets. The large files live on an asset host, assets.noveo.dev: an R2 bucket behind Cloudflare's edge cache, so serving them runs no Worker. That's the Linux disk's pieces (which the page's Service Worker puts back together and keeps), the packed CLI harnesses and the Wasm over Static Assets' 25 MiB limit (DuckDB's, ffmpeg's). Every file there is immutable, named by a version or a content hash, and the deploy uploads what's missing before the Worker goes live. [noveo.dev](https://noveo.dev) serves the landing page and the app (at /app). [vøid.dev](https://vøid.dev) and [v0id.build](https://v0id.build), its old names, redirect to it. `infra/` holds the Terraform for the zones, domains, redirects and the asset host (`infra/assets.tf`). `pnpm dev` serves everything from its own origin.
 
 Contributors and coding agents: read [`AGENTS.md`](../AGENTS.md) first.
 

@@ -4,7 +4,7 @@
 // as a plain script that defines globalThis.noveoDownload, which its test loads the same way.
 // The parallel pool is our own: Workbox has nothing that fetches a list several at a time.
 //
-// Everything is same-origin, immutable and served over HTTP/2 or 3, so several requests on one
+// Everything is immutable and served over HTTP/2 or 3 (the site, or its asset host), so several requests on one
 // connection fill the link where one at a time leaves it idle between parts. Progress is the
 // bytes that have actually arrived, counted as they arrive.
 (() => {

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Splits a baked disk (public/unk, scripts/bake-disk.mjs) into files Workers Static Assets
-// can hold: no file over 25 MiB, all of them immutable under a versioned path.
+// Splits a baked disk (public/unk, scripts/bake-disk.mjs) into pieces for the asset host
+// (src/assetHost.ts, an R2 bucket behind the edge cache), all of them immutable under a
+// versioned path. The sizes date from Workers Static Assets' 25 MiB limit, which no longer
+// applies; they stay because the Service Worker downloads them several at a time and keeps
+// them by piece, and visitors' caches hold pieces of these sizes.
 //
 //   node scripts/split-disk.mjs              # public/unk → dist-disk/<version>/
 //   then: node scripts/trace-boot.mjs   # boot.json: what the Service Worker downloads first
@@ -19,9 +22,9 @@
 // decoding at all. Compressing takes minutes of one core: this runs at the lowest priority.
 //
 // The page still asks for /unk/<data>, /unk/<distro> and /unk/<snapshot>: the Service Worker
-// (sw/preview-sw.js) answers those from these files, and the Worker (worker/disk.ts)
-// does the same when no Service Worker is in control. scripts/stage-assets.mjs puts them
-// into the build.
+// (sw/disk-sw.js) answers those from these files, and the Worker (worker/disk.ts)
+// does the same when no Service Worker is in control. scripts/stage-assets.mjs lists them for
+// the deploy, and scripts/upload-assets.mjs puts them on the asset host under unk/<version>/.
 import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setPriority } from "node:os";
@@ -35,7 +38,7 @@ const SRC = fileURLToPath(new URL("../public/unk/", import.meta.url));
 const manifest = JSON.parse(readFileSync(SRC + "disk.json", "utf8"));
 const OUT = fileURLToPath(new URL(`../dist-disk/${manifest.version}/`, import.meta.url));
 const BLOCK = 4 * 2 ** 20;
-const PART = 20 * 2 ** 20; // under Workers Static Assets' 25 MiB per file
+const PART = 20 * 2 ** 20;
 
 /** Writes the non-empty `chunk`-sized blocks of `file` to `dir/<n>`, each zstd-compressed. */
 function splitBlocks(file, dir, chunk) {

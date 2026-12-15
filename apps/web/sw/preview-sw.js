@@ -5,11 +5,12 @@
 // 1. The preview (sw/bridge-sw.js). Requests under /preview are answered by `next dev` on Linux
 //    in this tab, through the factory page; requests under /instant by the page's own in-tab
 //    build. Nothing leaves the machine.
-// 2. The Linux images (/unk/*, sw/disk-sw.js): stitched from the static, versioned pieces the
-//    site serves, and kept in Cache Storage so a second visit boots without the network.
-//    The kernel (unkernel.wasm, ~13 MB) and fx's Wasm are kept there too, by URL (below).
-// 3. The packed CLI harnesses (sw/harness-sw.js), kept so installing one again reads nothing
-//    from the network, and warmed when the page says it is idle.
+// 2. The Linux images (/unk/*, sw/disk-sw.js): stitched from the versioned pieces on the asset
+//    host (src/assetHost.ts), and kept in Cache Storage so a second visit boots without the network.
+//    The kernel (unkernel.wasm, ~13 MB) and fx's Wasm are kept there too, by URL, and so is the
+//    asset host's big Wasm (DuckDB's, ffmpeg's; sw/images-sw.js).
+// 3. The packed CLI harnesses (sw/harness-sw.js), from the asset host too, kept so installing one
+//    again reads nothing from the network, and warmed when the page says it is idle.
 // 4. The app's shell (sw/shell-sw.js): its hashed files and its page, kept so it opens offline,
 //    and files shared to the installed app, kept for its page.
 //
@@ -20,16 +21,19 @@ import { decompress } from "fzstd";
 import { factoryWindow, rootOfPreview, viaPage } from "./bridge-sw.js";
 import { createDisk } from "./disk-sw.js";
 import { createHarness } from "./harness-sw.js";
-import { createImages, IMAGES } from "./images-sw.js";
+import { createImages, createLargeFiles, IMAGES } from "./images-sw.js";
 import { createRouter } from "./routes-sw.js";
 import { createShell, shellFile } from "./shell-sw.js";
 
+/** The asset host's origin in a build (vite-sw.ts, from src/assetHost.ts); "" in dev, where this origin serves everything. */
+const assets = typeof __NOVEO_ASSET_ORIGIN__ === "string" ? __NOVEO_ASSET_ORIGIN__ : "";
 const download = globalThis.noveoDownload;
-const disk = createDisk({ fzstd: { decompress }, download });
-const harness = createHarness({ download, diskWarm: disk.diskWarm });
+const disk = createDisk({ fzstd: { decompress }, download, assets });
+const harness = createHarness({ download, diskWarm: disk.diskWarm, assets });
 const shell = createShell();
 
 const images = createImages(); // the kernel and fx's Wasm (sw/images-sw.js)
+const largeFiles = createLargeFiles(); // the asset host's big Wasm (sw/images-sw.js)
 
 const router = createRouter({
   preview: ({ request, url }) => viaPage(request, url, "preview-request"),
@@ -38,11 +42,12 @@ const router = createRouter({
   previewRoot: ({ event, url }) => rootOfPreview(event, url, (e) => (shellFile(e.request, url) ? shell.shellFileFetch(e) : fetch(e.request))),
   disk: ({ request, url }) => disk.diskFetch(request, url),
   image: images,
+  largeFile: largeFiles,
   harnessPart: ({ event }) => harness.harnessPartFetch(event),
   shellShare: ({ event }) => shell.shellShareFetch(event),
   shellFile: ({ event }) => shell.shellFileFetch(event),
   shellPage: ({ event }) => shell.shellPageFetch(event),
-});
+}, assets);
 router.addFetchListener();
 
 self.addEventListener("install", () => self.skipWaiting());

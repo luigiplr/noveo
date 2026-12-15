@@ -6,7 +6,10 @@
 //   2. vite build + scripts/stage-assets.mjs into dist/, and for a deploy scripts/keep-assets.mjs
 //      (the live site's hashed files that this build renamed, so open tabs keep loading theirs),
 //   3. clone dist/ to .deploy/<time>/ (copy-on-write on APFS) and let the lock go,
-//   4. upload from the clone, so later builds can't touch what is uploading.
+//   4. upload from the clone, so later builds can't touch what is uploading: first the large
+//      files to the asset host (scripts/upload-assets.mjs: the disk's pieces, the packed CLIs,
+//      the big Wasm, into R2 behind assets.noveo.dev; src/assetHost.ts), then the Worker. A
+//      page of the new version never names a file the asset host doesn't have yet.
 // The upload happens in two steps (shipVersion below). `wrangler deploy` would send all traffic to
 // the new version the moment its files are uploaded, but Workers Static Assets can answer a newly
 // uploaded file with an empty 500 for minutes after that: the new page loads, its new chunks
@@ -20,7 +23,7 @@
 // The WordPress host (apps/wp-host, wp.noveo.dev) is built beside it under the same lock and
 // deployed after it, from the same clone; the Noveo Connect plugin's zip goes into public/wp/.
 //
-//   node scripts/deploy.mjs              # pnpm deploy: build, then deploy (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)
+//   node scripts/deploy.mjs              # pnpm deploy: build, then deploy (CLOUDFLARE_API_TOKEN, or a wrangler login, with Workers and R2 edit)
 //   node scripts/deploy.mjs --no-deploy  # pnpm build: build under the lock only
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -121,6 +124,7 @@ try {
 }
 if (clone) {
   try {
+    run("node", ["scripts/upload-assets.mjs", "--dist", join(clone, "dist")]);
     await shipVersion(join(clone, "dist"));
     run("pnpm", ["exec", "wrangler", "deploy", "-c", join(clone, "wp-host/wrangler.jsonc")]);
   } finally {
