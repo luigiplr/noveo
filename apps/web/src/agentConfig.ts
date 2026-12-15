@@ -50,8 +50,8 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
     ],
   },
   {
-    id: "database", label: "Database", note: "The app's own Postgres",
-    tools: [{ name: "db_schema", label: "Read the schema" }, { name: "db_query", label: "Run a query" }, { name: "migrate", label: "Migrate" }],
+    id: "database", label: "Database", note: "The app's Postgres and data files",
+    tools: [{ name: "db_schema", label: "Read the schema" }, { name: "db_query", label: "Run a query" }, { name: "migrate", label: "Migrate" }, { name: "query_data", label: "Query data files" }, { name: "query_sqlite", label: "Query SQLite" }],
   },
   {
     id: "browser", label: "Browser", note: "Look at the preview and use it", mcp: "v0id-browser",

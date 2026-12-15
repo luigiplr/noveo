@@ -13,6 +13,7 @@ import type { ImagePlace } from "./imagePlace";
 import { auditTool } from "./audit";
 import { diagnosticsTool, findUnusedTool } from "./checks";
 import { codeOutlineTool } from "./outline";
+import { dataTools } from "./data";
 import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
 import { historyTools } from "./history";
@@ -52,6 +53,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     ...historyTools(h.changed),
     getSelectionTool,
     ...dbTools(h.changed),
+    ...dataTools(h.changed),
     addIntegrationTool(h.ask),
     findPluginsTool,
     // The Chat (the one host with ask) shows the offer as a card; a CLI harness gets a toast.
