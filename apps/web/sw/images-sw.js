@@ -4,9 +4,10 @@
 // waitUntil (Workbox's own fetchAndCachePut), so unkernel can stream-compile its Wasm while the
 // copy is stored (scripts/preview-sw.test.mjs).
 //
-// The Wasm too big for the static assets (DuckDB's, ffmpeg's: vite-large-asset.ts) comes from the
-// asset host (src/assetHost.ts) under a content-hashed name, and is kept the same way in its own
-// cache, so query_data and convert_media still start offline once they've run.
+// The Wasm too big for the static assets (DuckDB's, ffmpeg's, Biome's, Typst's: vite-large-asset.ts)
+// comes from the asset host (src/assetHost.ts) under a content-hashed name, and is kept the same
+// way in its own cache, so query_data, convert_media, formatting and make_pdf still start offline
+// once they've run.
 import { ExpirationPlugin } from "workbox-expiration";
 import { RangeRequestsPlugin } from "workbox-range-requests";
 import { CacheFirst } from "workbox-strategies";

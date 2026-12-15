@@ -68,7 +68,7 @@ export default defineConfig(({ command }) => ({
     vinext({ react: { compiler: true } }),
     // DevTools for the preview (chii's frontend + chobitsu), served from node_modules at /devtools/.
     devtools(isolation),
-    // DuckDB's and ffmpeg's Wasm (`?large`): on the asset host in a build (src/data/duckdb.ts, src/media/ffmpeg.ts).
+    // DuckDB's, ffmpeg's, Biome's and Typst's Wasm (`?large`): on the asset host in a build (src/data/duckdb.ts, src/media/ffmpeg.ts, src/format/format.ts, src/media/typst.ts).
     largeAsset(),
     // Production runs on Cloudflare Workers (wrangler.jsonc, worker/index.ts). Dev stays
     // vinext's own server with the dev-only plugins below.

@@ -1,21 +1,25 @@
-// Code formatting in the tab, with no Linux: Biome's formatter as dprint-plugin-biome's Wasm,
-// run by @dprint/formatter. Biome's own @biomejs/wasm-web is a 70 MB file, over Workers Static
-// Assets' 25 MiB per-file cap, and oxc's formatter has no browser build; this plugin is Biome's
-// formatter alone, at 10 MB, loaded from our own origin the first time something is formatted.
-import pluginUrl from "@dprint/biome/plugin.wasm?url";
-import type { Formatter } from "@dprint/formatter";
+// Code formatting in the tab, with no Linux: Biome's own Wasm (@biomejs/wasm-web) and its
+// workspace API (./biomeFormat.ts). The Wasm is about 70 MB, so a build serves it from the asset
+// host (vite-large-asset.ts) and the Service Worker keeps it; it loads the first time something
+// is formatted, not with the editor.
+import biomeWasm from "@biomejs/wasm-web/biome_wasm_bg.wasm?large";
+import type * as Biome from "@biomejs/wasm-web";
 import { linuxBooted, readFile } from "@/linux";
+import { formatWith } from "./biomeFormat";
 import { FORMAT_CONFIG_FILES, formatOptionsFrom, type FormatOptions } from "./formatOptions";
 
-/** What Biome's formatter takes: JS, TS (with JSX), JSON and CSS. */
+/** What the formatter takes: JS, TS (with JSX), JSON and CSS. */
 export const FORMATTABLE = /\.(m?[jt]sx?|c[jt]s|jsonc?|css)$/i;
 
-let formatter: Promise<Formatter> | null = null;
+let biome: Promise<typeof Biome> | null = null;
 const load = () =>
-  (formatter ??= import("@dprint/formatter")
-    .then((m) => m.createStreaming(fetch(pluginUrl)))
+  (biome ??= import("@biomejs/wasm-web")
+    .then(async (m) => {
+      await m.default({ module_or_path: biomeWasm });
+      return m;
+    })
     .catch((e: unknown) => {
-      formatter = null;
+      biome = null;
       throw e;
     }));
 
@@ -26,14 +30,7 @@ export async function projectFormatOptions(): Promise<FormatOptions> {
   return formatOptionsFrom((n) => texts.get(n) ?? null);
 }
 
-let lastConfig = "";
-/** `text` formatted as `path`'s language; throws on a syntax error. */
+/** `text` formatted as `path`'s language; throws a FormatError on a syntax error. */
 export async function formatCode(path: string, text: string, options: FormatOptions): Promise<string> {
-  const f = await load();
-  const key = JSON.stringify(options);
-  if (key !== lastConfig) {
-    f.setConfig(options.global, options.plugin);
-    lastConfig = key;
-  }
-  return f.formatText({ filePath: path, fileText: text });
+  return formatWith(await load(), path, text, options);
 }

@@ -3,6 +3,7 @@
 import type { HostTool } from "./types";
 import { readFile, writeFile } from "@/linux";
 import { FORMATTABLE, formatCode, projectFormatOptions } from "@/format/format";
+import { FormatError } from "@/format/biomeFormat";
 
 const MAX_FILES = 100;
 
@@ -32,9 +33,9 @@ export function formatFilesTool(changed: (path: string) => void): HostTool {
           changed(path);
           lines.push(`${path}: formatted`);
         } catch (e) {
-          // Biome's diagnostic: its message line, without the frame drawing.
-          const message = String((e as Error).message ?? e).split("\n").map((l) => l.trim()).find((l) => l.startsWith("×"));
-          lines.push(`${path}: not formatted, ${message ?? "syntax error"}`);
+          // A syntax error or a file biome.json leaves out; anything else is the formatter failing to load.
+          if (!(e instanceof FormatError)) throw e;
+          lines.push(`${path}: not formatted, ${e.message}`);
         }
       }
       return lines.join("\n");

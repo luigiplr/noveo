@@ -3,7 +3,7 @@
 # over 25 MiB and copies the disk into every deploy; this holds what doesn't fit there:
 #   unk/<version>/…            the Linux disk's pieces (scripts/split-disk.mjs)
 #   harness/<id>-<version>/…   the packed CLI harnesses (scripts/pack-harness.mjs)
-#   assets/<name>-<hash>.<ext> Wasm over 25 MiB (DuckDB's, ffmpeg's; vite-large-asset.ts)
+#   assets/<name>-<hash>.<ext> Wasm over 25 MiB (DuckDB's, ffmpeg's, Biome's, Typst's; vite-large-asset.ts)
 # Every key is immutable. pnpm deploy uploads what's missing before the Worker
 # (scripts/upload-assets.mjs, with the deploy's own credentials); the app's side is
 # src/assetHost.ts, whose ASSET_ORIGIN must match `assets_host`. Nothing is ever deleted
