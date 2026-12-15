@@ -16,6 +16,7 @@ import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
 import { formatFilesTool } from "./formatFiles";
 import { historyTools } from "./history";
+import { makePdfTool } from "./makePdf";
 import { addIntegrationTool } from "./integrations";
 import { notifyUserTool } from "./notify";
 import { optimizeImagesTool } from "./optimizeImages";
@@ -59,6 +60,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     suggestPluginTool(Boolean(h.ask)),
     downloadImageTool(h.changed, h.images),
     optimizeImagesTool(h.changed),
+    makePdfTool(h.changed),
     ...(h.audit ? [auditTool(h.audit)] : []),
     securityTool(),
     publishTool(),

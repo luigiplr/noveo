@@ -135,3 +135,4 @@ Some tools run as WebAssembly in the tab, loaded from noveo.dev the first time t
 
 - Formatting (the editor's Format Document and `format_files`): Biome's formatter (MIT OR Apache-2.0) as dprint-plugin-biome (`@dprint/biome`, MIT), run by `@dprint/formatter` (MIT).
 - `optimize_images`: jSquash (`@jsquash/webp`, `avif`, `jpeg`, `oxipng` and `resize`, Apache-2.0), Squoosh's builds of libwebp and libavif (BSD), MozJPEG (IJG and BSD), oxipng (MIT) and the resize crate (MIT); minimatch (BlueOak-1.0.0) matches its globs.
+- `make_pdf`: Typst (Apache-2.0) through typst.ts (`@myriaddreamin/typst.ts` and its web compiler, Apache-2.0), with Libertinus Serif and Libertinus Mono (OFL-1.1, from `@expo-google-fonts`, MIT). A document with math also downloads New Computer Modern Math (GUST Font License) from jsDelivr, from Typst's own typst-assets release, because no npm package ships a math font Typst can use.
