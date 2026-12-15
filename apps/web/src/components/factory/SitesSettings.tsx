@@ -3,7 +3,9 @@
 // address, domain, when it updates, its variables, building from GitHub, and its deploys with
 // Roll back. Publishing needs the project open (its files are in that tab's Linux).
 import { useEffect, useState } from "react";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import ExternalLink from "lucide-react/icons/external-link";
+import Plus from "lucide-react/icons/plus";
+import Trash2 from "lucide-react/icons/trash";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";

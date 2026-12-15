@@ -17,14 +17,78 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
-const BASE = (process.env.BASE ?? "http://localhost:5173").replace(/\/$/, "");
-const FILE = process.env.BENCH_FILE ?? "speed-benchmark.txt";
-const EXPECTED = process.env.BENCH_EXPECT ?? "Noveo speed benchmark\n";
-const PROMPT = process.env.BENCH_PROMPT ?? `Create ${FILE} containing exactly ${JSON.stringify(EXPECTED)} (the JSON string's escape sequences decoded). Do not read files, run commands, or inspect anything. Use your file-writing tool once, then reply exactly Done.`;
-
 function arg(name, fallback) {
   const at = process.argv.indexOf(`--${name}`);
   return at >= 0 ? process.argv[at + 1] ?? fallback : fallback;
+}
+
+const SMALL = {
+  file: "speed-benchmark.txt",
+  expected: "Noveo speed benchmark\n",
+  prompt: `Create speed-benchmark.txt containing exactly "Noveo speed benchmark\\n" (one newline at the end). Do not read files, run commands, or inspect anything. Use your file-writing tool once, then reply exactly Done.`,
+  checks: [{ path: "speed-benchmark.txt", exact: "Noveo speed benchmark\n" }],
+};
+const TASKS = {
+  small: SMALL,
+  medium: {
+    file: "app/speed-medium/page.jsx",
+    clean: "app/speed-medium",
+    prompt: `Build an interactive counter page. Change only app/speed-medium/page.jsx and app/speed-medium/page.module.css.
+- page.jsx is a client component; the count starts at 0.
+- The h1 says exactly "Medium speed benchmark".
+- Buttons with accessible names Decrement, Increment and Reset subtract 1, add 1 and reset to 0.
+- Show the current count in an output whose accessible label is Count.
+- Import and use the CSS module; give the page a finished, compact layout.
+Work independently and finish when both files are complete.`,
+    checks: [
+      { path: "app/speed-medium/page.jsx", patterns: ["use client", "Medium speed benchmark", "useState", /aria-label=["']Increment["']/, /aria-label=["']Decrement["']/, /aria-label=["']Reset["']/, /aria-label=["']Count["']/, /styles\./] },
+      { path: "app/speed-medium/page.module.css", patterns: [/\.[\w-]+\s*\{/] },
+    ],
+  },
+  large: {
+    file: "app/speed-large/page.jsx",
+    clean: "app/speed-large",
+    testFile: "app/speed-large/todoLogic.test.js",
+    prompt: `Build a small, tested todo app. Change only these five files under app/speed-large/: page.jsx, TodoList.jsx, todoLogic.js, todoLogic.test.js and page.module.css.
+- page.jsx is a client component with an h1 "Large speed benchmark", a labelled New todo input, an Add button, and the current todos. Blank todos are not added.
+- TodoList.jsx renders the todos; each can be toggled complete and deleted with accessible controls.
+- todoLogic.js exports pure immutable functions createTodo(title, id), toggleTodo(items, id), removeTodo(items, id) and remaining(items). createTodo trims the title and returns null for a blank title.
+- todoLogic.test.js uses bun:test and node:assert/strict to test create, blank rejection, toggle, remove and remaining.
+- Import and use the CSS module for a finished, compact layout.
+Run the tests with bun test app/speed-large/todoLogic.test.js and fix any failures. Work independently until all five files and the tests are complete.`,
+    checks: [
+      { path: "app/speed-large/page.jsx", patterns: ["use client", "Large speed benchmark", "New todo", "TodoList"] },
+      { path: "app/speed-large/TodoList.jsx", patterns: [/toggle|onToggle/i, /delete|onDelete/i] },
+      { path: "app/speed-large/todoLogic.js", patterns: [/export\s+(?:function|const)\s+createTodo/, /export\s+(?:function|const)\s+toggleTodo/, /export\s+(?:function|const)\s+removeTodo/, /export\s+(?:function|const)\s+remaining/] },
+      { path: "app/speed-large/todoLogic.test.js", patterns: ["bun:test", "node:assert/strict"] },
+      { path: "app/speed-large/page.module.css", patterns: [/\.[\w-]+\s*\{/] },
+    ],
+  },
+};
+const TASK_ID = arg("task", "small");
+if (!(TASK_ID in TASKS)) throw new Error("--task must be small, medium or large");
+const TASK = TASKS[TASK_ID];
+const FILE = process.env.BENCH_FILE ?? TASK.file;
+const EXPECTED = process.env.BENCH_EXPECT ?? TASK.expected;
+const PROMPT = process.env.BENCH_PROMPT ?? TASK.prompt;
+const CHECKS = process.env.BENCH_FILE || process.env.BENCH_EXPECT || process.env.BENCH_PROMPT ? [{ path: FILE, exact: EXPECTED }] : TASK.checks;
+const CLEAN = TASK.clean;
+const TEST_FILE = TASK.testFile;
+const BASE = (process.env.BASE ?? "http://localhost:5173").replace(/\/$/, "");
+
+function validate(contents, test) {
+  const errors = [];
+  for (const check of CHECKS) {
+    const content = contents[check.path];
+    if (typeof content !== "string") { errors.push(`${check.path} is missing`); continue; }
+    if (check.exact !== undefined && content !== check.exact) errors.push(`${check.path} differs from the exact expected content`);
+    for (const pattern of check.patterns ?? []) {
+      const found = pattern instanceof RegExp ? pattern.test(content) : content.includes(pattern);
+      if (!found) errors.push(`${check.path} lacks ${String(pattern)}`);
+    }
+  }
+  if (test && test.code !== 0) errors.push(`tests exited ${test.code}: ${test.output.slice(-1200)}`);
+  return errors;
 }
 const RUNS = Math.max(1, Number(arg("runs", "1")) || 1);
 const RUNNER = arg("runner", "both");
@@ -87,7 +151,7 @@ async function factoryRun(browser, run) {
     const bootMs = elapsed(bootAt);
     // Let the preview settle, but do not include one-time Linux or Turbopack startup in the turn.
     const instant = process.env.BENCH_LANE === "instant";
-    if (!instant) await page.waitForFunction(() => window.factory.turboReady, null, { timeout: 600_000 });
+    if (!instant) await page.waitForFunction(() => window.factory?.turboReady, null, { timeout: 600_000 });
     // Adopt the chosen warm preview now, not on the benchmarked write. BENCH_LANE=instant isolates
     // the agent from Next.js entirely, useful when comparing model and fx overhead.
     await page.evaluate((instant) => {
@@ -95,10 +159,10 @@ async function factoryRun(browser, run) {
       return window.factory.show("/", true);
     }, instant);
     await page.waitForFunction((instant) => document.querySelector("#preview")?.contentWindow?.location.pathname.startsWith(instant ? "/instant" : "/preview"), instant, { timeout: 120_000 });
-    await page.evaluate(async (file) => {
+    await page.evaluate(async ({ file, clean }) => {
       await window.factory.newChat();
-      await window.factory.exec(`rm -f ${JSON.stringify(file)}`);
-    }, FILE);
+      await window.factory.exec(clean ? `rm -rf ${JSON.stringify(clean)}` : `rm -f ${JSON.stringify(file)}`);
+    }, { file: FILE, clean: CLEAN });
     await page.evaluate(async (lean) => {
       const { TOOL_GROUPS, saveAgentConfig } = await import("/src/agentConfig.ts");
       // Locked file tools stay. BENCH_LEAN turns everything else off to match the local Claude
@@ -113,7 +177,7 @@ async function factoryRun(browser, run) {
       return { preset: window.factory.state.settings.preset, model: window.factory.state.settings.model, effort: window.factory.state.settings.effort };
     });
     const sendStartedAt = performance.now();
-    const turn = await within(page.evaluate(async ({ prompt, file, expected }) => {
+    const turn = await within(page.evaluate(async ({ prompt }) => {
       const f = window.factory;
       const start = performance.now();
       let firstTextAt, firstToolAt, modelDoneAt, busyEndAt;
@@ -145,12 +209,9 @@ async function factoryRun(browser, run) {
       const rejection = await f.send(prompt);
       sample();
       clearInterval(timer);
-      const content = await f.readFile(file);
       const at = (value) => value === undefined ? null : Math.round(value - start);
       return {
         rejection,
-        correct: content === expected,
-        actual: content,
         busyMs: at(busyEndAt),
         modelDoneMs: at(modelDoneAt),
         totalMs: Math.round(performance.now() - start),
@@ -160,7 +221,10 @@ async function factoryRun(browser, run) {
         modelUsage: f.state.chat.filter((item) => item.kind === "meta" && item.usage).map((item) => item.usage),
         chat: f.state.chat.map((item) => item.kind === "tool" ? `tool ${item.name} [${item.state}]` : `${item.kind}: ${String(item.text ?? "").slice(0, 300)}`),
       };
-    }, { prompt: PROMPT, file: FILE, expected: EXPECTED }));
+    }, { prompt: PROMPT }));
+    const contents = await page.evaluate(async (paths) => Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await window.factory.readFile(path)]))), CHECKS.map((check) => check.path));
+    const test = TEST_FILE ? await page.evaluate(async (file) => window.factory.exec(`bun test ${JSON.stringify(file)}`, 120_000), TEST_FILE) : null;
+    const errors = validate(contents, test);
     await Promise.all(responseReads);
     const network = requests.map((request) => ({
       url: new URL(request.url).pathname,
@@ -173,9 +237,9 @@ async function factoryRun(browser, run) {
       usage: request.usage,
       error: request.error,
     }));
-    return { runner: "factory", harness: "fx", run, startedAt, bootMs, settings, ...turn, network };
+    return { runner: "factory", harness: "fx", run, startedAt, bootMs, settings, ...turn, correct: errors.length === 0, actual: contents[FILE], validation: errors, test, network };
   } finally {
-    await page.evaluate((file) => window.factory?.exec(`rm -f ${JSON.stringify(file)}`), FILE).catch(() => {});
+    await page.evaluate(({ file, clean }) => window.factory?.exec(clean ? `rm -rf ${JSON.stringify(clean)}` : `rm -f ${JSON.stringify(file)}`), { file: FILE, clean: CLEAN }).catch(() => {});
     await page.close();
   }
 }
@@ -188,7 +252,7 @@ async function claudeRun(run, model) {
     "--model", model,
     "--effort", process.env.BENCH_EFFORT ?? "low",
     "--permission-mode", "bypassPermissions",
-    "--tools", "Write",
+    "--tools", TASK_ID === "small" ? "Write" : "default",
     "--no-session-persistence",
     "--disable-slash-commands",
     "--setting-sources", "",
@@ -226,7 +290,17 @@ async function claudeRun(run, model) {
   });
   clearTimeout(timer);
   const totalMs = elapsed(start);
-  const content = await readFile(join(cwd, FILE), "utf8").catch(() => null);
+  const contents = Object.fromEntries(await Promise.all(CHECKS.map(async (check) => [check.path, await readFile(join(cwd, check.path), "utf8").catch(() => null)])));
+  let test = null;
+  if (TEST_FILE) test = await new Promise((resolve) => {
+    const child = spawn(process.env.BUN_BIN ?? "bun", ["test", TEST_FILE], { cwd });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { output += chunk; });
+    child.on("error", (error) => resolve({ code: 1, output: String(error) }));
+    child.on("close", (code) => resolve({ code, output }));
+  });
+  const errors = validate(contents, test);
   await rm(cwd, { recursive: true, force: true });
   const at = (value) => value === undefined ? null : round(value - start);
   return {
@@ -237,10 +311,12 @@ async function claudeRun(run, model) {
     models: Object.keys(result?.modelUsage ?? {}),
     costUsd: result?.total_cost_usd ?? null,
     usage: result?.usage ?? null,
-    correct: content === EXPECTED,
-    actual: content,
+    correct: errors.length === 0,
+    actual: contents[FILE],
+    validation: errors,
+    test,
     result: result?.result ?? null,
-    error: code === 0 && !result?.is_error ? null : `Claude exited ${code}: ${result?.result ?? stderr.slice(-1000) ?? stdout.slice(-1000)}`,
+    error: code === 0 && result && !result.is_error ? null : `Claude exited ${code}: ${result?.result || stderr.slice(-1000) || stdout.slice(-1000)}`,
   };
 }
 
@@ -276,13 +352,13 @@ async function main() {
           : await claudeRun(run, arg("model", "sonnet"));
         results.push(result);
         console.log(JSON.stringify({ ...result, chat: undefined, actual: undefined, usage: undefined }, null, 2));
-        if (!result.correct) console.error(`Incorrect file. Expected ${JSON.stringify(EXPECTED)}, got ${JSON.stringify(result.actual)}`);
+        if (!result.correct) console.error(`Validation failed:\n${result.validation.join("\n")}`);
       }
     }
   } finally {
     await browser?.close();
   }
-  const report = { version: 1, createdAt: new Date().toISOString(), prompt: PROMPT, file: FILE, expected: EXPECTED, results };
+  const report = { version: 1, task: TASK_ID, createdAt: new Date().toISOString(), prompt: PROMPT, file: FILE, expected: EXPECTED, results };
   const path = join(output.pathname, `${report.createdAt.replaceAll(":", "-")}.json`);
   await writeFile(path, JSON.stringify(report, null, 2) + "\n");
   console.log(`\nReport: ${path}`);

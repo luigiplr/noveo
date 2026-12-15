@@ -2,7 +2,7 @@
 // Offered only when the Noveo Network extension or a paired Noveo Relay can make GitHub's
 // sign-in requests. Through gh's client it starts only after GITHUB_WARNING: opt-in, never on its own.
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useReachBlocked } from "@/deploy/reach";
@@ -66,7 +66,7 @@ export function GithubSignInStatus({ busy, code, error, cancel }: { busy: boolea
     <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
       <span>{code ? <>Enter the code <span className="font-mono text-foreground">{code}</span> at GitHub.</> : "Starting the sign-in…"}</span>
       <span className="flex shrink-0 gap-2">
-        {code && <Button size="inline" type="button" variant="quiet" onClick={() => void navigator.clipboard.writeText(code).then(() => toast("Code copied"), () => {})}>Copy</Button>}
+        {code && <Button size="inline" type="button" variant="quiet" onClick={() => void navigator.clipboard.writeText(code).then(() => toast.success("Code copied"), () => {})}>Copy</Button>}
         <Button size="inline" type="button" variant="quiet" onClick={cancel}>Cancel</Button>
       </span>
     </p>

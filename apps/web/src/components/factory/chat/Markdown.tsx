@@ -9,7 +9,8 @@ import {
   type SyntaxHighlighterProps,
 } from "@assistant-ui/react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Copy from "lucide-react/icons/copy";
 import { cn } from "@/ui/utils";
 import { highlight, highlighterReady, langOf, loadHighlighter } from "./highlight";
 

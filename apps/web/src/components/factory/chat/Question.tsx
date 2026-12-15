@@ -3,7 +3,7 @@
 // words; one question answers on a click. Typing in the composer and sending answers too
 // (factory.ts send). Stop cancels the turn and the card with it.
 import { useEffect, useRef, useState } from "react";
-import { MessageCircleQuestion } from "lucide-react";
+import MessageCircleQuestion from "lucide-react/icons/message-circle-question-mark";
 import { Button } from "@/components/ui/button";
 import { answerQuestion, DECIDE, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";

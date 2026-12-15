@@ -2,7 +2,14 @@
 // environment and state, and one action (Update, Promote, or Copy and Open). The default site is
 // highlighted. Underneath: Add a site, and the QR code of the default site's link.
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Plus, QrCode, RefreshCw, Settings2, Square } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Copy from "lucide-react/icons/copy";
+import ExternalLink from "lucide-react/icons/external-link";
+import Plus from "lucide-react/icons/plus";
+import QrCode from "lucide-react/icons/qr-code";
+import RefreshCw from "lucide-react/icons/refresh-cw";
+import Settings2 from "lucide-react/icons/settings-2";
+import Square from "lucide-react/icons/square";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cancelDeploy, canPromote } from "@/deploy";

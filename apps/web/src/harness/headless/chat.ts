@@ -121,7 +121,7 @@ export async function sendHeadless(
   if (images.length) return `${CLIS[id].name} image attachments aren't supported in this preview yet.`;
   if (!routeFor(id)) return `Connect ${connectName(id)} or a gateway in Settings first.`;
   if (!getState().linuxReady) return "Linux is still booting; one moment.";
-  if (!harnessState().installed[id]) return `Download ${CLIS[id].name} from its native terminal tab first.`;
+  if (id !== "pi" && !harnessState().installed[id]) return `Download ${CLIS[id].name} from its native terminal tab first.`;
 
   const session = sessionOf(key);
   const generation = ++session.generation;
@@ -135,15 +135,17 @@ export async function sendHeadless(
   const diagnostics: string[] = [];
 
   try {
-    const prepared = prepareCli(id);
+    const prepared = id === "pi" ? Promise.resolve() : prepareCli(id);
     const route = routeFor(id)!;
     let launch = await launchFor(id, route, startModel(id));
     launch = await import("../mcpServers").then((m) => m.withMcpServers(id, launch));
-    void ensureTools(id).catch(() => {});
+    if (id !== "pi") void ensureTools(id).catch(() => {});
     await prepared;
     holdSnapshots();
     const args = headlessCommand(id, launch.args, promptWithFiles(text, files), session.started);
-    const process = await spawnProgram(cliBin(CLIS[id]), args, { cwd: APP_DIR, env: { ...CLIS[id].env, ...launch.env } });
+    const process = id === "pi"
+      ? await import("../worker/piWebContainerProcess").then((m) => m.spawnPiWebContainer({ args, env: launch.env, providers: launch.providers, prompt: promptWithFiles(text, files), resume: session.started }))
+      : await spawnProgram(cliBin(CLIS[id]), args, { cwd: APP_DIR, env: { ...CLIS[id].env, ...launch.env } });
     session.running = process;
     session.started = true;
 

@@ -2,7 +2,11 @@
 // details in All projects handles its own. Search, writes and cross-tab updates are local; only
 // the explicitly labelled cleanup pass uses the selected model.
 import { useEffect, useState, type ReactNode } from "react";
-import { Brain, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import Brain from "lucide-react/icons/brain";
+import Pencil from "lucide-react/icons/pencil";
+import Plus from "lucide-react/icons/plus";
+import Sparkles from "lucide-react/icons/sparkles";
+import Trash2 from "lucide-react/icons/trash";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,14 +86,14 @@ function MemoryManager({ projectId, scope, controls }: { projectId: string; scop
     setSaving(true);
     try {
       await saveMemory({ text, scope, projectId });
-      toast("Memory saved.");
+      toast.success("Memory saved");
     } catch (e) { setDraft(text); toast.error((e as Error).message); } finally { setSaving(false); }
   }
 
   async function tidy() {
     const settings = getState().settings;
     const route = routeOf(settings);
-    if (!route) { toast.error("Choose a model before tidying memories."); return; }
+    if (!route) { toast.error("Choose a model before tidying memories"); return; }
     setTidying(true);
     try {
       const [{ dreamMemories }, { askSmall }] = await Promise.all([import("@/agentMemory/dream"), import("@/agent")]);
@@ -152,7 +156,7 @@ function MemoryManager({ projectId, scope, controls }: { projectId: string; scop
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setClearOpen(false)}>Keep</Button>
-            <Button variant="destructive" onClick={() => { void clearAgentMemories(projectId, scope).then(() => { setClearOpen(false); toast("Memories cleared."); }).catch((e) => toast.error(e.message)); }}>Clear memories</Button>
+            <Button variant="destructive" onClick={() => { void clearAgentMemories(projectId, scope).then(() => { setClearOpen(false); toast.success("Memories cleared"); }).catch((e) => toast.error(e.message)); }}>Clear memories</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -167,7 +171,7 @@ function MemoryRow({ memory, projectId }: { memory: AgentMemory; projectId: stri
 
   async function save() {
     setBusy(true);
-    try { await editMemory(memory.id, draft, projectId); setEditing(false); toast("Memory updated."); }
+    try { await editMemory(memory.id, draft, projectId); setEditing(false); toast.success("Memory updated"); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -194,7 +198,7 @@ function MemoryRow({ memory, projectId }: { memory: AgentMemory; projectId: stri
       </ItemContent>
       <ItemActions className="gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100">
         <Button variant="ghost" size="icon" className="size-7" title="Edit memory" aria-label="Edit memory" onClick={() => { setDraft(memory.text); setEditing(true); }}><Pencil /></Button>
-        <Button variant="ghost" size="icon" className="size-7 text-destructive hover:text-destructive" title="Delete memory" aria-label="Delete memory" onClick={() => { void forgetMemory(memory.id, projectId).then(() => toast("Memory deleted.")).catch((e) => toast.error(e.message)); }}><Trash2 /></Button>
+        <Button variant="ghost" size="icon" className="size-7 text-destructive hover:text-destructive" title="Delete memory" aria-label="Delete memory" onClick={() => { void forgetMemory(memory.id, projectId).then(() => toast.success("Memory deleted")).catch((e) => toast.error(e.message)); }}><Trash2 /></Button>
       </ItemActions>
     </Item>
   );

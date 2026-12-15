@@ -2,7 +2,8 @@
 // Opening it pins and fetches the package (prepareInstall: npm's integrity or the commit's tree)
 // and shows exactly that version. Nothing installs until Install is pressed.
 import { useState } from "react";
-import { ShieldCheck, TriangleAlert } from "lucide-react";
+import ShieldCheck from "lucide-react/icons/shield-check";
+import TriangleAlert from "lucide-react/icons/triangle-exclamation-point";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

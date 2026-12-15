@@ -53,7 +53,7 @@ async function tokens(ps: OAuthProvider[]) {
  * (names of variables only; providers of its own already there are kept). `model` is a model to
  * start with when nothing else would give pi one.
  */
-export async function piSignIns(): Promise<{ env: Record<string, string>; model: string | null }> {
+export async function piSignIns(): Promise<{ env: Record<string, string>; model: string | null; providers: Record<string, unknown> }> {
   const got = await tokens(signInsFor("pi"));
   const env: Record<string, string> = {};
   const providers: Record<string, unknown> = {};
@@ -74,7 +74,7 @@ export async function piSignIns(): Promise<{ env: Record<string, string>; model:
     model ??= ids[0] ? `${providerId(p)}/${ids[0]}` : null;
   }
   await writePiModels(providers);
-  return { env, model };
+  return { env, model, providers };
 }
 
 // Merges Noveo's providers into pi's models.json: its own "noveo-…" entries replaced, the person's

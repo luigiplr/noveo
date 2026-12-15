@@ -2,7 +2,7 @@
 // instead (relay.ts announces it): why, in a sentence, and the two ways to connect, set up right
 // here (NetworkWays.tsx). Once one works it says so, and the agent can try again.
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import Check from "lucide-react/icons/check";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RELAY_EVENT, relayHealthy, relayPair } from "@/relay";

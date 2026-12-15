@@ -3,7 +3,10 @@
 // finished steps into one row and scrolls past about eight rows, keeping the current step in
 // view. Gone once a finished turn has every item done.
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronRight, Circle, ListChecks } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import Circle from "lucide-react/icons/circle";
+import ListChecks from "lucide-react/icons/list-checks";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { useFactory } from "@/ui/factory";

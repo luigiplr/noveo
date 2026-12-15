@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Trash2 } from "lucide-react";
+import ExternalLink from "lucide-react/icons/external-link";
+import Trash2 from "lucide-react/icons/trash";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/deploy/publishPlan";
 import { Spinner } from "@/components/ui/spinner";

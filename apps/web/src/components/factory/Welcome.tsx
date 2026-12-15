@@ -8,7 +8,7 @@
 // in the kv store.
 import type { SettingsPage } from "./SettingsDialog";
 import { lazy, Suspense, useSyncExternalStore } from "react";
-import { CircleHelp } from "lucide-react";
+import CircleHelp from "lucide-react/icons/circle-question-mark";
 import { kv } from "@/ui/kv";
 import { codeInHash } from "@/collab/code";
 import { registerSlashCommand } from "./chat/commands";

@@ -1,7 +1,7 @@
 // Joining someone's session (from the project menu, the welcome, or a /join link), and leaving
 // one: keep a copy as your own project, or close it.
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import Check from "lucide-react/icons/check";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, NO_AUTOFILL } from "@/components/ui/input";

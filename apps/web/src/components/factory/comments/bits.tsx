@@ -1,7 +1,8 @@
 // Small pieces the comments views share: an author's avatar, a pin's bubble, the state chip,
 // and a clock that ticks the "5m" times along.
 import { useEffect, useState } from "react";
-import { Check, LoaderCircle } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import LoaderCircle from "lucide-react/icons/loader-circle";
 import { cn } from "@/ui/utils";
 import type { Author, Thread } from "@/comments/model";
 import { stateOf } from "@/comments/model";

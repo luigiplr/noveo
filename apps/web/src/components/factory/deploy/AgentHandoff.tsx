@@ -1,7 +1,9 @@
 // "Use your agent" in Publish: the project as a .zip in Downloads and a prompt on the clipboard
 // for the visitor's own coding agent (src/deploy/handoff.ts). Nothing leaves this browser.
 import { useState } from "react";
-import { Check, Copy, Download } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Copy from "lucide-react/icons/copy";
+import Download from "lucide-react/icons/download";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

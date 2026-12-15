@@ -13,16 +13,20 @@ const packs = {
   pi: { version: "1", base: "/harness/pi-1/", parts: 1 },
 };
 
-function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 } } = {}) {
-  const fetched = [];
+function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hold = false } = {}) {
+  const fetched = [], held = [];
   const cache = new Map(cached.map((u) => [u, "old"]));
   const self = { location: { origin: ORIGIN }, navigator: { storage: { estimate: async () => storage } }, diskWarm: async () => {} };
   const ctx = {
-    self, URL, Map, Set, Promise, Array, Object, Number, Error,
-    fetch: async (input) => {
+    self, URL, Map, Set, Promise, Array, Object, Number, Error, AbortController,
+    fetch: async (input, init) => {
       const path = new URL(typeof input === "string" ? input : input.url, ORIGIN).pathname;
       fetched.push(path);
       const body = path === "/harness/index.json" ? JSON.stringify(packs) : path.startsWith("/harness/") ? `part ${path}` : null;
+      if (hold && path !== "/harness/index.json") await new Promise((resolve, reject) => {
+        held.push(resolve);
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
       const res = new Response(body ?? "no", { status: body ? 200 : 404 });
       Object.defineProperty(res, "type", { value: "basic" });
       return res;
@@ -35,7 +39,7 @@ function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 } } = 
     }) },
   };
   runInNewContext(readFileSync(new URL("../public/harness-sw.js", import.meta.url), "utf8"), ctx);
-  return { self, fetched, cache };
+  return { self, fetched, cache, release: () => held.splice(0).forEach((r) => r()) };
 }
 
 const part = (p) => `${ORIGIN}${p}`;
@@ -65,6 +69,20 @@ test("a warm fetches the chosen harness first, skips kept parts and drops old ve
   await self.harnessWarm(["claude", "codex"]);
   assert.deepEqual(fetched, ["/harness/index.json", "/harness/claude-2/0", "/harness/claude-2/1"]);
   assert.deepEqual([...cache.keys()].sort(), [part("/harness/claude-2/0"), part("/harness/claude-2/1"), part("/harness/pi-1/0")]);
+});
+
+test("a new choice jumps the queue of a warm already running", async () => {
+  const w = worker({ hold: true });
+  const warming = w.self.harnessWarm([]);
+  while (!w.fetched.includes("/harness/claude-2/0")) await new Promise((r) => setTimeout(r, 0));
+  assert.equal(w.self.harnessWarm(["pi"], true), warming);
+  w.release();
+  while (w.fetched.length < 3) await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(w.fetched, ["/harness/index.json", "/harness/claude-2/0", "/harness/pi-1/0"]);
+  w.release();
+  while (w.fetched.length < 4) await new Promise((r) => setTimeout(r, 0));
+  w.release();
+  await warming;
 });
 
 test("with storage tight, only the chosen harnesses are warmed", async () => {

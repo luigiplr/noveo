@@ -2,7 +2,16 @@ import { useState } from "react";
 import { projectName } from "@/projectNames";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, type LucideIcon } from "lucide-react";
+import Archive from "lucide-react/icons/archive";
+import FolderInput from "lucide-react/icons/folder-input";
+import GitBranch from "lucide-react/icons/git-branch";
+import Globe from "lucide-react/icons/globe";
+import LayoutGrid from "lucide-react/icons/layout-grid";
+import LayoutTemplate from "lucide-react/icons/layout-template";
+import Link2 from "lucide-react/icons/link-2";
+import Plug from "lucide-react/icons/plug";
+import Sparkles from "lucide-react/icons/sparkles";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";

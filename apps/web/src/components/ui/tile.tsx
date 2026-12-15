@@ -3,7 +3,7 @@
 // A tile is one fixed height, so its icon stays centred beside a title and description
 // (Item's media otherwise moves to the top when there is a description).
 import * as React from "react"
-import { ArrowUpRight } from "lucide-react"
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
 import { Item } from "@/components/ui/item"
 import { cn } from "@/ui/utils"
 

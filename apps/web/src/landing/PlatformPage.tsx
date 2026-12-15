@@ -4,7 +4,17 @@
 // one three.js renderer (platformScenes.js), loaded after the page has painted; without WebGL the
 // page reads the same, the logo drawn plainly. "Start" opens the app with the stack picked.
 // A server component: only PlatformIslands.tsx (the scenes' mount, the browser's name) ships JavaScript.
-import { Archive, FolderInput, GitBranch, Globe, LayoutGrid, LayoutTemplate, Link2, Plug, Sparkles, Upload, type LucideIcon } from "lucide-react";
+import Archive from "lucide-react/icons/archive";
+import FolderInput from "lucide-react/icons/folder-input";
+import GitBranch from "lucide-react/icons/git-branch";
+import Globe from "lucide-react/icons/globe";
+import LayoutGrid from "lucide-react/icons/layout-grid";
+import LayoutTemplate from "lucide-react/icons/layout-template";
+import Link2 from "lucide-react/icons/link-2";
+import Plug from "lucide-react/icons/plug";
+import Sparkles from "lucide-react/icons/sparkles";
+import Upload from "lucide-react/icons/upload";
+import type { LucideIcon } from "lucide-react";
 import { siGithub } from "simple-icons";
 import { Mark } from "@/components/factory/Mark";
 import { CSS } from "./landingCss";

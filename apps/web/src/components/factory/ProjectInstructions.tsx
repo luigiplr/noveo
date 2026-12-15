@@ -1,7 +1,7 @@
 // "Project instructions": one text per project that every agent reads (src/projectInstructions.ts).
 // Edited inside the project's details in All projects (ProjectSettings.tsx).
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import Check from "lucide-react/icons/check";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useFactory } from "@/ui/factory";

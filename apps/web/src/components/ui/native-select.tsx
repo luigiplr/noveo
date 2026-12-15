@@ -2,7 +2,7 @@
 // can fill a row (the wrapper is w-fit upstream).
 import * as React from "react"
 import { cn } from "@/ui/utils"
-import { ChevronDownIcon } from "lucide-react"
+import ChevronDownIcon from "lucide-react/icons/chevron-down";
 
 function NativeSelect({
   className,

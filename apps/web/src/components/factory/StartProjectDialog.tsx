@@ -34,7 +34,7 @@ function Start({ from }: { from: ProjectKind }) {
     setBusy(true);
     createProjectOfKind(kind).then(
       () => projectChosen(),
-      (e: unknown) => { console.error("[factory] start a project", e); toast("The project couldn't be made. Try again."); setBusy(false); },
+      (e: unknown) => { console.error("[factory] start a project", e); toast.error("The project couldn't be made", { description: "Try again." }); setBusy(false); },
     );
   };
   return (

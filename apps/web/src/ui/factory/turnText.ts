@@ -3,6 +3,7 @@
 import type { ModelTrouble } from "@/modelRetry";
 import { presetOf, type ModelSettings } from "../settings";
 import { oauthOf } from "../oauth";
+import { modelLabel } from "../modelNames";
 
 
 /** v0id-browser's tools (src/mcp/browserServer.ts) that act on the panel with the cursor. */
@@ -88,6 +89,12 @@ export function troubleText(t: ModelTrouble, s: ModelSettings): string {
 export function explain(err: string, s: ModelSettings): string {
   const blocked = err.match(/[\w.-]+(?::\d+)? doesn't allow requests from a browser tab\./);
   if (blocked) return `${blocked[0]} Pick another model source in Settings.`;
+  // libfx reports a reply cut off by the provider's safety filter (OpenAI's finish_reason
+  // "content_filter", which Anthropic's stop_reason "refusal" maps to) as a bare code.
+  if (/\bContentFiltered\b/.test(err)) {
+    const model = s.model ? ` ${modelLabel(s.model)}` : "";
+    return `${presetOf(s.preset).label}${model} stopped the reply because its safety filter flagged it. Nothing went wrong on your side. Retry, reword the request, or pick another model.`;
+  }
   if (err.includes("HostStreamFailed") || /Failed to fetch|NetworkError/i.test(err)) {
     if (s.preset === "gateway") return "The model request failed. Check the AI Gateway key in Settings.";
     let host = s.baseUrl;

@@ -2,7 +2,10 @@
 // Sign in (BackendSignIn.tsx) or paste a token; either stays in this browser
 // (src/backend/credential.ts), and src/backend/connect.ts does the rest.
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, ExternalLink, LogOut } from "lucide-react";
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
+import Check from "lucide-react/icons/check";
+import ExternalLink from "lucide-react/icons/external-link";
+import LogOut from "lucide-react/icons/log-out";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -190,7 +193,7 @@ function Connect() {
         if (!p) { setStep("Creating the project"); p = await neon.createNeonProject(token, name.trim(), org || undefined); }
         await connectNeon(token, { provider, id: p.id, name: p.name }, setStep);
       }
-      toast(`${PROVIDER_LABEL[provider]} is connected.`);
+      toast.success(`${PROVIDER_LABEL[provider]} is connected`);
     } catch (e) {
       if (!ctl.signal.aborted) setError((e as Error).message);
     } finally {

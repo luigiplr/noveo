@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, ShieldCheck } from "lucide-react";
+import FolderOpen from "lucide-react/icons/folder-open";
+import ShieldCheck from "lucide-react/icons/shield-check";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";

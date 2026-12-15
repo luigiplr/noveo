@@ -4,7 +4,14 @@
 // are taught by tooltips and the menu; the tmux keys (Ctrl-b, then…) work for those who know them.
 import { createContext, Fragment, use, useCallback, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import type { IDockviewHeaderActionsProps, IDockviewPanelHeaderProps } from "dockview-react";
-import { ChevronDown, Columns2, Eraser, Keyboard, Plus, RotateCw, Rows2, X } from "lucide-react";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import Columns2 from "lucide-react/icons/columns-2";
+import Eraser from "lucide-react/icons/eraser";
+import Keyboard from "lucide-react/icons/keyboard";
+import Plus from "lucide-react/icons/plus";
+import RotateCw from "lucide-react/icons/rotate-cw";
+import Rows2 from "lucide-react/icons/rows-2";
+import X from "lucide-react/icons/x";
 import { restartPreview, useFactory } from "@/ui/factory";
 import type * as D from "@/ui/termDock";
 import { HEALTH } from "./DevServerPane";

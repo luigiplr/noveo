@@ -6,7 +6,8 @@
 // the top of the right, and Back with the action pinned to the bottom at one height, so moving
 // between steps doesn't resize it. On a narrow screen it falls back to the bar. A rail's `picture`
 // stays across every step (one scene that changes with them); a step's own picture replaces it.
-import { ArrowLeft, Check } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import Check from "lucide-react/icons/check";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/ui/utils";
 

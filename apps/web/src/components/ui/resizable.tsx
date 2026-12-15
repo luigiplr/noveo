@@ -1,5 +1,5 @@
 import { cn } from "@/ui/utils"
-import { GripVerticalIcon } from "lucide-react"
+import GripVerticalIcon from "lucide-react/icons/grip-vertical";
 import * as ResizablePrimitive from "react-resizable-panels"
 
 function ResizablePanelGroup({

@@ -1,7 +1,8 @@
 // An update that asks for more than was granted: what's new, what it keeps, and the choice.
 // Until Update is pressed the installed version keeps running (src/plugins/store.ts pending).
 import { useState } from "react";
-import { Check, Plus } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Plus from "lucide-react/icons/plus";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

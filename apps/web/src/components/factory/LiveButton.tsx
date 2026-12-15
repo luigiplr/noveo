@@ -1,6 +1,6 @@
 // The preview toolbar's live sites: the page you're on, opened on any site the project is
 // published to (same path), each with its environment. Shown once something is live.
-import { Globe } from "lucide-react";
+import Globe from "lucide-react/icons/globe";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

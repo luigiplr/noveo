@@ -3,7 +3,18 @@
 // the package's page in place; Install there opens the permission sheet. Opened from the top
 // bar, Settings › Packages and install links (src/plugins/ui.ts).
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Blocks, Check, FileText, LayoutTemplate, Palette, Puzzle, RefreshCw, Search, Sparkles, SquareSlash, type LucideIcon } from "lucide-react";
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
+import Blocks from "lucide-react/icons/blocks";
+import Check from "lucide-react/icons/check";
+import FileText from "lucide-react/icons/file-text";
+import LayoutTemplate from "lucide-react/icons/layout-template";
+import Palette from "lucide-react/icons/palette";
+import Puzzle from "lucide-react/icons/puzzle";
+import RefreshCw from "lucide-react/icons/refresh-cw";
+import Search from "lucide-react/icons/search";
+import Sparkles from "lucide-react/icons/sparkles";
+import SquareSlash from "lucide-react/icons/square-slash";
+import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";

@@ -160,6 +160,7 @@ These are built from shadcn parts for patterns the app repeats.
 
 - One primary button per view. Secondary actions are `outline` or `ghost`.
 - Errors sit next to what failed (`FieldError`), name the problem and say what to do. A toast is for something that happened elsewhere or in the background.
+- Toasts come from one stack (`Toaster` in `sonner.tsx`, mounted once in `App`): bottom-right, under the tabs on a phone, three at a time. Call `toast()` from sonner, never `toast.custom`. A title alone is a one-line toast; add a `description` and it becomes a card with an icon tile, the buttons under the text and a close button. `toast.success` when something finished, `toast.error` when it failed, `toast.promise` (or `loading` then the same `id`) for background work. An ask passes `askIcon` or `questionIcon` (`src/ui/toastIcons.tsx`). Titles are short and end without a period.
 - Hover, focus-visible, disabled, loading and empty states are part of the component, not an extra. Focus is the `ring` token.
 - Motion is short and eases out, and stops under `prefers-reduced-motion` unless it carries meaning (a spinner).
 - Copy follows AGENTS.md: short and human, labels a few words, no explanations in parentheses.

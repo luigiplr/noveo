@@ -2,7 +2,9 @@
 // panel a must fix brings up before publishing, the quiet line otherwise, and "Fix with the
 // agent", which sends the findings to the chat (src/security/report.ts fixMessage).
 import { useEffect, useState } from "react";
-import { ChevronDown, ShieldAlert, ShieldCheck } from "lucide-react";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import ShieldAlert from "lucide-react/icons/shield-exclamation-point";
+import ShieldCheck from "lucide-react/icons/shield-check";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fixMessage, LEVEL_LABEL, summary, where } from "@/security/report";

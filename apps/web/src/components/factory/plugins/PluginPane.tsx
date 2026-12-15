@@ -2,7 +2,7 @@
 // first time the tab shows (src/plugins/paneHost.ts) and kept while the package stays on. It gets
 // the host's theme and Noveo's tokens, again whenever light or dark changes.
 import { useEffect, useRef, useState } from "react";
-import { TriangleAlert } from "lucide-react";
+import TriangleAlert from "lucide-react/icons/triangle-exclamation-point";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { PluginPane as Pane } from "@/plugins/contributions";

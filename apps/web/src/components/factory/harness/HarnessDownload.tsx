@@ -1,6 +1,6 @@
 // Above the composer: what stopped a CLI's download, with Try again. While it runs, its progress
 // shows on the harness button and in its menu (HarnessMenu), which lists it as ready when done.
-import { X } from "lucide-react";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { CLIS } from "@/harness/catalog";

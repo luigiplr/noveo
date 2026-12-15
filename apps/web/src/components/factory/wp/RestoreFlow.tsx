@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Archive, Check, Circle, Upload, X } from "lucide-react";
+import AlertTriangle from "lucide-react/icons/triangle-exclamation-point";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import Archive from "lucide-react/icons/archive";
+import Check from "lucide-react/icons/check";
+import Circle from "lucide-react/icons/circle";
+import Upload from "lucide-react/icons/upload";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";

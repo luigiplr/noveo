@@ -3,7 +3,7 @@
 // marked as an example, with a line that fills until the next. At Tablet or Phone size it is
 // the device itself (DeviceChrome) with the examples on its screen, where the app will show.
 import { useEffect, useRef } from "react";
-import { Sparkle } from "lucide-react";
+import Sparkle from "lucide-react/icons/sparkle";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/ui/utils";
 import { useIdleExample } from "./idleExample";

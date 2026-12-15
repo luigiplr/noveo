@@ -5,7 +5,10 @@
 import { useEffect, useState } from "react";
 import { clearPendingLink, pendingLink } from "@/plugins/deepLink";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { AppWindow, Check, Smartphone, type LucideIcon } from "lucide-react";
+import AppWindow from "lucide-react/icons/app-window";
+import Check from "lucide-react/icons/check";
+import Smartphone from "lucide-react/icons/smartphone";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { projectKinds, type ProjectKind } from "@/kinds";
 import { isMobileKind } from "@/ui/previewDevice";

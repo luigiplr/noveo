@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { siGithub, siGoogle } from "simple-icons";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import KeyRound from "lucide-react/icons/key-round";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MARKS } from "@/components/factory/providerMarks";

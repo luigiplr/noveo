@@ -2,7 +2,9 @@
 // resolved or all; this page or every page) and for comment mode (C), where a thread can be
 // jumped to and a page's open ones handed to the agent at once.
 import { useState } from "react";
-import { MessageSquarePlus, MessagesSquare, WandSparkles } from "lucide-react";
+import MessageSquarePlus from "lucide-react/icons/message-square-plus";
+import MessagesSquare from "lucide-react/icons/messages-square";
+import WandSparkles from "lucide-react/icons/wand-sparkles";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

@@ -1,7 +1,7 @@
 // An extension asks for a key: a card above the composer, like the agent's questions. The value
 // is saved in the project's .env.local and handed to that extension (src/plugins/secretRequests.ts).
 import { useEffect, useState } from "react";
-import { KeyRound } from "lucide-react";
+import KeyRound from "lucide-react/icons/key-round";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { SecretInput } from "@/components/ui/secret-input";

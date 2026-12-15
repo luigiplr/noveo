@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { CircleAlert, ExternalLink } from "lucide-react";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import ExternalLink from "lucide-react/icons/external-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

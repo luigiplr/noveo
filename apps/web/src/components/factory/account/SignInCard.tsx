@@ -2,7 +2,7 @@
 // (each a popup, so it starts from the click), and the rest (email, passkey) in Settings.
 // An account is only for Pro's hosting and credits; the card says so, and nothing else asks.
 import { toast } from "sonner";
-import { ChevronRight } from "lucide-react";
+import ChevronRight from "lucide-react/icons/chevron-right";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { signInSocial } from "@/account/signIn";

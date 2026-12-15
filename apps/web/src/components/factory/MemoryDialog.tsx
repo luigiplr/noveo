@@ -80,7 +80,7 @@ export function MemoryDialogs() {
       await restart();
     } catch (e) {
       setRestarting(false);
-      toast.error("Couldn't restart the virtual machine.", { description: e instanceof Error ? e.message : undefined });
+      toast.error("Couldn't restart the virtual machine", { description: e instanceof Error ? e.message : undefined });
     }
   }
 

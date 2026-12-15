@@ -2,7 +2,7 @@
 // needs no key. Exa and Tavily take a sign-in (src/mcp/searchSignIn.ts) or a pasted key. Both
 // stay in this browser only.
 import { useEffect, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";

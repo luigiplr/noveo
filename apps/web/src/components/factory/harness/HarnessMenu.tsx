@@ -4,7 +4,8 @@
 // and a download shows its progress there (the chevron shimmers while it runs). With a CLI
 // picked, the composer's model menu (chat/ModelPicker.tsx) lists that CLI's models (CliModels).
 import { useEffect, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -32,7 +33,7 @@ export function useHarness() {
       if (current === "fx" && isCli(id)) stopFx(); // an fx turn would keep running beside the CLI
       const before = harnessState().all;
       preferHarness(projectId, id);
-      toast(`Switched to ${harnessName(id)}`, { description: "New projects start with it too.", action: { label: "Undo", onClick: () => preferHarness(projectId, from, before) } });
+      toast.success(`Switched to ${harnessName(id)}`, { description: "New projects start with it too.", action: { label: "Undo", onClick: () => preferHarness(projectId, from, before) } });
     }
     if (isCli(id)) showChat();
   };
@@ -61,7 +62,7 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
   const cliRow = (id: CliId) => {
     const c = CLIS[id];
     const route = routeFor(id);
-    const installed = !!s.installed[id];
+    const installed = id === "pi" || !!s.installed[id];
     const on = current === id;
     if (s.download?.id === id) {
       const pct = Math.min(100, Math.round((s.download.bytes / s.download.total) * 100));
@@ -81,7 +82,7 @@ export function HarnessPicker({ onOpenSettings, place = "tab" }: { onOpenSetting
     }
     const failed = s.error?.id === id;
     // No "connect" here: a harness that can't reach a model yet says so in its pane once picked.
-    const note = !installed ? (failed ? "Didn’t download" : mb(downloadSize(id))) : route ? `Ready · ${route.label}` : "Ready";
+    const note = id === "pi" ? (route ? `Browser worker · ${route.label}` : "Browser worker") : !installed ? (failed ? "Didn’t download" : mb(downloadSize(id))) : route ? `Ready · ${route.label}` : "Ready";
     const body = (
       <>
         <HarnessMark id={id} on={on} />

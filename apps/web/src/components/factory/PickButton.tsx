@@ -1,7 +1,7 @@
 // Visual edit: the preview toolbar's picker toggle (the picked element's chip is PickChip.tsx,
 // with the Chat, so assistant-ui stays out of the app's first chunk).
 // The picker itself (src/ui/inspect.ts, with bippy) loads on the first press.
-import { SquareDashedMousePointer } from "lucide-react";
+import SquareDashedMousePointer from "lucide-react/icons/square-dashed-mouse-pointer";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFactory } from "@/ui/factory";

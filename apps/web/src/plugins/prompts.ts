@@ -10,7 +10,7 @@
 import { parse as parseYaml } from "yaml";
 // A named import: `import("lucide-react")` keeps every icon, and the bundler then puts all of
 // them in a chunk every page loads, the landing page included.
-import { FileText } from "lucide-react";
+import FileText from "lucide-react/icons/file-text";
 import { activePlugins } from "./active";
 import { slugOf, textOf } from "./partFiles";
 import type { PluginStore } from "./store";

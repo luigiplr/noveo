@@ -3,7 +3,14 @@
 // there, or onto "Projects" in the breadcrumb to take it out. Covers come from each project's
 // checkpoints (src/ui/checkpoints.ts).
 import { useEffect, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
-import { Folder, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
+import Folder from "lucide-react/icons/folder";
+import FolderInput from "lucide-react/icons/folder-input";
+import FolderPlus from "lucide-react/icons/folder-plus";
+import MoreHorizontal from "lucide-react/icons/ellipsis";
+import Pencil from "lucide-react/icons/pencil";
+import Plus from "lucide-react/icons/plus";
+import Settings2 from "lucide-react/icons/settings-2";
+import Trash2 from "lucide-react/icons/trash";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {

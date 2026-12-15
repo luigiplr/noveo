@@ -4,10 +4,11 @@
 // so it shows while the tab is in the background, and a click focuses the tab and runs its
 // action. Without a Service Worker it falls back to `new Notification`.
 //
-// Permission is never asked on load. askToNotify() offers it in a toast ("Notify me when
+// Permission is never asked on load. askToNotify() offers it in a toast ("Notify you when
 // it's done?") at a moment it makes sense: a long turn, a deploy. Only Allow asks the browser.
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { askIcon, questionIcon } from "@/ui/toastIcons";
 
 type NotifyKind = "done" | "question" | "error" | "info";
 /** What a click does: open a URL (a deploy), and/or run something in the page. */
@@ -28,8 +29,6 @@ export type NotifyOptions = {
 };
 export type Asked = "turn" | "deploy";
 
-/** notify()'s own sonner stack (<Toaster id={TOASTER_ID} />), apart from any other Toaster in the app. */
-export const TOASTER_ID = "v0id-notify";
 const ICON = "/noveo-mark.png";
 const BADGE = "/noveo-badge.png";
 const SAME_TAG_MS = 3000;
@@ -76,10 +75,10 @@ function openUrl(url: string) {
 
 function showToast(o: NotifyOptions) {
   const a = o.action;
-  const fn = o.kind === "error" ? toast.error : o.kind === "done" ? toast.success : o.kind === "question" ? toast.warning : toast;
+  const fn = o.kind === "error" ? toast.error : o.kind === "done" ? toast.success : toast;
   fn(o.title, {
     id: o.tag ? `v0id:${o.tag}` : undefined,
-    toasterId: TOASTER_ID,
+    icon: o.kind === "question" ? questionIcon : undefined,
     description: o.body,
     duration: o.kind === "question" ? 15_000 : 6000,
     action: a && (a.url || a.run) ? { label: a.label ?? (a.url ? "Open" : "Show"), onClick: () => { if (a.url) openUrl(a.url); a.run?.(); } } : undefined,
@@ -179,10 +178,10 @@ let prompting = false;
 export function askToNotify(_why: Asked) {
   if (!supported() || Notification.permission !== "default" || pref.asked || prompting) return;
   prompting = true;
-  toast("Notify me when it's done?", {
-    description: "So you can switch tabs while the agent works. Your browser will ask to allow notifications next.",
+  toast("Notify you when it's done?", {
+    description: "Switch tabs while fx works. Your browser asks next.",
     id: "v0id:ask",
-    toasterId: TOASTER_ID,
+    icon: askIcon,
     duration: Infinity,
     action: { label: "Allow", onClick: () => void answerPrompt(true) },
     cancel: { label: "Not now", onClick: () => void answerPrompt(false) },

@@ -6,7 +6,8 @@
 // picture over each: the warning, the network (its wall gone once Noveo is connected), and the
 // sign-in itself going between the two tabs.
 import { useEffect, useState } from "react";
-import { Check, ExternalLink } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ExternalLink from "lucide-react/icons/external-link";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { EXTENSION_OFFERED, extensionPresent } from "@/extension";

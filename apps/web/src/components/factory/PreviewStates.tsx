@@ -2,7 +2,10 @@
 // start (with the disk's repair, save and reset), a build error, the agent at work, an empty
 // page, a stopped preview, and nothing built yet.
 import { useState } from "react";
-import { Check, ChevronRight, CircleAlert, RotateCw } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import RotateCw from "lucide-react/icons/rotate-cw";
 import { BootLogView } from "./BootLog";
 import { Button } from "@/components/ui/button";
 import { reload, repairDisk, resetLinux, restartPreview, saveProjects, takeDiskHere, useFactory, type BootStep } from "@/ui/factory";

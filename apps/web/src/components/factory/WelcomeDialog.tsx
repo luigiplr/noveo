@@ -6,7 +6,12 @@
 // to a small CSS picture. Loaded lazily by Welcome.tsx; the app (and Linux) keeps starting behind it.
 import type { SettingsPage } from "./SettingsDialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, KeyRound } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Check from "lucide-react/icons/check";
+import ChevronLeft from "lucide-react/icons/chevron-left";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import KeyRound from "lucide-react/icons/key-round";
 import useEmblaCarousel from "embla-carousel-react";
 import Fade from "embla-carousel-fade";
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, Tabs as TabsPrimitive } from "radix-ui";

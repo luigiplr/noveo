@@ -1,7 +1,9 @@
 import * as React from "react"
 import { cn } from "@/ui/utils"
 import { usePortalContainer } from "@/ui/portalContainer"
-import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
+import CheckIcon from "lucide-react/icons/check";
+import ChevronRightIcon from "lucide-react/icons/chevron-right";
+import CircleIcon from "lucide-react/icons/circle";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 function DropdownMenu({

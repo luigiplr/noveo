@@ -1,7 +1,10 @@
 // Messages waiting for the turn to end, above the composer: each can be taken back to edit or removed.
 import { createContext, useContext } from "react";
 import { ComposerPrimitive, QueueItemPrimitive, useAuiState } from "@assistant-ui/react";
-import { CornerDownRight, Paperclip, Pencil, X } from "lucide-react";
+import CornerDownRight from "lucide-react/icons/corner-down-right";
+import Paperclip from "lucide-react/icons/paperclip";
+import Pencil from "lucide-react/icons/pencil";
+import X from "lucide-react/icons/x";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 

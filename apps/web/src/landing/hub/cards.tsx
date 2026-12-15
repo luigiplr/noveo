@@ -1,7 +1,12 @@
 // The pieces the package pages share between the server pages and the catalog's client half:
 // a package's card, a template's card and preview, and each kind's name and icon. No hooks and
 // nothing heavy, so the catalog can import it without pulling in the page frame.
-import { Book, LayoutTemplate, Palette, Puzzle, Slash, type LucideIcon } from "lucide-react";
+import Book from "lucide-react/icons/book";
+import LayoutTemplate from "lucide-react/icons/layout-template";
+import Palette from "lucide-react/icons/palette";
+import Puzzle from "lucide-react/icons/puzzle";
+import Slash from "lucide-react/icons/slash";
+import type { LucideIcon } from "lucide-react";
 import type { IndexEntry } from "@/plugins/hubIndex";
 import type { PartKind } from "@/plugins/manifest";
 import { installLink, pagePath, parseSource } from "@/plugins/source";

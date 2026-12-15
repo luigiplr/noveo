@@ -1,7 +1,9 @@
 // The preview toolbar's device switch: one button showing the size the preview is at (Desktop,
 // Tablet or Phone), with a menu to change it and turn the last two. A frame scaled down to fit the
 // pane shows its scale ("75%") beside the icon.
-import { Monitor, Smartphone, Tablet } from "lucide-react";
+import Monitor from "lucide-react/icons/monitor";
+import Smartphone from "lucide-react/icons/smartphone";
+import Tablet from "lucide-react/icons/tablet";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

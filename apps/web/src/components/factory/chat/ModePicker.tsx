@@ -1,7 +1,12 @@
 // The composer's mode picker, next to the model: Build, Plan or Ask (src/ui/planMode.ts).
 // ⌘. (Ctrl+. elsewhere) cycles through them while the composer has focus; /plan and /ask work too.
 import { useEffect, useRef } from "react";
-import { Check, ChevronDown, Hammer, ListChecks, MessagesSquare, type LucideIcon } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import Hammer from "lucide-react/icons/hammer";
+import ListChecks from "lucide-react/icons/list-checks";
+import MessagesSquare from "lucide-react/icons/messages-square";
+import type { LucideIcon } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";

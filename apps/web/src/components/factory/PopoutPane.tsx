@@ -4,7 +4,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createHtmlPortalNode, InPortal, OutPortal } from "react-reverse-portal";
-import { AppWindow, Undo2, X } from "lucide-react";
+import AppWindow from "lucide-react/icons/app-window";
+import Undo2 from "lucide-react/icons/undo-2";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {

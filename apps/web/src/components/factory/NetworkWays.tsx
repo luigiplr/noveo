@@ -7,7 +7,17 @@
 // whenever it's open, being the more capable: any site plus databases and other servers; else the
 // extension). src/ui/modelNetwork.ts keeps the choice; src/net.ts follows it.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDownToLine, Check, ChevronDown, ChevronRight, Copy, Monitor, PlugZap, Puzzle, RefreshCw, RotateCw, Sparkles } from "lucide-react";
+import ArrowDownToLine from "lucide-react/icons/arrow-down-to-line";
+import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import Copy from "lucide-react/icons/copy";
+import Monitor from "lucide-react/icons/monitor";
+import PlugZap from "lucide-react/icons/plug-zap";
+import Puzzle from "lucide-react/icons/puzzle";
+import RefreshCw from "lucide-react/icons/refresh-cw";
+import RotateCw from "lucide-react/icons/rotate-cw";
+import Sparkles from "lucide-react/icons/sparkles";
 // simple-icons has no Windows logo (Microsoft asked for it to be removed), so all three come from Phosphor, in one style.
 import { AppleLogoIcon, LinuxLogoIcon, WindowsLogoIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";

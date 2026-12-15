@@ -1,7 +1,8 @@
 // One project's settings inside All projects: its details, where it's published (Sites), its
 // backend, instructions, agent memories and Linux memory. Everything works for a listed project without making it the open project first.
 import { useEffect, useState, type ReactNode } from "react";
-import { ExternalLink, RotateCw } from "lucide-react";
+import ExternalLink from "lucide-react/icons/external-link";
+import RotateCw from "lucide-react/icons/rotate-cw";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";

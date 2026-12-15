@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, LogOut } from "lucide-react";
+import ExternalLink from "lucide-react/icons/external-link";
+import LogOut from "lucide-react/icons/log-out";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";

@@ -1,7 +1,7 @@
 // shadcn/ui (registry, shadcn@4.23.1).
 import * as React from "react"
 import { cn } from "@/ui/utils"
-import { CircleIcon } from "lucide-react"
+import CircleIcon from "lucide-react/icons/circle";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 
 function RadioGroup({

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, Database, Globe, Download, FolderDown, Link2, Pencil, SlidersHorizontal, Unlink, Upload } from "lucide-react";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import Database from "lucide-react/icons/database";
+import Globe from "lucide-react/icons/globe";
+import Download from "lucide-react/icons/download";
+import FolderDown from "lucide-react/icons/folder-down";
+import Link2 from "lucide-react/icons/link-2";
+import Pencil from "lucide-react/icons/pencil";
+import SlidersHorizontal from "lucide-react/icons/sliders-horizontal";
+import Unlink from "lucide-react/icons/unlink";
+import Upload from "lucide-react/icons/upload";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -145,7 +154,7 @@ export function WordPressToolbar() {
     try {
       const to = await editorFor(path);
       if (to) go(to);
-      else toast("There's no post or page to edit here.");
+      else toast("There's no post or page to edit here");
     } catch (e) {
       toast.error((e as Error).message);
     } finally {

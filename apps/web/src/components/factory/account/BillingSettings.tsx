@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import ExternalLink from "lucide-react/icons/external-link";
 import { Button } from "@/components/ui/button";
 import { buyCredits, dollars, getCredits, onBillingReturn, openBillingPortal, upgradeToPro, type Credits } from "@/account/billing";
 import { useAccount } from "@/account/session";

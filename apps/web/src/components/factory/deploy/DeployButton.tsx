@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ChevronDown, RefreshCw, Rocket } from "lucide-react";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import RefreshCw from "lucide-react/icons/refresh-cw";
+import Rocket from "lucide-react/icons/rocket";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -14,7 +16,7 @@ import { getState, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { SecurityHost } from "../security/SecurityHost";
-import { openAllProjects } from "../AllProjects";
+import { openAllProjects } from "../projectDialog";
 import type { SiteActions } from "./SitesCard";
 import "./commands";
 

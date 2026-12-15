@@ -5,6 +5,7 @@
 //   todos clear
 //   integrate resend          asks the person for the key in the chat, installs, prints setup notes
 import { toast } from "sonner";
+import { questionIcon } from "@/ui/toastIcons";
 import { addIntegrationTool } from "@/tools/integrations";
 import { askUser } from "./factory/ask";
 import { getState } from "./factory/store";
@@ -26,6 +27,7 @@ function todos(args: string[]): { code: number; output: string } {
 /** The chat's question card, with a toast pointing to it: fx's terminal view hides the chat. */
 async function askInChat(questions: Parameters<typeof askUser>[0], signal?: AbortSignal) {
   const id = toast("fx has a question", {
+    icon: questionIcon,
     description: questions.map((q) => q.question).join(" "),
     duration: Infinity,
     action: { label: "Answer", onClick: showChat },

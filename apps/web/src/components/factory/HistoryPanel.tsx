@@ -3,7 +3,9 @@
 // it or opens it in the Editor's Versions view (VersionsPane), which shows its files and diffs.
 // Both read one list (useHistoryRows, src/ui/historyRows.ts) and one pick: the version viewed.
 import { useEffect, useState } from "react";
-import { History, ImageOff, X } from "lucide-react";
+import History from "lucide-react/icons/rotate-ccw-clock";
+import ImageOff from "lucide-react/icons/image-off";
+import X from "lucide-react/icons/x";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -21,7 +23,7 @@ export async function restoreCheckpoint(ref: string | number, title = versionTit
   const back = before && (before.sha ?? before.n);
   const ok = await restoreVersion(ref, title).catch((e) => { toast.error("Couldn't restore", { description: (e as Error).message }); return null; });
   if (!ok) return;
-  toast(`Restored ${title}`, back !== undefined && back !== ref ? { action: { label: "Undo", onClick: () => void restoreCheckpoint(back) } } : undefined);
+  toast.success(`Restored ${title}`, back !== undefined && back !== ref ? { action: { label: "Undo", onClick: () => void restoreCheckpoint(back) } } : undefined);
 }
 
 /** When a version was made, in the list's words. */

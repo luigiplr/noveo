@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, LogOut, Mail, Plus } from "lucide-react";
+import KeyRound from "lucide-react/icons/key-round";
+import LogOut from "lucide-react/icons/log-out";
+import Mail from "lucide-react/icons/mail";
+import Plus from "lucide-react/icons/plus";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PRO_LIVE, useAccount } from "@/account/session";

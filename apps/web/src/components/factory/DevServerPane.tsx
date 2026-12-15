@@ -4,7 +4,9 @@
 // its own; lines are coloured here the way Next colours them in a terminal.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { ArrowDown, Eraser, RotateCw } from "lucide-react";
+import ArrowDown from "lucide-react/icons/arrow-down";
+import Eraser from "lucide-react/icons/eraser";
+import RotateCw from "lucide-react/icons/rotate-cw";
 import * as linux from "@/linux";
 import { linuxReady, restartPreview, useFactory } from "@/ui/factory";
 import { Button } from "@/components/ui/button";

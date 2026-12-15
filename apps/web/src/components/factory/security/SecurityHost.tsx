@@ -1,7 +1,7 @@
 // /security in the composer: runs the check here (no model turn) and shows what it found, with
 // "Fix with the agent". Mounted once, beside the Publish button.
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import ShieldCheck from "lucide-react/icons/shield-check";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { registerSlashCommand } from "@/components/factory/chat/commands";

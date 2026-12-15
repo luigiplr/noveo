@@ -3,7 +3,11 @@
 // chosen source's models on the right (a gateway's hundreds as top picks, then by lab), and one
 // search across all of them. On a narrow screen the two columns become two steps.
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { Check, ChevronLeft, ChevronRight, Plus, Users } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronLeft from "lucide-react/icons/chevron-left";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import Plus from "lucide-react/icons/plus";
+import Users from "lucide-react/icons/users";
 import { getState, updateSettings, useFactory } from "@/ui/factory";
 import { configFor, isConfigured, latestModels, modelLabel, presetOf, PRESETS, saveProviderConfig, type ModelSettings } from "@/ui/settings";
 import { useModelLists, useModelListsFailed } from "@/ui/modelList";

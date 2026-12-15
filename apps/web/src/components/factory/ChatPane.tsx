@@ -17,7 +17,16 @@ import {
   type DataMessagePartProps,
   type ImageMessagePartProps,
 } from "@assistant-ui/react";
-import { ArrowDown, ArrowUp, Check, Copy, CornerDownRight, FileText, Pencil, RotateCcw, Square, X } from "lucide-react";
+import ArrowDown from "lucide-react/icons/arrow-down";
+import ArrowUp from "lucide-react/icons/arrow-up";
+import Check from "lucide-react/icons/check";
+import Copy from "lucide-react/icons/copy";
+import CornerDownRight from "lucide-react/icons/corner-down-right";
+import FileText from "lucide-react/icons/file-text";
+import Pencil from "lucide-react/icons/pencil";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import Square from "lucide-react/icons/square";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getState, send, useFactory } from "@/ui/factory";

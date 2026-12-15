@@ -17,7 +17,7 @@ export function lazyDialog<P extends object>(load: () => Promise<ComponentType<P
 }
 
 /** Runs fn when the tab is idle, as App.tsx's own prefetch does; returns a cancel. */
-function whenIdle(fn: () => void): () => void {
+export function whenIdle(fn: () => void): () => void {
   // Safari has no requestIdleCallback.
   if (typeof requestIdleCallback === "function") {
     const id = requestIdleCallback(fn, { timeout: 15_000 });

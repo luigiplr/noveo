@@ -1,6 +1,7 @@
 // suggest_plugin in the Chat (src/tools/plugins.ts): the plugin the agent offers, as a card whose
 // Install button opens the package's permission screen. Nothing installs from here.
-import { Check, Puzzle } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Puzzle from "lucide-react/icons/puzzle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";

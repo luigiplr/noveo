@@ -2,7 +2,13 @@
 // (src/ui/directions.ts). Pick one to switch to it; rename, remove, keep one, or compare two.
 // The copy says "direction" and "keep this one", never git's words.
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronsUpDown, Columns2, Pencil, Split, Star, Trash2 } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronsUpDown from "lucide-react/icons/chevrons-up-down";
+import Columns2 from "lucide-react/icons/columns-2";
+import Pencil from "lucide-react/icons/pencil";
+import Split from "lucide-react/icons/split";
+import Star from "lucide-react/icons/star";
+import Trash2 from "lucide-react/icons/trash";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Direction } from "@/gitHistory";
@@ -41,18 +47,18 @@ async function changeFiles<T>(unsaved: number, fail: string, fn: () => Promise<T
 export async function switchDirection(d: Direction, unsaved: number) {
   const back = dir.currentDirection();
   const r = await changeFiles(unsaved, "Couldn't switch", () => dir.switchTo(d.name));
-  if (r && back && back.name !== d.name) toast(`Switched to ${d.label}`, { action: { label: "Undo", onClick: () => void switchDirection(back, 0) } });
+  if (r && back && back.name !== d.name) toast.success(`Switched to ${d.label}`, { action: { label: "Undo", onClick: () => void switchDirection(back, 0) } });
 }
 
 /** "Try another way from here": a new direction from a version. */
 export async function tryAnotherWay(sha: string, unsaved: number) {
   const r = await changeFiles(unsaved, "Couldn't start a new direction", () => dir.tryFrom(sha));
-  if (r) toast(`Started ${r.direction.label}`, { description: "Your other directions are still here." });
+  if (r) toast.success(`Started ${r.direction.label}`, { description: "Your other directions are still here." });
 }
 
 async function keepDirection(d: Direction, unsaved: number) {
   const r = await changeFiles(unsaved, "Couldn't keep it", () => dir.keep(d.name));
-  if (r) toast(`Kept ${d.label}`, { description: "It's the main line now." });
+  if (r) toast.success(`Kept ${d.label}`, { description: "It's the main line now." });
 }
 
 export function DirectionsMenu({ unsaved, onCompare }: { unsaved: number; onCompare: (a: string, b: string) => void }) {

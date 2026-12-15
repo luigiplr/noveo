@@ -2,7 +2,7 @@
 // tools and without joining it. It can be asked while a turn runs; the answer shows as an
 // aside above the composer until dismissed, and it is not saved or sent to the fx terminal.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import X from "lucide-react/icons/x";
 import { askBtw } from "@/ui/factory";
 import { Button } from "@/components/ui/button";
 

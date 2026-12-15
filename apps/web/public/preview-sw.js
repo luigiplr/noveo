@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
   else if (url.pathname === IMAGE_PROXY && event.request.method === "GET") event.respondWith(viaPage(event.request, url, "image-proxy-request"));
   else if (event.clientId && event.request.mode !== "navigate" && METRO_ROOT.test(url.pathname)) event.respondWith(rootOfPreview(event, url));
   else if (url.pathname.startsWith("/unk/") && (event.request.method === "GET" || event.request.method === "HEAD")) event.respondWith(self.diskFetch(event.request, url));
-  else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event.request, url));
+  else if (event.request.method === "GET" && isImage(url)) event.respondWith(cachedImage(event, url));
   else if (self.harnessPart(event.request, url)) event.respondWith(self.harnessPartFetch(event));
   else if (self.shellShare(event.request, url)) event.respondWith(self.shellShareFetch(event));
   else if (self.shellFile(event.request, url)) event.respondWith(self.shellFileFetch(event));
@@ -67,18 +67,20 @@ function isImage(url) {
 }
 
 /** Cache-first by URL and Range; only complete answers (200, 206) are kept. */
-async function cachedImage(request, url) {
+async function cachedImage(event, url) {
   const cache = await caches.open(IMAGES);
-  const range = request.headers.get("range") ?? "";
+  const range = event.request.headers.get("range") ?? "";
   const key = new Request(`${url.href}${url.search ? "&" : "?"}__range=${encodeURIComponent(range)}`);
   const hit = await cache.match(key);
   if (hit) return hit;
-  const res = await fetch(request);
+  const res = await fetch(event.request);
   if (res.status === 200 || res.status === 206) {
-    // Re-create the response so the cached copy keeps the status and headers.
+    // Return the original at once: unkernel can stream-compile its Wasm while the clone is
+    // buffered for next visit. Keeping this in waitUntil also lets the worker finish the write.
     const copy = res.clone();
-    const body = await copy.arrayBuffer();
-    await cache.put(key, new Response(body, { status: res.status, statusText: res.statusText, headers: copy.headers })).catch(() => {});
+    event.waitUntil(copy.arrayBuffer().then((body) =>
+      cache.put(key, new Response(body, { status: res.status, statusText: res.statusText, headers: copy.headers })),
+    ).catch(() => {}));
   }
   return res;
 }
@@ -87,7 +89,7 @@ async function cachedImage(request, url) {
 self.addEventListener("message", (event) => {
   // The page's first script asks for the boot set as early as it can (app/layout.tsx).
   if (event.data?.type === "disk-warm") return event.waitUntil(self.diskWarm());
-  if (event.data?.type === "harness-warm") return event.waitUntil(self.harnessWarm(Array.isArray(event.data.first) ? event.data.first.filter((id) => typeof id === "string") : []));
+  if (event.data?.type === "harness-warm") return event.waitUntil(self.harnessWarm(Array.isArray(event.data.first) ? event.data.first.filter((id) => typeof id === "string") : [], event.data.urgent === true));
   if (event.data?.type === "disk-trace") return event.ports[0]?.postMessage(self.diskTrace());
   if (event.data?.type !== "disk-version") return;
   const version = /^data-(.+)\.img$/.exec(event.data.data ?? "")?.[1];

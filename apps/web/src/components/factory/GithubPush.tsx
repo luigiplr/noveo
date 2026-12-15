@@ -4,7 +4,14 @@
 // (noveo/<project>), never on main: a repository that already has files gets a page that asks
 // first (open it as a new project, or save to it on that branch, overwriting the branch's files).
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CircleAlert, ExternalLink, FolderGit2, GitBranch, Lock, Plus, RefreshCw } from "lucide-react";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import ExternalLink from "lucide-react/icons/external-link";
+import FolderGit2 from "lucide-react/icons/folder-git-2";
+import GitBranch from "lucide-react/icons/git-branch";
+import Lock from "lucide-react/icons/lock";
+import Plus from "lucide-react/icons/plus";
+import RefreshCw from "lucide-react/icons/refresh-cw";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";

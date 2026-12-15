@@ -2,7 +2,8 @@
 // to "Thought for 12 s", which opens again on a click.
 import { useEffect, useRef, useState } from "react";
 import { useAuiState } from "@assistant-ui/react";
-import { Brain, ChevronRight } from "lucide-react";
+import Brain from "lucide-react/icons/brain";
+import ChevronRight from "lucide-react/icons/chevron-right";
 import { cn } from "@/ui/utils";
 import { useSeconds } from "../useElapsed";
 import { MarkdownText } from "./Markdown";

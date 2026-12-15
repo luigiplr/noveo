@@ -1,5 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, LogOut } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Copy from "lucide-react/icons/copy";
+import ExternalLink from "lucide-react/icons/external-link";
+import LogOut from "lucide-react/icons/log-out";
 import type { ChatgptDeviceSignIn, ChatgptSignIn } from "libfx/chatgpt";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";

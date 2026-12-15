@@ -1,5 +1,7 @@
 import { useEffect } from "react";
-import { Download, FolderDown, Upload } from "lucide-react";
+import Download from "lucide-react/icons/download";
+import FolderDown from "lucide-react/icons/folder-down";
+import Upload from "lucide-react/icons/upload";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 import { canPickDirectory, downloadZip, saveToFolder } from "@/importDir";
 import { useFactory } from "@/ui/factory";

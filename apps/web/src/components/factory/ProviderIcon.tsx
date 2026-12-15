@@ -4,7 +4,26 @@
 // passes a lab (src/ui/modelLabs.ts): meta, qwen, perplexity, nvidia. xAI has no mark here.
 import { siAnthropic, siDeepseek, siGithub, siGooglegemini, siMeta, siMistralai, siMoonshotai, siNeon, siNvidia, siOpenrouter, siPerplexity, siQwen, siSupabase, siTailscale, siVercel } from "simple-icons";
 import { MARKS } from "./providerMarks";
-import { Bell, Blocks, BookOpen, Bot, Brain, Cpu, Database, Globe, Laptop, KeyRound, Palette, Orbit, Plug, Server, SlidersHorizontal, Sparkles, UserRound, WalletCards, Zap, type LucideIcon } from "lucide-react";
+import Bell from "lucide-react/icons/bell";
+import Blocks from "lucide-react/icons/blocks";
+import BookOpen from "lucide-react/icons/book-open";
+import Bot from "lucide-react/icons/bot";
+import Brain from "lucide-react/icons/brain";
+import Cpu from "lucide-react/icons/cpu";
+import Database from "lucide-react/icons/database";
+import Globe from "lucide-react/icons/globe";
+import Laptop from "lucide-react/icons/laptop";
+import KeyRound from "lucide-react/icons/key-round";
+import Palette from "lucide-react/icons/palette";
+import Orbit from "lucide-react/icons/orbit";
+import Plug from "lucide-react/icons/plug";
+import Server from "lucide-react/icons/server";
+import SlidersHorizontal from "lucide-react/icons/sliders-horizontal";
+import Sparkles from "lucide-react/icons/sparkles";
+import UserRound from "lucide-react/icons/user-round";
+import WalletCards from "lucide-react/icons/wallet-cards";
+import Zap from "lucide-react/icons/zap";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { oauthOf } from "@/ui/oauth";
 

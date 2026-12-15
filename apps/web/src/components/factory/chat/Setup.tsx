@@ -1,7 +1,13 @@
 // The Chat with no working model yet (no source chosen, a key or sign-in missing): a calm
 // card above the composer instead of an error, and send-time failures as a small banner
 // with one way to fix them.
-import { AlertTriangle, KeyRound, RotateCcw, Unplug, WifiOff, X, type LucideIcon } from "lucide-react";
+import AlertTriangle from "lucide-react/icons/triangle-exclamation-point";
+import KeyRound from "lucide-react/icons/key-round";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import Unplug from "lucide-react/icons/unplug";
+import WifiOff from "lucide-react/icons/wifi-off";
+import X from "lucide-react/icons/x";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { redoLast, updateSettings, useFactory } from "@/ui/factory";
 import { signInProviders } from "@/ui/oauth";

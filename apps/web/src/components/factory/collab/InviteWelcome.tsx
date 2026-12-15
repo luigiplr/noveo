@@ -5,7 +5,9 @@
 // in their colour, then the terms' page, then the mark taking a stream as you join.
 // Mounted by Welcome.tsx's <Invite>, loaded only for an invite.
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Check from "lucide-react/icons/check";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Input, NO_AUTOFILL } from "@/components/ui/input";

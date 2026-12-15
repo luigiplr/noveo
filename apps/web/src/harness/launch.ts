@@ -99,7 +99,7 @@ const codexProvider = (name: string, base: string) => [
 const OPENCODE_DEFAULTS = { autoupdate: false, share: "disabled", permission: { edit: "allow", bash: "allow", webfetch: "allow" } };
 
 /** Arguments and environment for a CLI on a route, shared by terminal and headless sessions. */
-export async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string> }> {
+export async function launchFor(id: CliId, r: Route, model: string): Promise<{ args: string[]; env: Record<string, string>; providers?: Record<string, unknown> }> {
   const c = CLIS[id];
   const g = r.via === "gateway" ? r.gateway : null;
   const key = g ? gatewayKey(g) : "";
@@ -127,11 +127,11 @@ export async function launchFor(id: CliId, r: Route, model: string): Promise<{ a
     }
     case "pi": {
       await import("./piModels").then((m) => m.routePi(g));
-      if (g) return { args: c.args(model), env: { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key } };
+      if (g) return { args: c.args(model), env: { ANTHROPIC_BASE_URL: anthropicBase(g), ANTHROPIC_API_KEY: key, OPENAI_BASE_URL: g.base, OPENAI_API_KEY: key }, providers: { anthropic: { baseUrl: anthropicBase(g) }, openai: { baseUrl: g.base } } };
       // Its keys and the person's sign-ins; a sign-in's model starts it when nothing else would give it one.
       const keys = keysFor(id), s = await piSignIns();
       const own = Object.keys(keys).length || s.env.ANTHROPIC_OAUTH_TOKEN || s.env.NOVEO_SIGNIN_OPENAI;
-      return { args: c.args(model || (own ? "" : s.model ?? "")), env: { ...keys, ...s.env } };
+      return { args: c.args(model || (own ? "" : s.model ?? "")), env: { ...keys, ...s.env }, providers: s.providers };
     }
   }
 }

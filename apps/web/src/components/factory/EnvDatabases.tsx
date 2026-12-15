@@ -3,7 +3,7 @@
 // Supabase branch or second project, src/backend/envDb.ts) or share production's. This tab's dev
 // server can use Development's, so the agent's changes reach production only through a publish.
 import { useEffect, useState } from "react";
-import { Database } from "lucide-react";
+import Database from "lucide-react/icons/database";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";

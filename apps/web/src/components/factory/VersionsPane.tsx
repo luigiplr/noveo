@@ -6,7 +6,11 @@
 // Above the list, the direction picker (DirectionsMenu): the versions listed are the current
 // direction's, a version can start another one, and Compare puts two directions side by side.
 import { lazy, Suspense, useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { ArrowRight, ChevronRight, Save, Split, X } from "lucide-react";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import Save from "lucide-react/icons/save";
+import Split from "lucide-react/icons/split";
+import X from "lucide-react/icons/x";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -131,7 +135,7 @@ export function VersionsPane({ active, switcher, unsaved = 0 }: { active: boolea
     try {
       await saveVersion("Edited by hand");
       setOnPending(false);
-      toast("Saved as a new version");
+      toast.success("Saved as a new version");
     } catch (e) {
       toast.error("Couldn't save a version", { description: (e as Error).message });
     } finally {

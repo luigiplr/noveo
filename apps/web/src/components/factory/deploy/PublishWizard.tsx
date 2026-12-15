@@ -7,7 +7,16 @@
 // adds a test link on the live site's host; `resume` publishes a site whose host needs signing in
 // (or the Relay) again. Handing the project to your own coding agent starts from the first step.
 import { useEffect, useState } from "react";
-import { Cable, Check, ChevronRight, CircleAlert, Copy, Download, ExternalLink, Link2, QrCode, Sparkles } from "lucide-react";
+import Cable from "lucide-react/icons/cable";
+import Check from "lucide-react/icons/check";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import Copy from "lucide-react/icons/copy";
+import Download from "lucide-react/icons/download";
+import ExternalLink from "lucide-react/icons/external-link";
+import Link2 from "lucide-react/icons/link-2";
+import QrCode from "lucide-react/icons/qr-code";
+import Sparkles from "lucide-react/icons/sparkles";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -196,7 +205,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
       setDownloading(true);
       const out = await runDownload(host, { projectId, projectName }).catch(() => null);
       setDownloading(false);
-      if (out) { toast.success(`Saved ${t.hostname(clean)}`); onOpenChange(false); } else toast.error("Couldn't make the download. Try again.");
+      if (out) { toast.success(`Saved ${t.hostname(clean)}`); onOpenChange(false); } else toast.error("Couldn't make the download", { description: "Try again." });
       return;
     }
     setStep(ready ? "address" : "connect");

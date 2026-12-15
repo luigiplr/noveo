@@ -2,7 +2,15 @@
 // switch; added ones can be removed. More come from a GitHub link, a folder or .zip, or a
 // small form (src/skillsImport.ts), with a look at the licence before they're added.
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronDown, FileArchive, FilePen, FileText, FolderUp, Trash2, TriangleAlert } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import FileArchive from "lucide-react/icons/file-archive";
+import FilePen from "lucide-react/icons/file-pen";
+import FileText from "lucide-react/icons/file-text";
+import FolderUp from "lucide-react/icons/folder-up";
+import Trash2 from "lucide-react/icons/trash";
+import TriangleAlert from "lucide-react/icons/triangle-exclamation-point";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -186,7 +194,7 @@ function Row({ skill: s, onRead }: { skill: Skill; onRead: () => void }) {
         {confirm ? (
           <>
             <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setConfirm(false)}>Keep</Button>
-            <Button variant="destructive" size="sm" className="h-7 px-2 text-xs" onClick={() => void removeUserSkill(s.name).then(() => toast(`Removed ${s.name}`))}>Remove</Button>
+            <Button variant="destructive" size="sm" className="h-7 px-2 text-xs" onClick={() => void removeUserSkill(s.name).then(() => toast.success(`Removed ${s.name}`))}>Remove</Button>
           </>
         ) : (
           <>

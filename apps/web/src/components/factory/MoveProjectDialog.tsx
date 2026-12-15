@@ -8,7 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { useFactory } from "@/ui/factory";
 import { clearAway, closeAsk, moveHere, useMove, type MoveStep } from "@/ui/projectMove";
 import { useTheme } from "@/ui/theme";
-import { openAllProjects } from "./AllProjects";
+import { openAllProjects } from "./projectDialog";
 import { markOf, ProjectMark } from "./wp/ProjectMark";
 
 export function MoveProjectDialogs() {

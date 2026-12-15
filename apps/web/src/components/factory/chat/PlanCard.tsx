@@ -9,7 +9,15 @@
 // so a reload shows it as it was left; a built or revised plan can't be edited.
 import { Fragment, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type FC, type KeyboardEvent } from "react";
 import type { DataMessagePartProps } from "@assistant-ui/react";
-import { Check, ChevronRight, Hammer, ListChecks, MessageCircleQuestion, PencilLine, Plus, Undo2, X } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import Hammer from "lucide-react/icons/hammer";
+import ListChecks from "lucide-react/icons/list-checks";
+import MessageCircleQuestion from "lucide-react/icons/message-circle-question-mark";
+import PencilLine from "lucide-react/icons/pencil-line";
+import Plus from "lucide-react/icons/plus";
+import Undo2 from "lucide-react/icons/undo-2";
+import X from "lucide-react/icons/x";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

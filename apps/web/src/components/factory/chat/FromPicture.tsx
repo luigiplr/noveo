@@ -4,7 +4,8 @@
 // writes the prompt once an image is attached to an empty message.
 import { useRef, useState } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
-import { ImageUp, Wand2 } from "lucide-react";
+import ImageUp from "lucide-react/icons/image-up";
+import Wand2 from "lucide-react/icons/wand-sparkles";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/ui/utils";

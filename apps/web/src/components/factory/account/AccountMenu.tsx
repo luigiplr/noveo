@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { CircleHelp, LogOut, PenLine, UserRound, WalletCards } from "lucide-react";
+import CircleHelp from "lucide-react/icons/circle-question-mark";
+import LogOut from "lucide-react/icons/log-out";
+import PenLine from "lucide-react/icons/pen-line";
+import UserRound from "lucide-react/icons/user-round";
+import WalletCards from "lucide-react/icons/wallet-cards";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";

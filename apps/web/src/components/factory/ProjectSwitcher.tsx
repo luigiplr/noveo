@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronsUpDown, Globe, LayoutGrid, LogIn, Plus, Settings2 } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronsUpDown from "lucide-react/icons/chevrons-up-down";
+import Globe from "lucide-react/icons/globe";
+import LayoutGrid from "lucide-react/icons/layout-grid";
+import LogIn from "lucide-react/icons/log-in";
+import Plus from "lucide-react/icons/plus";
+import Settings2 from "lucide-react/icons/settings-2";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { openProject, refreshProjects, useFactory } from "@/ui/factory";
 import { ProjectExportMenu, ProjectSourcesDialogs } from "./ProjectSources";
-import { openAllProjects } from "./AllProjects";
+import { openAllProjects } from "./projectDialog";
 import { useCollab } from "@/collab/session";
 import { openJoin, openLeave } from "./collab/joinEvents";
 import { preloadWordPressDialogs, WordPressDialogs } from "./wp/lazyWordPress";

@@ -2,7 +2,9 @@
 // project's own memory still determines its effective machine here; that override is edited in
 // All projects → Project settings (ProjectSettings.tsx). Restart saves the project first.
 import { useState } from "react";
-import { Check, Cpu, RotateCw } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Cpu from "lucide-react/icons/cpu";
+import RotateCw from "lucide-react/icons/rotate-cw";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";

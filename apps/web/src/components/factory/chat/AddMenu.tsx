@@ -2,7 +2,10 @@
 // a folder copied into the open project, and GitHub (connect this project to a repo, or start one from a repo).
 import { useRef } from "react";
 import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { FolderGit2, FolderPlus, Paperclip, Plus } from "lucide-react";
+import FolderGit2 from "lucide-react/icons/folder-git-2";
+import FolderPlus from "lucide-react/icons/folder-plus";
+import Paperclip from "lucide-react/icons/paperclip";
+import Plus from "lucide-react/icons/plus";
 import { toast } from "sonner";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -39,8 +42,8 @@ async function chooseFolder(): Promise<Picked | null> {
 /** Copies the folder into the project under its own name (name-2, name-3… if that's taken), and says where. */
 async function addFolder(picked: Picked): Promise<string | null> {
   const files = selected(picked, false);
-  if (!files.length) { toast.error(`${picked.name} has no files to add.`); return null; }
-  if (totalBytes(files) > MAX_BYTES) { toast.error(`${picked.name} is too big to add.`); return null; }
+  if (!files.length) { toast.error(`${picked.name} has no files to add`); return null; }
+  if (totalBytes(files) > MAX_BYTES) { toast.error(`${picked.name} is too big to add`); return null; }
   const base = picked.name.replace(/[^\w.-]+/g, "-").replace(/^[.-]+/, "") || "folder";
   let dir = base;
   for (let n = 2; (await guestExec("test", ["-e", `${APP_DIR}/${dir}`])).exitCode === 0; n++) dir = `${base}-${n}`;

@@ -2,7 +2,11 @@
 // wp/WordPressPane.tsx): one address field with reload inside it, and one window menu in place
 // of separate maximize, pop out and full screen buttons.
 import { useState, type ReactNode } from "react";
-import { Fullscreen, Maximize2, Minimize2, PictureInPicture2, RotateCw } from "lucide-react";
+import Fullscreen from "lucide-react/icons/fullscreen";
+import Maximize2 from "lucide-react/icons/maximize-2";
+import Minimize2 from "lucide-react/icons/minimize-2";
+import PictureInPicture2 from "lucide-react/icons/picture-in-picture-2";
+import RotateCw from "lucide-react/icons/rotate-cw";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

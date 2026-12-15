@@ -64,8 +64,15 @@ async function harnessRoomForAll() {
 }
 
 let harnessWarming = null;
+let harnessPriority = new Set();
+let harnessCurrent = null;
 /** Warms the packed harnesses, `first` (ids) before the rest; joins a warm already running. Never throws. */
-self.harnessWarm = (first) => (harnessWarming ??= runHarnessWarm(first).catch(() => {}).finally(() => { harnessWarming = null; }));
+self.harnessWarm = (first, urgent = false) => {
+  // A click can arrive while an idle warm is fetching another CLI: cancel that part, don't wait.
+  if (urgent && harnessCurrent && !first.includes(harnessCurrent.owner)) harnessCurrent.ctl.abort();
+  harnessPriority = new Set(harnessWarming ? [...first, ...harnessPriority] : first);
+  return harnessWarming ??= runHarnessWarm(first).catch(() => {}).finally(() => { harnessWarming = null; });
+};
 
 async function runHarnessWarm(first) {
   if (harnessNetworkTooSlow()) return;
@@ -83,9 +90,16 @@ async function runHarnessWarm(first) {
   for (const req of await cache.keys()) if (!listed.has(req.url)) await cache.delete(req);
   const order = [...chosen.flatMap(partsOf)];
   if (await harnessRoomForAll()) order.push(...rest.flatMap(partsOf));
-  for (const url of order) {
+  const owners = new Map([...chosen, ...rest].flatMap((id) => partsOf(id).map((url) => [url, id])));
+  while (order.length) {
+    const preferred = order.findIndex((url) => harnessPriority.has(owners.get(url)));
+    const [url] = order.splice(preferred < 0 ? 0 : preferred, 1);
     if (harnessNetworkTooSlow()) return;
     if (await cache.match(url)) continue;
-    try { await keepHarnessPart(url, { priority: "low" }); } catch { return; } // offline or gone: try again next visit
+    const ctl = new AbortController();
+    harnessCurrent = { owner: owners.get(url), ctl };
+    try { await keepHarnessPart(url, { priority: "low", signal: ctl.signal }); }
+    catch { if (!ctl.signal.aborted) return; } // offline or gone: try again next visit; a click skips this part
+    finally { if (harnessCurrent?.ctl === ctl) harnessCurrent = null; }
   }
 }

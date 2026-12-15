@@ -2,7 +2,9 @@
 // short facts table. Used by the gallery, a package's page, the permission sheet, the update
 // review and Settings › Packages.
 import type { ReactNode } from "react";
-import { ArrowUpRight, Check, Plus } from "lucide-react";
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
+import Check from "lucide-react/icons/check";
+import Plus from "lucide-react/icons/plus";
 import { Badge } from "@/components/ui/badge";
 import { initialOf, permissionLine } from "@/plugins/describe";
 import { PERMISSIONS, type Permission } from "@/plugins/manifest";

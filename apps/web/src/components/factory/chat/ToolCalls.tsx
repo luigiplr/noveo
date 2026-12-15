@@ -2,11 +2,35 @@
 // steps as they happen, and a run of four or more steps folded to one line.
 import { useState, type PropsWithChildren } from "react";
 import { MessagePrimitive, groupPartByType, useAuiState, type ToolCallMessagePartProps } from "@assistant-ui/react";
-import {
-  Bot,
-  ArrowDownUp, Camera, Check, ChevronRight, Compass, Copy, Eye, FilePen, FileText, FolderTree, ImagePlus,
-  GitCompare, History, Split, Keyboard, MousePointer2, MousePointerClick, Accessibility, Database, ShieldCheck, ScanEye, SquareDashedMousePointer, SquareTerminal, Stethoscope, TextCursorInput, TextSearch, Wrench, X,
-} from "lucide-react";
+import Bot from "lucide-react/icons/bot";
+import ArrowDownUp from "lucide-react/icons/arrow-down-up";
+import Camera from "lucide-react/icons/camera";
+import Check from "lucide-react/icons/check";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import Compass from "lucide-react/icons/compass";
+import Copy from "lucide-react/icons/copy";
+import Eye from "lucide-react/icons/eye";
+import FilePen from "lucide-react/icons/file-pen";
+import FileText from "lucide-react/icons/file-text";
+import FolderTree from "lucide-react/icons/folder-tree";
+import ImagePlus from "lucide-react/icons/image-plus";
+import GitCompare from "lucide-react/icons/git-compare";
+import History from "lucide-react/icons/rotate-ccw-clock";
+import Split from "lucide-react/icons/split";
+import Keyboard from "lucide-react/icons/keyboard";
+import MousePointer2 from "lucide-react/icons/mouse-pointer-2";
+import MousePointerClick from "lucide-react/icons/mouse-pointer-click";
+import Accessibility from "lucide-react/icons/accessibility";
+import Database from "lucide-react/icons/database";
+import ShieldCheck from "lucide-react/icons/shield-check";
+import ScanEye from "lucide-react/icons/scan-eye";
+import SquareDashedMousePointer from "lucide-react/icons/square-dashed-mouse-pointer";
+import SquareTerminal from "lucide-react/icons/square-terminal";
+import Stethoscope from "lucide-react/icons/stethoscope";
+import TextCursorInput from "lucide-react/icons/text-cursor-input";
+import TextSearch from "lucide-react/icons/text-search";
+import Wrench from "lucide-react/icons/wrench";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/ui/utils";

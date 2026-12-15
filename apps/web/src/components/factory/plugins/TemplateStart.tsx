@@ -1,7 +1,7 @@
 // New project › Template: the templates of installed packages (the parts left on), then the
 // hub's. Picking one only chooses it; Create makes the project (src/plugins/templates.ts).
 import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import Search from "lucide-react/icons/search";
 import { Badge } from "@/components/ui/badge";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";

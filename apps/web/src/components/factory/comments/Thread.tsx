@@ -1,7 +1,14 @@
 // A thread in its popover: the note, the replies, a reply box, and what can be done with it
 // (resolve or reopen, hand it to the agent, delete your own). And the composer a new pin opens.
 import { useRef, useState } from "react";
-import { ArrowUp, CircleCheck, Ellipsis, LoaderCircle, RotateCcw, Trash, Unlink, WandSparkles } from "lucide-react";
+import ArrowUp from "lucide-react/icons/arrow-up";
+import CircleCheck from "lucide-react/icons/circle-check";
+import Ellipsis from "lucide-react/icons/ellipsis";
+import LoaderCircle from "lucide-react/icons/loader-circle";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import Trash from "lucide-react/icons/trash";
+import Unlink from "lucide-react/icons/unlink";
+import WandSparkles from "lucide-react/icons/wand-sparkles";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";

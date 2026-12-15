@@ -1,7 +1,14 @@
 // The AI provider form's fields (base URL, headers, model) and the notes on what is wrong.
 // The list of providers and the form's header are ./ProviderList.tsx.
 import { useState } from "react";
-import { Check, ChevronDown, CircleAlert, Info, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import Info from "lucide-react/icons/info";
+import Plus from "lucide-react/icons/plus";
+import RotateCw from "lucide-react/icons/rotate-cw";
+import TriangleAlert from "lucide-react/icons/triangle-exclamation-point";
+import X from "lucide-react/icons/x";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";

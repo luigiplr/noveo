@@ -1,4 +1,4 @@
-import { UserRound } from "lucide-react";
+import UserRound from "lucide-react/icons/user-round";
 import { cn } from "@/ui/utils";
 
 /** The account's initial, on a tint: no picture is fetched from a provider. */

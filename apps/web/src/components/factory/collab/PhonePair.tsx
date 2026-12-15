@@ -2,7 +2,7 @@
 // phone. The code lasts a minute and one phone, then a new one appears (src/collab/pair.ts). With
 // Noveo Relay paired, the same link is handed to the Relay for the page it shows a paired phone.
 import { useEffect, useState } from "react";
-import { Smartphone } from "lucide-react";
+import Smartphone from "lucide-react/icons/smartphone";
 import { Button } from "@/components/ui/button";
 import { getCollab } from "@/collab/session";
 import { linkOf, PAIR_TTL_MS, showPairCode } from "@/collab/code";

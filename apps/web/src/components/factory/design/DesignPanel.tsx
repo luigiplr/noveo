@@ -3,7 +3,18 @@
 // and is written into the source (src/ui/design/session.ts); what can't be written is offered to
 // the agent. Loaded with the picker, over the preview.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDown, ArrowRight, ChevronRight, CornerDownRight, MessageSquare, Redo2, Undo2, X } from "lucide-react";
+import AlignCenter from "lucide-react/icons/text-align-center";
+import AlignJustify from "lucide-react/icons/text-align-justify";
+import AlignLeft from "lucide-react/icons/text-align-start";
+import AlignRight from "lucide-react/icons/text-align-end";
+import ArrowDown from "lucide-react/icons/arrow-down";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import CornerDownRight from "lucide-react/icons/corner-down-right";
+import MessageSquare from "lucide-react/icons/message-square";
+import Redo2 from "lucide-react/icons/redo-2";
+import Undo2 from "lucide-react/icons/undo-2";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";

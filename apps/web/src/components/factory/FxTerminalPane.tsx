@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FxTerminal } from "libfx/browser";
-import { RotateCw } from "lucide-react";
+import RotateCw from "lucide-react/icons/rotate-cw";
 import { Button } from "@/components/ui/button";
 import { XTerm } from "./XTerm";
 import { onSessionCommit, startFx, terminalSupported } from "@/ui/fxHost";

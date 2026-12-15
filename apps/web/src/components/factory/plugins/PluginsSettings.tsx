@@ -4,7 +4,9 @@
 // gallery's listings come from. MCP servers: the person's own (ConnectionsSettings). Skills: every
 // skill the agent can read, the person's own and the ones plugins bring (SkillsSettings).
 import { useState, useSyncExternalStore } from "react";
-import { ArrowUpRight, Blocks, ChevronDown } from "lucide-react";
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
+import Blocks from "lucide-react/icons/blocks";
+import ChevronDown from "lucide-react/icons/chevron-down";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -154,7 +156,7 @@ function Row({ e, newer }: { e: InstalledPlugin; newer: string | null }) {
               <span className="flex items-center gap-1">
                 <span className="mr-1 text-xs">Remove {name}?</span>
                 <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setConfirm(false)}>Keep</Button>
-                <Button variant="destructive" size="sm" className="h-7 px-2 text-xs" onClick={() => void withStore((s) => s.uninstall(e.id)).then(() => { forgetSkills(e); void import("@/plugins/settings").then((m) => m.forgetSettings(e.id)); toast(`Removed ${name}`); }, fail)}>Remove</Button>
+                <Button variant="destructive" size="sm" className="h-7 px-2 text-xs" onClick={() => void withStore((s) => s.uninstall(e.id)).then(() => { forgetSkills(e); void import("@/plugins/settings").then((m) => m.forgetSettings(e.id)); toast.success(`Removed ${name}`); }, fail)}>Remove</Button>
               </span>
             ) : (
               <Button variant="quiet" size="inline" className="text-xs" onClick={() => setConfirm(true)}>Remove</Button>

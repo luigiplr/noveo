@@ -3,7 +3,7 @@
 // src/deploy/data.ts), and stops harder, with a tick to confirm, when an update deletes data. Then
 // the live site takes the tested deploy as it is (src/deploy promoteSite).
 import { useEffect, useState } from "react";
-import { TriangleAlert } from "lucide-react";
+import TriangleAlert from "lucide-react/icons/triangle-exclamation-point";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

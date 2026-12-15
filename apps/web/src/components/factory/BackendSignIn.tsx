@@ -3,7 +3,7 @@
 // starts only after its notice (NEON_WARNING) and only with a paired Relay that can catch its
 // return (src/backend/oauth.ts). The tokens land in ./credential.ts, which the card listens to.
 import { useEffect, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { NEON_WARNING, neonSignIn, neonSignInKnown, neonSignInReady, supabaseSignIn } from "@/backend/oauth";

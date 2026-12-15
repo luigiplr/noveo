@@ -1,7 +1,7 @@
 // Two rows of the Publish flow (./PublishWizard) kept from the first Publish dialog: the live
 // site's database URL, and the note that a host needs Noveo Relay (or the extension) first.
 import { useEffect, useState } from "react";
-import { Database } from "lucide-react";
+import Database from "lucide-react/icons/database";
 import { EXTENSION_OFFERED } from "@/extension";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

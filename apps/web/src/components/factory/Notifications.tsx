@@ -1,13 +1,12 @@
 // What the app tells the user when they're away (src/ui/notify.ts): a turn finished, needs
 // them, or stopped on an error; the build broke; a deploy went live or failed; Linux didn't
-// start. Also where the "Notify me when it's done?" offer comes from (a turn past 20 s, a
-// deploy). Mounted once in App; it renders notify()'s own sonner stack (sonner pauses its timers while the tab is hidden).
+// start. Also where the "Notify you when it's done?" offer comes from (a turn past 20 s, a
+// deploy). Mounted once in App; its toasts join App's one sonner stack (sonner pauses its timers while the tab is hidden).
 import { useEffect, useRef } from "react";
-import { Toaster } from "@/components/ui/sonner";
 import { useDeployRun } from "@/deploy/state";
 import { targetOf } from "@/deploy/targets";
 import { getState, useFactory, type ChatItem } from "@/ui/factory";
-import { agentPingedAt, askToNotify, dialogOpen, notify, TOASTER_ID } from "@/ui/notify";
+import { agentPingedAt, askToNotify, dialogOpen, notify } from "@/ui/notify";
 
 const ASK_AFTER_MS = 20_000;
 const firstLine = (s: string, max = 140) => {
@@ -103,5 +102,5 @@ export function Notifications() {
   useTurnEvents();
   useBuildEvents();
   useDeployEvents();
-  return <Toaster id={TOASTER_ID} position="top-right" offset={{ top: 56 }} visibleToasts={4} />;
+  return null;
 }

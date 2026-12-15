@@ -49,11 +49,6 @@ export async function start() {
   // The project switcher shows the list from last time at once; Linux corrects it when it's up.
   const lastList = prefs.get<linux.Project[]>("projects", []);
   if (lastList.length && !getState().projects.length) set({ projects: lastList.map((p) => ({ ...p, elsewhere: false })) });
-  void refreshPrices();
-  // The guides catalogue (its bundled SKILL.md files and yaml) is its own chunk, out of the app's
-  // first one; loading it now still lists installed packages' skills as early as before.
-  const skills = import("@/skillsCatalog");
-  void skills.catch(() => {}); // reported where it's used, if Linux comes up
   // Whether ChatGPT and the other sign-ins (src/ui/oauth) are signed in, read from IndexedDB.
   // Their status isn't in the store, so a fresh settings object makes the setup card and
   // model picker look again once they're read; until then a reload showed "Sign in".
@@ -114,7 +109,8 @@ export async function start() {
       void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
       // noveo-mcp: Noveo's tools and MCP servers for every harness in Linux (src/mcp/guestBridge.ts).
       void import("@/mcp/guestBridge").then((m) => m.addGuestMcp()).catch((e) => console.warn("[factory] noveo-mcp:", e));
-      void skills.then((m) => m.syncUserSkills()).catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
+      // The guides catalogue is needed here and on a turn, not in the shell's startup path.
+      void import("@/skillsCatalog").then((m) => m.syncUserSkills()).catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
     });
 
     await refreshProjects();
@@ -129,6 +125,9 @@ export async function start() {
     await show(prefs.get("route", "/"));
     step("build", { state: "done", ms: Math.round(performance.now() - t1) });
     set({ phase: "ready" });
+    // Prices are only shown after a turn. Fetch the daily catalogue at idle instead of competing
+    // with the shell and Linux's boot set on a cold visit.
+    (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 5000)))(() => void refreshPrices(), { timeout: 30_000 });
     // A restored snapshot can go straight to Turbopack, with no in-tab build this visit: build
     // once when idle, so the next visit's early preview has the packages (src/early.ts).
     if (!packagesKept()) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => { if (!packagesKept()) void buildInstant(liveSource).then((b) => (b.ok ? rememberPackages() : undefined)).catch(() => {}); }, { timeout: 15_000 });

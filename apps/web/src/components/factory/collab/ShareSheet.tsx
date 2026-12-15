@@ -4,7 +4,10 @@
 // Before sharing: your name the first time, and Start. While live: the code, the link, who is
 // here, the shared AI, and the way out.
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Lock, MousePointer2 } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Copy from "lucide-react/icons/copy";
+import Lock from "lucide-react/icons/lock";
+import MousePointer2 from "lucide-react/icons/mouse-pointer-2";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMedia, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";

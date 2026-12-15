@@ -1,6 +1,7 @@
 // The agent asks to publish: a card above the composer, like an extension's key request. The
 // publish tool (src/tools/publish.ts) waits for Publish or Not now (src/deploy/approvals.ts).
-import { Rocket, Upload } from "lucide-react";
+import Rocket from "lucide-react/icons/rocket";
+import Upload from "lucide-react/icons/upload";
 import { Button } from "@/components/ui/button";
 import { answerPublish, OPEN_PUBLISH_EVENT, usePublishRequest } from "@/deploy/approvals";
 import { targetOf } from "@/deploy/targets";

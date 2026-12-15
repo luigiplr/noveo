@@ -2,7 +2,11 @@
 // a problem on its row, which one new chats use), then the providers left to add, by lab
 // (src/ui/providerCatalog.ts). A row opens its source's form in SettingsDialog; so does a tile.
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, KeyRound, LogIn, Server } from "lucide-react";
+import ChevronLeft from "lucide-react/icons/chevron-left";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import KeyRound from "lucide-react/icons/key-round";
+import LogIn from "lucide-react/icons/log-in";
+import Server from "lucide-react/icons/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";

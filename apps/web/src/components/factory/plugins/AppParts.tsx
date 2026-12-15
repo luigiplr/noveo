@@ -2,7 +2,9 @@
 // the dialogs (gallery, update review), install and template links acted on once the app is up,
 // the registries kept in step with what's installed, and packages' panes as right-hand tabs.
 import { useEffect, useMemo } from "react";
-import { Blocks, Puzzle, type LucideIcon } from "lucide-react";
+import Blocks from "lucide-react/icons/blocks";
+import Puzzle from "lucide-react/icons/puzzle";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
 import { Button } from "@/components/ui/button";
 import { deployNet } from "@/deploy";
 import {

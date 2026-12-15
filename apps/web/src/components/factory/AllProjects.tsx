@@ -5,9 +5,18 @@
 // Select (or a checkbox) picks several to move or delete at once: shift-click for a range, ⌘A for
 // all shown, Esc to stop. A project can also be dragged onto a folder. The view and the sort are
 // kept in this browser. The items are ProjectTiles.tsx; the folders, src/ui/projectFolders.ts.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useStartOver } from "@/ui/factory/startOver";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, Folder, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
+import ArrowDown from "lucide-react/icons/arrow-down";
+import ArrowUp from "lucide-react/icons/arrow-up";
+import ArrowUpDown from "lucide-react/icons/arrow-up-down";
+import ChevronLeft from "lucide-react/icons/chevron-left";
+import Folder from "lucide-react/icons/folder";
+import FolderPlus from "lucide-react/icons/folder-plus";
+import LayoutGrid from "lucide-react/icons/layout-grid";
+import List from "lucide-react/icons/list";
+import Plus from "lucide-react/icons/plus";
+import Search from "lucide-react/icons/search";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -27,16 +36,10 @@ import { openWpDialog } from "@/wp/dialogs";
 import { askToMove } from "@/ui/projectMove";
 import { NameInput } from "./NameInput";
 import { ProjectMark } from "./wp/ProjectMark";
-import { registerSlashCommand } from "./chat/commands";
+import type { AllProjectsRequest } from "./projectDialog";
 import { DeleteProjectsDialog } from "./DeleteProjectsDialog";
 import { ProjectSettings } from "./ProjectSettings";
 import { FolderCard, FolderRow, kindId, LIST_COLS, NewProjectRow, ProjectCard, ProjectRow, useDropTarget, type ProjectMeta } from "./ProjectTiles";
-
-const OPEN = "noveo:all-projects";
-/** Opens All projects, optionally straight to one project's settings. */
-export const openAllProjects = (projectId?: string, tab = "overview") => window.dispatchEvent(new CustomEvent(OPEN, { detail: projectId ? { id: projectId, tab } : undefined }));
-
-registerSlashCommand({ id: "projects", description: "All your projects", icon: Search, run: () => { openAllProjects(); } });
 
 type View = "grid" | "list";
 type Sort = "edited" | "created" | "name" | "stack";
@@ -54,10 +57,10 @@ function readPrefs(): { view: View; sort: Sort } {
   } catch { return { view: "grid", sort: "edited" }; }
 }
 
-export function AllProjects() {
-  const [open, setOpen] = useState(false);
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState("overview");
+export function AllProjects({ request }: { request: AllProjectsRequest }) {
+  const [open, setOpen] = useState(true);
+  const [detailId, setDetailId] = useState<string | null>(request.id ?? null);
+  const [detailTab, setDetailTab] = useState(request.tab ?? "overview");
   const [query, setQuery] = useState("");
   const [stack, setStack] = useState("all");
   const [{ view, sort }, setPrefs] = useState(readPrefs);
@@ -81,20 +84,14 @@ export function AllProjects() {
   // The last project went: Start a project takes over, and this steps aside.
   const startOver = useStartOver() !== null;
 
-  useEffect(() => {
-    const show = (event: Event) => {
-      if (guest) return;
-      const d = (event as CustomEvent<{ id: string; tab: string } | undefined>).detail;
-      setDetailId(d?.id ?? null); setDetailTab(d?.tab ?? "overview"); setOpen(true);
-    };
-    // ⌘O / Ctrl+O, anywhere in the app (the browser's own Open file is no use here).
-    const onKey = (e: KeyboardEvent) => {
-      if (!guest && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") { e.preventDefault(); setOpen(true); }
-    };
-    window.addEventListener(OPEN, show);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener(OPEN, show); window.removeEventListener("keydown", onKey); };
-  }, [guest]);
+  // AllProjectsSlot owns the event and shortcut, including before this chunk has loaded.
+  // A new request also reopens the dialog after it was closed; this is React's guarded
+  // render-time update, rather than a second render from an effect after every open.
+  const [handled, setHandled] = useState(request);
+  if (handled !== request) {
+    setHandled(request);
+    if (!guest) { setDetailId(request.id ?? null); setDetailTab(request.tab ?? "overview"); setOpen(true); }
+  }
 
   const sorted = useMemo(() => [...projects].sort(SORTS[sort].cmp), [projects, sort]);
   // The stacks on this disk, by how many projects use each.

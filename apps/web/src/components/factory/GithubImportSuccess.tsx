@@ -1,7 +1,8 @@
 // The last step of a GitHub import: the repository has become an open project. MovePicture's
 // Three.js points send the detected framework's mark from GitHub into a new project window;
 // it loads three only here, pauses off screen, and has still/non-WebGL fallbacks.
-import { CircleCheck, GitBranch } from "lucide-react";
+import CircleCheck from "lucide-react/icons/circle-check";
+import GitBranch from "lucide-react/icons/git-branch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogMedia, DialogTitle } from "@/components/ui/dialog";

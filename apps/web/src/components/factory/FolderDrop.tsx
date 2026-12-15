@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FolderInput } from "lucide-react";
+import FolderInput from "lucide-react/icons/folder-input";
 import { addFiles, dropHasFiles, fromDataTransfer } from "@/importDir";
 import { fileChanged, getState } from "@/ui/factory";
 import { openSource } from "@/ui/sources";

@@ -2,7 +2,8 @@
 // PickButton.tsx). Apart from the toggle because it needs assistant-ui, which loads with the Chat.
 import { useEffect } from "react";
 import { useAui } from "@assistant-ui/react";
-import { SquareDashedMousePointer, X } from "lucide-react";
+import SquareDashedMousePointer from "lucide-react/icons/square-dashed-mouse-pointer";
+import X from "lucide-react/icons/x";
 import { pickChip, setPick, takeDraft, usePick } from "@/ui/selection";
 
 /** The picked element, above the message it goes out with. It also takes the design panel's "Ask the agent" into the composer. */

@@ -11,7 +11,16 @@
 // under .dark. One clock drives it all; it runs only while on screen, has a pause button and a pick
 // of the three apps, and reduced motion gets the first app finished.
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, CodeXml, Eye, File, FileCode2, FileJson, FilePlus2, FolderOpen, MessageSquare, SquareTerminal } from "lucide-react";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import CodeXml from "lucide-react/icons/code-xml";
+import Eye from "lucide-react/icons/eye";
+import File from "lucide-react/icons/file";
+import FileCode2 from "lucide-react/icons/file-code-corner";
+import FileJson from "lucide-react/icons/file-braces";
+import FilePlus2 from "lucide-react/icons/file-plus-corner";
+import FolderOpen from "lucide-react/icons/folder-open";
+import MessageSquare from "lucide-react/icons/message-square";
+import SquareTerminal from "lucide-react/icons/square-terminal";
 import { HeaderTabs, PaneHeader } from "@/components/factory/PaneHeader";
 import { cn } from "@/ui/utils";
 import { ProjectMark } from "@/components/factory/wp/ProjectMark";

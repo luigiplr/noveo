@@ -12,7 +12,7 @@
 // the one beneath stepping back. Callers don't choose: the same parts work in both.
 import * as React from "react"
 import { cn } from "@/ui/utils"
-import { XIcon } from "lucide-react"
+import XIcon from "lucide-react/icons/x";
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { Drawer as DrawerPrimitive } from "vaul"
 

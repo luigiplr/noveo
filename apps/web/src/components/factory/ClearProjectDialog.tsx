@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { RotateCcw, TriangleAlert } from "lucide-react";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import TriangleAlert from "lucide-react/icons/triangle-exclamation-point";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cancelClear, resetProject, useFactory } from "@/ui/factory";

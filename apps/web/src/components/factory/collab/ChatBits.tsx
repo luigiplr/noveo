@@ -1,6 +1,6 @@
 // The shared chat's own pieces: who asked, the turn someone else's tab is running, your asks
 // waiting in the room's queue, and the composer's words while you wait.
-import { X } from "lucide-react";
+import X from "lucide-react/icons/x";
 import { useAuiState } from "@assistant-ui/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { getCollab, present, useCollab, unask, chooseOwnerAi, type CollabState } from "@/collab/session";

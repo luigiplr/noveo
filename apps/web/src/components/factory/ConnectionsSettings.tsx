@@ -4,7 +4,10 @@
 // (src/targets.ts) are suggested above the list until they're added; the ones that need no
 // account are added on their own when a project of that kind first chats (src/mcp/kindConnections.ts).
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, LogIn, Plus, Trash2 } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import LogIn from "lucide-react/icons/log-in";
+import Plus from "lucide-react/icons/plus";
+import Trash2 from "lucide-react/icons/trash";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,7 +99,7 @@ function SuggestedRow({ c }: { c: SuggestedConnection }) {
       if (c.auth === "oauth") await signIn(s.id);
       else {
         const r = await testServer(s).catch((e) => { throw new Error(`Added, but it didn't answer: ${(e as Error).message}`); });
-        toast(`${s.name} is connected, with ${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}.`);
+        toast.success(`${s.name} is connected, with ${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}`);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -139,7 +142,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
       if (auth === "oauth") await signIn(s.id);
       else {
         const r = await testServer(s).catch((e) => { throw new Error(`Added, but it didn't answer: ${(e as Error).message}`); });
-        toast(`${s.name} is connected, with ${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}.`);
+        toast.success(`${s.name} is connected, with ${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}`);
       }
       onDone();
     } catch (e) {

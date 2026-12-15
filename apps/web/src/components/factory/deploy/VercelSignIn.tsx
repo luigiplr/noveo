@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Divider } from "./SignIn";
-import { Check, CircleAlert, Copy, ExternalLink } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import Copy from "lucide-react/icons/copy";
+import ExternalLink from "lucide-react/icons/external-link";
 import { Button } from "@/components/ui/button";
 import type { DeviceCode } from "@/ui/oauth";
 import { reserveTab } from "@/ui/signInTab";

@@ -1,5 +1,13 @@
 import { createElement, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, File, FileCode2, FileJson, FilePlus2, Folder, FolderOpen, Trash2, X } from "lucide-react";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import File from "lucide-react/icons/file";
+import FileCode2 from "lucide-react/icons/file-code-corner";
+import FileJson from "lucide-react/icons/file-braces";
+import FilePlus2 from "lucide-react/icons/file-plus-corner";
+import Folder from "lucide-react/icons/folder";
+import FolderOpen from "lucide-react/icons/folder-open";
+import Trash2 from "lucide-react/icons/trash";
+import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { exec, writeFile } from "@/linux";

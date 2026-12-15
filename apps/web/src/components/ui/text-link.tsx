@@ -1,7 +1,7 @@
 // Links inside UI copy. Inline: underlined in the text's own color. External: a quiet "Get a key ↗"
 // that opens a new tab.
 import * as React from "react"
-import { ArrowUpRight } from "lucide-react"
+import ArrowUpRight from "lucide-react/icons/arrow-up-right";
 import { cn } from "@/ui/utils"
 
 function TextLink({ className, ...props }: React.ComponentProps<"a">) {

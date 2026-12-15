@@ -1,7 +1,8 @@
 // A key or token field: masked, monospace, with a show/hide button. Built on InputGroup, and so on
 // our Input, which keeps password managers away from it.
 import * as React from "react"
-import { Eye, EyeOff } from "lucide-react"
+import Eye from "lucide-react/icons/eye";
+import EyeOff from "lucide-react/icons/eye-off";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { cn } from "@/ui/utils"
 

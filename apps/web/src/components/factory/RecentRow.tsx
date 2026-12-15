@@ -3,7 +3,8 @@
 // place, so the menu stays open and several can go in a row. It is one menu item throughout,
 // so keyboard focus stays on it: Enter confirms.
 import { useState, type MouseEvent } from "react";
-import { Check, Trash2 } from "lucide-react";
+import Check from "lucide-react/icons/check";
+import Trash2 from "lucide-react/icons/trash";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -30,7 +31,7 @@ export function RecentRow({ p, current, disabled, when, onOpen }: {
   const remove = () => {
     setMode("working");
     deleteProject(p.id).then(
-      () => toast(`Deleted ${p.name}`),
+      () => toast.success(`Deleted ${p.name}`),
       (e: unknown) => { console.error("[factory] delete project", e); setMode("idle"); },
     );
   };

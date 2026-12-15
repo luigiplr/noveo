@@ -3,9 +3,22 @@
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
 import { projectName } from "@/projectNames";
 import { ComposerPrimitive, useAui, type TriggerAdapter, type TriggerItem } from "@assistant-ui/react";
-import {
-  Check, CircleHelp, ListChecks, MessagesSquare, Coins, History, MessageCircleQuestion, Eraser, FolderGit2, KeyRound, MessageSquarePlus, Plus, Sparkles, SquareSlash, X, type LucideIcon,
-} from "lucide-react";
+import Check from "lucide-react/icons/check";
+import CircleHelp from "lucide-react/icons/circle-question-mark";
+import ListChecks from "lucide-react/icons/list-checks";
+import MessagesSquare from "lucide-react/icons/messages-square";
+import Coins from "lucide-react/icons/coins";
+import History from "lucide-react/icons/rotate-ccw-clock";
+import MessageCircleQuestion from "lucide-react/icons/message-circle-question-mark";
+import Eraser from "lucide-react/icons/eraser";
+import FolderGit2 from "lucide-react/icons/folder-git-2";
+import KeyRound from "lucide-react/icons/key-round";
+import MessageSquarePlus from "lucide-react/icons/message-square-plus";
+import Plus from "lucide-react/icons/plus";
+import Sparkles from "lucide-react/icons/sparkles";
+import SquareSlash from "lucide-react/icons/square-slash";
+import X from "lucide-react/icons/x";
+import type { LucideIcon } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";

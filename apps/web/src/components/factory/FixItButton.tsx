@@ -1,6 +1,6 @@
 // "Fix it" on the preview's error states: sends the agent the error, the end of next dev's log
 // and the route in one message (src/ui/fixPrompt.ts). Off while a turn runs.
-import { Wrench } from "lucide-react";
+import Wrench from "lucide-react/icons/wrench";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { nextLog } from "@/linux";

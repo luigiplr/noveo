@@ -1,7 +1,9 @@
 // The right and left panes' header and their tab switch (App.tsx), shared with the landing's
 // workspace demo (src/landing/WorkspaceDemo.tsx) so the two look the same.
 import type React from "react";
-import { PictureInPicture2, SquareTerminal, type LucideIcon } from "lucide-react";
+import PictureInPicture2 from "lucide-react/icons/picture-in-picture-2";
+import SquareTerminal from "lucide-react/icons/square-terminal";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/ui/utils";
 import { FxLogo } from "./FxLogo";
 

@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { Cable, Check, ChevronDown, CircleAlert, Copy, Search, Wifi } from "lucide-react";
+import Cable from "lucide-react/icons/cable";
+import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import CircleAlert from "lucide-react/icons/circle-exclamation-point";
+import Copy from "lucide-react/icons/copy";
+import Search from "lucide-react/icons/search";
+import Wifi from "lucide-react/icons/wifi";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/ui/text-link";
 import { Input } from "@/components/ui/input";

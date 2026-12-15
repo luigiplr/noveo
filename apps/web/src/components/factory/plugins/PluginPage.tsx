@@ -2,7 +2,9 @@
 // where its code lives, from the hub's listing (or the installed copy). Install opens the
 // permission sheet, which checks the exact version first; an install link opens it at once.
 import { useState } from "react";
-import { ArrowLeft, Check, ShieldCheck } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import Check from "lucide-react/icons/check";
+import ShieldCheck from "lucide-react/icons/shield-check";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { contributionLines, countOf, partName, partSummary, sourceLinks, titleOf } from "@/plugins/describe";

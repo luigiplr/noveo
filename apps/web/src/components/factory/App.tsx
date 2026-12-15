@@ -4,7 +4,16 @@ import { onShowChat, showChat } from "@/ui/agentView";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
-import { CodeXml, Eye, Maximize2, MessageSquare, Minimize2, RefreshCcw, Settings2, SlidersHorizontal, SquareTerminal, type LucideIcon } from "lucide-react";
+import CodeXml from "lucide-react/icons/code-xml";
+import Eye from "lucide-react/icons/eye";
+import Maximize2 from "lucide-react/icons/maximize-2";
+import MessageSquare from "lucide-react/icons/message-square";
+import Minimize2 from "lucide-react/icons/minimize-2";
+import RefreshCcw from "lucide-react/icons/refresh-ccw";
+import Settings2 from "lucide-react/icons/settings-2";
+import SlidersHorizontal from "lucide-react/icons/sliders-horizontal";
+import SquareTerminal from "lucide-react/icons/square-terminal";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -13,10 +22,9 @@ import { getState, openRoute, prefs, reload, restartPreview, start, useFactory }
 import { chooseHarness } from "@/harness/state";
 import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
 import { cn } from "@/ui/utils";
-import { FilesPane } from "./FilesPane";
 import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
 import { ProjectSwitcher } from "./ProjectSwitcher";
-import { AllProjects } from "./AllProjects";
+import { AllProjectsSlot } from "./AllProjectsSlot";
 import { DeployButton } from "./deploy/DeployButton";
 import { AccountMenu } from "./account/AccountMenu";
 import type { SettingsPage } from "./SettingsDialog";
@@ -52,9 +60,12 @@ import { LinuxTakeover, useTakeover } from "./harness/LinuxTakeover";
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
 const loadChat = () => import("./ChatPane");
 const loadLinux = () => import("./LinuxPane");
+const loadFiles = () => import("./FilesPane");
+const loadFx = () => import("./FxTerminalPane");
 const ChatPane = lazy(() => loadChat().then((m) => ({ default: m.ChatPane })));
-const FxTerminalPane = lazy(() => import("./FxTerminalPane").then((m) => ({ default: m.FxTerminalPane })));
+const FxTerminalPane = lazy(() => loadFx().then((m) => ({ default: m.FxTerminalPane })));
 const LinuxPane = lazy(() => loadLinux().then((m) => ({ default: m.LinuxPane })));
+const FilesPane = lazy(() => loadFiles().then((m) => ({ default: m.FilesPane })));
 // A CLI harness (Claude Code, Codex, OpenCode, pi) in the left pane, when one is chosen.
 const HarnessPane = lazy(() => import("./harness/HarnessPane").then((m) => ({ default: m.HarnessPane })));
 // Settings (its pages, sign-ins and forms) loads the first time it opens, fetched at idle too.
@@ -76,6 +87,8 @@ function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
 
 /** A phone-sized window: one pane at a time, the views as tabs under the top bar (MobileShell). */
 const MOBILE = "(max-width: 767px)";
+/** Below the phone's top bar (52 px) and view tabs (44 px). */
+const MOBILE_TOAST_TOP = "calc(env(safe-area-inset-top) + 104px)";
 function useMobile() {
   const [on, setOn] = useState(() => typeof matchMedia === "function" && matchMedia(MOBILE).matches);
   useEffect(() => {
@@ -145,7 +158,10 @@ export function App() {
     return () => window.removeEventListener("v0id:open-tab", open);
   }, [setTab, setMtab]);
   const [linuxSeen, setLinuxSeen] = useState(tab === "linux");
+  const [filesSeen, setFilesSeen] = useState(tab === "files");
   const [chatSeen, setChatSeen] = useState(view === "chat");
+  const [terminalSeen, setTerminalSeen] = useState(view === "terminal");
+  const [harnessSeen, setHarnessSeen] = useState(view === "harness");
   const [max, setMaxPref] = usePref<Side | null>("max", null);
   const [layout] = useState(() => prefs.get<Record<string, number> | null>("layout", null));
   const setMax = (f: (m: Side | null) => Side | null) => setMaxPref(f(prefs.get<Side | null>("max", null)));
@@ -209,10 +225,11 @@ export function App() {
   }, []);
   if (!settingsSeen && settingsOpen) setSettingsSeen(true);
   if (!linuxSeen && (tab === "linux" || pops.has("linux") || (mobile && mtab === "linux"))) setLinuxSeen(true);
+  if (!filesSeen && (tab === "files" || pops.has("files") || (mobile && mtab === "files"))) setFilesSeen(true);
   if (!chatSeen && (view === "chat" || view === "harness" || (mobile && mtab === "chat"))) setChatSeen(true);
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000));
-    idle(() => { void loadChat(); void loadLinux(); void loadSettings(); }, { timeout: 15_000 });
+    idle(() => { void loadChat(); void loadLinux(); void loadFiles(); void loadFx(); void loadSettings(); }, { timeout: 15_000 });
   }, []);
 
   const pickView = (v: AgentView) => {
@@ -231,7 +248,9 @@ export function App() {
   const { on: takeover, state: takeoverState } = useTakeover(!!cli);
   const entering = useEntering(takeover);
   const agentView: AgentView = cli ? (view === "terminal" ? "harness" : view) : (view === "harness" ? "terminal" : view);
+  if (!terminalSeen && agentView === "terminal") setTerminalSeen(true);
   const nativeCli = cli && view === "harness";
+  if (!harnessSeen && nativeCli) setHarnessSeen(true);
   // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
   useEffect(() => onShowChat(() => {
     setView("chat");
@@ -242,12 +261,13 @@ export function App() {
   const dialogs = (
     <>
       <ReopenHint />
-      <AllProjects />
+      <AllProjectsSlot />
       <DevtoolsWindow />
       <Suspense fallback={null}>{settingsSeen && <SettingsDialog open={settingsOpen} onOpenChange={(o) => { setSettingsOpen(o); if (!o) setSettingsPage(undefined); }} page={settingsPage} />}</Suspense>
       <NetworkRelayDialog onOpenSettings={() => { setSettingsPage("network"); setSettingsOpen(true); }} />
       <RareDialogs />
-      <Toaster position={mobile ? "top-center" : "bottom-center"} />
+      {/* One stack for every toast: the preview's empty bottom-right corner, or under the tabs on a phone. */}
+      <Toaster {...(mobile && { position: "top-center", offset: { top: MOBILE_TOAST_TOP }, mobileOffset: { top: MOBILE_TOAST_TOP } })} />
       <Notifications />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
       <Invite />
@@ -276,11 +296,11 @@ export function App() {
               <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={openSettings} />}</Suspense>
             </div>
             {cli && <div className="absolute inset-0" hidden={mtab !== "chat" || !nativeCli}>
-              <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={mtab === "chat" && !!nativeCli} onOpenSettings={openSettings} /></Suspense>
+              <Suspense fallback={<TerminalSkeleton />}>{harnessSeen && <HarnessPane active={mtab === "chat" && !!nativeCli} onOpenSettings={openSettings} />}</Suspense>
             </div>}
             <div className="absolute inset-0" hidden={mtab !== "preview"}><ProjectPreview /></div>
             <div className="absolute inset-0" hidden={mtab !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={mtab === "linux"} />}</Suspense></div>
-            <div className="absolute inset-0" hidden={mtab !== "files"}><FilesPane active={mtab === "files"} /></div>
+            <div className="absolute inset-0" hidden={mtab !== "files"}><Suspense fallback={null}>{filesSeen && <FilesPane active={mtab === "files"} />}</Suspense></div>
             {/* Over every tab; a picked version shows in the preview, so the panel steps aside. */}
             <HistoryPanel onView={() => { setHistoryOpen(false); setMtab("preview"); }} />
           </div>
@@ -323,10 +343,10 @@ export function App() {
             </PaneHeader>
             <div className="relative min-h-0 flex-1">
               <div className="absolute inset-0" hidden={agentView !== "terminal"}>
-                <Suspense fallback={<TerminalSkeleton />}><FxTerminalPane active={agentView === "terminal"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
+                <Suspense fallback={<TerminalSkeleton />}>{terminalSeen && <FxTerminalPane active={agentView === "terminal"} onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
               </div>
               {cli && <div className="absolute inset-0" hidden={agentView !== "harness"}>
-                <Suspense fallback={<TerminalSkeleton />}><HarnessPane active={agentView === "harness"} onOpenSettings={() => setSettingsOpen(true)} /></Suspense>
+                <Suspense fallback={<TerminalSkeleton />}>{harnessSeen && <HarnessPane active={agentView === "harness"} onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
               </div>}
               <div className="absolute inset-0" hidden={agentView !== "chat"}>
                 <Suspense fallback={<ChatSkeleton />}>{chatSeen && <ChatPane onOpenSettings={() => setSettingsOpen(true)} />}</Suspense>
@@ -357,7 +377,7 @@ export function App() {
             <div className="relative min-h-0 flex-1">
               <PopoutSlot id="preview" className="absolute inset-0" hidden={shown !== "preview"} chrome={<><ProjectToolbar next={<PreviewToolbar />} /><FullscreenButton /></>}><ProjectPreview /></PopoutSlot>
               <PopoutSlot id="linux" className="absolute inset-0" hidden={shown !== "linux"}><Suspense fallback={null}>{linuxSeen && <LinuxPane active={shown === "linux" || pops.has("linux")} />}</Suspense></PopoutSlot>
-              <PopoutSlot id="files" className="absolute inset-0" hidden={shown !== "files"}><FilesPane active={shown === "files" || pops.has("files")} /></PopoutSlot>
+              <PopoutSlot id="files" className="absolute inset-0" hidden={shown !== "files"}><Suspense fallback={null}>{filesSeen && <FilesPane active={shown === "files" || pops.has("files")} />}</Suspense></PopoutSlot>
               <PluginPaneSlots panes={panes} tab={shown} popped={pops.has} />
             </div>
           </ResizablePanel>

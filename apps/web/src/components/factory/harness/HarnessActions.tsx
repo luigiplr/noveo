@@ -1,7 +1,8 @@
 // The left pane header's controls while a CLI is the harness: what it runs on (a dot and the
 // route, named in full in its tooltip) and Restart. The harness itself is swapped from the
 // first tab's chevron (HarnessPicker). In the header so the terminal below runs edge to edge.
-import { RotateCw, SquareTerminal } from "lucide-react";
+import RotateCw from "lucide-react/icons/rotate-cw";
+import SquareTerminal from "lucide-react/icons/square-terminal";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
