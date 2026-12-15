@@ -26,7 +26,7 @@ export function ensureHarness() {
   void warmPacks();
 }
 
-/** Once Linux is up and the page is idle, has the Service Worker keep the packed CLIs (public/harness-sw.js), the chosen ones first. */
+/** Once Linux is up and the page is idle, has the Service Worker keep the packed CLIs (sw/harness-sw.js), the chosen ones first. */
 async function warmPacks() {
   await Promise.all([linuxReady, loadHarness()]);
   await new Promise<void>((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 30_000 }) : setTimeout(r, 5_000)));
@@ -43,7 +43,7 @@ async function reinstallKept() {
   }
 }
 
-/** Whether this browser keeps every part of a CLI's packed copy (public/harness-sw.js), so installing reads nothing from the network. */
+/** Whether this browser keeps every part of a CLI's packed copy (sw/harness-sw.js), so installing reads nothing from the network. */
 async function packKept(id: CliId) {
   const pack = packFor(CLIS[id]);
   if (!pack || typeof caches === "undefined") return false;

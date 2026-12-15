@@ -1,6 +1,6 @@
 // Notifications, for the whole app. `notify()` shows a system notification when the user
 // is away (the tab hidden or the window unfocused) and a sonner toast when they are here.
-// The system one goes through the Service Worker's showNotification (public/preview-sw.js),
+// The system one goes through the Service Worker's showNotification (sw/preview-sw.js),
 // so it shows while the tab is in the background, and a click focuses the tab and runs its
 // action. Without a Service Worker it falls back to `new Notification`.
 //

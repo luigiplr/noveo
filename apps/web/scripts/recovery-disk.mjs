@@ -1,6 +1,6 @@
 // Disk pieces over a flaky network: the first request for each block or snapshot part fails
 // (a 503, or a dropped connection), as a bad edge or a train's Wi-Fi does. The Service Worker
-// (public/disk-sw.js) must fetch them again and boot as usual. Needs the built site, where the
+// (sw/disk-sw.js) must fetch them again and boot as usual. Needs the built site, where the
 // disk is served in pieces:
 //   pnpm build && pnpm exec wrangler dev -c dist/server/wrangler.json --port 8787
 //   FACTORY_URL=http://localhost:8787/ node scripts/recovery-disk.mjs

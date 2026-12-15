@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Records which disk pieces a first visit's boot reads, so the Service Worker can download
-// them before the page asks (public/disk-sw.js, "warming"). No browser: it serves this
+// them before the page asks (sw/disk-sw.js, "warming"). No browser: it serves this
 // checkout's bake (public/unk) over HTTP with Range, as the site does, restores the bake's
 // snapshot in Node's unkernel with an http data disk and distro, as a first visit does, loads
 // /preview with its scripts and styles, and notes each range the guest reads. It writes

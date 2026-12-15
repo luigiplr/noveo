@@ -1,7 +1,7 @@
 // The Linux images, when the Service Worker is not answering for them (a page it does not
 // control yet). The Worker runs for these only because they are not files: every piece they
 // are made of is a static asset (scripts/split-disk.mjs, under /unk/<version>/), served free
-// and cached at the edge. This stitches the same answers public/disk-sw.js gives:
+// and cached at the edge. This stitches the same answers sw/disk-sw.js gives:
 //   /unk/<data>      Range requests over the 4 GiB data disk, from its 4 MiB blocks (zeros elsewhere)
 //   /unk/<distro>    Range requests over alpine.erofs (static assets answer a Range with 200)
 //   /unk/<snapshot>  the snapshot's parts end to end
