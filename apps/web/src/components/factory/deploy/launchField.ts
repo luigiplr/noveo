@@ -2,7 +2,7 @@
 // the chosen provider's mark, stream up and away while a deploy runs, settle into a check
 // when it's live, and scatter red when it fails. For a provider that refuses browser tabs
 // ("bridge"), three marks (this tab, your computer, the provider) with a stream that goes
-// through the computer, and a direct one that breaks up halfway. For an unofficial sign-in's
+// through the computer, and a direct one that breaks up at the wall, 3 the wall halfway. For an unofficial sign-in's
 // notice ("signin"), you, Noveo acting for you (as the CLI whose sign-in it uses) and
 // the provider, with the stream running through Noveo. The marks come from ./trio.ts. One THREE.Points draw;
 // motion is in the vertex shader. Loaded on first open (it pulls in three) and disposed on close.
@@ -53,7 +53,7 @@ attribute vec2 aTo;
 attribute vec4 aSeed;   // x: order, y: phase, z: speed, w: size
 attribute float aDust;  // 1: a background mote, never part of the shape
 attribute float aAccent; // 1: on the mark's accent part (the Noveo mark's dot)
-attribute float aRole;  // bridge mode: 0 a mark, 1 the stream through your computer, 2 the direct one that breaks up
+attribute float aRole;  // bridge mode: 0 a mark, 1 the stream through your computer, 2 the direct one that breaks up at the wall, 3 the wall
 varying float vAlpha;
 varying float vDust;
 varying float vRole;
@@ -93,11 +93,19 @@ void main() {
   vec2 relay = seg < 0.5 ? bez(uNodeL, (uNodeL + uNodeM) * 0.5 + dip, uNodeM, t) : bez(uNodeM, (uNodeM + uNodeR) * 0.5 + dip, uNodeR, t);
   relay.y += wob;
   float ends = smoothstep(0.12, 0.3, t) * (1.0 - smoothstep(0.7, 0.88, t));
-  float d = f * 0.5;
-  vec2 apex = vec2((uNodeL.x + uNodeR.x) * 0.5, uNodeL.y - uSize.y * 0.62);
-  vec2 direct = bez(uNodeL, apex, uNodeR, d) + vec2(0.0, wob);
-  float burst = smoothstep(0.4, 0.5, d);
-  direct += vec2(cos(aSeed.y * 3.0), sin(aSeed.y * 5.0)) * burst * (8.0 + 16.0 * aSeed.z);
+  // The direct way, as the Network picture's: straight at the provider along the top, it reaches
+  // the wall (the browser blocks it) and falls apart; the relay's way goes under the wall.
+  float d = fract(aSeed.y * 0.159 + uTime * (0.4 + 0.3 * aSeed.z));
+  float wallX = (uNodeL.x + uNodeM.x) * 0.5;
+  float lane = uNodeL.y - uSize.y * 0.26;
+  float stopAt = (wallX - 6.0 - uNodeL.x) / (uNodeR.x - uNodeL.x);
+  float past = max(0.0, d - stopAt) / (1.0 - stopAt);
+  vec2 direct = vec2(mix(uNodeL.x, uNodeR.x, min(d, stopAt)) - past * 26.0, lane + (aSeed.w - 0.5) * 6.0 + (aSeed.z - 0.5) * past * 60.0);
+  // The wall: a faint red line of points, shimmering where the stream hits it.
+  float isWall = step(2.5, aRole);
+  float wy = lane + (aSeed.x - 0.5) * uSize.y * 0.3;
+  float hit = exp(-pow((wy - lane) / 10.0, 2.0)) * (0.5 + 0.5 * sin(uTime * 9.0 + aSeed.y * 20.0));
+  direct = mix(direct, vec2(wallX + (aSeed.w - 0.5) * 2.0, wy), isWall);
   float broken = step(1.5, aRole) * uBroken;
   vec2 flow = mix(relay, direct, broken);
   float flowing = uBridge * step(0.5, aRole) * (1.0 - aDust);
@@ -110,7 +118,8 @@ void main() {
   float size = mix(1.6 + 1.2 * aSeed.w, 1.0 + 0.9 * aSeed.w, aDust);
   gl_PointSize = size * uDpr;
   float fade = 1.0 - stream * smoothstep(0.35, 1.0, k);
-  float flowAlpha = mix(0.85 * ends, 0.75 * smoothstep(0.0, 0.08, d) * (1.0 - burst), broken);
+  float directAlpha = mix(0.7 * (1.0 - smoothstep(0.0, 0.6, past)) * smoothstep(0.0, 0.08, d), 0.3 + 0.4 * hit, isWall);
+  float flowAlpha = mix(0.85 * ends, directAlpha, broken);
   vAlpha = mix(mix(0.9 * fade * (1.0 - 0.55 * uScatter), flowAlpha, flowing), 0.10 + 0.14 * aSeed.w, aDust);
   vDust = aDust;
   vRole = (step(0.5, aRole) + broken) * flowing;
@@ -228,7 +237,7 @@ export function createLaunchScene(container: HTMLElement, opts: { still?: boolea
     seed.set([rand(), rand() * 6.2832, rand(), rand()], i * 4);
     dust[i] = rand() < 0.16 ? 1 : 0;
     const r = rand();
-    role[i] = r < 0.17 ? 1 : r < 0.25 ? 2 : 0;
+    role[i] = r < 0.17 ? 1 : r < 0.25 ? 2 : r < 0.29 ? 3 : 0;
     const n = rand();
     node[i] = n < 0.27 ? 0 : n < 0.57 ? 1 : 2;
   }

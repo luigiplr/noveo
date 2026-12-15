@@ -96,7 +96,8 @@ export function MovePicture({ kind, path, moving, step, from, to }: { kind?: str
   }, [kind, path, resolved]);
   useEffect(() => {
     target.current = [to0, secs];
-    if (to0 > 0) scene.current?.move(to0, secs);
+    // Back to 0 (a move that failed) sends the logo home.
+    scene.current?.move(to0, to0 > 0 ? secs : 0.8);
   }, [to0, secs]);
   return (
     <div className="absolute inset-0">
