@@ -11,19 +11,28 @@ import { launchFor, routeFor, startModel } from "../launch";
 import { adapterFor, headlessCommand, type HeadlessEvent } from "./adapters";
 
 const keyOf = (project: string, id: CliId) => `harness.chat.${project}.${id}`;
-type Session = { started: boolean; running?: { close: () => void } };
+type Session = { started: boolean; generation: number; running?: { close: () => void } };
 const sessions = new Map<string, Session>();
 let visibleKey = "";
 
 const sessionOf = (key: string) => {
   let session = sessions.get(key);
-  if (!session) { session = { started: false }; sessions.set(key, session); }
+  if (!session) { session = { started: false, generation: 0 }; sessions.set(key, session); }
   return session;
 };
+
+/** No headless process follows the user to another project or harness. */
+export function stopOtherHeadless(except = "") {
+  for (const [key, session] of sessions) if (key !== except) {
+    session.generation++;
+    session.running?.close();
+  }
+}
 
 /** The selected CLI's transcript, kept separately from fx's conversation. */
 export async function loadHeadlessChat(id: CliId, project: string | null): Promise<void> {
   const key = keyOf(project ?? "default", id);
+  stopOtherHeadless(key);
   const items = await kv.get<ChatItem[]>(key).catch(() => undefined) ?? [];
   sessionOf(key).started ||= items.some((item) => item.kind === "user");
   visibleKey = key;
@@ -37,11 +46,11 @@ function persist(key: string) {
 }
 
 /** A small transcript writer shared by every protocol adapter. */
-function transcript(key: string) {
+function transcript(key: string, generation: number) {
   let reply: number | null = null;
   let thought: number | null = null;
   const tools = new Map<string, number>();
-  const write = (fn: () => void) => { if (visibleKey === key) fn(); };
+  const write = (fn: () => void) => { if (visibleKey === key && sessionOf(key).generation === generation) fn(); };
   return {
     event(event: HeadlessEvent) {
       write(() => {
@@ -86,6 +95,7 @@ export async function resetHeadless(id: CliId) {
   stopHeadless(id);
   const key = keyOf(getState().projectId ?? "default", id);
   sessionOf(key).started = false;
+  sessionOf(key).generation++;
   visibleKey = key;
   set({ chat: [], busy: false, activity: "", turnStartedAt: null });
   await kv.del(key).catch(() => {});
@@ -114,10 +124,11 @@ export async function sendHeadless(
   if (!harnessState().installed[id]) return `Download ${CLIS[id].name} from its native terminal tab first.`;
 
   const session = sessionOf(key);
+  const generation = ++session.generation;
   visibleKey = key;
   set((s) => ({ chat: [...s.chat, { kind: "user", id: nextId(), text, ...(files.length ? { files } : {}), ...from }], busy: true, activity: "thinking", turnStartedAt: Date.now(), turnNote: null }));
   persist(key);
-  const turn = transcript(key);
+  const turn = transcript(key, generation);
   const adapter = adapterFor(id);
   let stopped = false;
   let failure = "";
@@ -169,9 +180,9 @@ export async function sendHeadless(
     stopped = end.type === "closed";
     if (code !== 0 && !failure) failure = diagnostics.at(-1) || `${CLIS[id].name} exited with code ${code}.`;
     if (stopped && !failure) failure = "Stopped.";
-    session.running = undefined;
+    if (session.generation === generation) session.running = undefined;
   } catch (error) {
-    session.running = undefined;
+    if (session.generation === generation) session.running = undefined;
     failure = (error as Error)?.message ?? String(error);
   }
 

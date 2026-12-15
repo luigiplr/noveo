@@ -22,6 +22,7 @@ export async function loadChat() {
     loadedFor = project;
     return;
   }
+  void import("@/harness/headless/chat").then((m) => m.stopOtherHeadless());
   const [items, conv, drawn, legacyCp, legacyBefore, cut] = await Promise.all([
     kv.get<ChatItem[]>(chatKey("items")),
     readConversation(p),
