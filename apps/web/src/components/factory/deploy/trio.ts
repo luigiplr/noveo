@@ -26,3 +26,9 @@ export const signInTrio = (p: SignInPicture): Trio => ({
   marks: [{ path: PERSON, stroke: 1.6 }, { path: LOGO_PATHS.noveo, accent: NOVEO_DOT }, { path: p.providerMark, evenodd: p.providerEvenOdd }],
   labels: [{ text: "You" }, { text: `Noveo, as ${p.cli}`, icon: p.cliMark }, { text: p.provider }],
 });
+
+/** Signing in to a host: you, Noveo, and the host, joined while the sign-in tab is open. */
+export const connectTrio = (provider: { label: string; logo: string; logoEvenOdd?: boolean; logoAccent?: string }): Trio => ({
+  marks: [{ path: PERSON, stroke: 1.6 }, { path: LOGO_PATHS.noveo, accent: NOVEO_DOT }, { path: provider.logo, evenodd: provider.logoEvenOdd, accent: provider.logoAccent }],
+  labels: [{ text: "You" }, { text: "Noveo" }, { text: provider.label }],
+});

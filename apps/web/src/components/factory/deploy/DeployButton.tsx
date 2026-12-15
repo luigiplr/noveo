@@ -5,14 +5,14 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OPEN_PUBLISH_EVENT } from "@/deploy/approvals";
 import { feedPublish, planNow, planOf, publishState, usePublish } from "@/deploy/publish";
-import { ENV_LABEL } from "@/deploy/sites";
+import { ENV_LABEL, primaryOf } from "@/deploy/sites";
+import { targetOffered } from "@/deploy/targets";
 import type { DeployRecord, Site } from "@/deploy/types";
 import { deployRun, fixtureMode, useDeployRun } from "@/deploy/state";
 import { feedSync, useSyncStatus, type SyncStatus } from "@/deploy/sync";
-import { useFactory } from "@/ui/factory";
+import { getState, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { Spinner } from "@/components/ui/spinner";
-import { StatusDot } from "@/components/ui/status-dot";
 import { SecurityHost } from "../security/SecurityHost";
 import { openAllProjects } from "../AllProjects";
 import type { SiteActions } from "./SitesCard";
@@ -35,6 +35,18 @@ function useDeploySync() {
   }, [projectId, filesRev, busy, linuxReady, run]);
 }
 
+/** Publish opened from the button or elsewhere: the default site again when its host needs setting up, else the first question. */
+function wizardFor(add: boolean) {
+  const { sites, primary } = publishState();
+  const f = getState();
+  const kind = f.projects.find((p) => p.id === f.projectId)?.kind ?? "next";
+  const site = add ? undefined : primaryOf(sites ?? [], primary);
+  return { open: true, add, resume: site && targetOffered(site.provider, kind) ? site : null };
+}
+
+/** The button's label in each state. */
+const LABEL = { publish: "Publish", running: "Updating…", update: "Update", fix: "Needs a fix", live: "Live" } as const;
+
 const SYNC_TIP: Record<SyncStatus["state"], string> = {
   off: "",
   pending: "Syncs in a moment",
@@ -44,25 +56,28 @@ const SYNC_TIP: Record<SyncStatus["state"], string> = {
   failed: "The last sync failed",
 };
 
-// The dialog (and through it the deployers, three.js and the provider SDKs) loads on first
-// open; hovering or focusing the button, or an idle moment after start, fetches it early.
-const loadDialog = () => import("./DeployDialog");
-const DeployDialog = lazy(() => loadDialog().then((m) => ({ default: m.DeployDialog })));
+// Publish (and through it the deployers, three.js and the provider SDKs) loads on first open;
+// hovering or focusing the button, or an idle moment after start, fetches it early.
+const loadWizard = () => import("./PublishWizard");
 const SitesCard = lazy(() => import("./SitesCard").then((m) => ({ default: m.SitesCard })));
+const PublishWizard = lazy(() => loadWizard().then((m) => ({ default: m.PublishWizard })));
+const PutLiveDialog = lazy(() => import("./PutLiveDialog").then((m) => ({ default: m.PutLiveDialog })));
 let prefetched = false;
-const prefetch = () => { if (!prefetched) { prefetched = true; void loadDialog(); } };
+const prefetch = () => { if (!prefetched) { prefetched = true; void loadWizard(); } };
 
 /**
- * The top bar's Publish button. The first click picks a host (the Publish dialog), which makes
+ * The top bar's Publish button. The first click picks a host (./PublishWizard), which makes
  * the project's first site; after that a click updates the default site when its files changed,
  * and shows the card either way. The arrow beside it opens the card alone. With several sites
  * it names the default site's environment. A dot says the files changed since the last publish;
  * a running publish shows on it.
  */
 export function DeployButton() {
-  const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  // Publish's steps (./PublishWizard): the first site, another one, a test link beside the live
+  // site, or a site whose host needs signing in again.
+  const [wizard, setWizard] = useState<{ open: boolean; add?: boolean; test?: boolean; resume?: Site | null }>({ open: false });
+  const open = wizard.open;
+  const [putLive, setPutLive] = useState<{ live: Site; from: { site: Site; rec: DeployRecord } } | null>(null);
   const [card, setCard] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const arrow = useRef<HTMLButtonElement>(null);
@@ -89,16 +104,17 @@ export function DeployButton() {
   const wasRunning = useRef(false);
   useEffect(() => {
     const r = deployRun();
-    if (wasRunning.current && status === "done" && open && r.siteId && r.projectId === projectId && !r.auto) { setOpen(false); setCard(true); }
+    if (wasRunning.current && status === "done" && !open && r.siteId && r.projectId === projectId && !r.auto) setCard(true);
     wasRunning.current = status === "running";
   }, [status, open, projectId]);
 
-  const openDialog = (add = false) => { setCard(false); setAdding(add); setMounted(true); setOpen(true); };
-  // The agent's publish card opens it for a target that needs setting up (src/deploy/approvals.ts).
+  // A site to publish again whose host needs setting up, or none for the first question.
+  const openDialog = (add = false) => { setCard(false); setWizard(wizardFor(add)); };
+  // The agent's publish card, the command menu and Sites open it (src/deploy/approvals.ts).
   useEffect(() => {
-    const show = (e: Event) => { setCard(false); setAdding(!!(e as CustomEvent<{ add?: boolean } | undefined>).detail?.add); setMounted(true); setOpen(true); };
-    window.addEventListener(OPEN_PUBLISH_EVENT, show);
-    return () => window.removeEventListener(OPEN_PUBLISH_EVENT, show);
+    const on = (e: Event) => { setCard(false); setWizard(wizardFor(!!(e as CustomEvent<{ add?: boolean } | undefined>).detail?.add)); };
+    window.addEventListener(OPEN_PUBLISH_EVENT, on);
+    return () => window.removeEventListener(OPEN_PUBLISH_EVENT, on);
   }, []);
 
   /** A host behind CORS needs the extension or Relay first: the dialog says how. */
@@ -113,11 +129,9 @@ export function DeployButton() {
       const mod = await reachable(site);
       if (mod) void mod.publishSite(projectId, site.id, { projectName, allowDrops });
     },
-    promote: async (site: Site, from: DeployRecord, allowDrops?: boolean) => {
-      const mod = await reachable(site);
-      if (mod) void mod.promoteSite(projectId, site.id, from, { projectName, allowDrops });
-    },
+    promote: (live, from) => { setCard(false); setPutLive({ live, from }); },
     add: () => openDialog(true),
+    test: () => { setCard(false); setWizard({ open: true, test: true }); },
     settings: () => { setCard(false); openAllProjects(projectId, "sites"); },
   };
   const click = () => {
@@ -128,22 +142,24 @@ export function DeployButton() {
     if (publishState().changed[now.site.id] && linuxReady && status !== "running") actions.update(now.site);
   };
   const toggleCard = () => {
-    if (planNow().kind === "pick" && !sites.length) { openDialog(); return; }
+    if (planNow().kind === "pick" && !sites.length) { click(); return; }
     setCard((c) => !c);
   };
 
   const live = plan.kind === "update" ? plan.last.url.replace(/^https:\/\//, "") : null;
+  const sick = plan.kind === "update" && plan.last.health && !plan.last.health.ok;
+  // The label is the state: what a click does next.
+  const state: keyof typeof LABEL = status === "running" ? "running" : plan.kind !== "update" ? "publish" : status === "error" || sync.state === "failed" || sick ? "fix" : changed ? "update" : "live";
   const tip = status === "running" ? phase || "Publishing" : syncTip ?? (changed ? "Changes since last publish" : live ?? "Get a link to share");
-  const dot = changed || sync.state === "pending" || sync.state === "checking" ? <span aria-label="Changes since last publish" className="size-1.5 rounded-full bg-agent" /> :
-    status === "error" || sync.state === "failed" ? <StatusDot tone="error" /> :
-    plan.kind === "update" ? <StatusDot tone="ok" /> : null;
   return (
     <>
       <Popover open={card} onOpenChange={setCard}>
         <PopoverAnchor asChild>
           {/* One filled control, as in the design: Publish, the default site's environment and its
               state, then (with several sites) the arrow that opens them all. */}
-          <div className={cn("flex h-7 items-center rounded-md bg-secondary text-secondary-foreground transition-colors hover:bg-accent", card && "bg-accent")}>
+          <div className={cn("flex h-7 items-center rounded-md transition-colors",
+            state === "update" ? "bg-primary text-primary-foreground hover:bg-primary/90" : state === "fix" ? "bg-destructive/10 text-destructive hover:bg-destructive/15" : "bg-secondary text-secondary-foreground hover:bg-accent",
+            card && state !== "update" && "bg-accent")}>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -154,12 +170,11 @@ export function DeployButton() {
                   onFocus={prefetch}
                   onClick={click}
                   aria-expanded={card}
-                  className={cn("h-7 gap-1.5 px-2.5 text-ui text-foreground hover:bg-transparent dark:hover:bg-transparent", many && "pr-2")}
+                  className={cn("h-7 gap-1.5 px-2.5 text-ui text-inherit hover:bg-transparent hover:text-inherit dark:hover:bg-transparent", many && "pr-2")}
                 >
-                  {status === "running" ? <Spinner className="text-agent" /> : sync.state !== "off" ? <RefreshCw className="size-3.5" /> : <Rocket className="size-3.5" />}
-                  Publish
-                  {plan.kind === "update" && <span className="rounded-full bg-agent-soft px-1.5 text-2xs leading-4 font-medium text-agent max-sm:hidden">{ENV_LABEL[plan.site.env]}</span>}
-                  {dot}
+                  {state === "running" ? <Spinner className="text-agent" /> : state === "publish" ? <Rocket className="size-3.5" /> : state === "update" ? <span className="size-1.5 rounded-full bg-agent" /> : state === "fix" ? <span className="size-1.5 rounded-full bg-destructive" /> : sync.state !== "off" ? <RefreshCw className="size-3 text-ok" /> : <span className="size-1.5 rounded-full bg-ok" />}
+                  {LABEL[state]}
+                  {many && plan.kind === "update" && <span className={cn("rounded-full px-1.5 text-2xs leading-4 font-medium max-sm:hidden", state === "update" ? "bg-background/15" : "bg-agent-soft text-agent")}>{ENV_LABEL[plan.site.env]}</span>}
                 </Button>
               </TooltipTrigger>
               {!card && <TooltipContent>{tip}</TooltipContent>}
@@ -167,7 +182,7 @@ export function DeployButton() {
             {many && (
               <>
                 <span aria-hidden className="h-3.5 w-px bg-border" />
-                <Button ref={arrow} variant="ghost" size="sm" onClick={toggleCard} aria-label="All sites" aria-expanded={card} className="h-7 px-1.5 text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent">
+                <Button ref={arrow} variant="ghost" size="sm" onClick={toggleCard} aria-label="All sites" aria-expanded={card} className="h-7 px-1.5 text-inherit opacity-70 hover:bg-transparent hover:text-inherit hover:opacity-100 dark:hover:bg-transparent">
                   <ChevronDown className="size-3.5" />
                 </Button>
               </>
@@ -184,11 +199,10 @@ export function DeployButton() {
           </PopoverContent>
         )}
       </Popover>
-      {mounted && (
-        <Suspense fallback={null}>
-          <DeployDialog open={open} add={adding} onOpenChange={setOpen} />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        {wizard.open && <PublishWizard open add={wizard.add} test={wizard.test} resume={wizard.resume} onOpenChange={(o) => { if (!o) setWizard({ open: false }); }} />}
+        {putLive && <PutLiveDialog open onOpenChange={(o) => { if (!o) setPutLive(null); }} projectId={projectId} projectName={projectName} live={putLive.live} from={putLive.from} />}
+      </Suspense>
       <SecurityHost />
     </>
   );

@@ -10,9 +10,10 @@ import type { DeployRecord, ProjectDeployPrefs, ProviderId, Site, SiteEnv, SiteU
 /** How many deploys a site remembers, for Roll back. */
 export const HISTORY_MAX = 10;
 
-export const ENV_LABEL: Record<SiteEnv, string> = { production: "Production", preview: "Preview", development: "Development" };
+/** What people see: the live site everyone opens, and links for trying changes first. */
+export const ENV_LABEL: Record<SiteEnv, string> = { production: "Live site", preview: "Test link", development: "Dev link" };
 export const ENVS: readonly SiteEnv[] = ["production", "preview", "development"];
-export const UPDATES_LABEL: Record<SiteUpdates, string> = { click: "On a click", turn: "After a turn", change: "Every change" };
+export const UPDATES_LABEL: Record<SiteUpdates, string> = { click: "When I click Update", turn: "After each agent turn", change: "After every change" };
 
 /** The project's sites: the saved ones, or the old per-provider records read as sites. */
 export function sitesOf(prefs: ProjectDeployPrefs | null | undefined): Site[] {

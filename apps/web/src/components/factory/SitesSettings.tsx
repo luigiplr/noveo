@@ -13,7 +13,7 @@ import { SecretInput } from "@/components/ui/secret-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
-import { canPromote, canRollback, promoteSite, publishSite, rollbackSite, targetOf } from "@/deploy";
+import { canPromote, canRollback, publishSite, rollbackSite, targetOf } from "@/deploy";
 import { OPEN_PUBLISH_EVENT } from "@/deploy/approvals";
 import { canAddDomain } from "@/deploy/domains";
 import type { DomainSetup } from "@/deploy/targets";
@@ -28,6 +28,7 @@ import { useProjectSites } from "@/deploy/useSites";
 import { cn } from "@/ui/utils";
 import { useCredential } from "./deploy/Connect";
 import { Logo } from "./deploy/Logo";
+import { PutLiveDialog } from "./deploy/PutLiveDialog";
 
 const UPDATES: SiteUpdates[] = ["click", "turn", "change"];
 
@@ -89,6 +90,7 @@ function SiteDetail({ projectId, projectName, current, site, sites, isPrimary }:
   const error = useDeployRun((s) => (siteRunOf(s, projectId, site.id) === "error" ? s.error : null));
   const [name, setName] = useState(site.name);
   const [removing, setRemoving] = useState(false);
+  const [putLive, setPutLive] = useState(false);
   const last = liveOf(site);
   // Promote only when another environment has a newer deploy than this one (as the card says).
   const from = site.env === "production" && canPromote(site.provider) && newerElsewhere(sites, site) ? promoteSource(sites, site) : null;
@@ -140,7 +142,7 @@ function SiteDetail({ projectId, projectName, current, site, sites, isPrimary }:
       )}
       {hosting && <VariablesRow projectId={projectId} site={site} />}
       {hosting && site.provider === "vercel" && <GithubRow site={site} onChange={(github) => patch((s) => ({ ...s, github }))} />}
-      <Row label="Deploys" top>
+      <Row label="Versions" top>
         <History projectId={projectId} projectName={projectName} site={site} />
       </Row>
 
@@ -150,6 +152,7 @@ function SiteDetail({ projectId, projectName, current, site, sites, isPrimary }:
           {run === "running" ? phase || "Publishing" : run === "queued" ? "Waiting for the deploy before it" : error?.message}
         </p>
       )}
+      {from && putLive && <PutLiveDialog open onOpenChange={setPutLive} projectId={projectId} projectName={projectName} live={site} from={from} />}
       <div className="flex flex-wrap items-center justify-end gap-2 pt-4">
         {removing ? (
           <>
@@ -161,10 +164,10 @@ function SiteDetail({ projectId, projectName, current, site, sites, isPrimary }:
           <>
             <Button size="sm" variant="ghost" className="mr-auto text-destructive hover:text-destructive" onClick={() => setRemoving(true)}><Trash2 className="size-3.5" /> Remove site</Button>
             {last && <Button asChild size="sm" variant="ghost"><a href={last.url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open</a></Button>}
-            {from && <Button size="sm" variant="outline" disabled={run === "running"} onClick={() => void promoteSite(projectId, site.id, from.rec, { projectName, allowDrops: error?.code === "drops" })}>Promote {ENV_LABEL[from.site.env]}</Button>}
+            {from && <Button size="sm" variant="outline" disabled={run === "running"} onClick={() => setPutLive(true)}>Put the {ENV_LABEL[from.site.env].toLowerCase()} live</Button>}
             <Button size="sm" disabled={!current || run === "running" || run === "queued"} title={current ? undefined : "Open the project to publish it"}
               onClick={() => void publishSite(projectId, site.id, { projectName, allowDrops: error?.code === "drops" })}>
-              {error?.code === "drops" ? "Run it anyway" : site.env === "production" ? "Publish to production" : last ? "Update" : "Publish"}
+              {error?.code === "drops" ? "Delete the data and update" : site.env === "production" ? (last ? "Update live site" : "Put it online") : last ? "Update" : "Publish"}
             </Button>
           </>
         )}
@@ -301,7 +304,7 @@ function History({ projectId, projectName, site }: { projectId: string; projectN
             <span className="text-muted-foreground">{r.via === "promote" ? " · promoted" : r.via === "rollback" ? " · rolled back" : ""}{r.health && !r.health.ok ? ` · answered ${r.health.status ?? "nothing"}` : ""}{i === 0 ? ` · ${ago(r.at)}` : ""}</span>
           </span>
           {i === 0 ? <span className="text-ok-text">Live</span> : canRollback(site.provider, r) ? (
-            <Button size="xs" variant="ghost" onClick={() => void rollbackSite(projectId, site.id, r, { projectName })}>Roll back</Button>
+            <Button size="xs" variant="ghost" onClick={() => void rollbackSite(projectId, site.id, r, { projectName })}>Go back to this</Button>
           ) : null}
         </div>
       ))}

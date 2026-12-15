@@ -11,7 +11,8 @@ import { TextLink } from "@/components/ui/text-link";
 
 /** Deploy's opt-in Vercel sign-in (src/deploy/vercelSignIn.ts): a device code to enter at Vercel.
  *  Once it is saved, the Deploy dialog swaps this form for the connected account. */
-export function VercelSignIn() {
+/** `primary`: the sign-in step's one big button (./PublishWizard), without the "or" under a token field. */
+export function VercelSignIn({ primary = false }: { primary?: boolean } = {}) {
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState<DeviceCode | null>(null);
   const [copied, setCopied] = useState(false);
@@ -60,8 +61,8 @@ export function VercelSignIn() {
         </div>
       ) : (
         <>
-          <Divider>or</Divider>
-          <Button type="button" variant="outline" size="sm" className="w-full" onClick={begin}>Sign in with Vercel</Button>
+          {!primary && <Divider>or</Divider>}
+          <Button type="button" variant={primary ? "default" : "outline"} size={primary ? "lg" : "sm"} className="w-full" onClick={begin}>Sign in with Vercel</Button>
         </>
       )}
       {error && (

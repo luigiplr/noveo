@@ -55,9 +55,10 @@ async function settings(app: Page, tab: RegExp, part?: string) {
 }
 async function publish(app: Page, target: string) {
   await app.getByRole("button", { name: "Publish", exact: true }).click();
-  const dialog = app.getByRole("dialog", { name: /Publish/ });
-  await dialog.getByRole("radiogroup", { name: "Target" }).getByRole("radio", { name: target }).click();
-  return `Publish → ${target}`;
+  const dialog = app.getByRole("dialog", { name: /Where should/ });
+  await dialog.getByRole("radiogroup", { name: "Where it goes" }).getByRole("radio", { name: new RegExp(`^${target}`) }).click();
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  return `Publish → ${target} → Continue`;
 }
 
 for (const p of chosen) {

@@ -15,8 +15,11 @@ import { cn } from "@/ui/utils";
 
 export type SiteActions = {
   update: (site: Site, allowDrops?: boolean) => void;
-  promote: (site: Site, from: DeployRecord, allowDrops?: boolean) => void;
+  /** Opens "Put it live?" (./PutLiveDialog) for the live site, from another site's deploy. */
+  promote: (site: Site, from: { site: Site; rec: DeployRecord }) => void;
   add: () => void;
+  /** Adds a test link beside the live site (./PublishWizard `test`). */
+  test: () => void;
   settings: () => void;
 };
 
@@ -31,7 +34,7 @@ function useNow() {
 }
 
 /** A link as a QR code, drawn by `qrcode` (loaded with the card). Black on white, so it scans in dark mode too. */
-function Qr({ url }: { url: string }) {
+export function Qr({ url }: { url: string }) {
   const [svg, setSvg] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -58,6 +61,7 @@ export function SitesCard({ projectId, sites, primary, changed, linuxReady, acti
   const live = sites.filter((s) => liveOf(s)).length;
   const main = sites.find((s) => s.id === primary) ?? sites[0];
   const qrUrl = main && liveOf(main)?.url;
+  if (sites.length === 1 && main) return <OneSite projectId={projectId} site={main} changed={!!changed[main.id]} linuxReady={linuxReady} actions={actions} />;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 pr-0.5 pl-1.5">
@@ -80,6 +84,68 @@ export function SitesCard({ projectId, sites, primary, changed, linuxReady, acti
         <Button size="sm" variant="outline" className="flex-1" disabled={!qrUrl} aria-pressed={qr} onClick={() => setQr((v) => !v)}><QrCode className="size-3.5" /> {qr ? "Hide QR code" : "QR code"}</Button>
       </div>
     </div>
+  );
+}
+
+/** One site: the live site's link, what visitors see, and the one thing to do now. */
+function OneSite({ projectId, site, changed, linuxReady, actions }: { projectId: string; site: Site; changed: boolean; linuxReady: boolean; actions: SiteActions }) {
+  const now = useNow();
+  const [qr, setQr] = useState(false);
+  const run = useDeployRun((s) => siteRunOf(s, projectId, site.id));
+  const error = useDeployRun((s) => (siteRunOf(s, projectId, site.id) === "error" ? s.error : null));
+  const phase = useDeployRun((s) => s.phase);
+  const fraction = useDeployRun((s) => s.fraction);
+  const last = liveOf(site);
+  const url = last?.url;
+  const sick = last?.health && !last.health.ok;
+  const testable = site.provider === "vercel" || site.provider === "noveo";
+  return (
+    <div className="flex flex-col gap-3 p-1.5">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-xs text-muted-foreground">{site.env === "production" ? "Your live site" : ENV_LABEL[site.env]}</span>
+        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Sites settings" title="Sites settings" onClick={actions.settings}><Settings2 className="size-3.5" /></Button>
+      </div>
+      <div className="-mt-1.5 space-y-0.5">
+        {url ? <a href={url} target="_blank" rel="noreferrer" className="block truncate font-mono text-sm font-medium underline-offset-2 hover:underline">{url.replace(/^https:\/\//, "")}</a> : <span className="block font-mono text-sm font-medium">{site.name}</span>}
+        <p className="text-xs text-muted-foreground">{last ? `Visitors see the version from ${ago(last.at, now)}.` : "Not online yet."}</p>
+      </div>
+      {run === "running" ? (
+        <div className="space-y-1.5 rounded-lg border bg-surface p-3">
+          <div className="flex items-center gap-2 text-ui"><Spinner className="text-agent" /><span className="flex-1 truncate">{phase || "Updating"}</span><Button size="xs" variant="ghost" className="text-muted-foreground" onClick={cancelDeploy}><Square className="size-2.5 fill-current" /> Stop</Button></div>
+          <div className="h-1 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full bg-agent transition-[width] duration-300", fraction === null && "animate-pulse")} style={{ width: fraction === null ? "100%" : `${Math.max(4, Math.round(fraction * 100))}%`, opacity: fraction === null ? 0.5 : 1 }} /></div>
+        </div>
+      ) : error || sick ? (
+        <div className="space-y-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+          <p className="text-ui">{error ? "The last update didn't go out." : `The site answered ${last?.health?.status ?? "nothing"} after its last update.`}</p>
+          {error && <p className="text-xs text-muted-foreground">{error.message}</p>}
+          <Button size="sm" className="w-full" disabled={!linuxReady} onClick={() => actions.update(site, error?.code === "drops")}>{error?.code === "drops" ? "Delete the data and update" : "Try again"}</Button>
+        </div>
+      ) : changed ? (
+        <div className="space-y-2.5 rounded-lg border border-agent/25 bg-agent/5 p-3">
+          <p className="text-ui">You've made changes since then.</p>
+          <Button className="w-full" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>{!linuxReady ? "Starting Linux…" : site.env === "production" ? "Update live site" : "Update"}</Button>
+          {testable && site.env === "production" && <button type="button" onClick={actions.test} className="mx-auto block text-xs text-muted-foreground hover:text-foreground">Try them on a test link first</button>}
+        </div>
+      ) : null}
+      {url && (
+        <div className="flex gap-1.5">
+          <CopyButton url={url} />
+          <Button asChild size="sm" variant="outline" className="flex-1"><a href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Open</a></Button>
+          <Button size="sm" variant="outline" className="flex-1" aria-pressed={qr} onClick={() => setQr((v) => !v)}><QrCode className="size-3.5" /> QR code</Button>
+        </div>
+      )}
+      {qr && url && <div className="flex justify-center"><Qr url={url} /></div>}
+      {!changed && testable && site.env === "production" && !run && <button type="button" onClick={actions.test} className="self-start text-xs text-muted-foreground hover:text-foreground"><Plus className="mr-1 inline size-3" />Add a test link</button>}
+    </div>
+  );
+}
+
+function CopyButton({ url }: { url: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button size="sm" variant="outline" className="flex-1" onClick={() => void navigator.clipboard?.writeText(url).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}>
+      {done ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />} {done ? "Copied" : "Copy link"}
+    </Button>
   );
 }
 
@@ -141,13 +207,13 @@ function SiteRow({ projectId, site, sites, primary, changed, linuxReady, actions
         {run === "running" ? (
           <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={cancelDeploy}><Square className="size-2.5 fill-current" /> Stop</Button>
         ) : error?.code === "drops" ? (
-          <Button size="xs" variant="outline" className="shrink-0" onClick={() => (from && action === "promote" ? actions.promote(site, from.rec, true) : actions.update(site, true))}>Run it anyway</Button>
+          <Button size="xs" variant="outline" className="shrink-0" onClick={() => (from && action === "promote" ? actions.promote(site, from) : actions.update(site, true))}>Run it anyway</Button>
         ) : changed || !last || error ? (
           <Button size="xs" variant={primary ? "default" : "outline"} className="shrink-0" disabled={!linuxReady || run === "queued"} onClick={() => actions.update(site)}>
             {!last ? "Publish" : error ? "Try again" : "Update"}
           </Button>
         ) : from ? (
-          <Button size="xs" variant="outline" className="shrink-0" onClick={() => actions.promote(site, from.rec)}>Promote</Button>
+          <Button size="xs" variant="outline" className="shrink-0" onClick={() => actions.promote(site, from)}>Put it live</Button>
         ) : url ? (
           <span className="flex shrink-0 gap-0.5">
             <CopyIcon url={url} />

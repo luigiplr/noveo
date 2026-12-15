@@ -67,6 +67,35 @@ async function supabaseDb(ref: string, label: string): Promise<Db> {
 }
 
 /**
+ * What a publish to the site would do to its data, for "Put it live?": the migrations its own
+ * database still needs, and which of them delete data. Null when there's nothing to say (no
+ * backend, no migrations, or a site that shares production's database and won't migrate it).
+ */
+export async function pendingFor(projectId: string, site: Site, files: MigrationFile[]): Promise<{ names: string[]; drops: string[] } | null> {
+  const link = await readLink(projectId);
+  if (!link || !files.length) return null;
+  const t = target(link, site.env);
+  if (t.shared) return null;
+  const db = t.neonUrl ? await neonDb(t.neonUrl, t.label) : await supabaseDb(t.supabaseRef!, t.label);
+  try {
+    const exists = (await db.rows(`select to_regclass('public.${TRACKING_TABLE}') is not null as ok`))[0]?.ok === true;
+    const done = exists ? (await db.rows(`select name from ${TRACKING_TABLE}`)).map((r) => String(r.name)) : [];
+    const todo = pending(files, done);
+    return { names: todo.map((m) => m.name), drops: todo.filter((m) => dropsData(m.text)).map((m) => m.name) };
+  } finally {
+    await db.close();
+  }
+}
+
+/** The app's migration files for the project's backend (db/migrations or supabase/migrations). */
+export async function migrationFiles(projectId: string, guest: { migrations?(dir: string): Promise<MigrationFile[]> }): Promise<MigrationFile[]> {
+  const link = await readLink(projectId);
+  if (!link) return [];
+  const dir = backends.get(link.provider)?.sql.migrations ?? "db/migrations";
+  return (await guest.migrations?.(dir).catch(() => [])) ?? [];
+}
+
+/**
  * Brings the site's database up to the app's migrations, before the new build goes live. A
  * migration fails the publish (nothing of it applied). `refuseDrops`: one that drops data stops
  * it too, until the person confirms (Promote asks first).
