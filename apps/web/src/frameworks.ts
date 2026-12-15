@@ -9,6 +9,9 @@
 //
 // Pure data, with no imports.
 
+/** Each dev server runs its tool on Bun: the disk has no Node (src/guestBun.ts holds the same path). */
+const BUN = "/home/user/.local/share/bun/bun --bun";
+
 export type NodeKind = "next" | "vite" | "static" | "astro" | "sveltekit" | "nuxt" | "react-router" | "expo";
 
 export type Framework = {
@@ -31,7 +34,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     kind: "vite",
     label: "Vite + React",
     hint: "Fast React apps",
-    dev: `node_modules/.bin/vite --host ${HOST} --port ${PORT} --strictPort`,
+    dev: `${BUN} node_modules/.bin/vite --host ${HOST} --port ${PORT} --strictPort`,
     process: "bin/vit[e]",
     caches: [],
   },
@@ -39,7 +42,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     kind: "static",
     label: "HTML",
     hint: "Plain pages",
-    dev: `node_modules/.bin/vite --host ${HOST} --port ${PORT} --strictPort`,
+    dev: `${BUN} node_modules/.bin/vite --host ${HOST} --port ${PORT} --strictPort`,
     process: "bin/vit[e]",
     caches: [],
   },
@@ -47,7 +50,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     kind: "astro",
     label: "Astro",
     hint: "Content sites",
-    dev: `node_modules/.bin/astro dev --host ${HOST} --port ${PORT}`,
+    dev: `${BUN} node_modules/.bin/astro dev --host ${HOST} --port ${PORT}`,
     process: "bin/astr[o] dev",
     caches: [".astro"],
   },
@@ -55,7 +58,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     kind: "sveltekit",
     label: "SvelteKit",
     hint: "Full-stack Svelte",
-    dev: `node_modules/.bin/vite dev --host ${HOST} --port ${PORT} --strictPort`,
+    dev: `${BUN} node_modules/.bin/vite dev --host ${HOST} --port ${PORT} --strictPort`,
     process: "bin/vit[e] dev",
     caches: [".svelte-kit"],
   },
@@ -63,7 +66,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     kind: "nuxt",
     label: "Nuxt",
     hint: "Full-stack Vue",
-    dev: `node_modules/.bin/nuxt dev --host ${HOST} --port ${PORT} --no-fork`,
+    dev: `${BUN} node_modules/.bin/nuxt dev --host ${HOST} --port ${PORT} --no-fork`,
     process: "bin/nux[t] dev",
     caches: [".nuxt", ".output", ".data"],
   },
@@ -71,7 +74,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     kind: "react-router",
     label: "React Router",
     hint: "Formerly Remix",
-    dev: `node_modules/.bin/react-router dev --host ${HOST} --port ${PORT} --strictPort`,
+    dev: `${BUN} node_modules/.bin/react-router dev --host ${HOST} --port ${PORT} --strictPort`,
     process: "bin/react-route[r] dev",
     caches: [".react-router", "build"],
   },
@@ -85,7 +88,7 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
     // it would turn off watching, and with it live reload. Metro's transform cache goes in
     // node_modules (on the disk, moved with this kind's packages) rather than /tmp, so a later
     // visit's first bundle reuses it instead of transforming all ~900 modules again.
-    dev: `env EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1 EXPO_METRO_CACHE_OUTPUT_DIR=node_modules/.cache/metro node_modules/.bin/expo start --localhost --port ${PORT} --max-workers 2`,
+    dev: `env EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1 EXPO_METRO_CACHE_OUTPUT_DIR=node_modules/.cache/metro ${BUN} node_modules/.bin/expo start --localhost --port ${PORT} --max-workers 2`,
     process: "bin/exp[o] start",
     caches: [".expo", "dist", "web-build"],
   },

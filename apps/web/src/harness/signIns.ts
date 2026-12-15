@@ -11,6 +11,7 @@
 // OpenCode's go in OPENCODE_CONFIG_CONTENT, itself an environment variable. A token is current
 // when the CLI starts: one that expires while it runs (most last an hour or more) needs a restart.
 import { guestExec } from "@/linux";
+import { GUEST_BUN } from "@/guestBun";
 import { configFor } from "@/ui/settings";
 import { knownModels } from "@/ui/modelList";
 import { OAUTH_PROVIDERS, type OAuthProvider } from "@/ui/oauth";
@@ -95,7 +96,7 @@ fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(file, JSON.stringify({ ...cur, providers }, null, 2) + "\\n");
 `;
 async function writePiModels(providers: Record<string, unknown>) {
-  await guestExec("node", ["-e", MERGE], { input: JSON.stringify(providers), timeoutMs: 30_000 }).catch(() => {});
+  await guestExec(GUEST_BUN, ["-e", MERGE], { input: JSON.stringify(providers), timeoutMs: 30_000 }).catch(() => {});
 }
 
 /** OpenCode: its sign-ins as providers for OPENCODE_CONFIG_CONTENT (which is environment, so the token is inline). */

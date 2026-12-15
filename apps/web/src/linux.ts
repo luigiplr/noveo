@@ -5,6 +5,7 @@
 // kept in IndexedDB, so the app survives a reload. Nothing here uses the network:
 // the panel reaches `next dev --turbopack` in the guest over vsock (vm.fetch).
 import type { BootProgress, createKernel, HostCommand } from "unkernel/web";
+import { GUEST_BUN } from "./guestBun";
 import { METRO_ROOT, guestWebSocket } from "./guestws";
 import { checkSpace, freeSpace } from "./storage";
 import { DAMAGE_PROBE, HANDOFF_GRACE_MS, diskDamage, handoffWaitMs, mayAutoRepair, type RepairMark } from "./diskHealth";
@@ -615,16 +616,17 @@ export async function listFiles(): Promise<string[]> {
   return r.stdout.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((f) => f && f !== "package-lock.json" && f !== "next-env.d.ts").sort();
 }
 
-// next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there).
-// Node's compile cache is on the disk, warm.
+// next dev's start, in the guest: the same command as scripts/bake-disk.mjs (START_NEXT there),
+// on Bun (src/guestBun.ts): `bun --bun` runs the tool's `#!/usr/bin/env node` script on Bun.
 // Another framework's project (src/frameworks.ts) starts its own dev server the same way, on the
 // same port and base path, logging to the same file.
 const devStart = () => {
-  const cmd = isFrameworkKind(openKind) ? FRAMEWORKS[openKind].dev : `node_modules/.bin/next dev --turbopack -p ${NEXT_PORT}`;
-  return `cd ${shQuote(devDirectory())} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 ASTRO_TELEMETRY_DISABLED=1 NUXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup ${cmd} >> /tmp/next.log 2>&1 &)`;
+  const cmd = isFrameworkKind(openKind) ? FRAMEWORKS[openKind].dev : `${GUEST_BUN} --bun node_modules/.bin/next dev --turbopack -p ${NEXT_PORT}`;
+  return `cd ${shQuote(devDirectory())} && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 ASTRO_TELEMETRY_DISABLED=1 NUXT_TELEMETRY_DISABLED=1 setsid nohup ${cmd} >> /tmp/next.log 2>&1 &)`;
 };
 /** Every kind's dev server process, for pkill. */
-const DEV_PROCESSES = ["next-serve[r]", "bin/nex[t] dev", "[p]ool_entry", ...new Set(Object.values(FRAMEWORKS).map((f) => f.process))].join("|");
+// Node names next dev's server next-server; on Bun it keeps its script's name.
+const DEV_PROCESSES = ["next-serve[r]", "lib/start-serve[r]", "bin/nex[t] dev", "[p]ool_entry", ...new Set(Object.values(FRAMEWORKS).map((f) => f.process))].join("|");
 // Stops next dev and whatever else is in its way: a process still on its port (a stray
 // `node server.js`, a second next dev the agent started) or one holding its .next/dev/lock
 // ("Another next dev server is already running"). A shell whose own command line holds the
@@ -824,7 +826,7 @@ async function nextListening(timeoutMs = 15_000): Promise<"ok" | "refused" | "sl
 /** Whether next dev's process is there. A guest too busy to say within 20 s counts as yes. */
 async function nextProcessAlive(): Promise<boolean> {
   const r = await Promise.race([
-    vm.exec("sh", ["-lc", isFrameworkKind(openKind) ? `pgrep -f '${FRAMEWORKS[openKind].process}' >/dev/null` : "pgrep -f 'next-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]).then((x) => x.exitCode, () => 0),
+    vm.exec("sh", ["-lc", isFrameworkKind(openKind) ? `pgrep -f '${FRAMEWORKS[openKind].process}' >/dev/null` : "pgrep -f 'next-serve[r]|lib/start-serve[r]' >/dev/null || pgrep -f 'bin/nex[t] dev' >/dev/null"]).then((x) => x.exitCode, () => 0),
     new Promise<number>((res) => setTimeout(() => res(0), 20_000)),
   ]);
   return r === 0;
@@ -839,8 +841,7 @@ async function noModules(): Promise<boolean> {
   return r?.exitCode === 1;
 }
 async function missingDeps(): Promise<string[]> {
-  // Through a login shell: node is on its PATH (~/.local/bin), not on exec's own.
-  const r = await vm.exec("sh", ["-lc", 'node -e "$1"', "sh", MISSING_DEPS], { cwd: devDirectory() }).catch(() => null);
+  const r = await vm.exec(GUEST_BUN, ["-e", MISSING_DEPS], { cwd: devDirectory() }).catch(() => null);
   return r?.exitCode === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
 }
 

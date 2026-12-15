@@ -1,7 +1,7 @@
 // Downloads a CLI into the guest, once per browser: every project uses the same copy, under
 // ~/.local/share/noveo/harness on the Linux disk (outside the project folder, so it is never
 // part of a project's files, versions or exports). The guest fetches it itself, with the
-// disk's Node through the page's network proxy (src/guestNet.ts), so a few hundred MB never
+// disk's Bun through the page's network proxy (src/guestNet.ts), so a few hundred MB never
 // pass through the page's memory. A packed CLI comes from Noveo's own static assets
 // (scripts/pack-harness.mjs, listed in /harness/index.json); otherwise, and under pnpm dev,
 // from npm. Either is checked against its SHA-512 and lands under a temporary name, so
@@ -59,7 +59,7 @@ export const cliBin = (c: Cli) => `${cliDir(c)}/${c.bin}`;
 
 const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 
-// Node, not wget: Node follows the proxy and trusts its CA in every login shell, and streams
+// Bun, not wget: Bun's fetch follows the proxy and trusts its CA in every login shell, and streams
 // the hash as it writes. Progress goes to a file the page reads every second.
 const FETCH = `import { createWriteStream, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -92,7 +92,7 @@ function toolLines(c: Cli): string[] {
     const tool = TOOLS[t];
     const dir = `${ROOT}/tools/${t}`;
     const bin = `${dir}/${tool.file}`;
-    return `if ! [ -x ${q(bin)} ]; then rm -rf ${q(dir)} && mkdir -p ${q(dir)} && cd ${q(dir)} && node /tmp/noveo-harness-fetch.mjs ${q(tool.tarball)} t.tgz ${tool.sha512} progress && tar xzf t.tgz ${q(tool.file)} && rm -f t.tgz progress; fi; mkdir -p "$HOME/.local/bin" && ln -sf ${q(bin)} "$HOME/.local/bin/${t}"`;
+    return `if ! [ -x ${q(bin)} ]; then rm -rf ${q(dir)} && mkdir -p ${q(dir)} && cd ${q(dir)} && bun /tmp/noveo-harness-fetch.mjs ${q(tool.tarball)} t.tgz ${tool.sha512} progress && tar xzf t.tgz ${q(tool.file)} && rm -f t.tgz progress; fi; mkdir -p "$HOME/.local/bin" && ln -sf ${q(bin)} "$HOME/.local/bin/${t}"`;
   });
 }
 
@@ -118,7 +118,7 @@ export async function prepareCli(id: CliId) {
   await import("@/ui/fxEnvironment").then((m) => m.installCliGuide(id)).catch(() => {});
   if (id !== "claude") return;
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-  await linux.guestExec("sh", ["-lc", 'exec node -e "$0" "$1" "$2"', CLAUDE_FIRST_RUN, linux.APP_DIR, theme]).catch(() => {});
+  await linux.guestExec("sh", ["-lc", 'exec bun -e "$0" "$1" "$2"', CLAUDE_FIRST_RUN, linux.APP_DIR, theme]).catch(() => {});
 }
 
 let running: AbortController | null = null;
@@ -168,8 +168,8 @@ export async function installCli(id: CliId) {
       ...(pack
         ? [staged
           ? `tar xf ${q(staged.path)} && rm -f progress`
-          : `node /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
-        : [`node /tmp/noveo-harness-fetch.mjs ${q(c.tarball)} pkg.tgz ${c.sha512} progress`, `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`]),
+          : `bun /tmp/noveo-harness-unpack.mjs ${q(new URL(pack.base, location.origin).href)} ${pack.parts} ${pack.sha512} ${pack.windowLog} progress && rm -f progress`]
+        : [`bun /tmp/noveo-harness-fetch.mjs ${q(c.tarball)} pkg.tgz ${c.sha512} progress`, `tar xzf pkg.tgz ${c.files.map(q).join(" ")} && rm -f pkg.tgz progress`]),
       `chmod 755 ${q(c.bin)}`,
       // Older versions of this CLI go; the new one appears under its real name in one step.
       `for d in ${q(ROOT)}/${c.id}-*; do [ "$d" = ${q(part)} ] || rm -rf "$d"; done`,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bakes the Linux disk the tab boots: Alpine (unkernel's release image) plus a data disk
-// holding Node.js and the starter Next.js app with its node_modules, a warm Turbopack
-// cache and Node's compile cache. Then it boots that disk once more the way the tab does,
+// holding Bun (no Node: every tool runs on Bun) and the starter Next.js app with its
+// node_modules and a warm Turbopack cache. Then it boots that disk once more the way the tab does,
 // starts `next dev`, loads the page, and saves the running machine (an unkernel snapshot):
 // a first visit restores it and has next dev up and warm in a second or two, instead of
 // starting it (~16 s with the warm cache, ~36 s without). src/snapshot.ts restores it.
@@ -123,8 +123,8 @@ async function sh(cmd, input, quiet = false) {
 // Everything that is downloaded, unpacked or installed goes to tmpfs (guest memory)
 // first, is pruned there, and only what runs is copied onto the data disk: a block
 // written to the disk stays in the sparse image even after the file is deleted.
-// bun installs packages in the tab, so npm, its cache, Node's headers, source maps and the
-// image optimizer (sharp) are dead weight. Licence files and Next's own docs (next/dist/docs,
+// bun installs packages in the tab, so caches, source maps and the image optimizer (sharp)
+// are dead weight. Licence files and Next's own docs (next/dist/docs,
 // which agents read for API lookups) stay.
 await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // git (apk: git and its libcurl, pcre2, expat; ~9 MiB). The GitHub CLI is not baked: GitHub's
@@ -132,15 +132,14 @@ await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 await sh("sudo apk add --no-cache git >/dev/null && git --version");
 // No mise: the tools it installs come from GitHub and nodejs.org, which the tab cannot
 // reach (see NET_ROUTES in src/linux.ts), so it was 159 MiB of disk that could do nothing.
-await sh("mkdir -p /tmp/h && HOME=/tmp/h node --version"); // the node shim fetches Node's current LTS into /tmp/h
 await sh("mkdir -p ~/app");
 for (const [path, content] of Object.entries(FILES)) await sh(`mkdir -p "$(dirname ~/app/${path})" && cat > ~/app/${path}`, content);
 // Bun is the package manager: it installs about 13 times faster than pnpm on the emulated CPU
 // (33 s against 2.6 s to add a package, measured 2026-12-13). Its static musl build, checked
 // against the release's SHA-256. It installs a flat node_modules (what the tab's in-page bundler
 // and most tools expect) as hard links into its cache on the same disk (~/.bun/install/cache), so
-// the cache costs little and a later `bun add` fetches only the new packages. Node still runs
-// next dev; bun only installs. The bake has the internet, so this install uses the registry as is.
+// the cache costs little and a later `bun add` fetches only the new packages. Bun runs next dev
+// too (`bun --bun`), and every other tool: the disk has no Node. The bake has the internet, so this install uses the registry as is.
 await sh([
   `curl -sSfL -o /tmp/bun.zip https://github.com/oven-sh/bun/releases/download/bun-v${BUN.version}/bun-linux-aarch64-musl.zip`,
   `echo '${BUN.sha256}  /tmp/bun.zip' | sha256sum -c -s`,
@@ -149,7 +148,7 @@ await sh([
   "rm -rf /tmp/bun.zip /tmp/bun-linux-aarch64-musl",
   "~/.local/share/bun/bun --version",
 ].join(" && "));
-await sh("cd ~/app && PATH=/tmp/h/.local/bin:$PATH ~/.local/share/bun/bun install; s=$?; df -h /tmp; test $s = 0 && test -d node_modules/next");
+await sh("cd ~/app && ~/.local/share/bun/bun install; s=$?; df -h /tmp; test $s = 0 && test -d node_modules/next");
 // The same pruning in node_modules and in bun's cache: they are hard links to the same files.
 await sh([
   "cd ~/app/node_modules && rm -rf sharp @img",
@@ -158,27 +157,16 @@ await sh([
   "find ~/app/node_modules ~/.bun/install/cache -type f \\( -name '*.md' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -not -path '*/next/dist/compiled/*' -not -path '*/next/dist/docs/*' -delete",
   "rm -rf /tmp/npm-cache",
 ].join(" && "));
-// The guest's network proxy (packages/guest/net/proxy.mjs), installed with the bake's npm before npm goes
-// below. No CA here: each disk makes its own the first time the proxy runs in a tab, so no two
-// visitors share one. It needs Node's NODE_USE_ENV_PROXY (24.5 and later) for Node's own fetch.
-await sh("/tmp/h/.local/share/node/v*/bin/node -e 'const [a, b] = process.versions.node.split(\".\").map(Number); if (a < 24 || (a === 24 && b < 5)) { console.error(\"Node \" + process.version + \" has no NODE_USE_ENV_PROXY\"); process.exit(1); }'");
+// The guest's network proxy (packages/guest/net/proxy.mjs), run on Bun, its packages installed by
+// Bun from the lockfile. No CA here: each disk makes its own the first time the proxy runs in
+// a tab, so no two visitors share one.
 for (const [path, content] of Object.entries(NET_FILES)) await sh(`mkdir -p /tmp/noveo-net && cat > /tmp/noveo-net/${path}`, content, true);
 await sh([
-  "cd /tmp/noveo-net && HOME=/tmp/h PATH=/tmp/h/.local/bin:$PATH npm_config_cache=/tmp/npm-cache /tmp/h/.local/share/node/v*/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error",
+  "cd /tmp/noveo-net && BUN_INSTALL_CACHE_DIR=/tmp/bun-net-cache ~/.local/share/bun/bun install --production --ignore-scripts --no-save && rm -rf /tmp/bun-net-cache",
   "find node_modules -type f \\( -name '*.md' -o -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \\) -not -iname 'license*' -delete",
   "mkdir -p ~/.local/share/noveo-net && cp -a /tmp/noveo-net/. ~/.local/share/noveo-net/",
   "rm -rf /tmp/noveo-net /tmp/npm-cache",
   "du -sh ~/.local/share/noveo-net",
-].join(" && "));
-// Node without npm, its headers or docs, linked where the shim would put it.
-await sh([
-  "cd /tmp/h/.local/share/node/v*",
-  "rm -rf include share CHANGELOG.md README.md lib/node_modules/npm lib/node_modules/corepack bin/npm bin/npx bin/corepack",
-  // Node's release binary carries its symbol tables: stripped, it is ~35 MiB smaller and runs the same.
-  "sudo apk add --no-cache binutils >/dev/null && strip bin/node && sudo apk del binutils >/dev/null",
-  "mkdir -p ~/.local/share/node ~/.local/bin",
-  "cp -a /tmp/h/.local/share/node/v* ~/.local/share/node/",
-  "ln -sf ~/.local/share/node/$(basename $(pwd))/bin/node ~/.local/bin/node",
 ].join(" && "));
 // bun's wrapper (starts the registry proxy for the commands that fetch), bunx and npx, and npm,
 // pnpm and yarn as bun (one script, linked under each name: packages/guest/bun/pm).
@@ -186,12 +174,10 @@ await sh("cat > ~/.local/bin/bun && chmod +x ~/.local/bin/bun", BUN_FILES.bun);
 await sh("cat > ~/.local/share/bun/pm && chmod +x ~/.local/share/bun/pm && for n in npm pnpm yarn; do ln -sf ~/.local/share/bun/pm ~/.local/bin/$n; done", BUN_FILES.pm);
 await sh("cat > ~/.local/share/bun/registry-proxy.mjs", BUN_FILES.proxy);
 await sh("printf '#!/bin/sh\\nexec \"$HOME/.local/bin/bun\" x \"$@\"\\n' > ~/.local/bin/bunx && chmod +x ~/.local/bin/bunx && ln -sf ~/.local/bin/bunx ~/.local/bin/npx");
-await sh("node --version && bun --version && npm --version && yarn --version && pnpm --version && du -sh ~/.local/share/node ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
+await sh("! command -v node >/dev/null && bun --version && npm --version && yarn --version && pnpm --version && du -sh ~/.local/share/bun ~/.bun/install/cache ~/app/node_modules");
 
-// How the tab starts next dev (startNext in src/linux.ts: keep the two the same). Node's
-// compile cache keeps V8's compiled code of next and Turbopack's JS on the disk, so a start
-// does not compile them again on the emulated CPU.
-const START_NEXT = `cd /home/user/app && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${PORT} >> /tmp/next.log 2>&1 &)`;
+// How the tab starts next dev (devStart in src/linux.ts: keep the two the same), on Bun.
+const START_NEXT = `cd /home/user/app && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 setsid nohup /home/user/.local/share/bun/bun --bun node_modules/.bin/next dev --turbopack -p ${PORT} >> /tmp/next.log 2>&1 &)`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Loads /preview the way a first visit does: the page, then its scripts and styles. */
@@ -233,19 +219,18 @@ async function settle(label) {
   console.log(T(), `${label}: Turbopack cache ${last.split(" ")[0]} KiB, the disk quiet`);
 }
 
-// Warm Turbopack's and Node's caches with the exact runtime config, then stop next dev
-// cleanly (Node writes its compile cache as a process exits).
+// Warm Turbopack's cache with the exact runtime config, then stop next dev cleanly.
 await sh(START_NEXT);
 await warmPage();
 await settle("first start");
-await sh("pkill -INT -f '[n]ext dev'; for i in $(seq 120); do pgrep -f '[n]ext-server|[n]ext dev|[p]ool_entry' >/dev/null || break; sleep 0.5; done; pkill -9 -f '[n]ext-server|[p]ool_entry'; rm -f /tmp/next.log; sync");
-console.log(T(), "caches:", (await sh("du -sh /home/user/app/.next/dev/cache/turbopack /home/user/.cache/node | tr '\\n' ' '")).trim());
+await sh("pkill -INT -f '[n]ext dev'; for i in $(seq 120); do pgrep -f '[n]ext-server|lib/start-serve[r]|[n]ext dev|[p]ool_entry' >/dev/null || break; sleep 0.5; done; pkill -9 -f '[n]ext-server|lib/start-serve[r]|[p]ool_entry'; rm -f /tmp/next.log; sync");
+console.log(T(), "caches:", (await sh("du -sh /home/user/app/.next/dev/cache/turbopack | tr '\\n' ' '")).trim());
 
 // restart-next: what an agent runs when next dev is down (the factory's watchdog does the same).
 await sh("cat > ~/.local/bin/restart-next && chmod +x ~/.local/bin/restart-next", `#!/bin/sh
 # Stops next dev (if it is still there) and starts it again, as the factory does; waits until it answers.
-pkill -9 -f 'next-serve[r]|bin/nex[t] dev|[p]ool_entry'
-cd /home/user/app && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 NODE_COMPILE_CACHE=/home/user/.cache/node setsid nohup node_modules/.bin/next dev --turbopack -p ${PORT} >> /tmp/next.log 2>&1 &)
+pkill -9 -f 'next-serve[r]|lib/start-serve[r]|bin/nex[t] dev|[p]ool_entry'
+cd /home/user/app && : > /tmp/next.log && (NEXT_TELEMETRY_DISABLED=1 setsid nohup /home/user/.local/share/bun/bun --bun node_modules/.bin/next dev --turbopack -p ${PORT} >> /tmp/next.log 2>&1 &)
 for i in $(seq 240); do
   curl -s -o /dev/null -m 5 localhost:${PORT}/preview && { echo "next dev is up"; exit 0; }
   sleep 1
