@@ -15,6 +15,7 @@ import { routeFor, startCli, startModel } from "@/harness/launch";
 import { XTerm } from "../XTerm";
 import { HarnessWaiting } from "./HarnessWaiting";
 import { HarnessRequests } from "./HarnessRequests";
+import { HarnessStarting } from "./HarnessStarting";
 
 export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpenSettings: () => void }) {
   useEffect(ensureHarness, []);
@@ -61,6 +62,8 @@ export function HarnessPane({ active, onOpenSettings }: { active: boolean; onOpe
 function Session({ id, active }: { id: CliId; active: boolean }) {
   const c = CLIS[id];
   const [exit, setExit] = useState<string | null>(null);
+  // Until the CLI first prints, its logo in points covers the empty terminal (HarnessStarting).
+  const [printed, setPrinted] = useState(false);
   const termRef = useRef<Terminal | null>(null);
   const resize = useRef<(() => void) | null>(null);
   const activeRef = useRef(active);
@@ -80,6 +83,7 @@ function Session({ id, active }: { id: CliId; active: boolean }) {
           const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }));
           if (done || gone) break;
           if (!value) continue;
+          if (value.byteLength) setPrinted(true);
           term.write(new Uint8Array(value));
         }
         sub.dispose();
@@ -101,6 +105,7 @@ function Session({ id, active }: { id: CliId; active: boolean }) {
     <div className="relative flex h-full min-h-0 flex-col bg-term">
       <div className="relative min-h-0 flex-1">
         <XTerm trueColors onReady={onReady} onResize={() => resize.current?.()} />
+        <HarnessStarting id={id} name={c.name} done={printed || exit !== null} />
         {exit !== null && (
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-2.5 text-xs backdrop-blur">
             <span className="text-muted-foreground">{exit}</span>
