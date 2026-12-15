@@ -27,6 +27,8 @@ import { frameBuffer } from "./frameBuffer";
 import { BROWSER_TOOLS, browserArg, doing, explain, thumbnail, troubleText } from "./turnText";
 import { takeRestoredNote } from "./versionActions";
 import { snapshot } from "./versions";
+import { isCli } from "@/harness/catalog";
+import { harnessFor, harnessState } from "@/harness/state";
 
 /** Browser screenshots' thumbnails, waiting for their tool_end. */
 const shotThumbs: string[] = [];
@@ -73,6 +75,8 @@ function markPlan(since: number) {
 
 /** Starts a Chat turn, with images if the user attached some. Returns why it can't, or null. */
 export async function send(text: string, images: PromptImage[] = [], files: PromptFile[] = [], from?: { by: { name: string; color: string }; ai?: string }): Promise<string | null> {
+  const harness = harnessFor(harnessState(), getState().projectId);
+  if (isCli(harness)) return import("@/harness/headless/chat").then((m) => m.sendHeadless(harness, text, images, files, from));
   // A turn a reload cut short, carrying on (resumeAfterReload): its message is shown already.
   const resume = pendingResume;
   pendingResume = null;
@@ -138,8 +142,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     if (thought !== null) patchItem(thought, { endedAt: Date.now() });
     thought = null;
   };
-  /** Whether the agent wrote a file this turn (the fix-it pass checks only then). */
-  let wrote = false;
+  /** Files the agent wrote this round; data-only writes need no compiler or preview checks. */
+  const writes = new Set<string>();
   const tools = new Map<string, number>();
   const ui: AgentUi = rec.wrap({
     reasoning(delta) {
@@ -184,7 +188,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       // next dev may have come up meanwhile (restart-next after a crash): take it on.
       if (name === "run" && !getState().turboReady) void adoptNext();
     },
-    changed() { wrote = true; changed(); },
+    changed(path) { writes.add(path); changed(); },
     check,
     navigate,
     ask: askUser,
@@ -262,7 +266,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     const usage = cost ? ` · ${formatUsd(cost)}` : "";
     const err = r.error ? JSON.stringify(r.error) : "";
     const label = r.stopReason === "end_turn" ? "Done" : r.stopReason === "max_model_turns" ? "Step limit reached" : r.stopReason === "max_output_tokens" ? "Output limit reached" : r.stopReason === "cancelled" ? "Stopped" : r.stopReason;
-    push({ kind: "meta", id: nextId(), text: `${label} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}) });
+    push({ kind: "meta", id: nextId(), text: `${label} in ${secs} s · ${modelLabel(s.model)}${usage}`, tone: "muted", ...(cost ? { cost } : {}), usage: r.usage });
     const trouble = takeModelTrouble();
     if (trouble || err) push({ kind: "meta", id: nextId(), text: trouble ? troubleText(trouble, s) : explain(err, s), tone: "error" });
     else if (r.stopReason === "max_model_turns" || r.stopReason === "max_output_tokens") push({ kind: "meta", id: nextId(), text: "Send “continue” to pick up from here.", tone: "error" });
@@ -298,9 +302,9 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     if (planning) markPlan(since);
     // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
     // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
-    const { FIX_ROUNDS, errorsOf, fixPrompt } = await import("@/diagnostics");
-    for (let round = 0; round < FIX_ROUNDS && wrote && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
-      wrote = false;
+    const { FIX_ROUNDS, errorsOf, fixPrompt, writesNeedDiagnostics } = await import("@/diagnostics");
+    for (let round = 0; round < FIX_ROUNDS && writesNeedDiagnostics(writes) && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
+      writes.clear();
       set({ activity: "checking for problems" });
       const d = await diagnose().catch(() => null);
       const errors = d ? errorsOf(d).length : 0;
@@ -381,10 +385,21 @@ export async function steerTurn(text: string, images: PromptImage[] = [], files:
   }
 }
 
-export const stop = () => { cancelResume?.(); controller?.abort(); };
+export const stop = () => {
+  cancelResume?.();
+  controller?.abort();
+  const harness = harnessFor(harnessState(), getState().projectId);
+  if (isCli(harness)) void import("@/harness/headless/chat").then((m) => m.stopHeadless(harness));
+};
 
 /** A new conversation in this project: the agent forgets the old one; the app's files stay. */
 export async function newChat() {
+  const harness = harnessFor(harnessState(), getState().projectId);
+  if (isCli(harness)) {
+    await import("@/harness/headless/chat").then((m) => m.resetHeadless(harness));
+    clearTodos();
+    return;
+  }
   stop();
   dropAgent();
   chatAgent.savedCheckpoint = chatAgent.beforeCheckpoint = undefined;
@@ -415,6 +430,11 @@ export async function askBtw(question: string, onText: (text: string) => void, s
  * last turn left them. Returns why it can't, or null.
  */
 export async function redoLast(text?: string, images?: PromptImage[], files?: PromptFile[]): Promise<string | null> {
+  const harness = harnessFor(harnessState(), getState().projectId);
+  if (isCli(harness)) {
+    if (text !== undefined) return send(text, images, files);
+    return "Retry isn’t available in the headless preview yet. Send the prompt again instead.";
+  }
   if (getState().busy) return null;
   const at = getState().chat.findLastIndex((c) => c.kind === "user");
   if (at < 0) return null;

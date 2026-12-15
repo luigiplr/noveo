@@ -11,6 +11,15 @@ import type { PresetId } from "@/ui/settings";
 export type HarnessId = "fx" | "claude" | "codex" | "opencode" | "pi";
 export type CliId = Exclude<HarnessId, "fx">;
 
+type CliExtension = {
+  name: string;
+  tarball: string;
+  sha512: string;
+  /** Where it lives inside this CLI's install directory, and where Pi discovers it (if an extension). */
+  path: string;
+  target?: string;
+};
+
 export type Cli = {
   id: CliId;
   name: string;
@@ -26,6 +35,8 @@ export type Cli = {
   installed: number;
   /** What is taken from the tarball (paths inside it), and the file that runs. */
   files: string[];
+  /** Extra pinned npm packages unpacked beside the CLI and synced into its extension directory. */
+  extensions?: CliExtension[];
   bin: string;
   /** Noveo serves a smaller packed copy; the npm tarball is the fallback (pnpm dev). */
   pack?: boolean;
@@ -173,11 +184,26 @@ export const CLIS: Record<CliId, Cli> = {
     version: "1.7.0",
     tarball: "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.7.0.tgz",
     sha512: "a2945e940d68a95fe8f9c07220231853cee8887b8809e0a48211ccaac66c0f00f3f45eaaa3c1c58681f827fc1992bead05e168afbaf2392c049a966cbac62b6c",
-    download: 8_016_090,
-    installed: 28_311_552,
-    // The bundle needs no node_modules; it runs on the disk's Node. It reads its README,
-    // changelog, docs and examples to explain itself; the rest of dist/ repeats the bundle.
+    download: 8_491_052,
+    installed: 30_221_895,
+    // The bundle runs on the disk's Node and reads its docs and examples to explain itself;
+    // the rest of dist/ repeats it. Only the extension loader needs a node_modules package.
     files: ["package/package.json", "package/README.md", "package/CHANGELOG.md", "package/docs", "package/examples", "package/schemas", "package/dist/bundle"],
+    // Claude Code-compatible subscription requests for ANTHROPIC_OAUTH_TOKEN. The token itself
+    // comes from this browser's IndexedDB at launch; no credential is written into the extension.
+    extensions: [{
+      name: "pi-claude-pro",
+      tarball: "https://registry.npmjs.org/pi-claude-pro/-/pi-claude-pro-1.4.7.tgz",
+      sha512: "4624f20eb65523eeae761e8f2c9ba341f5be9b104d9bdeb0d707d81cfcc1bcb0004a0e4bd51f1630580f8dea058133dd8eafc7ecb9d4346e78641350e1083569",
+      path: "package/extensions/pi-claude-pro",
+      target: "/home/user/.pi/agent/extensions/pi-claude-pro",
+    }, {
+      // Pi's single-file bundle leaves its TypeScript extension loader external.
+      name: "jiti",
+      tarball: "https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz",
+      sha512: "002ffb2687c9bd91abae779635a12725e38b531f89946b7bb4d6b4c198913d3e0c635c267ca8eddbee8eda9daecf6fac92597c39966624c36a7a47bb90a6cd81",
+      path: "package/node_modules/jiti",
+    }],
     pack: true,
     bin: "package/dist/bundle/cli.js",
     args: (model) => (model ? ["--model", model] : []),

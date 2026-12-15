@@ -18,6 +18,7 @@
     "@php-wasm/universal": "3.1.66",
     "@php-wasm/web": "3.1.66",
     "@wp-playground/wordpress": "3.1.66",
+    "@zip.js/zip.js": "2.7.57",
     "fflate": "0.8.3",
     "modern-tar": "0.8.7"
   },

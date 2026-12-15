@@ -6,10 +6,13 @@
 // provider a ChatGPT one (it reads the account from the token). OpenCode has neither by
 // environment, so those two are pi's only.
 //
-// Tokens stay off the Linux disk, as keys do: they go in the process environment. pi's providers
-// are declared in its models.json, which holds only the variables' names ("$NOVEO_SIGNIN_…");
-// OpenCode's go in OPENCODE_CONFIG_CONTENT, itself an environment variable. A token is current
-// when the CLI starts: one that expires while it runs (most last an hour or more) needs a restart.
+// Tokens stay off the Linux disk, as keys do: the access token goes in the process environment,
+// while the access and refresh tokens stay in this browser's IndexedDB (src/ui/oauth/core.ts).
+// Asking the provider for a token refreshes and saves it there first, so fx, Claude Code and pi
+// share one sign-in. pi's bundled pi-claude-pro extension makes that token's requests compatible
+// with Claude Code. pi's providers are declared in its models.json, which holds only variable
+// names ("$NOVEO_SIGNIN_…"); OpenCode's go in OPENCODE_CONFIG_CONTENT, itself an environment
+// variable. A token is current when the CLI starts: one that expires while it runs needs a restart.
 import { guestExec } from "@/linux";
 import { GUEST_BUN } from "@/guestBun";
 import { configFor } from "@/ui/settings";

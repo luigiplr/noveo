@@ -12,10 +12,11 @@ import { cn } from "@/ui/utils";
 import { useFactory } from "@/ui/factory";
 import { stop as stopFx } from "@/ui/factory/turn";
 import { CLIS, HARNESSES, connectName, harnessName, isCli, mb, type CliId, type HarnessId } from "@/harness/catalog";
-import { chooseModel, downloadSize, harnessFor, harnessState, preferHarness, showHarness, useHarnessState } from "@/harness/state";
+import { chooseModel, downloadSize, harnessFor, harnessState, preferHarness, useHarnessState } from "@/harness/state";
 import { cancelInstall, ensureHarness, installCli } from "@/harness/install";
 import { modelsFor, routeFor, startModel } from "@/harness/launch";
 import { detectGateways } from "@/harness/gateways";
+import { showChat } from "@/ui/agentView";
 import { HarnessMark } from "./HarnessMark";
 
 /** The open project's harness, and switching it (with a toast to undo). Every harness control reads it here. */
@@ -33,7 +34,7 @@ export function useHarness() {
       preferHarness(projectId, id);
       toast(`Switched to ${harnessName(id)}`, { description: "New projects start with it too.", action: { label: "Undo", onClick: () => preferHarness(projectId, from, before) } });
     }
-    if (isCli(id)) showHarness();
+    if (isCli(id)) showChat();
   };
   return { s, projectId, current, select, model: isCli(current) ? startModel(current) : null };
 }

@@ -108,6 +108,24 @@ test("a paired Relay is the guest HTTP default, without a direct browser attempt
   assert.equal(answer.body, "through relay");
 });
 
+test("Claude OAuth keeps its Claude Code user agent on the extension or Relay", async () => {
+  const answer = await run(new TextEncoder().encode('{"method":"POST","url":"https://api.anthropic.com/v1/messages?beta=true","headers":[["authorization","Bearer sk-ant-oat01-test"],["user-agent","claude-cli/2.1.322 (external, pi)"],["anthropic-beta","oauth-2025-04-20"],["content-type","application/json"]]}\n{}'), {
+    fetch: async () => assert.fail("a browser cannot send the Claude Code user agent"),
+    beyond: async (_url, init) => {
+      assert.deepEqual(init.headers, [
+        ["authorization", "Bearer sk-ant-oat01-test"],
+        ["anthropic-beta", "oauth-2025-04-20"],
+        ["content-type", "application/json"],
+        ["anthropic-dangerous-direct-browser-access", "true"],
+        ["user-agent", "claude-cli/2.1.322 (external, pi)"],
+      ]);
+      return new Response("through relay");
+    },
+  });
+  assert.equal(answer.head.status, 200);
+  assert.equal(answer.body, "through relay");
+});
+
 test("the guest's proxy: https and http through the page, curl sees the blocked line", { skip: !existsSync(join(guest, "net/node_modules/@peculiar/x509")) && "run npm ci in packages/guest/net" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "noveo-net-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

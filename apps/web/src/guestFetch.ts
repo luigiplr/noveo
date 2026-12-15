@@ -157,6 +157,14 @@ async function fetchFor(req: GuestRequest, body: Uint8Array | null, deps: FetchD
     method: req.method, headers: h, body: body as BodyInit | null, signal,
     credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow",
   });
+  // A Claude subscription request's Claude Code user agent is part of its contract. Browsers
+  // own that header, so only the extension or Relay can carry it (as fx's OAuth transport does).
+  const claudeOAuth = new URL(url).hostname === "api.anthropic.com" && req.headers.some(([k, v]) => k.toLowerCase() === "authorization" && v.startsWith("Bearer sk-ant-oat"));
+  if (claudeOAuth) {
+    const userAgent = req.headers.find(([k]) => k.toLowerCase() === "user-agent")?.[1];
+    if (userAgent) headers.push(["user-agent", userAgent]);
+    return deps.beyond(url, init(headers));
+  }
   if (deps.preferBeyond?.(url)) return deps.beyond(url, init(headers));
   try {
     return await deps.fetch(url, init(headers));

@@ -2,9 +2,9 @@
 // a bare SQL dump) into the parts a restore needs: the code under wp-content, the uploads, and the
 // database dump. Nothing here runs PHP; `import-sql.php.ts` imports the dump inside WordPress.
 //
-// Inputs can be around a gigabyte, so entries are kept as views into the input where the format
-// allows (.wpress, plain .tar is copied by modern-tar), gzip goes through the browser's own
-// DecompressionStream, and only the SQL dump is ever read as text (in bounded windows).
+// Inputs can be several gigabytes. A picked ZIP is read as a Blob with random-access slices,
+// tar streams stay streams, and only the entries a restore needs are inflated. zip.js does that
+// inflation in its own workers; small in-memory archives keep the synchronous fflate fast path.
 
 import { unzipSync, type UnzipFileInfo } from "fflate";
 import { unpackTar } from "modern-tar";
@@ -42,10 +42,20 @@ const fail = (message: string): never => {
 
 const UNREADABLE = "Noveo can't read this file. Use a .zip, .wpress, .sql or .tar.gz backup.";
 
-export async function readBackup(name: string, data: Uint8Array, opts: ReadOptions = {}): Promise<Backup> {
+export async function readBackup(name: string, data: Uint8Array | Blob, opts: ReadOptions = {}): Promise<Backup> {
+  if (data instanceof Blob) {
+    // Reading the whole picked file would cross Chromium's 2 GiB ArrayBuffer limit. Only fall
+    // back to that for formats whose reader still needs contiguous bytes.
+    const head = new Uint8Array(await data.slice(0, 512).arrayBuffer());
+    const lower = name.toLowerCase();
+    if (isZipBytes(head)) return readZipBlob(data, opts);
+    if (/\.(tar\.gz|tgz)$/.test(lower) && isGzipBytes(head)) return readTar(data.stream().pipeThrough(gunzip()), opts);
+    if (isTar(head)) return readTar(data.stream(), opts);
+    return readBackup(name, new Uint8Array(await data.arrayBuffer()), opts);
+  }
   const lower = name.toLowerCase();
-  const isGzip = data[0] === 0x1f && data[1] === 0x8b;
-  const isZip = data[0] === 0x50 && data[1] === 0x4b && (data[2] === 0x03 || data[2] === 0x05);
+  const isGzip = isGzipBytes(data);
+  const isZip = isZipBytes(data);
 
   if (lower.endsWith(".wpress")) return readWpress(data, opts);
   if (isZip) return readZip(data, opts);
@@ -80,7 +90,7 @@ const SKIP_DIRS = new Set([
   "wflogs",
 ]);
 /** Folders skipped at any depth. */
-const JUNK_DIRS = new Set(["__MACOSX", ".git", ".svn", ".hg", "node_modules"]);
+const JUNK_DIRS = new Set(["__MACOSX", ".git", ".svn", ".hg"]);
 const JUNK_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 /** Drop-ins that replace the database or cache layer and would break WordPress in the browser. */
 const DROPINS = new Set(["db.php", "object-cache.php", "advanced-cache.php"]);
@@ -102,7 +112,10 @@ function cleanPath(raw: string): string | null {
 
 function isJunk(path: string): boolean {
   const segs = path.split("/");
-  return segs.some((s) => JUNK_DIRS.has(s)) || JUNK_FILES.has(segs[segs.length - 1]) || segs[segs.length - 1].startsWith("._");
+  // A few WordPress plugins (Weglot, for one) Composer-autoload PHP from a bundled
+  // node_modules folder. Keep that runtime code; JavaScript dependencies stay out.
+  const jsDependency = segs.includes("node_modules") && !path.toLowerCase().endsWith(".php");
+  return jsDependency || segs.some((s) => JUNK_DIRS.has(s)) || JUNK_FILES.has(segs[segs.length - 1]) || segs[segs.length - 1].startsWith("._");
 }
 
 /**
@@ -180,6 +193,52 @@ function configScore(path: string, root: string | null): number {
 }
 
 // --- zip ------------------------------------------------------------------------------------
+
+function isGzipBytes(data: Uint8Array): boolean {
+  return data[0] === 0x1f && data[1] === 0x8b;
+}
+
+function isZipBytes(data: Uint8Array): boolean {
+  return data[0] === 0x50 && data[1] === 0x4b && (data[2] === 0x03 || data[2] === 0x05);
+}
+
+/** A ZIP on disk: central directory first, then only the planned entries, in zip.js workers. */
+async function readZipBlob(data: Blob, opts: ReadOptions): Promise<Backup> {
+  const { BlobReader, Uint8ArrayWriter, ZipReader } = await import("@zip.js/zip.js");
+  const reader = new ZipReader(new BlobReader(data));
+  let entries;
+  try {
+    entries = await reader.getEntries();
+  } catch {
+    await reader.close().catch(() => {});
+    return fail("This zip file is damaged or incomplete.");
+  }
+  const sizes = new Map<string, number>();
+  const byClean = new Map<string, (typeof entries)[number]>();
+  for (const entry of entries) {
+    const clean = cleanPath(entry.filename);
+    if (clean && !entry.directory) {
+      sizes.set(clean, entry.uncompressedSize);
+      byClean.set(clean, entry);
+    }
+  }
+  const plan = planEntries(sizes, findContentRoot(sizes.keys()), opts);
+  const files = new Map<string, Uint8Array>();
+  try {
+    for (const path of plan.wanted) {
+      const entry = byClean.get(path);
+      if (!entry?.getData) continue;
+      try {
+        files.set(path, await entry.getData(new Uint8ArrayWriter()));
+      } catch (err) {
+        fail(/compression|unknown/i.test(String(err)) ? "This zip uses a compression method Noveo can't read." : "This zip file is damaged or incomplete.");
+      }
+    }
+    return await assemble(files, plan, "zip");
+  } finally {
+    await reader.close();
+  }
+}
 
 function readZip(data: Uint8Array, opts: ReadOptions): Promise<Backup> {
   // Pass one reads only the central directory (every filter says no), pass two inflates the

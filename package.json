@@ -11,6 +11,7 @@
     "deploy": "pnpm --filter @noveo/web run deploy",
     "lab": "pnpm --filter @noveo/web lab",
     "smoke": "pnpm --filter @noveo/web smoke",
+    "bench:speed": "pnpm --filter @noveo/web bench:speed",
     "e2e": "pnpm --filter @noveo/web e2e",
     "disk:bake": "pnpm --filter @noveo/web disk:bake",
     "disk:split": "pnpm --filter @noveo/web disk:split",

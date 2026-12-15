@@ -206,6 +206,15 @@ export function formatDiagnostics(r: DiagnosticsResult, max = 40): string {
   return `${head}\n${r.problems.length} problem${r.problems.length === 1 ? "" : "s"}:\n${rows.join("\n")}${more}`;
 }
 
+/** Plain data and assets cannot introduce a compiler, lint or runtime problem of their own. */
+const NO_DIAGNOSTICS = /\.(?:txt|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp[34]|webm|wav|pdf)$/i;
+
+/** Whether a turn's writes need the post-turn checks. Unknown extensions take the safe path. */
+export function writesNeedDiagnostics(paths: Iterable<string>): boolean {
+  for (const path of paths) if (!NO_DIAGNOSTICS.test(path)) return true;
+  return false;
+}
+
 /** The harness's follow-up after a turn whose writes left errors: at most this many per turn. */
 export const FIX_ROUNDS = 1;
 

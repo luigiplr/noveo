@@ -46,4 +46,6 @@ apps/web/public/wp/noveo-connect.zip
 packages/guest/.agents/
 .e2e-profile
 .e2e-results
+.speed-profile
+.speed-results
 .turbo/
