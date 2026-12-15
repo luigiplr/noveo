@@ -1,0 +1,5 @@
+# wp.noveo.dev runs WordPress in the visitor's browser for Noveo (apps/wp-host): nothing here is
+# a page for search engines. The root may be fetched so its noindex is seen; nothing else.
+User-agent: *
+Allow: /$
+Disallow: /

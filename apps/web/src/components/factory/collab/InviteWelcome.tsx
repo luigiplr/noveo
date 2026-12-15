@@ -169,7 +169,7 @@ export default function InviteWelcome() {
                   </div>
                 </form>
               )}
-              {step === "terms" && <Agree agreed={agreed} onChange={(on) => { acceptTerms(on); setAgreed(on); }} />}
+              {step === "terms" && <Agree agreed={agreed} onChange={(on, human) => { acceptTerms(on, human); setAgreed(on); }} />}
               {step === "joining" && !failed && <Progress linuxReady={linuxReady} />}
             </div>
 

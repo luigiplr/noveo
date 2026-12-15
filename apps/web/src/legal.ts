@@ -20,8 +20,8 @@ export function termsAccepted(): boolean {
   }
 }
 
-/** Records the agreement (the version and when). */
-export function acceptTerms(on = true) {
+/** Records the agreement (the version and when). `human`: the terms step's Turnstile token, for the account it starts. */
+export function acceptTerms(on = true, human?: string) {
   try {
     if (on) localStorage.setItem(KEY, JSON.stringify({ version: TERMS_VERSION, at: new Date().toISOString() }));
     else localStorage.removeItem(KEY);
@@ -29,5 +29,5 @@ export function acceptTerms(on = true) {
     /* private mode: asked again next time */
   }
   // Imported here, not at the top: the account module reads termsAccepted from this one.
-  if (on) void import("@/account/session").then((m) => m.ensureGuest());
+  if (on) void import("@/account/session").then((m) => m.ensureGuest(human));
 }

@@ -50,6 +50,19 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": CSP,
 };
 
+/**
+ * What search engines mustn't index: endpoints, a project's own address (/app/<id>), sign-in and
+ * billing returns, the extension sandbox, the bundled DevTools and the installers. Each answer there
+ * carries `X-Robots-Tag: noindex, nofollow`: static files through `_headers`
+ * (scripts/stage-assets.mjs), the Worker's own answers in worker/index.ts. A header, not only
+ * robots.txt: a disallowed URL can still be indexed from a link, and a page with a noindex has to be
+ * fetched for it to count (/join, an invite link people share, is left crawlable for that reason).
+ */
+export const NOINDEX_PATHS = ["/app/*", "/join", "/join/*", "/api/*", "/mcp/*", "/turn", "/oauth/*", "/billing/*", "/extension/*", "/devtools/*", "/harness/*", "/unk/*", "/ext-sandbox.html"];
+export const ROBOTS_TAG = "noindex, nofollow";
+/** Whether `path` is one NOINDEX_PATHS names (a trailing /* covers everything under it). */
+export const noindexPath = (path: string) => NOINDEX_PATHS.some((p) => (p.endsWith("/*") ? path.startsWith(p.slice(0, -1)) : path === p));
+
 /** Cache-Control by path, for `_headers` (later rules replace earlier ones' value). */
 export const CACHE_RULES: [path: string, value: string][] = [
   // Content-hashed by the bundler, or under a bake's version: never changes.

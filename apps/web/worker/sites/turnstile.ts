@@ -1,5 +1,6 @@
-// Turnstile, Cloudflare's check that a person is there, on a free account's first publish of a
-// new name.noveo.site (./api.ts `own`). Updates to a site the account has, and Pro, never ask.
+// Turnstile, Cloudflare's check that a person is there: on a free account's first publish of a
+// new name.noveo.site (./api.ts `own`; updates to a site the account has, and Pro, never ask), and
+// on agreeing to the terms, which starts the browser's anonymous account (worker/auth/options.ts).
 // The widget is infra/turnstile.tf; Publish shows it (src/components/factory/deploy/HumanCheck.tsx)
 // with the site key GET /api/sites hands out. No runtime imports, so scripts/sites-turnstile.test.mjs
 // loads this file as is.
@@ -13,6 +14,8 @@ export type TurnstileEnv = {
 
 /** The action the widget is rendered with, so a token made for anything else doesn't pass. */
 export const TURNSTILE_ACTION = "publish";
+/** The terms step's action (src/components/factory/WelcomeDialog.tsx Agree). */
+export const TERMS_ACTION = "terms";
 
 type Verdict = { success: boolean; action?: string; "error-codes"?: string[] };
 export type Verify = (token: string, secret: string, ip: string | null) => Promise<Verdict>;
@@ -32,10 +35,11 @@ const siteverify: Verify = async (token, secret, ip) => {
 export const turnstileOn = (env: TurnstileEnv, pro: boolean) => !!env.TURNSTILE_SECRET && !!env.TURNSTILE_SITE_KEY && !pro;
 
 /** Null when a new site may go up; otherwise what to tell the person. */
-export async function humanProblem(env: TurnstileEnv, opts: { pro: boolean; token: string | null; ip: string | null }, verify: Verify = siteverify): Promise<string | null> {
+export async function humanProblem(env: TurnstileEnv, opts: { pro: boolean; token: string | null; ip: string | null; action?: string }, verify: Verify = siteverify): Promise<string | null> {
+  const action = opts.action ?? TURNSTILE_ACTION;
   // Without the secret and site key (dev, or before the owner sets them) there's no check: new sites publish as before.
   if (!turnstileOn(env, opts.pro) || !env.TURNSTILE_SECRET) return null;
-  if (!opts.token || opts.token.length > 2048) return "Confirm you're a person, then publish again.";
+  if (!opts.token || opts.token.length > 2048) return action === TURNSTILE_ACTION ? "Confirm you're a person, then publish again." : "Confirm you're a person first.";
   let verdict: Verdict;
   try {
     verdict = await verify(opts.token, env.TURNSTILE_SECRET, opts.ip);
@@ -43,6 +47,6 @@ export async function humanProblem(env: TurnstileEnv, opts: { pro: boolean; toke
     console.error("[sites] turnstile", e);
     return "Couldn't check that you're a person. Try again.";
   }
-  if (!verdict.success || (verdict.action && verdict.action !== TURNSTILE_ACTION)) return "That check expired. Confirm you're a person again.";
+  if (!verdict.success || (verdict.action && verdict.action !== action)) return "That check expired. Confirm you're a person again.";
   return null;
 }

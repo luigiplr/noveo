@@ -22,8 +22,9 @@ import handler from "vinext/server/app-router-entry";
 import { serveDisk } from "./disk";
 import { ASSET_ORIGIN, assetUrl, onAssetHost } from "../src/assetHost";
 import { errorHtml, wantsHtml } from "./errorPage";
-import { SECURITY_HEADERS } from "./headers";
+import { noindexPath, ROBOTS_TAG, SECURITY_HEADERS } from "./headers";
 import { serveTurn, type TurnEnv } from "./turn";
+import { serveHuman } from "./human";
 import { serveAuth, type AccountsEnv } from "./auth";
 import { serveSites } from "./sites/api";
 import { serveAi, type CreditsEnv } from "./credits/proxy";
@@ -67,6 +68,14 @@ function secured(res: Response): Response {
   return out;
 }
 
+/** The Worker's answer for a path search engines mustn't index (NOINDEX_PATHS) carries the robots tag. */
+function unindexed(request: Request, res: Response): Response {
+  if (!noindexPath(new URL(request.url).pathname)) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("X-Robots-Tag", ROBOTS_TAG);
+  return out;
+}
+
 export default {
   /**
    * The hourly crons (wrangler.jsonc triggers), each its own invocation with its own limits: at :47
@@ -80,62 +89,67 @@ export default {
     ctx.waitUntil(dropIdleAnonymous(env).then((n) => { if (n) console.info(`[worker] dropped ${n} idle anonymous accounts`); }, (e) => console.error("[worker] anonymous cleanup", e)));
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-    if (request.method === "GET" || request.method === "HEAD") {
-      const github = githubAppUrl(url, env.PRIMARY_HOST);
-      if (github) return secured(Response.redirect(github.href, 302));
-    }
-    // The plugin pages were /packages before plugins had that name; links to them still work.
-    if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/packages" || url.pathname.startsWith("/packages/"))) {
-      return secured(Response.redirect(`${url.origin}/plugins${url.pathname.slice(9)}${url.search}`, 301));
-    }
-    const moved = toPrimary(url, env.PRIMARY_HOST);
-    if (moved) return moved;
-    try {
-      const auth = (await serveAuth(request, env)) ?? (await serveSites(request, env)) ?? (await serveAi(request, env, ctx)) ?? (await serveCredits(request, env));
-      if (auth) return secured(auth);
-    } catch (e) {
-      console.error("[worker] auth", e);
-      return secured(new Response(JSON.stringify({ error: "Sign-in failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
-    }
-    try {
-      const skills = await skillsMcp.serve(request);
-      if (skills) return skillsMcp.cors(secured(skills), request);
-    } catch (e) {
-      console.error("[worker] mcp/skills", e);
-      return skillsMcp.cors(secured(new Response(JSON.stringify({ error: "Skills failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } })), request);
-    }
-    try {
-      const turn = await serveTurn(request, env);
-      if (turn) return secured(turn);
-    } catch (e) {
-      console.error("[worker] turn", e);
-      return secured(new Response(JSON.stringify({ error: "TURN failed" }), { status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
-    }
-    // A project's address: the static export has one page for the app, and it reads the id itself.
-    if ((request.method === "GET" || request.method === "HEAD") && /^\/app\/[A-Za-z0-9_-]{1,64}\/?$/.test(url.pathname)) {
-      const app = await env.ASSETS.fetch(new Request(new URL("/app", url), request));
-      if (app.ok) return secured(app);
-    }
-    // A piece or a part, asked of this origin: Service Workers from before the asset host, and a
-    // page no Service Worker controls (a hard reload). The asset host answers it with CORS.
-    if ((request.method === "GET" || request.method === "HEAD") && onAssetHost(url.pathname)) {
-      return secured(new Response(null, { status: 302, headers: { location: assetUrl(url.pathname + url.search, ASSET_ORIGIN), "cache-control": "public, max-age=86400" } }));
-    }
-    try {
-      const disk = await serveDisk(request, env.ASSETS, assetPieces);
-      if (disk) return secured(disk);
-    } catch (e) {
-      if (wantsHtml(request)) return secured(page(503, "Linux is unavailable", "Its files didn't load. Try again in a minute."));
-      return secured(new Response(`disk images unavailable: ${(e as Error).message}`, { status: 503, headers: { "cache-control": "no-store" } }));
-    }
-    try {
-      return secured(await handler.fetch(request, env, ctx));
-    } catch (e) {
-      // vinext renders app/error.tsx for a page that throws; this is for vinext itself failing.
-      console.error("[worker] render failed", e);
-      if (wantsHtml(request)) return secured(page(500, "Something went wrong", "Noveo hit an error. Your projects are still saved in this browser."));
-      return secured(new Response("internal error", { status: 500, headers: { "cache-control": "no-store" } }));
-    }
+    return unindexed(request, await route(request, env, ctx));
   },
 };
+
+/** The answer to a request (fetch adds the robots tag, unindexed): redirects, the APIs, a project's address, the disk, then the pages. */
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET" || request.method === "HEAD") {
+    const github = githubAppUrl(url, env.PRIMARY_HOST);
+    if (github) return secured(Response.redirect(github.href, 302));
+  }
+  // The plugin pages were /packages before plugins had that name; links to them still work.
+  if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/packages" || url.pathname.startsWith("/packages/"))) {
+    return secured(Response.redirect(`${url.origin}/plugins${url.pathname.slice(9)}${url.search}`, 301));
+  }
+  const moved = toPrimary(url, env.PRIMARY_HOST);
+  if (moved) return moved;
+  try {
+    const auth = serveHuman(request, env) ?? (await serveAuth(request, env)) ?? (await serveSites(request, env)) ?? (await serveAi(request, env, ctx)) ?? (await serveCredits(request, env));
+    if (auth) return secured(auth);
+  } catch (e) {
+    console.error("[worker] auth", e);
+    return secured(new Response(JSON.stringify({ error: "Sign-in failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+  }
+  try {
+    const skills = await skillsMcp.serve(request);
+    if (skills) return skillsMcp.cors(secured(skills), request);
+  } catch (e) {
+    console.error("[worker] mcp/skills", e);
+    return skillsMcp.cors(secured(new Response(JSON.stringify({ error: "Skills failed" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } })), request);
+  }
+  try {
+    const turn = await serveTurn(request, env);
+    if (turn) return secured(turn);
+  } catch (e) {
+    console.error("[worker] turn", e);
+    return secured(new Response(JSON.stringify({ error: "TURN failed" }), { status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+  }
+  // A project's address: the static export has one page for the app, and it reads the id itself.
+  if ((request.method === "GET" || request.method === "HEAD") && /^\/app\/[A-Za-z0-9_-]{1,64}\/?$/.test(url.pathname)) {
+    const app = await env.ASSETS.fetch(new Request(new URL("/app", url), request));
+    if (app.ok) return secured(app);
+  }
+  // A piece or a part, asked of this origin: Service Workers from before the asset host, and a
+  // page no Service Worker controls (a hard reload). The asset host answers it with CORS.
+  if ((request.method === "GET" || request.method === "HEAD") && onAssetHost(url.pathname)) {
+    return secured(new Response(null, { status: 302, headers: { location: assetUrl(url.pathname + url.search, ASSET_ORIGIN), "cache-control": "public, max-age=86400" } }));
+  }
+  try {
+    const disk = await serveDisk(request, env.ASSETS, assetPieces);
+    if (disk) return secured(disk);
+  } catch (e) {
+    if (wantsHtml(request)) return secured(page(503, "Linux is unavailable", "Its files didn't load. Try again in a minute."));
+    return secured(new Response(`disk images unavailable: ${(e as Error).message}`, { status: 503, headers: { "cache-control": "no-store" } }));
+  }
+  try {
+    return secured(await handler.fetch(request, env, ctx));
+  } catch (e) {
+    // vinext renders app/error.tsx for a page that throws; this is for vinext itself failing.
+    console.error("[worker] render failed", e);
+    if (wantsHtml(request)) return secured(page(500, "Something went wrong", "Noveo hit an error. Your projects are still saved in this browser."));
+    return secured(new Response("internal error", { status: 500, headers: { "cache-control": "no-store" } }));
+  }
+}

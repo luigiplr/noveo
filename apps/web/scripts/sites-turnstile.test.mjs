@@ -1,7 +1,7 @@
-// worker/sites/turnstile.ts: when a new noveo.site needs the Turnstile check, with a fake siteverify.
+// worker/sites/turnstile.ts: when a new noveo.site, or agreeing to the terms, needs the Turnstile check, with a fake siteverify.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { humanProblem, turnstileOn, TURNSTILE_ACTION } from "../worker/sites/turnstile.ts";
+import { humanProblem, turnstileOn, TERMS_ACTION, TURNSTILE_ACTION } from "../worker/sites/turnstile.ts";
 
 const on = { TURNSTILE_SECRET: "secret", TURNSTILE_SITE_KEY: "site-key" };
 const fake = (verdict) => {
@@ -53,4 +53,13 @@ test("siteverify failing refuses the new site and says to try again", async () =
   } finally {
     console.error = original;
   }
+});
+
+test("the terms check takes only a token made for the terms", async () => {
+  const terms = { pro: false, token: "tok", ip: null, action: TERMS_ACTION };
+  const publish = fake({ success: true, action: TURNSTILE_ACTION });
+  assert.match(await humanProblem(on, terms, publish.verify), /expired/);
+  const good = fake({ success: true, action: TERMS_ACTION });
+  assert.equal(await humanProblem(on, terms, good.verify), null);
+  assert.match(await humanProblem(on, { ...terms, token: null }, good.verify), /person first/);
 });

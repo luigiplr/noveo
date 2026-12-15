@@ -23,7 +23,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CACHE_RULES, SECURITY_HEADERS } from "../worker/headers.ts";
+import { CACHE_RULES, NOINDEX_PATHS, ROBOTS_TAG, SECURITY_HEADERS } from "../worker/headers.ts";
 import { CLIS } from "../src/harness/catalog.ts";
 import { LARGE_DIR } from "../vite-large-asset.ts";
 import { ASSET_ORIGIN } from "../src/assetHost.ts";
@@ -103,6 +103,8 @@ const own = new Set(CACHE_RULES.map(([p]) => p));
 const vinextRules = vinext.split(/\n(?=\S)/).filter((block) => block && !block.startsWith("#") && !own.has(block.split("\n")[0].trim()));
 for (const block of vinextRules) lines.push(block, "");
 for (const [path, value] of CACHE_RULES) lines.push(path, "  ! Cache-Control", `  Cache-Control: ${value}`, "");
+// What search engines mustn't index (worker/headers.ts NOINDEX_PATHS).
+for (const path of NOINDEX_PATHS) lines.push(path, `  X-Robots-Tag: ${ROBOTS_TAG}`, "");
 writeFileSync(file, lines.join("\n"));
 
 // 3. The Noveo Network extension (apps/extension) for installing by hand (NetworkRelayDialog):

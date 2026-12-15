@@ -1,12 +1,13 @@
-// Turnstile, Cloudflare's check that a person is there, in Publish before a free account's first
-// publish of a new name.noveo.site (worker/sites/turnstile.ts checks the token). The server says
-// whether it's asked, with the site key: GET /api/sites `turnstile`, null for Pro, or before the
-// owner sets Turnstile up. The widget's code and Cloudflare's script load only when it shows.
+// Turnstile, Cloudflare's check that a person is there (worker/sites/turnstile.ts checks the token):
+// in Publish before a free account's first publish of a new name.noveo.site, and on the terms step,
+// which starts the browser's anonymous account. The server says whether it's asked, with the site
+// key: GET /api/sites `turnstile` for Publish (null for Pro), GET /api/human for the terms; null
+// before the owner sets Turnstile up. The widget's code and Cloudflare's script load only when it shows.
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTheme } from "@/ui/theme";
 
-/** The widget's action; the server refuses a token made for any other (worker/sites/turnstile.ts TURNSTILE_ACTION). */
-const ACTION = "publish";
+/** The widget's action; the server refuses a token made for any other (worker/sites/turnstile.ts TURNSTILE_ACTION, TERMS_ACTION). */
+type Action = "publish" | "terms";
 
 const Turnstile = lazy(() => import("@marsidev/react-turnstile").then((m) => ({ default: m.Turnstile })));
 
@@ -27,8 +28,23 @@ export function useHumanGate(enabled: boolean): Gate | null {
   return gate;
 }
 
+/** The terms step's site key: a string when the check is asked, null when it isn't (or can't be read), undefined while it's being read. */
+let termsKey: Promise<string | null> | null = null;
+export function useTermsSiteKey(): string | null | undefined {
+  const [key, setKey] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void (termsKey ??= fetch("/api/human", { credentials: "same-origin" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ siteKey?: string | null }>) : null))
+      .then((b) => b?.siteKey ?? null, () => null))
+      .then((k) => { if (live) setKey(k); });
+    return () => { live = false; };
+  }, []);
+  return key;
+}
+
 /** The check itself. `onToken` gets a token once it passes, and null when it expires or fails. */
-export function HumanCheck({ siteKey, onToken }: { siteKey: string; onToken: (token: string | null) => void }) {
+export function HumanCheck({ siteKey, onToken, action = "publish" }: { siteKey: string; onToken: (token: string | null) => void; action?: Action }) {
   const { resolved } = useTheme();
   const [failed, setFailed] = useState(false);
   return (
@@ -38,7 +54,7 @@ export function HumanCheck({ siteKey, onToken }: { siteKey: string; onToken: (to
         <Suspense fallback={null}>
           <Turnstile
             siteKey={siteKey}
-            options={{ action: ACTION, theme: resolved, size: "flexible", refreshExpired: "auto" }}
+            options={{ action, theme: resolved, size: "flexible", refreshExpired: "auto" }}
             onSuccess={(token) => { setFailed(false); onToken(token); }}
             onExpire={() => onToken(null)}
             onError={() => { setFailed(true); onToken(null); }}

@@ -19,8 +19,9 @@ import { passkey } from "@better-auth/passkey";
 import { chatgpt } from "./chatgpt";
 import { sendCode, type EmailEnv } from "./email";
 import { billingPlugin, type BillingEnv } from "../billing/stripe";
+import { humanProblem, TERMS_ACTION, type TurnstileEnv } from "../sites/turnstile";
 
-export type AuthEnv = EmailEnv & BillingEnv & {
+export type AuthEnv = EmailEnv & BillingEnv & TurnstileEnv & {
   BETTER_AUTH_SECRET?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
@@ -63,6 +64,12 @@ export function authOptions(env: AuthEnv, origin: string, database: BetterAuthOp
     rateLimit: { enabled: true, storage: "database", customRules: { "/email-otp/send-verification-otp": { window: 60, max: 3 }, "/sign-in/anonymous": { window: 60, max: 5 } } },
     // What only a real account may do: buy Pro, link another sign-in, add a passkey.
     hooks: { before: createAuthMiddleware(async (ctx) => {
+      // Agreeing to the terms starts the anonymous account: a person passes Turnstile first, once it's set up.
+      if (ctx.path === "/sign-in/anonymous") {
+        const problem = await humanProblem(env, { pro: false, action: TERMS_ACTION, token: ctx.headers?.get("x-turnstile-token") ?? null, ip: ctx.headers?.get("cf-connecting-ip") ?? null });
+        if (problem) throw new APIError("FORBIDDEN", { message: problem, code: "HUMAN_CHECK" });
+        return;
+      }
       if (!ANON_BLOCKED.some((p) => ctx.path.startsWith(p))) return;
       const session = await getSessionFromCtx(ctx).catch(() => null);
       if ((session?.user as { isAnonymous?: boolean } | undefined)?.isAnonymous) throw new APIError("FORBIDDEN", { message: "Sign in first." });

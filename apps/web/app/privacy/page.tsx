@@ -28,7 +28,7 @@ export default function Privacy() {
       </Section>
 
       <Section n={3} title="Your Noveo account">
-        <p>When you agree to these terms, Noveo creates an anonymous account for your browser. It has a random id, the name “Anonymous” and a placeholder address, and a session with the IP address and browser it started from. It holds none of your projects, chats or keys. If you sign in later, your browser moves to that account and the anonymous one is deleted.</p>
+        <p>When you agree to these terms, Noveo creates an anonymous account for your browser. It has a random id, the name “Anonymous” and a placeholder address, and a session with the IP address and browser it started from. Before it’s created, Cloudflare Turnstile checks that a person is there; Cloudflare handles that check. It holds none of your projects, chats or keys. If you sign in later, your browser moves to that account and the anonymous one is deleted.</p>
         <p>You only need to sign in to host sites on noveo.site, or for Pro’s AI credits. When you do, we keep:</p>
         <ul>
           <li>your email address, and the name and picture your sign-in provider shares (GitHub, Google or OpenAI), if you sign in with one;</li>
