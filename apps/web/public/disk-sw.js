@@ -21,7 +21,7 @@
 // In dev (vite serves public/unk as plain files) there is no /unk/<version>/index.json, so
 // requests go to the network as they are.
 
-importScripts("/fzstd-sw.js"); // self.fzstd
+importScripts("/fzstd-sw.js", "/download-sw.js"); // self.fzstd; self.noveoDownload (src/download/core.js, shared with the page)
 
 const DISK_CACHE = "linux-disk-v2";
 /** Marks a cached piece that is kept unpacked (older ones were cached as shipped). */
@@ -79,26 +79,10 @@ const ram = new Map(); // url → Uint8Array, in use order
 const inflight = new Map(); // url → Promise<Uint8Array>
 
 /**
- * A piece's bytes from the network, tried again on a dropped connection (before or during
- * the body) or a 5xx/429, after 0.5, 1, 2 and 4 s: a piece that fails reaches the kernel as
- * an I/O error on its disk. Other statuses (a 404: a deploy removed the bake) fail at once.
+ * A piece's bytes from the network, with the shared download code's retries (src/download/core.js):
+ * a piece that still fails reaches the kernel as an I/O error on its disk.
  */
-async function fetchRetrying(url, init) {
-  for (let attempt = 0; ; attempt++) {
-    let error;
-    try {
-      const res = await fetch(url, init);
-      if (res.ok) return new Uint8Array(await res.arrayBuffer());
-      error = new Error(`${new URL(url).pathname}: HTTP ${res.status}`);
-      if (res.status < 500 && res.status !== 429) throw error;
-    } catch (e) {
-      if (e === error) throw e;
-      error = e;
-    }
-    if (attempt >= 4) throw error;
-    await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
-  }
-}
+const fetchRetrying = (url, init) => self.noveoDownload.fetchBytes(url, { init });
 
 /**
  * How a piece is packed: { encoding, size } (size: its unpacked bytes, so the decoder fills
@@ -148,13 +132,12 @@ const needed = [];
 const neededSet = new Set();
 
 /**
- * A piece's bytes, unpacked. `inflight` holds the unpacked bytes, so anything else that
- * fetches pieces (warming) joins a fetch already running instead of starting another.
+ * A piece's bytes, unpacked, from the cache or the network, without holding it in memory.
+ * `inflight` holds the unpacked bytes, so anything else that fetches pieces (warming) joins a
+ * fetch already running instead of starting another.
  */
-async function diskPiece(url, packing = null) {
+function loadPiece(url, packing) {
   if (!neededSet.has(url)) { neededSet.add(url); needed.push(url); }
-  const held = ram.get(url);
-  if (held) { ram.delete(url); ram.set(url, held); return held; }
   let p = inflight.get(url);
   if (!p) {
     p = (async () => {
@@ -165,7 +148,14 @@ async function diskPiece(url, packing = null) {
     inflight.set(url, p);
     p.finally(() => { if (inflight.get(url) === p) inflight.delete(url); }).catch(() => {});
   }
-  const bytes = await p;
+  return p;
+}
+
+/** A piece's bytes, unpacked, with the most recent ones held in memory (a boot reads each block many times). */
+async function diskPiece(url, packing = null) {
+  const held = ram.get(url);
+  if (held) { if (!neededSet.has(url)) { neededSet.add(url); needed.push(url); } ram.delete(url); ram.set(url, held); return held; }
+  const bytes = await loadPiece(url, packing);
   ram.set(url, bytes);
   while (ram.size > BLOCK_RAM) ram.delete(ram.keys().next().value);
   return bytes;
@@ -215,18 +205,30 @@ async function rangeAnswer(request, size, read) {
   return new Response(body, { status: 206, headers: { ...DISK_HEADERS, "content-length": String(body.length), "content-range": `bytes ${start}-${end}/${size}` } });
 }
 
-/** The snapshot's parts end to end, fetched (or read from the cache) one after another. */
+/**
+ * The snapshot's parts end to end. The page is waiting on all of it, so PARALLEL.now parts are
+ * fetched (or read from the cache) at once, ahead of the one being sent; none is held in memory
+ * past being sent (20 MiB each). The page counts the bytes as they reach it, in order, so its
+ * progress bar shows what has really arrived.
+ */
 function snapshotAnswer(index) {
   let i = 0;
+  const ahead = new Map(); // part → Promise<bytes>
+  const start = (j) => {
+    if (j >= index.parts || ahead.has(j)) return;
+    const url = `/unk/${index.version}/snap/${j}`;
+    const p = loadPiece(url, packingOf(index, url));
+    p.catch(() => {});
+    ahead.set(j, p);
+  };
   const body = new ReadableStream({
     async pull(c) {
       if (i >= index.parts) return c.close();
-      const url = `/unk/${index.version}/snap/${i++}`;
-      const next = `/unk/${index.version}/snap/${i}`;
-      if (i < index.parts) diskPiece(next, packingOf(index, next)).catch(() => {}); // the next part, meanwhile
+      for (let j = i; j < i + self.noveoDownload.PARALLEL.now; j++) start(j);
+      const p = ahead.get(i);
+      ahead.delete(i++);
       try {
-        c.enqueue(await diskPiece(url, packingOf(index, url)));
-        ram.delete(url); // 20 MiB each: not worth holding
+        c.enqueue(await p);
       } catch (e) {
         c.error(e);
       }
@@ -271,10 +273,9 @@ self.diskKeepOnly = async function diskKeepOnly(version) {
 // activation, or a "warm" message from app/layout.tsx's first script), so a first visit
 // downloads Linux while the welcome is open. The boot set is what a traced first boot read,
 // in its order (/unk/<version>/boot.json, scripts/trace-boot.mjs), plus the distro and the
-// snapshot's parts if missing from it, WARM_PARALLEL at a time and at low priority. A
-// piece the page asks for meanwhile is fetched at once (diskPiece), and one already being
-// warmed is joined, not fetched twice. Nothing is warmed with Save-Data or on 2G.
-const WARM_PARALLEL = 3;
+// snapshot's parts if missing from it, PARALLEL.idle at a time (src/download/core.js) and at low
+// priority. A piece the page asks for meanwhile is fetched at once (diskPiece), and one already
+// being warmed is joined, not fetched twice. Nothing is warmed with Save-Data or on 2G.
 let warming = null; // { version, promise }
 self.diskWarmState = null; // { version, done, total, bytes, totalBytes, state }
 
@@ -323,24 +324,21 @@ async function runWarm() {
     self.diskWarmState = st;
     let next = 0, lastTell = 0;
     let handedOff = false;
-    const worker = async () => {
-      while (next < list.length) {
-        // The last tab closed: Background Fetch carries on with the rest, where the browser has it.
-        if (!handedOff && !(await anyWindow())) {
-          handedOff = true;
-          const from = next;
-          next = list.length; // the other workers stop taking pieces meanwhile
-          if (await warmInBackground(index.version, list.slice(from))) { st.state = "background"; return; }
-          next = from; // refused: this worker goes on alone
-        }
-        if (next >= list.length) return;
-        const url = list[next++];
-        try { st.bytes += await warmPiece(url, packingOf(index, url)); } catch {}
-        st.done++;
-        if (Date.now() - lastTell > 250 || st.done === st.total) { lastTell = Date.now(); void tellPages(st); }
+    await self.noveoDownload.pool(() => (next < list.length ? list[next++] : undefined), self.noveoDownload.PARALLEL.idle, async (url) => {
+      if (st.state === "background") return;
+      // The last tab closed: Background Fetch carries on with the rest (this piece on), where the browser has it.
+      if (!handedOff && !(await anyWindow())) {
+        handedOff = true;
+        const from = list.indexOf(url);
+        const resume = next;
+        next = list.length; // the other workers stop taking pieces meanwhile
+        if (await warmInBackground(index.version, list.slice(from))) { st.state = "background"; return; }
+        next = resume; // refused: warming goes on here, this piece included
       }
-    };
-    await Promise.all(Array.from({ length: WARM_PARALLEL }, worker));
+      try { st.bytes += await warmPiece(url, packingOf(index, url)); } catch {}
+      st.done++;
+      if (Date.now() - lastTell > 250 || st.done === st.total) { lastTell = Date.now(); void tellPages(st); }
+    }, { keepGoing: true });
     if (st.state === "background") return;
     st.state = "done";
     void tellPages(st);

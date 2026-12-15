@@ -35,7 +35,9 @@ function serviceWorker(files, cache = new Map()) {
   const self = { location: { origin: "https://v0id.test" }, fzstd: counted, addEventListener: () => {} };
   const ctx = {
     self, URL, Response, Blob, ReadableStream, DecompressionStream, TextDecoder, Uint8Array, Promise, Map, Set, Math, Number, Date, JSON, Array, Error,
-    importScripts: () => {},
+    setTimeout,
+    // /download-sw.js is src/download/core.js; it defines globalThis.noveoDownload, which a Service Worker reads as self's.
+    importScripts: (...names) => { if (names.includes("/download-sw.js")) { runInNewContext(readFileSync(new URL("src/download/core.js", root), "utf8"), ctx); self.noveoDownload = ctx.noveoDownload; } },
     fetch: async (u) => {
       const path = new URL(typeof u === "string" ? u : u.url, self.location.origin).pathname;
       fetched.push(path);

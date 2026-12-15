@@ -7,10 +7,12 @@
 // reaches them through the page's fetch (src/guestNet.ts), which this worker answers.
 //
 // Warming (the page's "harness-warm" message, once Linux is up and the page is idle): after the
-// disk's boot set, the parts not kept yet are fetched one at a time at low priority, the
-// harnesses the person chose first. Nothing is warmed with Save-Data, on 2G or cellular, and
+// disk's boot set, the parts not kept yet are fetched PARALLEL.idle at a time at low priority
+// (the shared download code, src/download/core.js), the harnesses the person chose first. Nothing is warmed with Save-Data, on 2G or cellular, and
 // only the chosen ones when the browser's storage is getting tight. Parts of versions the site
 // no longer lists go.
+
+importScripts("/download-sw.js"); // self.noveoDownload (src/download/core.js, shared with the page)
 
 const HARNESS_CACHE = "harness-v1";
 const HARNESS_PART = /^\/harness\/[a-z0-9]+-[^/]+\/\d+$/;
@@ -22,14 +24,14 @@ self.harnessPart = (request, url) => request.method === "GET" && !request.header
 
 const harnessInflight = new Map(); // absolute URL → Promise<void>, a part being put in the cache
 
-/** Fetches one part into the cache, or joins the fetch already doing it. */
+/** Fetches one part into the cache (with the shared download code's retries), or joins the fetch already doing it. */
 function keepHarnessPart(url, init) {
   let p = harnessInflight.get(url);
   if (!p) {
     p = (async () => {
-      const res = await fetch(url, init);
-      if (res.status !== 200 || res.type !== "basic") throw new Error(`HTTP ${res.status}`);
-      await (await caches.open(HARNESS_CACHE)).put(url, res);
+      const bytes = await self.noveoDownload.fetchBytes(url, { init });
+      const headers = { "content-type": "application/octet-stream", "content-length": String(bytes.length) };
+      await (await caches.open(HARNESS_CACHE)).put(url, new Response(bytes, { headers }));
     })().finally(() => harnessInflight.delete(url));
     harnessInflight.set(url, p);
   }
@@ -65,11 +67,11 @@ async function harnessRoomForAll() {
 
 let harnessWarming = null;
 let harnessPriority = new Set();
-let harnessCurrent = null;
+const harnessCurrent = new Set(); // { owner, ctl } for each part being warmed
 /** Warms the packed harnesses, `first` (ids) before the rest; joins a warm already running. Never throws. */
 self.harnessWarm = (first, urgent = false) => {
-  // A click can arrive while an idle warm is fetching another CLI: cancel that part, don't wait.
-  if (urgent && harnessCurrent && !first.includes(harnessCurrent.owner)) harnessCurrent.ctl.abort();
+  // A click can arrive while an idle warm is fetching other CLIs: cancel those parts, don't wait.
+  if (urgent) for (const c of harnessCurrent) if (!first.includes(c.owner)) c.ctl.abort();
   harnessPriority = new Set(harnessWarming ? [...first, ...harnessPriority] : first);
   return harnessWarming ??= runHarnessWarm(first).catch(() => {}).finally(() => { harnessWarming = null; });
 };
@@ -91,15 +93,23 @@ async function runHarnessWarm(first) {
   const order = [...chosen.flatMap(partsOf)];
   if (await harnessRoomForAll()) order.push(...rest.flatMap(partsOf));
   const owners = new Map([...chosen, ...rest].flatMap((id) => partsOf(id).map((url) => [url, id])));
-  while (order.length) {
+  let stopped = false;
+  // The chosen harnesses' parts go first, picked again for each part, since a click can change them.
+  const next = () => {
+    if (stopped || !order.length) return undefined;
     const preferred = order.findIndex((url) => harnessPriority.has(owners.get(url)));
-    const [url] = order.splice(preferred < 0 ? 0 : preferred, 1);
-    if (harnessNetworkTooSlow()) return;
-    if (await cache.match(url)) continue;
-    const ctl = new AbortController();
-    harnessCurrent = { owner: owners.get(url), ctl };
-    try { await keepHarnessPart(url, { priority: "low", signal: ctl.signal }); }
-    catch { if (!ctl.signal.aborted) return; } // offline or gone: try again next visit; a click skips this part
-    finally { if (harnessCurrent?.ctl === ctl) harnessCurrent = null; }
-  }
+    return order.splice(preferred < 0 ? 0 : preferred, 1)[0];
+  };
+  await self.noveoDownload.pool(next, self.noveoDownload.PARALLEL.idle, async (url) => {
+    if (harnessNetworkTooSlow()) { stopped = true; return; }
+    if (await cache.match(url)) return;
+    const c = { owner: owners.get(url), ctl: new AbortController() };
+    harnessCurrent.add(c);
+    try { await keepHarnessPart(url, { priority: "low", signal: c.ctl.signal }); }
+    catch {
+      if (!c.ctl.signal.aborted) stopped = true; // offline or gone: try again next visit
+      else order.push(url); // a click made room for the chosen ones: this part waits its turn again
+    }
+    finally { harnessCurrent.delete(c); }
+  }, { keepGoing: true });
 }

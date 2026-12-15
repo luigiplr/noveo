@@ -18,7 +18,9 @@ function worker({ cached = [], storage = { quota: 100 * 2 ** 30, usage: 0 }, hol
   const cache = new Map(cached.map((u) => [u, "old"]));
   const self = { location: { origin: ORIGIN }, navigator: { storage: { estimate: async () => storage } }, diskWarm: async () => {} };
   const ctx = {
-    self, URL, Map, Set, Promise, Array, Object, Number, Error, AbortController,
+    self, URL, Map, Set, Promise, Array, Object, Number, Error, AbortController, Uint8Array, Response, setTimeout,
+    // /download-sw.js is src/download/core.js; it defines globalThis.noveoDownload, which a Service Worker reads as self's.
+    importScripts: (...names) => { if (names.includes("/download-sw.js")) { runInNewContext(readFileSync(new URL("../src/download/core.js", import.meta.url), "utf8"), ctx); self.noveoDownload = ctx.noveoDownload; } },
     fetch: async (input, init) => {
       const path = new URL(typeof input === "string" ? input : input.url, ORIGIN).pathname;
       fetched.push(path);
@@ -71,18 +73,19 @@ test("a warm fetches the chosen harness first, skips kept parts and drops old ve
   assert.deepEqual([...cache.keys()].sort(), [part("/harness/claude-2/0"), part("/harness/claude-2/1"), part("/harness/pi-1/0")]);
 });
 
-test("a new choice jumps the queue of a warm already running", async () => {
+test("a new choice cancels the other parts in flight, which wait their turn again", async () => {
   const w = worker({ hold: true });
   const warming = w.self.harnessWarm([]);
-  while (!w.fetched.includes("/harness/claude-2/0")) await new Promise((r) => setTimeout(r, 0));
-  assert.equal(w.self.harnessWarm(["pi"], true), warming);
-  w.release();
-  while (w.fetched.length < 3) await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(w.fetched, ["/harness/index.json", "/harness/claude-2/0", "/harness/pi-1/0"]);
-  w.release();
+  // Several parts download at once (src/download/core.js PARALLEL.idle): all three start.
   while (w.fetched.length < 4) await new Promise((r) => setTimeout(r, 0));
-  w.release();
+  assert.deepEqual(w.fetched.slice(1).sort(), ["/harness/claude-2/0", "/harness/claude-2/1", "/harness/pi-1/0"]);
+  // Choosing pi cancels claude's two parts; they're fetched again once pi's is on its way.
+  assert.equal(w.self.harnessWarm(["pi"], true), warming);
+  while (w.fetched.length < 6) { w.release(); await new Promise((r) => setTimeout(r, 0)); }
+  assert.deepEqual(w.fetched.slice(4).sort(), ["/harness/claude-2/0", "/harness/claude-2/1"]);
+  while (w.cache.size < 3) { w.release(); await new Promise((r) => setTimeout(r, 0)); }
   await warming;
+  assert.deepEqual([...w.cache.keys()].sort(), [part("/harness/claude-2/0"), part("/harness/claude-2/1"), part("/harness/pi-1/0")]);
 });
 
 test("with storage tight, only the chosen harnesses are warmed", async () => {
