@@ -130,6 +130,10 @@ await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 // git (apk: git and its libcurl, pcre2, expat; ~9 MiB). The GitHub CLI is not baked: GitHub's
 // API refuses browser requests, so it would work only with Noveo Relay paired.
 await sh("sudo apk add --no-cache git >/dev/null && git --version");
+// ripgrep (apk: one binary of ~5 MiB; its pcre2 came with git): search_code's search
+// (src/tools/searchCommand.ts) and what harnesses like Claude Code reach for. Disks without it
+// fall back to busybox grep.
+await sh("sudo apk add --no-cache ripgrep >/dev/null && rg --version | head -n 1");
 // No mise: the tools it installs come from GitHub and nodejs.org, which the tab cannot
 // reach (see NET_ROUTES in src/linux.ts), so it was 159 MiB of disk that could do nothing.
 await sh("mkdir -p ~/app");

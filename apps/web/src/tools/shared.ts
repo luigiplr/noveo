@@ -12,6 +12,7 @@ import type { HostTool } from "./types";
 import type { ImagePlace } from "./imagePlace";
 import { auditTool } from "./audit";
 import { diagnosticsTool, findUnusedTool } from "./checks";
+import { codeOutlineTool } from "./outline";
 import { dbTools } from "./db";
 import { downloadImageTool } from "./downloadImage";
 import { historyTools } from "./history";
@@ -47,6 +48,7 @@ export function noveoTools(h: ToolHost): HostTool[] {
     notifyUserTool,
     ...(h.diagnose ? [diagnosticsTool(h.diagnose)] : []),
     findUnusedTool,
+    codeOutlineTool,
     ...historyTools(h.changed),
     getSelectionTool,
     ...dbTools(h.changed),

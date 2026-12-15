@@ -1,7 +1,7 @@
 // search_code: the app's code by content or file name, as `file:line: text`. Cheaper than
 // reading files to find something, and tidier than grep through `run`: node_modules, build
 // output, .git and the secrets file (.env*.local) are left out, and the output is capped.
-// busybox has find and grep (no ripgrep on the disk), so it's those, in one command.
+// One command: ripgrep where the disk has it, else busybox find and grep (searchCommand.ts).
 import { exec } from "@/linux";
 import { searchCommand } from "./searchCommand";
 import type { HostTool } from "./types";

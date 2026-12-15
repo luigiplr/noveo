@@ -129,4 +129,4 @@ The docs `search_docs` searches are static files on docs.noveo.dev, fetched once
 - Astro (withastro/docs), Svelte (sveltejs/svelte), SvelteKit (sveltejs/kit), Nuxt (nuxt/nuxt), Vite (vitejs/vite), React Router (remix-run/react-router) and Expo (expo/expo): MIT.
 - Tailwind CSS (tailwindlabs/tailwindcss.com) is not openly licensed, so only its titles, headings and class names are indexed, with links.
 
-Local docs and memory search use Orama (Apache-2.0). The agent's other tools use bippy (MIT) to locate picked elements and axe-core (MPL-2.0) for accessibility checks, all unmodified npm packages.
+Local docs and memory search use Orama (Apache-2.0). The agent's other tools use bippy (MIT) to locate picked elements, axe-core (MPL-2.0) for accessibility checks, and web-tree-sitter (MIT) with the tree-sitter grammars in @vscode/tree-sitter-wasm (MIT) for code outlines, all unmodified npm packages.

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { argsOf, todosOf, words } from "../src/ui/shellArgs.ts";
@@ -65,30 +65,44 @@ test("todoRows: from six steps, two or more finished ones fold into one row", ()
   assert.equal(todoRows(list(4, 3), true).rows.length, 8);
 });
 
-test("search_code's command finds lines and files, and leaves out secrets, deps and build output", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "search-code-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const put = (path, text) => { mkdirSync(join(dir, path, ".."), { recursive: true }); writeFileSync(join(dir, path), text); };
-  put("app/page.tsx", "export default function Page() {\n  return <h1>Needle here</h1>;\n}\n");
-  put("app/it's/route.ts", "// it's a needle too\n");
-  put("lib/util.ts", "const x = 'no match';\n");
-  put(".env.local", "SECRET=needle\n");
-  put("node_modules/pkg/index.js", "needle\n");
-  put(".next/server/page.js", "needle\n");
-  put(".git/HEAD", "needle\n");
-  put("dist/out.js", "needle\n");
-  const run = (args) => execFileSync("sh", ["-c", searchCommand(args)], { cwd: dir, encoding: "utf8" }).trim().split("\n").filter(Boolean).sort();
+// Both ways the command searches: ripgrep when the disk has it (where this machine has one on
+// the PATH; skipped otherwise), and find and grep without it.
+const pathDirs = (process.env.PATH ?? "").split(":");
+const noRgPath = pathDirs.filter((d) => !existsSync(join(d, "rg"))).join(":");
+const hasRg = pathDirs.some((d) => existsSync(join(d, "rg")));
+for (const [mode, PATH] of [["grep", noRgPath], ["rg", process.env.PATH]]) {
+  test(`search_code's command (${mode}) finds lines and files, and leaves out secrets, deps and build output`, { skip: mode === "rg" && !hasRg && "no rg on the PATH" }, (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "search-code-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const put = (path, text) => { mkdirSync(join(dir, path, ".."), { recursive: true }); writeFileSync(join(dir, path), text); };
+    put("app/page.tsx", "export default function Page() {\n  return <h1>Needle here</h1>;\n}\n");
+    put("app/it's/route.ts", "// it's a needle too\n");
+    put("lib/util.ts", "const x = 'no match';\n");
+    put(".github/ci.ts", "needle\n");
+    put("app/blob.bin", "needle\0binary\n");
+    put(".env.local", "SECRET=needle\n");
+    put("node_modules/pkg/index.js", "needle\n");
+    put(".next/server/page.js", "needle\n");
+    put(".git/HEAD", "needle\n");
+    put("dist/out.js", "needle\n");
+    put("lib/build/x.ts", "needle\n");
+    const run = (args) => execFileSync("sh", ["-c", searchCommand(args)], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH } }).trim().split("\n").filter(Boolean).sort();
 
-  assert.deepEqual(run({ pattern: "needle" }), ["app/it's/route.ts:1:// it's a needle too", "app/page.tsx:2:  return <h1>Needle here</h1>;"]);
-  assert.deepEqual(run({ pattern: "needle", case_sensitive: true }), ["app/it's/route.ts:1:// it's a needle too"]);
-  assert.deepEqual(run({ pattern: "it's" }), ["app/it's/route.ts:1:// it's a needle too"]);
-  assert.deepEqual(run({ pattern: "Need.e h", regex: true }), ["app/page.tsx:2:  return <h1>Needle here</h1>;"]);
-  assert.deepEqual(run({ pattern: "needle", path: "lib" }), []);
-  assert.deepEqual(run({ glob: "*.ts" }), ["app/it's/route.ts", "lib/util.ts"]);
-  assert.deepEqual(run({ glob: "app/**/page.tsx" }), ["app/page.tsx"]);
-  assert.equal(run({ glob: "*", max_results: 1 }).length, 2, "one more than asked, so the tool can say there are more");
-  assert.throws(() => searchCommand({ pattern: "x", path: "../etc" }), /inside the app/);
-});
+    assert.deepEqual(run({ pattern: "needle" }), [".github/ci.ts:1:needle", "app/it's/route.ts:1:// it's a needle too", "app/page.tsx:2:  return <h1>Needle here</h1>;"]);
+    assert.deepEqual(run({ pattern: "needle", case_sensitive: true }), [".github/ci.ts:1:needle", "app/it's/route.ts:1:// it's a needle too"]);
+    assert.deepEqual(run({ pattern: "it's" }), ["app/it's/route.ts:1:// it's a needle too"]);
+    assert.deepEqual(run({ pattern: "Need.e h", regex: true }), ["app/page.tsx:2:  return <h1>Needle here</h1>;"]);
+    assert.deepEqual(run({ pattern: "needle", path: "lib" }), []);
+    assert.deepEqual(run({ pattern: "needle", path: "./app/" }), ["app/it's/route.ts:1:// it's a needle too", "app/page.tsx:2:  return <h1>Needle here</h1>;"]);
+    assert.deepEqual(run({ pattern: "needle", glob: "*.ts" }), [".github/ci.ts:1:needle", "app/it's/route.ts:1:// it's a needle too"]);
+    assert.deepEqual(run({ pattern: "needle", glob: "app/**/page.tsx" }), ["app/page.tsx:2:  return <h1>Needle here</h1>;"]);
+    assert.equal(run({ pattern: "e", max_results: 1 }).length, 2, "one more than asked, so the tool can say there are more");
+    assert.deepEqual(run({ glob: "*.ts" }), [".github/ci.ts", "app/it's/route.ts", "lib/util.ts"]);
+    assert.deepEqual(run({ glob: "app/**/page.tsx" }), ["app/page.tsx"]);
+    assert.equal(run({ glob: "*", max_results: 1 }).length, 2, "one more than asked, so the tool can say there are more");
+    assert.throws(() => searchCommand({ pattern: "x", path: "../etc" }), /inside the app/);
+  });
+}
 
 test("add_integration pins exact versions and keeps bun's exit code", (t) => {
   for (const [id, it] of Object.entries(CATALOG)) {
