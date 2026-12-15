@@ -41,7 +41,7 @@ const TASKS = {
 - Import and use the CSS module; give the page a finished, compact layout.
 Work independently and finish when both files are complete.`,
     checks: [
-      { path: "app/speed-medium/page.jsx", patterns: ["use client", "Medium speed benchmark", "useState", /aria-label=["']Increment["']/, /aria-label=["']Decrement["']/, /aria-label=["']Reset["']/, /aria-label=["']Count["']/, /styles\./] },
+      { path: "app/speed-medium/page.jsx", patterns: ["use client", "Medium speed benchmark", "useState", /(?:aria-label=["']Increment["']|>\s*Increment\s*<)/, /(?:aria-label=["']Decrement["']|>\s*Decrement\s*<)/, /(?:aria-label=["']Reset["']|>\s*Reset\s*<)/, /aria-label=["']Count["']/,  /styles\./] },
       { path: "app/speed-medium/page.module.css", patterns: [/\.[\w-]+\s*\{/] },
     ],
   },
@@ -190,7 +190,7 @@ async function factoryRun(browser, run) {
           if (seen.has(item.id)) {
             if (item.kind === "tool" && item.state !== "run") {
               const tool = toolStarts.get(item.id);
-              if (tool && tool.endedAt === undefined) { tool.endedAt = now; tool.error = item.state === "error"; }
+              if (tool && tool.endedAt === undefined) { tool.endedAt = now; tool.error = item.state === "error"; tool.detail = item.detail; }
             }
             continue;
           }
@@ -217,8 +217,9 @@ async function factoryRun(browser, run) {
         totalMs: Math.round(performance.now() - start),
         firstTextMs: at(firstTextAt),
         firstToolMs: at(firstToolAt),
-        tools: tools.map((tool) => ({ name: tool.name, startMs: at(tool.startedAt), endMs: at(tool.endedAt), error: !!tool.error })),
+        tools: tools.map((tool) => ({ name: tool.name, startMs: at(tool.startedAt), endMs: at(tool.endedAt), error: !!tool.error, detail: tool.detail })),
         modelUsage: f.state.chat.filter((item) => item.kind === "meta" && item.usage).map((item) => item.usage),
+        phases: performance.getEntriesByType("measure").filter((entry) => entry.name.startsWith("factory:")).map((entry) => ({ name: entry.name, ms: Math.round(entry.duration), detail: entry.detail })),
         chat: f.state.chat.map((item) => item.kind === "tool" ? `tool ${item.name} [${item.state}]` : `${item.kind}: ${String(item.text ?? "").slice(0, 300)}`),
       };
     }, { prompt: PROMPT }));

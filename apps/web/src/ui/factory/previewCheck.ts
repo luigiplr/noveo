@@ -37,7 +37,7 @@ export async function check(path?: string): Promise<string> {
     } catch {}
     const ms = Math.round(performance.now() - t0);
     await show(route); // loads only for another route: the open page hot-reloads
-    await sleep(1500); // HMR, hydration, effects, and the dev overlay
+    await import("@/pilotPage").then((m) => m.settle(3000)); // HMR, hydration and effects once requests and paint settle
     const errors = errorBlocks((await nextLog()).split("\n").slice(Math.max(0, before - 3)));
     let text = "", overlay = "";
     try {
@@ -46,6 +46,8 @@ export async function check(path?: string): Promise<string> {
       const root = (doc?.querySelector("nextjs-portal") as HTMLElement | null)?.shadowRoot;
       // innerText of its elements, not textContent: the shadow root carries its stylesheet.
       overlay = root ? [...root.children].filter((c) => c.tagName !== "STYLE").map((c) => (c as HTMLElement).innerText ?? "").join("\n").trim() : "";
+      // Next's badge shares the portal and carries a big block of CSS. It isn't an error overlay.
+      if (!/^(?:Unhandled Runtime Error|Runtime Error|Build Error|Failed to compile|Module not found|Error|TypeError|ReferenceError|SyntaxError)/m.test(overlay)) overlay = "";
     } catch {}
     // An error page, or a page that renders nothing while next dev logs errors: show them.
     set({ buildError: errors.length && (status >= 500 || isBlank()) ? errors.slice(-3).join("\n\n") : null });
@@ -58,7 +60,7 @@ export async function check(path?: string): Promise<string> {
     return parts.join("\n\n");
   }
   await show(route);
-  await sleep(800);
+  await import("@/pilotPage").then((m) => m.settle(3000));
   const build = currentBuild();
   if (!build) return "not built yet";
   if (!build.ok) return `BUILD FAILED\n${build.errors}`;

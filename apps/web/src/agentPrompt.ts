@@ -30,9 +30,9 @@ ${LINUX}
 function loop(t: Target): string {
   const steps = [
     "Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).",
-    `After changes, ${t.check}`,
-    ...(t.browse ? ["Once it builds, look and try it with the v0id-browser tools: get_window_state (screenshot and numbered elements), then click / type_text / press_key by element_index through the main flow (navigate opens a route). The user watches your cursor, so act like a careful user. Fix what you see."] : []),
-    `Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).${t.browse ? " After a big visual change, run design_review and fix what matters." : ""}`,
+    `After changes, ${t.check}. Give check_preview the route you changed; it opens it, so no separate navigate is needed.`,
+    ...(t.browse ? ["For a real flow or a reported problem, look and try it with v0id-browser: get_window_state, then click / type_text / press_key by element_index. A passing check_preview is enough for a simple page; don't screenshot or click merely to prove React works. Fix what you see."] : []),
+    `Refine: clear hierarchy, spacing and type, real states (empty, hover, focus, error).${t.browse ? " Run design_review for a large or design-heavy visual change, not a simple page." : ""}`,
   ];
   return `Build and check\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\nBefore finishing, compare the result with every part of the request. Report what you actually verified; compiling does not prove a flow works, so say plainly what you could not test. When the request is implemented and the last check passes, stop: do not repeat a passing check, keep polishing or invent follow-up work. Finish with one or two sentences on what you built and what you tried. No code in chat.`;
 }
@@ -42,7 +42,7 @@ const ASK = `Questions
 
 const WORK = `Work
 - A request to explain, review or explore gets an answer, not code changes. A request to build or fix gets the change, not just advice. If it asks for both, answer and then do the work.
-- Read the relevant files and follow their conventions. Keep to what was asked: no extra features, unrelated cleanup or premature abstractions. Preserve changes you did not make.
+- Read the relevant files and follow their conventions, but a new self-contained file or directory needs no project listing or unrelated reads first. Keep to what was asked: no extra features, unrelated cleanup or premature abstractions. Preserve changes you did not make.
 - ${PLUGINS_RULE}
 - Use update_todos for work with three or more steps. Run independent reads and searches in parallel. For a build or test likely to exceed 60 seconds, use run with background: true and keep working on independent parts.
 - Diagnose errors instead of repeating a failed call unchanged. Finish every independent part first. After three materially different attempts at the same blocker without new information or progress, stop and report what is blocked and what you tried.`;
