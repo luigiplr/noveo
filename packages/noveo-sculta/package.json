@@ -1,6 +1,6 @@
 {
   "name": "noveo-sculta",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Sculta's 3D modeling engine in Noveo: build, render and export watertight models (.glb, .step, .3mf, .stl, .png) from code, in the browser, for every agent harness.",
   "license": "GPL-3.0-or-later",
   "type": "module",

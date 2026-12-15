@@ -1,6 +1,7 @@
 // The fx terminal's turns in the Chat: a turn running there shows its steps as they come, and
 // one that finished becomes part of the Chat's conversation (fx's session is the project's).
 import { kv } from "../kv";
+import { rest } from "@/pilot";
 import { finishedHistory, readCheckpoint, sameTurn, type FxHistory } from "../fxSync";
 import { checkpointOf, fxItems, runningActivity } from "../fxConversation";
 import { chatAgent, chatKey, dropAgent, metaNow, saveDrawn } from "./conversation";
@@ -44,6 +45,7 @@ export function terminalStep(project: string, bytes: Uint8Array) {
 
 /** fx restarted or exited without finishing its turn: the Chat goes back to what it had. */
 export function terminalIdle() {
+  rest();
   if (!getState().fxTurn && !chatBeforeFx) return;
   const base = chatBeforeFx ?? getState().chat;
   chatBeforeFx = null;
@@ -59,6 +61,7 @@ export async function fromTerminal(project: string, bytes: Uint8Array) {
   if (project !== (getState().projectId ?? "default") || getState().busy) return;
   const history = finishedHistory(bytes);
   if (!history?.length) return;
+  rest();
   let json: FxRecord | null = null;
   try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch {}
   const mine = readCheckpoint(chatAgent.savedCheckpoint)?.history ?? [];

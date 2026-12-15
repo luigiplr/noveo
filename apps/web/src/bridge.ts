@@ -3,6 +3,7 @@
 // /preview over vsock to the guest and /instant from the page's latest build.
 
 import { WS_SHIM } from "./guestws";
+import { PAINT_SHIM } from "./previewPaint";
 import { beyondBrowser, netFetch } from "./net";
 import { fetchRemoteImage } from "./tools/imageAsset";
 
@@ -47,11 +48,13 @@ export function listenForPreview(instant: (path: string) => Answer, preview: (r:
       const out: Record<string, string> = {};
       res.headers.forEach((v, k) => { if (!HOP.has(k)) out[k] = v; });
       let body = await res.arrayBuffer();
-      // Next's client needs a WebSocket to the guest; the page's own cannot get there.
+      // Next's client needs a WebSocket to the guest; the page's own cannot get there. The agent's
+      // screenshots need canvases drawn (./previewPaint.ts).
       if ((out["content-type"] ?? "").includes("text/html")) {
         const html = new TextDecoder().decode(body);
         const at = html.search(/<head[^>]*>/i);
-        const withShim = at < 0 ? WS_SHIM + html : html.replace(/<head[^>]*>/i, (m) => m + WS_SHIM);
+        const shims = WS_SHIM + PAINT_SHIM;
+        const withShim = at < 0 ? shims + html : html.replace(/<head[^>]*>/i, (m) => m + shims);
         body = new TextEncoder().encode(withShim).buffer;
       }
       port.postMessage({ status: res.status, headers: out, body } satisfies Answer, [body]);

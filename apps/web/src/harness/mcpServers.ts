@@ -18,11 +18,14 @@ export async function withMcpServers(id: CliId, launch: Launch): Promise<Launch>
   let command: string;
   try {
     const kind = (await import("@/linux")).devKind();
-    // The docs servers for this kind of project, connected by default as for fx (src/mcp/kindConnections.ts).
-    await import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {});
     const m = await import("@/mcp/guestBridge");
-    names = (await m.bridgeServers()).map((s) => s.name);
-    await m.addGuestMcp();
+    // Independent services come up together: the kind's docs, the plugin list and the guest bridge.
+    const [servers] = await Promise.all([
+      m.bridgeServers(),
+      m.addGuestMcp(),
+      import("@/mcp/kindConnections").then((m) => m.connectKindDefaults(kind)).catch(() => {}),
+    ]);
+    names = servers.map((s) => s.name);
     command = m.GUEST_MCP_PATH;
   } catch (e) {
     console.warn("[harness] Noveo's MCP servers aren't available to the CLI:", (e as Error).message);

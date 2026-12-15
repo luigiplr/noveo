@@ -47,7 +47,7 @@ export function PluginDialogs() {
   const welcomeTakesStack = link?.kind === "stack" && isFirstVisit() && welcome !== "closed";
   useEffect(() => syncContributions(), []);
   useEffect(() => {
-    if (!link || welcomeTakesStack) return;
+    if (!link || link.kind === "github" || welcomeTakesStack) return;
     if (link.kind === "install") openPlugins({ kind: "package", spec: link.spec, install: true });
     else if (link.kind === "stack") openWpDialog({ kind: "new", stack: link.id });
     else openWpDialog({ kind: "new", template: link.slug });

@@ -78,6 +78,8 @@ export function PreviewPane() {
   // is up), a turn has made a version, or anyone has asked for anything.
   const touched = useFactory((s) => s.projectTouched || s.versions.length > 1 || s.chat.some((c) => c.kind === "user"));
   const health = useFactory((s) => s.previewHealth);
+  // Linux's start has its own screen (LinuxTakeover): from then on the scene forms the stack's logo.
+  const linuxUp = useFactory((s) => s.linuxReady);
   const route = useFactory((s) => s.framePath);
   // What the watchdog is doing to bring it back ("Clearing the build cache"), or when it tries again.
   const note = useFactory((s) => s.previewNote);
@@ -293,7 +295,7 @@ export function PreviewPane() {
         {/* While a page is loading and the frame is still hidden: never an empty pane. */}
         <VoidScene active={!FORCED && !booting && phase === "ready" && !visible && !scene} />
         {/* Boot, nothing built yet, the agent at work, an error: one scene that morphs between them. */}
-        <PaneScene mode={scene} logo={phase === "ready" ? markOf(kind).path : null} word="" activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
+        <PaneScene mode={scene} logo={linuxUp ? markOf(kind).path : null} word="" activity={FORCED === "working" ? "writing app/page.jsx" : DEV_BUSY ? "writing app/set-view.jsx" : activity} outline={reveal?.outline ?? null} />
         {/* Only while the device shows (the app, or the examples on its screen): not behind boot or work. */}
         {fit && view.device !== "desktop" && (!scene || scene === "idle") && <DeviceGrid fit={fit} />}
         {/* Each state's words fade in over the scene's morph rather than cutting in. */}

@@ -20,7 +20,8 @@ const FX_ENVIRONMENT = `# This machine
 ## Noveo's tools
 
 - Noveo's own tools are the \`noveo\` MCP server: the preview (check_preview, get_window_state, click, console_messages…), diagnostics, the database, versions, publish, web search and the framework's docs. The user's connections and plugins are MCP servers beside it.
-- Without an MCP client, use them from the shell: \`noveo-mcp list\`, \`noveo-mcp tools noveo\`, \`noveo-mcp call noveo check_preview '{}'\`. An image a tool returns is saved under /tmp/noveo-mcp, and the output gives its path.
+- Without an MCP client, use them from the shell: \`noveo-mcp list\`, \`noveo-mcp tools noveo\`, \`noveo-mcp call noveo check_preview '{}'\`. \`noveo-mcp tools <server>\` prints the server's instructions and every tool with its arguments in one page: read it whole, once, then call. A failed call prints that tool's arguments. An image a tool returns is saved under /tmp/noveo-mcp, and the output gives its path.
+- Before building a specialised capability from scratch (3D models, diagrams, a service's API), check the plugins: \`noveo-mcp list\` shows the installed ones after \`noveo\`; use one that fits. If none does, \`noveo-mcp call noveo find_plugins '{"query":"…"}'\` searches the plugin hub, and suggest_plugin offers one to the user before you build.
 
 ## Guides (~/.factory/skills)
 

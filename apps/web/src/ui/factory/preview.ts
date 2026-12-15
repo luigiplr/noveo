@@ -120,6 +120,9 @@ export function setLane(next: Lane) {
 
 let build: BuildResult | undefined;
 let buildVersion = 0;
+let showTimer: number | undefined;
+/** The in-tab build is of the live files (not a saved version). */
+let instantLive = false;
 
 export function instantAnswer(path: string): Answer {
   if (path.startsWith("/instant/__bundle.js.map")) {
@@ -176,14 +179,15 @@ export function show(at?: string, force = false): Promise<void> {
     const route = at ?? currentRoute();
     const tail = route === "/" ? "" : route;
     const v = viewingVersion();
-    // The in-tab build only knows Next.js: another framework's project waits for its dev server.
-    if ((v || getState().lane === "instant") && linux.devKind() !== "next") return;
+    // The in-tab build only knows a root Next.js app: another framework or a workspace app waits for its dev server.
+    if ((v || getState().lane === "instant") && (linux.devKind() !== "next" || linux.devWorkdir())) return;
     if (v || getState().lane === "instant") {
       const next = await buildInstant(v ? versionSource(v) : liveSource);
       if (next.ok && !v) void rememberPackages();
       // The early preview's page is this same build: keep it rather than reload it.
       const same = getState().early && next.ok && build?.ok && next.js === build.js && next.css === build.css && route === currentRoute();
       build = next;
+      instantLive = !v;
       if (same) return set({ route, location: `instant · ${next.ms} ms`, buildError: null });
       buildVersion++;
       prefs.set("route", route);
@@ -197,7 +201,8 @@ export function show(at?: string, force = false): Promise<void> {
       prefs.set("route", route);
       let onTurbo = false;
       try { onTurbo = (iframe.contentWindow?.location.pathname ?? "").startsWith("/preview"); } catch {}
-      if (!force && onTurbo && route === currentRoute()) {
+      // A page the in-tab build made is the same page: it stays until something changes (leaveInstant).
+      if (!force && (onTurbo || onInstantPage()) && route === currentRoute()) {
         set({ route, buildError: null });
         return;
       }
@@ -216,6 +221,16 @@ export function show(at?: string, force = false): Promise<void> {
   }).catch((e) => console.error("[factory] show", e));
   return chain;
 }
+/** The frame shows a page the in-tab build made of the live files (not next dev's). */
+function onInstantPage(): boolean {
+  try { return instantLive && !!build?.ok && (iframe?.contentWindow?.location.pathname ?? "").startsWith("/instant"); } catch { return false; }
+}
+/** On Turbopack with the in-tab build's page still showing (adoptNext kept it): next dev's page now, once the writes settle. */
+export function leaveInstant() {
+  if (getState().lane !== "turbo" || getState().viewing !== null || !onInstantPage()) return;
+  clearTimeout(showTimer);
+  showTimer = window.setTimeout(() => void show(undefined, true), 150);
+}
 let adopting = false;
 /**
  * Starts next dev (`start`, at boot: the preview as soon as it can be), or takes it on once it
@@ -233,7 +248,7 @@ export async function adoptNext(start = false) {
     step("turbo", { state: "done", ms });
     set({ turboReady: true, turboMs: ms, lane: "turbo" });
     // Even mid-turn: until now the preview shows the early build or nothing, and after this the
-    // dev server's hot reload is what moves it (changed() doesn't load it again on this lane).
+    // dev server's hot reload is what moves it (a page the in-tab build made stays, see show()).
     if (getState().viewing === null) await show();
   } catch (err) {
     // next dev did not come up (it kept exiting): say so, with the error state's Restart.
@@ -262,20 +277,20 @@ export function showEarly() {
     if (!id || !iframe || getState().linuxReady) return;
     // Only a Next.js app can be built early in the tab (a WordPress site or another framework can't).
     const { readList } = await import("@/projects");
-    const kind = (await readList()).find((p) => p.id === id)?.kind;
-    if (kind && kind !== "next") return;
+    const meta = (await readList()).find((p) => p.id === id);
+    if ((meta?.kind && meta.kind !== "next") || meta?.workdir) return;
     const src = await earlySource(id);
     if (!src || getState().linuxReady) return;
     const b = await buildInstant(src);
     if (!b.ok || getState().linuxReady) return;
     const route = prefs.get("route", "/");
     build = b;
+    instantLive = true;
     buildVersion++;
     set({ route, early: true, location: `instant · ${b.ms} ms` });
     await load("/instant" + (route === "/" ? "" : route) + "?v=" + buildVersion);
   }).catch((e) => console.warn("[factory] early preview", e));
 }
-let showTimer: number | undefined;
 /** After a file write: the Instant lane rebuilds once the writes settle; Turbopack hot-reloads by itself. */
 let touchTimer: number | undefined;
 export const changed = () => {
@@ -286,7 +301,7 @@ export const changed = () => {
   // The project's files are saved outside the disk (src/projects.ts) right after a write settles,
   // so another tab or a closed one never misses it.
   touchTimer = window.setTimeout(() => void linux.touchProject?.().then(refreshProjects).catch(() => {}), 300);
-  if (getState().lane === "turbo" && getState().viewing === null) return;
+  if (getState().lane === "turbo" && getState().viewing === null) return leaveInstant();
   clearTimeout(showTimer);
   showTimer = window.setTimeout(() => void show(), 150);
 };

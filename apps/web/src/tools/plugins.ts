@@ -31,10 +31,17 @@ export function rankPlugins(all: IndexEntry[], query: string, limit = 8): IndexE
     .map((r) => r.e);
 }
 
-async function installedIds(): Promise<Set<string>> {
-  const { pluginStore } = await import("@/plugins/store");
-  return new Set((await (await pluginStore()).list()).map((e) => e.id));
+/** Installed plugins by id, each with how an agent calls it: the Chat's tool prefix and the MCP server a harness in Linux gets. */
+async function installedIds(): Promise<Map<string, string>> {
+  const [{ pluginStore }, { extPrefix }, { serverName }] = await Promise.all([import("@/plugins/store"), import("@/plugins/agentTools"), import("@/plugins/guestMcp")]);
+  const list = await (await pluginStore()).list();
+  return new Map(list.map((e) => [e.id, e.enabled
+    ? `installed: call its tools, ${extPrefix(e.name)}* here or the "${serverName(e.name)}" MCP server (noveo-mcp tools ${serverName(e.name)})`
+    : "installed but switched off in Plugins"]));
 }
+
+/** When to reach for a plugin, in the Chat's prompt (src/agentPrompt.ts) and the noveo server's instructions (src/plugins/guestMcp.ts). */
+export const PLUGINS_RULE = "Before building a specialised capability from scratch (3D models, diagrams, a service's API), use an installed plugin's tools if one fits. If none does, search with find_plugins and offer a fitting one with suggest_plugin before you build.";
 
 const label = (e: IndexEntry) => e.displayName ?? e.name;
 
@@ -55,7 +62,7 @@ export const findPluginsTool: HostTool = {
     const found = rankPlugins(all, query);
     if (!found.length) return `No plugin on the hub matches "${query}".`;
     const lines = found.map((e) => {
-      const tags = [e.types.join(", "), e.reviewed ? "reviewed by Noveo" : "not reviewed", have.has(e.id) ? "already installed" : ""].filter(Boolean).join("; ");
+      const tags = [e.types.join(", "), e.reviewed ? "reviewed by Noveo" : "not reviewed", have.get(e.id) ?? ""].filter(Boolean).join("; ");
       return `- ${e.id}: ${label(e)}. ${e.description.slice(0, 200)} (${tags})`;
     });
     return `${lines.join("\n")}\n\nOffer a fitting one with suggest_plugin (its id). Unreviewed plugins are written by their authors.`;
@@ -83,7 +90,8 @@ export function suggestPluginTool(inChat: boolean): HostTool {
       const e = all.find((x) => x.id === id);
       if (!e) throw new Error(`no plugin "${String(id)}" on the hub; use an id find_plugins returned`);
       if (!e.compatible) throw new Error(`${label(e)} needs a newer Noveo`);
-      if (have.has(e.id)) return `${label(e)} is already installed. If its tools aren't here, the user may have switched it off in Plugins.`;
+      const how = have.get(e.id);
+      if (how) return `${label(e)} is ${how}. Use it instead of suggesting it.`;
       if (!inChat) {
         const { toast } = await import("sonner");
         toast(`${label(e)} could help`, {

@@ -47,6 +47,29 @@ test("a model's error shows in the chat, and the next turn still runs", async ({
   expect(reply).toContain("package.json");
 });
 
+test("an fx turn puts the agent cursor away when it completes", async ({ app }) => {
+  await app.evaluate(async () => {
+    const pilotUrl = "/src/pilot.ts";
+    const syncUrl = "/src/ui/factory/terminalSync.ts";
+    const { allowPilot, say } = await import(/* @vite-ignore */ pilotUrl) as { allowPilot(on: boolean): void; say(text: string): void };
+    const { fromTerminal } = await import(/* @vite-ignore */ syncUrl) as { fromTerminal(project: string, bytes: Uint8Array): Promise<void> };
+    allowPilot(true); // this project's starter is blank, so its preview would otherwise disallow the cursor
+    say("looking");
+    const bytes = new TextEncoder().encode(JSON.stringify({ history: [{
+      user: { text: "Check the preview" }, assistant: "Done",
+      execution: { turn_summary: { completed_at_ms: Date.now() } },
+    }] }));
+    await fromTerminal(window.factory.state.projectId ?? "default", bytes);
+  });
+  const cursor = app.locator(".pilot");
+  await expect(cursor).toBeVisible();
+  await expect(cursor).toBeHidden({ timeout: 10_000 });
+  await app.evaluate(async () => {
+    const url = "/src/pilot.ts";
+    await ((await import(/* @vite-ignore */ url)) as { allowPilot(on: boolean): void }).allowPilot(false);
+  });
+});
+
 test("fx runs a turn on the same model, and its shell reaches the page's commands", async ({ app }) => {
   const left = app.locator('[data-pane="left"]');
   const was = await left.getByRole("tab", { selected: true }).textContent();

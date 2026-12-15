@@ -54,7 +54,8 @@ async function loadTools(): Promise<Loaded> {
     import("@/tools/designReview").then(async (m) => m.designReviewTool(async () => (await import("@/ui/views")).captureViews(), null)),
   ]);
   const tools = [...shared.noveoTools(host), ...backend.tools, ...(native?.tools ?? []), ...memory, ...(image ? [image] : []), review];
-  return { tools: tools.filter((t) => toolOn(cfg, t.name)), lines: [backend.line, native?.line ?? ""].filter(Boolean) };
+  const plugins = await import("@/plugins/guestMcp").then((m) => m.pluginsPromptLine()).catch(() => "");
+  return { tools: tools.filter((t) => toolOn(cfg, t.name)), lines: [backend.line, native?.line ?? "", plugins].filter(Boolean) };
 }
 
 const text = (t: string): CallToolResult => ({ content: [{ type: "text", text: t }] });

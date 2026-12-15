@@ -110,8 +110,11 @@ export async function windowState(opts: WindowStateOptions = {}): Promise<Window
   const els = interactiveElements(d);
   const id = nextSnapshotId();
   snap = { id, document: d, route: route(), els };
+  // A hidden tab or panel draws no frames: a canvas scene is drawn by hand for the shot (./previewPaint.ts).
+  const drawn = opts.include_screenshot !== false && (await import("./previewPaint").then((m) => m.drawFrames(win())).catch(() => false));
   const image = opts.include_screenshot !== false ? await screenshot(d) : undefined;
-  return stateOf({ id, route: snap.route, geo: geometry(d), elements: describeElements(els, id), text: pageText(), image, settled: ok }, opts);
+  const state = stateOf({ id, route: snap.route, geo: geometry(d), elements: describeElements(els, id), text: pageText(), image, settled: ok }, opts);
+  return drawn ? { ...state, text: `The preview is hidden from the user right now, so its canvas was drawn by hand for this screenshot; animation timing may differ.\n${state.text}` } : state;
 }
 
 export type Target = { element_index?: number; element_token?: string; x?: number; y?: number };

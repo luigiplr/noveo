@@ -56,9 +56,12 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
   // The latest, for the scene when it loads.
   const modeNow = useRef(mode);
   const outlineNow = useRef(outline);
+  const logoNow = useRef(logo);
+  const bootNow = useRef({ p: 0, word });
   useLayoutEffect(() => {
     modeNow.current = mode;
     outlineNow.current = outline;
+    logoNow.current = logo;
   });
   const progress = useBootProgress(mode === "boot");
   const term = useTermLines();
@@ -138,6 +141,10 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
         // The theme before the first frame (the effect below keeps it in step after).
         themeScene(scene.current, host.current, document.documentElement.classList.contains("dark"));
         // The page to outline first, then the state: a reveal starts on the page's shape, not on nothing.
+        // The logo, the line and how far along before the state: a scene made again (another pane took
+        // the renderer, then gave it back) starts where it was, never on the mark and "Starting".
+        scene.current.setLogo(logoNow.current);
+        scene.current.setBoot(bootNow.current.p, bootNow.current.word);
         scene.current.setOutline(outlineNow.current);
         scene.current.setMode(modeNow.current);
         setGl("ok");
@@ -157,12 +164,14 @@ export function PaneScene({ mode, activity = "", word = "Starting", outline = nu
 
   const { mask, text, ...boxes } = found;
   const said = text ?? word;
+  const bootP = logo ? 1 : progress;
+  useLayoutEffect(() => { bootNow.current = { p: bootP, word: said }; });
   const layoutKey = JSON.stringify(boxes);
   useEffect(() => { if (gl === "ok") scene.current?.setLayout(JSON.parse(layoutKey)); }, [gl, layoutKey]);
   useEffect(() => { if (gl === "ok") scene.current?.setOutline(outline); }, [gl, outline]);
   useEffect(() => { if (gl === "ok" && mode) scene.current?.setMode(mode); }, [gl, mode]);
   // Linux's progress forms the mark; a stack's logo shows once Linux is up, so it's whole.
-  useEffect(() => { if (gl === "ok") scene.current?.setBoot(logo ? 1 : progress, said); }, [gl, progress, said, logo]);
+  useEffect(() => { if (gl === "ok") scene.current?.setBoot(bootP, said); }, [gl, bootP, said]);
   useEffect(() => { if (gl === "ok") scene.current?.setLogo(logo); }, [gl, logo]);
   useEffect(() => { if (gl === "ok") scene.current?.setActivity(activity); }, [gl, activity]);
   useEffect(() => { if (gl === "ok") scene.current?.setTerminal(term); }, [gl, term]);

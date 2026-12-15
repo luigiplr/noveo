@@ -214,6 +214,7 @@ export async function settled(
   const d = getDoc();
   try { await Promise.race([d?.fonts.ready, new Promise((r) => setTimeout(r, 1000))]); } catch {}
   const w = d?.defaultView;
-  if (w) await new Promise((r) => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+  // A hidden tab or frame draws no frames: don't wait for them forever.
+  if (w) await Promise.race([new Promise((r) => w.requestAnimationFrame(() => w.requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 300))]);
   return true;
 }

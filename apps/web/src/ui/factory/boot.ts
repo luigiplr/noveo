@@ -15,7 +15,7 @@ import { installGuides } from "../fxEnvironment";
 import { syncInstructions } from "@/projectInstructions";
 import { urlProject } from "@/projectUrl";
 import { chatLoadedFor, loadChat } from "./chatLoad";
-import { adoptNext, instantAnswer, refreshTouched, show, showEarly, takeHeldRoute } from "./preview";
+import { adoptNext, instantAnswer, leaveInstant, refreshTouched, show, showEarly, takeHeldRoute } from "./preview";
 import { refreshProjects } from "./projectList";
 import { getState, markLinuxUp, prefs, set, step } from "./store";
 import { listenForLaunches } from "./launch";
@@ -95,11 +95,6 @@ export async function start() {
     step("kernel", { state: "done", ms: Math.round(performance.now() - t0) });
     set({ linuxReady: true, bootMs: Math.round(performance.now() - t0) });
     markLinuxUp();
-    // fx's guide to this machine, and the project's AGENTS.md about the project only (fxEnvironment.ts).
-    void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
-    // noveo-mcp: Noveo's tools and MCP servers for every harness in Linux (src/mcp/guestBridge.ts).
-    void import("@/mcp/guestBridge").then((m) => m.addGuestMcp()).catch((e) => console.warn("[factory] noveo-mcp:", e));
-    void skills.then((m) => m.syncUserSkills()).catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
     linux.onPreviewHealth((h, note) => {
       const was = getState().previewHealth;
       set({ previewHealth: h, previewNote: note ?? null });
@@ -108,9 +103,19 @@ export async function start() {
     });
     refreshTouched();
     // Files written outside the agent and the editor (a shell, fx) count too.
-    linux.onFilesChanged(refreshTouched);
+    linux.onFilesChanged(() => { refreshTouched(); leaveInstant(); });
     // next dev now, so the preview runs on it as soon as it can (a restored snapshot has it running already).
     void adoptNext(true);
+    // The rest of the guest's setup waits for next dev to answer (a minute at most): each is
+    // processes on the emulated CPU, which next dev's start needs more.
+    const devUp = linux.nextIsPaused() ? Promise.resolve() : Promise.race([linux.startNext().catch(() => {}), new Promise((r) => setTimeout(r, 60_000))]);
+    void devUp.then(() => {
+      // fx's guide to this machine, and the project's AGENTS.md about the project only (fxEnvironment.ts).
+      void installGuides().catch((e) => console.warn("[factory] could not put the guides in place", e));
+      // noveo-mcp: Noveo's tools and MCP servers for every harness in Linux (src/mcp/guestBridge.ts).
+      void import("@/mcp/guestBridge").then((m) => m.addGuestMcp()).catch((e) => console.warn("[factory] noveo-mcp:", e));
+      void skills.then((m) => m.syncUserSkills()).catch((e) => console.warn("[factory] could not put the added guides on the disk", e));
+    });
 
     await refreshProjects();
     void syncInstructions(getState().projectId ?? "default").catch(() => {});

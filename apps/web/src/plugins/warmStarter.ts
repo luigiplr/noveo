@@ -1,5 +1,5 @@
 // The packages the disk's Next.js starter has installed (scripts/bake-disk.mjs writes the same
-// list into ~/app/package.json; scripts/plugins-parts.test.mjs fails when the two differ). A
+// list into ~/app/package.json; scripts/ext-parts.test.mjs fails when the two differ). A
 // project that needs nothing beyond them opens at once on the shared node_modules, with no
 // install: that is what makes a template "instant".
 import satisfies from "semver/functions/satisfies.js";

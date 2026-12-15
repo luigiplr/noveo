@@ -12,6 +12,7 @@
 //   /api/sites/*                 publishing to name.noveo.site (worker/sites)
 //   /api/ai/v1/*, /api/credits   models paid with Noveo credits, and the balance (worker/credits)
 //   /app/<id>                    the app's page (/app), which opens that project (src/projectUrl.ts)
+//   gh.noveo.dev/<owner>/<repo>  to /app's GitHub import deep link (worker/githubOpen.ts)
 //   anything else                vinext (a 404, or the page if it was not prerendered)
 // Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
@@ -26,6 +27,7 @@ import { serveCredits } from "./credits/api";
 import { dropIdleAnonymous } from "./auth/cleanup";
 import { createSkillsMcp } from "./mcpSkills";
 import { allBuiltinSkills } from "../src/skillFiles";
+import { githubAppUrl } from "./githubOpen";
 
 const skillsMcp = createSkillsMcp(allBuiltinSkills);
 
@@ -62,6 +64,10 @@ export default {
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === "GET" || request.method === "HEAD") {
+      const github = githubAppUrl(url, env.PRIMARY_HOST);
+      if (github) return secured(Response.redirect(github.href, 302));
+    }
     // The plugin pages were /packages before plugins had that name; links to them still work.
     if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/packages" || url.pathname.startsWith("/packages/"))) {
       return secured(Response.redirect(`${url.origin}/plugins${url.pathname.slice(9)}${url.search}`, 301));

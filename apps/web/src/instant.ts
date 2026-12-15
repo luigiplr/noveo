@@ -3,6 +3,7 @@
 // files, and the real packages from the pod's node_modules, with esbuild-wasm at
 // full browser speed, and runs them as a client-rendered App Router app. A build
 // takes milliseconds, not minutes. `next/*` imports get small shims.
+import { PAINT_SHIM } from "./previewPaint";
 import * as esbuild from "esbuild-wasm";
 import wasmURL from "esbuild-wasm/esbuild.wasm?url";
 // Tailwind's browser build: the in-tab preview has no PostCSS, so utilities are made in the page.
@@ -313,7 +314,7 @@ const ce = console.error; console.error = (...a) => { send("console.error", a.ma
   if (!build) return `<!doctype html><html><body style="font-family:system-ui;display:grid;place-content:center;height:100vh;color:#888">Building…</body></html>`;
   if (!build.ok)
     return `<!doctype html><html><head><meta charset="utf-8"><title>Build error</title></head><body style="margin:0;background:#1a1010;color:#ffb4ab;font:13px/1.5 ui-monospace,Menlo,monospace"><div style="padding:24px"><div style="color:#fff;font:600 15px system-ui;margin-bottom:12px">Build failed</div><pre style="white-space:pre-wrap">${escapeHtml(build.errors)}</pre></div></body></html>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${report}<script src="${tailwindURL}"></script></head><body><script type="module">
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${PAINT_SHIM}${report}<script src="${tailwindURL}"></script></head><body><script type="module">
 const css = document.createElement("style"); css.id = "__instant_css"; css.type = "text/tailwindcss"; css.textContent = '@import "tailwindcss";\\n' + ${JSON.stringify(build.css).replace(/</g, "\\u003c")};
 const keep = () => { if (!document.getElementById("__instant_css")) document.head.appendChild(css); };
 keep(); new MutationObserver(keep).observe(document.documentElement, { childList: true, subtree: true });

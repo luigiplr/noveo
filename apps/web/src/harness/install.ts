@@ -124,7 +124,7 @@ function toolLines(c: Cli): string[] {
   });
 }
 
-/** Before a CLI starts: its search tools, for a copy installed before it had them. Best effort. */
+/** Beside a CLI start: its search tools, for a copy installed before it had them. Best effort. */
 export async function ensureTools(id: CliId) {
   const lines = toolLines(CLIS[id]);
   if (!lines.length) return;

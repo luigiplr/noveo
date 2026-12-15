@@ -10,7 +10,7 @@ import { kv } from "@/ui/kv";
 
 /** A project's kind: a Next.js app (the default), another Node framework (src/frameworks.ts), or a WordPress site's code (src/wp/). */
 export type ProjectKind = import("./frameworks").NodeKind | "wordpress";
-export type ProjectMeta = { id: string; name: string; createdAt: number; updatedAt: number; rev: number; kind?: ProjectKind; wp?: import("./wp/protocol").WpSettings; /** Linux's memory for this project, when it isn't the default (src/projectMemory.ts). */ memoryMiB?: number; /** The folder it's kept in, in All projects (src/ui/projectFolders.ts); none: the top level. */ folder?: string };
+export type ProjectMeta = { id: string; name: string; createdAt: number; updatedAt: number; rev: number; kind?: ProjectKind; /** The app package in an imported monorepo, relative to its root (for example apps/web). */ workdir?: string; wp?: import("./wp/protocol").WpSettings; /** Linux's memory for this project, when it isn't the default (src/projectMemory.ts). */ memoryMiB?: number; /** The folder it's kept in, in All projects (src/ui/projectFolders.ts); none: the top level. */ folder?: string };
 
 const LIST = "projects.list";
 const DIR = "v0id-projects";

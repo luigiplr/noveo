@@ -19,6 +19,8 @@ import { kv } from "@/ui/kv";
 import type { GithubApp } from "@/githubApp";
 import type { SignInTab } from "@/ui/signInTab";
 
+export { parseRepo } from "./githubRepo";
+
 export type GithubAccount = { login: string; name: string | null; avatarUrl: string; id: number };
 /** A pasted token, or the visitor's GitHub App and (once they've picked repositories) its installation. */
 type Saved =
@@ -200,13 +202,6 @@ export async function listRepos(): Promise<Repo[]> {
 /** One repository (a public one needs no token). */
 export async function getRepo(owner: string, name: string): Promise<Repo> {
   return toRepo((await (await octokit()).rest.repos.get({ owner, repo: name })).data);
-}
-
-/** owner/name from a pasted URL, `git@github.com:o/n.git` or `o/n`; null when it isn't one. */
-export function parseRepo(input: string): { owner: string; name: string } | null {
-  const s = input.trim().replace(/\.git$/, "").replace(/\/+$/, "");
-  const m = s.match(/^(?:https?:\/\/(?:www\.)?github\.com\/|git@github\.com:|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:\/.*)?$/);
-  return m ? { owner: m[1]!, name: m[2]! } : null;
 }
 
 /** A new repository for the user, with a first commit (the git data API can't write to an empty one). */

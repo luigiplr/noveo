@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Download, FolderDown, Upload } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 import { canPickDirectory, downloadZip, saveToFolder } from "@/importDir";
@@ -5,6 +6,7 @@ import { useFactory } from "@/ui/factory";
 import { openSource, useSourceDialog } from "@/ui/sources";
 import { GithubMark } from "./GithubAccount";
 import { lazyDialog, OnceOpen } from "./lazyDialog";
+import { clearPendingLink, usePendingLink } from "@/plugins/deepLink";
 
 // The GitHub and folder dialogs load the first time one opens (or when the tab is idle).
 const GithubDialog = lazyDialog(() => import("./GithubDialog").then((m) => m.GithubDialog));
@@ -41,6 +43,14 @@ export function ProjectExportMenu({ run }: { run: (label: string, fn: () => Prom
 /** The dialogs those items open; mounted once. */
 export function ProjectSourcesDialogs() {
   const kind = useSourceDialog()?.kind;
+  const link = usePendingLink();
+  // Importing switches projects, so wait until the first project has finished opening.
+  const ready = useFactory((s) => s.phase === "ready");
+  useEffect(() => {
+    if (link?.kind !== "github" || !ready) return;
+    openSource({ kind: "import-github", repo: link.repo });
+    clearPendingLink();
+  }, [link, ready]);
   return (
     <>
       <OnceOpen open={!!kind && kind !== "folder"} preload={GithubDialog.preload}><GithubDialog /></OnceOpen>

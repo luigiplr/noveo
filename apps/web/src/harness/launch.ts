@@ -141,11 +141,12 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   if (!r) throw new Error(`Connect ${connectName(id)} or a gateway in Settings to use ${c.name}.`);
   // Its own session continued, or a fresh one told what other harnesses did (./handoff.ts), with
   // Noveo's tools, the person's connections and plugins as MCP servers (./mcpServers.ts).
-  // Independent setup runs beside it, not in series before the pty can open.
-  const tools = ensureTools(id);
+  // First-run answers and MCP config run beside each other. Search tools install in the
+  // background: a slow registry must never hold the pty hostage.
   const prepared = prepareCli(id);
   const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./mcpServers")).withMcpServers(id, l))));
-  await Promise.all([tools, prepared]);
+  void ensureTools(id).catch(() => {});
+  await prepared;
   holdSnapshots();
   const bin = cliBin(c);
   // The tab's xterm draws 24-bit colour; without COLORTERM a CLI rounds its theme to 256 colours.

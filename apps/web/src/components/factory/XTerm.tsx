@@ -45,23 +45,21 @@ export function XTerm({ onReady, onResize, className, trueColors = false }: { on
     let cleanup: void | (() => void);
     let disposed = false;
     let opened = false;
-    // Open once the box is visible and sized (a hidden pane has none), with Geist Mono loaded,
-    // so the program in it starts with real columns and rows.
+    // Open once the box is visible and sized (a hidden pane has none). Starting the program
+    // doesn't wait for Geist Mono: the font can load beside it, then the terminal fits again.
     const fonts = document.fonts.load('12.5px "Geist Mono Variable"').catch(() => {});
     const tryOpen = () => {
       if (opened || disposed || el.clientWidth < 40 || el.clientHeight < 60) return;
       opened = true;
-      void fonts.then(() => {
-        if (disposed) return;
-        term.open(el);
-        drawWithGpu(term);
-        // Scrolled up from the newest output: Latest shows until the view is at the bottom again.
-        const follow = () => { const b = term.buffer.active; setReadingBack(b.viewportY < b.baseY); };
-        term.onScroll(follow);
-        term.buffer.onBufferChange(follow);
-        try { fit.fit(); } catch {}
-        cleanup = ready.current(term);
-      });
+      term.open(el);
+      drawWithGpu(term);
+      // Scrolled up from the newest output: Latest shows until the view is at the bottom again.
+      const follow = () => { const b = term.buffer.active; setReadingBack(b.viewportY < b.baseY); };
+      term.onScroll(follow);
+      term.buffer.onBufferChange(follow);
+      try { fit.fit(); } catch {}
+      cleanup = ready.current(term);
+      void fonts.then(() => { if (!disposed) try { fit.fit(); } catch {} });
     };
     let termWindow: Window | null = el.ownerDocument.defaultView;
     // watchLayout: a ResizeObserver in whichever window the pane is in (it can pop out).

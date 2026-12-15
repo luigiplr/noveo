@@ -48,6 +48,15 @@ resource "cloudflare_workers_custom_domain" "site" {
   service  = var.worker_name
 }
 
+resource "cloudflare_workers_custom_domain" "github" {
+  count      = var.primary_domain == "" ? 0 : 1
+  account_id = var.account_id
+  zone_id    = cloudflare_zone.site[var.primary_domain].id
+  # gh.noveo.dev/owner/repo opens that repository in the app (worker/githubOpen.ts).
+  hostname = "gh.${lookup(var.ascii_hostnames, var.primary_domain, var.primary_domain)}"
+  service  = var.worker_name
+}
+
 resource "cloudflare_zone_setting" "https_only" {
   for_each   = toset(local.domains)
   zone_id    = cloudflare_zone.site[each.value].id

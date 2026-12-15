@@ -16,8 +16,9 @@
     // without invoking the Worker, with the headers in `_headers`. The Worker runs only for
     // what no file answers (worker/index.ts).
   },
-  // noveo.dev is the site; the other custom domains (vøid.dev, v0id.build) 301 to it,
-  // by a zone Redirect Rule (infra/redirects.tf), or by the Worker where there is none.
+  // noveo.dev is the site; gh.noveo.dev/owner/repo opens a GitHub repository. The other custom
+  // domains (vøid.dev, v0id.build) 301 to it, by a zone Redirect Rule (infra/redirects.tf), or by
+  // the Worker where there is none.
   // Each uploaded version gets its own workers.dev address: scripts/deploy.mjs checks a new
   // version's files there before giving it traffic. Keep it on.
   "preview_urls": true,

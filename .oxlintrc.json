@@ -117,7 +117,7 @@
       "rules": { "eslint/no-console": "off", "eslint/no-eval": "off", "eslint/no-useless-concat": "off" }
     },
     {
-      "files": ["apps/web/worker/**", "apps/web/src/ext/worker/**", "apps/sites/**", "packages/sites-registry/**"],
+      "files": ["apps/web/worker/**", "apps/web/src/plugins/worker/**", "apps/sites/**", "packages/sites-registry/**"],
       "env": { "worker": true, "serviceworker": true }
     },
     {

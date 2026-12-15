@@ -13,7 +13,7 @@
 // one-shot forms; images a tool returns are saved under /tmp/noveo-mcp and named by path.
 //
 //   noveo-mcp list                             the servers, one a line
-//   noveo-mcp tools <server>                   its tools and what they take
+//   noveo-mcp tools <server> [tool]            its instructions, tools and their arguments (./toolDoc.ts)
 //   noveo-mcp call <server> <tool> [json|-]    one call ("-" reads the arguments from stdin)
 //   noveo-mcp <server>                         an MCP server on stdin/stdout (newline-delimited JSON-RPC)
 //
@@ -32,6 +32,8 @@ export type BridgeServer = {
   label: string;
   /** Other names it answers to (a plugin's npm name). */
   aliases?: string[];
+  /** What it does, for `list` (a plugin's description). */
+  about?: string;
   open(): Promise<{ transport: Transport; close(): Promise<void> }>;
 };
 
@@ -147,7 +149,7 @@ async function saveImage(data: string, mimeType: string): Promise<string> {
   return r.exitCode === 0 ? `Image: ${path}` : "An image that couldn't be saved.";
 }
 
-const USAGE = `usage: ${GUEST_MCP} list | tools <server> | call <server> <tool> [json|-] | <server>
+const USAGE = `usage: ${GUEST_MCP} list | tools <server> [tool] | call <server> <tool> [json|-] | <server>
 Reaches Noveo's MCP servers in the browser (Noveo's own tools, your connections, plugins) from this Linux.
 `;
 
@@ -166,12 +168,20 @@ const guestMcpCommand: HostCommand = async (ctx) => {
       if (!s) await say(err, `${GUEST_MCP}: no server ${JSON.stringify(name ?? "")}; there are: ${servers.map((x) => x.name).join(", ")}`);
       return s;
     };
-    if (cmd === "list") { await say(out, servers.map((s) => `${s.name}\t${s.label}`).join("\n")); return done(0); }
+    if (cmd === "list") { await say(out, servers.map((s) => `${s.name}\t${s.label}${s.about ? ` — ${s.about.slice(0, 200)}` : ""}`).join("\n")); return done(0); }
     if (cmd === "tools") {
       const s = await find(rest[0]);
       if (!s) return done(1);
-      const { tools } = await withClient(s, (c) => c.listTools());
-      await say(out, tools.map((t) => `${t.name}: ${(t.description ?? "").split("\n")[0]}\n  ${JSON.stringify(t.inputSchema)}`).join("\n"));
+      // Everything a call needs in one read: the server's instructions, whole descriptions, readable arguments.
+      const [{ serverDoc, toolDoc }, { instructions, tools }] = await Promise.all([
+        import("./toolDoc"),
+        withClient(s, async (c) => ({ instructions: c.getInstructions(), tools: (await c.listTools()).tools })),
+      ]);
+      if (rest[1]) {
+        const t = tools.find((x) => x.name === rest[1]);
+        if (!t) { await say(err, `${GUEST_MCP}: ${s.name} has no tool ${JSON.stringify(rest[1])}; it has: ${tools.map((x) => x.name).join(", ")}`); return done(1); }
+        await say(out, `${toolDoc(t)}\n\nJSON Schema: ${JSON.stringify(t.inputSchema)}`);
+      } else await say(out, serverDoc(s.name, instructions, tools));
       return done(0);
     }
     if (cmd === "call") {
@@ -181,7 +191,22 @@ const guestMcpCommand: HostCommand = async (ctx) => {
       const raw = rest[2] === "-" ? await readAll(ctx.stdin) : rest.slice(2).join(" ") || "{}";
       let args: Record<string, unknown>;
       try { args = JSON.parse(raw) as Record<string, unknown>; } catch { await say(err, `${GUEST_MCP}: the arguments aren't JSON`); return done(2); }
-      const r = await withClient(s, (c) => c.callTool({ name: rest[1]!, arguments: args }, { signal: ctx.signal }));
+      const tool = rest[1];
+      // A failed call shows the tool's arguments too, so the next try needs no separate lookup.
+      const usage = async (c: Client) => {
+        const { toolDoc } = await import("./toolDoc");
+        const t = (await c.listTools().catch(() => ({ tools: [] }))).tools.find((x) => x.name === tool);
+        return t ? `\n\n${toolDoc(t)}` : `\n\nSee: ${GUEST_MCP} tools ${s.name}`;
+      };
+      const r = await withClient(s, async (c) => {
+        try {
+          const res = await c.callTool({ name: tool, arguments: args }, { signal: ctx.signal });
+          return res.isError ? { ...res, content: [...((res.content ?? []) as object[]), { type: "text", text: (await usage(c)).trim() }] } : res;
+        } catch (e) {
+          if (ctx.signal.aborted) throw e;
+          return { isError: true, content: [{ type: "text", text: `${(e as Error).message}${await usage(c)}` }] };
+        }
+      });
       const content = (r.content ?? []) as Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
       const parts: string[] = [];
       for (const c of content) parts.push(c.type === "text" ? c.text ?? "" : c.type === "image" && c.data ? await saveImage(c.data, c.mimeType ?? "image/png") : `[${c.type}${c.mimeType ? ` ${c.mimeType}` : ""}]`);

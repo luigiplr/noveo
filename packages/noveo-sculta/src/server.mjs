@@ -73,7 +73,7 @@ async function toolList() {
   return [
     {
       name: "eval",
-      description: `Run Sculta-Pipe in this session (strict=true by default rolls back a non-manifold result; lints). out[] writes files into the project in the same call (.glb .step .3mf .stl .obj .svg .png); a .png also comes back as an image.\n${spec}`,
+      description: `Run Sculta-Pipe in this session (strict=true by default rolls back a non-manifold result; lints). out[] writes files into the project in the same call (.glb .step .3mf .stl .obj .svg .png); a .png also comes back as an image. Smooth or organic shapes (a car body, a bottle): loft between profiles, revolve, subsurf to round a blocky mesh, bevel for rounded edges; inspect topic=curves has bezier, nurbs and sweep, topic=deform has taper-like deforms. Render a .png to look before exporting.\n${spec}`,
       inputSchema: { type: "object", properties: { code: { type: "string" }, strict: { type: "boolean" }, out: { type: "array", items: { type: "string" }, description: "Project paths to export or render." }, ...outOpts }, required: ["code"] },
     },
     {
@@ -198,7 +198,7 @@ async function answer(m) {
         protocolVersion: PROTOCOLS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : PROTOCOLS[0],
         capabilities: { tools: {} },
         serverInfo: { name: "sculta", title: "Sculta", version: "1" },
-        instructions: "Sculta models watertight 3D parts from Sculta-Pipe code. Build with eval (out=[...] writes .glb/.step/.png files into the project in the same call), check with inspect, and export with export. Read the language in eval's description.",
+        instructions: "Sculta models watertight 3D parts from Sculta-Pipe code. Build with eval (out=[...] writes .glb/.step/.png files into the project in the same call), check with inspect, and export with export. The language is in eval's description; inspect with a topic (curves, deform, uv, normals, remesh, scene) gives the rest, so read the one you need before trying syntax. For smooth shapes use loft, revolve, subsurf and bevel, or the curves topic, not stacked boxes.",
       };
     case "ping":
       return {};

@@ -7,7 +7,7 @@
 import { isCompatible } from "./manifest";
 
 /** A tool-name prefix: letters, digits and _ only; the entry's file name too when a package has several. */
-function extPrefix(name: string, entry?: string): string {
+export function extPrefix(name: string, entry?: string): string {
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   const base = slug(name.replace(/^@[^/]+\//, "")).slice(0, 20) || "ext";
   const tail = entry ? slug(entry.split("/").at(-1)!.replace(/\.m?js$/, "")).slice(0, 16) : "";
@@ -35,7 +35,7 @@ export async function pluginMcpTools(): Promise<{ tools: import("libfx/mcp").Mcp
       const run = await startTools(e, entry, bundle, await store.assets(e.id, entry));
       const mcp = await createMcpAdapter(fxClient(run.client), { serverName: `${e.name}/${entry}`, prefix });
       await hub.attachSkills(key, label, "extension", run.client).catch((err) => console.warn(`[ext] ${e.name}'s skills:`, (err as Error).message));
-      return { run, mcp, label, prefix, key };
+      return { run, mcp, label, prefix, key, about: e.manifest.description.trim() };
     } catch (err) {
       console.warn(`[ext] ${e.name} ${entry} is unavailable:`, (err as Error).message);
       failed.push(label);
@@ -44,7 +44,12 @@ export async function pluginMcpTools(): Promise<{ tools: import("libfx/mcp").Mcp
   }))).filter((r) => r !== null);
   return {
     tools: running.flatMap((r) => r.mcp.tools),
-    instructions: running.filter((r) => r.mcp.instructions.trim()).map((r) => `${r.label} (tools ${r.prefix}*):\n${r.mcp.instructions.trim().slice(0, 2000)}`).join("\n\n"),
+    // Each one named with what it does, so the agent reaches for it before building the same thing itself.
+    instructions: [
+      ...running.map((r) => [`${r.label} (tools ${r.prefix}*)${r.about ? `: ${r.about.slice(0, 300)}` : ""}`, r.mcp.instructions.trim().slice(0, 2000)].filter(Boolean).join("\n")),
+      // Named, so the agent tells the person instead of hunting for the missing tools.
+      failed.length ? `Installed but failed to start this turn, so their tools are missing: ${failed.join(", ")}. Tell the user; reinstalling it or reloading the tab may help.` : "",
+    ].filter(Boolean).join("\n\n"),
     failed,
     close: async () => {
       for (const r of running) hub.detachSkills(r.key);

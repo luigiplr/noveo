@@ -5,11 +5,13 @@
 // Files cross into the guest as zips (fflate) unpacked by busybox `unzip` (one exec per
 // ~16 MiB, not one per file), and come out as one busybox `tar c` read back with modern-tar.
 import type { Zippable } from "fflate";
-import { APP_DIR, INSTALL_COMMAND, createProject, ensureNextConfig, guestExec } from "@/linux";
+import { APP_DIR, INSTALL_COMMAND, createProject, devWorkdir, ensureNextConfig, guestExec } from "@/linux";
 import { projectChanged } from "@/ui/factory";
 import { fetchFiles, repoTree, setLink } from "@/github";
 import { dialogOpen, notifyAfter } from "@/ui/notify";
 import { keep, MAX_BYTES, SKIP_DIRS, SKIP_FILES, type Picked, type PickedFile } from "@/importRules";
+import { detectProject, type ProjectDetection } from "@/projectDetect";
+import type { NodeKind } from "@/frameworks";
 
 export type { Picked, PickedFile };
 export { MAX_BYTES };
@@ -112,16 +114,20 @@ export async function writeFiles(files: PickedFile[], dir: string, progress: (do
 
 // --- projects --------------------------------------------------------------------------------
 export type Log = (line: string) => void;
+export type ImportedProject = { id: string; name: string; kind: NodeKind; workdir?: string; monorepo: boolean };
+export type ImportedRepo = ImportedProject & { owner: string; repo: string; branch: string; sha: string };
+const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 
 /**
  * A new project filled by `fill` (which puts the files in APP_DIR), then opened.
  * The starter's files are cleared first; node_modules and Turbopack's cache stay (shared).
  * A next.config of the project's own is kept beside the factory's (which the preview needs).
  */
-export async function newProjectFrom(name: string, fill: (log: Log, projectId: string) => Promise<void>, opts: { install: boolean; log: Log }) {
+export async function newProjectFrom(name: string, fill: (log: Log, projectId: string) => Promise<void>, opts: { install: boolean; log: Log; detection?: ProjectDetection }): Promise<ImportedProject> {
   const log: Log = (l) => { console.info("[import]", l); opts.log(l); };
   log(`Creating project “${name}”`);
-  const project = await createProject(name);
+  const detected = opts.detection ?? { kind: "next" as const, monorepo: false };
+  const project = await createProject(name, { kind: detected.kind, ...(detected.workdir ? { workdir: detected.workdir } : {}) });
   await guestExec("sh", ["-c", `cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next -exec rm -rf {} +`]);
   try {
     await fill(log, project.id);
@@ -130,7 +136,8 @@ export async function newProjectFrom(name: string, fill: (log: Log, projectId: s
     await Promise.race([projectChanged(), new Promise((r) => setTimeout(r, 8000))]).catch(() => {});
     throw e;
   }
-  const moved = await guestExec("sh", ["-c", `cd ${APP_DIR} && for f in next.config.js next.config.mjs next.config.ts next.config.mts next.config.cjs; do [ -f "$f" ] && mv "$f" "factory-original.$f" && echo "$f"; done; true`]);
+  const configDir = detected.workdir ? `${APP_DIR}/${detected.workdir}` : APP_DIR;
+  const moved = await guestExec("sh", ["-c", `cd ${shellQuote(configDir)} && for f in next.config.js next.config.mjs next.config.ts next.config.mts next.config.cjs; do [ -f "$f" ] && mv "$f" "factory-original.$f" && echo "$f"; done; true`]);
   const kept = dec.decode(moved.stdout).trim();
   if (kept) log(`Kept the project's ${kept.split("\n").join(", ")} as factory-original.* (the preview needs the factory's next.config.mjs).`);
   await ensureNextConfig();
@@ -147,6 +154,7 @@ export async function newProjectFrom(name: string, fill: (log: Log, projectId: s
   // is not a Next.js app never finishes) is not waited for past a few seconds.
   await Promise.race([projectChanged(), new Promise((r) => setTimeout(r, 8000))]);
   log("Opened.");
+  return { id: project.id, name: project.name, kind: detected.kind, ...(detected.workdir ? { workdir: detected.workdir } : {}), monorepo: detected.monorepo };
 }
 
 /** A picked folder as a new project. */
@@ -164,7 +172,7 @@ export const addFiles = (files: PickedFile[], progress: (done: number, total: nu
 
 /** The open project's own files (no node_modules, .next or .git), from the guest. */
 async function projectFiles(): Promise<Map<string, Uint8Array>> {
-  const r = await guestExec("tar", ["cf", "-", "--exclude=./node_modules", "--exclude=./.next", "--exclude=./.git", "."], { timeoutMs: 300_000 });
+  const r = await guestExec("tar", ["cf", "-", "--exclude=./node_modules", "--exclude=*/node_modules", "--exclude=./.next", "--exclude=*/.next", "--exclude=./.git", "--exclude=*/.git", "--exclude=*/.turbo", "."], { timeoutMs: 300_000 });
   if (r.exitCode !== 0) throw new Error(`tar failed in Linux: ${dec.decode(r.stderr).trim().slice(0, 300)}`);
   // busybox writes GNU long names for paths over 100 bytes; modern-tar reads them.
   const { unpackTar } = await import("modern-tar");
@@ -228,11 +236,18 @@ async function fetchRepo(repo: { owner: string; name: string; branch?: string },
   opts.log(`Downloading ${wanted.length} files (${(bytes / 2 ** 20).toFixed(1)} MiB) at ${tree.branch} ${tree.sha.slice(0, 7)}…`);
   const data = await fetchFiles(repo.owner, repo.name, tree.sha, wanted, (n) => opts.progress?.(n, wanted.length));
   const files: PickedFile[] = wanted.map((f) => ({ path: f.path, size: f.size, file: async () => new File([data.get(f.path)! as BlobPart], f.path) }));
-  await newProjectFrom(opts.name, async (log, projectId) => {
+  const detection = detectProject(data.keys(), (path) => {
+    const body = data.get(path);
+    return body ? dec.decode(body) : undefined;
+  });
+  const labels = { next: "Next.js", vite: "Vite + React", static: "HTML", astro: "Astro", sveltekit: "SvelteKit", nuxt: "Nuxt", "react-router": "React Router", expo: "Expo" } as const;
+  opts.log(`Detected ${labels[detection.kind]}${detection.workdir ? ` in ${detection.workdir}` : ""}${detection.monorepo ? " (workspace)" : ""}.`);
+  const made = await newProjectFrom(opts.name, async (log, projectId) => {
     log("Writing the files into Linux…");
     await writeFiles(files, APP_DIR, () => {});
     await setLink(projectId, { owner: repo.owner, name: repo.name, branch: tree.branch, sha: tree.sha });
-  }, { install: false, log: opts.log });
+  }, { install: false, log: opts.log, detection });
+  return { ...made, owner: repo.owner, repo: repo.name, branch: tree.branch, sha: tree.sha };
 }
 
 /** What the open project pushes: its files, less .gitignore's, with its own next.config back in place of the factory's. */
@@ -245,8 +260,9 @@ export async function filesToPush(): Promise<Map<string, Uint8Array>> {
   const out = new Map<string, Uint8Array>();
   for (const [path, data] of files) if (!ig.ignores(path)) out.set(path, data);
   // The factory's next.config.mjs exists for the preview (basePath /preview): never push it.
-  const originals = [...out.keys()].filter((p) => p.startsWith("factory-original.next.config."));
-  out.delete("next.config.mjs");
+  const base = devWorkdir() ? `${devWorkdir()}/` : "";
+  const originals = [...out.keys()].filter((p) => p.startsWith(`${base}factory-original.next.config.`));
+  out.delete(`${base}next.config.mjs`);
   for (const o of originals) { out.set(o.replace("factory-original.", ""), out.get(o)!); out.delete(o); }
   return out;
 }

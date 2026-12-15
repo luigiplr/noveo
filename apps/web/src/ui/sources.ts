@@ -1,11 +1,12 @@
 // Which project-source dialog is open (GitHub account, import from GitHub, push, import a
 // folder), so the project menu, Settings and the Files pane can each open one.
 import { useSyncExternalStore } from "react";
-import type { Picked } from "@/importDir";
+import type { Picked, ImportedRepo } from "@/importDir";
+import type { RepoPath } from "@/githubRepo";
 
 export type SourceDialog =
   | { kind: "github" }
-  | { kind: "import-github" }
+  | { kind: "import-github"; repo?: RepoPath; result?: ImportedRepo }
   | { kind: "push" }
   | { kind: "folder"; picked?: Picked }
   | null;

@@ -19,7 +19,8 @@ files into the project. It runs in the browser, so a call takes milliseconds.
 
 ## Working
 
-1. Read the language in `eval`'s description (or `noveo-mcp tools sculta`) before the first model.
+1. Read the language in `eval`'s description (or `noveo-mcp tools sculta`, whole) before the first model,
+   and the `inspect` topic for anything it only names (a taper is in `deform`, curves in `curves`).
 2. Build and export in one call: `eval` with `code` and `out: ["models/part.glb", "models/part.png"]`.
    `strict` (on by default) rolls back a result that isn't watertight.
 3. Look at the `.png` that comes back. Fix and run again until it's right.
@@ -27,6 +28,9 @@ files into the project. It runs in the browser, so a call takes milliseconds.
    bores and wall thickness; with `topic` (`deform`, `curves`, `uv`, `normals`, `remesh`,
    `scene`) it explains that part of the language.
 5. Several parts: give each a name, then export with `scene: true`.
+6. Smooth or organic shapes (a car body, a bottle, a handle) don't come from stacked boxes: `loft`
+   between cross-sections, `revolve` a profile, round a blocky mesh with `subsurf`, round edges with
+   `bevel`, or follow a path with the `curves` topic's `sweep`.
 
 ```
 flange = box(4, 2, 0.4)

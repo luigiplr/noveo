@@ -1,6 +1,6 @@
 // The CLI pane while its CLI can't run yet: Linux still starting, or the CLI not downloaded or
 // downloading. A picture in points (harnessScene.ts, loaded when it shows) over what's going on.
-// Session lays it over the terminal while the CLI starts, until it prints. Every waiting state renders this one component, so the picture carries on from one state to
+// Every waiting state renders this one component, so the picture carries on from one state to
 // the next instead of starting over. Without WebGL there's no picture; the words say it all.
 import { useEffect, useRef, type ReactNode } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";

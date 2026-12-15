@@ -14,6 +14,7 @@ import { searchCommand } from "../src/tools/searchCommand.ts";
 import { CATALOG, installCommand } from "../src/tools/integrationCatalog.ts";
 import { todoRows } from "../src/ui/todos.ts";
 import { rankPlugins } from "../src/tools/plugins.ts";
+import { serverDoc, toolDoc } from "../src/mcp/toolDoc.ts";
 import { e2eModel } from "../e2e/mockModel.ts";
 
 test("words: quotes and escapes as a shell reads them", () => {
@@ -178,4 +179,26 @@ test("find_plugins: spellings meet, names outrank descriptions, incompatible one
   ];
   assert.deepEqual(rankPlugins(all, "3D modelling").map((e) => e.id), ["npm:sculpt", "npm:mentions"]);
   assert.deepEqual(rankPlugins(all, "  "), []);
+});
+
+test("noveo-mcp tools: one page with instructions, whole descriptions and readable arguments", () => {
+  const tool = {
+    name: "export_model",
+    description: "Exports the model.\nWatertight meshes only.",
+    inputSchema: { type: "object", required: ["format"], properties: {
+      format: { type: "string", enum: ["glb", "stl"], description: "File type" },
+      scale: { type: "number", default: 1 },
+      parts: { type: "array", items: { type: "string" } },
+    } },
+  };
+  assert.equal(toolDoc(tool), [
+    "## export_model", "Exports the model.\nWatertight meshes only.", "args:",
+    '  format: "glb"|"stl" (required) — File type',
+    "  scale: number (optional, default 1)",
+    "  parts: string[] (optional)",
+  ].join("\n"));
+  const page = serverDoc("sculta", "Build with box() and export.", [tool, { name: "reset" }]);
+  assert.match(page, /^# sculta\nBuild with box\(\) and export\./);
+  assert.match(page, /## reset\nargs: none/);
+  assert.match(page, /noveo-mcp call sculta <tool>/);
 });

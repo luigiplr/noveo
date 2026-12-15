@@ -5,12 +5,12 @@ import { projectName } from "@/projectNames";
 import { isFrameworkKind } from "@/frameworks";
 import { getState, newProject } from "./factory";
 
-/** Makes and opens a project of `kind` (a WordPress one starts as a plugin) and returns its id. */
+/** Makes and opens a project of `kind` (a WordPress one starts as an empty site) and returns its id. */
 export async function createProjectOfKind(kind: ProjectKind): Promise<string> {
   const name = projectName(getState().projects.map((p) => p.name));
   if (kind === "wordpress") {
     const { createWordPressProject } = await import("@/wp/actions");
-    return createWordPressProject(name, "plugin");
+    return createWordPressProject(name, "empty");
   }
   if (isFrameworkKind(kind)) {
     const { createFrameworkProject } = await import("@/frameworkProject");

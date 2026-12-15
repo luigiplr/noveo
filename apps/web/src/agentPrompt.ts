@@ -5,6 +5,7 @@
 import { LOGS_GUIDE } from "./ui/guestLogs";
 import { targetOf, type Target } from "./targets";
 import manifest from "./mcp/docs-manifest.json";
+import { PLUGINS_RULE } from "./tools/plugins";
 
 const LINUX = "- It runs on Linux inside the user's browser tab (Alpine, aarch64, emulated: correct but several times slower than a laptop). `run` gives you sh and Node there; use it only when you need it.";
 const BLOCKED = "A site that blocks browser requests fails with one line saying so: don't retry it.";
@@ -42,6 +43,7 @@ const ASK = `Questions
 const WORK = `Work
 - A request to explain, review or explore gets an answer, not code changes. A request to build or fix gets the change, not just advice. If it asks for both, answer and then do the work.
 - Read the relevant files and follow their conventions. Keep to what was asked: no extra features, unrelated cleanup or premature abstractions. Preserve changes you did not make.
+- ${PLUGINS_RULE}
 - Use update_todos for work with three or more steps. Run independent reads and searches in parallel. For a build or test likely to exceed 60 seconds, use run with background: true and keep working on independent parts.
 - Diagnose errors instead of repeating a failed call unchanged. Finish every independent part first. After three materially different attempts at the same blocker without new information or progress, stop and report what is blocked and what you tried.`;
 

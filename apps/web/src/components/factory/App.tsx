@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
+import { getState, openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
+import { chooseHarness } from "@/harness/state";
 import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
 import { cn } from "@/ui/utils";
 import { FilesPane } from "./FilesPane";
@@ -45,7 +46,7 @@ import { harnessName } from "@/harness/catalog";
 import { HarnessMark } from "./harness/HarnessMark";
 import { HarnessActions } from "./harness/HarnessActions";
 import { HarnessPicker } from "./harness/HarnessMenu";
-import { LinuxTakeover, useLinuxStarting } from "./harness/LinuxTakeover";
+import { LinuxTakeover, useTakeover } from "./harness/LinuxTakeover";
 
 // The heavy panes load when first shown, not with the page: Chat (assistant-ui, markdown) and
 // the terminals (xterm.js, libfx's terminal). Each is fetched when the page is idle too.
@@ -89,11 +90,28 @@ function useMobile() {
 
 type MobileTab = "chat" | SideTab;
 
+// The panes coming in as Linux's start screen fades (LinuxTakeover: a 300 ms fade).
+const PANE_IN = "animate-in fade-in duration-500 ease-out fill-mode-backwards motion-reduce:animate-none";
+/** True for a moment after `covered` goes off: long enough for the panes' entrance to play once. */
+function useEntering(covered: boolean): boolean {
+  const [was, setWas] = useState(covered);
+  const [entering, setEntering] = useState(false);
+  if (was !== covered) {
+    setWas(covered);
+    setEntering(!covered);
+  }
+  useEffect(() => {
+    if (!entering) return;
+    const t = setTimeout(() => setEntering(false), 800);
+    return () => clearTimeout(t);
+  }, [entering]);
+  return entering;
+}
+
 export function App() {
   const appUp = useAppUp();
   // While Linux boots (again, after a restart or a project switch) only the preview's boot scene shows.
   const booting = !useFactory((s) => s.linuxReady);
-  const linuxStarting = useLinuxStarting();
   const mobile = useMobile();
   const [mtab, setMtab] = usePref<MobileTab>("mtab", "chat");
   usePageTitle();
@@ -209,8 +227,10 @@ export function App() {
     setMtab("chat");
     try { localStorage.setItem(VIEW_KEY, "harness"); } catch {}
   }, [setMtab]));
-  // A CLI harness waits on Linux, so its start takes the whole width (both panes hidden under it).
-  const takeover = !!cli && linuxStarting;
+  // Nothing in either pane can run before Linux (and a WordPress site's PHP), so their start takes
+  // the whole width (both panes hidden under it), and the panes come in as it fades.
+  const { on: takeover, state: takeoverState } = useTakeover(!!cli);
+  const entering = useEntering(takeover);
   const agentView: AgentView = cli ? (view === "terminal" ? "harness" : view) : (view === "harness" ? "terminal" : view);
   // fx asks in the chat's question card (src/ui/fxCommands.ts): its toast's button shows the chat.
   useEffect(() => onShowChat(() => {
@@ -274,14 +294,16 @@ export function App() {
       <div className="flex h-full flex-col">
         <TopBar onOpenSettings={openSettings} onOpenAccount={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
         <div className="relative flex min-h-0 flex-1">
-        <LinuxTakeover on={takeover} name={cli ? harnessName(cli) : ""} />
+        <LinuxTakeover on={takeover} state={takeoverState}>
+          {cli && <Button size="sm" variant="ghost" onClick={() => chooseHarness(getState().projectId, "fx")}>Use fx instead</Button>}
+        </LinuxTakeover>
         <ResizablePanelGroup
           orientation="horizontal"
-          className={cn("isolate min-h-0 flex-1", takeover && "hidden")}
+          className={cn("isolate min-h-0 flex-1", takeover && "hidden!")}
           defaultLayout={layout ?? undefined}
           onLayoutChanged={(l) => prefs.set("layout", l)}
         >
-          <ResizablePanel id="left" defaultSize="40%" minSize="26%" data-pane="left" data-pane-state={max === "right" && !rightOut ? "hidden" : max === "left" || rightOut ? "full" : undefined} className="flex min-w-0 flex-col">
+          <ResizablePanel id="left" defaultSize="40%" minSize="26%" data-pane="left" data-pane-state={max === "right" && !rightOut ? "hidden" : max === "left" || rightOut ? "full" : undefined} className={cn("flex min-w-0 flex-col", entering && PANE_IN)}>
             <PaneHeader>
               <HeaderTabs
                 value={agentView}
@@ -315,7 +337,7 @@ export function App() {
             </div>
           </ResizablePanel>
           <ResizableHandle className={cn((max || rightOut) && "hidden")} />
-          <ResizablePanel id="right" defaultSize="60%" minSize="30%" data-pane="right" data-pane-state={max === "left" || rightOut ? "hidden" : max === "right" ? "full" : undefined} className="flex min-w-0 flex-col">
+          <ResizablePanel id="right" defaultSize="60%" minSize="30%" data-pane="right" data-pane-state={max === "left" || rightOut ? "hidden" : max === "right" ? "full" : undefined} className={cn("flex min-w-0 flex-col", entering && PANE_IN, entering && "delay-100")}>
             <PaneHeader>
               {/* Nothing to switch between until Linux is up and the app has shown once: the
                   header keeps its height (no jump) and its controls fade in then. */}

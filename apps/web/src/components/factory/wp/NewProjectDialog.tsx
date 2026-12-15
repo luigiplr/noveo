@@ -50,7 +50,7 @@ export function NewProjectDialog() {
   const names = useFactory((s) => s.projects).map((p) => p.name);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProjectKind>("next");
-  const [start, setStart] = useState<Partial<Record<ProjectKind, string>>>({ next: "starter", wordpress: "plugin" });
+  const [start, setStart] = useState<Partial<Record<ProjectKind, string>>>({ next: "starter", wordpress: "empty" });
   const [php, setPhp] = useState<PhpVersion>(DEFAULT_PHP);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

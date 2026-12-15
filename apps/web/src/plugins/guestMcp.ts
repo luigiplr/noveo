@@ -5,10 +5,23 @@
 // grant the person gave it, as with Noveo's agent.
 import { bridgeName, type BridgeServer } from "@/mcp/guestBridge";
 import { isCompatible } from "./manifest";
+import { PLUGINS_RULE } from "@/tools/plugins";
 
 /** A plugin's server name: its npm name without the scope or a noveo- prefix ("noveo-sculta" → "sculta"). */
-const serverName = (pkgName: string) =>
+export const serverName = (pkgName: string) =>
   bridgeName(pkgName.replace(/^@[^/]+\//, "").replace(/^noveo-/, ""), "ext");
+
+/** The noveo server's line for a harness in Linux: the plugins it can call, and when to look for more. */
+export async function pluginsPromptLine(): Promise<string> {
+  const { pluginStore } = await import("./store");
+  const store = await pluginStore();
+  const on = (await store.list()).filter((p) => p.enabled && isCompatible(p.manifest) && store.activeParts(p).tools.length);
+  const listed = on.map((p) => `- ${p.manifest.noveo.displayName ?? p.name} (MCP server "${serverName(p.name)}")${p.manifest.description.trim() ? `: ${p.manifest.description.trim().slice(0, 300)}` : ""}`);
+  return [
+    listed.length ? `Plugins the user installed:\n${listed.join("\n")}` : "",
+    PLUGINS_RULE,
+  ].filter(Boolean).join("\n");
+}
 
 /** Every extension that is on, as a bridge server (a plugin's later entries get "-<file>"). */
 export async function pluginServers(): Promise<BridgeServer[]> {
@@ -25,6 +38,7 @@ export async function pluginServers(): Promise<BridgeServer[]> {
         name: i ? `${serverName(pkg.name)}-${bridgeName(file)}` : serverName(pkg.name),
         label: pkg.manifest.noveo.displayName ?? pkg.name,
         aliases: [pkg.name],
+        about: pkg.manifest.description.trim() || undefined,
         async open() {
           const [{ openSandbox }, { PostMessageTransport }] = await Promise.all([import("./host"), import("@modelcontextprotocol/ext-apps/app-bridge")]);
           const box = await openSandbox(pkg, entry, bundle, await store.assets(pkg.id, entry));
