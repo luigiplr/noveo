@@ -10,7 +10,7 @@ import { folderInput, imageDir, NEXT_IMAGES, placeLine, type ImagePlace } from "
 export function downloadImageTool(changed: (path: string) => void, place: ImagePlace = NEXT_IMAGES): HostTool {
   return {
     name: "download_image",
-    description: `Downloads a public image URL (up to 20 MiB) into ${place.dir ? `${place.dir}/` : "a folder of the plugin or theme"} and says how to use the local file. Prefer this over hotlinking because the saved image also works after deployment. For a massive image over 20 MiB, use the /preview-image proxy instead. Downloads omit cookies and Referer; if the host refuses a hotlink (401/403), they retry through the visitor's extension or paired Noveo Relay.`,
+    description: `Downloads a public image URL (up to 20 MiB) into ${place.dir ? `${place.dir}/` : "a folder of the plugin or theme"} and says how to use the local file. Downloads omit cookies and Referer; if the host refuses a hotlink (401/403), they retry through the visitor's extension or paired Noveo Relay.`,
     idempotent: false,
     writes: true,
     inputSchema: {

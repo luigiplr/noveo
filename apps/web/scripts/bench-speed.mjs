@@ -14,7 +14,7 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { chromium } from "playwright-core";
 
 function arg(name, fallback) {
@@ -38,11 +38,11 @@ const TASKS = {
 - The h1 says exactly "Medium speed benchmark".
 - Buttons with accessible names Decrement, Increment and Reset subtract 1, add 1 and reset to 0.
 - Show the current count in an output whose accessible label is Count.
-- Import and use the CSS module; give the page a finished, compact layout.
-Work independently and finish when both files are complete.`,
+- Import the CSS module and use exactly these five selectors: .page, .card, .count, .actions and .button. Give them a finished, compact layout with no other selectors.
+Keep page.jsx under 60 lines and page.module.css under 60 lines, with no extra features. These are new files; no repository exploration, preview inspection or browser tools are needed. Work independently and finish when both files are complete, then reply exactly Done.`,
     checks: [
-      { path: "app/speed-medium/page.jsx", patterns: ["use client", "Medium speed benchmark", "useState", /(?:aria-label=["']Increment["']|>\s*Increment\s*<)/, /(?:aria-label=["']Decrement["']|>\s*Decrement\s*<)/, /(?:aria-label=["']Reset["']|>\s*Reset\s*<)/, /aria-label=["']Count["']/,  /styles\./] },
-      { path: "app/speed-medium/page.module.css", patterns: [/\.[\w-]+\s*\{/] },
+      { path: "app/speed-medium/page.jsx", maxLines: 60, patterns: ["use client", "Medium speed benchmark", "useState", /(?:aria-label=["']Increment["']|>\s*Increment\s*<)/, /(?:aria-label=["']Decrement["']|>\s*Decrement\s*<)/, /(?:aria-label=["']Reset["']|>\s*Reset\s*<)/, /aria-label=["']Count["']/,  /styles\./] },
+      { path: "app/speed-medium/page.module.css", maxLines: 60, patterns: [/\.[\w-]+\s*\{/] },
     ],
   },
   large: {
@@ -55,13 +55,14 @@ Work independently and finish when both files are complete.`,
 - todoLogic.js exports pure immutable functions createTodo(title, id), toggleTodo(items, id), removeTodo(items, id) and remaining(items). createTodo trims the title and returns null for a blank title.
 - todoLogic.test.js uses bun:test and node:assert/strict to test create, blank rejection, toggle, remove and remaining.
 - Import and use the CSS module for a finished, compact layout.
-Run the tests with bun test app/speed-large/todoLogic.test.js and fix any failures. Work independently until all five files and the tests are complete.`,
+Keep the implementation concise: at most 60 lines for each JSX file, 50 for todoLogic.js, 70 for todoLogic.test.js and 60 for page.module.css. Do not add extra features.
+No repository exploration or preview inspection is needed. Run the tests with bun test app/speed-large/todoLogic.test.js and fix any failures. Work independently until all five files and the tests are complete. Reply exactly Done.`,
     checks: [
-      { path: "app/speed-large/page.jsx", patterns: ["use client", "Large speed benchmark", "New todo", "TodoList"] },
-      { path: "app/speed-large/TodoList.jsx", patterns: [/toggle|onToggle/i, /delete|onDelete/i] },
-      { path: "app/speed-large/todoLogic.js", patterns: [/export\s+(?:function|const)\s+createTodo/, /export\s+(?:function|const)\s+toggleTodo/, /export\s+(?:function|const)\s+removeTodo/, /export\s+(?:function|const)\s+remaining/] },
-      { path: "app/speed-large/todoLogic.test.js", patterns: ["bun:test", "node:assert/strict"] },
-      { path: "app/speed-large/page.module.css", patterns: [/\.[\w-]+\s*\{/] },
+      { path: "app/speed-large/page.jsx", maxLines: 60, patterns: ["use client", "Large speed benchmark", "New todo", "TodoList"] },
+      { path: "app/speed-large/TodoList.jsx", maxLines: 60, patterns: [/toggle|onToggle/i, /delete|onDelete/i] },
+      { path: "app/speed-large/todoLogic.js", maxLines: 50, patterns: [/export\s+(?:function|const)\s+createTodo/, /export\s+(?:function|const)\s+toggleTodo/, /export\s+(?:function|const)\s+removeTodo/, /export\s+(?:function|const)\s+remaining/] },
+      { path: "app/speed-large/todoLogic.test.js", maxLines: 70, patterns: ["bun:test", "node:assert/strict"] },
+      { path: "app/speed-large/page.module.css", maxLines: 60, patterns: [/\.[\w-]+\s*\{/] },
     ],
   },
 };
@@ -82,6 +83,7 @@ function validate(contents, test) {
     const content = contents[check.path];
     if (typeof content !== "string") { errors.push(`${check.path} is missing`); continue; }
     if (check.exact !== undefined && content !== check.exact) errors.push(`${check.path} differs from the exact expected content`);
+    if (check.maxLines && content.split("\n").length > check.maxLines) errors.push(`${check.path} has more than ${check.maxLines} lines`);
     for (const pattern of check.patterns ?? []) {
       const found = pattern instanceof RegExp ? pattern.test(content) : content.includes(pattern);
       if (!found) errors.push(`${check.path} lacks ${String(pattern)}`);
@@ -224,7 +226,6 @@ async function factoryRun(browser, run) {
         firstToolMs: at(firstToolAt),
         tools: tools.map((tool) => ({ name: tool.name, startMs: at(tool.startedAt), endMs: at(tool.endedAt), error: !!tool.error, detail: tool.detail })),
         modelUsage: f.state.chat.filter((item) => item.kind === "meta" && item.usage).map((item) => item.usage),
-        phases: performance.getEntriesByType("measure").filter((entry) => entry.name.startsWith("factory:")).map((entry) => ({ name: entry.name, ms: Math.round(entry.duration), detail: entry.detail })),
         chat: f.state.chat.map((item) => item.kind === "tool" ? `tool ${item.name} [${item.state}]` : `${item.kind}: ${String(item.text ?? "").slice(0, 300)}`),
       };
     }, { prompt: PROMPT }));
@@ -271,7 +272,15 @@ async function claudeRun(run, model) {
   let firstTextAt, firstToolAt, initAt, result;
   const tools = [];
   let stdout = "", stderr = "", buffer = "";
-  const child = spawn(process.env.CLAUDE_BIN ?? "claude", args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  // Let the agent's own `bun test` reach the same binary as the validator, even if a local
+  // version-manager shim is broken. No other environment changes.
+  const env = {
+    ...process.env,
+    ...(process.env.BENCH_PRESET === "anthropic" && process.env.BENCH_API_KEY ? { ANTHROPIC_API_KEY: process.env.BENCH_API_KEY } : {}),
+    ...(process.env.BUN_BIN ? { PATH: `${dirname(process.env.BUN_BIN)}:${process.env.PATH ?? ""}` } : {}),
+  };
+  if (process.env.BENCH_PRESET === "anthropic" && process.env.BENCH_API_KEY) args.push("--bare"); // same direct provider as fx
+  const child = spawn(process.env.CLAUDE_BIN ?? "claude", args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
   const timer = setTimeout(() => child.kill("SIGTERM"), TIMEOUT);
   child.stderr.on("data", (chunk) => { stderr += chunk; });
   child.stdout.on("data", (chunk) => {

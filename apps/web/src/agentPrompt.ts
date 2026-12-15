@@ -23,14 +23,14 @@ ${LINUX}
 - Prefer what is installed (next, react, react-dom, tailwindcss, lucide-react, the fonts in DESIGN.md) and plain code; \`bun add\` works when you need more. ${BLOCKED}
 - Before using a Next.js API you are unsure of, read NOTES.md, then grep node_modules/next/dist/docs.
 - For docs, use ${docsLine(targetOf("next"))}
-- Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) under public/images/, retrying hotlink refusals through the visitor's extension or paired Relay; use the local import it returns. This is the default because it also works after deployment. For a massive image over 20 MiB, use a plain <img> with the session-only same-origin proxy \`/preview-image?url=\${encodeURIComponent(url)}\` (not next/image); the proxy allows up to 100 MiB. generate_image makes a new image when no suitable source image exists.
+- generate_image makes a new image when no suitable source image exists.
 - ${LOGS_GUIDE}
 - Style with Tailwind CSS v4 utility classes (set up; theme tokens go in app/globals.css with @theme) or CSS modules. Leave next.config.mjs alone. Never stop or kill next dev: it reloads each file you save, and the factory brings it back if it goes down (\`pnpm dev\` too, if it stays down).`;
 
 function loop(t: Target): string {
   const steps = [
-    "Get a first visible version on screen fast (write_file whole files; edit_file for small changes to a file you have read).",
-    `After changes, use ${t.check} when you need build or runtime feedback. Give check_preview the route you changed; it opens it, so no separate navigate is needed. The preview already hot-reloads, so a simple page needs no extra check.`,
+    "Get a first visible version on screen fast (write_files for multiple whole files, write_file for one; edit_file for small changes to a file you have read).",
+    `After changes, use ${t.check} when you need build or runtime feedback. Give check_preview the route you changed; it opens it, so no separate navigate is needed. The preview already hot-reloads; for a simple new page, do not call check_preview or browser tools.`,
     ...(t.browse ? ["For a real flow, a visual question or a reported problem, use v0id-browser only as needed: get_window_state, then click / type_text / press_key by element_index. Don't screenshot or click merely to prove React works. Fix what you see."] : []),
     `Match the requested hierarchy, spacing, type and states without inventing extra polish.${t.browse ? " Run design_review for a large or design-heavy visual change, not a simple page." : ""}`,
   ];
@@ -93,7 +93,7 @@ function kindEnvironment(t: Target): string {
     LINUX,
     wp ? `- Prefer WordPress's own APIs and plain PHP to new dependencies. ${BLOCKED}` : `- Prefer what is installed (package.json) and plain code; \`bun add\` works when you need more. ${BLOCKED}`,
     `- Before using an API you are unsure of, read_skill the ${t.guide} guide: it says where this version's docs are. Then ${docsLine(t)}`,
-    `- Prefer local images over third-party hotlinks. download_image saves ordinary images (up to 20 MiB) into the project and says how to use them; it works after deployment too. generate_image makes a new image when no suitable source image exists.`,
+    `- generate_image makes a new image when no suitable source image exists.`,
     ...(wp ? [] : [`- ${LOGS_GUIDE}`]),
     ...rest.map((l) => `- ${l}`),
     ...(wp ? [] : ["- Never stop or kill the dev server: it reloads each file you save, and the factory brings it back if it goes down (`pnpm dev` too, if it stays down)."]),

@@ -26,6 +26,15 @@ type Read = { session: string; turns: Omit<Turn, "by">[] };
 const cacheKey = (project: string) => `harness.${project}.turns`;
 const CLI_IDS = Object.keys(CLIS) as CliId[];
 
+/**
+ * Every project shares Linux's home and runs in the same folder, so a CLI's newest session there
+ * can be another project's. Each CLI's last launch is kept: the project it was for, and the
+ * newest session there was then. A session belongs to a project when it is the one already kept
+ * for it, or appeared after that project launched the CLI.
+ */
+type Launch = { project: string; before: string };
+const LAUNCH_KEY = "harness.launches";
+
 
 /** Reads one CLI's newest session for the project: Linux finds and prints the files, this page parses them (./sessionRead.ts). Null when it can't. */
 async function readCli(id: CliId): Promise<Read | null> {
@@ -58,14 +67,20 @@ function fxTurns(history: FxHistory): Turn[] {
  * Linux and kept in IndexedDB; one that can't be read now (Linux busy, a reset disk) keeps what
  * was read last.
  */
-async function timeline(project: string): Promise<{ turns: Turn[]; sessions: Partial<Record<CliId, string>> }> {
+async function timeline(project: string): Promise<{ turns: Turn[]; sessions: Partial<Record<CliId, string>>; newest: Partial<Record<CliId, string>> }> {
   const cache = (await kv.get<Partial<Record<CliId, Read>>>(cacheKey(project)).catch(() => undefined)) ?? {};
+  const launches = (await kv.get<Partial<Record<CliId, Launch>>>(LAUNCH_KEY).catch(() => undefined)) ?? {};
   const installed = CLI_IDS.filter((id) => harnessState().installed[id]);
   const read = linux.linuxBooted() ? await Promise.all(installed.map(readCli)) : installed.map(() => null);
+  const newest: Partial<Record<CliId, string>> = {};
   let changed = false;
   installed.forEach((id, i) => {
     const r = read[i];
-    if (r && r.session) { cache[id] = r; changed = true; }
+    if (!r?.session) return;
+    newest[id] = r.session;
+    const l = launches[id];
+    const mine = r.session === cache[id]?.session || (l?.project === project && r.session !== l.before);
+    if (mine) { cache[id] = r; changed = true; }
   });
   if (changed) void kv.set(cacheKey(project), cache).catch(() => {});
   const { history } = await readConversation(project).catch(() => ({ history: [] as FxHistory }));
@@ -73,7 +88,7 @@ async function timeline(project: string): Promise<{ turns: Turn[]; sessions: Par
     ...fxTurns(history),
     ...CLI_IDS.flatMap((id) => (cache[id]?.turns ?? []).map((t) => ({ ...t, by: id as HarnessId }))),
   ].sort((a, b) => a.at - b.at);
-  return { turns, sessions: Object.fromEntries(CLI_IDS.map((id) => [id, cache[id]?.session ?? ""])) };
+  return { turns, sessions: Object.fromEntries(CLI_IDS.map((id) => [id, cache[id]?.session ?? ""])), newest };
 }
 
 const MAX_CHARS = 8000;
@@ -98,11 +113,15 @@ function note(turns: Turn[]): string {
 
 /** How a CLI starts: continuing its own session, or fresh with the conversation so far (or neither). */
 async function cliStart(project: string, id: CliId): Promise<{ resume: boolean; handoff: string }> {
-  const { turns, sessions } = await timeline(project);
+  const { turns, sessions, newest } = await timeline(project);
+  const launches = (await kv.get<Partial<Record<CliId, Launch>>>(LAUNCH_KEY).catch(() => undefined)) ?? {};
+  launches[id] = { project, before: newest[id] ?? "" };
+  await kv.set(LAUNCH_KEY, launches).catch(() => {});
   const mine = turns.findLastIndex((t) => t.by === id);
   const after = turns.slice(mine + 1);
-  // Its own session is the newest work: it carries on exactly where it was.
-  if (mine >= 0 && sessions[id] && !after.length) return { resume: true, handoff: "" };
+  // Its own session is the newest work, and the newest in Linux (what --continue picks): it
+  // carries on exactly where it was.
+  if (mine >= 0 && sessions[id] && sessions[id] === newest[id] && !after.length) return { resume: true, handoff: "" };
   return { resume: false, handoff: note(turns) };
 }
 

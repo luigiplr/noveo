@@ -2,12 +2,6 @@
 // scripts/image-download.test.mjs can prove the hotlink fallback with ordinary Responses.
 
 const MAX_REMOTE_IMAGE_BYTES = 20 * 2 ** 20;
-const IMAGE_PROXY_PATH = "/preview-image";
-
-/** The session-only, same-origin URL a generated app's plain <img> can use. */
-export function imageProxyUrl(url: string): string {
-  return `${IMAGE_PROXY_PATH}?url=${encodeURIComponent(new URL(url).href)}`;
-}
 
 export type RemoteImage = { bytes: Uint8Array; contentType: string; extension: string };
 
@@ -56,7 +50,7 @@ export async function fetchRemoteImage(
     await response.body?.cancel().catch(() => {});
     throw new Error(`The URL returned ${contentType || "an unknown type"}, not an image.`);
   }
-  const tooLarge = () => new Error(`The image is over ${Math.floor(maxBytes / 2 ** 20)} MiB.${maxBytes === MAX_REMOTE_IMAGE_BYTES ? " Use the preview-image proxy for a massive image." : ""}`);
+  const tooLarge = () => new Error(`The image is over ${Math.floor(maxBytes / 2 ** 20)} MiB.`);
   const declared = Number(response.headers.get("content-length") ?? 0);
   if (declared > maxBytes) {
     await response.body?.cancel().catch(() => {});

@@ -313,14 +313,11 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
     // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
     const { FIX_ROUNDS, errorsOf, fixPrompt, writesNeedDiagnostics } = await import("@/diagnostics");
-    performance.mark("factory:verification", { detail: { writeRevision, failedCheckRevision, writes: [...writes] } });
     const needsDiagnostics = () => writesNeedDiagnostics(writes) && failedCheckRevision === writeRevision;
     for (let round = 0; round < FIX_ROUNDS && needsDiagnostics() && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
       writes.clear();
       set({ activity: "checking for problems" });
-      performance.mark("factory:diagnostics:start");
       const d = await diagnose().catch(() => null);
-      performance.measure("factory:diagnostics", "factory:diagnostics:start");
       const errors = d ? errorsOf(d).length : 0;
       if (!d || !errors || controller.signal.aborted) break;
       push({ kind: "meta", id: nextId(), text: `Found ${errors} problem${errors === 1 ? "" : "s"}. Fixing ${errors === 1 ? "it" : "them"}.`, tone: "muted" });
@@ -339,30 +336,20 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     set({ turnNote: null });
     try {
       // Kept in fx's session, the project's conversation (toTerminal below).
-      performance.mark("factory:checkpoint:start");
       chatAgent.savedCheckpoint = await pair.session().checkpoint();
-      performance.measure("factory:checkpoint", "factory:checkpoint:start");
     } catch (e) {
       console.warn("[factory] could not save the chat session", e);
     }
-    performance.mark("factory:journal:start");
     await rec.end();
-    performance.measure("factory:journal", "factory:journal:start");
-    performance.mark("factory:conversation:start");
     await toTerminal();
-    performance.measure("factory:conversation", "factory:conversation:start");
     void import("@/plugins/hooks").then((h) => h.notifyHook("turn:end", { projectId: getState().projectId ?? "default" }));
 
     // The transcript as it renders, with no tool still spinning.
     void kv.set(chatKey("items"), getState().chat.map((c) => (c.kind === "tool" && c.state === "run" ? { ...c, state: "error" } : c)));
     set({ busy: false, activity: "", turnStartedAt: null });
     rest();
-    performance.mark("factory:final-preview:start");
     await show();
-    performance.measure("factory:final-preview", "factory:final-preview:start");
-    performance.mark("factory:snapshot:start");
     const commit = await snapshot(text, lastReply());
-    performance.measure("factory:snapshot", "factory:snapshot:start");
     set((st) => ({ filesRev: st.filesRev + 1 }));
     // A turn that changed files is a checkpoint in the History panel, and its last line in the chat can go back to it.
     if (commit) {

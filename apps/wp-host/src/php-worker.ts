@@ -217,7 +217,11 @@ if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->fil
 
 async function restore(project: string, name: string, data: BackupData, skipUploads: boolean): Promise<RestoreResult> {
   progress("Reading the backup", 0.05);
+  // Each phase's time, in this worker's console: a slow restore says where it was slow.
+  const t0 = performance.now();
+  const lap = (what: string, since: number) => console.info(`[wp] restore: ${what} ${((performance.now() - since) / 1000).toFixed(1)}s`);
   const backup = await readBackup(name, data, { skipUploads });
+  lap("read the backup", t0);
   const dir = await siteDir(project, true);
   let tables = 0;
   let wpVersion = backup.wpVersion;
@@ -230,10 +234,22 @@ async function restore(project: string, name: string, data: BackupData, skipUplo
     progress("Moving the database to SQLite", 0.3);
     php!.writeFile("/tmp/noveo-import.sql", backup.sql);
     php!.writeFile("/tmp/noveo-import.json", JSON.stringify({ sqlPath: "/tmp/noveo-import.sql", fromPrefix: backup.prefix ?? "wp_", toPrefix: "wp_", newUrl: siteUrl, oldUrl: backup.siteUrl ?? backup.homeUrl ?? "" }));
-    const r = await phpRun(php!, { code: IMPORT_SQL_PHP });
+    // The import posts how far into the dump it is (noveo_progress in import-sql.php.ts).
+    const stop = php!.onMessage((data) => {
+      try {
+        const m = JSON.parse(data) as { noveoImport?: string; fraction?: number };
+        if (m.noveoImport === "import") progress("Moving the database to SQLite", 0.3 + 0.35 * (m.fraction ?? 0));
+        else if (m.noveoImport === "addresses") progress("Updating the site's address", 0.66);
+      } catch {}
+    });
+    let r: Awaited<ReturnType<typeof phpRun>>;
+    const t1 = performance.now();
+    try { r = await phpRun(php!, { code: IMPORT_SQL_PHP }); } finally { await stop(); }
+    lap("database", t1);
     const last = r.text.trim().split("\n").pop() ?? "";
-    let out: { tables?: number; failed?: number; errors?: string[]; wpVersion?: string } = {};
+    let out: { tables?: number; failed?: number; errors?: string[]; wpVersion?: string; seconds?: Record<string, number> } = {};
     try { out = JSON.parse(last); } catch { throw new Error(`The database didn't import: ${(r.errors || r.text).slice(-400)}`); }
+    console.info("[wp] restore: database phases", out.seconds, `${out.tables} tables, ${out.failed} failed`, out.errors);
     tables = out.tables ?? 0;
     wpVersion = wpVersion ?? out.wpVersion;
     if (dir) await writeMeta(dir, { user: "noveo" });
@@ -247,16 +263,21 @@ echo json_encode(['tables' => count($GLOBALS['wpdb']->get_col('SHOW TABLES'))]);
     if (dir) await writeMeta(dir, { user: "noveo" });
   }
   progress("Copying files", 0.7);
+  const t2 = performance.now();
   const code: FileEntry[] = [...backup.code].map(([path, d]) => ({ path, data: d }));
   writeUnder(CONTENT, code);
   writeUnder(CONTENT, [...backup.uploads].map(([path, d]) => ({ path, data: d })));
+  lap("copy files", t2);
   progress("Rebuilding styles", 0.9);
   await runPhp(REBUILD_CSS).catch(() => {});
   const active = backup.activePlugins ?? [];
   // Rebooting terminates this worker. Drain the OPFS journal first, or a large restore can
   // reopen with random plugin/theme files still missing even though MEMFS had them all.
   progress("Saving your site", 0.95);
+  const t3 = performance.now();
   await siteMount?.flush();
+  lap("save to storage", t3);
+  lap("total", t0);
   progress("Ready", 1);
   return {
     files: code,

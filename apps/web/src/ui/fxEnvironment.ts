@@ -15,7 +15,6 @@ const FX_ENVIRONMENT = `# This machine
 - ${LOGS_GUIDE}
 - The network works as usual: \`bun add <pkg>\` (bun is the package manager; \`npm\`, \`pnpm\` and \`yarn\` map onto it; JSR as \`bun add @jsr/<scope>__<name>\`), \`curl\`, \`git\` and \`fetch()\` take ordinary https:// addresses. There is no Node: run scripts with \`bun\` (\`bun script.js\`, \`bun -e\`), and a package's CLI with \`bun --bun <bin>\` or \`bunx\`. Prefer what is installed. A site that blocks browser requests fails with one line saying so; don't retry it.
 - This Linux is small: emulated in a browser tab, with a few CPUs and about 2 GB of memory shared with the dev server, no GPU and no display (\`nproc\`, \`free -m\`). Don't run browsers or browser automation (Playwright, Puppeteer, Chromium), Docker, emulators or a production build (\`next build\`) to check your work: they don't fit, or take many minutes. Check with the preview (curl it), the logs and a type check of what you changed, one command at a time, and never start a second dev server.
-- Prefer local images over third-party hotlinks. Download ordinary images (up to 20 MiB) into the project (public/images/ in Next.js; the kind's guide says where elsewhere) and use the local file; this keeps working after deployment. A paired Noveo Relay routes that download through the visitor's computer, which also avoids Referer-based hotlink blocks. For a massive image over 20 MiB, /preview-image?url=... is a session-only proxy fallback for a plain <img>, up to 100 MiB.
 
 ## Noveo's tools
 

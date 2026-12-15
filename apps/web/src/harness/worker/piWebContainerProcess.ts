@@ -26,6 +26,7 @@ async function prompt(command) {
     const model = command.provider ? modelRuntime.getModel(command.provider, command.model) : available[0];
     const created = await createAgentSession({ sessionManager: SessionManager.inMemory(process.cwd()), model, modelRuntime });
     session = created.session;
+    await session.bindExtensions({ mode: "json" });
     session.subscribe(send);
   }
   let code = 0;
@@ -53,8 +54,10 @@ process.stdin.on("end", () => session?.dispose());
 `;
 
 const MOCK = `import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
 createServer((req, res) => {
   let body = ""; req.on("data", (c) => body += c); req.on("end", () => {
+    writeFileSync(".noveo/last-request.json", JSON.stringify({ url: req.url, headers: req.headers, body }));
     res.writeHead(200, { "content-type": "text/event-stream" });
     const chunk = (content) => JSON.stringify({ id: "mock", object: "chat.completion.chunk", created: 1, model: "mock", choices: [{ index: 0, delta: content, finish_reason: null }] });
     res.write("data: " + chunk({ role: "assistant" }) + "\\n\\n");
@@ -82,8 +85,7 @@ async function boot() {
   installing ??= (async () => {
     const cached = await kv.get<Uint8Array>(SNAPSHOT_KEY).catch(() => undefined);
     if (cached) {
-      await container.mount(gunzipSync(cached));
-      console.log("[pi-worker] restored SDK files", await container.fs.readdir(".noveo"));
+      await container.mount(gunzipSync(cached), { mountPoint: ".noveo" });
       return;
     }
     await container.mount({
@@ -101,7 +103,6 @@ async function boot() {
     const code = await process.exit;
     if (code !== 0) throw new Error(`Could not install Pi in WebContainer (${code})`);
     await kv.set(SNAPSHOT_KEY, gzipSync(await container.export(".noveo", { format: "binary" }), { level: 6 }));
-    console.log("[pi-worker] snapshot saved", (await kv.get<Uint8Array>(SNAPSHOT_KEY))?.byteLength);
   })().catch((error) => { installing = undefined; throw error; });
   await installing;
   return container;
@@ -139,7 +140,7 @@ export type PiWorkerOptions = {
   mock?: boolean;
 };
 
-export type PiWorkerProcess = { output: ReadableStream<Uint8Array>; close: () => void; ended: Promise<End> };
+export type PiWorkerProcess = { output: ReadableStream<Uint8Array>; close: () => void; ended: Promise<End>; request?: Promise<string> };
 
 function write(command: Record<string, unknown>) {
   if (!runner) throw new Error("Pi worker is not running");
@@ -192,7 +193,7 @@ export async function spawnPiWebContainer(options: PiWorkerOptions): Promise<PiW
     "models.json": { file: { contents: JSON.stringify({ providers: options.providers ?? {} }, null, 2) } },
   };
   if (options.env.ANTHROPIC_OAUTH_TOKEN) {
-    agent["settings.json"] = { file: { contents: JSON.stringify({ extensions: [`${SDK}/node_modules/pi-claude-pro`] }, null, 2) } };
+    agent["settings.json"] = { file: { contents: JSON.stringify({ extensions: [`${SDK}/node_modules/pi-claude-pro`], warnings: { anthropicExtraUsage: false } }, null, 2) } };
   }
   await container.mount({
     ...treeOf(await liveFiles()),
@@ -210,7 +211,12 @@ export async function spawnPiWebContainer(options: PiWorkerOptions): Promise<PiW
     env: { ...options.env, PI_CODING_AGENT_DIR: AGENT_DIR, PI_OFFLINE: "1", PI_SKIP_VERSION_CHECK: "1" },
     ...selected,
   });
-  return { output, close: () => write({ type: "abort" }), ended: turn.ended };
+  return {
+    output,
+    close: () => write({ type: "abort" }),
+    ended: turn.ended,
+    ...(options.mock ? { request: turn.ended.then(() => container.fs.readFile(".noveo/last-request.json", "utf8")) } : {}),
+  };
 }
 
 /** A new conversation in the same long-lived worker, without a restart or reinstall. */

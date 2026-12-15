@@ -396,7 +396,30 @@ async function acquireSlot(m: DiskManifest, status: Status) {
   throw new DiskInUseError(held);
 }
 
+/**
+ * Settles once boot has put its project on the disk: a project made or opened before then (a
+ * first visit that starts with New project or a backup) waits for it instead of reaching a
+ * machine that isn't there. A failed boot rejects the waiters; a later boot starts a new wait.
+ */
+let diskReady = settleable();
+function settleable() {
+  let resolve!: () => void, reject!: (e: unknown) => void;
+  const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
 export async function bootLinux(status: Status) {
+  try {
+    await bootLinuxOnce(status);
+  } catch (e) {
+    diskReady.reject(e);
+    diskReady = settleable();
+    throw e;
+  }
+}
+
+async function bootLinuxOnce(status: Status) {
   if (!crossOriginIsolated) throw new Error("The page is not cross-origin isolated (COOP/COEP headers missing).");
   status("booting", "Linux (unkernel)");
   bootT0 = performance.now();
@@ -516,6 +539,7 @@ export async function bootLinux(status: Status) {
   // The project this tab opens: its files onto this disk (src/projects.ts).
   status("booting", "project");
   await openAtBoot(status);
+  diskReady.resolve();
   // Next.js projects only: another kind's project (src/frameworks.ts) has no use for it.
   await keepConfig();
   // The panel's pages take their WebSocket from here (the bridge injects the shim that
@@ -1406,6 +1430,7 @@ export async function listProjects(): Promise<Project[]> {
 
 /** Takes project `id` for this tab and puts its files on the disk; the one open before is saved and let go. */
 async function openHere(id: string) {
+  await diskReady.promise;
   if (id === openId) return;
   if (saving) await saving.catch(() => {});
   if (openId) await saveOpen();

@@ -327,6 +327,23 @@ function hostTools(browser: FxAgentHostTool[], ui: AgentUi, images: ImagePlace, 
       },
     },
     {
+      name: "write_files",
+      description: "Creates or replaces several independent files atomically, one entry per file. Prefer this over repeated write_file calls when writing multiple files.",
+      idempotent: true,
+      inputSchema: {
+        type: "object",
+        properties: { files: { type: "array", minItems: 2, maxItems: 50, items: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] } } },
+        required: ["files"],
+      },
+      async execute({ files }: { files: { path: string; content: string }[] }) {
+        for (const { path, content } of files) {
+          await save(path, content);
+          ui.changed(path);
+        }
+        return `wrote ${files.length} files: ${files.map((f) => f.path).join(", ")}`;
+      },
+    },
+    {
       name: "edit_file",
       description: "Replaces one exact occurrence of old_text with new_text in a file.",
       idempotent: false,

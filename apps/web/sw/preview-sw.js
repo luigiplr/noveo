@@ -11,7 +11,9 @@
 //    asset host's big Wasm (DuckDB's, ffmpeg's; sw/images-sw.js).
 // 3. The packed CLI harnesses (sw/harness-sw.js), from the asset host too, kept so installing one
 //    again reads nothing from the network, and warmed when the page says it is idle.
-// 4. The app's shell (sw/shell-sw.js): its hashed files and its page, kept so it opens offline,
+// 4. The preview's calls to other sites (sw/cors-sw.js): tried as the browser would, and through
+//    the extension or the paired Relay when the browser blocks them (no CORS grant).
+// 5. The app's shell (sw/shell-sw.js): its hashed files and its page, kept so it opens offline,
 //    and files shared to the installed app, kept for its page.
 //
 // A new version takes over at once: it skips waiting and claims the open pages, as before.
@@ -19,6 +21,7 @@
 import "../src/download/core.js"; // globalThis.noveoDownload, the download code the page uses too
 import { decompress } from "fzstd";
 import { factoryWindow, rootOfPreview, viaPage } from "./bridge-sw.js";
+import { corsFetch, findPreviewClients, notePreviewNavigation } from "./cors-sw.js";
 import { createDisk } from "./disk-sw.js";
 import { createHarness } from "./harness-sw.js";
 import { createImages, createLargeFiles, IMAGES } from "./images-sw.js";
@@ -36,9 +39,9 @@ const images = createImages(); // the kernel and fx's Wasm (sw/images-sw.js)
 const largeFiles = createLargeFiles(); // the asset host's big Wasm (sw/images-sw.js)
 
 const router = createRouter({
+  previewCors: ({ event }) => corsFetch(event, factoryWindow),
   preview: ({ request, url }) => viaPage(request, url, "preview-request"),
   instant: ({ request, url }) => viaPage(request, url, "instant-request"),
-  imageProxy: ({ request, url }) => viaPage(request, url, "image-proxy-request"),
   previewRoot: ({ event, url }) => rootOfPreview(event, url, (e) => (shellFile(e.request, url) ? shell.shellFileFetch(e) : fetch(e.request))),
   disk: ({ request, url }) => disk.diskFetch(request, url),
   image: images,
@@ -48,7 +51,10 @@ const router = createRouter({
   shellFile: ({ event }) => shell.shellFileFetch(event),
   shellPage: ({ event }) => shell.shellPageFetch(event),
 }, assets);
+// Before the Router: which frames are the preview's (sw/cors-sw.js).
+self.addEventListener("fetch", notePreviewNavigation);
 router.addFetchListener();
+void findPreviewClients().catch(() => {});
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil((async () => {
