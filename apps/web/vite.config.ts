@@ -209,11 +209,11 @@ export default defineConfig(({ command }) => ({
   preview: { headers: isolation, port: 4173, strictPort: true },
   // The Aperture host only under `pnpm dev` (Settings fills it in); a build never carries a tailnet name.
   define: { __DEV_PORT__: JSON.stringify(command === "serve" ? process.env.PORT ?? "" : ""), __APERTURE__: JSON.stringify(command === "serve" && Boolean(aperture)), __APERTURE_HOST__: JSON.stringify(command === "serve" && aperture ? new URL(aperture).host : "") },
-  // libfx, unkernel, @rolldown/browser, jSquash and Pyodide find their .wasm next to their entry (`new URL(..., import.meta.url)`):
+  // libfx, unkernel, @rolldown/browser, jSquash and Pyodide find their .wasm (ffmpeg.wasm its worker) next to their entry (`new URL(..., import.meta.url)`):
   // keep them out of the dependency pre-bundle so none is moved away from it.
   // Shiki and its Monaco bridge share one copy of vscode-textmate (its INITIAL state must be
   // the same object the grammars were built with), so they're pre-bundled together.
-  optimizeDeps: { exclude: ["libfx", "unkernel", "@electric-sql/pglite", "@tsrs/wasm", "@rolldown/browser", "@jsquash/avif", "@jsquash/jpeg", "@jsquash/oxipng", "@jsquash/resize", "@jsquash/webp", "pyodide"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/monaco > @shikijs/vscode-textmate"] },
+  optimizeDeps: { exclude: ["libfx", "unkernel", "@electric-sql/pglite", "@tsrs/wasm", "@rolldown/browser", "@jsquash/avif", "@jsquash/jpeg", "@jsquash/oxipng", "@jsquash/resize", "@jsquash/webp", "pyodide", "@ffmpeg/ffmpeg"], include: ["shiki", "shiki/engine/javascript", "@shikijs/monaco", "@shikijs/monaco > @shikijs/vscode-textmate"] },
   // The site's pages (app/plugins) read the extension manifest, which uses semver, a CommonJS
   // package: dev's server-side module runner can't run it raw, so it's pre-bundled there too.
   environments: { rsc: { optimizeDeps: { include: ["semver/functions/satisfies.js", "semver/functions/valid.js", "semver/ranges/valid.js", "semver/functions/rcompare.js"] } } },

@@ -1,4 +1,4 @@
-// Binary project files for the media tools (optimize_images, make_pdf, run_python): read and
+// Binary project files for the media tools (optimize_images, convert_media, make_pdf, run_python): read and
 // written whole through the guest, and globs matched against the project's file list.
 import { minimatch } from "minimatch";
 import { guestExec, listFiles, writeFile } from "@/linux";

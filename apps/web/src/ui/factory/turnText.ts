@@ -40,6 +40,7 @@ export function doing(name: string, input: Record<string, unknown>): string | nu
     case "query_data": return "querying data files";
     case "generate_image": return "making an image";
     case "optimize_images": return "optimizing images";
+    case "convert_media": return `converting ${s("path")}`;
     case "make_pdf": return "making a PDF";
     case "run_python": return "running Python";
     case "diff_since": return "looking at what changed";
