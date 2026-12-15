@@ -94,13 +94,15 @@ export type DeployContext = {
   site?: Site;
   /** Variables the host gets (the project's secrets and DATABASE_URL, ./envVars): never logged, never in an uploaded file. */
   env: Record<string, string>;
+  /** A Turnstile token, for a free account's first publish of a new noveo.site name (./noveo.ts). */
+  human?: string;
 };
 
 export type DeployOutcome = { url: string; id?: string; dashboard?: string; mode?: string };
 
 export class DeployError extends Error {
-  /** `code` "drops": a production migration drops data and waits for a yes (./data.ts). */
-  constructor(message: string, readonly hint?: string, readonly code?: "drops") {
+  /** `code` "drops": a production migration drops data and waits for a yes (./data.ts). "human": a new noveo.site needs the Turnstile check (./noveo.ts). */
+  constructor(message: string, readonly hint?: string, readonly code?: "drops" | "human") {
     super(message);
   }
 }

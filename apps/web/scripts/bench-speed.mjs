@@ -96,6 +96,7 @@ if (!["both", "factory", "claude"].includes(RUNNER)) throw new Error("--runner m
 const HEADED = process.argv.includes("--headed");
 const TIMEOUT = Number(process.env.BENCH_TIMEOUT_MS ?? 180_000);
 const results = [];
+const debug = (text) => { if (process.env.BENCH_DEBUG) console.log(`  ${text}`); };
 const round = (ms) => Math.round(ms);
 const elapsed = (start) => round(performance.now() - start);
 async function within(promise) {
@@ -110,6 +111,7 @@ async function within(promise) {
 async function factoryRun(browser, run) {
   const startedAt = Date.now();
   const page = await browser.newPage();
+  page.setDefaultTimeout(30_000);
   const requests = [];
   const pending = new Map();
   const responseReads = [];
@@ -145,10 +147,12 @@ async function factoryRun(browser, run) {
     if (item) { item.finishedAt = performance.now(); item.error = request.failure()?.errorText; }
   });
   try {
-    await page.goto(`${BASE}/app?intro=0`);
+    debug(`opening ${BASE}`);
+    await page.goto(`${BASE}/app?intro=0`, { timeout: 60_000 });
     const bootAt = performance.now();
     await page.waitForFunction(() => window.factory?.state.phase === "ready" && window.factory.state.linuxReady, null, { timeout: 600_000 });
     const bootMs = elapsed(bootAt);
+    debug(`Linux ready in ${bootMs} ms`);
     // Let the preview settle, but do not include one-time Linux or Turbopack startup in the turn.
     const instant = process.env.BENCH_LANE === "instant";
     if (!instant) await page.waitForFunction(() => window.factory?.turboReady, null, { timeout: 600_000 });
@@ -176,6 +180,7 @@ async function factoryRun(browser, run) {
       setHarnessState({ all: "fx", byProject: {} });
       return { preset: window.factory.state.settings.preset, model: window.factory.state.settings.model, effort: window.factory.state.settings.effort };
     });
+    debug(`preview ready; sending the ${TASK_ID} task`);
     const sendStartedAt = performance.now();
     const turn = await within(page.evaluate(async ({ prompt }) => {
       const f = window.factory;
@@ -226,6 +231,7 @@ async function factoryRun(browser, run) {
     const contents = await page.evaluate(async (paths) => Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await window.factory.readFile(path)]))), CHECKS.map((check) => check.path));
     const test = TEST_FILE ? await page.evaluate(async (file) => window.factory.exec(`bun test ${JSON.stringify(file)}`, 120_000), TEST_FILE) : null;
     const errors = validate(contents, test);
+    debug(`turn settled in ${turn.totalMs} ms`);
     await Promise.all(responseReads);
     const network = requests.map((request) => ({
       url: new URL(request.url).pathname,
@@ -263,6 +269,7 @@ async function claudeRun(run, model) {
   ];
   const start = performance.now();
   let firstTextAt, firstToolAt, initAt, result;
+  const tools = [];
   let stdout = "", stderr = "", buffer = "";
   const child = spawn(process.env.CLAUDE_BIN ?? "claude", args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
   const timer = setTimeout(() => child.kill("SIGTERM"), TIMEOUT);
@@ -280,7 +287,10 @@ async function claudeRun(run, model) {
       if (event.type === "system" && event.subtype === "init") initAt ??= now;
       if (event.type === "stream_event" && event.event?.type === "content_block_delta" && event.event.delta?.type === "text_delta") firstTextAt ??= now;
       if (event.type === "assistant") {
-        for (const block of event.message?.content ?? []) if (block.type === "tool_use") firstToolAt ??= now;
+        for (const block of event.message?.content ?? []) if (block.type === "tool_use") {
+          firstToolAt ??= now;
+          tools.push({ name: block.name, atMs: round(now - start) });
+        }
       }
       if (event.type === "result") result = event;
     }
@@ -312,6 +322,8 @@ async function claudeRun(run, model) {
     models: Object.keys(result?.modelUsage ?? {}),
     costUsd: result?.total_cost_usd ?? null,
     usage: result?.usage ?? null,
+    modelUsage: result?.modelUsage ?? null,
+    tools,
     correct: errors.length === 0,
     actual: contents[FILE],
     validation: errors,
@@ -322,6 +334,7 @@ async function claudeRun(run, model) {
 }
 
 async function main() {
+  if (process.env.BENCH_PRESET === "anthropic" && !process.env.BENCH_API_KEY) throw new Error("BENCH_PRESET=anthropic needs BENCH_API_KEY");
   const output = new URL("../.speed-results", import.meta.url);
   await mkdir(output, { recursive: true });
   let browser;

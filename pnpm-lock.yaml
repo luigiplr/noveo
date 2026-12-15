@@ -333,6 +333,9 @@ importers:
       '@jsquash/webp':
         specifier: 1.5.0
         version: 1.5.0
+      '@marsidev/react-turnstile':
+        specifier: 1.6.4
+        version: 1.6.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -1688,6 +1691,12 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [glibc]
+
+  '@marsidev/react-turnstile@1.6.4':
+    resolution: {integrity: sha512-9LTY0dx3Sm+R3vzDeTQB10qc7Nf1gRntUMJUO0pGjJcwuA7+7qQtX3jyVjtkzExWLAPI+QZlmNwSq/aLPl3iig==}
+    peerDependencies:
+      react: ^17.0.2 || ^18.0.0 || ^19.0
+      react-dom: ^17.0.2 || ^18.0.0 || ^19.0
 
   '@mixmark-io/domino@2.3.0':
     resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
@@ -8007,6 +8016,11 @@ snapshots:
 
   '@libfx/libfx-linux-x64-gnu@0.0.20':
     optional: true
+
+  '@marsidev/react-turnstile@1.6.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@mixmark-io/domino@2.3.0': {}
 

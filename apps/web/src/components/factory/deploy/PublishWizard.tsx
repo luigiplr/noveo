@@ -50,6 +50,7 @@ import { AgentHandoff } from "./AgentHandoff";
 import { ConnectedRow, ConnectForm, useCredential } from "./Connect";
 import { LaunchBand } from "./LaunchBand";
 import { Logo } from "./Logo";
+import { HumanCheck, useHumanGate } from "./HumanCheck";
 import { NoveoAccountRow } from "./NoveoTarget";
 import { BridgePanel, DatabaseRow } from "./publishRows";
 import { Qr } from "./SitesCard";
@@ -181,6 +182,9 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
   const otherRun = runStatus === "running" && runProject !== projectId ? projects.find((p) => p.id === runProject)?.name ?? "Another project" : null;
 
   const security = useSecurityGate(projectId, open && step === "address" && hosting);
+  // A free account's first publish of a new noveo.site name passes Turnstile first (./HumanCheck).
+  const gate = useHumanGate(open && step === "address" && host === "noveo" && !!account && !fixture);
+  const [human, setHuman] = useState<string | null>(null);
   // A WordPress project pushes the folders ticked here (src/deploy/wordpress.ts).
   const folders = useCodeFolders(open && kind === "wordpress" && linuxReady);
   const [pick, setPick] = useState<string[]>([]);
@@ -197,6 +201,8 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
   const link = t.liveSite ? (wpSite ?? "") : `https://${t.hostname(clean, lastRec && liveOf(lastRec), env)}`;
   // A second site under a name another site uses, on a host where names are one site each.
   const taken = !siteId && host !== "vercel" && !t.liveSite && !!sites?.some((x) => x.provider === host && x.name === clean);
+  const checkSiteKey = host === "noveo" && gate?.siteKey && !gate.names.has(clean) ? gate.siteKey : null;
+  const gateLoading = host === "noveo" && !!account && !fixture && gate === null;
 
   const choose = (h: ProviderId) => { setHost(h); setNotice(null); setToken(false); setName(nameForNew(h, env)); };
   const next = async () => {
@@ -227,7 +233,10 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
     }
     setSeen(null);
     setStep("running");
-    void publishSite(projectId, id, { projectName, ...(t.liveSite ? { pick } : {}) });
+    // A token passes once: the next try shows the check again.
+    const token = checkSiteKey ? human : null;
+    setHuman(null);
+    void publishSite(projectId, id, { projectName, ...(t.liveSite ? { pick } : {}), ...(token ? { human: token } : {}) });
   };
   const again = (allowDrops: boolean) => { setSeen(null); void publishSite(projectId, siteId!, { projectName, allowDrops, ...(t.liveSite ? { pick } : {}) }); };
   const askFx = async () => {
@@ -238,6 +247,8 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
 
   const failed = step === "running" && run?.status === "error";
   const drops = failed && run?.error?.code === "drops";
+  // The Turnstile check didn't pass (or expired): it shows again on the address step.
+  const humanFailed = failed && run?.error?.code === "human";
   const signingIn = step === "connect" && !blocked;
   const bandMode = notice ? "signin" : step === "connect" ? (blocked ? "bridge" : "signin") : step === "running" ? (failed ? "error" : "launch") : step === "live" ? "done" : "idle";
   const trio = notice ? noticeTrio(notice.warning) : signingIn ? connectTrio(t) : undefined;
@@ -376,6 +387,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
                     <span className="min-w-0 flex-1 truncate font-mono text-xs">{link}</span>
                   </div>
                   {taken && <p className="text-xs text-destructive">Another site here uses that name. Pick another.</p>}
+                  {checkSiteKey && !taken && <HumanCheck siteKey={checkSiteKey} onToken={setHuman} />}
                   <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="flex items-center gap-1.5 text-ui text-muted-foreground hover:text-foreground">
                     <ChevronRight className={cn("size-3.5 transition-transform", more && "rotate-90")} /> More settings
                   </button>
@@ -405,7 +417,7 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
             <DialogFooter className="flex-row justify-between">
               {test || resume ? <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button> : <Button variant="ghost" onClick={() => setStep(ready && host !== "noveo" && !tokenHost && !t.liveSite ? "where" : "connect")}>Back</Button>}
               {!(hosting && security.blocked) && (
-                <Button onClick={() => void go()} disabled={waitingLinux || !!otherRun || (hosting && security.checking) || (!t.liveSite && (!clean || taken)) || (!!t.liveSite && !pick.length)}>
+                <Button onClick={() => void go()} disabled={waitingLinux || !!otherRun || (hosting && security.checking) || (!t.liveSite && (!clean || taken)) || (!!t.liveSite && !pick.length) || gateLoading || (!!checkSiteKey && !human)}>
                   {(waitingLinux || (hosting && security.checking)) && <Spinner />}
                   {waitingLinux ? "Starting Linux…" : hosting && security.checking ? "Checking…" : t.liveSite ? `Push ${pick.length} folder${pick.length === 1 ? "" : "s"}` : test ? "Make the test link" : lastRec && liveOf(lastRec) ? "Update" : "Put it online"}
                 </Button>
@@ -433,6 +445,8 @@ export function PublishWizard({ open, onOpenChange, add = false, test = false, r
                   <Button variant="ghost" onClick={() => setStep("address")}>Back</Button>
                   {drops ? (
                     <Button variant="destructive" onClick={() => again(true)}>Delete and go on</Button>
+                  ) : humanFailed ? (
+                    <Button onClick={() => setStep("address")}>Check again</Button>
                   ) : (
                     <>
                       <Button variant="outline" onClick={() => void askFx()}>Ask fx to fix it</Button>

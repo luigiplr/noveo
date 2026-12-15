@@ -11,7 +11,7 @@ import { kv } from "@/ui/kv";
 import { getState as factoryState, onFactory } from "@/ui/factory";
 import { getCollab, onCollab, sharedDoc } from "@/collab/session";
 import {
-  addReply, createThread, deleteReply, deleteThread, markAgent, reopen, resolve, sane,
+  AGENT, addReply, createThread, deleteReply, deleteThread, markAgent, numbers, reopen, resolve, sane,
   type AgentMark, type Anchor, type Author, type Thread,
 } from "./model";
 import type { CommentsMap } from "./ydoc";
@@ -156,10 +156,42 @@ export function post(text: string): string | null {
   if (!d) return null;
   const th = createThread(d.anchor, me(), text);
   if (!th) return null;
-  if (doc) { const x = doc; x.ydoc.transact(() => x.y.putThread(x.map, th), ORIGIN); }
-  else { set({ threads: [...state.threads, th] }); save(); }
+  insert(th);
   set({ draft: null, open: th.id });
   return th.id;
+}
+
+function insert(th: Thread) {
+  if (doc) { const x = doc; x.ydoc.transact(() => x.y.putThread(x.map, th), ORIGIN); }
+  else { set({ threads: [...state.threads, th] }); save(); }
+}
+
+// --- the agent's own writes (src/tools/comments.ts) -----------------------------------------------
+
+/** A thread by its id or its number ("3", "#3"), as the agent names it. */
+export function threadByRef(ref: string): Thread | null {
+  const r = ref.trim().replace(/^#/, "");
+  const byId = state.threads.find((t) => t.id === r);
+  if (byId) return byId;
+  if (!/^\d+$/.test(r)) return null;
+  const n = Number(r);
+  for (const [id, k] of numbers(state.threads)) if (k === n) return state.threads.find((t) => t.id === id) ?? null;
+  return null;
+}
+
+/** The agent answers on a thread, and may mark it addressed (a person still resolves it). */
+export function agentReply(id: string, text: string, addressed: boolean) {
+  update(id, (t) => {
+    const next = text.trim() ? addReply(t, AGENT, text) : t;
+    return addressed ? markAgent(next, "addressed", AGENT.id) : next;
+  });
+}
+
+/** The agent pins a note of its own. */
+export function agentPost(anchor: Anchor, text: string): Thread | null {
+  const th = createThread(anchor, AGENT, text);
+  if (th) insert(th);
+  return th;
 }
 
 /** A posted thread's anchor learned its source location after it was posted. */
@@ -179,7 +211,7 @@ export function removeThreadById(id: string) {
 }
 
 /** "You" for your own, else the name they gave. */
-export const nameOf = (id: string, name: string) => (id === meId() ? "You" : name || "Someone");
+export const nameOf = (id: string, name: string) => (id === meId() ? "You" : id === AGENT.id ? "Agent" : name || "Someone");
 
 // --- following the project and the session -------------------------------------------------------------
 let started = false;

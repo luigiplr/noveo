@@ -154,7 +154,8 @@ async function afterLive(ctx: DeployContext, site: Site, url: string): Promise<D
   return checkLive(ctx, url).catch(() => undefined);
 }
 
-export type PublishOpts = { projectName: string; auto?: boolean; hash?: string; pick?: string[]; allowDrops?: boolean };
+/** `human`: a Turnstile token from Publish, for a new noveo.site name (./noveo.ts). */
+export type PublishOpts = { projectName: string; auto?: boolean; hash?: string; pick?: string[]; allowDrops?: boolean; human?: string };
 
 /**
  * Publishes the project's current files to one of its sites: the security check is the caller's
@@ -171,6 +172,7 @@ export function publishSite(projectId: string, siteId: string, opts: PublishOpts
     return execute({ projectId, projectName: opts.projectName, site, provider: site.provider, action: "deploy", auto: opts.auto, pick }, async (ctx, cred) => {
       // A live site keeps its own settings, and a WordPress push has no variables or database.
       const hosting = target.host && !target.liveSite;
+      ctx.human = opts.human;
       if (hosting) await withEnv(ctx, site);
       // Taken before the files are read: a change made during the deploy makes it stale.
       const hash = hosting ? opts.hash ?? (await deployKey(await ctx.guest.fingerprint?.().catch(() => undefined), ctx.env)) : undefined;

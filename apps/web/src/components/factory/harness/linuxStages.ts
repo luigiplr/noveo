@@ -27,7 +27,9 @@ export function useLinuxStage(active: boolean): { stage: LinuxStage; downloading
     let stage: LinuxStage = "download", downloading = false;
     const feed = (line: string) => {
       const s = stageOf(line);
-      if (s === "download" && /\d+% of/.test(line)) downloading = true;
+      // Only a fetch before the kernel starts (the bake's snapshot) is a download: the kernel's own
+      // "% of" lines come later, as it streams into its compile (from the browser's cache once fetched).
+      if (s === "download" && stage === "download" && /\d+% of/.test(line)) downloading = true;
       if (s && ORDER.indexOf(s) > ORDER.indexOf(stage)) stage = s;
     };
     for (const l of bootLog()) feed(l);

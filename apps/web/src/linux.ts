@@ -401,7 +401,7 @@ export async function bootLinux(status: Status) {
   status("booting", "Linux (unkernel)");
   bootT0 = performance.now();
   bootNote(`unkernel: ${navigator.hardwareConcurrency} host threads, cross-origin isolated`);
-  cfg = await bootConfig(); // the defaults, with the memory of the project this tab opens
+  cfg = await bootConfig(); // the defaults, with the own settings of the project this tab opens
   setBootedConfig(cfg);
   const cpus = cpusOf(cfg);
   bootNote(`settings: ${cfg.cpus === "auto" ? `${cpus} CPUs (auto)` : `${cpus} CPUs`}, ${cfg.memoryMiB} MiB, JIT ${cfg.jit ? "on" : "off"}, swap ${cfg.swap}${cfg.snapshots ? "" : ", no snapshots"}`);
@@ -741,7 +741,7 @@ async function waitUp(ms: number): Promise<"up" | "exited" | "timeout"> {
 // Freed pages are not wiped, so removing them later would not be enough.
 let secretsInMemory = false;
 /** Called before secrets are written into the guest: snapshots stop for the rest of this boot. */
-export const holdSnapshots = () => { secretsInMemory = true; };
+export const holdSnapshots = () => { if (!secretsInMemory) bootNote("snapshots paused until Linux restarts: a key is in its memory"); secretsInMemory = true; };
 
 function keepSnapshot(m: DiskManifest) {
   let full = 0;
@@ -1150,7 +1150,7 @@ cd ${APP_DIR} && find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .ne
 // and which save of it (its `rev`), so a disk that is behind the saved files is never saved over
 // them (the project was opened and changed in another tab since).
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; workdir?: string; wp?: projects.ProjectMeta["wp"]; memoryMiB?: projects.ProjectMeta["memoryMiB"]; folder?: string };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; current: boolean; elsewhere: boolean; kind?: projects.ProjectKind; workdir?: string; wp?: projects.ProjectMeta["wp"]; memoryMiB?: projects.ProjectMeta["memoryMiB"]; linux?: projects.ProjectMeta["linux"]; folder?: string };
 
 // A WordPress project (src/wp/) is a site's code, previewed by the WordPress host rather than
 // next dev: while one is open next dev is stopped and its watchdog rests, and the factory's

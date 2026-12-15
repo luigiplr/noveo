@@ -25,12 +25,17 @@ export type Peer = Person & {
   pointer: { x: number; y: number } | null;
   following: number | null;
   typing: boolean;
+  /** The element they picked in the preview to edit, while they have one. */
+  pick: PeerPick | null;
   /** What their tab's agent is doing, while it runs a turn ("editing app/page.jsx"). */
   doing: string | null;
   link: PeerLink | null;
   /** The model they would run asks on, by name: never a key. */
   ai: { model: string; provider: string } | null;
 };
+
+/** An element someone picked in the preview: its page, a selector for it (src/comments/anchor.ts), and when. */
+export type PeerPick = { route: string; selector: string; label: string; at: number };
 
 export type OwnerAi = { model: string; provider: string; sharing: boolean };
 
@@ -139,8 +144,8 @@ export async function stopSharing() { await room?.stopSharing(); }
 /** A guest leaves: the session's project closes here, or stays as a copy of their own. */
 export async function leave(keepCopy: boolean) { await room?.leave(keepCopy); }
 
-/** Sets one field of your presence (the pointer, the open file, typing). */
-export function present(field: "pointer" | "file" | "typing", value: unknown) { room?.present(field, value); }
+/** Sets one field of your presence (the pointer, the open file, typing, your pick). */
+export function present(field: "pointer" | "file" | "typing" | "pick", value: unknown) { room?.present(field, value); }
 
 /** The owner offers their AI to everyone in the room (on by default when they have one). */
 export function shareAi(on: boolean) { room?.shareAi(on); }

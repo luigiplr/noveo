@@ -2,13 +2,14 @@
 // layout and image, each a control over its Tailwind classes. A change shows on the page at once
 // and is written into the source (src/ui/design/session.ts); what can't be written is offered to
 // the agent. Loaded with the picker, over the preview.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import AlignCenter from "lucide-react/icons/text-align-center";
 import AlignJustify from "lucide-react/icons/text-align-justify";
 import AlignLeft from "lucide-react/icons/text-align-start";
 import AlignRight from "lucide-react/icons/text-align-end";
 import ArrowDown from "lucide-react/icons/arrow-down";
 import ArrowRight from "lucide-react/icons/arrow-right";
+import Check from "lucide-react/icons/check";
 import ChevronRight from "lucide-react/icons/chevron-right";
 import CornerDownRight from "lucide-react/icons/corner-down-right";
 import MessageSquare from "lucide-react/icons/message-square";
@@ -29,6 +30,8 @@ import { deselect } from "@/ui/inspect";
 import { cn } from "@/ui/utils";
 import { ColorField, CommitInput, Row, Section, SpacingBox, StepInput, ValueSelect } from "./controls";
 import { Spinner } from "@/components/ui/spinner";
+import { useCollab, type Peer } from "@/collab/session";
+import { routeOf, selectorOf } from "@/comments/anchor";
 
 /** Why a change stays on the page and goes to the agent, in a few words. */
 const WHY: Record<EditError, string> = {
@@ -42,17 +45,46 @@ const WHY: Record<EditError, string> = {
 
 /** The panel's width (17.5rem) and its gap from the edge, in px. */
 const PANEL_PX = 296;
+/** Docked beside the preview once the two together are at least this wide (the preview keeps ~480px). */
+const DOCK_PX = 760;
 const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 const label = (v: string) => (v === "DEFAULT" ? "Base" : v);
 const opts = (vs: string[], extra: string[] = []) => [...vs, ...extra.filter((e) => !vs.includes(e))].map((v) => [v, label(v)] as [string, string]);
 
-export default function DesignPanel() {
+export default function DesignPanel({ row }: { row: RefObject<HTMLElement | null> }) {
   const d = useDesign();
+  const docked = useWide(row, DOCK_PX);
   if (!d) return null;
-  return <Panel d={d} />;
+  return <Panel d={d} docked={docked} />;
 }
 
-function Panel({ d }: { d: DesignView }) {
+/** Whether the element is at least `min` px wide, followed as it resizes. */
+function useWide(ref: RefObject<HTMLElement | null>, min: number): boolean {
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- it measures the pane, before paint
+    setWide(el.clientWidth >= min);
+    const ro = new ResizeObserver(([e]) => setWide((e?.contentRect.width ?? 0) >= min));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, min]);
+  return wide;
+}
+
+/** Someone else in a shared session who picked this element before you did, or null. */
+function useEditor(el: HTMLElement): Peer | null {
+  const peers = useCollab((s) => s.peers);
+  if (peers.length < 2) return null;
+  let route = "/";
+  try { route = routeOf(el.ownerDocument.location.pathname); } catch {}
+  const mine = selectorOf(el);
+  const myAt = peers.find((p) => p.self)?.pick?.at ?? Infinity;
+  return peers.find((p) => !p.self && p.pick?.selector === mine && p.pick.route === route && p.pick.at < myAt) ?? null;
+}
+
+function Panel({ d, docked }: { d: DesignView; docked: boolean }) {
   // Docked on the right, and moved to the left only when it would cover the picked element.
   const [side, setSide] = useState<"left" | "right">("right");
   useLayoutEffect(() => {
@@ -65,7 +97,9 @@ function Panel({ d }: { d: DesignView }) {
   const c = d.computed;
   const flex = /flex/.test(c.display), grid = /grid/.test(c.display);
   const padding = d.tools.sides(d.classes, "p"), margin = d.tools.sides(d.classes, "m");
-  const note = d.status === "finding" ? null : d.classLock ? `${WHY[d.classLock]}. The agent can keep your changes.` : d.shared ? `Edits the ${d.shared} component` : d.repeated ? "Changes every item in this list" : null;
+  const editor = useEditor(d.el);
+  // What an edit here also changes. Why one can't be saved shows only once there is one (Footer).
+  const note = d.status === "finding" ? null : d.shared ? `Edits the ${d.shared} component` : d.repeated ? "Changes every item in this list" : null;
 
   return (
     // Keys typed anywhere in the panel are handled here: undo, and nudging the selection.
@@ -82,14 +116,23 @@ function Panel({ d }: { d: DesignView }) {
         }
       }}
       className={cn(
-        "absolute top-2 bottom-2 z-40 flex w-[17.5rem] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg animate-in fade-in duration-150",
-        side === "right" ? "right-2 slide-in-from-right-1" : "left-2 slide-in-from-left-1",
+        "flex w-[17.5rem] flex-col overflow-hidden bg-popover text-popover-foreground",
+        // Docked beside the preview when there's room; floating, it ends above the markup bar (MarkupBar.tsx) so Done stays in reach.
+        docked
+          ? "relative z-40 shrink-0 border-l"
+          : cn("absolute top-2 bottom-14 z-40 max-w-[calc(100%-1rem)] rounded-xl border shadow-lg animate-in fade-in duration-150", side === "right" ? "right-2 slide-in-from-right-1" : "left-2 slide-in-from-left-1"),
       )}
     >
       <Header d={d} />
-      {note && <p className="border-b bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">{note}</p>}
+      {editor && (
+        <p className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full text-2xs font-semibold text-black/80" style={{ background: editor.color }}>{(editor.name.trim()[0] ?? "?").toUpperCase()}</span>
+          <span className="min-w-0 flex-1 truncate">{editor.name} is editing this</span>
+        </p>
+      )}
+      {note && <p className="border-b px-3 py-1.5 text-2xs text-muted-foreground">{note}</p>}
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col">
+        <div className={cn("flex flex-col", editor && "opacity-50")} inert={!!editor}>
           {d.text !== null && <TextSection d={d} />}
           {d.tag !== "img" && (
             <Section title="Text style">
@@ -117,7 +160,7 @@ function Panel({ d }: { d: DesignView }) {
             </Row>
           </Section>
           <Section title="Spacing">
-            <SpacingBox padding={padding} margin={margin} computed={c} onChange={(k, s, v) => setSpacing(k, s, v)} />
+            <SpacingBox padding={padding} margin={margin} computed={c} size={d.size} onChange={(k, s, v) => setSpacing(k, s, v)} />
             {(flex || grid) && (
               <Row label="Gap">
                 <StepInput label="Gap" value={read("gap")} hint={stepOf(c.gap)} onChange={(v) => setProp("gap", v)} className="h-7 w-full border border-input text-left" />
@@ -129,7 +172,7 @@ function Panel({ d }: { d: DesignView }) {
               {(["w", "h"] as const).map((p) => (
                 <label key={p} className="flex items-center gap-1.5 rounded-md border border-input pl-2 text-xs text-muted-foreground dark:bg-input/30">
                   {p === "w" ? "W" : "H"}
-                  <StepInput label={p === "w" ? "Width" : "Height"} value={read(p)} hint={`${Math.round(parseFloat(c[p === "w" ? "width" : "height"]) || 0)}px`} parse={sizeValue} onChange={(v) => setProp(p, v)} className="h-7 text-left text-foreground" />
+                  <StepInput label={p === "w" ? "Width" : "Height"} value={read(p)} hint={`${p === "w" ? d.size.w : d.size.h}px`} parse={sizeValue} onChange={(v) => setProp(p, v)} className="h-7 text-left text-foreground" />
                 </label>
               ))}
             </div>
@@ -226,7 +269,7 @@ function Header({ d }: { d: DesignView }) {
         )}
         <IconButton label="Undo" keys={`${MOD}Z`} onClick={() => void undo()} disabled={!d.canUndo}><Undo2 className="size-3.5" /></IconButton>
         <IconButton label="Redo" keys={MOD === "⌘" ? "⇧⌘Z" : "Ctrl+Y"} onClick={() => void redo()} disabled={!d.canRedo}><Redo2 className="size-3.5" /></IconButton>
-        <IconButton label="Done" keys="Esc" onClick={deselect}><X className="size-3.5" /></IconButton>
+        <IconButton label="Close" keys="Esc" onClick={deselect}><X className="size-3.5" /></IconButton>
       </div>
     </div>
   );
@@ -275,21 +318,26 @@ function Opacity({ value, computed, disabled }: { value: string | null; computed
 }
 
 function Footer({ d }: { d: DesignView }) {
+  const waiting = d.wanted.length > 0;
+  // Why the code can't take it, said once there is a change it couldn't take.
+  const why = d.lastError ?? (waiting ? d.classLock : null);
   const status = d.status === "finding"
     ? <span className="flex items-center gap-1.5"><Spinner className="size-3" />Finding it in the code</span>
     : d.held ? "Saves when the agent is done"
-    : d.wanted.length ? `${d.wanted.length === 1 ? "1 change isn't" : `${d.wanted.length} changes aren't`} in the code yet`
-    : d.lastError ? WHY[d.lastError]
+    : waiting ? `${d.wanted.length === 1 ? "1 change isn't" : `${d.wanted.length} changes aren't`} in the code yet`
     : d.saving ? <span className="flex items-center gap-1.5"><Spinner className="size-3" />Saving</span>
-    : d.file ? <span className="truncate font-mono text-2xs">{d.file}</span>
+    : d.file ? <span className="flex min-w-0 items-center gap-1.5"><Check className="size-3 shrink-0 text-ok" /><span className="truncate font-mono text-2xs">{d.file}</span></span>
     : null;
   return (
-    <div className="flex min-h-11 items-center gap-2 border-t px-3 py-2 text-2xs text-muted-foreground">
-      <span className="flex min-w-0 flex-1 items-center" aria-live="polite">{status}</span>
-      <Button variant={d.wanted.length ? "default" : "ghost"} size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs" onClick={askTheAgent}>
-        <MessageSquare className="size-3.5" />
-        Ask the agent
-      </Button>
+    <div className="border-t">
+      {why && <p className="mx-3 mt-2 rounded-md bg-warn/10 px-2 py-1.5 text-2xs text-warn-text">{WHY[why]}</p>}
+      <div className="flex min-h-11 items-center gap-2 px-3 py-2 text-2xs text-muted-foreground">
+        <span className="flex min-w-0 flex-1 items-center" aria-live="polite">{status}</span>
+        <Button variant={waiting ? "default" : "ghost"} size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs" onClick={askTheAgent}>
+          <MessageSquare className="size-3.5" />
+          {waiting ? "Send to agent" : "Ask the agent"}
+        </Button>
+      </div>
     </div>
   );
 }

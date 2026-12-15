@@ -11,15 +11,17 @@ import { hasPro } from "../billing/entitlement";
 import { planFor, type HostingPlan, type PlanEnv } from "./plan";
 import { assetSession, deleteScript, putScript, uploadBucket, type ScriptModule } from "./platform";
 import { blobKey, HEX64, manifestKey, nameProblem, scriptName, siteKey, type SitePointer, type StaticManifest } from "./registry";
+import { humanProblem, turnstileOn, type TurnstileEnv } from "./turnstile";
 
-type Env = AccountsEnv & SitesEnv & PlanEnv;
+type Env = AccountsEnv & SitesEnv & PlanEnv & TurnstileEnv;
 
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 20_000;
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 class Fail extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  /** `code` "human": a new site needs the Turnstile check first (src/deploy/noveo.ts shows it again). */
+  constructor(readonly status: number, message: string, readonly code?: "human") { super(message); }
 }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const db = (env: Env) => env.DB as unknown as D1;
@@ -32,8 +34,11 @@ async function body<T>(request: Request): Promise<T> {
 
 type SiteRow = { name: string; userId: string; kind: string | null; version: string | null; projectName: string | null; updatedAt: number };
 
-/** The name for this account: claimed now if it's free, refused if someone else has it. */
-async function own(env: Env, userId: string, name: string, plan?: HostingPlan): Promise<SiteRow | null> {
+/**
+ * The name for this account: claimed now if it's free, refused if someone else has it. A free
+ * account claims a new one only with a Turnstile token in `x-turnstile-token` (./turnstile.ts).
+ */
+async function own(env: Env, userId: string, name: string, plan?: HostingPlan, request?: Request): Promise<SiteRow | null> {
   const problem = nameProblem(name);
   if (problem) throw new Fail(400, problem);
   const row = await db(env).prepare(`select * from "site" where "name" = ?`).bind(name).first<SiteRow>();
@@ -41,6 +46,8 @@ async function own(env: Env, userId: string, name: string, plan?: HostingPlan): 
   if (row || !plan) return row;
   const count = await db(env).prepare(`select count(*) as n from "site" where "userId" = ?`).bind(userId).first<{ n: number }>();
   if ((count?.n ?? 0) >= plan.sites) throw new Fail(403, plan.pro ? `You have ${plan.sites} sites already. Delete one first.` : `Free accounts can have ${plan.sites} sites. Delete one first, or get more with Pro.`);
+  const human = await humanProblem(env, { pro: plan.pro, token: request?.headers.get("x-turnstile-token") ?? null, ip: request?.headers.get("cf-connecting-ip") ?? null });
+  if (human) throw new Fail(403, human, "human");
   const now = Date.now();
   await db(env).prepare(`insert into "site" ("name", "userId", "createdAt", "updatedAt") values (?, ?, ?, ?)`).bind(name, userId, now, now).run();
   return null;
@@ -48,7 +55,8 @@ async function own(env: Env, userId: string, name: string, plan?: HostingPlan): 
 
 async function point(env: Env, name: string, userId: string, to: SitePointer, projectName: string | undefined, previous: SiteRow | null) {
   await env.SITES_KV!.put(siteKey(name), JSON.stringify(to));
-  await db(env).prepare(`update "site" set "kind" = ?, "version" = ?, "projectName" = coalesce(?, "projectName"), "updatedAt" = ? where "name" = ? and "userId" = ?`)
+  // A publish starts its inactivity clock again (./sweep.ts), and clears an earlier warning.
+  await db(env).prepare(`update "site" set "kind" = ?, "version" = ?, "projectName" = coalesce(?, "projectName"), "updatedAt" = ?, "warnedAt" = null where "name" = ? and "userId" = ?`)
     .bind(to.kind, to.version, projectName ?? null, Date.now(), name, userId).run();
   // A site that moved from server code to static files doesn't keep its old Worker.
   if (previous?.kind === "worker" && to.kind === "static") await deleteScript(env, scriptName(name));
@@ -77,9 +85,22 @@ async function missingBlobs(env: Env, hashes: string[]) {
   for (let i = 0; i < hashes.length; i += 32) {
     const chunk = hashes.slice(i, i + 32);
     const heads = await Promise.all(chunk.map((h) => env.SITES_BUCKET!.head(blobKey(h))));
-    heads.forEach((head, j) => { if (!head) missing.push(chunk[j]); });
+    heads.forEach((head, j) => { if (!head) missing.push(chunk[j]!); }); // heads[j] is chunk[j]'s
   }
   return missing;
+}
+
+/**
+ * Which of the account's sites keeps version `v`'s manifest: `source` when it's there, else another
+ * of its sites. A promote leaves the files under the site they were published to, while the record
+ * a page keeps for Roll back names the site it went live on (src/deploy/noveo.ts pointNoveo).
+ * Promotes only go between one account's own sites, so a version is always under one of them.
+ */
+async function versionOwner(env: Env, userId: string, source: string, v: string): Promise<string | null> {
+  if (await env.SITES_BUCKET!.head(manifestKey(source, v))) return source;
+  const { results } = await db(env).prepare(`select "name" from "site" where "userId" = ? and "name" != ?`).bind(userId, source).all<{ name: string }>();
+  for (const { name } of results) if (await env.SITES_BUCKET!.head(manifestKey(name, v))) return name;
+  return null;
 }
 
 type UploadSession = { userId: string; name: string; jwt: string; completion?: string };
@@ -97,7 +118,8 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
   if (request.method === "GET" && parts.length === 0) {
     const { results } = await db(env).prepare(`select "name", "kind", "projectName", "updatedAt" from "site" where "userId" = ? order by "updatedAt" desc`).bind(userId).all<SiteRow>();
     const plan = planFor(env, await hasPro(env, userId));
-    return json(200, { sites: results.map((r) => ({ name: r.name, kind: r.kind, projectName: r.projectName, updatedAt: r.updatedAt, url: url(env, r.name) })), pro: !!plan?.pro, hosting: plan && { sites: plan.sites, siteBytes: plan.siteBytes } });
+    // `turnstile`: the site key Publish shows the check with before a new site, or null when it isn't asked.
+    return json(200, { sites: results.map((r) => ({ name: r.name, kind: r.kind, projectName: r.projectName, updatedAt: r.updatedAt, url: url(env, r.name) })), pro: !!plan?.pro, hosting: plan && { sites: plan.sites, siteBytes: plan.siteBytes }, turnstile: plan && turnstileOn(env, plan.pro) ? env.TURNSTILE_SITE_KEY : null });
   }
 
   // Deleting needs no plan: a site outlives the plan it was published under.
@@ -136,9 +158,16 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
   const name = parts[0];
   if (!name) throw new Fail(404, "Not found.");
 
+  // POST /api/sites/:name/claim: the name, before the build, so a Turnstile token (good for five
+  // minutes) is spent while it's fresh, not after a long build and upload.
+  if (request.method === "POST" && parts[1] === "claim") {
+    await own(env, userId, name, plan, request);
+    return json(200, { ok: true });
+  }
+
   // POST /api/sites/:name/static { manifest, projectName }: every file must be uploaded already.
   if (request.method === "POST" && parts[1] === "static") {
-    const previous = await own(env, userId, name, plan);
+    const previous = await own(env, userId, name, plan, request);
     const { manifest, projectName } = await body<{ manifest?: StaticManifest; projectName?: string }>(request);
     const files = manifest?.files && typeof manifest.files === "object" ? Object.entries(manifest.files) : null;
     if (!files || !files.length || files.length > MAX_FILES) throw new Fail(400, "The site has no files, or too many.");
@@ -161,7 +190,7 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
   // POST /api/sites/:name/point { from, version }: Promote and Roll back. The name serves a static
   // version that's already stored (its own earlier one, or one of another site of this account).
   if (request.method === "POST" && parts[1] === "point") {
-    const previous = await own(env, userId, name, plan);
+    const previous = await own(env, userId, name, plan, request);
     const { from, version: v } = await body<{ from?: string; version?: string }>(request);
     const source = from || name;
     if (!v || !/^[0-9a-z]+-[0-9a-f]{8}$/.test(v) || nameProblem(source)) throw new Fail(400, "Send the site and version to point at.");
@@ -169,21 +198,23 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       const row = await db(env).prepare(`select "userId" from "site" where "name" = ?`).bind(source).first<{ userId: string }>();
       if (row?.userId !== userId) throw new Fail(404, "That site isn't yours.");
     }
-    if (!(await env.SITES_BUCKET.head(manifestKey(source, v)))) throw new Fail(404, "That version isn't kept any more.");
+    const owner = await versionOwner(env, userId, source, v);
+    if (!owner) throw new Fail(404, "That version isn't kept any more.");
     await spend(env, userId, plan);
-    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(source, v), ...badge(plan) }, undefined, previous);
+    await point(env, name, userId, { kind: "static", version: v, manifest: manifestKey(owner, v), ...badge(plan) }, undefined, previous);
     return json(200, { url: url(env, name), version: v });
   }
 
   // Server code: /api/sites/:name/worker/{session,bucket,script}.
   if (request.method === "POST" && parts[1] === "worker") {
     if (!env.SITES_NAMESPACE || !env.CF_ACCOUNT_ID || !env.SITES_API_TOKEN) throw new Fail(503, "Server sites aren't set up here yet. Static sites work.");
-    const previous = await own(env, userId, name, plan);
+    const previous = await own(env, userId, name, plan, request);
     const step = parts[2];
     if (step === "session") {
       const { manifest } = await body<{ manifest?: Record<string, { hash: string; size: number }> }>(request);
-      const entries = manifest && typeof manifest === "object" ? Object.values(manifest) : null;
-      if (!entries || entries.length > MAX_FILES) throw new Fail(400, "Send the assets' manifest.");
+      if (!manifest || typeof manifest !== "object") throw new Fail(400, "Send the assets' manifest.");
+      const entries = Object.values(manifest);
+      if (entries.length > MAX_FILES) throw new Fail(400, "Send the assets' manifest.");
       const total = entries.reduce((n, f) => n + (Number(f?.size) || 0), 0);
       if (total > plan.siteBytes) throw new Fail(413, plan.pro ? `A site can be ${mb(plan.siteBytes)} at most.` : `A free site can be ${mb(plan.siteBytes)} at most.`);
       await spend(env, userId, plan);
@@ -237,7 +268,7 @@ export async function serveSites(request: Request, env: Env): Promise<Response |
   try {
     return await route(request, env, url0);
   } catch (e) {
-    if (e instanceof Fail) return json(e.status, { error: e.message });
+    if (e instanceof Fail) return json(e.status, { error: e.message, ...(e.code ? { code: e.code } : {}) });
     console.error("[sites]", e);
     return json(502, { error: "Publishing failed. Try again." });
   }

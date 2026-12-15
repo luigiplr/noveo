@@ -21,6 +21,8 @@ export type FetchDeps = {
   blocked: (url: string, err: unknown) => string;
   /** Whether the page is https: then it can't fetch plain http (mixed content), except loopback. */
   secure: boolean;
+  /** Puts back the keys a harness was given placeholders for (src/guestSecrets.ts). */
+  unseal?: (text: string) => string;
 };
 
 const MAX_HEAD = 1 << 20;
@@ -198,6 +200,8 @@ export async function answerGuest(io: CommandIo, deps: FetchDeps): Promise<numbe
   try {
     const { line, rest } = await readHead(reader);
     req = parseHead(line);
+    const u = deps.unseal;
+    if (u) req = { ...req, url: u(req.url), headers: req.headers.map(([k, v]) => [k, u(v)]) };
     if (req.method !== "GET" && req.method !== "HEAD") body = await readBody(reader, rest);
   } catch (e) {
     await refuse(400, `Bad request: ${(e as Error).message}`).catch(() => {});

@@ -32,7 +32,7 @@ async function asset(assets: Assets, origin: string, path: string): Promise<Resp
 const indexes = new Map<string, Promise<Index>>();
 function indexFor(pieces: Assets, origin: string, version: string): Promise<Index> {
   if (!indexes.has(version)) {
-    const p = asset(pieces, origin, `/unk/${version}/index.json`).then((r) => r.json<Index>());
+    const p = asset(pieces, origin, `/unk/${version}/index.json`).then((r) => r.json() as Promise<Index>);
     p.catch(() => indexes.delete(version));
     indexes.set(version, p);
   }
@@ -54,7 +54,7 @@ function ranged(request: Request, size: number, read: (start: number, end: numbe
   const range = parseRange(request.headers.get("range"), size);
   if (!range) return new Response(null, { status: 416, headers: { ...HEADERS, "content-range": `bytes */${size}` } });
   const [start, end] = range;
-  return read(start, end).then((body) => new Response(body, { status: 206, headers: { ...HEADERS, "content-range": `bytes ${start}-${end}/${size}` } }));
+  return read(start, end).then((body) => new Response(body as Uint8Array<ArrayBuffer>, { status: 206, headers: { ...HEADERS, "content-range": `bytes ${start}-${end}/${size}` } }));
 }
 
 /**
@@ -68,7 +68,7 @@ export async function serveDisk(request: Request, assets: Assets, pieces: Assets
   const name = decodeURIComponent(url.pathname.slice("/unk/".length));
   if (name.includes("/")) return null;
   let version = /^(?:data|next)-(.+?)\.(?:img|snap\.gz)$/.exec(name)?.[1];
-  version ??= (await (await asset(assets, url.origin, "/unk/disk.json")).json<{ version: string }>()).version;
+  version ??= ((await (await asset(assets, url.origin, "/unk/disk.json")).json()) as { version: string }).version;
   const index = await indexFor(pieces, url.origin, version);
   const base = `/unk/${index.version}/`;
 

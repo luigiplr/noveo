@@ -5,6 +5,7 @@
 // follows that ask until it has run.
 import { getState as factoryState, onFactory, send } from "@/ui/factory";
 import { ask, getCollab, onCollab } from "@/collab/session";
+import { numbers } from "./model";
 import { agentMessage } from "./prompt";
 import { getComments, markThreads, meId, nameOf } from "./store";
 
@@ -21,7 +22,8 @@ const idle = () => new Promise<void>((resolve) => {
 export async function sendToAgent(ids: string[]): Promise<string | null> {
   const threads = getComments().threads.filter((t) => ids.includes(t.id) && t.status === "open");
   if (!threads.length) return null;
-  const msg = agentMessage(threads, nameOf);
+  const n = numbers(getComments().threads);
+  const msg = agentMessage(threads, nameOf, (id) => n.get(id));
   const these = threads.map((t) => t.id);
   markThreads(these, "working");
   for (const id of these) tracked.add(id);

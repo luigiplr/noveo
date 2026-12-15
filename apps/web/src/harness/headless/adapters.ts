@@ -212,6 +212,7 @@ export function piAdapter(): HeadlessAdapter {
           ...(contentText(result.content) ? { detail: contentText(result.content) } : {}),
         }];
       }
+      if (type === "worker_error") return [{ kind: "done", error: text(record.errorMessage) || "Pi worker failed." }];
       if (type === "message_end" && object(record.message).stopReason === "error") return [{ kind: "done", error: text(object(record.message).errorMessage) || "Pi failed." }];
       if (type === "agent_settled") return [{ kind: "done", ...(record.aborted === true ? { error: "Stopped." } : {}) }];
       return [];

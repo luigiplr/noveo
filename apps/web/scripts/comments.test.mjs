@@ -258,4 +258,9 @@ test("a comment becomes a message with its spot as a chip", () => {
   assert.equal(two.text, "Fix these 2 comments on /. Each one's note says where it is.");
   assert.match(two.files[1].name, /Comment 2 on button/);
   assert.match(two.files[1].text, /Source: unknown/);
+  // Its number and id, so the agent can answer on it (reply_to_comment).
+  assert.match(one.files[0].text, /Comment: \(id t\)/);
+  const numbered = agentMessage([t], undefined, () => 4);
+  assert.match(numbered.files[0].text, /Comment: #4 \(id t\)/);
+  assert.match(numbered.files[0].text, /reply_to_comment/);
 });

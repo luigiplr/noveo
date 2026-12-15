@@ -3,9 +3,12 @@
 // has its models (src/harness/gateways.ts): Claude Code needs Claude models, Codex GPT models,
 // OpenCode and pi take whatever there is. Keys go in the process environment only, never onto
 // the Linux disk: Claude Code reads its key through a key helper, Codex through a provider whose
-// env_key names it, OpenCode and pi from the environment. The guest's memory then holds a key,
-// so Linux takes no more snapshots until it restarts, as with the project's own secrets.
+// env_key names it, OpenCode and pi from the environment. Each key goes in as a placeholder the
+// page swaps back as the request leaves (src/guestSecrets.ts), so Linux's memory holds none and
+// its snapshots go on. Where that can't work (Noveo Relay's direct sockets), the real key goes in
+// and Linux takes no more snapshots until it restarts.
 import { APP_DIR, holdSnapshots, spawnProgram } from "@/linux";
+import { sealLaunch } from "@/guestSecrets";
 import { GUEST_BUN } from "@/guestBun";
 import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings";
 import { oauthOf } from "@/ui/oauth";
@@ -137,6 +140,14 @@ export async function launchFor(id: CliId, r: Route, model: string): Promise<{ a
   }
 }
 
+/** The launch with its keys sealed (placeholders), or as it was with snapshots stopped when they can't be. */
+export async function sealOrHold<T extends { args: string[]; env: Record<string, string> }>(launch: T): Promise<T> {
+  const sealed = await sealLaunch(launch);
+  if (sealed) return sealed;
+  holdSnapshots();
+  return launch;
+}
+
 export async function startCli(id: CliId, size: { cols: number; rows: number }) {
   const c = CLIS[id];
   const r = routeFor(id);
@@ -146,10 +157,10 @@ export async function startCli(id: CliId, size: { cols: number; rows: number }) 
   // First-run answers and MCP config run beside each other. Search tools install in the
   // background: a slow registry must never hold the pty hostage.
   const prepared = prepareCli(id);
-  const { args, env } = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./mcpServers")).withMcpServers(id, l))));
+  const launched = await import("./handoff").then((m) => m.withConversation(id, launchFor(id, r, startModel(id)).then(async (l) => (await import("./mcpServers")).withMcpServers(id, l))));
   void ensureTools(id).catch(() => {});
   await prepared;
-  holdSnapshots();
+  const { args, env } = await sealOrHold(launched);
   const bin = cliBin(c);
   // The tab's xterm draws 24-bit colour; without COLORTERM a CLI rounds its theme to 256 colours.
   const options = { ...size, cwd: APP_DIR, env: { COLORTERM: "truecolor", ...c.env, ...env } };

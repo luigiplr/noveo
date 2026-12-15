@@ -36,8 +36,20 @@ export function readCheckpoint(cp: Uint8Array | undefined): CheckpointJson | nul
   }
 }
 
+/**
+ * A prompt's images live in the bytes after a checkpoint's JSON (`inline_blob` is their index).
+ * A checkpoint written here has none of those bytes, and libfx refuses one whose history points
+ * into them ("Invalid libfx journal"), which would start the agent on a blank conversation. The
+ * images go, the turn's text (with its "[Image #n]" marker) stays. A tool's images are inline.
+ */
+const withoutBlobImages = (history: FxHistory): FxHistory => history.map((turn) => {
+  const images = turn.user?.images;
+  if (!images?.some((im) => typeof (im as { inline_blob?: unknown } | null)?.inline_blob === "number")) return turn;
+  return { ...turn, user: { ...turn.user, images: images.filter((im) => typeof (im as { inline_blob?: unknown } | null)?.inline_blob !== "number") } };
+});
+
 export async function writeCheckpoint(json: CheckpointJson): Promise<Uint8Array> {
-  const body = new TextEncoder().encode(JSON.stringify(json));
+  const body = new TextEncoder().encode(JSON.stringify({ ...json, history: withoutBlobImages(json.history) }));
   const payload = new Uint8Array(8 + body.length);
   const pv = new DataView(payload.buffer);
   pv.setUint32(0, body.length, true);

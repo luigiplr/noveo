@@ -19,8 +19,12 @@ export const chatAgent: {
   cpMeta: CheckpointMeta | undefined;
 } = { pair: undefined, savedCheckpoint: undefined, beforeCheckpoint: undefined, cpMeta: undefined };
 
-/** Where the open project's Chat transcript is kept ("checkpoint" and "before" only in older versions). */
-export const chatKey = (what: "items" | "drawn" | "checkpoint" | "before") => `chat.${getState().projectId ?? "default"}.${what}`;
+/**
+ * Where the open project's Chat transcript is kept ("checkpoint" and "before" only in older versions).
+ * "agent" is the agent's own checkpoint after its last turn: unlike one rebuilt from fx's history,
+ * it holds the conversation's images, so a reload continues with them while the two agree.
+ */
+export const chatKey = (what: "items" | "drawn" | "checkpoint" | "before" | "agent") => `chat.${getState().projectId ?? "default"}.${what}`;
 
 export const push = (item: ChatItem) => set((s) => ({ chat: [...s.chat, item] }));
 export const patchItem = (id: number, patch: Partial<ChatItem>) =>
@@ -48,6 +52,7 @@ export async function toTerminal() {
     const history = cp?.history ?? [];
     await writeConversation(getState().projectId ?? "default", history, getState().settings.model);
     await saveDrawn(history);
+    await (cp ? kv.set(chatKey("agent"), chatAgent.savedCheckpoint) : kv.del(chatKey("agent")));
   } catch (e) {
     console.warn("[factory] could not keep the conversation in fx's session", e);
   }

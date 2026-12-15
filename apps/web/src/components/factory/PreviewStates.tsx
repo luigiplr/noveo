@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { reload, repairDisk, resetLinux, restartPreview, saveProjects, takeDiskHere, useFactory, type BootStep } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
+import { useDevActivity } from "./useDevActivity";
 import { IdleFrame, type IdleDevice } from "./IdleFrame";
 import { BOOT_NOTE, BootStage, SCENE_LINE } from "./BootStage";
 import { CodeGutter } from "./CodeGutter";
@@ -49,6 +50,8 @@ export function Booting({ word = "Starting", note, stack }: { word?: string; not
   const turbo = all.find((s) => s.id === "turbo");
   const slowServer = secs > 60 && turbo?.state === "active" ? { ...turbo, label: stack ?? turbo.label } : undefined;
   const stuck = failed ?? (secs > 20 ? steps.find((s) => s.state === "active") ?? steps.find((s) => s.state === "pending") : undefined) ?? slowServer;
+  // A dev server that answers, on the page's first request: what its log says it is doing.
+  const activity = useDevActivity(word === "Loading");
   return (
     <BootStage word={word}>
       {waiting && (
@@ -67,7 +70,8 @@ export function Booting({ word = "Starting", note, stack }: { word?: string; not
         </>
       )}
       {/* Simple lines are the scene's own words, in points (PaneScene reads them here): the DOM copy only sets their place and size. */}
-      {!waiting && !note && !stuck && stack && <p data-scene-word className={SCENE_LINE}>Booting {stack}</p>}
+      {/* "Loading" is a dev server that answers working on the page's first request, not a boot. */}
+      {!waiting && !note && !stuck && stack && <p key={activity} data-scene-word className={SCENE_LINE}>{word === "Loading" ? activity ?? "Loading the page" : `Booting ${stack}`}</p>}
       {log && <div data-void-text className="mt-3 w-[min(28rem,calc(100vw-4rem))]"><BootLogView compact className="h-56 overflow-hidden rounded-md border text-left" /></div>}
     </BootStage>
   );

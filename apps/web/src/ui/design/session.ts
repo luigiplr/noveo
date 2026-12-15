@@ -102,6 +102,8 @@ function view(t: Target) {
   const kids = [...el.children].filter((c) => !["SCRIPT", "STYLE", "TEMPLATE"].includes(c.tagName)).slice(0, 12).map((c) => ({ label: t.labelOf(c), el: c }));
   const classLock: EditError | null = t.status === "none" ? "not-found" : t.spot?.info.classes.kind === "dynamic" ? "dynamic-class" : null;
   const textNode = ownText(el);
+  // Its drawn size: the computed width and height read "auto" for inline and some flex items.
+  const box = el.getBoundingClientRect();
   return {
     el,
     tag,
@@ -112,6 +114,7 @@ function view(t: Target) {
     image: tag === "img" ? { src: t.spot?.info.attrs.src ?? el.getAttribute("src") ?? "", alt: el.getAttribute("alt") ?? "" } : null,
     imageLock: t.status === "none" ? "not-found" as const : t.spot && t.spot.info.attrs.src === null ? "dynamic-attr" as const : null,
     computed,
+    size: { w: Math.round(box.width), h: Math.round(box.height) },
     classLock,
     shared: t.shared,
     repeated: !!t.spot?.info.repeated,

@@ -23,13 +23,14 @@ export async function loadChat() {
     return;
   }
   void import("@/harness/headless/chat").then((m) => m.stopOtherHeadless());
-  const [items, conv, drawn, legacyCp, legacyBefore, cut] = await Promise.all([
+  const [items, conv, drawn, legacyCp, legacyBefore, cut, agentCp] = await Promise.all([
     kv.get<ChatItem[]>(chatKey("items")),
     readConversation(p),
     kv.get<ChatDrawn>(chatKey("drawn")).catch(() => undefined),
     kv.get<Uint8Array>(chatKey("checkpoint")).catch(() => undefined),
     kv.get<Uint8Array | null>(chatKey("before")).catch(() => undefined),
     cutTurn(p),
+    kv.get<Uint8Array>(chatKey("agent")).catch(() => undefined),
   ]);
   let history = conv.history;
   let shown = drawn ?? null;
@@ -61,7 +62,11 @@ export async function loadChat() {
     if (!cutTail.length) void dropTurn(p);
   }
   seenIds(list.map((c) => c.id));
-  chatAgent.savedCheckpoint = history.length ? await checkpointOf(history, metaNow()) : undefined;
+  // The agent's own checkpoint while it is still fx's conversation (it keeps the images);
+  // otherwise one made from fx's history.
+  const own = readCheckpoint(agentCp ?? undefined);
+  chatAgent.savedCheckpoint = !history.length ? undefined
+    : own && inStep(drawnOf(own.history), drawnOf(history)) ? agentCp! : await checkpointOf(history, metaNow());
   // An fx turn shown from the project before is not this one's (terminalStep).
   forgetTerminalTurn();
   if (getState().fxTurn) set({ fxTurn: false });

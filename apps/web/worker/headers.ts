@@ -20,15 +20,17 @@ export const EXT_SANDBOX_ORIGIN = "https://noveo-ext-sandbox.client-factory-poc.
 const CSP = [
   "default-src 'self'",
   // static.cloudflareinsights.com: Cloudflare Web Analytics' beacon (infra/analytics.tf). It
-  // sends to /cdn-cgi/rum on this origin, which connect-src allows.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://static.cloudflareinsights.com",
+  // sends to /cdn-cgi/rum on this origin, which connect-src allows. challenges.cloudflare.com:
+  // Turnstile's script and frame, loaded only when Publish shows the check
+  // (src/components/factory/deploy/HumanCheck.tsx).
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://static.cloudflareinsights.com https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src * data: blob:",
   "worker-src 'self' blob:",
   // wp.noveo.dev: the WordPress host (apps/wp-host), for WordPress projects.
-  `frame-src 'self' blob: https://wp.noveo.dev${EXT_SANDBOX_ORIGIN ? ` ${EXT_SANDBOX_ORIGIN}` : ""}`,
+  `frame-src 'self' blob: https://wp.noveo.dev https://challenges.cloudflare.com${EXT_SANDBOX_ORIGIN ? ` ${EXT_SANDBOX_ORIGIN}` : ""}`,
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",

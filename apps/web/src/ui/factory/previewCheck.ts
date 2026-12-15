@@ -29,6 +29,12 @@ export async function check(path?: string): Promise<string> {
   if (getState().lane === "turbo") {
     const before = (await nextLog()).split("\n").length;
     const t0 = performance.now();
+    performance.mark("factory:check:start");
+    // Load first: the frame's navigation compiles a new route. The status request afterwards is
+    // warm; issuing both cold makes them contend for the same compiler and costs about twice as much.
+    performance.mark("factory:check:load:start");
+    await show(route); // loads only for another route: the open page hot-reloads
+    performance.measure("factory:check:load", "factory:check:load:start");
     let status = 0;
     try {
       const r = await fetchApp("/preview" + (route === "/" ? "" : route));
@@ -36,8 +42,11 @@ export async function check(path?: string): Promise<string> {
       await r.arrayBuffer();
     } catch {}
     const ms = Math.round(performance.now() - t0);
-    await show(route); // loads only for another route: the open page hot-reloads
-    await import("@/pilotPage").then((m) => m.settle(3000)); // HMR, hydration and effects once requests and paint settle
+    performance.measure("factory:check:fetch", "factory:check:start");
+    performance.mark("factory:check:settle:start");
+    await import("@/pilotPage").then((m) => m.settle(3000)); // requests, paint and fonts
+    await sleep(1500); // hydration and effects can outlive the frame's load and network quiet
+    performance.measure("factory:check:settle", "factory:check:settle:start");
     const errors = errorBlocks((await nextLog()).split("\n").slice(Math.max(0, before - 3)));
     let text = "", overlay = "";
     try {
@@ -60,7 +69,7 @@ export async function check(path?: string): Promise<string> {
     return parts.join("\n\n");
   }
   await show(route);
-  await import("@/pilotPage").then((m) => m.settle(3000));
+  await sleep(800);
   const build = currentBuild();
   if (!build) return "not built yet";
   if (!build.ok) return `BUILD FAILED\n${build.errors}`;

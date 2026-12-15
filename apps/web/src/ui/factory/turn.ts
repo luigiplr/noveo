@@ -145,7 +145,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   /** Files the agent wrote this round; data-only writes need no compiler or preview checks. */
   const writes = new Set<string>();
   let writeRevision = 0;
-  let cleanCheckRevision = -1;
+  let failedCheckRevision = -1;
   const tools = new Map<string, number>();
   const ui: AgentUi = rec.wrap({
     reasoning(delta) {
@@ -190,14 +190,14 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
       // next dev may have come up meanwhile (restart-next after a crash): take it on.
       if (name === "run" && !getState().turboReady) void adoptNext();
     },
-    changed(path) { writes.add(path); writeRevision++; cleanCheckRevision = -1; changed(); },
+    changed(path) { writes.add(path); writeRevision++; failedCheckRevision = -1; changed(); },
     async check(path) {
       const revision = writeRevision;
-      cleanCheckRevision = -1;
+      failedCheckRevision = -1;
       const result = await check(path);
-      // A clean check of the current files already did the preview half of diagnostics. A failed
-      // check (or one racing another write) leaves the automatic fix-it pass armed.
-      if (revision === writeRevision && !/BUILD FAILED|not built yet|answered 5\d\d/i.test(result) && !/(?:^|\n)(?:SERVER\/BUILD ERRORS|DEV OVERLAY|RUNTIME ERRORS)/.test(result)) cleanCheckRevision = revision;
+      // Only a failed check of the current files needs the automatic fix-it pass. A clean check
+      // already did that work; a turn that didn't need a check shouldn't pay for another one.
+      if (revision === writeRevision && (/BUILD FAILED|not built yet|answered 5\d\d/i.test(result) || /(?:^|\n)(?:SERVER\/BUILD ERRORS|DEV OVERLAY|RUNTIME ERRORS)/.test(result))) failedCheckRevision = revision;
       return result;
     },
     navigate,
@@ -313,8 +313,8 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
     // The fix-it pass: a turn that wrote files is checked once, and its errors go back to the
     // agent for a bounded follow-up (FIX_ROUNDS), never in an open loop.
     const { FIX_ROUNDS, errorsOf, fixPrompt, writesNeedDiagnostics } = await import("@/diagnostics");
-    performance.measure("factory:verification", { detail: { writeRevision, cleanCheckRevision, writes: [...writes] } });
-    const needsDiagnostics = () => writesNeedDiagnostics(writes) && cleanCheckRevision !== writeRevision;
+    performance.mark("factory:verification", { detail: { writeRevision, failedCheckRevision, writes: [...writes] } });
+    const needsDiagnostics = () => writesNeedDiagnostics(writes) && failedCheckRevision === writeRevision;
     for (let round = 0; round < FIX_ROUNDS && needsDiagnostics() && r.stopReason === "end_turn" && !controller.signal.aborted; round++) {
       writes.clear();
       set({ activity: "checking for problems" });

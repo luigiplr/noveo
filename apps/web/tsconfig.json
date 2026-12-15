@@ -4,5 +4,6 @@
     "jsx": "react-jsx",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "app"]
+  "include": ["src", "app", "worker"],
+  "exclude": ["worker/**/.wrangler"]
 }
