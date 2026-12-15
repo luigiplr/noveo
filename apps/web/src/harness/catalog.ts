@@ -174,7 +174,7 @@ export const runsOn = (id: CliId) => {
   const p = CLIS[id].provider;
   return p
     ? `${CLIS[id].name} runs on ${PROVIDER_NAME[p]} models: your ${PROVIDER_NAME[p]} key, or a gateway that has them, like Tailscale Aperture or Vercel AI Gateway.`
-    : `${CLIS[id].name} works with any provider you have a key for, or a gateway.`;
+    : `${CLIS[id].name} works with any provider you have a key or sign-in for, or a gateway.`;
 };
 /** "176 MB" */
 export const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;

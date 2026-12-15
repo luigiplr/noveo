@@ -173,10 +173,10 @@ export function followPeer(id: number | null) {
 }
 
 // --- a link opens the join ----------------------------------------------------------------------------
-/** The code in this page's #join= fragment, once (it is cleared from the address bar). */
+/** The code in this page's /join fragment, once (the address bar goes back to /app, so a reload doesn't join again). */
 export function takeJoinLink(): string | null {
-  const code = codeInHash(location.hash);
-  if (code) history.replaceState(null, "", location.pathname + location.search);
+  const code = codeInHash(location.hash, location.pathname);
+  if (code) history.replaceState(null, "", (location.pathname.startsWith("/join") ? "/app" : location.pathname) + location.search);
   if (code) loadRoom().catch(() => {}); // the join that follows needs it: start loading now (join() reports a failure)
   return code;
 }

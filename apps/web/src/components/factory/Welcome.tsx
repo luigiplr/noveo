@@ -27,7 +27,7 @@ let firstVisit = phase !== "closed";
 export const isFirstVisit = () => firstVisit;
 const listeners = new Set<() => void>();
 /** An invite link opens InviteWelcome instead of the tour, which waits until the invite is done. */
-let invited = codeInHash(location.hash) !== null;
+let invited = codeInHash(location.hash, location.pathname) !== null;
 
 // The step the tour is on lives in the address (#welcome-<step>, WelcomeDialog.tsx), so a reload
 // comes back to it: on a first visit it is open anyway, and a tour reopened later opens again.

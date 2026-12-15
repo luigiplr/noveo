@@ -1,4 +1,4 @@
-// Opening an invite link (#join=): the welcome, cut down to the invite. It joins at once and
+// Opening an invite link (/join): the welcome, cut down to the invite. It joins at once and
 // quietly (nobody sees you yet) while it asks your name and, the first time, for the terms;
 // then you're announced and it fades into the session. Linux keeps starting underneath all the
 // while. The picture is the welcome's own scene: the app in points with everyone here as a comet

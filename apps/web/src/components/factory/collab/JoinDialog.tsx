@@ -1,4 +1,4 @@
-// Joining someone's session (from the project menu, the welcome, or a #join= link), and leaving
+// Joining someone's session (from the project menu, the welcome, or a /join link), and leaving
 // one: keep a copy as your own project, or close it.
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
@@ -23,7 +23,7 @@ export function JoinDialog() {
 
   useEffect(() => {
     const onJoin = (e: Event) => { const c = (e as CustomEvent<{ code?: string }>).detail?.code; if (c) setCode(c); setOpen(true); };
-    // A #join= link opens the invite instead (InviteWelcome.tsx); this is for a code typed in.
+    // A /join link opens the invite instead (InviteWelcome.tsx); this is for a code typed in.
     window.addEventListener(JOIN, onJoin);
     return () => window.removeEventListener(JOIN, onJoin);
   }, []);
