@@ -3,6 +3,7 @@
 //   /home/user/.v0id-deploy/<copy of the app's own files>, node_modules -> the app's.
 // The build runs in the background; its log is tailed into the deploy log.
 import { APP_DIR, exec, guestExec, holdSnapshots, readFile } from "@/linux";
+import { GUEST_BUN } from "@/guestBun";
 import { shellEnv } from "./envVars";
 import { collectSource, deployNextConfig } from "./source";
 import { DeployError, type BuildOutput, type DeployContext, type Guest, type SourceFile, type WranglerConfig } from "./types";
@@ -70,7 +71,8 @@ async function runBuild(kind: "static" | "vinext", name: string, ctx: Pick<Deplo
 }
 
 async function watchBuild(kind: "static" | "vinext", name: string, ctx: Pick<DeployContext, "log" | "progress" | "signal">) {
-  const cmd = kind === "static" ? "node_modules/.bin/next build" : "node_modules/.bin/vinext build";
+  // Through Bun: the launchers are `#!/usr/bin/env node` scripts, and Linux has no Node (src/guestBun.ts).
+  const cmd = `${GUEST_BUN} --bun node_modules/.bin/${kind === "static" ? "next" : "vinext"} build`;
   const script = [
     "set -e",
     `echo $$ > ${PID}`,
