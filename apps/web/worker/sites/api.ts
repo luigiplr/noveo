@@ -59,14 +59,15 @@ const url = (env: Env, name: string) => `https://${name}.${env.SITES_DOMAIN ?? "
 const badge = (plan: HostingPlan) => (plan.badge ? { badge: true } : {});
 
 /**
- * One publish against the plan's daily cap. A KV counter per account and UTC day: KV is eventually
+ * One publish (or one new file) against the plan's daily cap. A KV counter per account and UTC day: KV is eventually
  * consistent, so a burst can run a little past the cap, which is fine for a cap meant to slow abuse.
  */
-async function spend(env: Env, userId: string, plan: HostingPlan) {
-  if (!Number.isFinite(plan.publishesPerDay)) return;
-  const key = `publishes:${userId}:${new Date().toISOString().slice(0, 10)}`;
+async function spend(env: Env, userId: string, plan: HostingPlan, what: "publishes" | "uploads" = "publishes") {
+  const cap = what === "publishes" ? plan.publishesPerDay : plan.uploadsPerDay;
+  if (!Number.isFinite(cap)) return;
+  const key = `${what}:${userId}:${new Date().toISOString().slice(0, 10)}`;
   const used = Number(await env.SITES_KV!.get(key, { type: "json" })) || 0;
-  if (used >= plan.publishesPerDay) throw new Fail(429, `Free accounts can publish ${plan.publishesPerDay} times a day. Try again tomorrow.`);
+  if (used >= cap) throw new Fail(429, what === "publishes" ? `Free accounts can publish ${cap} times a day. Try again tomorrow.` : `Free accounts can upload ${cap} new files a day. Try again tomorrow.`);
   await env.SITES_KV!.put(key, String(used + 1), { expirationTtl: 2 * 86_400 });
 }
 
@@ -125,6 +126,7 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
       const bytes = await request.arrayBuffer();
       if (bytes.byteLength > MAX_FILE) throw new Fail(413, "Files can be 25 MB at most.");
       if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== parts[1]) throw new Fail(400, "The file doesn't match its hash.");
+      await spend(env, userId, plan, "uploads");
       await env.SITES_BUCKET.put(blobKey(parts[1]), bytes);
       return json(200, { ok: true });
     }

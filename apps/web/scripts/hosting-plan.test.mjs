@@ -11,6 +11,7 @@ test("a free account gets the free tier while it's on", () => {
   assert.equal(plan.siteBytes, 100 * 1024 * 1024);
   assert.equal(plan.badge, true);
   assert.ok(Number.isFinite(plan.publishesPerDay));
+  assert.ok(Number.isFinite(plan.uploadsPerDay));
 });
 
 test("with the free tier off, only Pro hosts", () => {
@@ -25,5 +26,6 @@ test("Pro has more room, no badge and no daily cap", () => {
   assert.equal(plan.sites, 12);
   assert.equal(plan.badge, false);
   assert.equal(plan.publishesPerDay, Infinity);
+  assert.equal(plan.uploadsPerDay, Infinity);
   assert.ok(plan.siteBytes > planFor({ FREE_HOSTING: "1" }, false).siteBytes);
 });

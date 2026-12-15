@@ -10,6 +10,8 @@ export type HostingPlan = {
   siteBytes: number;
   /** Publishes a day (each static publish, promote, roll back or server upload). Infinity: no cap. */
   publishesPerDay: number;
+  /** New files uploaded a day, so files can't pile up without being published. Infinity: no cap. */
+  uploadsPerDay: number;
   /** Its pages carry a small "Made with Noveo" link (apps/sites/badge.ts). */
   badge: boolean;
 };
@@ -20,6 +22,6 @@ const MB = 1024 * 1024;
 
 /** The plan for an account that is (or isn't) Pro, or null when it can't host here: not Pro, and the free tier is off. */
 export function planFor(env: PlanEnv, pro: boolean): HostingPlan | null {
-  if (pro) return { pro: true, sites: Number(env.SITES_PER_USER ?? 10), siteBytes: 500 * MB, publishesPerDay: Infinity, badge: false };
-  return env.FREE_HOSTING === "1" ? { pro: false, sites: 3, siteBytes: 100 * MB, publishesPerDay: 50, badge: true } : null;
+  if (pro) return { pro: true, sites: Number(env.SITES_PER_USER ?? 10), siteBytes: 500 * MB, publishesPerDay: Infinity, uploadsPerDay: Infinity, badge: false };
+  return env.FREE_HOSTING === "1" ? { pro: false, sites: 3, siteBytes: 100 * MB, publishesPerDay: 50, uploadsPerDay: 5000, badge: true } : null;
 }
