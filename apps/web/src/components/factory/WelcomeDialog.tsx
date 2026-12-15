@@ -34,6 +34,7 @@ import { ProviderIcon } from "./ProviderIcon";
 import { Mark } from "./Mark";
 import { Wordmark } from "./Wordmark";
 import { Spinner } from "@/components/ui/spinner";
+import { HumanCheck, useTermsSiteKey } from "./deploy/HumanCheck";
 import { WELCOME_CSS as CSS } from "./welcomeCss";
 import { StatusDot } from "@/components/ui/status-dot";
 
@@ -170,7 +171,7 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
   const onConnected = () => scene.current?.connect();
   useEffect(() => { if (i === CONNECT) scene.current?.setConnected(!needsModel); }, [i, needsModel, gl, CONNECT]);
   useEffect(() => { scene.current?.setAccepted(agreed); }, [agreed, gl]);
-  const agree = (on: boolean) => { acceptTerms(on); setAgreed(on); };
+  const agree = (on: boolean, human?: string) => { acceptTerms(on, human); setAgreed(on); };
   /** Leaving (Escape, the close request) goes to the terms first when they aren't agreed to. */
   const leave = () => (agreed ? enter() : go(TERMS));
 
@@ -299,26 +300,48 @@ export default function WelcomeDialog({ phase, onOpenSettings }: { phase: Welcom
 }
 
 /** Step 4: the agreement, with the Terms and the Privacy Policy a click away (a new tab). */
-export function Agree({ agreed, onChange }: { agreed: boolean; onChange: (on: boolean) => void }) {
+/**
+ * The terms checkbox, on the welcome and on joining a shared session (collab/InviteWelcome.tsx).
+ * Once Turnstile is set up (GET /api/human), ticking it shows the check under it, and the agreement
+ * counts (onChange(true, token)) only when that passes: agreeing starts the browser's anonymous
+ * account, and the server asks for the token (worker/auth/options.ts). Before that, ticking is enough.
+ */
+export function Agree({ agreed, onChange }: { agreed: boolean; onChange: (on: boolean, human?: string) => void }) {
   const link = "font-medium text-foreground underline decoration-foreground/25 underline-offset-[3px] transition-colors hover:decoration-foreground/70";
+  const siteKey = useTermsSiteKey();
+  const [ticked, setTicked] = useState(agreed);
+  // Ticked before the key was read: once it's known there's no check, that counts.
+  useEffect(() => { if (ticked && !agreed && siteKey === null) onChange(true); }, [ticked, agreed, siteKey, onChange]);
+  const tick = (on: boolean) => {
+    setTicked(on);
+    if (!on) onChange(false);
+    else if (siteKey === null) onChange(true);
+  };
   return (
-    <label className="-mx-3 mt-6 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-200 hover:bg-foreground/[0.04]">
-      <CheckboxPrimitive.Root
-        checked={agreed}
-        onCheckedChange={(v) => onChange(v === true)}
-        className="peer grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-foreground/30 bg-background outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-agent data-[state=checked]:bg-agent"
-      >
-        <CheckboxPrimitive.Indicator forceMount className="wl-tick text-white data-[state=unchecked]:opacity-0">
-          <Check className="size-3" strokeWidth={3.2} />
-        </CheckboxPrimitive.Indicator>
-      </CheckboxPrimitive.Root>
-      <span className="text-sm leading-snug text-muted-foreground transition-colors peer-data-[state=checked]:text-foreground/90">
-        I agree to the{" "}
-        <a href="/terms" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Terms</a>
-        {" "}and the{" "}
-        <a href="/privacy" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
-      </span>
-    </label>
+    <div className="mt-6">
+      <label className="-mx-3 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-200 hover:bg-foreground/[0.04]">
+        <CheckboxPrimitive.Root
+          checked={ticked}
+          onCheckedChange={(v) => tick(v === true)}
+          className="peer grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-foreground/30 bg-background outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-agent data-[state=checked]:bg-agent"
+        >
+          <CheckboxPrimitive.Indicator forceMount className="wl-tick text-white data-[state=unchecked]:opacity-0">
+            <Check className="size-3" strokeWidth={3.2} />
+          </CheckboxPrimitive.Indicator>
+        </CheckboxPrimitive.Root>
+        <span className="text-sm leading-snug text-muted-foreground transition-colors peer-data-[state=checked]:text-foreground/90">
+          I agree to the{" "}
+          <a href="/terms" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Terms</a>
+          {" "}and the{" "}
+          <a href="/privacy" target="_blank" rel="noopener" className={link} onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
+        </span>
+      </label>
+      {ticked && !agreed && siteKey && (
+        <div className="mt-3">
+          <HumanCheck siteKey={siteKey} action="terms" onToken={(t) => { if (t) onChange(true, t); }} />
+        </div>
+      )}
+    </div>
   );
 }
 

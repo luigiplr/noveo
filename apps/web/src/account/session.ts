@@ -57,13 +57,16 @@ async function refreshSession(): Promise<AccountUser | null> {
 /**
  * Once the terms are agreed to, this browser has an account from then on: an anonymous one until
  * someone signs in (worker/auth/options.ts). Starts it when there is no session; safe to call often.
+ * `human`: the terms step's Turnstile token, which the server asks for once Turnstile is set up.
+ * Without one (a later visit whose session lapsed) the server may refuse: nothing in the page needs
+ * the anonymous account, so that's left until the terms are next agreed to.
  */
 let starting: Promise<void> | null = null;
-export function ensureGuest(): Promise<void> {
+export function ensureGuest(human?: string): Promise<void> {
   if (!ACCOUNTS_LIVE || !termsAccepted() || state.user || state.guest) return Promise.resolve();
   return (starting ??= (async () => {
     try {
-      const r = await fetch("/api/auth/sign-in/anonymous", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" });
+      const r = await fetch("/api/auth/sign-in/anonymous", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", ...(human ? { "x-turnstile-token": human } : {}) }, body: "{}" });
       if (r.ok) await signedIn();
     } catch {
       /* offline, or accounts aren't set up here: tried again next load */
