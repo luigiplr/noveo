@@ -7,7 +7,7 @@ export type ProgressTool = { id: string; name: string; input?: unknown };
 export const PROGRESS_STEER =
   "The harness detected repeated tool calls without new progress. Do not repeat the same call. If the request is done, answer now. Otherwise make one materially different attempt if you have new information, then stop and report what is done, what is blocked and what you tried.";
 
-const CHECKS = new Set(["check_preview", "diagnostics", "get_window_state", "design_review", "audit_page", "security_check", "find_unused"]);
+const CHECKS = new Set(["check_preview", "diagnostics", "get_window_state", "design_review", "audit_page", "security_check", "check_everything", "find_unused"]);
 const EDITS = new Set(["write_file", "write_files", "write_and_run", "edit_file", "host_write_file", "host_edit_file", "restore", "migrate", "add_integration"]);
 const ACTIONS = new Set(["click", "type_text", "set_value", "press_key", "scroll", "move_cursor", "navigate", "run"]);
 

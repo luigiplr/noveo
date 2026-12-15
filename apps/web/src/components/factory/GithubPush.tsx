@@ -3,12 +3,15 @@
 // "save" and "repository", never "push" or "owner/name". It always saves on a branch of Noveo's own
 // (noveo/<project>), never on main: a repository that already has files gets a page that asks
 // first (open it as a new project, or save to it on that branch, overwriting the branch's files).
+// Once saved, "Open pull request" opens one into main (or finds the open one) when the sign-in
+// may; otherwise GitHub's compare page, with a line that says why (src/githubPullRequest.ts).
 import { useEffect, useMemo, useState } from "react";
 import ArrowRight from "lucide-react/icons/arrow-right";
 import CircleAlert from "lucide-react/icons/circle-exclamation-point";
 import ExternalLink from "lucide-react/icons/external-link";
 import FolderGit2 from "lucide-react/icons/folder-git-2";
 import GitBranch from "lucide-react/icons/git-branch";
+import GitPullRequest from "lucide-react/icons/git-pull-request";
 import Lock from "lucide-react/icons/lock";
 import Plus from "lucide-react/icons/plus";
 import RefreshCw from "lucide-react/icons/refresh-cw";
@@ -21,6 +24,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { BehindError, branchHead, createRepo, getLink, getRepo, listRepos, parseRepo, pushFiles, setLink, type Link, type Repo } from "@/github";
 import { installationSettingsUrl } from "@/githubApp";
+import { compareUrl, DEFAULT_MESSAGE } from "@/githubPull";
+import { openPullRequest, pullRequestBlocker, type PullResult } from "@/githubPullRequest";
 import { filesToPush, importRepo, slug } from "@/importDir";
 import { getState, useFactory } from "@/ui/factory";
 import { dialogOpen, notifyAfter } from "@/ui/notify";
@@ -51,12 +56,17 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
   const [priv, setPriv] = useState(true);
   const [more, setMore] = useState(false);
   const [branch, setBranch] = useState("");
-  const [message, setMessage] = useState("Update from Noveo");
+  const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [behind, setBehind] = useState(false);
-  const [done, setDone] = useState<{ url: string; branch: string; compare: string } | null>(null);
+  const [done, setDone] = useState<{ url: string; branch: string; base: string; owner: string; name: string; compare: string } | null>(null);
+  /** The pull request after a save: why this sign-in can't open one (undefined while asking), and what opening one gave. */
+  const [prWhy, setPrWhy] = useState<string | null | undefined>(undefined);
+  const [pr, setPr] = useState<PullResult | null>(null);
+  const [prBusy, setPrBusy] = useState(false);
+  const [prError, setPrError] = useState<string | null>(null);
   /** A repository picked that isn't this project's yet: whether it has files (the page that asks), and what to do. */
   const [hasFiles, setHasFiles] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -163,7 +173,9 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
       );
       await setLink(projectId, { owner: repo.owner, name: repo.name, branch: b, sha: r.sha });
       setLinkState({ owner: repo.owner, name: repo.name, branch: b, sha: r.sha });
-      setDone({ url: r.url, branch: b, compare: `https://github.com/${repo.owner}/${repo.name}/compare/${encodeURIComponent(repo.defaultBranch)}...${encodeURIComponent(b)}?expand=1` });
+      setDone({ url: r.url, branch: b, base: repo.defaultBranch, owner: repo.owner, name: repo.name, compare: compareUrl(repo.owner, repo.name, repo.defaultBranch, b) });
+      setPr(null); setPrError(null); setPrWhy(undefined);
+      void pullRequestBlocker().then(setPrWhy);
       setAt(99); // the last step (the stepper keeps it in range)
     } catch (e) {
       if (e instanceof BehindError) setBehind(true);
@@ -172,6 +184,18 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
       setBusy(false); setWorking(false); setStatus("");
     }
   }
+
+  async function openPr() {
+    if (!done) return;
+    setPrBusy(true); setPrError(null);
+    try {
+      setPr(await openPullRequest({ owner: done.owner, name: done.name, branch: done.branch, base: done.base, project: title, message }));
+    } catch (e) {
+      setPrError((e as Error).message);
+    } finally { setPrBusy(false); }
+  }
+  const opened = pr && pr.kind !== "blocked" ? pr : null;
+  const prBlocked = prWhy ?? (pr?.kind === "blocked" ? pr.why : null);
 
   const allSteps: Step[] = [
     {
@@ -336,13 +360,28 @@ export function PushWizard({ setWorking }: { setWorking: (b: boolean) => void })
         <div className="space-y-3">
           <p className="text-ui leading-relaxed text-muted-foreground">{title} is on GitHub in <span className="font-medium text-foreground">{where}</span>, on the branch <span className="font-mono text-xs text-foreground">{done?.branch}</span>. main isn't changed: open a pull request to merge it when you're ready. Next time, it saves to the same branch.</p>
           {done && (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" className="h-8 gap-1.5" asChild>
-                <a href={done.compare} target="_blank" rel="noopener">Open a pull request <ExternalLink className="size-3.5" /></a>
-              </Button>
-              <Button variant="ghost" size="sm" className="h-8 gap-1.5" asChild>
-                <a href={done.url} target="_blank" rel="noopener">See the branch <ExternalLink className="size-3.5" /></a>
-              </Button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {opened ? (
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5" asChild>
+                    <a href={opened.url} target="_blank" rel="noopener"><GitPullRequest className="size-3.5" /> See pull request #{opened.number} <ExternalLink className="size-3.5" /></a>
+                  </Button>
+                ) : prBlocked ? (
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5" asChild>
+                    <a href={done.compare} target="_blank" rel="noopener">Open a pull request <ExternalLink className="size-3.5" /></a>
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={prBusy || prWhy === undefined} onClick={() => void openPr()}>
+                    {prBusy ? <Spinner /> : <GitPullRequest className="size-3.5" />} Open pull request
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" className="h-8 gap-1.5" asChild>
+                  <a href={done.url} target="_blank" rel="noopener">See the branch <ExternalLink className="size-3.5" /></a>
+                </Button>
+              </div>
+              {opened?.kind === "reused" && <p className="text-xs text-muted-foreground">This branch already had one open, so it has your changes now.</p>}
+              {!opened && prBlocked && <p className="text-xs text-muted-foreground">{prBlocked}</p>}
+              {prError && <p className="text-xs text-destructive">{prError}</p>}
             </div>
           )}
         </div>

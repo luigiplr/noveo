@@ -16,6 +16,7 @@ import { getState, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { SecurityHost } from "../security/SecurityHost";
+import { CheckHost } from "../checks/CheckHost";
 import { openAllProjects } from "../projectDialog";
 import type { SiteActions } from "./SitesCard";
 import "./commands";
@@ -206,6 +207,7 @@ export function DeployButton() {
         {putLive && <PutLiveDialog open onOpenChange={(o) => { if (!o) setPutLive(null); }} projectId={projectId} projectName={projectName} live={putLive.live} from={putLive.from} />}
       </Suspense>
       <SecurityHost />
+      <CheckHost />
     </>
   );
 }

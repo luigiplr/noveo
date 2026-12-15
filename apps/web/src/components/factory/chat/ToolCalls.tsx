@@ -15,9 +15,11 @@ import FileText from "lucide-react/icons/file-text";
 import FolderTree from "lucide-react/icons/folder-tree";
 import ImagePlus from "lucide-react/icons/image-plus";
 import GitCompare from "lucide-react/icons/git-compare";
+import GitPullRequest from "lucide-react/icons/git-pull-request";
 import History from "lucide-react/icons/rotate-ccw-clock";
 import Split from "lucide-react/icons/split";
 import Keyboard from "lucide-react/icons/keyboard";
+import ListChecks from "lucide-react/icons/list-checks";
 import MousePointer2 from "lucide-react/icons/mouse-pointer-2";
 import MousePointerClick from "lucide-react/icons/mouse-pointer-click";
 import Accessibility from "lucide-react/icons/accessibility";
@@ -63,6 +65,8 @@ const TOOL_ICON: Record<string, typeof FilePen> = {
   design_review: ScanEye,
   audit_page: Accessibility,
   security_check: ShieldCheck,
+  open_pull_request: GitPullRequest,
+  check_everything: ListChecks,
   run: SquareTerminal,
   // fx's own tools, in turns run in the fx terminal
   bash: SquareTerminal,

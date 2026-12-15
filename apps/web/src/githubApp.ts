@@ -26,20 +26,24 @@ export type GithubApp = {
   owner: { login: string; id: number; avatarUrl: string };
 };
 
-/** What the app may do: write files (and workflow files) in the repositories it is given. */
+/**
+ * What the app may do: write files (and workflow files) and open pull requests in the
+ * repositories it is given. Apps made before pull_requests was added lack it; the push dialog
+ * then keeps GitHub's compare link (src/githubPull.ts prBlocker).
+ */
 function manifest(name: string) {
   const back = redirectUri();
   return {
     name,
     url: "https://noveo.dev",
-    description: "Import and push your Noveo projects. Made from noveo.dev, owned by you.",
+    description: "Import and push your Noveo projects, and open pull requests. Made from noveo.dev, owned by you.",
     redirect_url: back,
     setup_url: back,
     setup_on_update: true,
     callback_urls: [back],
     public: false,
     hook_attributes: { url: "https://noveo.dev/", active: false },
-    default_permissions: { contents: "write", metadata: "read", workflows: "write" },
+    default_permissions: { contents: "write", metadata: "read", workflows: "write", pull_requests: "write" },
     default_events: [],
   };
 }

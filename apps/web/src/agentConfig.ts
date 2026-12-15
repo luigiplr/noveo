@@ -77,7 +77,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
   },
   {
     id: "review", label: "Review", note: "Check the page before calling it done",
-    tools: [{ name: "audit_page", label: "Accessibility check" }, { name: "design_review", label: "Design review" }, { name: "security_check", label: "Security check" }],
+    tools: [{ name: "audit_page", label: "Accessibility check" }, { name: "design_review", label: "Design review" }, { name: "security_check", label: "Security check" }, { name: "check_everything", label: "Check everything" }],
   },
   {
     id: "web", label: "Web and docs", note: "Search the docs and the web", mcp: "v0id-browser",
@@ -106,6 +106,7 @@ export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: strin
       { name: "ask_user", label: "Ask you questions" },
       { name: "notify_user", label: "Notifications" },
       { name: "publish", label: "Publish" },
+      { name: "open_pull_request", label: "Open pull requests" },
     ],
   },
 ];
