@@ -12,6 +12,7 @@
     "og": "node scripts/og-image.mjs",
     "disk:bake": "node scripts/bake-disk.mjs",
     "disk:split": "node scripts/split-disk.mjs",
+    "frameworks:live": "node scripts/frameworks-live.mjs",
     "skills:install": "pnpm --filter @noveo/guest skills:install",
     "smoke": "node scripts/smoke.mjs",
     "e2e": "playwright test -c e2e/playwright.config.ts",

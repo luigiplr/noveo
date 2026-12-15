@@ -4,7 +4,8 @@
 // node_modules and a warm Turbopack cache. Then it boots that disk once more the way the tab does,
 // starts `next dev`, loads the page, and saves the running machine (an unkernel snapshot):
 // a first visit restores it and has next dev up and warm in a second or two, instead of
-// starting it (~16 s with the warm cache, ~36 s without). src/snapshot.ts restores it.
+// starting it (~20 s to /preview with the warm cache on 4 CPUs, measured 2026-12-15 on Bun and on
+// Node alike). src/snapshot.ts restores it.
 //
 //   node scripts/bake-disk.mjs            # writes public/unk/{alpine.erofs, data-<version>.img, next-<version>.snap.gz, disk.json}
 //
@@ -51,7 +52,8 @@ const GUEST = fileURLToPath(new URL("../../../packages/guest/", import.meta.url)
 const filesUnder = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? filesUnder(`${dir}/${e.name}`, base) : [`${dir}/${e.name}`.slice(base.length + 1)]);
 /** Bun on the disk: its wrapper, the npm/pnpm/yarn that map onto it, and the registry proxy (packages/guest/bun). */
-const BUN = { version: "1.4.5", sha256: "d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc1f759db7e6e3d3c5be414396c" };
+/** The guest's Bun: its static musl build for aarch64 (packages/guest/bun/version.json, shared with scripts/frameworks-live.mjs). */
+const BUN = JSON.parse(readFileSync(GUEST + "bun/version.json", "utf8"));
 const BUN_FILES = { bun: readFileSync(GUEST + "bun/bun", "utf8"), pm: readFileSync(GUEST + "bun/pm", "utf8"), proxy: readFileSync(GUEST + "bun/registry-proxy.mjs", "utf8") };
 /** The guest's network proxy and its pinned dependencies (packages/guest/net; src/guestNet.ts starts it). */
 const NET_FILES = Object.fromEntries(["package.json", "package-lock.json", "proxy.mjs", "certs.mjs"].map((f) => [f, readFileSync(GUEST + "net/" + f, "utf8")]));
