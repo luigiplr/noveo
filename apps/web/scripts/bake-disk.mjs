@@ -132,8 +132,9 @@ await sh("sudo apk add --no-cache libgcc libstdc++ >/dev/null");
 await sh("sudo apk add --no-cache git >/dev/null && git --version");
 // ripgrep (apk: one binary of ~5 MiB; its pcre2 came with git): search_code's search
 // (src/tools/searchCommand.ts) and what harnesses like Claude Code reach for. Disks without it
-// fall back to busybox grep.
-await sh("sudo apk add --no-cache ripgrep >/dev/null && rg --version | head -n 1");
+// fall back to busybox grep. It's in Alpine's community repository, which the image doesn't list
+// (only main), so it comes from the community repository beside main, for this install only.
+await sh(`R=$(sed -n 's|/main/*$|/community|p' /etc/apk/repositories | head -n 1) && [ -n "$R" ] && sudo apk add --no-cache --repository "$R" ripgrep >/dev/null && rg --version | head -n 1`);
 // No mise: the tools it installs come from GitHub and nodejs.org, which the tab cannot
 // reach (see NET_ROUTES in src/linux.ts), so it was 159 MiB of disk that could do nothing.
 await sh("mkdir -p ~/app");
