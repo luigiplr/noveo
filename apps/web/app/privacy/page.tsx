@@ -37,11 +37,11 @@ export default function Privacy() {
           <li>your sign-in sessions, each with the IP address and browser it started from, to keep your account secure;</li>
           <li>short-lived sign-in codes, and per-address counters that limit how often codes can be asked for.</li>
         </ul>
-        <p>Your session, anonymous or signed in, is kept in a cookie on noveo.dev. Sign-in codes are emailed through Cloudflare Email Sending. Account data is stored in Cloudflare D1, a database run by Cloudflare.</p>
+        <p>Your session, anonymous or signed in, is kept in a cookie on noveo.dev. Sign-in codes, and the warning before an unused free site comes down, are emailed through Cloudflare Email Sending. Account data is stored in Cloudflare D1, a database run by Cloudflare.</p>
       </Section>
 
       <Section n={4} title="Hosting on noveo.site">
-        <p>When you publish a site, we store its files (and, for a site with server code, that code) with Cloudflare, and keep its name, which project it came from and when it changed. A published site is public: anyone can visit it. Visitors’ requests are handled by Cloudflare, and we don’t add analytics or tracking to your site.</p>
+        <p>When you publish a site, we store its files (and, for a site with server code, that code) with Cloudflare, and keep its name, which project it came from and when it changed. Before a free account’s first publish of a new site, Cloudflare Turnstile checks that a person is there; Cloudflare handles that check. A published site is public: anyone can visit it. Visitors’ requests are handled by Cloudflare, and we don’t add analytics or tracking to your site.</p>
       </Section>
 
       <Section n={5} title="AI credits">

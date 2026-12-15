@@ -22,9 +22,14 @@
   // Each uploaded version gets its own workers.dev address: scripts/deploy.mjs checks a new
   // version's files there before giving it traffic. Keep it on.
   "preview_urls": true,
-  // Hourly: anonymous accounts nobody uses any more are deleted (worker/auth/cleanup.ts).
-  "triggers": { "crons": ["17 * * * *"] },
-  "vars": { "PRIMARY_HOST": "noveo.dev", "SITES_DOMAIN": "noveo.site", "SITES_NAMESPACE": "noveo-sites", "CF_ACCOUNT_ID": "265acb62852095888449294d69cab519", "AI_GATEWAY_ID": "noveo", "PRO_LIVE": "0", "FREE_HOSTING": "1" },
+  // Hourly: anonymous accounts nobody uses any more are deleted (worker/auth/cleanup.ts), and at :47
+  // hosting's cleanup takes down inactive free sites and deletes files no site needs
+  // (worker/sites/sweep.ts; worker/index.ts tells the two apart by this string).
+  "triggers": { "crons": ["17 * * * *", "47 * * * *"] },
+  "vars": { "PRIMARY_HOST": "noveo.dev", "SITES_DOMAIN": "noveo.site", "SITES_NAMESPACE": "noveo-sites", "CF_ACCOUNT_ID": "265acb62852095888449294d69cab519", "AI_GATEWAY_ID": "noveo", "PRO_LIVE": "0", "FREE_HOSTING": "1", "TURNSTILE_SITE_KEY": "" },
+  // TURNSTILE_SITE_KEY: Turnstile's public key for a free account's first publish of a new site
+  // (`terraform output turnstile_site_key`, infra/turnstile.tf), with the secret TURNSTILE_SECRET
+  // (wrangler secret put). Empty: no check, and new sites publish without one.
   // POST /turn (worker/turn.ts): a few TURN credential asks a minute per address. Its secrets,
   // TURN_KEY_ID and TURN_KEY_API_TOKEN, come from the key in infra/turn.tf (wrangler secret put).
   // Noveo accounts (worker/auth): Better Auth's tables, from migrations/ (scripts/auth-schema.mjs).
