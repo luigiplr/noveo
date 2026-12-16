@@ -132,7 +132,7 @@ These come from the shadcn registry (`new-york`, Radix) and stay close to upstre
 | `skeleton` | A placeholder while something loads, using the app's shimmer |
 | `spinner` | Loading inside a control or a row |
 | `kbd` | A key or shortcut |
-| `dialog` | Every modal. Under 640 px it is a bottom sheet (vaul, shadcn's drawer), and one opened from inside a sheet stacks on it. Build with `DialogContent`, `DialogHeader`, `DialogBody` and `DialogFooter`; never import Radix's or vaul's dialog directly |
+| `dialog` | Every modal. Under 640 px it is a bottom sheet (vaul, shadcn's drawer), and one opened from inside a sheet stacks on it. A nested dialog sits at `z-[80]`, so menus, popovers, selects, context menus and tooltips sit at `z-[90]`, above it. Build with `DialogContent`, `DialogHeader`, `DialogBody` and `DialogFooter`; never import Radix's or vaul's dialog directly |
 | `popover`, `tooltip`, `dropdown-menu`, `context-menu`, `command` | Menus and floating panels |
 | `tabs`, `separator`, `scroll-area`, `resizable`, `label`, `sonner` | Layout, structure and toasts |
 | `table` | Rows of data with a header. It doesn't scroll itself: wrap it, so a `sticky` header works |
