@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ASSET_ORIGIN, assetUrl, onAssetHost, sitePath } from "../src/assetHost.ts";
-import { contentType, folderFiles, md5OfEtag, planUpload } from "./upload-assets.mjs";
+import { contentType, folderFiles, md5OfEtag, planUpload, siteKey } from "./upload-assets.mjs";
+import { serveSiteFile } from "../worker/siteFiles.ts";
 
 const HOST = "https://assets.test";
 
@@ -35,6 +36,9 @@ test("objects are stored with the type their loader needs", () => {
   assert.equal(contentType("assets/duckdb-coi-0123456789abcdef.wasm"), "application/wasm");
   assert.equal(contentType("unk/v1/index.json"), "application/json");
   assert.equal(contentType("unk/v1/blocks/3"), "application/octet-stream");
+  assert.equal(contentType("site/_next/static/chunks/a.js"), "text/javascript");
+  assert.equal(contentType("site/_next/static/css/a.css"), "text/css", "a stylesheet with another type doesn't apply");
+  assert.equal(contentType("site/_next/static/media/a.woff2"), "font/woff2");
   assert.equal(md5OfEtag('"0cc175b9c0f1b6a831c399e269772661"'), "0cc175b9c0f1b6a831c399e269772661");
   assert.equal(md5OfEtag('W/"ABC"'), "abc");
   assert.equal(md5OfEtag(null), null);
@@ -88,5 +92,30 @@ test("folderFiles lists a folder under its prefix, with forward slashes", () => 
     assert.deepEqual(folderFiles("unk/v1/", dir).map((x) => x.key), ["unk/v1/blocks/3", "unk/v1/index.json"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a newer deploy's site file the static assets lack comes from the asset host, under site/", async () => {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    if (url.endsWith("/missing.js")) return new Response(null, { status: 404 });
+    return new Response("x", { headers: { "content-type": "text/javascript", etag: '"e"' } });
+  };
+  try {
+    const at = (p, method = "GET") => serveSiteFile(new Request(`https://noveo.dev${p}`, { method }), new URL(`https://noveo.dev${p}`), ASSET_ORIGIN);
+    const res = await at("/_next/static/chunks/DX_mRexQ.js");
+    assert.equal(res?.status, 200);
+    assert.equal(res.headers.get("content-type"), "text/javascript");
+    assert.match(res.headers.get("cache-control"), /immutable/);
+    assert.equal(asked.at(-1), `${ASSET_ORIGIN}/${siteKey("/_next/static/chunks/DX_mRexQ.js")}`);
+    assert.equal(await at("/_next/static/chunks/missing.js"), null, "not there either: the Worker's 404");
+    const before = asked.length;
+    for (const p of ["/app", "/unk/v1/blocks/3", "/_next/static/", "/assets/%2e%2e/x"]) assert.equal(await at(p), null, p);
+    assert.equal(await at("/assets/a.js", "POST"), null);
+    assert.equal(asked.length, before, "nothing else is fetched");
+  } finally {
+    globalThis.fetch = real;
   }
 });

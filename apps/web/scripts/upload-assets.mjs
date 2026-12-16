@@ -17,6 +17,11 @@
 // time), so they use the deploy's own Cloudflare credentials: CLOUDFLARE_API_TOKEN, or a wrangler
 // login. The S3 API would need a second key pair for R2. Nothing here logs a credential.
 //
+// mirrorSiteFiles (scripts/deploy.mjs) also puts a deploy's new hashed files (/_next/static/…,
+// /assets/…) under site/, before that version gets traffic. A new version reaches every edge over
+// a minute or so, and meanwhile a page from it can ask an edge still on the old version for one of
+// its new chunks: the old version's Worker answers that from here (worker/siteFiles.ts).
+//
 //   node scripts/upload-assets.mjs [--dist <dir>]   # dist/large-files.json; <dir>: the build to read dist/… from (a deploy's clone)
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -34,6 +39,12 @@ export function contentType(key) {
   if (key.endsWith(".wasm")) return "application/wasm";
   if (key.endsWith(".json")) return "application/json";
   if (key.endsWith(".js") || key.endsWith(".mjs")) return "text/javascript";
+  if (key.endsWith(".css")) return "text/css";
+  if (key.endsWith(".map")) return "application/json";
+  if (key.endsWith(".woff2")) return "font/woff2";
+  if (key.endsWith(".woff")) return "font/woff";
+  if (key.endsWith(".svg")) return "image/svg+xml";
+  if (key.endsWith(".png")) return "image/png";
   return "application/octet-stream";
 }
 
@@ -134,6 +145,19 @@ async function verify(files) {
     if (round >= 10) throw new Error(`${waiting.length} uploaded file(s) don't read back from ${ASSET_ORIGIN} (${waiting.slice(0, 3).map((f) => f.key).join(", ")}…)`);
     await new Promise((r) => setTimeout(r, 3000));
   }
+}
+
+/** The asset host's key for a site path (/_next/static/x.js → site/_next/static/x.js): worker/siteFiles.ts reads the same. */
+export const siteKey = (path) => "site" + path;
+
+/** Uploads a deploy's site files (`paths`, under `client`, its dist/client) to the asset host under site/. */
+export async function mirrorSiteFiles(client, paths, root) {
+  const files = paths.map((p) => ({ key: siteKey(p), file: join(client, ...p.slice(1).split("/")) }));
+  for (const f of files) f.md5 = await md5File(f.file);
+  const { upload, skipped } = await planUpload(files, remoteMd5);
+  console.log(`asset host: ${files.length} new site files, ${skipped} already there`);
+  put(upload, root);
+  await verify(upload);
 }
 
 async function main() {

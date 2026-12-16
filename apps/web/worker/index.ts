@@ -16,6 +16,7 @@
 //   /api/ai/v1/*, /api/credits   models paid with Noveo credits, and the balance (worker/credits)
 //   /app/<id>                    the app's page (/app), which opens that project (src/projectUrl.ts)
 //   gh.noveo.dev/<owner>/<repo>  to /app's GitHub import deep link (worker/githubOpen.ts)
+//   /_next/static/…, /assets/…   a newer deploy's file, from the asset host (worker/siteFiles.ts)
 //   anything else                vinext (a 404, or the page if it was not prerendered)
 // Its responses carry the same security headers as the assets (`_headers` does not apply to them).
 import handler from "vinext/server/app-router-entry";
@@ -34,6 +35,7 @@ import { cleanUpSites } from "./sites/sweep";
 import { createSkillsMcp } from "./mcpSkills";
 import { allBuiltinSkills } from "../src/skillFiles";
 import { githubAppUrl } from "./githubOpen";
+import { serveSiteFile } from "./siteFiles";
 
 const skillsMcp = createSkillsMcp(allBuiltinSkills);
 /** wrangler.jsonc triggers.crons: hosting's cleanup. */
@@ -144,6 +146,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (wantsHtml(request)) return secured(page(503, "Linux is unavailable", "Its files didn't load. Try again in a minute."));
     return secured(new Response(`disk images unavailable: ${(e as Error).message}`, { status: 503, headers: { "cache-control": "no-store" } }));
   }
+  const file = await serveSiteFile(request, url, ASSET_ORIGIN);
+  if (file) return secured(file);
   try {
     return secured(await handler.fetch(request, env, ctx));
   } catch (e) {

@@ -4,6 +4,8 @@
 //   unk/<version>/…            a bake's pieces (scripts/split-disk.mjs)
 //   harness/<id>-<version>/…   a packed CLI's parts (scripts/pack-harness.mjs)
 //   assets/<name>-<hash>.<ext> Wasm too big for the static assets (vite-large-asset.ts)
+//   site/<path>                a deploy's new hashed files, for edges still on the version before
+//                              it (worker/siteFiles.ts)
 // Every key is immutable: a version or a content hash names it. scripts/upload-assets.mjs puts
 // them there before each deploy, so a page never names one that isn't uploaded yet.
 //

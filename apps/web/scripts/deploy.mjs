@@ -16,6 +16,10 @@
 // don't, and the app shows its error page. So the version is uploaded without traffic
 // (`wrangler versions upload`), its new files are read through its preview URL until every one
 // loads, and only then does it get the traffic (`wrangler versions deploy`) and the crons.
+// Even then the new version takes a minute or so to reach every edge, and a page from it can ask
+// an edge still on the old version for one of its new chunks. So those new files go to the asset
+// host first (site/…), and the old version's Worker answers a file it lacks from there
+// (worker/siteFiles.ts): the app no longer fails to load right after a deploy.
 //
 // Deploys from every checkout of this repo (the agents' worktrees too) take turns:
 // noveo-deploy.lock in the shared git directory is held from the "is origin/main in HEAD"
@@ -29,6 +33,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mirrorSiteFiles } from "./upload-assets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url)); // apps/web
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
@@ -151,6 +156,7 @@ async function shipVersion(dist) {
   const manifest = JSON.parse(readFileSync(join(dist, "client/deploy-assets.json"), "utf8"));
   const old = new Set(Object.keys(before?.files ?? {}));
   const fresh = ["/app", ...Object.entries(manifest.files).filter(([p, at]) => at === manifest.at && !old.has(p)).map(([p]) => p)];
+  await mirrorSiteFiles(join(dist, "client"), fresh.filter((p) => p !== "/app"), root);
   console.log(`checking ${fresh.length} new files on ${preview} before it takes traffic`);
   let waiting = fresh;
   const deadline = Date.now() + 20 * 60_000;
