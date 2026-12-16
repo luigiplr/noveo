@@ -5,6 +5,7 @@
 //   vinext  real Next.js with server code: its own Worker in our Workers for Platforms namespace,
 //           assets first (Cloudflare's upload buckets), then the modules
 import { withDefaults } from "@/headers";
+import { PRO_LIVE } from "@/account/session";
 import { base64, digest } from "./archive";
 import { buildEnv, cloudflareBindings } from "./envVars";
 import { DeployError, type DeployContext, type DeployOutcome, type SourceFile } from "./types";
@@ -30,7 +31,7 @@ async function api<T>(ctx: DeployContext, path: string, init: RequestInit = {}):
   // A new site on a free account needs the Turnstile check, and this run had no token that passed: Publish asks again.
   if (body?.code === "human") throw new DeployError(body.error ?? "Confirm you're a person first.", undefined, "human");
   if (!r.ok) {
-    const hint = r.status === 401 ? "Sign in to your Noveo account in Publish." : r.status === 402 ? "Pro includes hosting on noveo.site." : undefined;
+    const hint = r.status === 401 ? "Sign in to your Noveo account in Publish." : r.status === 402 && PRO_LIVE ? "Pro includes hosting on noveo.site." : undefined;
     throw new DeployError(body?.error ?? `Noveo answered ${r.status}.`, hint);
   }
   return body as T;

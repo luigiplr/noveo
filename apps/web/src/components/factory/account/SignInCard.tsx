@@ -1,11 +1,12 @@
 // The account menu's way in, for someone not signed in: one click to GitHub or Google
 // (each a popup, so it starts from the click), and the rest (email, passkey) in Settings.
-// An account is only for Pro's hosting and credits; the card says so, and nothing else asks.
+// An account is only for Noveo's hosting (and Pro's credits); the card says so, and nothing else asks.
 import { toast } from "sonner";
 import ChevronRight from "lucide-react/icons/chevron-right";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { signInSocial } from "@/account/signIn";
+import { PRO_LIVE } from "@/account/session";
 import { Mark } from "../Mark";
 import { BrandMark, MARK_PATHS } from "./SignInPanel";
 
@@ -18,7 +19,7 @@ export function SignInCard({ onMore }: { onMore: () => void }) {
         <Mark className="mt-0.5 size-5 shrink-0 text-foreground" color />
         <div className="min-w-0">
           <p className="text-ui font-medium">Sign in to Noveo</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">For hosting and credits with Pro. Everything else works without an account.</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{PRO_LIVE ? "For hosting and credits with Pro." : "For hosting on noveo.site."} Everything else works without an account.</p>
         </div>
       </div>
       <div className="mt-3 grid gap-1.5">

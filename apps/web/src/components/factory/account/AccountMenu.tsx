@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 const TRIGGER = "ml-1 grid size-8 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /**
- * The top bar's avatar and its menu, for everyone. Signed in: the account, credits and sign out.
+ * The top bar's avatar and its menu, for everyone. Signed in: the account, credits (with PRO_LIVE) and sign out.
  * Not signed in (everything still works): the name you share under, and a one-click way to sign in.
  */
 export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") => void }) {
@@ -63,7 +63,7 @@ export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") 
 
   const total = credits ? credits.monthly + credits.topup : 0;
   return (
-    <DropdownMenu onOpenChange={(open) => { if (open) void getCredits().then(setCredits); }}>
+    <DropdownMenu onOpenChange={(open) => { if (open && PRO_LIVE) void getCredits().then(setCredits); }}>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label="Account" className={TRIGGER}>
           <AccountAvatar name={user.name} email={user.email} className="size-6.5" />

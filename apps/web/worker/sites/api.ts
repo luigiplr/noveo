@@ -13,7 +13,7 @@ import { assetSession, deleteScript, putScript, uploadBucket, type ScriptModule 
 import { blobKey, HEX64, manifestKey, nameProblem, scriptName, siteKey, type SitePointer, type StaticManifest } from "./registry";
 import { humanProblem, turnstileOn, type TurnstileEnv } from "./turnstile";
 
-type Env = AccountsEnv & SitesEnv & PlanEnv & TurnstileEnv;
+type Env = AccountsEnv & SitesEnv & PlanEnv & TurnstileEnv & { PRO_LIVE?: string };
 
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 20_000;
@@ -45,7 +45,7 @@ async function own(env: Env, userId: string, name: string, plan?: HostingPlan, r
   if (row && row.userId !== userId) throw new Fail(409, "That name is taken. Pick another.");
   if (row || !plan) return row;
   const count = await db(env).prepare(`select count(*) as n from "site" where "userId" = ?`).bind(userId).first<{ n: number }>();
-  if ((count?.n ?? 0) >= plan.sites) throw new Fail(403, plan.pro ? `You have ${plan.sites} sites already. Delete one first.` : `Free accounts can have ${plan.sites} sites. Delete one first, or get more with Pro.`);
+  if ((count?.n ?? 0) >= plan.sites) throw new Fail(403, plan.pro ? `You have ${plan.sites} sites already. Delete one first.` : `Free accounts can have ${plan.sites} sites. Delete one first${env.PRO_LIVE === "1" ? ", or get more with Pro" : ""}.`);
   const human = await humanProblem(env, { pro: plan.pro, token: request?.headers.get("x-turnstile-token") ?? null, ip: request?.headers.get("cf-connecting-ip") ?? null });
   if (human) throw new Fail(403, human, "human");
   const now = Date.now();
@@ -133,7 +133,7 @@ async function route(request: Request, env: Env, url0: URL): Promise<Response> {
   }
 
   const plan = planFor(env, await hasPro(env, userId));
-  if (!plan) throw new Fail(402, "Hosting on Noveo comes with Pro.");
+  if (!plan) throw new Fail(402, env.PRO_LIVE === "1" ? "Hosting on Noveo comes with Pro." : "Hosting on Noveo isn't open right now.");
 
   // Static files: which are new, and each new one's bytes (checked against its hash).
   if (parts[0] === "blobs") {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ago } from "@/deploy/publishPlan";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PRO_LIVE } from "@/account/session";
 
 type Site = { name: string; kind: "static" | "worker" | null; projectName: string | null; updatedAt: number; url: string };
 
@@ -44,7 +45,7 @@ export function Sites() {
     <section className="space-y-2">
       <div className="flex items-baseline gap-2">
         <h3 className="flex-1 text-ui font-medium">Sites</h3>
-        <span className="text-xs text-muted-foreground">{pro ? "Pro" : limit ? `Free · ${sites.length} of ${limit}` : "Hosting comes with Pro"}</span>
+        <span className="text-xs text-muted-foreground">{PRO_LIVE && pro ? "Pro" : limit ? `${PRO_LIVE ? "Free · " : ""}${sites.length} of ${limit}` : PRO_LIVE ? "Hosting comes with Pro" : null}</span>
       </div>
       {sites.length ? (
         <div className="divide-y rounded-lg border">

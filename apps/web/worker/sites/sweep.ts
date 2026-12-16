@@ -105,8 +105,8 @@ async function warn(env: Env, site: OldSite, now: number) {
   const subject = `${host} comes down on ${when}`;
   const text =
     `Your free site ${host} hasn't been published for ${INACTIVE_MONTHS} months, so it comes down on ${when}.\n\n` +
-    `To keep it, publish it again from Noveo before then. If you don't need it, there's nothing to do.\n\n` +
-    `Sites on Pro stay up however long they go without a publish.\n`;
+    `To keep it, publish it again from Noveo before then. If you don't need it, there's nothing to do.\n` +
+    (env.PRO_LIVE === "1" ? `\nSites on Pro stay up however long they go without a publish.\n` : "");
   if (!env.EMAIL || !site.email) {
     console.info(`[sites] no email sent for ${site.name}: ${env.EMAIL ? "the owner has no address" : "no EMAIL binding"}`);
     return;

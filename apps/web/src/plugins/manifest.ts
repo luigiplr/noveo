@@ -40,7 +40,7 @@ export const PERMISSION_TEXT: Record<Permission, { label: string; detail: string
   hooks: { label: "Follow what the agent does", detail: "It's told when the agent uses a tool, a turn ends, a file is saved or the preview loads, and it can stop a tool call or add a note to what the agent sees." },
   "preview:read": { label: "See your preview", detail: "It can read the page in the preview and take screenshots of it." },
   "preview:style": { label: "Restyle your preview", detail: "It can add CSS to the page in the preview while it's installed. Your files don't change." },
-  model: { label: "Use your AI model", detail: "It can ask the model you picked for an answer. That uses your key or your Noveo credits." },
+  model: { label: "Use your AI model", detail: "It can ask the model you picked for an answer. That uses your own key or sign-in." },
 };
 
 // --- schema --------------------------------------------------------------------------------

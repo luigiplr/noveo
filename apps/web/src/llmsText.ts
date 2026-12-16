@@ -46,7 +46,7 @@ Key facts:
 
 ${application.featureList.map((f) => `- ${f}`).join("\n")}
 - Private by design: no server of Noveo's sees your code, chats or keys. Model calls go from your browser to the provider you pick.
-- Every feature works without an account, on your own keys and sign-ins. Optional paid plans add Noveo credits (models without your own key) and Noveo hosting.
+- Every feature works without an account, on your own keys and sign-ins. A free account adds hosting on noveo.site.
 - ${application.browserRequirements}
 - Built-in skills are also an MCP server for agents outside the browser: \`claude mcp add --transport http noveo ${SITE}/mcp/skills\`
 ${full ? "" : `\nThe full version, with what each stack's page says: ${SITE}/llms-full.txt\n`}
