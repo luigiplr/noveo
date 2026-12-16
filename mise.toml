@@ -5,3 +5,4 @@
 [tools]
 node = "24.22.2"
 "npm:portless" = "0.18.1"
+gitleaks = "8.30.1"

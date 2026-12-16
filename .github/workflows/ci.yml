@@ -1,7 +1,8 @@
 name: Checks
 
-# Lint, unused code, typecheck and tests on every push to main and every pull request.
-# The same commands run locally: pnpm lint, pnpm knip, pnpm typecheck, pnpm test.
+# Lint, unused code, typecheck and tests on every push to main and every pull request, and a
+# secret scan of the whole history. The same commands run locally: pnpm lint, pnpm knip,
+# pnpm typecheck, pnpm test, and gitleaks git (mise installs it).
 
 on:
   push:
@@ -40,3 +41,20 @@ jobs:
         run: pnpm typecheck
       - name: Tests
         run: pnpm test
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # gitleaks' own binary at a pinned version and checksum (its Action needs a licence for orgs).
+      # .gitleaksignore lists the known false positives.
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks
+      - name: No secrets in the history
+        run: ./gitleaks git --redact --no-banner .

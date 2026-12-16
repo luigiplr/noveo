@@ -49,3 +49,6 @@ packages/guest/.agents/
 .speed-profile
 .speed-results
 .turbo/
+
+# Claude Code drops config backups here; they can hold account tokens.
+backups/

@@ -1,0 +1,20 @@
+# Known false positives (gitleaks git): the extension's public key, test fixtures and example tokens in vendored docs. A real secret is never added here: rotate it.
+339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:14
+339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:15
+339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:16
+339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:27
+6fe97d3a1b77577263f31b8785e99e99e3c77244:apps/extension/wxt.config.ts:generic-api-key:19
+6bf02fc05b60b6bddba2ce7a0795773207c25256:src/pkcs8.ts:private-key:28
+49a7674c597685ee59a8c471cf7ede4551fa9203:src/pkcs8.ts:private-key:28
+326c957c65b6212c5fa0dc4891801f110074bf76:scripts/security.test.mjs:generic-api-key:88
+35c90d8b974da4228637bd21aa98eb30218ddc9c:scripts/security.test.mjs:generic-api-key:88
+66e03f4a9bad092cd581c2383d8a82ddcb0d1c3f:apps/extension/wxt.config.ts:generic-api-key:16
+430273798301894b86dd13ed8c1efbd9f11e3fa5:apps/extension/wxt.config.ts:generic-api-key:16
+ed2d389a0f67a952eda5f981d9cb50a0555bb8f3:apps/extension/wxt.config.ts:generic-api-key:16
+1e59d662d73971920f454e16c262bb27eebb8442:apps/extension/wxt.config.ts:generic-api-key:16
+56291158411f55f80c8f6c02d0d3a466e593da16:src/mcp/docs-index.json:private-key:1
+fad64f8632a61458474297eff4e238c57ae5032b:src/mcp/docs-index.json:private-key:1
+8927228c32b8124f3ea5c388a2d311566b3df9bc:src/mcp/docs-index.json:jwt:1
+8927228c32b8124f3ea5c388a2d311566b3df9bc:src/mcp/docs-index.json:private-key:1
+0151cadc3d3d2a7a5b0c01310d92ab899b658434:src/mcp/docs-index.json:jwt:1
+0151cadc3d3d2a7a5b0c01310d92ab899b658434:src/mcp/docs-index.json:private-key:1
