@@ -1,7 +1,8 @@
 // What each tool an agent on this computer calls does in the tab (src/outsideAgents/bridge.ts
 // hands them over). Each one is the page's own function: the project list and switcher, a Chat
 // turn sent as if typed (the person sees it, and Stop stops it), git's record of the turn, the
-// preview's address, and the agent's own publish with its approval card.
+// preview's address, and the agent's own publish with its approval card. The rest of the set
+// (the chat, files, the terminal, versions, the model) is in ./moreTools.ts.
 import { getState, onFactory, openProject, renameProject, send, stop } from "@/ui/factory";
 import { projectKinds } from "@/kinds";
 import { readFile } from "@/linux";
@@ -49,6 +50,13 @@ async function build(call: AgentCall, signal: AbortSignal, progress: (message: s
   const prompt = str(call.args, "prompt");
   if (!prompt) return no("Pass a prompt: what to build or change.");
   const project = str(call.args, "project", 100);
+  // In a shared session the ask waits its turn in the room's queue, as the Chat's would.
+  if ((await import("@/collab/session")).live()) {
+    if (project && project !== getState().projectId) return no("This tab is in a shared session: leave it before opening another project.");
+    const why = await (await import("./roomBuild")).askInRoom(prompt, signal, progress);
+    if (why) return no(why);
+    return ok(await summarize(prompt, signal));
+  }
   if (busyWhy()) return no(busyWhy()!);
   if (project && project !== getState().projectId) {
     const why = await open(project);
@@ -71,6 +79,11 @@ async function build(call: AgentCall, signal: AbortSignal, progress: (message: s
     off();
     signal.removeEventListener("abort", halt);
   }
+  return ok(await summarize(prompt, signal));
+}
+
+/** What a finished build says: the agent's summary, the files it changed, the preview, any trouble. */
+async function summarize(prompt: string, signal: AbortSignal): Promise<string> {
   const chat = getState().chat;
   const asked = chat.findLastIndex((c) => c.kind === "user" && c.text === prompt);
   const turn = asked >= 0 ? chat.slice(asked + 1) : [];
@@ -83,13 +96,13 @@ async function build(call: AgentCall, signal: AbortSignal, progress: (message: s
   }
   // No commit to read (no git here, or a CLI harness): the files its tools wrote.
   if (!files.length) files = [...new Set(turn.flatMap((c) => (c.kind === "tool" && WRITES.has(c.name) && c.state === "done" && c.arg ? [c.arg] : [])))];
-  return ok(buildResult({
+  return buildResult({
     summary: summary?.kind === "agent" ? summary.text : "",
     files,
     preview: previewUrl(location.origin, getState().lane, "/"),
     problems: metas.flatMap((c) => (c.kind === "meta" && c.tone === "error" ? [c.text] : [])),
     stopped: signal.aborted || metas.some((c) => c.kind === "meta" && c.text.startsWith("Stopped")),
-  }));
+  });
 }
 
 /** Runs one call. `signal` aborts when the agent cancels or the person presses Stop. */
@@ -130,6 +143,13 @@ export async function runTool(call: AgentCall, signal: AbortSignal, progress: (m
       const { publishTool } = await import("@/tools/publish");
       const out = await publishTool().execute({ site: str(args, "site", 80) }, { signal });
       return ok(typeof out === "string" ? out : JSON.stringify(out));
+    }
+    default: {
+      // The chat, files, the terminal, the preview, versions and the model (./moreTools.ts).
+      const { moreTools } = await import("./moreTools");
+      const tool = moreTools.find((t) => t.name === call.tool);
+      if (!tool) return no(`This Noveo tab doesn't know ${call.tool}. Reload it.`);
+      try { return ok(await tool.run(args, signal)); } catch (e) { return no(e instanceof Error ? e.message : String(e)); }
     }
   }
 }

@@ -47,7 +47,7 @@ locals {
     "starts_with(http.request.uri.path, \"/build/\")",
     "starts_with(http.request.uri.path, \"/plugins\")",
     "starts_with(http.request.uri.path, \"/templates/\")",
-    "http.request.uri.path in {\"/privacy\" \"/terms\" \"/robots.txt\" \"/sitemap.xml\" \"/llms.txt\" \"/llms-full.txt\" \"/llm.txt\"}",
+    "http.request.uri.path in {\"/agents\" \"/privacy\" \"/terms\" \"/robots.txt\" \"/sitemap.xml\" \"/llms.txt\" \"/llms-full.txt\" \"/llm.txt\"}",
     "starts_with(http.request.uri.path, \"/opengraph-image\")",
     # What the pages load: their scripts and styles, the icon, the manifest.
     "starts_with(http.request.uri.path, \"/_next/\")",

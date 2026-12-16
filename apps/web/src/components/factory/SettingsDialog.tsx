@@ -42,7 +42,7 @@ import { ProviderHeader, ProviderList } from "./ProviderList";
 import { openAllProjects } from "./projectDialog";
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
-export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "backend" | "plugins" | "figma" | "account" | "billing" | `signin:${string}`;
+export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "agents" | "backend" | "plugins" | "figma" | "account" | "billing" | `signin:${string}`;
 
 /** page "providers": opens on Model with the API-key providers showing (the welcome's "Use an API key instead"). */
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
@@ -83,7 +83,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
   useEffect(() => {
     if (!open) return;
     // oxlint-disable-next-line react/set-state-in-effect -- opening sets the form from the settings store as it is now
-    if (page === "network" || page === "workspace" || page === "phone") { setProvider(null); setComputerTab(page); setSection("computer"); return; }
+    if (page === "network" || page === "workspace" || page === "phone" || page === "agents") { setProvider(null); setComputerTab(page); setSection("computer"); return; }
     if (page === "memory" || page === "backend" || page === "plugins" || page === "figma") { setProvider(null); setSection(page); return; }
     if (page === "account" && ACCOUNTS_LIVE) { setProvider(null); setSection("noveo"); return; }
     if (page === "billing" && PRO_LIVE) { setProvider(null); setSection("billing"); return; }

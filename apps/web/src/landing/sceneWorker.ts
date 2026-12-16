@@ -8,12 +8,13 @@
 import { createRunner, type Runner, type ViewPatch } from "./sceneRunner.js";
 import { landingKit, type SceneLogos } from "./scenes.js";
 import { platformKit, type PlatformSceneOpts } from "./platformScenes.js";
+import { agentsKit, type AgentsSceneOpts } from "./agentsScenes.js";
 
 /** An @font-face rule of the page's, for the worker to load its own copy (its URL made absolute). */
 export type FaceSource = { family: string; src: string; descriptors: FontFaceDescriptors };
 export type SceneFonts = { faces: FaceSource[]; load: string[] };
 export type ToSceneWorker =
-  | ({ type: "init"; dpr: number; reduced: boolean; fonts?: SceneFonts } & ({ kind: "landing"; opts: SceneLogos } | { kind: "platform"; opts: PlatformSceneOpts }))
+  | ({ type: "init"; dpr: number; reduced: boolean; fonts?: SceneFonts } & ({ kind: "landing"; opts: SceneLogos } | { kind: "platform"; opts: PlatformSceneOpts } | { kind: "agents"; opts: AgentsSceneOpts }))
   | { type: "add"; id: number; name: string; canvas: OffscreenCanvas; init: ViewPatch }
   | { type: "set"; id: number; patch: ViewPatch }
   | { type: "page"; hidden: boolean }
@@ -32,7 +33,7 @@ function init(m: Extract<ToSceneWorker, { type: "init" }>) {
       runner = createRunner({
         canvas: new OffscreenCanvas(1, 1), dpr: m.dpr, reduced: m.reduced,
         emit: (key, value) => post({ type: "emit", key, value }),
-        kit: (env) => (m.kind === "landing" ? landingKit(env, m.opts) : platformKit(env, m.opts)),
+        kit: (env) => (m.kind === "landing" ? landingKit(env, m.opts) : m.kind === "agents" ? agentsKit(env, m.opts) : platformKit(env, m.opts)),
       });
     } catch { runner = null; }
   }

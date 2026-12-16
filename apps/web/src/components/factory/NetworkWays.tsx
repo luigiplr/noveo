@@ -36,12 +36,9 @@ import { NET_LAYOUT } from "./netLayout";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Badge } from "@/components/ui/badge";
+import { RELAY_DOWNLOADS } from "@/relayDownloads";
 
-const DOWNLOADS = {
-  mac: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-macos.zip",
-  windows: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-windows.exe",
-  linux: "https://github.com/luigiplr/noveo/releases/latest/download/noveo-relay-linux.AppImage",
-};
+const DOWNLOADS = RELAY_DOWNLOADS;
 /** The extension's builds, served by the site itself (scripts/stage-assets.mjs packs them on each deploy). */
 const EXTENSION = { chrome: "/extension/noveo-network-chrome.zip", firefox: "/extension/noveo-network-firefox.zip" };
 const SITE = "https://noveo.dev";

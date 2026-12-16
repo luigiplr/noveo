@@ -6,6 +6,8 @@ import { pagePath, parseSource } from "@/plugins/source";
 import { hubEntries } from "@/landing/hub/data";
 import { PLATFORMS } from "@/landing/platforms";
 import { application, GITHUB, SITE } from "@/seo";
+import { AGENT_TOOLS, MCP_PORT } from "@/outsideAgents/protocol";
+import { RELAY_DOWNLOADS } from "@/relayDownloads";
 
 /** A description on one line, for a list item. */
 const oneLine = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -53,7 +55,21 @@ ${full ? "" : `\nThe full version, with what each stack's page says: ${SITE}/llm
 ## Start
 
 - [Open the app](${SITE}/app): start building, no sign-up
+- [Use it from your agent](${SITE}/agents): set up ChatGPT, Codex, Claude Code or Cursor in four steps
 - [Homepage](${SITE}/): what Noveo is and how it works
+
+## For AI agents
+
+Noveo runs in a browser tab, so an agent builds in it through that tab. To work in the person's own browser, with their projects, use Noveo Relay:
+
+1. The person installs Noveo Relay, a menu bar app: [macOS](${RELAY_DOWNLOADS.mac}), [Windows](${RELAY_DOWNLOADS.windows}), [Linux](${RELAY_DOWNLOADS.linux}).
+2. They open ${SITE}/app?settings=agents in their usual browser, connect the Relay if asked, turn on "Allow agents on this computer" and make a token for you.
+3. You connect to the MCP server at \`http://127.0.0.1:${MCP_PORT}/mcp\` with the header \`Authorization: Bearer <token>\`. ChatGPT and Codex read it from \`~/.codex/config.toml\`; Settings shows the exact lines for ChatGPT and Codex, Claude Code and Cursor.
+4. Keep the Noveo tab open while you work. Its ${AGENT_TOOLS.length} tools cover projects, building with Noveo's agent (\`build\`), the chat, files, a shell in the tab's Linux, the preview, versions, the model, publishing (the person approves it in the tab), and working together.
+
+To work together, \`share_project\` starts a live session and returns an invite link (noveo.dev/join#…). Send it to the others: they open it, or their own agent passes it to \`join_session\`. Everyone edits the same project live, each in their own browser, and \`build\` requests wait their turn in the session's queue.
+
+The endpoint answers only this computer and only with a token. Without the Relay, ChatGPT's desktop browser can open ${SITE}/app and use the same tools through WebMCP, on projects kept in that browser.
 
 ## Stacks
 

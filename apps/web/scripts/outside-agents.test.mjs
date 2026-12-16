@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AGENT_TOOLS, MCP_PORT, answerBody, buildResult, claudeCommand, mcpJson, parsePoll, previewUrl, progressBody, readablePath } from "../src/outsideAgents/protocol.ts";
+import { AGENT_TOOLS, MCP_PORT, answerBody, buildResult, claudeCommand, codexToml, mcpJson, parsePoll, previewUrl, progressBody, readablePath } from "../src/outsideAgents/protocol.ts";
 
 test("reads each kind of poll answer", () => {
   assert.deepEqual(parsePoll({}), { kind: "idle" });
@@ -65,4 +65,8 @@ test("a build's answer has the summary, the files and the preview", () => {
   assert.match(text, /- app\/page\.tsx/);
   assert.match(text, /Preview: https:\/\/noveo\.dev\/preview\//);
   assert.match(buildResult({ summary: "", files: [], preview: "p", problems: ["boom"], stopped: true }), /stopped[\s\S]*No files changed[\s\S]*- boom/);
+});
+
+test("the Codex entry is TOML ChatGPT's desktop app reads", () => {
+  assert.equal(codexToml("tok"), `[mcp_servers.noveo]\nurl = "http://127.0.0.1:${MCP_PORT}/mcp"\nhttp_headers = { "Authorization" = "Bearer tok" }`);
 });

@@ -87,6 +87,25 @@ export function stopCall(id: number) {
   c.ctl.abort();
 }
 
+let localIds = 0;
+/**
+ * A call from the browser's own agent (src/webMcp): it shows in OutsideAgentBar like a Relay
+ * call, and Stop aborts `ctl`. Null when it changes the project and another such call runs.
+ * The returned function ends it; `stoppedByPerson` says whether Stop ended it.
+ */
+export function trackCall(tool: AgentTool, caller: string, ctl: AbortController): { done: () => void; stoppedByPerson: () => boolean } | null {
+  if (EXCLUSIVE.has(tool) && state.running.some((r) => EXCLUSIVE.has(r.tool))) return null;
+  // Negative ids keep clear of the Relay's, which count up from 1.
+  const id = -++localIds;
+  const entry = { ctl, byPerson: false };
+  controllers.set(id, entry);
+  patch({ running: [...state.running, { id, tool, caller, startedAt: Date.now() }] });
+  return {
+    done: () => { controllers.delete(id); patch({ running: state.running.filter((r) => r.id !== id) }); },
+    stoppedByPerson: () => entry.byPerson,
+  };
+}
+
 function startBridge() {
   if (loop) return;
   const ctl = new AbortController();
@@ -99,7 +118,7 @@ function stopBridge() {
   if (!loop) return;
   loop.abort();
   loop = null;
-  for (const c of controllers.values()) c.ctl.abort();
+  for (const [id, c] of controllers) if (id > 0) c.ctl.abort();
   patch({ polling: false, elsewhere: false });
   void post("/agents/leave", { tab }).catch(() => {});
 }
@@ -133,6 +152,7 @@ const answer = (id: number, outcome: Parameters<typeof answerBody>[2]) => post("
 
 async function handle(call: AgentCall) {
   if (EXCLUSIVE.has(call.tool) && state.running.some((r) => EXCLUSIVE.has(r.tool))) {
+    // The browser's own agent counts too (trackCall).
     return answer(call.id, { ok: false, error: "Noveo is busy with another request from an agent. Try again when it's done." });
   }
   const entry = { ctl: new AbortController(), byPerson: false };

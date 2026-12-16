@@ -1,4 +1,4 @@
-// While an agent on this computer is building, opening a project or asking to publish in this tab
+// While an agent on this computer or the browser's own (src/webMcp) is building, opening a project or asking to publish in this tab
 // (src/outsideAgents/bridge.ts), a bar at the top says who it is and offers Stop. Reads (the
 // project list, a file, the preview's address) are quick and change nothing, so they don't show.
 import { useEffect } from "react";
@@ -6,13 +6,14 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { resumeOutsideAgents, stopCall, useOutsideAgents } from "@/outsideAgents/bridge";
 import { EXCLUSIVE, type AgentTool } from "@/outsideAgents/protocol";
+import { startWebMcp } from "@/webMcp";
 
-const DOING: Partial<Record<AgentTool, string>> = { build: "is building in this tab", open_project: "is opening a project", publish: "wants to publish" };
+const DOING: Partial<Record<AgentTool, string>> = { build: "is building in this tab", open_project: "is opening a project", publish: "wants to publish", delete_project: "is deleting a project", restore_version: "is restoring a version", join_session: "is joining a session", leave_session: "is leaving the session" };
 
 export function OutsideAgentBar() {
   const { running } = useOutsideAgents();
-  // Agents left on in Settings take calls again after a reload.
-  useEffect(() => { void resumeOutsideAgents().catch(() => {}); }, []);
+  // Agents left on in Settings take calls again after a reload; the browser's own agent gets its tools.
+  useEffect(() => { void resumeOutsideAgents().catch(() => {}); void startWebMcp().catch(() => {}); }, []);
   const call = running.find((r) => EXCLUSIVE.has(r.tool));
   if (!call) return null;
   return (

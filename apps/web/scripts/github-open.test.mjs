@@ -59,3 +59,21 @@ test("the app captures a repo link once and keeps unrelated query parameters", (
     else globalThis.history = oldHistory;
   }
 });
+
+test("noveo.dev/agents' link opens Settings on Agents, and nothing else does", () => {
+  clearPendingLink();
+  const oldHistory = globalThis.history;
+  const replacements = [];
+  globalThis.history = { state: null, replaceState: (...args) => replacements.push(args) };
+  try {
+    captureDeepLink({ search: "?settings=network", href: "https://noveo.dev/app?settings=network" });
+    assert.equal(pendingLink(), null);
+    captureDeepLink({ search: "?settings=agents", href: "https://noveo.dev/app?settings=agents" });
+    assert.deepEqual(pendingLink(), { kind: "settings", page: "agents" });
+    assert.equal(String(replacements.at(-1)[2]), "https://noveo.dev/app");
+  } finally {
+    clearPendingLink();
+    if (oldHistory === undefined) delete globalThis.history;
+    else globalThis.history = oldHistory;
+  }
+});

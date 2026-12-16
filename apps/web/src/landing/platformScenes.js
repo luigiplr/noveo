@@ -1,6 +1,7 @@
 // The platform pages' pictures (PlatformPage.tsx), in the landing's own style and drawn the same
 // way, by sceneRunner.js (in a Worker where the browser can draw WebGL there, sceneMount.ts). This
-// is their kit: how each scene is built and how it moves.
+// is their kit: how each scene is built and how it moves. noveo.dev/agents (agentsScenes.js) draws
+// with its sampling helpers and colours too.
 //   bRidge  the hero's ridges at dusk (ridge.js, as on the homepage)
 //   bStars  faint stars over the hero's sky (stars.js)
 //   pLogo   the stack's logo in points, gathered from the sky; every few seconds it unfolds into
@@ -12,10 +13,10 @@ import * as THREE from "three";
 import { makeRidge } from "./ridge.js";
 import { makeStars } from "./stars.js";
 
-const INK = new THREE.Color("#f4f1ea");
-const ACCENT = new THREE.Color("#8fb0ff");
+export const INK = new THREE.Color("#f4f1ea");
+export const ACCENT = new THREE.Color("#8fb0ff");
 
-function mulberry(seed) {
+export function mulberry(seed) {
   return () => {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -25,7 +26,7 @@ function mulberry(seed) {
 }
 
 /** `n` points inside a 24-unit SVG path, centred, in units of its size, y down. */
-function sampleMark(path, n, rand, ctx2d) {
+export function sampleMark(path, n, rand, ctx2d) {
   const G = 180;
   const ctx = ctx2d();
   ctx.canvas.width = ctx.canvas.height = G;
@@ -46,7 +47,7 @@ function sampleMark(path, n, rand, ctx2d) {
 /** What you build, as points in an area about 1.5 wide and 1 tall (y down), with no frame: a page of content
  *  (a header, a big picture, an article beside a column) or an app's screen (a sidebar, a bar,
  *  numbers and a chart). */
-function sampleShape(kind, n, rand) {
+export function sampleShape(kind, n, rand) {
   const parts = [];
   const rect = (x0, y0, x1, y1, w, fill = false) => parts.push({ x0, y0, x1, y1, w, fill });
   // No frame round it: an outline of points reads as a box. A bar on top, and the content.

@@ -1,4 +1,4 @@
-// Mounts the landing's and platform pages' three.js scenes (scenes.js, platformScenes.js). Where
+// Mounts the landing's, platform pages' and /agents' three.js scenes (scenes.js, platformScenes.js, agentsScenes.js). Where
 // the browser can draw WebGL in a Worker, the scene canvases are handed to one (sceneWorker.ts) and
 // three.js never loads on the page's main thread; elsewhere sceneRunner.js draws them here, with
 // the same kit. Either way this file is the page's side: it measures what the scenes need (each
@@ -8,15 +8,21 @@
 import type { CloseWord, ViewPatch } from "./sceneRunner.js";
 import type { SceneLogos } from "./scenes.js";
 import type { PlatformSceneOpts } from "./platformScenes.js";
+import type { AgentsSceneOpts } from "./agentsScenes.js";
 import type { FaceSource, FromSceneWorker, SceneFonts, ToSceneWorker } from "./sceneWorker";
 
-type Kind = { kind: "landing"; opts: SceneLogos } | { kind: "platform"; opts: PlatformSceneOpts };
+type Kind = { kind: "landing"; opts: SceneLogos } | { kind: "platform"; opts: PlatformSceneOpts } | { kind: "agents"; opts: AgentsSceneOpts };
 type Port = Pick<import("./sceneRunner.js").Runner, "add" | "set" | "page" | "dispose">;
 type Emit = (key: string, value: unknown) => void;
 
 /** The landing page's scenes under `root`, redrawn in their block's tone by retone(). */
 export function mountScenes(root: HTMLElement, logos: SceneLogos) {
   return mount(root, { kind: "landing", opts: logos }, ".mock, .bs, .close");
+}
+
+/** noveo.dev/agents' scenes under `root` (agentsScenes.js). */
+export function mountAgentsScenes(root: HTMLElement, opts: AgentsSceneOpts) {
+  return mount(root, { kind: "agents", opts }, "[data-lean]");
 }
 
 /** A platform page's scenes under `root`. */
@@ -272,7 +278,9 @@ async function pagePort(what: Kind, dpr: number, reduced: boolean, specs: string
     import("./sceneRunner.js"),
     what.kind === "landing"
       ? import("./scenes.js").then((m) => (env: Parameters<typeof m.landingKit>[0]) => m.landingKit(env, what.opts))
-      : import("./platformScenes.js").then((m) => (env: Parameters<typeof m.platformKit>[0]) => m.platformKit(env, what.opts)),
+      : what.kind === "agents"
+        ? import("./agentsScenes.js").then((m) => (env: Parameters<typeof m.agentsKit>[0]) => m.agentsKit(env, what.opts))
+        : import("./platformScenes.js").then((m) => (env: Parameters<typeof m.platformKit>[0]) => m.platformKit(env, what.opts)),
   ]);
   const runner = createRunner({ dpr, reduced, emit: onEmit, kit });
   if (!runner) return null;

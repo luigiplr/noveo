@@ -10,6 +10,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { pluginPanes, syncContributions, type PluginPane as Pane } from "@/plugins/contributions";
 import { clearPendingLink, usePendingLink } from "@/plugins/deepLink";
+import { openSettingsPage } from "./openSettings";
 import { openPlugins, useHub, useInstalled, usePluginsDialog } from "@/plugins/ui";
 import { setPaneTitle } from "@/ui/popout";
 import { openWpDialog } from "@/wp/dialogs";
@@ -50,6 +51,12 @@ export function PluginDialogs() {
   useEffect(() => syncContributions(), []);
   useEffect(() => {
     if (!link || link.kind === "github" || welcomeTakesStack) return;
+    if (link.kind === "settings") {
+      // A tick later: App, a parent, starts listening for it after this child's effect runs.
+      // Cleared in the same tick, since clearing re-runs this effect and its cleanup.
+      const t = setTimeout(() => { clearPendingLink(); openSettingsPage(link.page); }, 0);
+      return () => clearTimeout(t);
+    }
     if (link.kind === "install") openPlugins({ kind: "package", spec: link.spec, install: true });
     else if (link.kind === "stack") openWpDialog({ kind: "new", stack: link.id });
     else openWpDialog({ kind: "new", template: link.slug });

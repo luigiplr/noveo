@@ -75,6 +75,7 @@ export const application = {
     "Next.js, WordPress, Expo, Vite + React, Astro, SvelteKit, Nuxt, React Router or plain HTML",
     "Live preview with desktop, tablet and phone sizes",
     "Every agent turn is a commit you can go back to",
+    "ChatGPT, Codex, Claude Code and Cursor can build in it over MCP, through Noveo Relay on your own computer",
     "Publish to Vercel, Cloudflare, Railway, GitHub or WordPress, or download a .zip",
     "No account needed",
   ],

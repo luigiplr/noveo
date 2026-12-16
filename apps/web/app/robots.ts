@@ -22,7 +22,7 @@ const AI_CRAWLERS = [
   "MistralAI-User", "DuckAssistBot", "YouBot", "Diffbot", "AI2Bot", "Timpibot", "ImagesiftBot", "omgili",
 ];
 /** The marketing pages (home, each stack's page, plugins, templates, the legal pages), the files written for AI tools, and what the pages load: their scripts, the icon and the preview image. */
-const MARKETING = ["/$", "/build/", "/plugins", "/templates/", "/privacy", "/terms", "/llms.txt", "/llms-full.txt", "/llm.txt", "/opengraph-image", "/_next/", "/noveo-mark", "/manifest.webmanifest"];
+const MARKETING = ["/$", "/build/", "/agents", "/plugins", "/templates/", "/privacy", "/terms", "/llms.txt", "/llms-full.txt", "/llm.txt", "/opengraph-image", "/_next/", "/noveo-mark", "/manifest.webmanifest"];
 
 export default function robots() {
   return {

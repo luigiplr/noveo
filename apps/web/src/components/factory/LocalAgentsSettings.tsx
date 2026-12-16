@@ -1,13 +1,15 @@
-// Settings → Computer → Agents: let an agent on this computer (Claude Code, Cursor…) ask this tab
-// to build, through the menu bar app's MCP endpoint (apps/relay/src-tauri/src/mcp.rs). Off by
-// default; each agent gets a token of its own, made after the menu bar app asks, and revocable here.
+// Settings → Computer → Agents: the browser's own agent (WebMCP, src/webMcp), on unless turned
+// off here; and an agent on this computer (Claude Code, Cursor…) asking this tab to build, through
+// the menu bar app's MCP endpoint (apps/relay/src-tauri/src/mcp.rs). That one is off by default;
+// each agent gets a token of its own, made after the menu bar app asks, and revocable here.
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { agentsStatus, newAgentToken, revokeAgentToken, setAgentsOn, useOutsideAgents, type AgentsStatus } from "@/outsideAgents/bridge";
-import { claudeCommand, mcpJson, MCP_PORT } from "@/outsideAgents/protocol";
+import { claudeCommand, codexToml, mcpJson, MCP_PORT } from "@/outsideAgents/protocol";
+import { setWebMcpOn, useWebMcp, webMcpSupported } from "@/webMcp";
 import { ago } from "@/ui/checkpointList";
 import { Lead } from "./Lead";
 import { CopyLine } from "./NetworkWays";
@@ -17,17 +19,37 @@ export function LocalAgentsSettings({ onNetwork }: { onNetwork: () => void }) {
   const up = useRelayUp();
   return (
     <div className="space-y-4">
-      <Lead>Let an agent on this computer, like Claude Code or Cursor, ask this tab to build. The work runs here, in this browser.</Lead>
+      <Lead>Let an agent use this tab: the one built into your browser, or one on this computer like ChatGPT, Codex, Claude Code or Cursor. The work runs here, in this browser.</Lead>
+      <BrowserAgent />
       {up === null ? (
         <Spinner className="size-4" />
       ) : up ? (
         <Agents />
       ) : (
         <div className="flex items-center gap-3 rounded-xl border p-3.5">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">Agents need the menu bar app, connected to this computer.</p>
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">Agents on this computer need the menu bar app, connected to it.</p>
           <Button variant="outline" size="sm" onClick={onNetwork}>Set it up</Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The browser's own agent, through WebMCP (src/webMcp): no menu bar app needed. */
+function BrowserAgent() {
+  const { on } = useWebMcp();
+  const supported = webMcpSupported();
+  return (
+    <div className="flex items-start gap-3 rounded-xl border p-3.5">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm font-medium">Allow your browser's agent</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {supported
+            ? "On by default. The agent built into this browser can do what you can in this tab, while the tab is open."
+            : "This browser doesn't offer it. ChatGPT's browser does, and Chrome with WebMCP turned on."}
+        </p>
+      </div>
+      <Switch checked={on} disabled={!supported} onCheckedChange={setWebMcpOn} aria-label="Allow your browser's agent" />
     </div>
   );
 }
@@ -114,6 +136,7 @@ function Agents() {
             <div className="space-y-2 rounded-xl border bg-surface/60 p-3.5">
               <p className="text-xs">Token for <span className="font-medium">{made.name}</span>. Copy it now: it isn't shown again or kept in this browser.</p>
               <CopyLine label="Claude Code" text={claudeCommand(made.token)} />
+              <CopyLine label="ChatGPT and Codex, in ~/.codex/config.toml" text={codexToml(made.token)} />
               <CopyLine label="Cursor and other MCP clients" text={mcpJson(made.token).replace(/\s*\n\s*/g, " ")} />
               <CopyLine label="Token" text={made.token} />
             </div>

@@ -5,12 +5,22 @@
 /** The Relay's MCP endpoint (apps/relay/src-tauri/src/agents.rs MCP_PORT). */
 export const MCP_PORT = 47837;
 
-/** The tools the Relay serves (apps/relay/src-tauri/src/mcp.rs tools()): nothing else runs here. */
-export const AGENT_TOOLS = ["list_projects", "open_project", "build", "get_preview_url", "read_file", "publish"] as const;
+/**
+ * The tools the Relay serves (apps/relay/src-tauri/src/mcp.rs tools()), in its order: nothing else
+ * runs here. The first six are in ./tools.ts, the rest in ./moreTools.ts. The browser's own agent
+ * (src/webMcp) gets the same set.
+ */
+export const AGENT_TOOLS = [
+  "list_projects", "open_project", "build", "get_preview_url", "read_file", "publish",
+  "rename_project", "delete_project", "read_chat", "answer_question", "stop", "new_chat",
+  "list_files", "write_file", "run_command", "check_preview", "restart_preview",
+  "list_versions", "save_version", "restore_version", "list_models", "set_model",
+  "share_project", "join_session", "get_session", "leave_session",
+] as const;
 export type AgentTool = (typeof AGENT_TOOLS)[number];
 
 /** Calls that change the project or put it live: one at a time. */
-export const EXCLUSIVE: ReadonlySet<AgentTool> = new Set(["open_project", "build", "publish"]);
+export const EXCLUSIVE: ReadonlySet<AgentTool> = new Set(["open_project", "build", "publish", "delete_project", "restore_version", "join_session", "leave_session"]);
 
 export type AgentCall = { id: number; tool: AgentTool; args: Record<string, unknown>; caller: string };
 
@@ -84,6 +94,11 @@ export function previewUrl(origin: string, lane: "turbo" | "instant", route?: st
 /** The command that adds Noveo to Claude Code. */
 export function claudeCommand(token: string): string {
   return `claude mcp add --transport http noveo http://127.0.0.1:${MCP_PORT}/mcp --header "Authorization: Bearer ${token}"`;
+}
+
+/** The entry for ~/.codex/config.toml, which the ChatGPT desktop app, Codex CLI and IDE extension share. */
+export function codexToml(token: string): string {
+  return `[mcp_servers.noveo]\nurl = "http://127.0.0.1:${MCP_PORT}/mcp"\nhttp_headers = { "Authorization" = "Bearer ${token}" }`;
 }
 
 /** The entry for an MCP config file (Cursor's mcp.json and the like). */
