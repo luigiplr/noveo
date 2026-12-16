@@ -51,12 +51,25 @@ pub struct PhoneState {
 
 fn new_code() -> String {
     let bytes = uuid::Uuid::new_v4();
-    bytes.as_bytes().iter().take(8).map(|b| ALPHABET[(*b & 31) as usize] as char).collect()
+    bytes
+        .as_bytes()
+        .iter()
+        .take(8)
+        .map(|b| ALPHABET[(*b & 31) as usize] as char)
+        .collect()
 }
 
 /// A typed code as stored: upper case, without spaces or dashes, with the look-alikes Crockford folds together.
 fn normalize(input: &str) -> String {
-    input.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| match c.to_ascii_uppercase() { 'O' => '0', 'I' | 'L' => '1', c => c }).collect()
+    input
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            c => c,
+        })
+        .collect()
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -67,7 +80,13 @@ impl PhoneState {
     pub fn new(running: std::sync::Arc<AtomicBool>) -> Self {
         Self {
             running,
-            inner: Mutex::new(Inner { code: new_code(), issued: Instant::now(), tries: 0, sessions: HashMap::new(), offer: None }),
+            inner: Mutex::new(Inner {
+                code: new_code(),
+                issued: Instant::now(),
+                tries: 0,
+                sessions: HashMap::new(),
+                offer: None,
+            }),
             enabled: AtomicBool::new(false),
             serving: AtomicBool::new(false),
         }
@@ -76,7 +95,10 @@ impl PhoneState {
     /// Turns pairing off: the LAN server stops and every phone is forgotten.
     pub fn disable(&self) {
         self.enabled.store(false, Ordering::SeqCst);
-        if let Ok(mut inner) = self.inner.lock() { inner.sessions.clear(); inner.offer = None; }
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.sessions.clear();
+            inner.offer = None;
+        }
     }
 
     fn rotate(inner: &mut Inner) {
@@ -87,43 +109,91 @@ impl PhoneState {
 
     /// The code on offer and the seconds it has left, replaced first when its minute is up.
     fn current(&self) -> (String, u64) {
-        let Ok(mut inner) = self.inner.lock() else { return (String::new(), 0) };
-        if inner.issued.elapsed() >= CODE_TTL { Self::rotate(&mut inner); }
-        (inner.code.clone(), CODE_TTL.saturating_sub(inner.issued.elapsed()).as_secs())
+        let Ok(mut inner) = self.inner.lock() else {
+            return (String::new(), 0);
+        };
+        if inner.issued.elapsed() >= CODE_TTL {
+            Self::rotate(&mut inner);
+        }
+        (
+            inner.code.clone(),
+            CODE_TTL.saturating_sub(inner.issued.elapsed()).as_secs(),
+        )
     }
 
     /// A session token for a right code (which is spent), None for a wrong one or a locked code.
     fn redeem(&self, input: &str) -> Result<String, bool> {
-        let Ok(mut inner) = self.inner.lock() else { return Err(false) };
-        if inner.issued.elapsed() >= CODE_TTL { Self::rotate(&mut inner); }
-        if inner.tries >= MAX_TRIES { return Err(true); }
+        let Ok(mut inner) = self.inner.lock() else {
+            return Err(false);
+        };
+        if inner.issued.elapsed() >= CODE_TTL {
+            Self::rotate(&mut inner);
+        }
+        if inner.tries >= MAX_TRIES {
+            return Err(true);
+        }
         inner.tries += 1;
-        if !same(&normalize(input), &inner.code) { return Err(inner.tries >= MAX_TRIES); }
+        if !same(&normalize(input), &inner.code) {
+            return Err(inner.tries >= MAX_TRIES);
+        }
         Self::rotate(&mut inner);
-        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
         let now = Instant::now();
-        inner.sessions.retain(|_, at| now.duration_since(*at) < SESSION_TTL);
+        inner
+            .sessions
+            .retain(|_, at| now.duration_since(*at) < SESSION_TTL);
         inner.sessions.insert(token.clone(), now);
         while inner.sessions.len() > MAX_PHONES {
-            let Some(oldest) = inner.sessions.iter().min_by_key(|(_, at)| **at).map(|(t, _)| t.clone()) else { break };
+            let Some(oldest) = inner
+                .sessions
+                .iter()
+                .min_by_key(|(_, at)| **at)
+                .map(|(t, _)| t.clone())
+            else {
+                break;
+            };
             inner.sessions.remove(&oldest);
         }
         Ok(token)
     }
 
     fn paired(&self, token: &str) -> bool {
-        self.inner.lock().ok().is_some_and(|i| i.sessions.iter().any(|(t, at)| same(t, token) && at.elapsed() < SESSION_TTL))
+        self.inner.lock().ok().is_some_and(|i| {
+            i.sessions
+                .iter()
+                .any(|(t, at)| same(t, token) && at.elapsed() < SESSION_TTL)
+        })
     }
 
     /// The session link a paired Noveo tab hands over for phones. Only a Noveo join link is kept.
     pub fn set_offer(&self, link: &str) -> bool {
-        let ok = crate::relay::ALLOWED_ORIGINS.iter().any(|o| link.strip_prefix(&format!("{o}/app#join=")).is_some_and(|c| !c.is_empty() && c.len() <= 64 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')));
-        if ok { if let Ok(mut inner) = self.inner.lock() { inner.offer = Some((link.to_string(), Instant::now())); } }
+        let ok = crate::relay::ALLOWED_ORIGINS.iter().any(|o| {
+            link.strip_prefix(&format!("{o}/app#join="))
+                .is_some_and(|c| {
+                    !c.is_empty()
+                        && c.len() <= 64
+                        && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                })
+        });
+        if ok {
+            if let Ok(mut inner) = self.inner.lock() {
+                inner.offer = Some((link.to_string(), Instant::now()));
+            }
+        }
         ok
     }
 
     fn offer(&self) -> Option<String> {
-        self.inner.lock().ok().and_then(|i| i.offer.as_ref().filter(|(_, at)| at.elapsed() < OFFER_TTL).map(|(l, _)| l.clone()))
+        self.inner.lock().ok().and_then(|i| {
+            i.offer
+                .as_ref()
+                .filter(|(_, at)| at.elapsed() < OFFER_TTL)
+                .map(|(l, _)| l.clone())
+        })
     }
 
     /// What Noveo's Settings shows: the code, its QR, the seconds left and how many phones are paired.
@@ -137,16 +207,24 @@ impl PhoneState {
     /// Starts the LAN server (once). Err when its port is taken.
     pub fn enable(self: &std::sync::Arc<Self>) -> Result<(), String> {
         self.enabled.store(true, Ordering::SeqCst);
-        if self.serving.swap(true, Ordering::SeqCst) { return Ok(()); }
+        if self.serving.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
         let server = match Server::http(("0.0.0.0", PHONE_PORT)) {
             Ok(s) => s,
-            Err(e) => { self.serving.store(false, Ordering::SeqCst); self.enabled.store(false, Ordering::SeqCst); return Err(format!("Port {PHONE_PORT} is in use ({e})")); }
+            Err(e) => {
+                self.serving.store(false, Ordering::SeqCst);
+                self.enabled.store(false, Ordering::SeqCst);
+                return Err(format!("Port {PHONE_PORT} is in use ({e})"));
+            }
         };
         let state = self.clone();
         let relay_running = self.running.clone();
         std::thread::spawn(move || {
             while state.enabled.load(Ordering::SeqCst) && relay_running.load(Ordering::Relaxed) {
-                if let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(300)) { state.handle(request); }
+                if let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(300)) {
+                    state.handle(request);
+                }
             }
             drop(server);
             state.serving.store(false, Ordering::SeqCst);
@@ -156,30 +234,72 @@ impl PhoneState {
 
     fn handle(&self, mut request: Request) {
         let host = header(&request, "host").unwrap_or_default();
-        let hostname = host.rsplit_once(':').map_or(host.as_str(), |(h, _)| h).trim_matches(|c| c == '[' || c == ']').to_string();
+        let hostname = host
+            .rsplit_once(':')
+            .map_or(host.as_str(), |(h, _)| h)
+            .trim_matches(|c| c == '[' || c == ']')
+            .to_string();
         // A name that isn't an address is a rebinding attempt: a page elsewhere pointed at this machine.
         let by_address = hostname.parse::<IpAddr>().is_ok();
-        if !by_address { return reply(request, 403, "text/plain", "forbidden", None); }
+        if !by_address {
+            return reply(request, 403, "text/plain", "forbidden", None);
+        }
         let path = request.url().split('?').next().unwrap_or("/").to_string();
         let method = request.method().clone();
         match (&method, path.as_str()) {
             (Method::Get, "/") => reply(request, 200, "text/html; charset=utf-8", PHONE_PAGE, None),
             (Method::Post, "/pair") => {
                 let mut body = String::new();
-                if std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 512), &mut body).is_err() { return reply(request, 400, "text/plain", "bad request", None); }
-                let code = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["code"].as_str().map(str::to_string)).unwrap_or_default();
+                if std::io::Read::read_to_string(
+                    &mut std::io::Read::take(request.as_reader(), 512),
+                    &mut body,
+                )
+                .is_err()
+                {
+                    return reply(request, 400, "text/plain", "bad request", None);
+                }
+                let code = serde_json::from_str::<serde_json::Value>(&body)
+                    .ok()
+                    .and_then(|v| v["code"].as_str().map(str::to_string))
+                    .unwrap_or_default();
                 match self.redeem(&code) {
                     Ok(token) => {
-                        let cookie = format!("noveo_phone={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}", SESSION_TTL.as_secs());
-                        reply(request, 200, "application/json", "{\"paired\":true}", Some(cookie))
+                        let cookie = format!(
+                            "noveo_phone={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}",
+                            SESSION_TTL.as_secs()
+                        );
+                        reply(
+                            request,
+                            200,
+                            "application/json",
+                            "{\"paired\":true}",
+                            Some(cookie),
+                        )
                     }
-                    Err(locked) => reply(request, if locked { 429 } else { 403 }, "application/json", "{\"paired\":false}", None),
+                    Err(locked) => reply(
+                        request,
+                        if locked { 429 } else { 403 },
+                        "application/json",
+                        "{\"paired\":false}",
+                        None,
+                    ),
                 }
             }
             (Method::Get, "/state") => {
-                let token = header(&request, "cookie").and_then(|c| c.split(';').find_map(|p| p.trim().strip_prefix("noveo_phone=").map(str::to_string)));
-                if !token.is_some_and(|t| self.paired(&t)) { return reply(request, 401, "application/json", "{\"paired\":false}", None); }
-                reply(request, 200, "application/json", &serde_json::json!({ "paired": true, "offer": self.offer() }).to_string(), None)
+                let token = header(&request, "cookie").and_then(|c| {
+                    c.split(';')
+                        .find_map(|p| p.trim().strip_prefix("noveo_phone=").map(str::to_string))
+                });
+                if !token.is_some_and(|t| self.paired(&t)) {
+                    return reply(request, 401, "application/json", "{\"paired\":false}", None);
+                }
+                reply(
+                    request,
+                    200,
+                    "application/json",
+                    &serde_json::json!({ "paired": true, "offer": self.offer() }).to_string(),
+                    None,
+                )
             }
             _ => reply(request, 404, "text/plain", "not found", None),
         }
@@ -187,7 +307,11 @@ impl PhoneState {
 }
 
 fn header(request: &Request, name: &str) -> Option<String> {
-    request.headers().iter().find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name)).map(|h| h.value.as_str().to_string())
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+        .map(|h| h.value.as_str().to_string())
 }
 
 fn reply(request: Request, status: u16, content_type: &str, body: &str, cookie: Option<String>) {
@@ -199,8 +323,18 @@ fn reply(request: Request, status: u16, content_type: &str, body: &str, cookie: 
         Header::from_bytes("referrer-policy", "no-referrer").unwrap(),
         Header::from_bytes("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'").unwrap(),
     ];
-    if let Some(cookie) = cookie { if let Ok(h) = Header::from_bytes("set-cookie", cookie) { headers.push(h); } }
-    let _ = request.respond(Response::new(StatusCode(status), headers, std::io::Cursor::new(body.as_bytes().to_vec()), Some(body.len()), None));
+    if let Some(cookie) = cookie {
+        if let Ok(h) = Header::from_bytes("set-cookie", cookie) {
+            headers.push(h);
+        }
+    }
+    let _ = request.respond(Response::new(
+        StatusCode(status),
+        headers,
+        std::io::Cursor::new(body.as_bytes().to_vec()),
+        Some(body.len()),
+        None,
+    ));
 }
 
 /// This computer's address on the network a phone would join: the one a route to the internet leaves from.
@@ -208,15 +342,30 @@ fn reply(request: Request, status: u16, content_type: &str, body: &str, cookie: 
 pub fn lan_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect(SocketAddr::from(([192, 0, 2, 1], 9))).ok()?;
-    socket.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+    socket
+        .local_addr()
+        .ok()
+        .map(|a| a.ip())
+        .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
 }
 
 fn qr_svg(text: &str) -> Option<String> {
     let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
-    Some(code.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).quiet_zone(true).dark_color(qrcode::render::svg::Color("#000")).light_color(qrcode::render::svg::Color("#fff")).build())
+    Some(
+        code.render::<qrcode::render::svg::Color>()
+            .min_dimensions(220, 220)
+            .quiet_zone(true)
+            .dark_color(qrcode::render::svg::Color("#000"))
+            .light_color(qrcode::render::svg::Color("#fff"))
+            .build(),
+    )
 }
 
-const PHONE_PAGE: &str = concat!("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Noveo Relay</title>", "<style>:root{color-scheme:light dark;--a:#2563eb;font:16px/1.4 system-ui,sans-serif}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;box-sizing:border-box}main{width:100%;max-width:360px;display:grid;gap:16px;justify-items:center;text-align:center}h1{font-size:20px;margin:0}p{margin:0;opacity:.7}input{width:100%;box-sizing:border-box;font:600 24px ui-monospace,monospace;letter-spacing:.16em;text-align:center;text-transform:uppercase;padding:14px;border-radius:12px;border:1px solid #8886;background:transparent;color:inherit}.b,button{width:100%;box-sizing:border-box;font:inherit;font-weight:600;padding:14px;border-radius:12px;border:0;background:var(--a);color:#fff;text-decoration:none;cursor:pointer}.err{color:#dc2626;opacity:1}</style>", "<main id=m></main><script>", r#"
+const PHONE_PAGE: &str = concat!(
+    "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Noveo Relay</title>",
+    "<style>:root{color-scheme:light dark;--a:#2563eb;font:16px/1.4 system-ui,sans-serif}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;box-sizing:border-box}main{width:100%;max-width:360px;display:grid;gap:16px;justify-items:center;text-align:center}h1{font-size:20px;margin:0}p{margin:0;opacity:.7}input{width:100%;box-sizing:border-box;font:600 24px ui-monospace,monospace;letter-spacing:.16em;text-align:center;text-transform:uppercase;padding:14px;border-radius:12px;border:1px solid #8886;background:transparent;color:inherit}.b,button{width:100%;box-sizing:border-box;font:inherit;font-weight:600;padding:14px;border-radius:12px;border:0;background:var(--a);color:#fff;text-decoration:none;cursor:pointer}.err{color:#dc2626;opacity:1}</style>",
+    "<main id=m></main><script>",
+    r#"
 const m=document.getElementById('m');
 const el=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
 const show=(...k)=>m.replaceChildren(...k);
@@ -251,8 +400,9 @@ async function paired(){
 const hash=location.hash.slice(1);
 history.replaceState(null,'',location.pathname);
 fetch('/state').then(r=>r.ok?paired():form(hash),()=>form(hash));
-"#, "</script>");
-
+"#,
+    "</script>"
+);
 
 #[cfg(test)]
 mod tests {
@@ -283,7 +433,9 @@ mod tests {
         assert!(!p.paired("nope"));
         assert!(p.redeem(&code).is_err(), "spent");
         let fresh = p.current().0;
-        for _ in 0..MAX_TRIES { let _ = p.redeem("00000000"); }
+        for _ in 0..MAX_TRIES {
+            let _ = p.redeem("00000000");
+        }
         assert_eq!(p.redeem(&fresh), Err(true), "locked until the next code");
     }
 
@@ -291,7 +443,10 @@ mod tests {
     fn only_a_noveo_join_link_is_offered() {
         let p = PhoneState::new(std::sync::Arc::new(AtomicBool::new(true)));
         assert!(p.set_offer("https://noveo.dev/app#join=ABCD2345"));
-        assert_eq!(p.offer().as_deref(), Some("https://noveo.dev/app#join=ABCD2345"));
+        assert_eq!(
+            p.offer().as_deref(),
+            Some("https://noveo.dev/app#join=ABCD2345")
+        );
         assert!(!p.set_offer("https://evil.example/app#join=ABCD2345"));
         assert!(!p.set_offer("https://noveo.dev/app#join=a<b"));
     }

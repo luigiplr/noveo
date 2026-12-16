@@ -24,10 +24,14 @@ fn relay_status(state: tauri::State<'_, RelayState>) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn start_relay(state: tauri::State<'_, RelayState>) -> Result<(), String> { state.start() }
+fn start_relay(state: tauri::State<'_, RelayState>) -> Result<(), String> {
+    state.start()
+}
 
 #[tauri::command]
-fn stop_relay(state: tauri::State<'_, RelayState>) { state.stop() }
+fn stop_relay(state: tauri::State<'_, RelayState>) {
+    state.stop()
+}
 
 /// The tray items we update in place as the relay or updater changes state.
 struct TrayMenu {
@@ -47,15 +51,25 @@ const SET_UP_SAFARI: &str = "Set up Safari…";
 /// Mac (`asked` false) and again from the menu. macOS asks for the password to trust it; that wait
 /// runs off the main thread. A prompt turned down at launch isn't shown at every launch after.
 fn set_up_safari(app: AppHandle, asked: bool) {
-    let Some(menu) = app.try_state::<TrayMenu>() else { return };
+    let Some(menu) = app.try_state::<TrayMenu>() else {
+        return;
+    };
     let _ = menu.safari.set_text("Setting up Safari…");
     let _ = menu.safari.set_enabled(false);
     std::thread::spawn(move || {
         let result = local_tls::set_up();
-        if result.is_ok() { app.state::<RelayState>().start_tls(); }
+        if result.is_ok() {
+            app.state::<RelayState>().start_tls();
+        }
         local_tls::set_declined(result.is_err() && !asked);
-        let Some(menu) = app.try_state::<TrayMenu>() else { return };
-        let _ = menu.safari.set_text(if result.is_ok() { SAFARI_SET_UP } else { "Couldn't set up Safari. Try again" });
+        let Some(menu) = app.try_state::<TrayMenu>() else {
+            return;
+        };
+        let _ = menu.safari.set_text(if result.is_ok() {
+            SAFARI_SET_UP
+        } else {
+            "Couldn't set up Safari. Try again"
+        });
         let _ = menu.safari.set_enabled(true);
     });
 }
@@ -70,7 +84,9 @@ fn tray_icon(running: bool) -> tauri::image::Image<'static> {
 }
 
 fn refresh_relay_menu(app: &AppHandle) {
-    let Some(menu) = app.try_state::<TrayMenu>() else { return };
+    let Some(menu) = app.try_state::<TrayMenu>() else {
+        return;
+    };
     let relay = app.state::<RelayState>();
     let running = relay.is_running();
     let (status, toggle) = if running {
@@ -88,22 +104,34 @@ fn refresh_relay_menu(app: &AppHandle) {
     } else {
         let _ = menu.tray.set_icon_templated(Some(icon));
     }
-    let _ = menu.tray.set_tooltip(Some(format!("Noveo Relay — {toggle}")));
+    let _ = menu
+        .tray
+        .set_tooltip(Some(format!("Noveo Relay — {toggle}")));
 }
 
 /// Checks GitHub Releases for a signed update; installs and relaunches when one is found.
 /// Silent on network errors and "already up to date" unless the visitor asked from the menu.
 fn check_for_updates(app: AppHandle, manual: bool) {
-    let Some(menu) = app.try_state::<TrayMenu>() else { return };
-    if menu.checking.swap(true, Ordering::SeqCst) { return; }
+    let Some(menu) = app.try_state::<TrayMenu>() else {
+        return;
+    };
+    if menu.checking.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let app = app.clone();
     std::thread::spawn(move || {
         let result = tauri::async_runtime::block_on(async {
-            if let Some(m) = app.try_state::<TrayMenu>() { let _ = m.update.set_text("Checking for updates…"); }
-            let updater = app.updater()?;
-            let Some(update) = updater.check().await? else { return Ok::<bool, tauri_plugin_updater::Error>(false) };
             if let Some(m) = app.try_state::<TrayMenu>() {
-                let _ = m.update.set_text(format!("Downloading v{}…", update.version));
+                let _ = m.update.set_text("Checking for updates…");
+            }
+            let updater = app.updater()?;
+            let Some(update) = updater.check().await? else {
+                return Ok::<bool, tauri_plugin_updater::Error>(false);
+            };
+            if let Some(m) = app.try_state::<TrayMenu>() {
+                let _ = m
+                    .update
+                    .set_text(format!("Downloading v{}…", update.version));
             }
             update.download_and_install(|_, _| {}, || {}).await?;
             Ok(true)
@@ -111,21 +139,27 @@ fn check_for_updates(app: AppHandle, manual: bool) {
         let m = app.try_state::<TrayMenu>();
         match result {
             Ok(true) => {
-                if let Some(m) = &m { let _ = m.update.set_text("Restarting to update…"); }
+                if let Some(m) = &m {
+                    let _ = m.update.set_text("Restarting to update…");
+                }
                 // Give the new binary a clean start, then swap into it.
                 std::thread::sleep(Duration::from_millis(400));
                 app.restart();
             }
             Ok(false) => {
                 if manual {
-                    if let Some(m) = &m { let _ = m.update.set_text("You're up to date"); }
+                    if let Some(m) = &m {
+                        let _ = m.update.set_text("You're up to date");
+                    }
                     std::thread::sleep(Duration::from_secs(2));
                 }
             }
             Err(error) => {
                 eprintln!("[relay] update check failed: {error}");
                 if manual {
-                    if let Some(m) = &m { let _ = m.update.set_text("Update check failed — try again"); }
+                    if let Some(m) = &m {
+                        let _ = m.update.set_text("Update check failed — try again");
+                    }
                     std::thread::sleep(Duration::from_secs(3));
                 }
             }
@@ -141,7 +175,10 @@ fn main() {
     // Chrome starts this same program for the extension's native channel (dev.noveo.relay), with
     // the extension's origin as an argument and the messages on stdin: answer those and exit
     // when Chrome closes the pipe, with no tray, no window and no loopback server.
-    if std::env::args().skip(1).any(|a| a.starts_with("chrome-extension://")) {
+    if std::env::args()
+        .skip(1)
+        .any(|a| a.starts_with("chrome-extension://"))
+    {
         relay::native_host();
         return;
     }
@@ -208,34 +245,49 @@ fn main() {
                 .separator()
                 .items(&[&version, &quit])
                 .build()?;
-            let tray = TrayIconBuilder::new().menu(&menu).tooltip("Noveo Relay").icon_templated(tray_icon(false)).build(app)?;
-            tray.on_menu_event(|app, event| {
-                match event.id().as_ref() {
-                    "copy" => {
-                        let relay = app.state::<RelayState>();
-                        if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                            let _ = clipboard.set_text(relay.pairing.master());
-                        }
+            let tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Noveo Relay")
+                .icon_templated(tray_icon(false))
+                .build(app)?;
+            tray.on_menu_event(|app, event| match event.id().as_ref() {
+                "copy" => {
+                    let relay = app.state::<RelayState>();
+                    if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                        let _ = clipboard.set_text(relay.pairing.master());
                     }
-                    "toggle" => {
-                        let relay = app.state::<RelayState>();
-                        if relay.is_running() { relay.stop(); } else { let _ = relay.start(); }
-                        refresh_relay_menu(app);
-                    }
-                    "update" => check_for_updates(app.clone(), true),
-                    "safari" => set_up_safari(app.clone(), true),
-                    "quit" => {
-                        app.state::<RelayState>().stop();
-                        app.exit(0);
-                    },
-                    _ => {}
                 }
+                "toggle" => {
+                    let relay = app.state::<RelayState>();
+                    if relay.is_running() {
+                        relay.stop();
+                    } else {
+                        let _ = relay.start();
+                    }
+                    refresh_relay_menu(app);
+                }
+                "update" => check_for_updates(app.clone(), true),
+                "safari" => set_up_safari(app.clone(), true),
+                "quit" => {
+                    app.state::<RelayState>().stop();
+                    app.exit(0);
+                }
+                _ => {}
             });
-            app.manage(TrayMenu { status, toggle, update, safari, tray, checking: AtomicBool::new(false) });
+            app.manage(TrayMenu {
+                status,
+                toggle,
+                update,
+                safari,
+                tray,
+                checking: AtomicBool::new(false),
+            });
             refresh_relay_menu(app.handle());
             // On a Mac, ready for Safari from the start (local_tls.rs).
             #[cfg(target_os = "macos")]
-            if !local_tls::is_set_up() && !local_tls::declined() { set_up_safari(app.handle().clone(), false); }
+            if !local_tls::is_set_up() && !local_tls::declined() {
+                set_up_safari(app.handle().clone(), false);
+            }
             // Check shortly after launch, then every six hours while the Relay stays in the tray.
             let handle = app.handle().clone();
             std::thread::spawn(move || {

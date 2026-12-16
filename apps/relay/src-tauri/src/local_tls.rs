@@ -17,8 +17,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rcgen::{
-    BasicConstraints, CertificateParams, CidrSubnet, DistinguishedName, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, Issuer,
-    KeyPair, KeyUsagePurpose, NameConstraints, SanType,
+    BasicConstraints, CertificateParams, CidrSubnet, DistinguishedName, DnType,
+    ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, Issuer, KeyPair, KeyUsagePurpose,
+    NameConstraints, SanType,
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use time::{Duration, OffsetDateTime};
@@ -32,11 +33,23 @@ pub const WISP_TLS_PORT: u16 = 47835;
 const VALID_DAYS: i64 = 820;
 const LOOPBACK_V6: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 
-struct Files { cert: PathBuf, key: PathBuf, root: PathBuf, declined: PathBuf }
+struct Files {
+    cert: PathBuf,
+    key: PathBuf,
+    root: PathBuf,
+    declined: PathBuf,
+}
 
 fn files() -> Result<Files, String> {
-    let dir = dirs::config_dir().ok_or("No application config directory")?.join("v0id");
-    Ok(Files { cert: dir.join("localhost.der"), key: dir.join("localhost-key.der"), root: dir.join("localhost-root.der"), declined: dir.join("localhost-declined") })
+    let dir = dirs::config_dir()
+        .ok_or("No application config directory")?
+        .join("v0id");
+    Ok(Files {
+        cert: dir.join("localhost.der"),
+        key: dir.join("localhost-key.der"),
+        root: dir.join("localhost-root.der"),
+        declined: dir.join("localhost-declined"),
+    })
 }
 
 /// Whether this Mac has its certificate.
@@ -46,19 +59,27 @@ pub fn is_set_up() -> bool {
 
 /// Whether the visitor turned down the password prompt the Relay showed on its own. It doesn't
 /// ask again at every launch then; "Set up Safari" in the menu still does.
-pub fn declined() -> bool { files().is_ok_and(|f| f.declined.exists()) }
+pub fn declined() -> bool {
+    files().is_ok_and(|f| f.declined.exists())
+}
 
 pub fn set_declined(declined: bool) {
     let Ok(f) = files() else { return };
     if declined {
-        if let Some(dir) = f.declined.parent() { let _ = std::fs::create_dir_all(dir); }
+        if let Some(dir) = f.declined.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
         let _ = std::fs::write(&f.declined, b"");
     } else {
         let _ = std::fs::remove_file(&f.declined);
     }
 }
 
-struct Made { root: Vec<u8>, cert: Vec<u8>, key: Vec<u8> }
+struct Made {
+    root: Vec<u8>,
+    cert: Vec<u8>,
+    key: Vec<u8>,
+}
 
 fn make() -> Result<Made, String> {
     let now = OffsetDateTime::now_utc();
@@ -66,7 +87,10 @@ fn make() -> Result<Made, String> {
 
     let mut root = CertificateParams::default();
     root.distinguished_name = DistinguishedName::new();
-    root.distinguished_name.push(DnType::CommonName, "Noveo Relay on this Mac (localhost only)");
+    root.distinguished_name.push(
+        DnType::CommonName,
+        "Noveo Relay on this Mac (localhost only)",
+    );
     root.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     root.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
     root.name_constraints = Some(NameConstraints {
@@ -82,20 +106,30 @@ fn make() -> Result<Made, String> {
     let root_key = KeyPair::generate().map_err(|e| e.to_string())?;
     let root_cert = root.self_signed(&root_key).map_err(|e| e.to_string())?;
 
-    let mut leaf = CertificateParams::new(vec!["localhost".to_string()]).map_err(|e| e.to_string())?;
-    leaf.subject_alt_names.push(SanType::IpAddress([127, 0, 0, 1].into()));
-    leaf.subject_alt_names.push(SanType::IpAddress(LOOPBACK_V6.into()));
+    let mut leaf =
+        CertificateParams::new(vec!["localhost".to_string()]).map_err(|e| e.to_string())?;
+    leaf.subject_alt_names
+        .push(SanType::IpAddress([127, 0, 0, 1].into()));
+    leaf.subject_alt_names
+        .push(SanType::IpAddress(LOOPBACK_V6.into()));
     leaf.distinguished_name = DistinguishedName::new();
-    leaf.distinguished_name.push(DnType::CommonName, "localhost");
+    leaf.distinguished_name
+        .push(DnType::CommonName, "localhost");
     leaf.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     leaf.not_before = not_before;
     leaf.not_after = not_after;
     let leaf_key = KeyPair::generate().map_err(|e| e.to_string())?;
-    let leaf_cert = leaf.signed_by(&leaf_key, &Issuer::from_params(&root, &root_key)).map_err(|e| e.to_string())?;
+    let leaf_cert = leaf
+        .signed_by(&leaf_key, &Issuer::from_params(&root, &root_key))
+        .map_err(|e| e.to_string())?;
 
     // root_key goes out of scope here and is never serialized.
-    Ok(Made { root: root_cert.der().to_vec(), cert: leaf_cert.der().to_vec(), key: leaf_key.serialize_der() })
+    Ok(Made {
+        root: root_cert.der().to_vec(),
+        cert: leaf_cert.der().to_vec(),
+        key: leaf_key.serialize_der(),
+    })
 }
 
 /// Makes this Mac's certificate and asks macOS to trust its root (a password prompt). Blocks
@@ -110,7 +144,9 @@ pub fn set_up() -> Result<(), String> {
     // A new root for the keychain, beside the old one until it is trusted.
     let pending = dir.join("localhost-root.pending.der");
     std::fs::write(&pending, &made.root).map_err(|e| e.to_string())?;
-    let keychain = dirs::home_dir().ok_or("No home directory")?.join("Library/Keychains/login.keychain-db");
+    let keychain = dirs::home_dir()
+        .ok_or("No home directory")?
+        .join("Library/Keychains/login.keychain-db");
     let trusted = Command::new("/usr/bin/security")
         .args(["add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k"])
         .arg(&keychain)
@@ -123,7 +159,10 @@ pub fn set_up() -> Result<(), String> {
     }
     // The previous root, if any, leaves the keychain: it vouches for nothing the Relay still serves.
     if let Ok(old) = std::fs::read(&f.root) {
-        let _ = Command::new("/usr/bin/security").args(["delete-certificate", "-t", "-Z", &sha256_hex(&old)]).arg(&keychain).status();
+        let _ = Command::new("/usr/bin/security")
+            .args(["delete-certificate", "-t", "-Z", &sha256_hex(&old)])
+            .arg(&keychain)
+            .status();
     }
     std::fs::rename(&pending, &f.root).map_err(|e| e.to_string())?;
     write_private(&f.key, &made.key)?;
@@ -132,7 +171,9 @@ pub fn set_up() -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn set_up() -> Result<(), String> { Err("Only Safari on a Mac needs this".into()) }
+pub fn set_up() -> Result<(), String> {
+    Err("Only Safari on a Mac needs this".into())
+}
 
 fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
@@ -151,18 +192,25 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest;
-    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02X}")).collect()
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect()
 }
 
 /// ring, as reqwest already uses. Its provider is deprecated for lacking post-quantum key
 /// exchange, which guards traffic on a network; this never leaves the machine.
 #[allow(deprecated)]
-fn provider() -> Arc<rustls::crypto::CryptoProvider> { Arc::new(rustls::crypto::ring::default_provider()) }
+fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
 
 fn server_config() -> Result<Arc<rustls::ServerConfig>, String> {
     let f = files()?;
     let cert = CertificateDer::from(std::fs::read(&f.cert).map_err(|e| e.to_string())?);
-    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(std::fs::read(&f.key).map_err(|e| e.to_string())?));
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+        std::fs::read(&f.key).map_err(|e| e.to_string())?,
+    ));
     let mut config = rustls::ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?
@@ -188,10 +236,17 @@ pub fn reload() -> Result<(), String> {
 /// passed to the plain server on 127.0.0.1; `running` pauses them with the Relay.
 pub fn spawn(running: Arc<AtomicBool>) -> Result<(), String> {
     reload()?;
-    let relay = std::net::TcpListener::bind(("127.0.0.1", RELAY_TLS_PORT)).map_err(|e| e.to_string())?;
-    let wisp = std::net::TcpListener::bind(("127.0.0.1", WISP_TLS_PORT)).map_err(|e| e.to_string())?;
-    for listener in [&relay, &wisp] { listener.set_nonblocking(true).map_err(|e| e.to_string())?; }
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let relay =
+        std::net::TcpListener::bind(("127.0.0.1", RELAY_TLS_PORT)).map_err(|e| e.to_string())?;
+    let wisp =
+        std::net::TcpListener::bind(("127.0.0.1", WISP_TLS_PORT)).map_err(|e| e.to_string())?;
+    for listener in [&relay, &wisp] {
+        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
     std::thread::Builder::new()
         .name("local-tls".into())
         .spawn(move || {
@@ -205,15 +260,30 @@ pub fn spawn(running: Arc<AtomicBool>) -> Result<(), String> {
 }
 
 async fn front(listener: std::net::TcpListener, backend: u16, running: Arc<AtomicBool>) {
-    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
+    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
+        return;
+    };
     loop {
-        let Ok((socket, _)) = listener.accept().await else { continue };
-        if !running.load(Ordering::Relaxed) { continue; }
-        let Some(config) = CONFIG.read().ok().and_then(|c| c.clone()) else { continue };
+        let Ok((socket, _)) = listener.accept().await else {
+            continue;
+        };
+        if !running.load(Ordering::Relaxed) {
+            continue;
+        }
+        let Some(config) = CONFIG.read().ok().and_then(|c| c.clone()) else {
+            continue;
+        };
         let acceptor = tokio_rustls::TlsAcceptor::from(config);
         tokio::spawn(async move {
-            let Ok(Ok(mut tls)) = tokio::time::timeout(std::time::Duration::from_secs(10), acceptor.accept(socket)).await else { return };
-            let Ok(mut plain) = tokio::net::TcpStream::connect(("127.0.0.1", backend)).await else { return };
+            let Ok(Ok(mut tls)) =
+                tokio::time::timeout(std::time::Duration::from_secs(10), acceptor.accept(socket))
+                    .await
+            else {
+                return;
+            };
+            let Ok(mut plain) = tokio::net::TcpStream::connect(("127.0.0.1", backend)).await else {
+                return;
+            };
             let _ = tokio::io::copy_bidirectional(&mut tls, &mut plain).await;
         });
     }
@@ -244,14 +314,26 @@ mod tests {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(CertificateDer::from(made.root.clone())).unwrap();
         let provider = provider();
-        let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider).build().unwrap();
+        let verifier =
+            rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+                .build()
+                .unwrap();
         let leaf = CertificateDer::from(made.cert);
         for name in ["127.0.0.1", "localhost", "::1"] {
             let server = ServerName::try_from(name).unwrap();
-            assert!(verifier.verify_server_cert(&leaf, &[], &server, &[], UnixTime::now()).is_ok(), "{name}");
+            assert!(
+                verifier
+                    .verify_server_cert(&leaf, &[], &server, &[], UnixTime::now())
+                    .is_ok(),
+                "{name}"
+            );
         }
         let other = ServerName::try_from("example.com").unwrap();
-        assert!(verifier.verify_server_cert(&leaf, &[], &other, &[], UnixTime::now()).is_err());
+        assert!(
+            verifier
+                .verify_server_cert(&leaf, &[], &other, &[], UnixTime::now())
+                .is_err()
+        );
     }
 
     #[test]
@@ -259,11 +341,18 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let made = make().unwrap();
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(made.key.clone()));
-        let config = rustls::ServerConfig::builder_with_provider(provider()).with_safe_default_protocol_versions().unwrap()
-            .with_no_client_auth().with_single_cert(vec![CertificateDer::from(made.cert.clone())], key).unwrap();
+        let config = rustls::ServerConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![CertificateDer::from(made.cert.clone())], key)
+            .unwrap();
         *CONFIG.write().unwrap() = Some(Arc::new(config));
 
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         runtime.block_on(async {
             // A backend that answers each line with "ok: " and the line.
             let backend = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -277,15 +366,27 @@ mod tests {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
             let port = listener.local_addr().unwrap().port();
-            tokio::spawn(front(listener, backend_port, Arc::new(AtomicBool::new(true))));
+            tokio::spawn(front(
+                listener,
+                backend_port,
+                Arc::new(AtomicBool::new(true)),
+            ));
 
             let mut roots = rustls::RootCertStore::empty();
             roots.add(CertificateDer::from(made.root)).unwrap();
-            let client = rustls::ClientConfig::builder_with_provider(provider()).with_safe_default_protocol_versions().unwrap()
-                .with_root_certificates(roots).with_no_client_auth();
-            let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let client = rustls::ClientConfig::builder_with_provider(provider())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .unwrap();
             let name = rustls::pki_types::ServerName::try_from("127.0.0.1").unwrap();
-            let mut tls = tokio_rustls::TlsConnector::from(Arc::new(client)).connect(name, tcp).await.unwrap();
+            let mut tls = tokio_rustls::TlsConnector::from(Arc::new(client))
+                .connect(name, tcp)
+                .await
+                .unwrap();
             tls.write_all(b"hello").await.unwrap();
             let mut out = Vec::new();
             tls.read_to_end(&mut out).await.ok();
