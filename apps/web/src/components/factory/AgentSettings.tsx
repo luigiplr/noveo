@@ -1,12 +1,10 @@
-// Settings → Agent: how the agent works. Its harness, its instructions (the person's own, and the
-// built-in prompt to read or rewrite), its tools with a switch each, and web search. Skills and
+// Settings → Agent: how the agent works. Its harness, the person's instructions for every project
+// (each project's system prompt and AGENTS.md are in its own settings), its tools with a switch each, and web search. Skills and
 // MCP servers are in Settings → Plugins. Saved as they change (src/agentConfig.ts); the next
 // message starts a new agent with them.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Check from "lucide-react/icons/check";
-import ChevronDown from "lucide-react/icons/chevron-down";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import FolderCog from "lucide-react/icons/folder-cog";
 import Lock from "lucide-react/icons/lock";
-import RotateCcw from "lucide-react/icons/rotate-ccw";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
@@ -15,10 +13,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { TOOL_GROUPS, agentConfig, loadAgentConfig, onAgentConfigChange, saveAgentConfig, toolOn } from "@/agentConfig";
 import { cn } from "@/ui/utils";
-import { useFactory } from "@/ui/factory";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { HarnessSettings } from "./harness/HarnessSettings";
+import { Saved, useAutosave } from "./Autosave";
 import { CLIS_LIVE } from "@/harness/catalog";
 
 function useConfig() {
@@ -27,7 +25,7 @@ function useConfig() {
   return [useSyncExternalStore(onAgentConfigChange, agentConfig), ready] as const;
 }
 
-export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
+export function AgentSettings({ tab, onTab, onProjectSettings }: { tab: string; onTab: (t: string) => void; onProjectSettings?: () => void }) {
   return (
     <div className="space-y-4">
       <PageHeader title="Agent" description="How it works for you. Changes apply from your next message." />
@@ -39,7 +37,7 @@ export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) 
           <TabsTrigger value="search" className="flex-none px-0">Web search</TabsTrigger>
         </TabsList>
         {CLIS_LIVE && <TabsContent value="harness" className="pt-3"><HarnessSettings /></TabsContent>}
-        <TabsContent value="instructions" className="pt-3"><Instructions /></TabsContent>
+        <TabsContent value="instructions" className="pt-3"><Instructions onProjectSettings={onProjectSettings} /></TabsContent>
         <TabsContent value="tools" className="pt-3"><Tools /></TabsContent>
         <TabsContent value="search" className="pt-3"><WebSearchSettings embedded /></TabsContent>
       </Tabs>
@@ -47,36 +45,15 @@ export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) 
   );
 }
 
-/** A text that saves itself a moment after typing stops, and says so. */
-function useAutosave(value: string, save: (v: string) => Promise<void>, ready: boolean) {
-  const [text, setText] = useState(value);
-  const [saved, setSaved] = useState(false);
-  const first = useRef(true);
-  useEffect(() => { if (ready && first.current) { first.current = false; setText(value); } }, [ready, value]);
-  useEffect(() => {
-    if (!ready || first.current || text === value) return;
-    const t = setTimeout(() => void save(text).then(() => { setSaved(true); setTimeout(() => setSaved(false), 1400); }), 500);
-    return () => clearTimeout(t);
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  return [text, setText, saved] as const;
-}
-
-function Instructions() {
+function Instructions({ onProjectSettings }: { onProjectSettings?: () => void }) {
   const [cfg, ready] = useConfig();
-  const [builtIn, setBuiltIn] = useState("");
-  // The built-in prompt for the open project's kind (src/agentPrompt.ts).
-  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
-  useEffect(() => { void import("@/agent").then((m) => setBuiltIn(m.basePrompt(true, kind))); }, [kind]);
   const [extra, setExtra, extraSaved] = useAutosave(cfg.extra, (v) => saveAgentConfig({ extra: v }), ready);
-  const [open, setOpen] = useState(false);
-  const [base, setBase, baseSaved] = useAutosave(cfg.base || builtIn, (v) => saveAgentConfig({ base: v.trim() === builtIn.trim() ? "" : v }), ready && !!builtIn);
-  const edited = !!cfg.base.trim();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Field>
         <div className="flex items-center justify-between gap-2">
-          <FieldLabel htmlFor="agent-extra">Your instructions</FieldLabel>
+          <FieldLabel htmlFor="agent-extra">For every project</FieldLabel>
           <Saved on={extraSaved} />
         </div>
         <Textarea
@@ -84,52 +61,18 @@ function Instructions() {
           placeholder={"Use TypeScript.\nKeep pages minimal, with lots of white space.\nAsk before adding a new page."}
           className="resize-y text-ui leading-relaxed"
         />
-        <FieldDescription>Added to every chat.</FieldDescription>
+        <FieldDescription>Added to every chat, after the project's own prompt.</FieldDescription>
       </Field>
 
-      <Field>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FieldLabel htmlFor="agent-base">Built-in prompt</FieldLabel>
-            <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", edited ? "bg-agent/10 text-agent" : "bg-muted text-muted-foreground")}>{edited ? "Edited" : "Default"}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Saved on={baseSaved} />
-            {edited && (
-              <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={() => { setBase(builtIn); void saveAgentConfig({ base: "" }); }}>
-                <RotateCcw className="size-3" /> Reset
-              </Button>
-            )}
-          </div>
-        </div>
-        {/* Folded to its first lines: few want to read it all, and fewer to edit it. */}
-        {open ? (
-          <Textarea
-            id="agent-base" value={base} onChange={(e) => setBase(e.target.value)} rows={16} disabled={!builtIn} spellCheck={false} autoFocus
-            className="resize-y font-mono text-2xs leading-relaxed"
-          />
-        ) : (
-          <button
-            type="button" onClick={() => setOpen(true)} disabled={!builtIn}
-            className="group relative block w-full overflow-hidden rounded-md border bg-surface/40 px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <span className="line-clamp-4 font-mono text-2xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{base}</span>
-            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background to-transparent" />
-          </button>
-        )}
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">What the agent is told before anything else. Edit with care.</p>
-          <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => setOpen((o) => !o)} disabled={!builtIn}>
-            <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} /> {open ? "Collapse" : "Show and edit"}
-          </Button>
-        </div>
-      </Field>
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-surface/40 p-3">
+        <FolderCog className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <p className="min-w-0 flex-1 basis-56 text-xs leading-relaxed text-muted-foreground">
+          Each project has its own system prompt, made for its platform, and its own instructions. Change them in the project's settings.
+        </p>
+        {onProjectSettings && <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" onClick={onProjectSettings}>Project settings</Button>}
+      </div>
     </div>
   );
-}
-
-function Saved({ on }: { on: boolean }) {
-  return <span className={cn("flex items-center gap-1 text-2xs text-muted-foreground transition-opacity", on ? "opacity-100" : "opacity-0")} aria-live="polite"><Check className="size-3" /> Saved</span>;
 }
 
 function Tools() {

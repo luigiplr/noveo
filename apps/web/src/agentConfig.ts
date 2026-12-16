@@ -1,5 +1,6 @@
 // Settings → Agent: what the person changed about the agent. Their own instructions (added to
-// every chat), the built-in prompt if they rewrote it, and the tools they turned off. Kept in
+// every chat in every project), each project's system prompt if they rewrote it (its project
+// settings, since the built-in one differs by platform), and the tools they turned off. Kept in
 // IndexedDB like the rest of Settings; a change makes the next turn start a new agent
 // (src/ui/factory.ts compares agentConfigKey), and src/agent.ts reads it when it makes one.
 import { kv } from "@/ui/kv";
@@ -7,14 +8,14 @@ import { kv } from "@/ui/kv";
 export type AgentConfig = {
   /** Added after the built-in prompt, in every chat. */
   extra: string;
-  /** The built-in prompt as the person rewrote it; empty keeps the built-in one. */
-  base: string;
+  /** Each project's system prompt as the person rewrote it, by project id; none keeps the built-in one. */
+  bases: Record<string, string>;
   /** Tool names turned off. */
   off: string[];
 };
 
 const KEY = "agent.config";
-const EMPTY: AgentConfig = { extra: "", base: "", off: [] };
+const EMPTY: AgentConfig = { extra: "", bases: {}, off: [] };
 
 /** The tools, grouped as Settings shows them. `locked`: the agent can't build without it. */
 export const TOOL_GROUPS: { id: string; label: string; note: string; mcp?: string; tools: { name: string; label: string; locked?: boolean }[] }[] = [
@@ -133,6 +134,15 @@ export async function saveAgentConfig(patch: Partial<AgentConfig>): Promise<void
 }
 
 export const toolOn = (c: AgentConfig, name: string) => !c.off.includes(name);
+
+/** A project's rewritten system prompt, or "" for the built-in one. */
+export const baseFor = (c: AgentConfig, projectId: string) => c.bases[projectId]?.trim() ?? "";
+
+/** Saves a project's system prompt; "" goes back to the built-in one. */
+export function saveBase(projectId: string, text: string) {
+  const { [projectId]: _, ...rest } = agentConfig().bases;
+  return saveAgentConfig({ bases: text.trim() ? { ...rest, [projectId]: text } : rest });
+}
 
 /** Changes when anything here does: a new agent for the next turn. */
 export const agentConfigKey = async () => JSON.stringify(await loadAgentConfig());

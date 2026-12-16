@@ -38,7 +38,8 @@ import { onOwnersAi, useCollab } from "@/collab/session";
 import { SetByOwner } from "./collab/SetByOwner";
 import { MobilePicker, Rail, type Section } from "./SettingsNav";
 import { BaseUrl, Callout, Headers, ModelField } from "./ModelSourceFields";
-import { ProviderHeader, ProviderList, type WayFilter } from "./ProviderList";
+import { ProviderHeader, ProviderList } from "./ProviderList";
+import { openAllProjects } from "./projectDialog";
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
 export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "backend" | "plugins" | "figma" | "account" | "billing" | `signin:${string}`;
@@ -47,11 +48,10 @@ export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "p
 export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; onOpenChange: (o: boolean) => void; page?: SettingsPage }) {
   // The source really in use; a fresh visitor has none.
   const active = useFactory((s) => (s.settings.unset ? null : s.settings.preset));
+  const projectId = useFactory((s) => s.projectId);
   const [section, setSection] = useState<Section>("model");
   const [agentTab, setAgentTab] = useState("instructions");
   const [provider, setProvider] = useState<PresetId | null>(null);
-  // The list's filter: every provider, or those reached one way (sign in, API key, your server).
-  const [filter, setFilter] = useState<WayFilter>("all");
   // A copy-code sign-in chosen from its tile: it begins at once (OAuthAccount autoStart).
   const [autoStart, setAutoStart] = useState<PresetId | null>(null);
   // Opened for a sign-in alone (from the welcome): Settings stays out of sight behind it, and closes with it.
@@ -90,7 +90,6 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
     setSignInOnly(!!page?.startsWith("signin:"));
     if (page?.startsWith("signin:")) { const id = page.slice(7) as PresetId; pick(id); setAutoStart(id); return; }
     // The page opens on the list: what's connected, and what's left to add.
-    setFilter(page === "providers" ? "key" : "all");
     setAutoStart(null);
     setProvider(null); setSection("model"); setModels(null); setLoadError(null); setTouched(new Set()); setTried(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,7 +209,7 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
             ) : section === "general" ? (
               <General />
             ) : section === "agent" ? (
-              <AgentSettings tab={agentTab} onTab={setAgentTab} />
+              <AgentSettings tab={agentTab} onTab={setAgentTab} onProjectSettings={() => { onOpenChange(false); openAllProjects(projectId ?? undefined, "instructions"); }} />
             ) : section === "memory" ? (
               <MemorySettings />
             ) : section === "linux" ? (
@@ -225,8 +224,6 @@ export function SettingsDialog({ open, onOpenChange, page }: { open: boolean; on
               <div className="space-y-5">
                 {!chosen && <ProviderList
                   active={active}
-                  filter={filter}
-                  onFilter={setFilter}
                   onUse={(id) => chooseForNewChats(id)}
                   onOpen={(id, auto) => { pick(id); setAutoStart(auto ? id : null); }}
                 />}

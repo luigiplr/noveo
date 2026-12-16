@@ -10,6 +10,7 @@ import { PROVIDER_LABEL, type BackendLink } from "@/backend/format";
 import { kindOf } from "@/kinds";
 import { ago } from "@/ui/checkpointList";
 import { ProjectInstructionsField } from "./ProjectInstructions";
+import { SystemPromptField } from "./SystemPromptField";
 import { ProjectBackend } from "./ProjectBackend";
 import { SitesOverview, SitesSettings } from "./SitesSettings";
 import { ProjectMemories } from "./MemorySettings";
@@ -32,8 +33,9 @@ export function ProjectSettings({ project, current, busy, onOpen, tab, onTab }: 
       <TabsContent value="backend" className="pt-5"><ProjectBackend projectId={project.id} current={current} /></TabsContent>
       <TabsContent value="instructions" className="pt-5">
         <div className="space-y-5">
-          <PageHeader title="Instructions" description="How the agent should work in this project." />
+          <PageHeader title="Instructions" description="How the agent works in this project. Your instructions for every project are in Settings › Agent." />
           <ProjectInstructionsField projectId={project.id} rows={12} label={false} note="Saved in this project's AGENTS.md. The agent reads it every time." />
+          <SystemPromptField projectId={project.id} kind={project.kind} />
         </div>
       </TabsContent>
       <TabsContent value="memory" className="pt-5"><ProjectMemories projectId={project.id} /></TabsContent>

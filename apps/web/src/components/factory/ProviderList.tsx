@@ -18,18 +18,14 @@ import { configFor, isConfigured, presetOf, PRESETS, problems, type PresetId } f
 import { knownModels } from "@/ui/modelList";
 import { OAUTH_PROVIDERS, oauthOf } from "@/ui/oauth";
 import { onAccountChange } from "@/ui/chatgpt";
-import { brandOf, brandsOf, FEATURED, waysLabel, wayOf, type Brand, type Way } from "@/ui/providerCatalog";
+import { brandOf, brandsOf, FEATURED, isGateway, waysLabel, wayOf, type Brand, type Way } from "@/ui/providerCatalog";
 import { cn } from "@/ui/utils";
 import { useTheme } from "@/ui/theme";
 import type { TileGlow } from "./tileGlow";
 import { ProviderIcon } from "./ProviderIcon";
 import { shortLabel } from "./SettingsNav";
 
-export type WayFilter = "all" | Way;
-
 const WAY_ICON = { signin: LogIn, key: KeyRound, server: Server } as const;
-/** Tiles shown before "Show all". */
-const FIRST_TILES = 6;
 
 /** Re-renders when a sign-in or the ChatGPT account changes, so rows and tiles stay current. */
 function useAccountsTick() {
@@ -64,12 +60,10 @@ function detailOf(id: PresetId): { way: Way; text: string; problem?: string } {
 }
 
 /** The page's list view. `onOpen` opens a source's form; `autoStart` begins its sign-in at once. */
-export function ProviderList({ active, onOpen, onUse, filter, onFilter }: {
+export function ProviderList({ active, onOpen, onUse }: {
   active: PresetId | null;
   onOpen: (id: PresetId, autoStart?: boolean) => void;
   onUse: (id: PresetId) => void;
-  filter: WayFilter;
-  onFilter: (f: WayFilter) => void;
 }) {
   useAccountsTick();
   const presets = available();
@@ -81,12 +75,11 @@ export function ProviderList({ active, onOpen, onUse, filter, onFilter }: {
   const open = (b: Brand) => b.ways.filter((w) => !connected.includes(w.preset));
   const brands = brandsOf(presets).filter((b) => open(b).length).sort((a, b) => shortLabel(a.label).localeCompare(shortLabel(b.label)));
   const add = (b: Brand) => {
-    const ways = open(b);
-    const w = ways.find((x) => filter === "all" || x.way === filter) ?? ways[0]!;
+    const w = open(b)[0]!;
     onOpen(w.preset, w.way === "signin");
   };
 
-  if (!connected.length) return <FirstVisit brands={brands} onAdd={add} filter={filter} onFilter={onFilter} />;
+  if (!connected.length) return <FirstVisit brands={brands} onAdd={add} />;
 
   return (
     <div className="space-y-6">
@@ -107,7 +100,7 @@ export function ProviderList({ active, onOpen, onUse, filter, onFilter }: {
           {connected.map((id) => <ConnectedRow key={id} id={id} onOpen={() => onOpen(id)} />)}
         </RadioGroup>
       </section>
-      {brands.length > 0 && <AddProviders title="Add a provider" brands={brands} onAdd={add} filter={filter} onFilter={onFilter} />}
+      {brands.length > 0 && <AddProviders brands={brands} onAdd={add} />}
     </div>
   );
 }
@@ -161,22 +154,14 @@ function ConnectedRow({ id, onOpen }: { id: PresetId; onOpen: () => void }) {
   );
 }
 
-function FilterTabs({ filter, onFilter }: { filter: WayFilter; onFilter: (f: WayFilter) => void }) {
-  return (
-    <Segmented
-      size="sm"
-      aria-label="How to connect"
-      value={filter}
-      onValueChange={onFilter}
-      options={[
-        { value: "all", label: "All" },
-        { value: "signin", label: "Sign in" },
-        { value: "key", label: "API key" },
-        { value: "server", label: "Your server" },
-      ]}
-    />
-  );
-}
+/** The sections new providers are listed in, by how they're reached. Each lab shows in one. */
+const SECTIONS: Array<{ way: Way; title: string }> = [
+  { way: "signin", title: "Sign in" },
+  { way: "key", title: "API key" },
+  { way: "server", title: "Your server/gateway" },
+];
+/** A gateway or server goes under "server"; otherwise a lab's first way (a sign-in sorts first). */
+const sectionOf = (b: Brand): Way => (isGateway(b) ? "server" : b.ways[0]!.way);
 
 function BrandTile({ b, onAdd }: { b: Brand; onAdd: (b: Brand) => void }) {
   const unofficial = b.ways.some((w) => w.way === "signin" && isUnofficial(w.preset));
@@ -193,31 +178,32 @@ function BrandTile({ b, onAdd }: { b: Brand; onAdd: (b: Brand) => void }) {
   );
 }
 
-function AddProviders({ title, brands, onAdd, filter, onFilter }: { title: string; brands: Brand[]; onAdd: (b: Brand) => void; filter: WayFilter; onFilter: (f: WayFilter) => void }) {
-  const [all, setAll] = useState(false);
-  const shown = brands.filter((b) => filter === "all" || b.ways.some((w) => w.way === filter));
-  const list = all ? shown : shown.slice(0, FIRST_TILES);
+/** Every provider left to add, in a section per way in. */
+function AddProviders({ brands, onAdd }: { brands: Brand[]; onAdd: (b: Brand) => void }) {
+  return (
+    <>
+      {SECTIONS.map(({ way, title }) => {
+        const list = brands.filter((b) => sectionOf(b) === way);
+        return list.length > 0 && <ProviderSection key={way} title={title} brands={list} onAdd={onAdd} />;
+      })}
+    </>
+  );
+}
+
+function ProviderSection({ title, brands, onAdd }: { title: string; brands: Brand[]; onAdd: (b: Brand) => void }) {
   const glow = useTileGlow();
   return (
     <section className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle>{title}</SectionTitle>
-        <FilterTabs filter={filter} onFilter={onFilter} />
-      </div>
+      <SectionTitle>{title}</SectionTitle>
       <div className="relative grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" ref={glow.box} onPointerMove={glow.move} onPointerLeave={glow.leave} onFocus={glow.focus} onBlur={glow.leave}>
-        {list.map((b) => <BrandTile key={b.id} b={b} onAdd={onAdd} />)}
+        {brands.map((b) => <BrandTile key={b.id} b={b} onAdd={onAdd} />)}
       </div>
-      {shown.length > list.length && (
-        <Button variant="link" size="inline" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>
-          Show all {shown.length}
-        </Button>
-      )}
     </section>
   );
 }
 
 /** Nothing connected yet: the big labs first, then every provider. */
-function FirstVisit({ brands, onAdd, filter, onFilter }: { brands: Brand[]; onAdd: (b: Brand) => void; filter: WayFilter; onFilter: (f: WayFilter) => void }) {
+function FirstVisit({ brands, onAdd }: { brands: Brand[]; onAdd: (b: Brand) => void }) {
   const featured = FEATURED.map((id) => brands.find((b) => b.id === id)).filter((b): b is Brand => !!b);
   return (
     <div className="space-y-6">
@@ -241,7 +227,7 @@ function FirstVisit({ brands, onAdd, filter, onFilter }: { brands: Brand[]; onAd
           ))}
         </div>
       </section>
-      <AddProviders title="Every provider" brands={brands.filter((b) => !FEATURED.includes(b.id))} onAdd={onAdd} filter={filter} onFilter={onFilter} />
+      <AddProviders brands={brands.filter((b) => !FEATURED.includes(b.id))} onAdd={onAdd} />
     </div>
   );
 }

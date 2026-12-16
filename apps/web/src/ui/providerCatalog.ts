@@ -24,6 +24,11 @@ const ORDER = [
   "aperture", "litellm", "custom",
 ];
 
+/** Routers that front many labs' models: listed with the self-hosted servers, under "Your server/gateway". */
+const GATEWAYS = new Set(["openrouter", "gateway"]);
+/** A gateway, or a server of your own. */
+export const isGateway = (b: Brand) => GATEWAYS.has(b.id) || b.ways.some((w) => w.way === "server");
+
 /** What a first visit starts with. */
 export const FEATURED = ["anthropic", "openai", "google"];
 

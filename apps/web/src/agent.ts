@@ -11,7 +11,7 @@ import { createMcpAdapter } from "libfx/mcp";
 import { fxClient } from "./mcp/fxClient";
 import { toolArgsFetch } from "./toolArgsFetch";
 import { connectBrowserMcp, GUIDE_URI, SERVER_NAME } from "./mcp/browserServer";
-import { agentConfig, loadAgentConfig, toolOn } from "./agentConfig";
+import { agentConfig, baseFor, loadAgentConfig, toolOn } from "./agentConfig";
 import { refreshLogs } from "./ui/guestLogs";
 import { isDevCommand, runDevCommand } from "./ui/devCommand";
 import { netFetch, relayedFetch, relayFirstFetch } from "./net";
@@ -601,7 +601,7 @@ export async function makeAgent(route: ModelRoute, model: string, ui: AgentUi, f
     ...providerOptions(route, model),
     ...(effort && useEffort ? { model: { id: model, effort } } : { model }),
     // The guides that are on in Settings → Skills, one line each (src/skillsCatalog.ts).
-    instructions: [cfg.base.trim() || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
+    instructions: [baseFor(cfg, projectId) || basePrompt(full, kind), extra, instructionsPrompt(currentInstructions()), await guidesPrompt(kind), backend.line, nativeLine, browser.instructions, user?.instructions ? `Connected services the user added:\n${user.instructions}` : "", exts?.instructions ? `Extensions the user installed:\n${exts.instructions}` : "", off].filter(Boolean).join("\n\n"),
     tools: [
       ...hostTools(browser.tools, ui, images, native, tasks), spawnAgent(route, model, browser.tools, ui, full, kind, native), ...(ui.ask ? [askUser(ui)] : []),
       ...asFxTools([...(memoriesOn ? agentMemoryTools(projectId) : []), imageTool(route, (p) => ui.changed(p), images), ...(ui.captureViews ? [designReviewTool(ui.captureViews, (i, p, sig) => askOnce(route, model, i, p, sig))] : []), ...(user?.tools ?? []), ...(exts?.tools ?? []), ...backend.tools]),
