@@ -27,3 +27,17 @@ export async function dropIdleAnonymous(env: AccountsEnv): Promise<number> {
   }
   return dropped;
 }
+
+/**
+ * Sign-in's request counters (Better Auth's rateLimit table, ./options.ts): each row is keyed by
+ * an IP address and a path, and no window is longer than a minute, so a row an hour old counts
+ * nothing. Gone on the next hourly run, so an address is kept two hours at most (/privacy says so).
+ */
+export async function dropStaleRateLimits(env: AccountsEnv): Promise<number> {
+  const auth = authFor(new Request(`https://${env.PRIMARY_HOST ?? "noveo.dev"}/`), env);
+  if (!auth) return 0;
+  const ctx = await auth.$context;
+  return ctx.adapter.deleteMany({ model: "rateLimit", where: [{ field: "lastRequest", operator: "lt", value: Date.now() - HOUR }] });
+}
+
+const HOUR = 60 * 60 * 1000;

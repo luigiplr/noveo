@@ -30,7 +30,7 @@ import { serveAuth, type AccountsEnv } from "./auth";
 import { serveSites } from "./sites/api";
 import { serveAi, type CreditsEnv } from "./credits/proxy";
 import { serveCredits } from "./credits/api";
-import { dropIdleAnonymous } from "./auth/cleanup";
+import { dropIdleAnonymous, dropStaleRateLimits } from "./auth/cleanup";
 import { cleanUpSites } from "./sites/sweep";
 import { createSkillsMcp } from "./mcpSkills";
 import { allBuiltinSkills } from "../src/skillFiles";
@@ -81,7 +81,7 @@ function unindexed(request: Request, res: Response): Response {
 export default {
   /**
    * The hourly crons (wrangler.jsonc triggers), each its own invocation with its own limits: at :47
-   * hosting's cleanup (worker/sites/sweep.ts), at :17 anonymous accounts nobody uses any more go.
+   * hosting's cleanup (worker/sites/sweep.ts), at :17 anonymous accounts nobody uses any more go, and sign-in's request counters an hour old.
    */
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (event.cron === SITES_CRON) {
@@ -89,6 +89,7 @@ export default {
       return;
     }
     ctx.waitUntil(dropIdleAnonymous(env).then((n) => { if (n) console.info(`[worker] dropped ${n} idle anonymous accounts`); }, (e) => console.error("[worker] anonymous cleanup", e)));
+    ctx.waitUntil(dropStaleRateLimits(env).catch((e) => console.error("[worker] rate limit cleanup", e)));
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return unindexed(request, await route(request, env, ctx));

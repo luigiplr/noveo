@@ -49,7 +49,7 @@ export function PrivacyPolicy({ Section, Lede }: { Section: (p: SectionProps) =>
           <li>your sign-in sessions, each with the IP address and browser it started from, to keep your account secure;</li>
           <li>sign-in codes, which work for ten minutes.</li>
         </ul>
-        <p>To stop abuse, we also count requests to sign in, and to start anonymous accounts, by IP address. Each counter holds the address, the kind of request, a count and when it was last used.</p>
+        <p>To stop abuse, we also count requests to sign in, and to start anonymous accounts, by IP address. Each counter holds the address, the kind of request, a count and when it was last used, and is deleted within two hours.</p>
         <p>Your session, anonymous or signed in, is kept in cookies on noveo.dev. Sign-in codes, and the warning before an unused free site comes down, are emailed through Cloudflare Email Sending. Account data is stored in Cloudflare D1, a database run by Cloudflare. The sign-in provider you choose learns that you signed in to Noveo.</p>
       </Section>
 
@@ -117,7 +117,7 @@ export function PrivacyPolicy({ Section, Lede }: { Section: (p: SectionProps) =>
           <li><strong>An anonymous account</strong> and its session are deleted automatically about a week after the browser last used it.</li>
           <li><strong>A signed-in account</strong> stays until you delete it. Each session stops working after a week without use, and signing out deletes it.</li>
           <li><strong>Sign-in codes</strong> work for ten minutes.</li>
-          <li><strong>Request counters</strong> by IP address aren’t yet deleted on a schedule.</li>
+          <li><strong>Request counters</strong> by IP address, which limit how often sign-in can be tried, are deleted within two hours.</li>
           <li><strong>A free site</strong> that isn’t published again for six months comes down; we email you two weeks before. We keep a site’s last ten versions for rolling back, and older files are deleted by a daily cleanup.</li>
           <li><strong>Server logs</strong> are kept by Cloudflare for a few days.</li>
           <li><strong>PostHog</strong> keeps recordings, counts and feedback for the retention period of the plan we use, then deletes them.</li>
@@ -135,7 +135,7 @@ export function PrivacyPolicy({ Section, Lede }: { Section: (p: SectionProps) =>
       </Section>
 
       <Section n={17} title="Children">
-        <p>Noveo is not meant for anyone under 16, and the terms require you to be at least 16. We don’t knowingly collect personal information from children. If you think a child has given us any, write to us and we will delete it.</p>
+        <p>Noveo is for adults: the terms require you to be at least 18. We don’t knowingly collect personal information from anyone younger. If you think someone under 18 has given us any, write to us and we will delete it.</p>
       </Section>
 
       <Section n={18} title="Security">

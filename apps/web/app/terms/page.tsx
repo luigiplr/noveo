@@ -17,7 +17,7 @@ export default function Terms() {
       </Section>
 
       <Section n={2} title="Who can use it">
-        <p>You must be at least 16, and old enough to agree to these terms where you live. You must also be old enough to use the AI provider and other services you connect. If you use Noveo for an organization, you confirm you may accept these terms for it.</p>
+        <p>You must be at least 18, and old enough to agree to these terms where you live. You must also be old enough to use the AI provider and other services you connect. If you use Noveo for an organization, you confirm you may accept these terms for it.</p>
       </Section>
 
       <Section n={3} title="Your AI provider and other services">
