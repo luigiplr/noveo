@@ -9,6 +9,7 @@ import Slash from "lucide-react/icons/slash";
 import type { LucideIcon } from "lucide-react";
 import type { IndexEntry } from "@/plugins/hubIndex";
 import type { PartKind } from "@/plugins/manifest";
+import { imageUrl } from "@/plugins/packageImage";
 import { installLink, pagePath, parseSource } from "@/plugins/source";
 import { CopyLink } from "./CopyLink";
 
@@ -94,20 +95,6 @@ export function TemplatePreview({ image, variant = 0, large, label }: { image?: 
 export type TemplateItem = { entry: IndexEntry; template: IndexEntry["templates"][number] };
 /** The package's image stands for a template only when the package has just that one. */
 export const templateImage = ({ entry }: TemplateItem) => (entry.templates.length === 1 ? imageUrl(entry) : undefined);
-
-/**
- * A package's image as an address: the manifest names a file inside the package, so it's read from
- * jsDelivr at the exact version or commit the index pinned (its `source`), never a moving tag.
- */
-export function imageUrl(e: Pick<IndexEntry, "image" | "source">): string | undefined {
-  if (!e.image) return undefined;
-  if (e.image.startsWith("https://")) return e.image;
-  const s = parseSource(e.source);
-  const path = e.image.replace(/^\.?\//, "");
-  if (!s) return undefined;
-  if (s.kind === "npm") return s.version ? `https://cdn.jsdelivr.net/npm/${s.name}@${s.version}/${path}` : undefined;
-  return s.ref ? `https://cdn.jsdelivr.net/gh/${s.owner}/${s.repo}@${s.ref}${s.subdir ? `/${s.subdir}` : ""}/${path}` : undefined;
-}
 
 /** A template to start from: its picture, its name, and what it is. */
 export function TemplateCard({ item, variant }: { item: TemplateItem; variant: number }) {

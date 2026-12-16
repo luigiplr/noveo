@@ -7,7 +7,8 @@ import { installLink, pagePath, parseSource } from "@/plugins/source";
 import { clip, keywords, openGraph } from "@/seo";
 import { entryById, hubEntries, idFromSegments, reportUrl, segmentsOf } from "@/landing/hub/data";
 import { CopyLink } from "@/landing/hub/CopyLink";
-import { imageUrl, kindLabel, mainKind, TemplatePreview, variantOf } from "@/landing/hub/cards";
+import { kindLabel, mainKind, TemplatePreview, variantOf } from "@/landing/hub/cards";
+import { imageUrl } from "@/plugins/packageImage";
 import { DetailHead, HubShell, NotListed, PartsList, Permissions, Sky } from "@/landing/hub/HubShell";
 
 type Params = Promise<{ name: string[] }>;

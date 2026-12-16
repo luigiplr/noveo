@@ -2,10 +2,18 @@ import { useState } from "react";
 import { projectName } from "@/projectNames";
 // The project-type cards are whole-card radios with artwork, which shadcn has no part for: Radix directly.
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import Import from "lucide-react/icons/import";
+import ArchiveRestore from "lucide-react/icons/archive-restore";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import FolderOpen from "lucide-react/icons/folder-open";
+import GitBranch from "lucide-react/icons/git-branch";
+import Globe from "lucide-react/icons/globe";
+import LayoutTemplate from "lucide-react/icons/layout-template";
+import Link from "lucide-react/icons/link";
+import Palette from "lucide-react/icons/palette";
+import Plug from "lucide-react/icons/plug";
 import Sparkles from "lucide-react/icons/sparkles";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -27,7 +35,8 @@ import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 import { createFrameworkProject } from "@/frameworkProject";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
-import { TemplateStart, useTemplates, type TemplatePick } from "../plugins/TemplateStart";
+import { TemplateSummary, useLinkedTemplate, useTemplates, type TemplatePick } from "../plugins/TemplateStart";
+import { TemplatesDialog } from "../plugins/TemplatesDialog";
 import { extensionStart } from "@/plugins/contributions";
 import { CHOICE_CARD } from "../choiceCard";
 
@@ -43,6 +52,8 @@ const withTemplate = (kind: ProjectKind, list: Start[], offer: boolean) => (kind
 
 /** A whole-card radio, shared by the stack and start pickers so they read as one control. */
 const CARD = CHOICE_CARD;
+/** Each start's icon; a package's own start gets the sparkle. */
+const START_ICON: Record<string, LucideIcon> = { starter: Sparkles, template: LayoutTemplate, github: GitBranch, folder: FolderOpen, plugin: Plug, theme: Palette, empty: Globe, live: Link, backup: ArchiveRestore };
 
 /** New project: its name, its kind, and where it starts from. */
 export function NewProjectDialog() {
@@ -56,6 +67,7 @@ export function NewProjectDialog() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [template, setTemplate] = useState<TemplatePick | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   /** The wizard's page: the choices, or a WordPress backup's file and restore. */
   const [page, setPage] = useState<"choose" | "backup">("choose");
   const linked = open ? d.template : undefined;
@@ -64,7 +76,7 @@ export function NewProjectDialog() {
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) { setName(projectName(names)); setError(null); setBusy(false); setTemplate(null); setPage("choose"); }
+    if (open) { setName(projectName(names)); setError(null); setBusy(false); setTemplate(null); setBrowsing(false); setPage("choose"); }
     // /app?template=<slug>: a Next.js app, starting from that template.
     if (linked) { setKind("next"); setStart((s) => ({ ...s, next: "template" })); }
     // /app?stack=<kind>: that stack picked, when it's one this app has.
@@ -74,9 +86,7 @@ export function NewProjectDialog() {
   const templates = useTemplates();
   const list = withTemplate(kind, startsOf(kind) ?? STARTER, !!templates?.length || !!linked);
   const current = list.find((s) => s.id === start[kind]) ?? list[0]!;
-  const newStarts = list.filter((s) => !s.existing);
-  const importStarts = list.filter((s) => s.existing);
-  const group = current.existing ? importStarts : newStarts;
+  useLinkedTemplate(linked, template, setTemplate);
   const choose = (id: string) => setStart((s) => ({ ...s, [kind]: id }));
   const wp = kind === "wordpress";
   const showVersions = wp && (current.id === "plugin" || current.id === "theme" || current.id === "empty");
@@ -92,7 +102,7 @@ export function NewProjectDialog() {
       if (current.id === "backup") { setPage("backup"); return; }
       if (current.id === "live") { openWpDialog({ kind: "connect", name: title, php, newProject: true }); return; }
     }
-    if (current.id === "template" && !template) { setError("Pick a template."); return; }
+    if (current.id === "template" && !template) { setBrowsing(true); return; }
     const fromExt = extensionStart(kind, current.id);
     setBusy(true);
     try {
@@ -170,34 +180,35 @@ export function NewProjectDialog() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              {/* New or brought in, then which; one line says what the chosen one is. A stack
-                  with one start (a framework's starter) needs none of it. */}
+              {/* Every way to start, new ones first, in one picker. Template opens its own dialog;
+                  a stack with one start (a framework's starter) needs none of it. */}
               {list.length > 1 && (
                 <>
                   <span id="np-start" className="text-ui font-medium">Start from</span>
-                  {newStarts.length > 0 && importStarts.length > 0 && (
-                    <RadioGroupPrimitive.Root
-                      value={current.existing ? "import" : "new"}
-                      onValueChange={(g) => choose((g === "import" ? importStarts : newStarts)[0]!.id)}
-                      aria-labelledby="np-start"
-                      className="grid grid-cols-2 gap-1.5"
-                      disabled={busy}
-                    >
-                      {([["new", "New", Sparkles], ["import", "Import", Import]] as const).map(([g, label, Icon]) => (
-                        <RadioGroupPrimitive.Item key={g} value={g} className={cn(CARD, "group flex h-9 min-w-0 items-center gap-2 px-3")}>
-                          <Icon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
-                          <span className="truncate text-ui font-medium">{label}</span>
+                  <RadioGroupPrimitive.Root value={current.id} onValueChange={choose} aria-labelledby="np-start" className="grid grid-cols-1 gap-1.5 min-[420px]:grid-cols-2" disabled={busy}>
+                    {list.map((s) => {
+                      const Icon = START_ICON[s.id] ?? Sparkles;
+                      const tpl = s.id === "template";
+                      return (
+                        <RadioGroupPrimitive.Item
+                          key={s.id}
+                          value={s.id}
+                          onClick={tpl ? () => setBrowsing(true) : undefined}
+                          className={cn(CARD, "group flex min-h-15 min-w-0 items-start gap-2.5 px-3 py-2.5")}
+                        >
+                          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-colors group-data-[state=checked]:text-foreground" aria-hidden />
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="truncate text-ui font-medium">{s.label}</span>
+                            <span className="truncate text-xs text-muted-foreground">{tpl && template ? template.name : tpl && templates?.length ? `${templates.length} ready-made apps` : s.hint}</span>
+                          </span>
+                          {tpl && <ChevronRight className="size-3.5 shrink-0 self-center text-muted-foreground" aria-hidden />}
                         </RadioGroupPrimitive.Item>
-                      ))}
-                    </RadioGroupPrimitive.Root>
-                  )}
-                  {group.length > 1 && (
-                    <Segmented value={current.id} onValueChange={choose} options={group.map((s) => ({ value: s.id, label: s.label }))} aria-label={current.existing ? "What to import" : "What to make"} disabled={busy} />
-                  )}
-                  <p className="text-xs text-muted-foreground">{current.hint}</p>
+                      );
+                    })}
+                  </RadioGroupPrimitive.Root>
                 </>
               )}
-              {current.id === "template" && <TemplateStart value={template} onChange={(t) => { setTemplate(t); setError(null); }} initialSlug={linked} disabled={busy} />}
+              {current.id === "template" && template && <TemplateSummary t={template} onChange={() => setBrowsing(true)} disabled={busy} />}
               {isFrameworkKind(kind) && <p className="pt-1 text-xs text-muted-foreground sm:hidden">The first {FRAMEWORKS[kind].label} project installs its packages, which takes a minute or two.</p>}
               {showVersions && (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1">
@@ -216,12 +227,13 @@ export function NewProjectDialog() {
             <span className="mr-auto text-xs text-muted-foreground max-[420px]:hidden">Projects stay in this browser</span>
             <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
             <Button disabled={busy} onClick={() => void go()}>
-              {busy && <Spinner />} {current.cta}
+              {busy && <Spinner />} {current.id === "template" && !template ? "Choose template" : current.cta}
             </Button>
           </DialogFooter>
         </div>
         )}
       </DialogContent>
+      <TemplatesDialog open={browsing} onOpenChange={setBrowsing} value={template} onPick={(t) => { setTemplate(t); setError(null); }} />
     </Dialog>
   );
 }
