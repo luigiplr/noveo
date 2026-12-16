@@ -104,7 +104,7 @@ fn serve(access: &Arc<Access>, bridge: &Arc<Bridge>, on: &impl Fn() -> bool) {
                     })
                 }
             },
-            Arc::new(LocalSessionManager::default()),
+            Arc::new(sessions()),
             config,
         );
         while on() {
@@ -204,12 +204,23 @@ async fn gate(
     }
 }
 
+/// The longest any tool may take (limit), so a session is never dropped in the middle of a call.
+const LONGEST_CALL: Duration = Duration::from_secs(30 * 60);
+
+/// rmcp ends a session after five quiet minutes, and a session is quiet while its call runs in the
+/// tab: a build over five minutes lost its answer. Idle sessions still go, after the longest call.
+fn sessions() -> LocalSessionManager {
+    let mut m = LocalSessionManager::default();
+    m.session_config.keep_alive = Some(LONGEST_CALL + Duration::from_secs(5 * 60));
+    m
+}
+
 // --- The tools ----------------------------------------------------------------------------------
 
 /// How long each tool may take in the tab. A build is a whole agent turn; publish waits on the person.
 fn limit(tool: &str) -> Duration {
     match tool {
-        "build" => Duration::from_secs(30 * 60),
+        "build" => LONGEST_CALL,
         "publish" => Duration::from_secs(20 * 60),
         "open_project" | "restart_preview" | "restore_version" | "delete_project"
         | "share_project" | "join_session" | "leave_session" => Duration::from_secs(5 * 60),
@@ -648,6 +659,15 @@ mod tests {
                 .iter()
                 .all(|t| t.input_schema.get("type") == Some(&json!("object")))
         );
+    }
+
+    #[test]
+    fn a_session_outlasts_every_call() {
+        let keep = sessions().session_config.keep_alive.unwrap();
+        for t in tools() {
+            assert!(limit(&t.name) <= LONGEST_CALL, "{}", t.name);
+            assert!(limit(&t.name) < keep, "{}", t.name);
+        }
     }
 
     #[test]
