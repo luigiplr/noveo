@@ -18,7 +18,7 @@
     "skills:install": "pnpm --filter @noveo/guest skills:install",
     "migrate:local": "node scripts/move-local-state.mjs",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "node --test scripts/*.test.mjs && turbo run test",
     "lint": "oxlint --type-aware",
     "lint:fix": "oxlint --type-aware --fix",
     "knip": "knip --cache",
