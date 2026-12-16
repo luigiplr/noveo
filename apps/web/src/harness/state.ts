@@ -4,7 +4,7 @@
 // (src/harness/install.ts), since that is where it lives.
 import { useSyncExternalStore } from "react";
 import { kv } from "@/ui/kv";
-import { CLIS, type CliId, type HarnessId } from "./catalog";
+import { CLIS, HARNESSES, type CliId, type HarnessId } from "./catalog";
 import type { Gateway } from "./gateways";
 
 type Saved = { all: HarnessId; byProject: Record<string, HarnessId>; model: Partial<Record<CliId, string>> };
@@ -44,9 +44,11 @@ export function loadHarness() {
 const save = () => kv.set(KEY, { all: state.all, byProject: state.byProject, model: state.model } satisfies Saved).catch(() => {});
 const reloadChat = () => { void import("@/ui/factory/chatLoad").then((m) => m.loadChat()).catch(() => {}); };
 
-/** The harness for a project: its own choice, else the one for all projects. */
-export const harnessFor = (s: HarnessState, projectId: string | null): HarnessId =>
-  (projectId && s.byProject[projectId]) || s.all;
+/** The harness for a project: its own choice, else the one for all projects; fx if that one isn't offered (CLIS_LIVE). */
+export const harnessFor = (s: HarnessState, projectId: string | null): HarnessId => {
+  const id = (projectId && s.byProject[projectId]) || s.all;
+  return HARNESSES.includes(id) ? id : "fx";
+};
 
 /**
  * A pick from the harness menu: this project's harness, and the one new projects start with, so a

@@ -50,7 +50,7 @@ import { FollowButton } from "./collab/Pointers";
 import { StatusDot } from "@/components/ui/status-dot";
 import { PluginPaneSlots, PluginDialogs, PluginsButton, paneTabs, usePluginPanes } from "./plugins/AppParts";
 import { useCliHarness } from "./harness/useCliHarness";
-import { harnessName } from "@/harness/catalog";
+import { CLIS_LIVE, harnessName } from "@/harness/catalog";
 import { HarnessMark } from "./harness/HarnessMark";
 import { HarnessActions } from "./harness/HarnessActions";
 import { HarnessPicker } from "./harness/HarnessMenu";
@@ -285,7 +285,7 @@ export function App() {
           {mtab === "preview" && <div className="@container flex h-11 shrink-0 items-center border-b px-2"><ProjectToolbar next={<PreviewToolbar />} /></div>}
           {mtab === "chat" && (
             <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
-              <HarnessPicker place="row" onOpenSettings={openSettings} />
+              {CLIS_LIVE && <HarnessPicker place="row" onOpenSettings={openSettings} />}
               <span className="flex-1" />
               {cli && <HarnessActions id={cli} />}
               {nativeCli && <Button size="sm" variant="ghost" onClick={showChat}>Chat</Button>}
@@ -333,7 +333,7 @@ export function App() {
                   ["chat", "Chat", MessageSquare],
                 ]}
                 // The first tab is the harness (fx, or the CLI in its place): its chevron swaps it.
-                trailing={{ [cli ? "harness" : "terminal"]: <HarnessPicker onOpenSettings={() => setSettingsOpen(true)} /> }}
+                trailing={CLIS_LIVE ? { [cli ? "harness" : "terminal"]: <HarnessPicker onOpenSettings={() => setSettingsOpen(true)} /> } : undefined}
               />
               <span className="flex-1" />
               {cli && agentView === "harness" && <HarnessActions id={cli} />}

@@ -19,6 +19,7 @@ import { useFactory } from "@/ui/factory";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { HarnessSettings } from "./harness/HarnessSettings";
+import { CLIS_LIVE } from "@/harness/catalog";
 
 function useConfig() {
   const [ready, setReady] = useState(false);
@@ -32,12 +33,12 @@ export function AgentSettings({ tab, onTab }: { tab: string; onTab: (t: string) 
       <PageHeader title="Agent" description="How it works for you. Changes apply from your next message." />
       <Tabs value={tab} onValueChange={onTab}>
         <TabsList variant="line" className="h-9 w-full justify-start gap-4 border-b px-0">
-          <TabsTrigger value="harness" className="flex-none px-0">Harness</TabsTrigger>
+          {CLIS_LIVE && <TabsTrigger value="harness" className="flex-none px-0">Harness</TabsTrigger>}
           <TabsTrigger value="instructions" className="flex-none px-0">Instructions</TabsTrigger>
           <TabsTrigger value="tools" className="flex-none px-0">Tools</TabsTrigger>
           <TabsTrigger value="search" className="flex-none px-0">Web search</TabsTrigger>
         </TabsList>
-        <TabsContent value="harness" className="pt-3"><HarnessSettings /></TabsContent>
+        {CLIS_LIVE && <TabsContent value="harness" className="pt-3"><HarnessSettings /></TabsContent>}
         <TabsContent value="instructions" className="pt-3"><Instructions /></TabsContent>
         <TabsContent value="tools" className="pt-3"><Tools /></TabsContent>
         <TabsContent value="search" className="pt-3"><WebSearchSettings embedded /></TabsContent>

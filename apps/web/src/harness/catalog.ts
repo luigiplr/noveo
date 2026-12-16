@@ -214,7 +214,9 @@ export const CLIS: Record<CliId, Cli> = {
   },
 };
 
-export const HARNESSES: HarnessId[] = ["fx", "claude", "codex", "opencode", "pi"];
+/** The CLIs are offered. Off, fx is the only harness: no picker, no Harness settings, and a saved CLI choice runs fx. */
+export const CLIS_LIVE = false;
+export const HARNESSES: HarnessId[] = CLIS_LIVE ? ["fx", "claude", "codex", "opencode", "pi"] : ["fx"];
 export const harnessName = (id: HarnessId) => (id === "fx" ? "fx" : CLIS[id].name);
 export const isCli = (id: HarnessId): id is CliId => id !== "fx";
 const PROVIDER_NAME = { anthropic: "Anthropic", openai: "OpenAI" } as const;
