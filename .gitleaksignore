@@ -1,4 +1,5 @@
-# Known false positives (gitleaks git): the extension's public key, test fixtures and example tokens in vendored docs. A real secret is never added here: rotate it.
+# Known false positives (gitleaks git): public browser keys, test fixtures and example tokens in vendored docs. A real secret is never added here: rotate it.
+3834cef03b8127097d0819539004626b0d809546:apps/web/src/posthog.ts:generic-api-key:3
 339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:14
 339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:15
 339424321668bc23a6abd7b7ded84a8016c69538:apps/web/scripts/figma.test.mjs:generic-api-key:16
