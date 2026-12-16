@@ -7,7 +7,7 @@ uploading the large files to the asset host.
 
 ```sh
 cp terraform.tfvars.example terraform.tfvars   # your account id and domains (not committed)
-source .env.cloudflare                           # the noveo-terraform-v2 token (gitignored; or export CLOUDFLARE_API_TOKEN yourself)
+source .env.cloudflare                           # exports CLOUDFLARE_API_TOKEN (gitignored; or export it yourself)
 terraform init
 terraform apply
 terraform output nameservers                     # set these at your registrar for domains registered elsewhere

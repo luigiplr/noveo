@@ -35,6 +35,9 @@ const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const LOCK = join(root, ".build.lock");
 const deploy = !process.argv.includes("--no-deploy");
 const SITE = "https://noveo.dev";
+// A token or login that reaches several accounts leaves some wrangler commands (R2's among them)
+// unable to pick one; every wrangler run below gets wrangler.jsonc's account.
+process.env.CLOUDFLARE_ACCOUNT_ID ??= /"account_id"\s*:\s*"([0-9a-f]{32})"/.exec(readFileSync(join(root, "wrangler.jsonc"), "utf8"))?.[1];
 /** One per repo, whichever worktree deploys: git's common directory is shared by them all. */
 const DEPLOY_LOCK = join(resolve(root, execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim()), "noveo-deploy.lock");
 
