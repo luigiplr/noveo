@@ -11,7 +11,7 @@ import type { PlatformSceneOpts } from "./platformScenes.js";
 import type { AgentsSceneOpts } from "./agentsScenes.js";
 import type { FaceSource, FromSceneWorker, SceneFonts, ToSceneWorker } from "./sceneWorker";
 
-type Kind = { kind: "landing"; opts: SceneLogos } | { kind: "platform"; opts: PlatformSceneOpts } | { kind: "agents"; opts: AgentsSceneOpts };
+type Kind = { kind: "landing"; opts: SceneLogos } | { kind: "platform"; opts: PlatformSceneOpts } | { kind: "agents"; opts: AgentsSceneOpts } | { kind: "privacy"; opts: null };
 type Port = Pick<import("./sceneRunner.js").Runner, "add" | "set" | "page" | "dispose">;
 type Emit = (key: string, value: unknown) => void;
 
@@ -23,6 +23,11 @@ export function mountScenes(root: HTMLElement, logos: SceneLogos) {
 /** noveo.dev/agents' scenes under `root` (agentsScenes.js). */
 export function mountAgentsScenes(root: HTMLElement, opts: AgentsSceneOpts) {
   return mount(root, { kind: "agents", opts }, "[data-lean]");
+}
+
+/** noveo.dev/privacy's scene under `root` (privacyScenes.js). */
+export function mountPrivacyScenes(root: HTMLElement) {
+  return mount(root, { kind: "privacy", opts: null }, "[data-lean]");
 }
 
 /** A platform page's scenes under `root`. */
@@ -280,7 +285,9 @@ async function pagePort(what: Kind, dpr: number, reduced: boolean, specs: string
       ? import("./scenes.js").then((m) => (env: Parameters<typeof m.landingKit>[0]) => m.landingKit(env, what.opts))
       : what.kind === "agents"
         ? import("./agentsScenes.js").then((m) => (env: Parameters<typeof m.agentsKit>[0]) => m.agentsKit(env, what.opts))
-        : import("./platformScenes.js").then((m) => (env: Parameters<typeof m.platformKit>[0]) => m.platformKit(env, what.opts)),
+        : what.kind === "privacy"
+          ? import("./privacyScenes.js").then((m) => (env: Parameters<typeof m.privacyKit>[0]) => m.privacyKit(env))
+          : import("./platformScenes.js").then((m) => (env: Parameters<typeof m.platformKit>[0]) => m.platformKit(env, what.opts)),
   ]);
   const runner = createRunner({ dpr, reduced, emit: onEmit, kit });
   if (!runner) return null;

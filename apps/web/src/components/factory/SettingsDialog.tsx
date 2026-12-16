@@ -40,6 +40,7 @@ import { MobilePicker, Rail, type Section } from "./SettingsNav";
 import { BaseUrl, Callout, Headers, ModelField } from "./ModelSourceFields";
 import { ProviderHeader, ProviderList } from "./ProviderList";
 import { openAllProjects } from "./projectDialog";
+import { UsageSetting } from "./UsageConsent";
 
 /** Where Settings opens: "providers" (the API-key providers), "network", or "signin:<id>" (that sign-in started, its steps showing). */
 export type SettingsPage = "providers" | "memory" | "network" | "workspace" | "phone" | "agents" | "backend" | "plugins" | "figma" | "account" | "billing" | `signin:${string}`;
@@ -363,6 +364,10 @@ function General() {
       <div className="space-y-3 border-t pt-5">
         <SectionTitle>Notifications</SectionTitle>
         <NotificationSettings />
+      </div>
+      <div className="space-y-3 border-t pt-5">
+        <SectionTitle>Privacy</SectionTitle>
+        <UsageSetting />
       </div>
     </div>
   );

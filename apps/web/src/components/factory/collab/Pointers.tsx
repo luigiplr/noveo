@@ -79,7 +79,7 @@ export function FollowButton() {
   const target = peers.find((p) => p.id === following) ?? peers.find((p) => !p.self && p.owner) ?? peers.find((p) => !p.self)!;
   const on = following === target.id;
   return (
-    <button
+    <button data-ph-mask
       type="button"
       onClick={() => followPeer(on ? null : target.id)}
       aria-pressed={on}

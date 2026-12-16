@@ -73,7 +73,7 @@ export function SitesCard({ projectId, sites, primary, changed, linuxReady, acti
   const qrUrl = main && liveOf(main)?.url;
   if (sites.length === 1 && main) return <OneSite projectId={projectId} site={main} changed={!!changed[main.id]} linuxReady={linuxReady} actions={actions} />;
   return (
-    <div className="flex flex-col gap-1">
+    <div data-ph-mask className="flex flex-col gap-1">
       <div className="flex items-center gap-2 pr-0.5 pl-1.5">
         <span className="flex-1 text-xs text-muted-foreground">{live ? `Live in ${live} ${live === 1 ? "place" : "places"}` : "Not published yet"}</span>
         <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Sites settings" title="Sites settings" onClick={actions.settings}>

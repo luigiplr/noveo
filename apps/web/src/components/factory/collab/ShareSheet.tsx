@@ -37,7 +37,7 @@ export function ShareSheet({ open, onOpenChange }: { open: boolean; onOpenChange
   const close = (o: boolean) => { onOpenChange(o); if (!o) setDraft(null); };
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent size="md">
+      <DialogContent data-ph-mask size="md">
         <DialogMedia className="h-48 sm:h-52"><SharePicture name={name} /></DialogMedia>
         {live ? <LivePanel onDone={() => close(false)} /> : <StartPanel name={name} onName={setDraft} />}
       </DialogContent>

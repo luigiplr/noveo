@@ -274,6 +274,7 @@ export function Landing() {
               <li><b>Open source</b><span>Anyone can read the code and check for themselves.</span></li>
               <li><b>Your computer does the work</b><span>Your app runs on your own machine, not ours.</span></li>
             </ul>
+            <a className="d-priv-more" href="/privacy">How we handle privacy<span aria-hidden="true">→</span></a>
           </div>
           <div className="d-scene priv">
             <canvas className="l-scene" data-scene="bPrivacy" aria-hidden="true" />

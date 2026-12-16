@@ -118,7 +118,8 @@ export function ChatPane({ onOpenSettings }: { onOpenSettings: () => void }) {
     return () => clearTimeout(t);
   }, [ready]);
   return (
-    <div className="relative h-full">
+    // data-ph-block: the chat never reaches a usage recording, even masked (src/usage.ts).
+    <div className="relative h-full" data-ph-block>
       {ready && <AssistantRuntimeProvider runtime={runtime}>
       <Settings.Provider value={onOpenSettings}>
         <Hint.Provider value={hint}>

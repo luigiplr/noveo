@@ -103,7 +103,7 @@ function MemoryManager({ projectId, scope, controls }: { projectId: string; scop
   }
 
   return (
-    <div className="space-y-5">
+    <div data-ph-mask className="space-y-5">
       <PageHeader
         title={global ? "Memory" : "Project memory"}
         description={global ? "Details the agent can use in every project. Kept in this browser and shared with your other tabs." : "Details the agent can use in this project. Kept in this browser and shared with your other tabs."}

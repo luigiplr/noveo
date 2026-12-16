@@ -45,7 +45,8 @@ export function createRunner({ canvas, dpr, reduced, emit, kit: makeKit }) {
   const views = new Map();
   let hidden = false, raf = 0, bufW = 0, bufH = 0;
 
-  const drop = (v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); v.built = null; } };
+  // A scene's other GPU resources (its `extra`: a panel's geometry and material) go with it.
+  const drop = (v) => { if (v.built) { v.built.geo.dispose(); v.built.mat.dispose(); v.built.extra?.forEach((x) => x.dispose()); v.built = null; } };
   function fit(v) {
     const { w, h } = v;
     if (!w || !h || (v.built && !v.dirty && v.built.w === w && v.built.h === h && v.built.tone === v.tone)) return;

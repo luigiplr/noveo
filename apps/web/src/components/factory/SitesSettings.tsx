@@ -75,7 +75,7 @@ export function SitesSettings({ projectId, projectName, current }: { projectId: 
   }
   const primaryId = primaryOf(sites, primary)?.id;
   return (
-    <div className="space-y-5">
+    <div data-ph-mask className="space-y-5">
       <PageHeader title="Sites" description="Where this project is published." actions={sites.length === 1 ? addButton : undefined} />
       <div className={cn(sites.length > 1 && "grid gap-5 sm:grid-cols-[12.5rem_minmax(0,1fr)]")}>
         {sites.length > 1 && (
@@ -418,7 +418,7 @@ export function SitesOverview({ projectId }: { projectId: string }) {
   if (!sites) return <>Loading…</>;
   if (!live.length) return <>Not published</>;
   return (
-    <span className="flex flex-col gap-1">
+    <span data-ph-mask className="flex flex-col gap-1">
       {live.map((s) => {
         const url = liveOf(s)!.url;
         return (

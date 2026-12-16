@@ -1,6 +1,7 @@
 // The marketing pages' footer (home, each platform page, /agents): the mark and a line on what
 // Noveo is, the other marketing pages in columns, then who makes it, the licence and the legal
 // links. Hovered links spark (FooterSparks.tsx).
+import type { CSSProperties } from "react";
 import { Mark } from "@/components/factory/Mark";
 import { FlagDots } from "./FlagDots";
 import { FooterSparks } from "./FooterSparks";
@@ -10,10 +11,13 @@ import { PLATFORMS } from "./platforms";
 const GITHUB = "https://github.com/luigiplr/noveo";
 const RELEASES = `${GITHUB}/releases/latest`;
 
+const LICENCE = `${GITHUB}/blob/main/LICENSE`;
+
+// [heading, links]: a third item marks a link that opens elsewhere. "Build" is drawn on its own,
+// every platform page with its mark, in a square grid.
 const COLUMNS: Array<[string, Array<[string, string, boolean?]>]> = [
-  ["Build", PLATFORMS.map((p) => [p.name, `/build/${p.slug}`])],
-  ["Noveo", [["Open the app", "/app"], ["Agents", "/agents"], ["Plugins", "/plugins"], ["Noveo Relay", RELEASES, true], ["llms.txt", "/llms.txt"]]],
-  ["Source", [["GitHub", GITHUB, true], ["Licence", `${GITHUB}/blob/main/LICENSE`, true], ["Terms", "/terms"], ["Privacy", "/privacy"]]],
+  ["Noveo", [["Open the app", "/app"], ["Agents", "/agents"], ["Plugins", "/plugins"], ["Noveo Relay", RELEASES, true]]],
+  ["Project", [["GitHub", GITHUB, true], ["llms.txt", "/llms.txt"], ["Terms", "/terms"], ["Privacy", "/privacy"]]],
 ];
 
 export function Footer() {
@@ -27,14 +31,33 @@ export function Footer() {
             <span aria-hidden="true">noveo<b>.</b>dev</span>
           </a>
           <p>Apps built by an agent, in a tab in your browser.</p>
-          <a className="d-foot-dl" href="/app">Start building, no sign-up</a>
+          <a className="d-btn ghost d-foot-cta" href="/app">Start building, no sign-up</a>
         </div>
+        <nav aria-label="Build" className="d-foot-col d-foot-build">
+          <h2>Build</h2>
+          <ul>
+            {PLATFORMS.map((p) => (
+              <li key={p.slug}>
+                <a href={`/build/${p.slug}`} style={{ "--brand": `#${p.icon.hex}` } as CSSProperties}>
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={p.icon.path} /></svg>
+                  {p.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
         {COLUMNS.map(([title, links]) => (
           <nav key={title} aria-label={title} className="d-foot-col">
             <h2>{title}</h2>
             <ul>
               {links.map(([label, href, out]) => (
-                <li key={href}><a href={href} {...(out ? { target: "_blank", rel: "noopener" } : {})}>{label}</a></li>
+                <li key={href}>
+                  {out ? (
+                    <a href={href} target="_blank" rel="noopener">{label}<span className="d-ext" aria-hidden="true">↗</span></a>
+                  ) : (
+                    <a href={href}>{label}</a>
+                  )}
+                </li>
               ))}
             </ul>
           </nav>
@@ -49,7 +72,7 @@ export function Footer() {
             <a href="https://x.com/luigiplr" target="_blank" rel="noopener">@luigiplr</a>
           </p>
         </div>
-        <p>Free and open source, Apache-2.0</p>
+        <p>Free and open source, <a href={LICENCE} target="_blank" rel="noopener">Apache-2.0</a></p>
       </div>
       <FooterSparks />
     </footer>

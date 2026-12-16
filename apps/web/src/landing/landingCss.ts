@@ -329,6 +329,9 @@ export const CSS = `
 .d-plist b { font-weight: 500; color: var(--l-muted); transition: color .3s; }
 .d-plist span { position: absolute; left: 0; bottom: 0; max-width: 440px; color: var(--l-muted); line-height: 1.5; opacity: 0; transition: opacity .35s; }
 .d-plist li.on { border-color: var(--d-warm); }
+/* A quiet way into /privacy for whoever wants the detail. */
+.d-priv-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; font-size: 13.5px; color: var(--l-muted) !important; text-decoration: underline; text-decoration-color: color-mix(in oklch, currentColor 30%, transparent); text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
+.d-priv-more:hover, .d-priv-more:focus-visible { color: var(--l-ink) !important; text-decoration-color: currentColor; }
 .d-plist li.on b { color: var(--l-ink); }
 .d-plist li.on span { opacity: 1; }
 .landing:not([data-points="on"]) .d-plist { padding-bottom: 0; gap: 8px; }
@@ -428,28 +431,43 @@ export const CSS = `
 .d-foot { padding: 64px max(var(--gut), (100% - var(--wrap)) / 2) calc(24px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--l-line); font-size: 13.5px; color: var(--l-muted); }
 .d-foot a { color: inherit; text-decoration: none; transition: color .2s; }
 .d-foot a:hover, .d-foot a:focus-visible { color: var(--l-ink); }
-.d-foot-top { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 40px 32px; padding-bottom: 48px; }
+.d-foot-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 40px 32px; padding-bottom: 56px; }
 .d-foot-brand .d-logo { color: var(--l-ink); }
 /* The nav's mark gives way to its points; the footer's stays drawn. */
 .landing[data-points="on"] .d-foot .d-mark .d-mark-svg { opacity: 1; }
-.d-foot-brand p { margin: 16px 0 0; max-width: 300px; font-family: var(--d-serif); font-weight: 300; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; color: var(--l-ink); }
-.d-foot-dl { display: inline-block; margin-top: 18px; color: var(--l-accent) !important; }
-.d-foot-dl:hover { text-decoration: underline; text-underline-offset: 3px; }
-.d-foot-col h2 { margin: 0 0 14px; font: 500 11.5px "Geist Mono Variable", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: #6f7a85; }
+.d-foot-brand p { margin: 16px 0 0; max-width: 280px; font-family: var(--d-serif); font-weight: 300; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; color: var(--l-ink); text-wrap: balance; }
+.d-foot-cta { margin-top: 24px; height: 40px; padding: 0 18px; font-size: 13.5px; }
+.d-foot-col h2 { margin: 0 0 16px; font: 500 11.5px "Geist Mono Variable", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: color-mix(in oklch, var(--l-muted) 70%, transparent); }
 .d-foot-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+/* Build: the nine platform pages as a 3 × 3 grid, each with its mark, on the same 30px rows as the
+   other columns. The mark takes its brand's colour on hover, lightened so the dark ones (Next.js,
+   Expo) still show on this ground; without relative colours it turns ink. */
+.d-foot-build ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; margin: -5px -8px 0; }
+.d-foot-build a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 8px; white-space: nowrap; transition: color .2s, background-color .2s; }
+.d-foot-build a:hover, .d-foot-build a:focus-visible { background: color-mix(in oklch, var(--l-ink) 6%, transparent); }
+.d-foot-build svg { flex: none; width: 15px; height: 15px; opacity: .55; transition: opacity .2s, color .2s; }
+.d-foot-build a:hover svg, .d-foot-build a:focus-visible svg { opacity: 1; color: var(--l-ink); color: oklch(from var(--brand) max(l, 0.78) c h); }
+.d-ext { display: inline-block; margin-left: 4px; font-size: .85em; opacity: .5; transition: opacity .2s, transform .2s; }
+.d-foot a:hover .d-ext, .d-foot a:focus-visible .d-ext { opacity: 1; transform: translate(1px, -1px); }
 .d-foot-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; padding-top: 20px; border-top: 1px solid var(--l-line); font-size: 13px; }
 .d-foot-bar p { margin: 0; }
+.d-foot-bar a { text-decoration: underline; text-decoration-color: color-mix(in oklch, currentColor 35%, transparent); text-underline-offset: 3px; }
+.d-foot-bar .d-made a { text-decoration: none; }
 .d-made { display: flex; align-items: center; gap: 12px; }
 .d-made-who { color: var(--l-ink); }
 .d-flag { display: block; flex: none; }
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .d-foot { padding-top: 48px; }
-  .d-foot-top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .d-foot-top { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); }
   .d-foot-brand { grid-column: 1 / -1; }
 }
-@media (max-width: 520px) {
-  .d-foot-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 560px) {
+  .d-foot-top { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 24px; }
+  .d-foot-build { grid-column: 1 / -1; }
+  .d-foot-bar { flex-direction: column; align-items: flex-start; }
 }
+@media (max-width: 380px) { .d-foot-build ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .d-ext, .d-foot-build a, .d-foot-build svg { transition: none; } }
 
 @media (max-width: 900px) {
   .d-nav { grid-template-columns: 1fr auto; }

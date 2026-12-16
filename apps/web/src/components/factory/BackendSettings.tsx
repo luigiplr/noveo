@@ -43,7 +43,7 @@ function useLink(): BackendLink | null | undefined {
 export function BackendSettings() {
   const link = useLink();
   return (
-    <div className="space-y-4">
+    <div data-ph-mask className="space-y-4">
       <h2 className="pr-8 text-title font-medium tracking-tight">Backend</h2>
       {link === undefined ? <Skeleton className="h-12 rounded-lg" /> : link ? <Connected link={link} /> : <Connect />}
     </div>

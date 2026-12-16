@@ -4,9 +4,9 @@
 // account (src/account/session.ts ensureGuest), as the Privacy Policy says.
 
 /** Bump with a change people should agree to again. */
-const TERMS_VERSION = "2026-12-14.1";
+const TERMS_VERSION = "2026-12-16.1";
 /** The date both pages show, as written. */
-export const TERMS_DATE = "December 14, 2026";
+export const TERMS_DATE = "December 16, 2026";
 
 const KEY = "noveo.termsAccepted";
 

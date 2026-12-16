@@ -41,11 +41,11 @@ export function GithubDialog() {
   return (
     <Dialog open={!!kind} onOpenChange={(o) => { if (!o && !working) openSource(null); }}>
       {kind === "push" ? (
-        <DialogContent className="sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogContent data-ph-mask className="sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
           <PushWizard setWorking={setWorking} />
         </DialogContent>
       ) : (
-        <DialogContent size="lg">
+        <DialogContent data-ph-mask size="lg">
           {kind === "github" && <AccountPane />}
           {kind === "import-github" && <ImportPane setWorking={setWorking} repo={d?.kind === "import-github" ? d.repo : undefined} result={d?.kind === "import-github" ? d.result : undefined} />}
         </DialogContent>

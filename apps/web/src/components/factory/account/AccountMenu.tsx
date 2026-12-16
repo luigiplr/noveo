@@ -39,7 +39,7 @@ export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") 
           <DropdownMenuTrigger asChild>
             <button type="button" aria-label="You" className={TRIGGER}><GuestAvatar name={name} color={color} className="size-6.5" /></button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
+          <DropdownMenuContent data-ph-mask align="end" className="w-80">
             <DropdownMenuLabel className="flex items-center gap-3 px-2 py-2.5 font-normal">
               <GuestAvatar name={name} color={color} className="size-9 text-ui" />
               <span className="min-w-0 flex-1">
@@ -69,7 +69,7 @@ export function AccountMenu({ onOpen }: { onOpen: (page: "account" | "billing") 
           <AccountAvatar name={user.name} email={user.email} className="size-6.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
+      <DropdownMenuContent data-ph-mask align="end" className="w-72">
         <DropdownMenuLabel className="flex items-center gap-2.5 py-2 font-normal">
           <AccountAvatar name={user.name} email={user.email} className="size-8 text-ui" />
           <span className="min-w-0 flex-1">

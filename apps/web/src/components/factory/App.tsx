@@ -3,6 +3,8 @@ import { ChatSkeleton, TerminalSkeleton } from "./LoadingSkeleton";
 import { onShowChat, showChat } from "@/ui/agentView";
 import { HeaderTabs, PaneHeader } from "./PaneHeader";
 import { Mark } from "./Mark";
+import { FeedbackButton } from "./FeedbackButton";
+import { UsageConsent } from "./UsageConsent";
 import { Wordmark } from "./Wordmark";
 import CodeXml from "lucide-react/icons/code-xml";
 import Eye from "lucide-react/icons/eye";
@@ -295,6 +297,7 @@ export function App() {
       <Notifications />
       <OutsideAgentBar />
       <Welcome onOpenSettings={(page) => { setSettingsPage(page); setSettingsOpen(true); }} />
+      <UsageConsent />
       <Invite />
       <PluginDialogs />
     </>
@@ -496,6 +499,7 @@ function TopBar({ onOpenSettings, onOpenAccount }: { onOpenSettings: () => void;
       <DeployButton />
       <Status />
       <div className="ml-auto flex items-center gap-0.5">
+        <FeedbackButton />
         <ShareButton />
         <PluginsButton />
         <Tooltip>
