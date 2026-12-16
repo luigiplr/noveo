@@ -26,7 +26,7 @@ const TAB_GONE: Duration = Duration::from_secs(40);
 /// A call nobody picked up in this long fails: the tab is there but stuck.
 const PICKUP: Duration = Duration::from_secs(20);
 pub const POLL_WAIT: Duration = Duration::from_secs(25);
-pub const NO_TAB: &str = "Open noveo.dev in a browser to build.";
+pub const NO_TAB: &str = "No Noveo tab is open. Open https://noveo.dev/app in the browser where Noveo Relay is connected, with agents on in Settings.";
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -544,6 +544,17 @@ impl Bridge {
             drop_tab(&mut inner, "Agents were turned off in Noveo.");
         }
         self.wake.notify_all();
+    }
+
+    /// Whether a tab is taking calls now.
+    pub fn has_tab(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|mut inner| {
+                reap(&mut inner, Instant::now());
+                inner.tab.is_some()
+            })
+            .unwrap_or(false)
     }
 
     pub fn status(&self) -> Value {

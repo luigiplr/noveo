@@ -13,7 +13,7 @@ export const MCP_PORT = 47837;
 export const AGENT_TOOLS = [
   "list_projects", "open_project", "build", "get_preview_url", "read_file", "publish",
   "rename_project", "delete_project", "read_chat", "answer_question", "stop", "new_chat",
-  "list_files", "write_file", "run_command", "check_preview", "restart_preview",
+  "list_files", "write_file", "run_command", "check_preview", "restart_preview", "set_layout",
   "list_versions", "save_version", "restore_version", "list_models", "set_model",
   "share_project", "join_session", "get_session", "leave_session",
 ] as const;

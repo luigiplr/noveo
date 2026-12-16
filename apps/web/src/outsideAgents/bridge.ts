@@ -11,8 +11,17 @@ import { answerBody, EXCLUSIVE, newTabId, parsePoll, progressBody, type AgentCal
 export type AgentsStatus = { enabled: boolean; port: number; listening: boolean; tabConnected: boolean };
 type RunningCall = { id: number; tool: AgentTool; caller: string; startedAt: number };
 
-type State = { running: RunningCall[]; elsewhere: boolean; polling: boolean };
-let state: State = { running: [], elsewhere: false, polling: false };
+/** The last call the bar showed, once it ended: kept until the person dismisses it, across reloads. */
+export type FinishedCall = { tool: AgentTool; caller: string; ended: number; outcome: "done" | "stopped" | "failed" };
+type State = { running: RunningCall[]; elsewhere: boolean; polling: boolean; last: FinishedCall | null };
+const LAST_KEY = "noveo.agentLast";
+function readLast(): FinishedCall | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(LAST_KEY) ?? "null") as FinishedCall | null;
+    return v && typeof v.caller === "string" && typeof v.ended === "number" && EXCLUSIVE.has(v.tool) ? v : null;
+  } catch { return null; }
+}
+let state: State = { running: [], elsewhere: false, polling: false, last: typeof sessionStorage === "undefined" ? null : readLast() };
 const listeners = new Set<() => void>();
 function patch(next: Partial<State>) {
   state = { ...state, ...next };
@@ -23,6 +32,19 @@ const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l
 /** The calls running now, and whether another tab has the agents. */
 export function useOutsideAgents(): State {
   return useSyncExternalStore(subscribe, () => state);
+}
+
+/** A call ended: it leaves the running list, and a shown one (EXCLUSIVE) becomes the bar's last. */
+function finish(id: number, call: { tool: AgentTool; caller: string }, outcome: FinishedCall["outcome"]) {
+  const last = EXCLUSIVE.has(call.tool) ? { tool: call.tool, caller: call.caller, ended: Date.now(), outcome } : state.last;
+  if (last !== state.last) try { sessionStorage.setItem(LAST_KEY, JSON.stringify(last)); } catch {}
+  patch({ running: state.running.filter((r) => r.id !== id), last });
+}
+
+/** The person closed the bar's note about the last call. */
+export function dismissLast() {
+  try { sessionStorage.removeItem(LAST_KEY); } catch {}
+  patch({ last: null });
 }
 
 const tab = newTabId();
@@ -62,8 +84,14 @@ export async function setAgentsOn(on: boolean): Promise<AgentsStatus> {
 
 /** On load: if the person left agents on, take calls again. Never probes an unpaired Relay. */
 export async function resumeOutsideAgents(): Promise<void> {
-  const status = await agentsStatus();
-  if (status?.enabled) startBridge();
+  if (!(await relayPaired())) return;
+  // The Relay may be starting or restarting (an update relaunches it) as this tab loads: keep
+  // asking, less and less often, until it answers.
+  for (let wait = 2000; ; wait = Math.min(wait * 2, 60_000)) {
+    const status = await post("/agents/status").then(readStatus, () => null);
+    if (status) { if (status.enabled) startBridge(); return; }
+    await new Promise((r) => setTimeout(r, wait));
+  }
 }
 
 /** The person pressed Stop on a call in the tab. */
@@ -88,7 +116,7 @@ export function trackCall(tool: AgentTool, caller: string, ctl: AbortController)
   controllers.set(id, entry);
   patch({ running: [...state.running, { id, tool, caller, startedAt: Date.now() }] });
   return {
-    done: () => { controllers.delete(id); patch({ running: state.running.filter((r) => r.id !== id) }); },
+    done: () => { controllers.delete(id); finish(id, { tool, caller }, entry.byPerson ? "stopped" : "done"); },
     stoppedByPerson: () => entry.byPerson,
   };
 }
@@ -145,16 +173,17 @@ async function handle(call: AgentCall) {
   const entry = { ctl: new AbortController(), byPerson: false };
   controllers.set(call.id, entry);
   patch({ running: [...state.running, { id: call.id, tool: call.tool, caller: call.caller, startedAt: Date.now() }] });
-  let count = 0;
+  let count = 0, ok = false;
   const progress = (message: string) => void post("/agents/progress", progressBody(tab, call.id, message, ++count)).catch(() => {});
   try {
     const { runTool } = await import("./tools");
     const outcome = await runTool(call, entry.ctl.signal, progress);
+    ok = outcome.ok;
     await answer(call.id, entry.byPerson ? { ok: false, error: "The person stopped this in Noveo." } : outcome);
   } catch (e) {
     await answer(call.id, { ok: false, error: entry.byPerson ? "The person stopped this in Noveo." : e instanceof Error ? e.message : String(e) });
   } finally {
     controllers.delete(call.id);
-    patch({ running: state.running.filter((r) => r.id !== call.id) });
+    finish(call.id, call, entry.byPerson ? "stopped" : ok ? "done" : "failed");
   }
 }

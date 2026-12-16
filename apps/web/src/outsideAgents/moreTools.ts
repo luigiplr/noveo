@@ -203,6 +203,23 @@ export const moreTools: WebTool[] = [
   },
 
   {
+    name: "set_layout", title: "Arrange the workspace", description: "Sizes and switches the tab's panes: the right one (the preview, terminal or editor) can take the whole window (full), most of it (large), an even split, a small part, or step aside (hidden). Pass only what should change; returns the layout after. The browser's own full screen needs the person's click.",
+    inputSchema: obj({
+      right: { type: "string", enum: ["full", "large", "even", "small", "hidden"], description: "The right pane's size." },
+      tab: { type: "string", enum: ["preview", "terminal", "editor"], description: "What the right pane shows." },
+      left: { type: "string", enum: ["chat", "terminal"], description: "What the left pane shows." },
+    }),
+    async run(args) {
+      const pick = <T extends string>(key: string, from: readonly T[]) => { const v = str(args, key, 20); return v && (from as readonly string[]).includes(v) ? (v as T) : undefined; };
+      const { requestLayout } = await import("@/ui/layoutControl");
+      const now = await requestLayout({ right: pick("right", ["full", "large", "even", "small", "hidden"] as const), tab: pick("tab", ["preview", "terminal", "editor"] as const), left: pick("left", ["chat", "terminal"] as const) });
+      if (!now) throw new Error("No workspace is showing in this tab. Open a project first.");
+      if (now.phone) return `This tab is on a phone, which shows one pane at a time: now ${now.tab}.`;
+      return `Right pane: ${now.right === "custom" ? `${now.rightPercent}% of the width` : now.right}, showing ${now.tab}. Left pane: ${now.left}.`;
+    },
+  },
+
+  {
     name: "list_versions", title: "List versions", description: "The open project's saved versions, oldest first: each turn of the agent and each version the person saved.",
     inputSchema: obj(), annotations: read,
     async run() {

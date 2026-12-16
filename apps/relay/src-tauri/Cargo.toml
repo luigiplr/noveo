@@ -26,6 +26,8 @@ tauri-plugin-updater = "=2.13.3"
 tauri-plugin-autostart = "=2.7.0"
 tiny_http = "=0.12.0"
 # The Wisp server (src/wisp.rs). tokio is already in the tree through reqwest.
+# Opens noveo.dev in the default browser when an agent calls and no tab is open (src/mcp.rs).
+open = "=5.4.5"
 tokio = { version = "=1.54.2", features = ["rt", "net", "time", "sync", "io-util", "macros"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }

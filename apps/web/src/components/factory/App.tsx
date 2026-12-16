@@ -17,6 +17,8 @@ import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import type { GroupImperativeHandle } from "react-resizable-panels";
+import { onLayoutRequest, RIGHT_PERCENT, sizeOf } from "@/ui/layoutControl";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
 import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
@@ -246,6 +248,28 @@ export function App() {
   // Nothing in either pane can run before Linux (and a WordPress site's PHP), so their start takes
   // the whole width (both panes hidden under it), and the panes come in as it fades.
   const { on: takeover, state: takeoverState } = useTakeover(!!cli);
+  // An agent arranging the workspace (set_layout, src/ui/layoutControl.ts).
+  const group = useRef<GroupImperativeHandle | null>(null);
+  useEffect(() => onLayoutRequest(async (r) => {
+    const TABS = { preview: "preview", terminal: "linux", editor: "files" } as const;
+    if (r.tab) { setTab(TABS[r.tab]); if (mobile) setMtab(TABS[r.tab]); }
+    if (r.left) { pickView(r.left === "chat" ? "chat" : cli ? "harness" : "terminal"); if (mobile) setMtab("chat"); }
+    let m = max;
+    if (r.right) {
+      m = r.right === "full" ? "right" : r.right === "hidden" ? "left" : null;
+      setMax(() => m);
+      if (m === null && r.right !== "full" && r.right !== "hidden") {
+        // Once a pane back from hiding has been measured again: the group settles its layout
+        // then, and a split set before that is lost.
+        if (max !== null) await new Promise((f) => setTimeout(f, 200));
+        const p = RIGHT_PERCENT[r.right];
+        group.current?.setLayout({ left: 100 - p, right: p });
+      }
+    }
+    const right = Math.round(group.current?.getLayout().right ?? 60);
+    const tabNowName = (r.tab ?? (tab === "linux" ? "terminal" : tab === "files" ? "editor" : tab));
+    return { right: sizeOf(m, right), rightPercent: right, tab: tabNowName, left: r.left ?? (view === "chat" ? "chat" : "terminal"), phone: mobile };
+  }));
   const entering = useEntering(takeover);
   const agentView: AgentView = cli ? (view === "terminal" ? "harness" : view) : (view === "harness" ? "terminal" : view);
   if (!terminalSeen && agentView === "terminal") setTerminalSeen(true);
@@ -321,6 +345,7 @@ export function App() {
           orientation="horizontal"
           className={cn("isolate min-h-0 flex-1", takeover && "hidden!")}
           defaultLayout={layout ?? undefined}
+          groupRef={group}
           onLayoutChanged={(l) => prefs.set("layout", l)}
         >
           <ResizablePanel id="left" defaultSize="40%" minSize="26%" data-pane="left" data-pane-state={max === "right" && !rightOut ? "hidden" : max === "left" || rightOut ? "full" : undefined} className={cn("flex min-w-0 flex-col", entering && PANE_IN)}>

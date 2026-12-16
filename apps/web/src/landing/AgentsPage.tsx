@@ -132,7 +132,7 @@ export function AgentsPage() {
         <section id="setup" className="d-s" aria-labelledby="setup-title">
           <div className="d-head">
             <h2 id="setup-title">Set it up once</h2>
-            <p>Keep the Noveo tab open while your agent works.</p>
+            <p>After that, ask your agent. The Relay opens Noveo in your browser if it isn't open.</p>
           </div>
           <ol className="a-steps">
             <li>

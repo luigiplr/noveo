@@ -5,7 +5,8 @@
 // (src/agents.rs, Access::anyone); one made before still names its agent.
 //
 // Its tools do nothing here: each call goes to the open Noveo tab over the bridge
-// (src/agents.rs), which runs it with the page's own functions and answers. Progress the tab
+// (src/agents.rs), which runs it with the page's own functions and answers. With no tab open, a
+// call opens noveo.dev/app in the default browser first and waits for it (open_noveo). Progress the tab
 // sends comes back as MCP progress notifications when the agent asked for them.
 use crate::agents::{Access, Bridge, Caller, LOCAL, MCP_PORT};
 use bytes::Bytes;
@@ -312,6 +313,15 @@ pub fn tools() -> Vec<Tool> {
             schema(json!({ "type": "object", "properties": { "path": { "type": "string", "description": "A route, like /about. Left out: the page the preview is on." } } })),
         ).annotate(read()),
         Tool::new("restart_preview", "Restarts the project's dev server, for when the preview is stuck or down.", none()).annotate(ToolAnnotations::new().destructive(false)),
+        Tool::new(
+            "set_layout",
+            "Sizes and switches the tab's panes: the right one (the preview, terminal or editor) can take the whole window (full), most of it (large), an even split, a small part, or step aside (hidden). Pass only what should change; returns the layout after. The browser's own full screen needs the person's click.",
+            schema(json!({ "type": "object", "properties": {
+                "right": { "type": "string", "enum": ["full", "large", "even", "small", "hidden"], "description": "The right pane's size." },
+                "tab": { "type": "string", "enum": ["preview", "terminal", "editor"], "description": "What the right pane shows." },
+                "left": { "type": "string", "enum": ["chat", "terminal"], "description": "What the left pane shows." }
+            } })),
+        ).annotate(ToolAnnotations::new().destructive(false).idempotent(true)),
         Tool::new("list_versions", "The open project's saved versions, oldest first: each turn of the agent and each version the person saved.", none()).annotate(read()),
         Tool::new(
             "save_version",
@@ -361,6 +371,37 @@ struct Noveo {
     bridge: Arc<Bridge>,
 }
 
+/// When the Relay last opened Noveo in the browser.
+static OPENED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// How long a call waits for the tab it opened to connect.
+const TAB_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
+/// Opens the browser at most this often, so an agent calling in a loop can't fill it with tabs.
+const REOPEN: std::time::Duration = std::time::Duration::from_secs(90);
+
+/// No tab is taking calls: opens noveo.dev/app in the default browser (where the person paired
+/// the Relay, usually), whose tab connects on load with agents on, and waits for it. False if
+/// none connects in time. The page is Noveo's own, so this opens nothing an agent chose.
+async fn open_noveo(bridge: &Bridge) -> bool {
+    let open_now = OPENED.lock().is_ok_and(|mut last| {
+        let due = last.is_none_or(|t| t.elapsed() > REOPEN);
+        if due {
+            *last = Some(std::time::Instant::now());
+        }
+        due
+    });
+    if open_now && open::that_detached("https://noveo.dev/app").is_err() {
+        return false;
+    }
+    let start = std::time::Instant::now();
+    while start.elapsed() < TAB_WAIT {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if bridge.has_tab() {
+            return true;
+        }
+    }
+    false
+}
+
 /// Cancels the call on the bridge if the agent stops waiting (it cancels or hangs up).
 struct Waiting {
     bridge: Arc<Bridge>,
@@ -391,6 +432,9 @@ impl Noveo {
         ctx: &RequestContext<RoleServer>,
     ) -> CallToolResult {
         let error = |why: String| CallToolResult::error(vec![ContentBlock::text(why)]);
+        if !self.bridge.has_tab() && !open_noveo(&self.bridge).await {
+            return error(crate::agents::NO_TAB.into());
+        }
         let mut pending = match self.bridge.submit(tool, args, &caller.name) {
             Ok(p) => p,
             Err(why) => return error(why),
@@ -431,7 +475,7 @@ impl ServerHandler for Noveo {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("noveo", env!("CARGO_PKG_VERSION")))
-            .with_instructions("Noveo builds apps in a browser tab on this computer, and these tools work in that tab while it stays open. Call build with a prompt to have Noveo's agent make or change the open project; it returns a summary, the files changed and a preview URL that opens only in that browser. The other tools do what the person can do there: projects, the chat, files, a shell in the tab's Linux, the preview, versions, the model, and sharing the project live or joining someone else's. publish needs the person's approval in the tab.")
+            .with_instructions("Noveo builds apps in a browser tab on this computer, and these tools work in that tab; if none is open, the first call opens it in the default browser. Call build with a prompt to have Noveo's agent make or change the open project; it returns a summary, the files changed and a preview URL that opens only in that browser. The other tools do what the person can do there: projects, the chat, files, a shell in the tab's Linux, the preview and the layout of the panes, versions, the model, and sharing the project live or joining someone else's. publish needs the person's approval in the tab.")
     }
 
     async fn list_tools(
@@ -587,6 +631,7 @@ mod tests {
                 "run_command",
                 "check_preview",
                 "restart_preview",
+                "set_layout",
                 "list_versions",
                 "save_version",
                 "restore_version",

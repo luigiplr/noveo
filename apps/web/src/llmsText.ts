@@ -65,7 +65,7 @@ Noveo runs in a browser tab, so an agent builds in it through that tab. To work 
 1. The person installs Noveo Relay, a menu bar app: [macOS](${RELAY_DOWNLOADS.mac}), [Windows](${RELAY_DOWNLOADS.windows}), [Linux](${RELAY_DOWNLOADS.linux}).
 2. They open ${SITE}/app?settings=agents in their usual browser, connect the Relay if asked, and turn on "Allow agents on this computer".
 3. You connect to the MCP server at \`http://127.0.0.1:${MCP_PORT}/mcp\`. No token is needed. ChatGPT and Codex read it from \`~/.codex/config.toml\`; Settings shows the exact lines for ChatGPT and Codex, Claude Code and Cursor.
-4. Keep the Noveo tab open while you work. Its ${AGENT_TOOLS.length} tools cover projects, building with Noveo's agent (\`build\`), the chat, files, a shell in the tab's Linux, the preview, versions, the model, publishing (the person approves it in the tab), and working together.
+4. If no Noveo tab is open, the Relay opens one in the default browser on your first call. Keep it open while you work. Its ${AGENT_TOOLS.length} tools cover projects, building with Noveo's agent (\`build\`), the chat, files, a shell in the tab's Linux, the preview, versions, the model, publishing (the person approves it in the tab), and working together.
 
 To work together, \`share_project\` starts a live session and returns an invite link (noveo.dev/join#…). Send it to the others: they open it, or their own agent passes it to \`join_session\`. Everyone edits the same project live, each in their own browser, and \`build\` requests wait their turn in the session's queue.
 
