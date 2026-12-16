@@ -4,5 +4,18 @@
 # https://wp.noveo.localhost and the UI lab https://lab.noveo.localhost.
 [tools]
 node = "24.22.2"
+pnpm = "12.16.1"
 "npm:portless" = "0.18.1"
 gitleaks = "8.30.1"
+
+[tasks.setup]
+description = "Install the locked workspace dependencies"
+run = "pnpm install --frozen-lockfile"
+
+[tasks.test]
+description = "Run the workspace tests"
+run = "pnpm test"
+
+[tasks.check]
+description = "Run every local CI check, including secret scanning"
+run = ["pnpm lint", "pnpm knip", "pnpm typecheck", "pnpm test", "gitleaks git --redact --no-banner ."]
