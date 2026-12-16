@@ -59,13 +59,18 @@ const ROUND = 12;
 
 const ROUTE_VERT = `
   uniform float uTime, uDpr, uActive, uAx, uBuild, uReq, uAns;
-  attribute vec4 aInfo; // x: seed, y: kind, z: index (a mark's), w: spare
+  attribute vec4 aInfo; // x: seed, y: kind, z: index (a mark's), w: where along a wire (0 to 1)
   varying float vAlpha, vTint, vWarm, vBrand, vGlow;
-  // Where a request is at s (0 at the agent, 1 at the tab): down to the Relay, through its ring, on.
-  vec3 route(float s) {
-    vec3 a = vec3(uAx, ${AGENT_Y - 0.5}, 0.0), r = vec3(0.0), b = vec3(0.0, ${TAB_Y + TAB_H / 2 + 0.05}, 0.0);
-    if (s < 0.5) { float k = s * 2.0, e = k * k * (3.0 - 2.0 * k); return vec3(mix(a.x, 0.0, e), mix(a.y, 0.0, k), 0.0); }
-    return mix(r, b, (s - 0.5) * 2.0);
+  vec3 bez(vec3 a, vec3 b, vec3 c, vec3 d, float k) {
+    float m = 1.0 - k;
+    return a * m * m * m + b * 3.0 * m * m * k + c * 3.0 * m * k * k + d * k * k * k;
+  }
+  // Where a request is at s (0 under the agent's mark, 1 at the tab): an S-curve down into the
+  // Relay's ring, then straight on into the tab.
+  vec3 route(float s, float ax) {
+    vec3 a = vec3(ax, ${AGENT_Y - 0.55}, 0.0), b = vec3(0.0, ${TAB_Y + TAB_H / 2 + 0.06}, 0.0);
+    if (s < 0.55) return bez(a, vec3(ax, ${AGENT_Y - 1.25}, 0.0), vec3(0.0, 0.85, 0.0), vec3(0.0), s / 0.55);
+    return mix(vec3(0.0), b, (s - 0.55) / 0.45);
   }
   void main() {
     float seed = aInfo.x, kind = aInfo.y, idx = aInfo.z;
@@ -75,24 +80,26 @@ const ROUTE_VERT = `
     if (kind < 0.5) {
       // A mark: dim until it's the one asking, then lit and a little forward.
       float on = 1.0 - smoothstep(0.0, 0.6, abs(idx - uActive));
-      p.y += sin(uTime * 0.9 + seed * 30.0) * 0.015;
+      p.y += sin(uTime * 0.9 + seed * 30.0) * 0.012;
       p.z += on * 0.25;
-      vAlpha = 0.45 + on * 0.55; vGlow = on * 0.6;
+      vAlpha = 0.4 + on * 0.6; vGlow = on * 0.6;
       vBrand = idx > 0.5 && idx < 1.5 ? on : 0.0;
-      size = 1.5 + on * 0.7;
+      size = 1.4 + on * 0.7;
     } else if (kind < 1.5) {
-      // The Relay's ring, turning, brighter as a request passes through.
-      float a = seed * 6.28318 + uTime * 0.35;
-      float r = ${RING_R} + sin(seed * 80.0) * 0.03;
-      // Tipped toward the camera, so it reads as a ring from the page's low angle.
-      p = vec3(cos(a) * r, sin(a) * r * 0.42 + sin(uTime * 1.3 + seed * 20.0) * 0.02, sin(a) * r * 0.9);
-      vAlpha = 0.45 + uReq * 0.35; vTint = 1.0; vGlow = 0.3 + uReq * 0.4;
+      // The Relay: two clean rings turning opposite ways, tipped toward the camera, brighter
+      // while a request passes through.
+      bool inner = idx > 0.5;
+      float a = seed * 6.28318 + uTime * (inner ? -0.55 : 0.3);
+      float r = inner ? ${(RING_R * 0.62).toFixed(3)} : ${RING_R.toFixed(3)};
+      p = vec3(cos(a) * r, sin(a) * r * 0.42, sin(a) * r * 0.9);
+      vAlpha = (inner ? 0.35 : 0.55) + (uReq + uAns) * 0.25; vTint = 1.0; vGlow = 0.3 + uReq * 0.4;
+      size = inner ? 1.1 : 1.3;
     } else if (kind < 2.5) {
-      // Its core: a small cloud that brightens with each pass.
+      // Its core, breathing.
       float pulse = 0.5 + 0.5 * sin(uTime * 2.4);
-      p *= 0.9 + pulse * 0.15;
-      vAlpha = 0.35 + (uReq + uAns) * 0.3; vTint = 0.6; vGlow = 0.5;
-      size = 1.2;
+      p *= 0.85 + pulse * 0.2;
+      vAlpha = 0.45 + (uReq + uAns) * 0.35; vTint = 0.7; vGlow = 0.6;
+      size = 1.3;
     } else if (kind < 3.5) {
       // The tab's frame and its bar.
       vAlpha = 0.55; size = 1.3;
@@ -100,18 +107,27 @@ const ROUTE_VERT = `
       // The app, gathering point by point as the agent builds it.
       float on = smoothstep(seed - 0.04, seed, uBuild);
       p.z += (1.0 - on) * 0.6;
-      vAlpha = on * 0.85; vTint = step(0.78, fract(seed * 13.1)); vGlow = on * 0.25;
-    } else {
-      // The streams: requests down in the accent, answers up in warm light.
+      vAlpha = on * 0.9; vTint = step(0.8, fract(seed * 13.1)); vGlow = on * 0.25;
+    } else if (kind < 6.5) {
+      // The streams, a tight braid along the wire: requests down in the accent, answers up warm.
       bool down = kind < 5.5;
-      float s = fract(uTime * (down ? 0.34 : 0.28) + seed);
-      vec3 q = route(down ? s : 1.0 - s);
-      float a = seed * 40.0;
-      q += vec3(cos(a), sin(a * 1.7), sin(a)) * 0.05 * (0.4 + fract(seed * 7.0)) + vec3(down ? -0.06 : 0.06, 0.0, 0.0);
-      p = q;
-      vAlpha = sin(s * 3.14159) * (down ? uReq : uAns);
+      float s = fract(uTime * (down ? 0.3 : 0.26) + seed);
+      float t = down ? s : 1.0 - s;
+      float a = seed * 6.28318 + t * 18.0, r = 0.03 * (0.5 + fract(seed * 7.0));
+      p = route(t, uAx) + vec3(cos(a) * r, 0.0, sin(a) * r);
+      vAlpha = smoothstep(0.0, 0.08, s) * smoothstep(1.0, 0.9, s) * (down ? uReq : uAns);
       vTint = down ? 1.0 : 0.0; vWarm = down ? 0.0 : 1.0; vGlow = 0.6;
-      size = 1.7;
+      size = 1.6;
+    } else {
+      // The wires, faint and still, so the way reads between requests: one from each mark, and
+      // the one on from the Relay.
+      float w = aInfo.w;
+      bool shared = idx > 2.5;
+      float ax = shared ? 0.0 : (idx < 0.5 ? ${MARK_X[0].toFixed(3)} : idx < 1.5 ? ${MARK_X[1].toFixed(3)} : ${MARK_X[2].toFixed(3)});
+      float on = shared ? 1.0 : 1.0 - smoothstep(0.0, 0.6, abs(idx - uActive));
+      p = route(shared ? 0.55 + w * 0.45 : w * 0.55, ax);
+      vAlpha = 0.1 + on * 0.18; vTint = 0.5;
+      size = 1.0;
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
@@ -121,19 +137,22 @@ const ROUTE_VERT = `
 function makeRoute(w, h, dpr, opts, ctx2d) {
   const rand = mulberry(0xa9e7);
   const pos = [], info = [];
-  const add = (x, y, z, kind, idx = 0) => { pos.push(x, y, z); info.push(rand(), kind, idx, 0); };
+  const add = (x, y, z, kind, idx = 0, at = 0) => { pos.push(x, y, z); info.push(rand(), kind, idx, at); };
   opts.marks.forEach((path, i) => {
     const m = sampleMark(path, 950, rand, ctx2d);
     for (let k = 0; k < 950; k++) add(MARK_X[i] + m[k * 2] * 0.9, AGENT_Y - m[k * 2 + 1] * 0.9, 0, 0, i);
   });
-  for (let i = 0; i < 700; i++) add(0, 0, 0, 1);
-  for (let i = 0; i < 160; i++) { const a = rand() * Math.PI * 2, b = Math.acos(rand() * 2 - 1), r = Math.cbrt(rand()) * 0.2; add(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r, 2); }
-  outline((x, y, z, k) => add(x, y + TAB_Y, z, k), TAB_W, TAB_H, 520, rand, 3);
-  for (let i = 0; i < 90; i++) add(-TAB_W / 2 + rand() * TAB_W, TAB_Y + TAB_H / 2 - 0.2, 0, 3);
-  const shape = sampleShape("app", 1500, rand);
-  for (let i = 0; i < 1500; i++) add(shape[i * 2] * TAB_W * 0.58, TAB_Y - 0.08 - shape[i * 2 + 1] * TAB_H * 0.72, 0, 4);
-  for (let i = 0; i < 220; i++) add(0, 0, 0, 5);
-  for (let i = 0; i < 160; i++) add(0, 0, 0, 6);
+  // The rings' points sit evenly round them, so they read as clean circles.
+  for (let i = 0; i < 520; i++) { add(0, 0, 0, 1, 0); info[info.length - 4] = i / 520; }
+  for (let i = 0; i < 260; i++) { add(0, 0, 0, 1, 1); info[info.length - 4] = i / 260; }
+  for (let i = 0; i < 240; i++) { const a = rand() * Math.PI * 2, b = Math.acos(rand() * 2 - 1), r = Math.cbrt(rand()) * 0.16; add(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r, 2); }
+  outline((x, y, z, k) => add(x, y + TAB_Y, z, k), TAB_W, TAB_H, 560, rand, 3);
+  for (let i = 0; i < 110; i++) add(-TAB_W / 2 + (i / 110) * TAB_W, TAB_Y + TAB_H / 2 - 0.2, 0, 3);
+  const shape = sampleShape("app", 1900, rand);
+  for (let i = 0; i < 1900; i++) add(shape[i * 2] * TAB_W * 0.58, TAB_Y - 0.08 - shape[i * 2 + 1] * TAB_H * 0.72, 0, 4);
+  for (let i = 0; i < 420; i++) add(0, 0, 0, 5);
+  for (let i = 0; i < 300; i++) add(0, 0, 0, 6);
+  for (let m = 0; m < 4; m++) for (let i = 0; i < 90; i++) add(0, 0, 0, 7, m, i / 89);
   const b = points(pos, info, ROUTE_VERT, {
     uDpr: { value: dpr }, uActive: { value: 0 }, uAx: { value: MARK_X[0] }, uBuild: { value: 0 }, uReq: { value: 0 }, uAns: { value: 0 }, uBrand: { value: CLAUDE },
   });
@@ -273,7 +292,7 @@ export function agentsKit(env, opts) {
         frame(b.camera, w, h, 3.9, 5.1, turn * 0.32 + v.lean[0] * 0.28, 0.16 + v.lean[1] * 0.1, -0.2);
         if (v.labels) {
           const at = (x, y, z, dx) => { v3.set(x, y, z).project(b.camera); return [((v3.x + 1) / 2) * w + dx, ((1 - v3.y) / 2) * h, 1]; };
-          emit(`labels:${v.name}`, { texts: w < 520 ? LABELS_NARROW : LABELS, at: [at(MARK_X[0] - 0.42, AGENT_Y + 0.62, 0, 0), at(RING_R + 0.18, 0, 0, 6), at(-TAB_W / 2, TAB_Y + TAB_H / 2 + 0.22, 0, 0)] });
+          emit(`labels:${v.name}`, { texts: w < 520 ? LABELS_NARROW : LABELS, at: [at(MARK_X[0] - 0.42, AGENT_Y + 0.62, 0, 0), at(RING_R + 0.18, 0, 0, 6), at(0.14, TAB_Y + TAB_H / 2 + 0.2, 0, 8)] });
         }
       } else {
         u.uPulse.value = pulseAt(t, reduced);

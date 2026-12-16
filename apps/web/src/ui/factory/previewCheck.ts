@@ -31,7 +31,8 @@ export async function check(path?: string): Promise<string> {
     const t0 = performance.now();
     let status = 0;
     try {
-      const r = await fetchApp("/preview" + (route === "/" ? "" : route));
+      // "/preview/" for the root: Vite serves only that, and Next redirects it to "/preview".
+      const r = await fetchApp("/preview" + (route === "/" ? "/" : route));
       status = r.status;
       await r.arrayBuffer();
     } catch {}

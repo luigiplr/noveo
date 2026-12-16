@@ -72,11 +72,15 @@ export const AGENTS_CSS = `
 .a-mock .a-sw { margin-left: auto; width: 30px; height: 18px; border-radius: 9px; background: var(--l-accent); position: relative; flex: none; }
 .a-mock .a-sw::after { content: ""; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
 .a-mock code { font: 400 12px "Geist Mono Variable", ui-monospace, monospace; color: #9fb4d0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.a-snips { margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.a-snip { min-width: 0; border: 1px solid #1d2125; border-radius: 12px; background: #0d1014; overflow: hidden; }
-.a-snip span { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #1d2125; font-size: 13px; color: #cfd6dc; }
-.a-snip span svg { width: 14px; height: 14px; }
-.a-snip pre { margin: 0; padding: 12px 14px; font: 400 12px/1.6 "Geist Mono Variable", ui-monospace, monospace; color: #c9d1d9; white-space: pre-wrap; word-break: break-all; }
+/* One panel, a row per agent: who and where on the left, the lines on the right, whole. */
+.a-snips { margin-top: 20px; border: 1px solid #1d2125; border-radius: 14px; background: #0d1014; overflow: hidden; }
+.a-snip { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+.a-snip + .a-snip { border-top: 1px solid #1d2125; }
+.a-snip span { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-right: 1px solid #1d2125; font-size: 14px; color: #e8ecef; }
+.a-snip span b { display: flex; align-items: center; gap: 9px; font-weight: 500; }
+.a-snip span svg { width: 15px; height: 15px; flex: none; }
+.a-snip span code { font: 400 12px "Geist Mono Variable", ui-monospace, monospace; color: #7d8894; }
+.a-snip pre { margin: 0; padding: 18px 20px; align-self: center; font: 400 12.5px/1.7 "Geist Mono Variable", ui-monospace, monospace; color: #c9d1d9; white-space: pre; overflow-x: auto; scrollbar-width: thin; }
 .a-snip pre em { font-style: normal; color: #f2c48d; }
 
 /* What it can do: the tool groups, with the names an agent sees. */
@@ -118,10 +122,12 @@ export const AGENTS_CSS = `
   .a-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; }
 }
 @media (max-width: 860px) {
+  .a-snip { grid-template-columns: minmax(0, 1fr); }
+  .a-snip span { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 16px; border-right: 0; border-bottom: 1px solid #1d2125; }
+  .a-snip pre { padding: 14px 16px; font-size: 12px; }
   /* The hero grid is its width plus its gutters here, so the picture keeps inside the screen itself. */
   .a-vis { margin: 8px auto 0; max-width: min(460px, calc(100vw - 2 * var(--gut))); }
   .a-flow { margin: 0 auto; }
-  .a-snips { grid-template-columns: minmax(0, 1fr); }
   .a-duo { margin: 0 auto; }
   .a-alt { grid-template-columns: minmax(0, 1fr); }
 }

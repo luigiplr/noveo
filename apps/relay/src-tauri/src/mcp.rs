@@ -1,12 +1,13 @@
 // The MCP endpoint for agents on this computer: http://127.0.0.1:47837/mcp, streamable HTTP,
 // served by rmcp (the official Rust SDK) on hyper. It listens only while Settings → Computer →
 // Agents is on and the Relay is running, binds loopback only, and lets a request through only
-// with this machine's Host, no foreign browser Origin, and a token from src/agents.rs.
+// with this machine's Host and no foreign browser Origin. It takes no token, by the owner's choice
+// (src/agents.rs, Access::anyone); one made before still names its agent.
 //
 // Its tools do nothing here: each call goes to the open Noveo tab over the bridge
 // (src/agents.rs), which runs it with the page's own functions and answers. Progress the tab
 // sends comes back as MCP progress notifications when the agent asked for them.
-use crate::agents::{Access, Bridge, Caller, MCP_PORT};
+use crate::agents::{Access, Bridge, Caller, LOCAL, MCP_PORT};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, combinators::BoxBody};
 use rmcp::model::{
@@ -148,13 +149,13 @@ fn plain(status: u16, text: &str) -> http::Response<Body> {
     response
 }
 
-/// Who may reach the MCP service: the caller its token names, or a status and why not. The token
-/// is checked last, so a request from the wrong Host or a web page never counts as a use.
+/// Who may reach the MCP service: the caller, or a status and why not. The caller is looked up
+/// last, so a request from the wrong Host or a web page never counts as a token's use.
 fn admit(
     path: &str,
     host: Option<&str>,
     origin: Option<&str>,
-    token: impl FnOnce() -> Option<Caller>,
+    caller: impl FnOnce() -> Option<Caller>,
 ) -> Result<Caller, (u16, &'static str)> {
     if !crate::agents::host_allowed(host) {
         return Err((403, "Use http://127.0.0.1:47837/mcp."));
@@ -165,9 +166,9 @@ fn admit(
     if path != "/mcp" {
         return Err((404, "Not found. The endpoint is /mcp."));
     }
-    token().ok_or((
+    caller().ok_or((
         401,
-        "Pass a token from Noveo's Settings → Computer → Agents as Authorization: Bearer <token>.",
+        "Turn on agents in Noveo's Settings → Computer → Agents.",
     ))
 }
 
@@ -188,7 +189,9 @@ async fn gate(
         header(http::header::AUTHORIZATION),
     );
     let caller = match admit(req.uri().path(), host.as_deref(), origin.as_deref(), || {
-        access.verify(auth.as_deref())
+        // A token, if the agent still sends one, names it; without one (or with a revoked one)
+        // it's any agent on this computer.
+        access.verify(auth.as_deref()).or_else(|| access.anyone())
     }) {
         Ok(caller) => caller,
         Err((status, why)) => return plain(status, why),
@@ -457,11 +460,38 @@ impl ServerHandler for Noveo {
             .get::<http::request::Parts>()
             .and_then(|p| p.extensions.get::<Caller>())
             .cloned();
-        let Some(caller) = caller else {
+        let Some(mut caller) = caller else {
             return Err(ErrorData::invalid_request("Not authorized.", None));
         };
+        if caller.id == LOCAL {
+            let client = ctx.peer.peer_info().map(|p| p.client_info.name.clone());
+            caller.name = agent_name(client.as_deref());
+        }
         let args = Value::Object(request.arguments.unwrap_or_default());
         Ok(self.forward(&name, args, &caller, &ctx).await.into())
+    }
+}
+
+/// What the tab shows for an agent that came without a token: its MCP client's name, as people
+/// know it.
+fn agent_name(client: Option<&str>) -> String {
+    let raw = client.unwrap_or("").trim();
+    let low = raw.to_ascii_lowercase();
+    let known = [
+        ("claude", "Claude Code"),
+        ("codex", "Codex"),
+        ("chatgpt", "ChatGPT"),
+        ("openai", "ChatGPT"),
+        ("cursor", "Cursor"),
+    ];
+    if let Some((_, name)) = known.iter().find(|(k, _)| low.contains(k)) {
+        return (*name).into();
+    }
+    let clean: String = raw.chars().filter(|c| !c.is_control()).take(40).collect();
+    if clean.is_empty() {
+        "An agent".into()
+    } else {
+        clean
     }
 }
 
@@ -477,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn the_gate_needs_host_origin_path_and_token() {
+    fn the_gate_needs_host_origin_and_path() {
         let ok = || Some(caller());
         let status = |r: Result<Caller, (u16, &str)>| r.err().map(|e| e.0);
         assert_eq!(
@@ -531,7 +561,7 @@ mod tests {
             checked = true;
             None
         });
-        assert!(!checked, "the token was checked for a refused Host");
+        assert!(!checked, "the caller was looked up for a refused Host");
     }
 
     #[test]
@@ -573,6 +603,15 @@ mod tests {
                 .iter()
                 .all(|t| t.input_schema.get("type") == Some(&json!("object")))
         );
+    }
+
+    #[test]
+    fn a_client_without_a_token_goes_by_its_own_name() {
+        assert_eq!(agent_name(Some("claude-code")), "Claude Code");
+        assert_eq!(agent_name(Some("codex-mcp-client")), "Codex");
+        assert_eq!(agent_name(Some("cursor-vscode")), "Cursor");
+        assert_eq!(agent_name(Some("my-agent")), "my-agent");
+        assert_eq!(agent_name(None), "An agent");
     }
 
     #[test]

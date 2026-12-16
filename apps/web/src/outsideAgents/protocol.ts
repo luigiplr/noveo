@@ -92,18 +92,18 @@ export function previewUrl(origin: string, lane: "turbo" | "instant", route?: st
 }
 
 /** The command that adds Noveo to Claude Code. */
-export function claudeCommand(token: string): string {
-  return `claude mcp add --transport http noveo http://127.0.0.1:${MCP_PORT}/mcp --header "Authorization: Bearer ${token}"`;
+export function claudeCommand(): string {
+  return `claude mcp add --transport http noveo http://127.0.0.1:${MCP_PORT}/mcp`;
 }
 
 /** The entry for ~/.codex/config.toml, which the ChatGPT desktop app, Codex CLI and IDE extension share. */
-export function codexToml(token: string): string {
-  return `[mcp_servers.noveo]\nurl = "http://127.0.0.1:${MCP_PORT}/mcp"\nhttp_headers = { "Authorization" = "Bearer ${token}" }`;
+export function codexToml(): string {
+  return `[mcp_servers.noveo]\nurl = "http://127.0.0.1:${MCP_PORT}/mcp"`;
 }
 
 /** The entry for an MCP config file (Cursor's mcp.json and the like). */
-export function mcpJson(token: string): string {
-  return JSON.stringify({ mcpServers: { noveo: { url: `http://127.0.0.1:${MCP_PORT}/mcp`, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+export function mcpJson(): string {
+  return JSON.stringify({ mcpServers: { noveo: { url: `http://127.0.0.1:${MCP_PORT}/mcp` } } }, null, 2);
 }
 
 /** What build returns: the agent's summary, the files it changed, the preview, and any trouble. */

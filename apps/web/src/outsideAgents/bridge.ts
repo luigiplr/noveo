@@ -8,8 +8,7 @@ import { useSyncExternalStore } from "react";
 import { relayAgentsPost, relayPaired } from "@/relay";
 import { answerBody, EXCLUSIVE, newTabId, parsePoll, progressBody, type AgentCall, type AgentTool } from "./protocol";
 
-type AgentToken = { id: string; name: string; created: number; used: number | null };
-export type AgentsStatus = { enabled: boolean; port: number; listening: boolean; tokens: AgentToken[]; tabConnected: boolean };
+export type AgentsStatus = { enabled: boolean; port: number; listening: boolean; tabConnected: boolean };
 type RunningCall = { id: number; tool: AgentTool; caller: string; startedAt: number };
 
 type State = { running: RunningCall[]; elsewhere: boolean; polling: boolean };
@@ -44,13 +43,11 @@ async function post<T>(path: string, value: unknown = {}, signal?: AbortSignal):
 }
 
 function readStatus(v: unknown): AgentsStatus {
-  const s = (v ?? {}) as { enabled?: unknown; port?: unknown; listening?: unknown; tokens?: unknown; bridge?: { tab?: unknown } };
-  const tokens = Array.isArray(s.tokens) ? s.tokens.flatMap((t: { id?: unknown; name?: unknown; created?: unknown; used?: unknown }) =>
-    typeof t?.id === "string" && typeof t.name === "string" ? [{ id: t.id, name: t.name, created: Number(t.created) || 0, used: typeof t.used === "number" ? t.used : null }] : []) : [];
-  return { enabled: s.enabled === true, port: typeof s.port === "number" ? s.port : 47837, listening: s.listening === true, tokens, tabConnected: s.bridge?.tab === true };
+  const s = (v ?? {}) as { enabled?: unknown; port?: unknown; listening?: unknown; bridge?: { tab?: unknown } };
+  return { enabled: s.enabled === true, port: typeof s.port === "number" ? s.port : 47837, listening: s.listening === true, tabConnected: s.bridge?.tab === true };
 }
 
-/** The Relay's agents setting and tokens; null without a paired, running Relay that knows them. */
+/** The Relay's agents setting; null without a paired, running Relay that knows them. */
 export async function agentsStatus(): Promise<AgentsStatus | null> {
   if (!(await relayPaired())) return null;
   return post("/agents/status").then(readStatus).catch(() => null);
@@ -61,16 +58,6 @@ export async function setAgentsOn(on: boolean): Promise<AgentsStatus> {
   const status = readStatus(await post("/agents/enable", { on }));
   if (status.enabled) startBridge(); else stopBridge();
   return status;
-}
-
-/** A new token for one agent: the Relay asks the person to allow it first. Null if they didn't. */
-export async function newAgentToken(name: string): Promise<{ id: string; token: string } | null> {
-  const r = await post<{ id?: unknown; token?: unknown; declined?: unknown }>("/agents/token", { name });
-  return typeof r.id === "string" && typeof r.token === "string" ? { id: r.id, token: r.token } : null;
-}
-
-export async function revokeAgentToken(id: string): Promise<AgentsStatus> {
-  return readStatus(await post("/agents/revoke", { id }));
 }
 
 /** On load: if the person left agents on, take calls again. Never probes an unpaired Relay. */

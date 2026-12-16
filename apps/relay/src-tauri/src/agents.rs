@@ -59,7 +59,10 @@ struct Token {
     used: Option<u64>,
 }
 
-/// Who a verified token belongs to.
+/// The id of an agent that came in without a token (Access::anyone).
+pub const LOCAL: &str = "local";
+
+/// Who is calling: the agent a token names, or any agent on this computer (LOCAL).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Caller {
     pub id: String,
@@ -204,7 +207,19 @@ impl Access {
         Ok(found)
     }
 
-    /// The caller an `Authorization` header names, while agents are on. Nothing else gets in.
+    /// Any agent on this computer, while agents are on. By the owner's choice the endpoint needs no
+    /// token: loopback, the Host check and the Origin check (src/mcp.rs) keep out other machines
+    /// and web pages, and the person turns agents on and off in Settings. Its name comes from the
+    /// MCP client's own (src/mcp.rs).
+    pub fn anyone(&self) -> Option<Caller> {
+        self.enabled().then(|| Caller {
+            id: LOCAL.into(),
+            name: "An agent".into(),
+        })
+    }
+
+    /// The caller an `Authorization` header names, while agents are on. A token made before
+    /// tokens became optional still names its agent.
     pub fn verify(&self, authorization: Option<&str>) -> Option<Caller> {
         let token = authorization?.strip_prefix("Bearer ")?.trim();
         if !token.starts_with(TOKEN_PREFIX) || token.len() != TOKEN_PREFIX.len() + 64 {
@@ -632,6 +647,14 @@ impl Agents {
                 let on = v["on"]
                     .as_bool()
                     .ok_or((400, "Pass on: true or false.".to_string()))?;
+                // With no tokens, turning agents on is the one yes the person gives, so the page can
+                // ask but only this app's own dialog can say it.
+                if on && !self.access.enabled() {
+                    let message = "Let agents on this computer use Noveo?\n\nAny agent on this computer, like Claude Code, Codex or Cursor, can ask your open Noveo tab to build, read and change the project's files, run commands in its Linux and ask to publish. Web pages and other devices can't. Turn it off in Noveo's Settings.";
+                    if !host.confirm("Allow agents?", message.into(), "Allow")? {
+                        return Ok(self.status());
+                    }
+                }
                 self.access.set_enabled(on).map_err(|e| (500, e))?;
                 if on {
                     self.serve();

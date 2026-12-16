@@ -54,9 +54,9 @@ test("preview addresses follow the lane", () => {
   assert.equal(previewUrl("https://noveo.dev", "instant", "/a/b"), "https://noveo.dev/instant/a/b");
 });
 
-test("the setup lines name the loopback endpoint and the token", () => {
-  assert.equal(claudeCommand("noveo_x"), `claude mcp add --transport http noveo http://127.0.0.1:${MCP_PORT}/mcp --header "Authorization: Bearer noveo_x"`);
-  assert.deepEqual(JSON.parse(mcpJson("noveo_x")), { mcpServers: { noveo: { url: `http://127.0.0.1:${MCP_PORT}/mcp`, headers: { Authorization: "Bearer noveo_x" } } } });
+test("the setup lines name the loopback endpoint and no token", () => {
+  assert.equal(claudeCommand(), `claude mcp add --transport http noveo http://127.0.0.1:${MCP_PORT}/mcp`);
+  assert.deepEqual(JSON.parse(mcpJson()), { mcpServers: { noveo: { url: `http://127.0.0.1:${MCP_PORT}/mcp` } } });
 });
 
 test("a build's answer has the summary, the files and the preview", () => {
@@ -68,5 +68,5 @@ test("a build's answer has the summary, the files and the preview", () => {
 });
 
 test("the Codex entry is TOML ChatGPT's desktop app reads", () => {
-  assert.equal(codexToml("tok"), `[mcp_servers.noveo]\nurl = "http://127.0.0.1:${MCP_PORT}/mcp"\nhttp_headers = { "Authorization" = "Bearer tok" }`);
+  assert.equal(codexToml(), `[mcp_servers.noveo]\nurl = "http://127.0.0.1:${MCP_PORT}/mcp"`);
 });

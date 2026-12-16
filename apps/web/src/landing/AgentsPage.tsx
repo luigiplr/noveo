@@ -24,7 +24,7 @@ import { Ridges } from "./Ridges";
 const GITHUB = "https://github.com/luigiplr/noveo";
 const SETUP = "/app?settings=agents";
 export const AGENTS_TITLE = "Let ChatGPT, Codex or Claude Code build in Noveo";
-export const AGENTS_LEDE = "Your agent asks, and Noveo builds the app in a tab in your own browser, where you can watch it, stop it or take over.";
+export const AGENTS_LEDE = "Noveo builds what your agent asks for, in a tab in your own browser. Watch it, stop it or take over.";
 
 function Glyph({ d, className }: { d: string; className?: string }) {
   return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}><path d={d} /></svg>;
@@ -42,21 +42,20 @@ const AGENTS: Array<{ name: string; d: string }> = [
 
 /** The tools, grouped as the person would say them; the names are what an agent sees. */
 const TOOLS: Array<[string, string, string]> = [
-  ["Projects", "List them, open one, start a new one on any stack, rename or delete.", "list_projects open_project rename_project delete_project"],
-  ["Building", "Hand Noveo's agent a prompt and get back its summary, the files it changed and the preview.", "build"],
-  ["The chat", "Read the conversation, answer the agent's questions, stop a turn or start fresh.", "read_chat answer_question stop new_chat"],
-  ["Files and terminal", "Read and write files, and run commands in the Linux in your tab.", "list_files read_file write_file run_command"],
-  ["Preview", "Get its address, check a page for errors, or restart the dev server.", "get_preview_url check_preview restart_preview"],
-  ["Versions", "See every saved version, save one, or go back to one.", "list_versions save_version restore_version"],
-  ["Models and publishing", "Pick the model Noveo's agent uses, and publish once you approve it.", "list_models set_model publish"],
-  ["Working together", "Share the project and get its invite link, join someone's session, see who's here.", "share_project join_session get_session leave_session"],
+  ["Projects", "List, open, create, rename or delete.", "list_projects open_project rename_project delete_project"],
+  ["Building", "Send a prompt, get back a summary, the changed files and the preview.", "build"],
+  ["The chat", "Read it, answer questions, stop a turn or start over.", "read_chat answer_question stop new_chat"],
+  ["Files and terminal", "Read and write files, run commands in the tab's Linux.", "list_files read_file write_file run_command"],
+  ["Preview", "Get the address, check for errors, restart the dev server.", "get_preview_url check_preview restart_preview"],
+  ["Versions", "List, save or restore versions.", "list_versions save_version restore_version"],
+  ["Models and publishing", "Pick a model. Publish once you approve.", "list_models set_model publish"],
+  ["Working together", "Share a project, join a session, see who's in.", "share_project join_session get_session leave_session"],
 ];
 
 const FACTS: Array<[string, string]> = [
   ["Only this computer", `The Relay listens on 127.0.0.1:${MCP_PORT}. Web pages and other machines can't reach it.`],
-  ["A token per agent", "Made after you allow it in the Relay, and revoked in Settings whenever you like."],
-  ["You see every request", "It shows in the chat with the agent's name, and Stop ends it."],
-  ["Publishing waits for you", "Nothing goes live until you approve it in the tab."],
+  ["You see every request", "Each one shows in the chat. Stop ends it."],
+  ["Publishing waits for you", "Nothing goes live until you approve it."],
   ["Keys stay where they are", "No tool reads or changes your API keys or sign-ins."],
 ];
 
@@ -94,7 +93,7 @@ export function AgentsPage() {
             <h1 className="a-enter">{AGENTS_TITLE}</h1>
             <p className="a-enter">{AGENTS_LEDE}</p>
             <a className="d-btn big fun" href={SETUP}>Set up an agent<Arrow /></a>
-            <p className="d-note">Free and open source. No sign-up. Four steps, once.</p>
+            <p className="d-note">Free, open source, no sign-up.</p>
           </div>
           <div className="a-vis a-enter" data-lean="" role="img" aria-label={`Your agent sends a request to Noveo Relay on 127.0.0.1:${MCP_PORT}, which hands it to the Noveo tab in your browser; the answer comes back the same way.`}>
             <div className="a-flow" aria-hidden="true">
@@ -133,12 +132,12 @@ export function AgentsPage() {
         <section id="setup" className="d-s" aria-labelledby="setup-title">
           <div className="d-head">
             <h2 id="setup-title">Set it up once</h2>
-            <p>Four steps on this computer. After that, ask your agent for an app and keep the Noveo tab open while it works.</p>
+            <p>Keep the Noveo tab open while your agent works.</p>
           </div>
           <ol className="a-steps">
             <li>
               <b>Install Noveo Relay</b>
-              <p>A small menu bar app that answers only this computer.</p>
+              <p>A menu bar app that only listens on this computer.</p>
               <div className="a-do">
                 <a className="a-pill" href={RELAY_DOWNLOADS.mac} download><Glyph d={siApple.path} />macOS</a>
                 <a className="a-pill" href={RELAY_DOWNLOADS.windows} download><ArrowDownToLine aria-hidden="true" />Windows</a>
@@ -147,32 +146,32 @@ export function AgentsPage() {
             </li>
             <li>
               <b>Open Agents in Settings</b>
-              <p>In Noveo, in the browser you use every day. Connect the Relay there if it asks.</p>
+              <p>In your usual browser. Connect the Relay if it asks.</p>
               <div className="a-do"><a className="a-pill" href={SETUP}>Open Settings{ARROW}</a></div>
             </li>
             <li>
-              <b>Turn agents on and make a token</b>
-              <p>The Relay asks you to allow each one. Name it after the agent.</p>
+              <b>Turn on agents</b>
+              <p>Say yes when the Relay asks. Turn it off there any time.</p>
               <div className="a-mock" aria-hidden="true">Allow agents on this computer<span className="a-sw" /></div>
             </li>
             <li>
-              <b>Paste it into your agent</b>
-              <p>Settings shows the line for your agent with the token in it. Copy it once.</p>
+              <b>Add Noveo to your agent</b>
+              <p>Settings has the line for each agent.</p>
               <div className="a-mock" aria-hidden="true"><code>[mcp_servers.noveo]</code></div>
             </li>
           </ol>
-          <div className="a-snips" aria-label="What Settings gives you to paste, with your token in place of the highlighted part">
+          <div className="a-snips" aria-label="What to paste into each agent">
             <div className="a-snip">
-              <span><Glyph d={MARKS.openai} />ChatGPT and Codex · ~/.codex/config.toml</span>
-              <pre>{"[mcp_servers.noveo]\nurl = \"http://127.0.0.1:" + MCP_PORT + "/mcp\"\nhttp_headers = { \"Authorization\" = \"Bearer "}<em>your-token</em>{"\" }"}</pre>
+              <span><b><Glyph d={MARKS.openai} />ChatGPT and Codex</b><code>~/.codex/config.toml</code></span>
+              <pre>{"[mcp_servers.noveo]\nurl = \"http://127.0.0.1:" + MCP_PORT + "/mcp\""}</pre>
             </div>
             <div className="a-snip">
-              <span><Glyph d={siClaude.path} />Claude Code · in a terminal</span>
-              <pre>{"claude mcp add --transport http noveo http://127.0.0.1:" + MCP_PORT + "/mcp --header \"Authorization: Bearer "}<em>your-token</em>{"\""}</pre>
+              <span><b><Glyph d={siClaude.path} />Claude Code</b><code>In a terminal</code></span>
+              <pre>{"claude mcp add --transport http noveo http://127.0.0.1:" + MCP_PORT + "/mcp"}</pre>
             </div>
             <div className="a-snip">
-              <span><Glyph d={siCursor.path} />Cursor · mcp.json</span>
-              <pre>{"{ \"mcpServers\": { \"noveo\": {\n  \"url\": \"http://127.0.0.1:" + MCP_PORT + "/mcp\",\n  \"headers\": { \"Authorization\": \"Bearer "}<em>your-token</em>{"\" } } } }"}</pre>
+              <span><b><Glyph d={siCursor.path} />Cursor</b><code>~/.cursor/mcp.json</code></span>
+              <pre>{"{ \"mcpServers\": { \"noveo\": { \"url\": \"http://127.0.0.1:" + MCP_PORT + "/mcp\" } } }"}</pre>
             </div>
           </div>
         </section>
@@ -180,7 +179,7 @@ export function AgentsPage() {
         <section id="tools" className="d-s" aria-labelledby="tools-title">
           <div className="d-head">
             <h2 id="tools-title">What your agent can do</h2>
-            <p>What you can do in the tab, as {AGENT_TOOLS.length} tools. The work runs in your browser tab, and your agent gets the results.</p>
+            <p>Everything you can do in the tab, as {AGENT_TOOLS.length} tools.</p>
           </div>
           <ul className="a-tools">
             {TOOLS.map(([b, s, names]) => <li key={b}><b>{b}</b><span>{s}</span><code>{names}</code></li>)}
@@ -189,8 +188,8 @@ export function AgentsPage() {
 
         <section id="together" className="d-s d-split" aria-labelledby="together-title">
           <div className="d-copy">
-            <h2 id="together-title">Build together, agents included</h2>
-            <p>Your agent shares the project and hands you a link. Whoever opens it edits with you live in their own browser, and their agent can join with the same link. Requests wait their turn, so two agents never build over each other.</p>
+            <h2 id="together-title">Build together</h2>
+            <p>Your agent shares the project and gets a link. Whoever opens it edits live with you, and their agent can join too. Builds take turns.</p>
             <ul className="d-list">
               <li><b>share_project</b><span>Starts the session, returns the link</span></li>
               <li><b>join_session</b><span>Joins from a link or code</span></li>
@@ -217,7 +216,7 @@ export function AgentsPage() {
         <section id="safe" className="d-s" aria-labelledby="safe-title">
           <div className="d-head">
             <h2 id="safe-title">What stays yours</h2>
-            <p>Agents are off until you turn them on, and you can turn them off again in Settings.</p>
+            <p>Agents are off until you turn them on.</p>
           </div>
           <ul className="a-facts">
             {FACTS.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
@@ -225,7 +224,7 @@ export function AgentsPage() {
           <div className="a-alt">
             <div>
               <h3>Rather not install anything?</h3>
-              <p>Open noveo.dev/app in the ChatGPT desktop app&apos;s own browser and its agent gets the same tools there. Projects you make in it stay in that browser, apart from the ones in your usual one.</p>
+              <p>Open noveo.dev/app in ChatGPT&apos;s built-in browser and its agent gets the same tools. Projects made there stay in that browser.</p>
             </div>
             <a className="a-pill" href="/app">Open Noveo{ARROW}</a>
           </div>
@@ -237,8 +236,7 @@ export function AgentsPage() {
             <path d="M0 486C120 470 220 448 340 462C460 476 540 448 660 458C790 470 880 438 1000 450C1120 462 1220 440 1330 452C1380 458 1420 454 1440 456V560H0Z" fill="#33445a" />
             <path d="M0 528C140 510 260 522 400 504C540 488 640 516 780 510C920 504 1020 490 1160 502C1280 514 1370 502 1440 506V560H0Z" fill="#131c25" />
           </svg>
-          <h2 id="close-title">Ask your agent for an app.</h2>
-          <p>Set it up once, then keep the tab open and ask.</p>
+          <h2 id="close-title">Ask your agent for an app</h2>
           <div className="d-btns">
             <a className="d-btn big fun" href={SETUP}>Set up an agent<Arrow /></a>
             <a className="d-src" href="/">What Noveo is</a>
