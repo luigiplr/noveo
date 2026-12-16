@@ -9,6 +9,10 @@ terraform {
       source  = "hashicorp/external"
       version = "2.3.5"
     }
+    posthog = {
+      source  = "PostHog/posthog"
+      version = "1.0.28"
+    }
   }
 }
 

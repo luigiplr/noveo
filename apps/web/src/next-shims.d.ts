@@ -6,4 +6,5 @@ declare module "next/dynamic" {
 }
 declare module "next/navigation" {
   export { notFound } from "vinext/shims/navigation-errors";
+  export { usePathname } from "vinext/shims/navigation";
 }

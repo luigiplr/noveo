@@ -15,6 +15,12 @@ terraform output nameservers                     # set these at your registrar f
 
 The Worker must exist before its custom domains: deploy once with `pnpm deploy`, then apply.
 
+`posthog.tf` owns the personal PostHog projects for Noveo and AI Accounts. Export
+`POSTHOG_API_KEY` from 1Password Personal, item `PostHog Terraform (personal projects)`, before
+`terraform apply`. Each project has its own public `phc_` ingestion key in `personal_posthog`;
+`apps/web/src/posthog.ts` and AI Accounts' `site/public/analytics.js` use them. Terraform disables
+replay, heatmaps and surveys and enables cookieless analytics for both.
+
 `bing.tf` adds the primary site to Bing Webmaster Tools, proves ownership with a DNS-only CNAME
 and submits `/sitemap.xml`. Set `bing_webmaster = true` in `terraform.tfvars` and put the account's
 key in `BING_WEBMASTER_API_KEY` before running `terraform init` and `terraform apply`; it stays in

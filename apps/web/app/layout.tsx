@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import "../src/style.css";
 import { KEYWORDS } from "@/seo";
+import { PostHogAnalytics } from "@/PostHogAnalytics";
 
 const DESCRIPTION = "Build Next.js apps and WordPress sites with AI, privately, in your browser. No sign-up. Use your own model.";
 
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <div id="root">{children}</div>
+        <PostHogAnalytics />
       </body>
     </html>
   );
