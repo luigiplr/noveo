@@ -58,7 +58,8 @@ const INTRO = `try{if((location.pathname==="/app"||location.pathname.indexOf("/a
 // before React loads and ask it to start downloading the boot set, so a first visit fetches
 // Linux while the welcome is open. src/ui/factory.ts registers the same script again later.
 // window.__diskWarm holds the latest progress ({ done, total, bytes, totalBytes, state }).
-const DISK_WARM = `try{var sw=navigator.serviceWorker;if(sw&&(location.pathname==="/app"||location.pathname.indexOf("/app/")===0)){sw.addEventListener("message",function(e){if(e.data&&e.data.type==="disk-warm")window.__diskWarm=e.data});sw.register("/preview-sw.js",{scope:"/"}).then(function(){return sw.ready}).then(function(r){r.active&&r.active.postMessage({type:"disk-warm"})}).catch(function(){})}}catch(e){}`;
+// Not on a phone or tablet that hasn't gone past /app's gate (DesktopGate.tsx): it may leave.
+const DISK_WARM = `try{var sw=navigator.serviceWorker;if(sw&&(location.pathname==="/app"||location.pathname.indexOf("/app/")===0)&&!(location.pathname==="/app"&&matchMedia("(hover: none) and (pointer: coarse)").matches&&!navigator.webdriver&&!localStorage.getItem("noveo.phoneOk"))){sw.addEventListener("message",function(e){if(e.data&&e.data.type==="disk-warm")window.__diskWarm=e.data});sw.register("/preview-sw.js",{scope:"/"}).then(function(){return sw.ready}).then(function(r){r.active&&r.active.postMessage({type:"disk-warm"})}).catch(function(){})}}catch(e){}`;
 const INTRO_CSS = `html[data-intro="on"] #root{opacity:0;visibility:hidden}html[data-intro="leaving"] #root{animation:v0id-app-in .56s cubic-bezier(.2,.7,.2,1) both}@keyframes v0id-app-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){html[data-intro="leaving"] #root{animation:none}}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
