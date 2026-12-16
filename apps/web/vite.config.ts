@@ -10,6 +10,7 @@ import { devtools } from "./vite-devtools";
 import { largeAsset } from "./vite-large-asset";
 import { e2eModel } from "./e2e/mockModel";
 import { serviceWorker } from "./vite-sw";
+import { INDEXNOW_FILE } from "./src/indexNow";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
 // vercel.json sends the same headers when this is deployed as static files.
@@ -48,6 +49,8 @@ function publicForBuild(): Plugin {
       // The Service Worker (/preview-sw.js) is bundled from sw/ by vite-sw.ts.
       // The web app manifest and its icons (app/layout.tsx); notifications use the mark and badge too (src/ui/notify.ts).
       for (const f of ["manifest.webmanifest", "noveo-mark.png", "noveo-mark.svg", "noveo-badge.png"]) this.emitFile({ type: "asset", fileName: f, source: readFileSync(new URL(`./public/${f}`, import.meta.url)) });
+      // IndexNow's ownership check (src/indexNow.ts); the shared Ailio Worker verifies it before submitting URLs.
+      this.emitFile({ type: "asset", fileName: INDEXNOW_FILE, source: readFileSync(new URL(`./public/${INDEXNOW_FILE}`, import.meta.url)) });
       // Where sign-in popups come back (src/ui/oauth/core.ts).
       this.emitFile({ type: "asset", fileName: "oauth/callback.html", source: readFileSync(new URL("./public/oauth/callback.html", import.meta.url)) });
       // The Noveo Connect plugin (scripts/build-wp-plugin.mjs, run before this build), which

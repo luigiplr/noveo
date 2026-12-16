@@ -1,8 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6.49.0/schema-jsonc.json",
   "workspaces": {
-    // The repo-wide tools at the root (scripts/move-local-state.mjs).
-    ".": { "entry": ["scripts/*.mjs"] },
+    // Repo-wide tools at the root, including Terraform's local-exec helpers.
+    ".": { "entry": ["scripts/*.mjs", "infra/*.mjs"] },
     "apps/web": {
       "entry": [
         // The App Router, served by vinext (vite.config.ts). Knip's Next.js plugin stays off because

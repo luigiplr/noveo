@@ -15,9 +15,24 @@ terraform output nameservers                     # set these at your registrar f
 
 The Worker must exist before its custom domains: deploy once with `pnpm deploy`, then apply.
 
+`bing.tf` adds the primary site to Bing Webmaster Tools, proves ownership with a DNS-only CNAME
+and submits `/sitemap.xml`. Set `bing_webmaster = true` in `terraform.tfvars` and put the account's
+key in `BING_WEBMASTER_API_KEY` before running `terraform init` and `terraform apply`; it stays in
+the environment, never in Terraform files. The default is off, so another installation needs no
+Bing account. IndexNow is separate: `apps/web/src/indexNow.ts` holds the public key and Ailio's
+shared `ailio-indexnow` Worker submits new or changed sitemap URLs.
+
 `google.tf` keeps the TXT record that proves the primary domain to Google Search Console. Add the
 Domain property once in Search Console, which shows the token, and set `google_site_verification`
 in `terraform.tfvars`; left empty, there's no record.
+
+`mail.tf` is the mail that arrives for the primary domain (hello@, webmaster@, postmaster@…).
+`email_routing = true` adopts Cloudflare Email Routing, whose rules stay in the dashboard;
+`google_workspace_mail = true` points the domain at a Google Workspace account instead, with its
+verification token and DKIM key in `google_workspace_verification` and `google_workspace_dkim`.
+The file's header gives the order for moving from one to the other without bouncing mail. Both
+manage the domain's DMARC policy (`p=reject`); with both off there are no mail records. The
+Worker's own sign-in mail goes through Cloudflare Email Sending, which this doesn't touch.
 
 `assets.tf` is the asset host: the R2 bucket `noveo-assets` on `assets.noveo.dev`, a Cache Rule
 that keeps everything there at the edge for a year (and never a miss), and a response header

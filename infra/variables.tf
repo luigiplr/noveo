@@ -9,6 +9,12 @@ variable "primary_domain" {
   default     = ""
 }
 
+variable "bing_webmaster" {
+  description = "Add the primary site to Bing Webmaster Tools, verify it by DNS and submit its sitemap. Needs BING_WEBMASTER_API_KEY in the environment."
+  type        = bool
+  default     = false
+}
+
 variable "google_site_verification" {
   description = "The token Google Search Console shows for a Domain property (after google-site-verification=). Empty: no record."
   type        = string

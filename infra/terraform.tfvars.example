@@ -3,4 +3,10 @@ primary_domain   = "exämple.dev"
 redirect_domains = ["example.build"]
 register_domains = ["example.build"]
 ascii_hostnames  = { "exämple.dev" = "xn--exmple-cua.dev" }
+bing_webmaster   = false # Also export BING_WEBMASTER_API_KEY when enabling this.
 google_site_verification = "" # The token from Search Console › Add property › Domain.
+# Mail for the primary domain (mail.tf). Both off: no mail records.
+email_routing                 = false # Cloudflare Email Routing, enabled in the dashboard first.
+google_workspace_mail         = false # Google Workspace's MX and SPF instead.
+google_workspace_verification = ""    # The token Workspace shows when you add the domain.
+google_workspace_dkim         = ""    # Workspace's DKIM public key (v=DKIM1; k=rsa; p=…).
