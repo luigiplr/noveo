@@ -12,6 +12,9 @@ export const AGENTS_CSS = `
 .a-labs { position: absolute; inset: 0; pointer-events: none; }
 .a-labs .lab { font-size: 12px; color: #c4ccd4; text-shadow: 0 1px 8px rgba(8, 12, 18, .9); }
 .a-labs .lab.lit { color: var(--l-accent); }
+/* Who's asking sits centred over its mark, the tab's address centred under it. */
+.a-labs .lab:first-child, .a-labs .lab:last-child { translate: -50% 0; }
+.a-labs .lab:first-child { color: #fff; }
 .a-node { position: relative; border: 1px solid #2a3440; border-radius: 16px; background: color-mix(in oklch, #0b0f14 82%, transparent); backdrop-filter: blur(6px); }
 .a-lab { display: block; font: 500 11px "Geist Mono Variable", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #8d98a3; }
 .a-agents { padding: 14px 16px 16px; }

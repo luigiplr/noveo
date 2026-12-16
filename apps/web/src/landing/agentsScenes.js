@@ -82,7 +82,7 @@ const ROUTE_VERT = `
       float on = 1.0 - smoothstep(0.0, 0.6, abs(idx - uActive));
       p.y += sin(uTime * 0.9 + seed * 30.0) * 0.012;
       p.z += on * 0.25;
-      vAlpha = 0.4 + on * 0.6; vGlow = on * 0.6;
+      vAlpha = 0.5 + on * 0.5; vGlow = on * 0.6;
       vBrand = idx > 0.5 && idx < 1.5 ? on : 0.0;
       size = 1.4 + on * 0.7;
     } else if (kind < 1.5) {
@@ -102,7 +102,7 @@ const ROUTE_VERT = `
       size = 1.3;
     } else if (kind < 3.5) {
       // The tab's frame and its bar.
-      vAlpha = 0.55; size = 1.3;
+      vAlpha = 0.45; size = 1.2;
     } else if (kind < 4.5) {
       // The app, gathering point by point as the agent builds it.
       float on = smoothstep(seed - 0.04, seed, uBuild);
@@ -146,8 +146,8 @@ function makeRoute(w, h, dpr, opts, ctx2d) {
   for (let i = 0; i < 520; i++) { add(0, 0, 0, 1, 0); info[info.length - 4] = i / 520; }
   for (let i = 0; i < 260; i++) { add(0, 0, 0, 1, 1); info[info.length - 4] = i / 260; }
   for (let i = 0; i < 240; i++) { const a = rand() * Math.PI * 2, b = Math.acos(rand() * 2 - 1), r = Math.cbrt(rand()) * 0.16; add(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r, 2); }
-  outline((x, y, z, k) => add(x, y + TAB_Y, z, k), TAB_W, TAB_H, 560, rand, 3);
-  for (let i = 0; i < 110; i++) add(-TAB_W / 2 + (i / 110) * TAB_W, TAB_Y + TAB_H / 2 - 0.2, 0, 3);
+  outline((x, y, z, k) => add(x, y + TAB_Y, z, k), TAB_W, TAB_H, 1100, rand, 3);
+  for (let i = 0; i < 220; i++) add(-TAB_W / 2 + (i / 220) * TAB_W, TAB_Y + TAB_H / 2 - 0.2, 0, 3);
   const shape = sampleShape("app", 1900, rand);
   for (let i = 0; i < 1900; i++) add(shape[i * 2] * TAB_W * 0.58, TAB_Y - 0.08 - shape[i * 2 + 1] * TAB_H * 0.72, 0, 4);
   for (let i = 0; i < 420; i++) add(0, 0, 0, 5);
@@ -162,6 +162,8 @@ function makeRoute(w, h, dpr, opts, ctx2d) {
 /** Where a round is at t: which agent asks, how built the app is, and how strong each stream is. */
 function roundAt(t, reduced) {
   if (reduced) return { active: 2, build: 1, req: 0.8, ans: 0.8 };
+  // The worker's clock can start a hair below 0: a negative round would ask for MARK_X[-1].
+  t = Math.max(0, t);
   const n = Math.floor(t / ROUND), c = t % ROUND;
   const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   return {
@@ -260,8 +262,11 @@ function frame(cam, w, h, fitW, fitH, yaw, pitch, y = 0) {
   cam.updateProjectionMatrix();
 }
 
-const LABELS = ["Your agent", "Noveo Relay · loopback", "Your tab · noveo.dev/app"];
-const LABELS_NARROW = ["Your agent", "Noveo Relay", "Your tab"];
+/** Who's asking, by mark (opts.marks' order), then the Relay and the tab. The first and last sit
+ * centred on their point (agentsCss.ts). */
+const ASKERS = ["Codex", "Claude Code", "Cursor"];
+const LABELS = ["Noveo Relay · loopback", "noveo.dev/app in your browser"];
+const LABELS_NARROW = ["Noveo Relay", "Your tab"];
 
 /**
  * The page's scenes, for createRunner (sceneRunner.js). `opts.marks`: the agents' marks (24-unit
@@ -289,10 +294,13 @@ export function agentsKit(env, opts) {
         u.uActive.value = r.active; u.uBuild.value = r.build; u.uReq.value = r.req; u.uAns.value = r.ans;
         // The stream's top follows the asking mark, eased, so the switch reads as a move.
         u.uAx.value += (MARK_X[r.active] - u.uAx.value) * (reduced ? 1 : f * 0.6);
-        frame(b.camera, w, h, 3.9, 5.1, turn * 0.32 + v.lean[0] * 0.28, 0.16 + v.lean[1] * 0.1, -0.2);
+        // A small swing: the tab is flat, and more turns it into a trapezoid.
+        frame(b.camera, w, h, 3.9, 5.6, turn * 0.12 + v.lean[0] * 0.16, 0.14 + v.lean[1] * 0.08, -0.32);
         if (v.labels) {
           const at = (x, y, z, dx) => { v3.set(x, y, z).project(b.camera); return [((v3.x + 1) / 2) * w + dx, ((1 - v3.y) / 2) * h, 1]; };
-          emit(`labels:${v.name}`, { texts: w < 520 ? LABELS_NARROW : LABELS, at: [at(MARK_X[0] - 0.42, AGENT_Y + 0.62, 0, 0), at(RING_R + 0.18, 0, 0, 6), at(0.14, TAB_Y + TAB_H / 2 + 0.2, 0, 8)] });
+          const [relay, tab] = w < 520 ? LABELS_NARROW : LABELS;
+          // The asker's name rides above its mark as the stream's top moves to it.
+          emit(`labels:${v.name}`, { texts: [ASKERS[r.active] ?? "", relay, tab], at: [at(u.uAx.value, AGENT_Y + 0.66, 0.25, 0), at(RING_R + 0.18, 0, 0, 6), at(0, TAB_Y - TAB_H / 2 - 0.24, 0, 0)] });
         }
       } else {
         u.uPulse.value = pulseAt(t, reduced);

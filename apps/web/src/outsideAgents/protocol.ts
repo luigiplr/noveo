@@ -114,3 +114,6 @@ export function buildResult(r: { summary: string; files: string[]; preview: stri
   lines.push("", `Preview: ${r.preview} (opens only in the browser where Noveo is open)`);
   return lines.filter((l, i) => l || i > 0).join("\n").trim();
 }
+
+/** The colour an outside agent's chat messages carry as their sender's, which marks them as an agent's (collab/ChatBits.tsx). */
+export const AGENT_SENDER = "var(--agent)";

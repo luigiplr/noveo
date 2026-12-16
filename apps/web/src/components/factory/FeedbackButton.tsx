@@ -1,6 +1,6 @@
 // The top bar's Feedback: opens PostHog's support widget, where a message becomes a ticket we
 // answer. It loads only when clicked (src/usage.ts); if it can't, the toast gives the address.
-import { MessageSquareHeart } from "lucide-react";
+import MessageSquareHeart from "lucide-react/icons/message-square-heart";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";

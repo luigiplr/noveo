@@ -6,7 +6,7 @@
 import { getState, onFactory, openProject, renameProject, send, stop } from "@/ui/factory";
 import { projectKinds } from "@/kinds";
 import { readFile } from "@/linux";
-import { buildResult, previewUrl, readablePath, str, type AgentCall } from "./protocol";
+import { AGENT_SENDER, buildResult, previewUrl, readablePath, str, type AgentCall } from "./protocol";
 
 /** What a tool gives back: text for the agent, or why it couldn't. */
 export type Outcome = { ok: true; result: string } | { ok: false; error: string };
@@ -72,7 +72,7 @@ async function build(call: AgentCall, signal: AbortSignal, progress: (message: s
     if (s.busy && doing && doing !== said) { said = doing; progress(doing); }
   });
   try {
-    const why = await send(prompt, [], [], { by: { name: call.caller, color: "var(--agent)" } });
+    const why = await send(prompt, [], [], { by: { name: call.caller, color: AGENT_SENDER } });
     if (why) return no(why);
     await idle(signal);
   } finally {

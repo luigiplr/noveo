@@ -7,6 +7,8 @@ import { getCollab, present, useCollab, unask, chooseOwnerAi, type CollabState }
 import { waiting } from "@/collab/turns";
 import { useElapsed } from "../useElapsed";
 import { Avatar } from "./People";
+import { AGENT_SENDER } from "@/outsideAgents/protocol";
+import { AgentMark } from "../AgentMark";
 import { Button } from "@/components/ui/button";
 
 /** Above a shared chat's message: who asked, and on whose AI when it wasn't theirs. */
@@ -15,6 +17,13 @@ export function AskedBy() {
   const ai = useAuiState((s) => (s.message.metadata?.custom as { ai?: string } | undefined)?.ai);
   const me = useCollab((s) => s.me?.name);
   if (!by) return null;
+  // An agent on this computer (src/outsideAgents) asked: its own mark and name, quiet like your own.
+  if (by.color === AGENT_SENDER) return (
+    <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+      <AgentMark caller={by.name} className="size-3 text-muted-foreground" />
+      <span className="font-medium">{by.name}</span>
+    </span>
+  );
   const mine = by.name === me;
   return (
     <span className="flex items-center gap-1.5 text-2xs" style={mine ? undefined : { color: `color-mix(in oklch, ${by.color} 45%, var(--foreground))` }}>

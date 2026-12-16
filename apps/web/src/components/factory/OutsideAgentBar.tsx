@@ -4,35 +4,20 @@
 // until the person closes it (kept across a reload). Reads (the project list, a file, the
 // preview's address) are quick and change nothing, so they don't show.
 import { useEffect, useState } from "react";
-import { siClaude, siCursor } from "simple-icons";
 import Check from "lucide-react/icons/check";
 import CircleStop from "lucide-react/icons/circle-stop";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
 import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/status-dot";
 import { dismissLast, resumeOutsideAgents, stopCall, useOutsideAgents, type FinishedCall } from "@/outsideAgents/bridge";
 import { EXCLUSIVE, type AgentTool } from "@/outsideAgents/protocol";
 import { ago } from "@/ui/checkpointList";
 import { cn } from "@/ui/utils";
 import { startWebMcp } from "@/webMcp";
-import { MARKS } from "./providerMarks";
+import { AgentMark } from "./AgentMark";
 
 const DOING: Partial<Record<AgentTool, string>> = { build: "is building in this tab", open_project: "is opening a project", publish: "wants to publish", delete_project: "is deleting a project", restore_version: "is restoring a version", join_session: "is joining a session", leave_session: "is leaving the session" };
 const DID: Partial<Record<AgentTool, string>> = { build: "built in this tab", open_project: "opened a project", publish: "asked to publish", delete_project: "deleted a project", restore_version: "restored a version", join_session: "joined a session", leave_session: "left the session" };
-
-/** The agent's own mark, monochrome like the app's other marks (ProviderIcon.tsx), from the name its
- * client gave; a dot for any other. */
-function AgentMark({ caller }: { caller: string }) {
-  const name = caller.toLowerCase();
-  const d = name.includes("claude") ? siClaude.path : name.includes("cursor") ? siCursor.path : /codex|chatgpt|openai/.test(name) ? MARKS.openai : null;
-  if (!d) return <StatusDot tone="agent" pulse />;
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden className="size-3.5 shrink-0 text-foreground">
-      <path d={d} fill="currentColor" />
-    </svg>
-  );
-}
 
 /** Seconds since `from`, as 0:42 or 3:05, ticking. */
 function Elapsed({ from }: { from: number }) {
@@ -70,6 +55,9 @@ export function OutsideAgentBar() {
   const call = running.find((r) => EXCLUSIVE.has(r.tool));
   if (!call && !last) return null;
   return (
+    <>
+    {/* A thin edge round the whole tab while an agent works in it, fainter once it's done; it goes with the bar. */}
+    <div aria-hidden className={cn("pointer-events-none fixed inset-0 z-50 animate-in border-2 transition-colors duration-500 fade-in", call ? "border-agent/55" : "border-agent/20")} />
     <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-50 flex justify-center px-4">
       <div
         role="status"
@@ -85,5 +73,6 @@ export function OutsideAgentBar() {
         ) : last ? <Ended last={last} /> : null}
       </div>
     </div>
+    </>
   );
 }
