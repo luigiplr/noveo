@@ -26,6 +26,12 @@ export async function check(path?: string): Promise<string> {
   if (linux.devKind() === "wordpress") return (await import("@/wp/check")).checkSite(path);
   if (getState().viewing !== null) set({ viewing: null });
   const route = path ? (path.startsWith("/") ? path : "/" + path) : currentRoute();
+  // The in-tab build is only a root Next.js app's: another stack shows nothing until its dev
+  // server is up, and the last in-tab build may be another project's. Wait for the server.
+  if (getState().lane !== "turbo" && (linux.devKind() !== "next" || linux.devWorkdir())) {
+    for (let waited = 0; getState().lane !== "turbo" && waited < 60_000; waited += 500) await sleep(500);
+    if (getState().lane !== "turbo") return "The dev server is still starting. Check again in a minute.";
+  }
   if (getState().lane === "turbo") {
     const before = (await nextLog()).split("\n").length;
     const t0 = performance.now();
