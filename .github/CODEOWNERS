@@ -1,0 +1,5 @@
+# Workflow and repository-security changes need the owner's review.
+/.github/CODEOWNERS @luigiplr
+/.github/workflows/ @luigiplr
+/.github/actions-security.md @luigiplr
+/scripts/actions-security.test.mjs @luigiplr
