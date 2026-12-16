@@ -9,6 +9,12 @@ variable "primary_domain" {
   default     = ""
 }
 
+variable "google_site_verification" {
+  description = "The token Google Search Console shows for a Domain property (after google-site-verification=). Empty: no record."
+  type        = string
+  default     = ""
+}
+
 variable "redirect_domains" {
   description = "Domains that redirect to the primary domain. e.g. vøid.dev, v0id.build. Write IDNs in Unicode, as Cloudflare stores them."
   type        = list(string)

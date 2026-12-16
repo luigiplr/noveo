@@ -15,6 +15,10 @@ terraform output nameservers                     # set these at your registrar f
 
 The Worker must exist before its custom domains: deploy once with `pnpm deploy`, then apply.
 
+`google.tf` keeps the TXT record that proves the primary domain to Google Search Console. Add the
+Domain property once in Search Console, which shows the token, and set `google_site_verification`
+in `terraform.tfvars`; left empty, there's no record.
+
 `assets.tf` is the asset host: the R2 bucket `noveo-assets` on `assets.noveo.dev`, a Cache Rule
 that keeps everything there at the edge for a year (and never a miss), and a response header
 rule for CORS and `Cross-Origin-Resource-Policy: cross-origin`, which the cross-origin isolated

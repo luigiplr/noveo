@@ -3,3 +3,4 @@ primary_domain   = "exämple.dev"
 redirect_domains = ["example.build"]
 register_domains = ["example.build"]
 ascii_hostnames  = { "exämple.dev" = "xn--exmple-cua.dev" }
+google_site_verification = "" # The token from Search Console › Add property › Domain.
