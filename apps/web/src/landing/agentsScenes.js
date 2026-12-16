@@ -260,6 +260,9 @@ function frame(cam, w, h, fitW, fitH, yaw, pitch, y = 0) {
   cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, y + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
   cam.lookAt(0, y, 0);
   cam.updateProjectionMatrix();
+  // The labels are projected before the frame renders: the camera's world matrix has to be current
+  // now, or reduced motion's one still frame places them with the previous camera.
+  cam.updateMatrixWorld();
 }
 
 /** Who's asking, by mark (opts.marks' order), then the Relay and the tab. The first and last sit

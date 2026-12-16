@@ -880,6 +880,9 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       b.camera.position.set(v.lean[0] * 1.2, 0.1 - v.lean[1] * 0.6, dist);
       b.camera.lookAt(0, 0, 0);
       b.camera.updateProjectionMatrix();
+      // Labels are projected before the frame renders: a current world matrix, or reduced motion's
+      // one still frame places them with the previous camera.
+      b.camera.updateMatrixWorld();
       if (v.labels) {
         // Each label centred under its thing: a mono character is about 0.6em of the label's 11.5px.
         const at = (p, text, op) => { v3.set(...p).project(b.camera); return [((v3.x + 1) / 2) * w - text.length * 3.5, ((1 - v3.y) / 2) * h, op]; };
@@ -917,6 +920,7 @@ export function landingKit({ dpr, reduced, emit, ctx2d }, logos) {
       if (inHero) b.camera.setViewOffset(w, h, w < 720 ? 0 : -w * 0.2, w < 720 ? -h * 0.18 : 0, w, h); else b.camera.clearViewOffset();
       b.camera.lookAt(inHero ? 0 : 0.45, 0.05, 0);
       b.camera.updateProjectionMatrix();
+      b.camera.updateMatrixWorld();
       // The runtime layer's turn: which stack, the one before it, and how far the swap between them is.
       const turn = reduced || t < STACK_FROM ? 0 : Math.floor((t - STACK_FROM) / STACK_EVERY) + 1;
       const swap = turn === 0 ? 1 : Math.min(1, ((t - STACK_FROM) % STACK_EVERY) / STACK_SWAP);
