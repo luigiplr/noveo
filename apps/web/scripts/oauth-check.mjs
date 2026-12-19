@@ -14,7 +14,10 @@ page.on("pageerror", (e) => console.log("  pageerror:", e.message));
 await page.goto(URL_);
 // Optional: exercise the Rust companion for OpenAI and Anthropic instead of the pairing prompt.
 if (process.env.RELAY_TOKEN) await page.evaluate(async (token) => (await import("/src/relay.ts")).saveRelayToken(token), process.env.RELAY_TOKEN);
+// The sign-in callback lives at the origin's root (public/oauth/callback.html), not under /app.
+const CALLBACK = `${new URL(URL_).origin}/oauth/callback`;
 let failed = 0;
+let RELAY = false;
 const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${info ? `: ${info}` : ""}`); if (!ok) failed++; };
 
 /** Starts a sign-in in the page, takes over its popup and sends it back to the callback with a bad code. */
@@ -26,7 +29,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
   const authorize = new URL(w.url());
   const state = stateOf(authorize);
   check(`${name}: popup went to the provider`, !!state, authorize.origin);
-  await w.goto(`${URL_}oauth/callback?code=not-a-real-code&state=${encodeURIComponent(state)}${callbackExtra}`);
+  await w.goto(`${CALLBACK}?code=not-a-real-code&state=${encodeURIComponent(state)}${callbackExtra}`);
   const r = await result;
   return { authorize, r };
 }
@@ -88,6 +91,12 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
   await page.reload();
 }
 
+// A Relay running on this machine pairs with the page on its own (src/relay.ts relayPair), so the
+// relay-only checks below expect the provider's answer whenever one is running, token or not.
+RELAY = !!process.env.RELAY_TOKEN || await page.evaluate(async () => (await import("/src/relay.ts")).relayPair());
+console.log(`info relay: ${RELAY ? "running and paired" : "none"}`);
+
+
 // --- ChatGPT: the agent's Codex sign-in ------------------------------------------------------
 {
   // The agent's sign-in is Codex's (paste back the localhost:1455 address): another sign-in's address is refused.
@@ -105,7 +114,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
     return openAIResponsesFetch("https://chatgpt.com/backend-api/codex/responses", { method: "POST", headers: { authorization: "Bearer invalid-oauth-probe", "content-type": "application/json", "chatgpt-account-id": "not-sent" }, body: "{}" })
       .then((r) => ({ status: r.status }), (e) => ({ error: String(e?.message ?? e) }));
   });
-  check("openai: Codex protocol uses the available relay", process.env.RELAY_TOKEN ? responses.status === 401 : /Install Noveo Relay/i.test(responses.error ?? ""), JSON.stringify(responses));
+  check("openai: Codex protocol uses the available relay", RELAY ? responses.status === 401 : /Install Noveo Relay/i.test(responses.error ?? ""), JSON.stringify(responses));
 }
 
 
@@ -118,7 +127,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
     return anthropic.start({ onPaste: ({ url }) => Promise.resolve(`not-a-real-code#${new URL(url).searchParams.get("state")}`) })
       .then(() => ({ ok: true }), (e) => ({ ok: false, error: String(e?.message ?? e) }));
   });
-  check("anthropic oauth: bad code follows the available route", !result.ok && (process.env.RELAY_TOKEN ? /invalid_grant/i.test(result.error ?? "") : /Install Noveo Relay/i.test(result.error ?? "")), result.error ?? "");
+  check("anthropic oauth: bad code follows the available route", !result.ok && (RELAY ? /invalid_grant/i.test(result.error ?? "") : /Install Noveo Relay/i.test(result.error ?? "")), result.error ?? "");
   const mismatch = await page.evaluate(async () => {
     const { exchange } = await import("/src/ui/oauth/anthropicOAuth.ts");
     return exchange("anything#wrong-state", "expected-state").then(() => "accepted", (e) => String(e?.message ?? e));
@@ -135,7 +144,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
 // --- OpenRouter: no client id, a code for a key -------------------------------------------
 {
   const u = new URL(await page.evaluate(async () => (await import("/src/ui/oauth/openrouter.ts")).authorizeUrl("s1", "v".repeat(43))));
-  check("openrouter: authorize URL", u.origin + u.pathname === "https://openrouter.ai/auth" && u.searchParams.get("callback_url") === `${URL_}oauth/callback` && u.searchParams.get("code_challenge_method") === "S256" && (u.searchParams.get("code_challenge") ?? "").length === 43 && u.searchParams.get("state") === "s1", u.search);
+  check("openrouter: authorize URL", u.origin + u.pathname === "https://openrouter.ai/auth" && u.searchParams.get("callback_url") === CALLBACK && u.searchParams.get("code_challenge_method") === "S256" && (u.searchParams.get("code_challenge") ?? "").length === 43 && u.searchParams.get("state") === "s1", u.search);
   const { r } = await popupWithBadCode(
     "openrouter",
     async () => (await import("/src/ui/oauth/openrouter.ts")).openrouter.start(),
@@ -185,7 +194,7 @@ async function popupWithBadCode(name, startExpr, stateOf, callbackExtra = "") {
 // --- Pollinations: code grant with PKCE, no app key -------------------------------------
 {
   const u = new URL(await page.evaluate(async () => (await import("/src/ui/oauth/pollinations.ts")).pollinationsClient.authorizeUrl("s2", "v".repeat(43), "profile usage", { client_id: "" })));
-  check("pollinations: authorize URL", u.origin + u.pathname === "https://enter.pollinations.ai/authorize" && !u.searchParams.has("client_id") && u.searchParams.get("code_challenge_method") === "S256" && u.searchParams.get("redirect_uri") === `${URL_}oauth/callback`, u.search);
+  check("pollinations: authorize URL", u.origin + u.pathname === "https://enter.pollinations.ai/authorize" && !u.searchParams.has("client_id") && u.searchParams.get("code_challenge_method") === "S256" && u.searchParams.get("redirect_uri") === CALLBACK, u.search);
   const { r } = await popupWithBadCode("pollinations", async () => (await import("/src/ui/oauth/pollinations.ts")).pollinations.start(), (a) => a.searchParams.get("state"));
   check("pollinations: callback relayed, bad code refused", !r.ok && /code unknown|invalid/i.test(r.e), r.e);
 }
