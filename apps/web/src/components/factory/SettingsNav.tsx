@@ -48,7 +48,7 @@ function RailTab({ value, icon, label, detail, dot }: { value: Section; icon: st
         "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs dark:data-[state=active]:bg-accent",
       )}
     >
-      <ProviderIcon id={icon} className="size-3.5" />
+      <ProviderIcon id={icon} className="size-3.5" decorative />
       <span className="min-w-0 flex-1 truncate">
         {label}
         {detail && <span className="text-muted-foreground"> · {detail}</span>}

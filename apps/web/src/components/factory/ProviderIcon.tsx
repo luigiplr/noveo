@@ -73,11 +73,12 @@ const GLYPHS: Record<string, LucideIcon> = {
   billing: WalletCards,
 };
 
-export function ProviderIcon({ id, className }: { id: string; className?: string }) {
+/** `decorative`: its name is written beside it, so a screen reader hears it once. */
+export function ProviderIcon({ id, className, decorative }: { id: string; className?: string; decorative?: boolean }) {
   const logo = LOGOS[id] ?? oauthOf(id)?.logo;
   if (logo)
     return (
-      <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0 fill-current", className)} role="img" aria-label={logo.title}>
+      <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0 fill-current", className)} {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": logo.title })}>
         <path d={logo.path} />
       </svg>
     );

@@ -14,6 +14,7 @@
     "bench:speed": "pnpm --filter @noveo/web bench:speed",
     "e2e": "pnpm --filter @noveo/web e2e",
     "disk:bake": "pnpm --filter @noveo/web disk:bake",
+    "catalogue:bake": "pnpm --filter @noveo/web catalogue:bake",
     "disk:split": "pnpm --filter @noveo/web disk:split",
     "skills:install": "pnpm --filter @noveo/guest skills:install",
     "migrate:local": "node scripts/move-local-state.mjs",

@@ -1,15 +1,14 @@
-// Aperture lists the current Claude models under its own spelling. These are the ids it
-// answers with, so libfx sees the model it asked for. Every other model is listed as it is.
-export const APERTURE_CLAUDE: Array<[listed: string, id: string]> = [
-  ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5"],
-  ["claude-opus-5-5", "anthropic/claude-opus-5.5"],
-  ["claude-haiku-5-5", "anthropic/claude-haiku-5.5"],
-  ["claude-fable-5-2", "anthropic/claude-fable-5.2"],
-];
+// Aperture can list one Claude model twice: as claude-sonnet-5-5 and as anthropic/claude-sonnet-5.5.
+// The second is the id it answers with, so that one is offered. A model listed only as
+// claude-opus-5-6 stays that way: Aperture has no route for a spelling it doesn't list.
 
-/** Aperture's list as it's offered: the Claude models first, by the ids it answers with, then the rest. */
+/** The id Aperture answers with for a Claude model it lists by its bare name. */
+const answersAs = (id: string) => (id.startsWith("claude-") ? `anthropic/${id.replace(/-(\d+)-(\d{1,2})$/, "-$1.$2")}` : id);
+
+/** Aperture's list as it's offered: the Claude models first, each once, then the rest. */
 export function apertureModelIds(listed: string[]): string[] {
-  const claude = APERTURE_CLAUDE.filter(([l]) => listed.includes(l)).map(([, id]) => id);
-  const rest = listed.filter((x) => !APERTURE_CLAUDE.some(([l]) => l === x));
-  return [...new Set([...claude, ...rest])];
+  const all = new Set(listed);
+  const ids = [...new Set(listed.map((id) => (all.has(answersAs(id)) ? answersAs(id) : id)))];
+  const isClaude = (id: string) => /^(anthropic\/)?claude-/.test(id);
+  return [...ids.filter(isClaude), ...ids.filter((id) => !isClaude(id))];
 }

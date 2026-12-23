@@ -15,7 +15,7 @@
 // variable. A token is current when the CLI starts: one that expires while it runs needs a restart.
 import { guestExec } from "@/linux";
 import { PI_SIGNINS } from "./guestScripts";
-import { configFor } from "@/ui/settings";
+import { configFor, fromPreset } from "@/ui/settings";
 import { knownModels } from "@/ui/modelList";
 import { OAUTH_PROVIDERS, type OAuthProvider } from "@/ui/oauth";
 
@@ -38,7 +38,7 @@ const providerId = (p: OAuthProvider) => `noveo-${short(p)}`;
 function modelsOf(p: OAuthProvider): string[] {
   const cfg = configFor(p.id);
   const ids = knownModels(cfg);
-  return ids?.length ? ids : [p.defaultModel].filter(Boolean);
+  return ids?.length ? ids : [fromPreset(p.id).model].filter(Boolean);
 }
 
 /** Each sign-in's token and headers, read now. A sign-in that can't give one is left out. */

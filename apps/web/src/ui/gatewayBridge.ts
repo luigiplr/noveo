@@ -10,6 +10,8 @@ import { anthropicMessagesFetch } from "./oauth/anthropicMessages";
 import { oauthOf } from "./oauth";
 import { listModels } from "./modelList";
 import { latestModels, modelLabel } from "./modelNames";
+import { getCatalogue } from "./catalogue";
+import { newestFirst } from "./modelCatalogue";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- untrusted wire JSON in two protocols, read defensively (?., String(), typeof) where used
 type Json = Record<string, any>;
@@ -253,7 +255,7 @@ export function bridgeFetch(s: ModelSettings): typeof fetch {
     }
     if (s.model.trim() && !ids.includes(s.model.trim())) ids.unshift(s.model.trim());
     // As the Chat's menu orders them: the newest of each family, most capable first, then the older ones.
-    const { latest, older } = latestModels(ids);
+    const { latest, older } = latestModels(newestFirst(ids, getCatalogue()));
     const hints = new Map(latest.map((m) => [m.id, m.hint ?? ""]));
     const data = [...latest.map((m) => m.id), ...older].slice(0, 400).map((id) => ({
       id, object: "model", created: 0, released: 0, owned_by: s.preset, name: modelLabel(id), description: hints.get(id) ?? "",

@@ -17,7 +17,9 @@ let lists: Lists = (() => {
 })();
 const listeners = new Set<() => void>();
 /** Sources already asked this page load (a request in flight or done), so the composer asks once. */
-const asked = new Map<string, Promise<string[]>>();
+const asked = new Map<string, { at: number; ids: Promise<string[]> }>();
+/** How long a list counts as current, so a tab left open finds new models too. */
+const FRESH_MS = 60 * 60 * 1000;
 
 function remember(key: string, ids: string[]) {
   lists = { ...lists, [key]: ids };
@@ -42,7 +44,7 @@ export async function listModels(s: ModelSettings): Promise<string[]> {
   }
   const key = keyOf(s);
   if (ids.length) remember(key, ids);
-  asked.set(key, Promise.resolve(ids));
+  asked.set(key, { at: Date.now(), ids: Promise.resolve(ids) });
   return ids;
 }
 
@@ -62,17 +64,17 @@ function setFailed(key: string, on: boolean) {
 /** How long a source has to answer before the menu stops saying it's loading (a late answer still counts). */
 const ANSWER_MS = 20_000;
 
-/** Loads the list once per page load, quietly: a failure keeps the last list (or none) and lets a later mount ask again. */
+/** Loads the list once an hour, quietly: a failure keeps the last list (or none) and lets a later mount ask again. */
 function ensure(s: ModelSettings) {
   const key = keyOf(s);
-  if (asked.has(key)) return;
+  if (Date.now() - (asked.get(key)?.at ?? 0) < FRESH_MS) return;
   setFailed(key, false);
   const late = setTimeout(() => setFailed(key, true), ANSWER_MS);
   const p = listModels(s).then(
     (ids) => { clearTimeout(late); setFailed(key, !ids.length); return ids; },
     () => { clearTimeout(late); asked.delete(key); setFailed(key, true); return lists[key] ?? []; },
   );
-  asked.set(key, p);
+  asked.set(key, { at: Date.now(), ids: p });
 }
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));

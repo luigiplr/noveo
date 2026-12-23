@@ -11,6 +11,7 @@
     "preview": "wrangler dev",
     "og": "node scripts/og-image.mjs",
     "disk:bake": "node scripts/bake-disk.mjs",
+    "catalogue:bake": "node scripts/bake-catalogue.mjs",
     "disk:split": "node scripts/split-disk.mjs",
     "frameworks:live": "node scripts/frameworks-live.mjs",
     "skills:install": "pnpm --filter @noveo/guest skills:install",

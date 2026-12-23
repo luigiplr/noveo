@@ -3,6 +3,8 @@ import { PRO_LIVE } from "@/account/session";
 import { repairBaseUrl } from "./baseUrl";
 import { OAUTH_PROVIDERS, oauthOf, type OAuthId } from "./oauth";
 import { modelFetch, type SavedModelNetwork } from "./modelNetwork";
+import { getCatalogue } from "./catalogue";
+import { newerVersion } from "./modelCatalogue";
 export { setRelayUp } from "./modelNetwork";
 
 // Where model calls go: an OpenAI-compatible base URL, an optional key, custom headers
@@ -155,9 +157,24 @@ export function addPreset(p: Preset): () => void {
   return () => { const i = PRESETS.indexOf(p); if (i >= 0) PRESETS.splice(i, 1); };
 }
 
+/**
+ * Whose models each source has, by models.dev's ids. Not Aperture: what it can run depends on the
+ * providers its tailnet pays for. Not ChatGPT or Noveo credits: their plans say which models.
+ */
+const CATALOGUED: Partial<Record<PresetId, string>> = {
+  openai: "openai", anthropic: "anthropic", "oauth-anthropic": "anthropic", google: "google", xai: "xai",
+  moonshot: "moonshotai", deepseek: "deepseek", mistral: "mistral", groq: "groq",
+  openrouter: "openrouter", "oauth-openrouter": "openrouter", gateway: "vercel", "oauth-vercel": "vercel",
+};
+/** The model a source starts on: its preset's, or a newer version of the same one once that's out. */
+function defaultModel(p: Preset) {
+  const provider = CATALOGUED[p.id];
+  return provider ? newerVersion(p.model, getCatalogue(), provider) : p.model;
+}
+
 export function fromPreset(id: PresetId, keep?: Partial<ModelSettings>): ModelSettings {
   const p = presetOf(id);
-  return { preset: id, baseUrl: p.baseUrl(), apiKey: keep?.apiKey ?? "", headers: keep?.headers ?? [], model: p.model };
+  return { preset: id, baseUrl: p.baseUrl(), apiKey: keep?.apiKey ?? "", headers: keep?.headers ?? [], model: defaultModel(p) };
 }
 
 const KEY = "factory.modelSettings.v1";
@@ -218,6 +235,7 @@ function configs(): Configs {
   try { return JSON.parse(localStorage.getItem(CONFIGS) ?? "{}") as Configs; } catch { return {}; }
 }
 export function saveProviderConfig(s: ModelSettings) {
+  s = { ...s, baseUrl: repairBaseUrl(s.baseUrl) };
   try { localStorage.setItem(CONFIGS, JSON.stringify({ ...configs(), [s.preset]: s })); } catch {}
 }
 /** Drops a provider's saved key, URL and headers (Remove on the AI providers page). */
@@ -228,7 +246,8 @@ export function forgetProviderConfig(id: PresetId) {
 /** The provider's saved settings, or its preset's defaults. */
 export function configFor(id: PresetId): ModelSettings {
   const saved = configs()[id];
-  if (saved && saved.preset === id) return id === "aperture" ? { ...saved, baseUrl: apertureBase(saved.baseUrl) } : saved;
+  // Repaired on the way out too: one saved while another provider was in use was kept as typed.
+  if (saved && saved.preset === id) return { ...saved, baseUrl: repairBaseUrl(id === "aperture" ? apertureBase(saved.baseUrl) : saved.baseUrl) };
   return fromPreset(id);
 }
 /** Whether a provider has what it needs saved (a key, or nothing to need). */

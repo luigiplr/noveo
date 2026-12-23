@@ -9,11 +9,13 @@ import ChevronRight from "lucide-react/icons/chevron-right";
 import Plus from "lucide-react/icons/plus";
 import Users from "lucide-react/icons/users";
 import { getState, updateSettings, useFactory } from "@/ui/factory";
-import { configFor, isConfigured, latestModels, modelLabel, presetOf, PRESETS, saveProviderConfig, type ModelSettings } from "@/ui/settings";
+import { configFor, fromPreset, isConfigured, latestModels, modelLabel, presetOf, PRESETS, saveProviderConfig, type ModelSettings } from "@/ui/settings";
 import { useModelLists, useModelListsFailed } from "@/ui/modelList";
 import { LAB_ORDER, labLabel, labOf, type Lab } from "@/ui/modelLabs";
 import { pushRecentModel, useRecentModels } from "@/ui/recentModels";
 import { formatUsd } from "@/ui/prices";
+import { refreshCatalogue, useCatalogue } from "@/ui/catalogue";
+import { newestFirst, newestPicks, type Catalogue } from "@/ui/modelCatalogue";
 import { onOwnersAi, useCollab, chooseOwnerAi } from "@/collab/session";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
@@ -24,7 +26,6 @@ import { ModelsPicture } from "./ModelsPicture";
 import { cn } from "@/ui/utils";
 import { ProviderIcon } from "../ProviderIcon";
 import { OwnersModel } from "../collab/ChatBits";
-import { APERTURE_CLAUDE } from "@/ui/apertureModels";
 import { setupOf } from "./Setup";
 import { CliModels, cliModelLabel, useHarness } from "../harness/HarnessMenu";
 import { isCli } from "@/harness/catalog";
@@ -42,25 +43,20 @@ function readySources(current: ModelSettings): ModelSettings[] {
   return current.unset ? others : [current, ...others];
 }
 
-/** A source's models: its loaded list (with the model it is set to), else that model and its default. */
+/** A source's models: its loaded list (with the model it is set to), else that model, else its default. */
 function modelsOf(s: ModelSettings, fetched: string[] | null): string[] {
   if (fetched?.length) return fetched.includes(s.model) || !s.model ? fetched : [s.model, ...fetched];
-  // Aperture's Claude models until its own list comes in.
-  const fallback = s.preset === "aperture" ? APERTURE_CLAUDE.map(([, id]) => id) : [presetOf(s.preset).model];
-  return [...new Set([s.model, ...fallback].filter(Boolean))];
+  return [s.model || fromPreset(s.preset).model].filter(Boolean);
 }
 
-/** Newest first by the numbers in the name (gpt-6.3 before gpt-5), as a list's own order says nothing. */
-const newestFirst = (ids: string[]) => [...ids].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-
 /** A long list's top picks: Claude's newest of each family, then the two newest of each other lab. */
-function topPicks(ids: string[]): string[] {
+function topPicks(ids: string[], catalogue: Catalogue): string[] {
   const out: string[] = [];
   for (const lab of LAB_ORDER) {
     if (lab === "other") continue;
     const mine = ids.filter((id) => labOf(id) === lab);
     if (!mine.length) continue;
-    out.push(...(lab === "anthropic" ? latestModels(mine).latest.slice(0, 3).map((m) => m.id) : newestFirst(mine).slice(0, 2)));
+    out.push(...(lab === "anthropic" ? latestModels(mine).latest.slice(0, 3).map((m) => m.id) : newestPicks(mine, catalogue, 2)));
   }
   return out;
 }
@@ -95,6 +91,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   // With a CLI running the chat (the harness picker beside this), its models show here instead.
   const harness = useHarness();
   const recent = useRecentModels();
+  const catalogue = useCatalogue();
   // Read while the menu is open: sign-ins and saved keys change in Settings, which is closed by then.
   const configs = useMemo(() => (open ? readySources(settings) : []), [open, settings]);
   const lists = useModelLists(configs);
@@ -106,6 +103,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   const close = () => { onOpenChange(false); focusComposer(); };
   const openChange = (o: boolean) => {
     onOpenChange(o);
+    if (o) void refreshCatalogue();
     if (o) { setQ(""); setView(settings.unset ? null : settings.preset); setLab(null); setStep(narrow ? "sources" : "models"); }
   };
   // A model from another source switches to that source, as Settings would.
@@ -149,7 +147,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
   // The chosen source's models: a short list as it is, a long one as top picks and then by lab.
   const models = (source: Source) => {
     if (source.ids.length <= BIG) {
-      const { latest, older } = latestModels(source.ids);
+      const { latest, older } = latestModels(newestFirst(source.ids, catalogue));
       return (
         <>
           <CommandGroup heading="Models">{latest.map((m) => modelRow(source, m.id, m.hint))}</CommandGroup>
@@ -161,14 +159,14 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
       return (
         <CommandGroup>
           <CommandItem value="__labs" onSelect={() => setLab(null)} className="gap-2 text-muted-foreground"><ChevronLeft className="size-3.5" /> {labLabel(lab)}</CommandItem>
-          {newestFirst(source.ids.filter((id) => labOf(id) === lab)).map((id) => modelRow(source, id))}
+          {newestFirst(source.ids.filter((id) => labOf(id) === lab), catalogue).map((id) => modelRow(source, id))}
         </CommandGroup>
       );
     }
     const labs = LAB_ORDER.map((l) => ({ l, n: source.ids.filter((id) => labOf(id) === l).length })).filter((x) => x.n);
     return (
       <>
-        <CommandGroup heading="Top picks">{topPicks(source.ids).map((id) => modelRow(source, id, undefined, labLabel(labOf(id))))}</CommandGroup>
+        <CommandGroup heading="Top picks">{topPicks(source.ids, catalogue).map((id) => modelRow(source, id, undefined, labLabel(labOf(id))))}</CommandGroup>
         <CommandGroup heading="By lab">
           {labs.map(({ l, n }) => (
             <CommandItem key={l} value={`__lab ${l}`} onSelect={() => setLab(l)} className="gap-2.5">
@@ -215,7 +213,7 @@ export function ModelMenu({ open, onOpenChange, onOpenSettings }: { open: boolea
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className={cn("p-0", isCli(harness.current) ? "w-[min(18rem,calc(100vw-1.5rem))]" : "w-[min(36rem,calc(100vw-1.5rem))]")} onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
+      <PopoverContent side="top" align="start" collisionPadding={12} className={cn("p-0", isCli(harness.current) ? "w-[min(18rem,calc(100vw-1.5rem))]" : "w-[min(36rem,calc(100vw-1.5rem))]")} onCloseAutoFocus={(e) => { e.preventDefault(); focusComposer(); }}>
         {isCli(harness.current) ? (
           <CliModels id={harness.current} onPick={close} onOpenSettings={() => { onOpenChange(false); onOpenSettings(); }} />
         ) : sources.length === 0 ? (

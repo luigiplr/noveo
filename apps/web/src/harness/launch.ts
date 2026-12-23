@@ -12,6 +12,9 @@ import { sealLaunch } from "@/guestSecrets";
 import { GUEST_BUN } from "@/guestBun";
 import { configFor, isConfigured, presetOf, type PresetId } from "@/ui/settings";
 import { oauthOf } from "@/ui/oauth";
+import { getCatalogue } from "@/ui/catalogue";
+import { newerVersion, newestFirst } from "@/ui/modelCatalogue";
+import { modelLabel } from "@/ui/modelNames";
 import { CLIS, connectName, type CliId } from "./catalog";
 import { anthropicBase, configuredGateway, gatewayKey, gatewayWith, type Gateway } from "./gateways";
 import { cliBin, ensureTools, prepareCli } from "./install";
@@ -57,18 +60,33 @@ function gatewayClaude(g: Gateway, model: string) {
 }
 /** A gateway's models for Codex: its newest GPT models, then its newest Claude ones. */
 function gatewayGpt(g: Gateway) {
-  const newest = (ids: string[]) => [...ids].filter((m) => !m.endsWith("-fast")).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  const newest = (ids: string[]) => newestFirst(ids.filter((m) => !m.endsWith("-fast")), getCatalogue());
   const gpt = newest(g.openai.filter((m) => !/claude/i.test(m))).slice(0, 5);
   const claude = newest(g.openai.filter((m) => /claude/i.test(m))).slice(0, 3);
   return [...gpt, ...claude];
+}
+
+/**
+ * Claude Code's models: the newest version of each in the catalogue (or the one written there,
+ * where a gateway doesn't have the newer yet), and an older one the person picked.
+ */
+function claudeModels(has: (id: string) => boolean) {
+  const { models } = CLIS.claude;
+  const offered = models.flatMap((m) => {
+    const id = [newerVersion(m.id, getCatalogue(), "anthropic"), m.id].find(has);
+    return id ? [{ ...m, id, label: modelLabel(id) }] : [];
+  });
+  const picked = harnessState().model.claude;
+  if (picked && has(picked) && !offered.some((m) => m.id === picked)) offered.push({ id: picked, label: modelLabel(picked), note: "Older" });
+  return offered;
 }
 
 /** The models to offer for a CLI, by how it would run. */
 export function modelsFor(id: CliId): { id: string; label: string; note: string }[] {
   const c = CLIS[id];
   const r = routeFor(id);
+  if (id === "claude") return claudeModels((m) => r?.via !== "gateway" || !!gatewayClaude(r.gateway, m));
   if (r?.via !== "gateway") return c.models;
-  if (id === "claude") return c.models.filter((m) => gatewayClaude(r.gateway, m.id));
   if (id === "codex") return gatewayGpt(r.gateway).map((m) => ({ id: m, label: m, note: r.gateway.name }));
   return c.models;
 }

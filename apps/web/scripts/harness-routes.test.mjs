@@ -21,6 +21,7 @@ const stubs = new Map(Object.entries({
     export const presetOf = (id) => ({ label: id === "aperture" ? "Tailscale Aperture" : id === "gateway" ? "Vercel AI Gateway" : id });
     export const headerRecord = () => ({});
   `,
+  "@/ui/catalogue": `export const getCatalogue = () => globalThis.__catalogue ?? {};`,
   "@/ui/oauth": `export const oauthOf = () => null;`,
   "./install": `
     export const cliBin = () => "/bin/cli";
@@ -40,9 +41,11 @@ const stubs = new Map(Object.entries({
 }));
 
 const realTsImports = new Set(["./catalog", "./gateways", "./guestScripts", "./piModels"]);
+const realUi = new Set(["@/ui/modelCatalogue", "@/ui/modelNames"]);
 registerHooks({
   resolve(specifier, context, next) {
     if (stubs.has(specifier)) return { url: `noveo-test:${specifier}`, shortCircuit: true };
+    if (realUi.has(specifier)) return next(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context);
     return next(realTsImports.has(specifier) ? `${specifier}.ts` : specifier, context);
   },
   load(url, context, next) {
@@ -54,7 +57,7 @@ registerHooks({
 
 globalThis.location = new URL("https://noveo.test/app");
 globalThis.__APERTURE_HOST__ = "";
-const { launchFor, routeFor } = await import("../src/harness/launch.ts");
+const { launchFor, modelsFor, routeFor, startModel } = await import("../src/harness/launch.ts");
 
 const source = (preset, baseUrl, apiKey = "") => ({ preset, baseUrl, apiKey, headers: [], model: "" });
 function setup({ active = source("openai", "https://api.openai.com/v1"), configs = {}, detected = [], apertureHost = "" } = {}) {
@@ -114,4 +117,35 @@ test("invalid or incomplete gateway settings do not become routes", () => {
     setup({ active });
     assert.equal(routeFor("pi"), null);
   }
+});
+
+const claude = (family, released) => ({ released, family: `claude-${family}` });
+const CATALOGUE = { anthropic: {
+  "claude-opus-5-5": claude("opus", "2026-09-28"), "claude-opus-5-6": claude("opus", "2026-12-21"),
+  "claude-sonnet-5-5": claude("sonnet", "2026-09-28"), "claude-sonnet-5-6": claude("sonnet", "2026-12-21"),
+  "claude-haiku-5-5": claude("haiku", "2026-10-15"),
+} };
+
+test("Claude Code offers each model's newest version, and starts on it", (t) => {
+  globalThis.__catalogue = CATALOGUE;
+  t.after(() => { delete globalThis.__catalogue; });
+  setup({ configs: { anthropic: source("anthropic", "https://api.anthropic.com/v1/", "k") } });
+  assert.deepEqual(modelsFor("claude").map((m) => m.label), ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"]);
+  assert.equal(startModel("claude"), "claude-opus-5-6");
+});
+
+test("Claude Code keeps an older model someone picked", (t) => {
+  globalThis.__catalogue = CATALOGUE;
+  t.after(() => { delete globalThis.__catalogue; });
+  setup({ configs: { anthropic: source("anthropic", "https://api.anthropic.com/v1/", "k") } });
+  globalThis.__harnessState.model.claude = "claude-sonnet-5-5";
+  assert.equal(startModel("claude"), "claude-sonnet-5-5");
+  assert.equal(modelsFor("claude").at(-1).note, "Older");
+});
+
+test("a gateway without the newest version yet still offers the one it has", (t) => {
+  globalThis.__catalogue = CATALOGUE;
+  t.after(() => { delete globalThis.__catalogue; });
+  setup({ detected: [{ preset: "aperture", name: "Tailscale Aperture", base: "https://aperture.example.ts.net/v1", key: "", anthropic: ["anthropic/claude-opus-5.6", "claude-sonnet-5-5"], openai: [] }] });
+  assert.deepEqual(modelsFor("claude").map((m) => m.id), ["claude-opus-5-6", "claude-sonnet-5-5"]);
 });
