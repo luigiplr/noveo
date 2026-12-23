@@ -12,18 +12,48 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // A site's images from elsewhere (Gravatar's avatars, a post's pictures): the page is
   // cross-origin isolated, so an image without a CORP header is refused. Asked for with CORS,
-  // one from a server that allows it (Gravatar does) comes through; any other stays as it was.
+  // one from a server that allows it (Gravatar does) comes through, with the header added; any
+  // other stays as it was.
   if (url.origin !== self.location.origin) {
     if (event.request.destination === "image" && event.request.mode === "no-cors" && /^https?:$/.test(url.protocol)) {
-      event.respondWith(fetch(url.href, { mode: "cors", credentials: "omit" }).catch(() => fetch(event.request)));
+      event.respondWith(fetch(url.href, { mode: "cors", credentials: "omit" }).then(readable).catch(() => fetch(event.request)));
     }
     return;
   }
   if (!url.pathname.startsWith(SITE)) return;
   const project = url.pathname.slice(SITE.length).split("/")[0];
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(project)) return;
-  event.respondWith(forward(project, event.request).catch((e) => plain(500, `WordPress couldn't answer this page: ${String(e && e.message || e).replace(/[<&]/g, "")}`)));
+  event.respondWith(answer(event, project).catch((e) => plain(500, `WordPress couldn't answer this page: ${String(e && e.message || e).replace(/[<&]/g, "")}`)));
 });
+
+/** A response this origin may read, as one its isolated pages may show. */
+function readable(r) {
+  const headers = new Headers(r.headers);
+  headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers });
+}
+
+// The block editor's canvas (src/mu-plugin.ts): the HTML of the blob: address after the #, in a
+// page this Service Worker answers for. Only this origin's own blobs.
+const FRAME = `<!doctype html><script>(function () {
+  var url = location.hash.slice(1), x = new XMLHttpRequest();
+  document.currentScript.remove();
+  if (url.indexOf("blob:" + location.origin + "/") !== 0) return;
+  x.open("GET", url, false);
+  x.send();
+  document.write(x.responseText);
+})()</script>`;
+
+async function answer(event, project) {
+  if (new URL(event.request.url).pathname === `${SITE}${project}/noveo-frame`) {
+    return new Response(FRAME, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": ANCESTORS, ...COMMON } });
+  }
+  // WordPress calling its own site: PHP is busy making this very call, so it can't be answered.
+  // Refused now, or both would wait until WordPress gives up.
+  const from = event.clientId ? await self.clients.get(event.clientId) : undefined;
+  if (from && from.type === "worker" && /php-worker/.test(from.url)) return plain(503, "WordPress can't call its own site here.");
+  return forward(project, event.request);
+}
 
 async function hostOf(project) {
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -74,6 +104,9 @@ async function forward(project, request) {
     // own (and the host page says who may frame it), but frame-ancestors checks every ancestor,
     // Noveo included: drop them.
     if (key === "x-frame-options") continue;
+    // The block editor asks for isolation of its own, which cuts its page off from the host's (the
+    // address and what Noveo's agent reads come from there). Without it, PHP resizes uploads, not the tab.
+    if (key === "document-isolation-policy") continue;
     for (let v of values) {
       if (key === "content-security-policy") v = v.split(";").filter((d) => !/^\s*frame-ancestors\b/i.test(d)).join(";").trim();
       if (!v) continue;

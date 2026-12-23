@@ -171,6 +171,9 @@ export async function screenshot(d: Document, opts: { fetchFn?: (url: string) =>
     width: w.innerWidth,
     height: full ? Math.min(Math.max(d.documentElement.scrollHeight, w.innerHeight), opts.maxHeight!) : w.innerHeight,
     scale: 1,
+    // How long one image or font may hold it up (30 s by default, which WordPress's editor always
+    // reached). The page has settled by now: what hasn't loaded is left out.
+    timeout: 3000,
     ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}),
     backgroundColor: (d.body && opaque(w.getComputedStyle(d.body).backgroundColor)) ?? opaque(w.getComputedStyle(d.documentElement).backgroundColor) ?? "#fff",
     // The visible viewport, like a window screenshot: shift the clone by the scroll offset.

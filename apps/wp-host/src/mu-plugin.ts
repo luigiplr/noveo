@@ -15,6 +15,9 @@
 //   (wp-includes/certificates/ca-bundle.crt). Here every TLS connection is ended in the worker
 //   with a certificate signed for this boot only, which only the host's bundle trusts:
 //   /internal/shared/ca-bundle.crt, the one PHP's openssl.cafile and curl.cainfo point at.
+// - The block editor puts its canvas in a frame with a blob: address, whose requests Chrome doesn't
+//   give the Service Worker: the canvas's styles came back as 404s. The frame opens at the site's
+//   own noveo-frame address instead (public/sw.js answers it), which writes the same HTML.
 //
 // Pure: scripts and tests import it as is.
 
@@ -47,6 +50,21 @@ add_action('wp_dashboard_setup', function () {
   remove_meta_box('dashboard_primary', 'dashboard', 'side');
 }, 99);
 add_action('admin_init', function () { remove_action('welcome_panel', 'wp_welcome_panel'); });
+
+add_action('admin_print_scripts', function () {
+  $frame = wp_json_encode(home_url('/noveo-frame#'));
+  echo "<script>(function (frame) {
+  var create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+  URL.createObjectURL = function (o) {
+    var url = create.call(URL, o);
+    return o instanceof Blob && o.type === 'text/html' ? frame + url : url;
+  };
+  URL.revokeObjectURL = function (url) {
+    url = String(url);
+    revoke.call(URL, url.indexOf(frame) === 0 ? url.slice(frame.length) : url);
+  };
+})($frame);</script>";
+}, 0);
 `;
 
 /** Runs the cron events that are due, as wp-cron.php would, without a loopback request. */

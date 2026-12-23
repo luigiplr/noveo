@@ -132,7 +132,9 @@ export function openSite(project: string, settings: WpSettings, activate?: { plu
     if (want?.project === project) set({ phase: "error", error: e.message });
     throw e;
   });
-  opening = run.finally(() => { if (opening === run) opening = null; });
+  // The caller gets the error from `run`; those waiting on `opening` find out from the phase.
+  const settled: Promise<void> = run.catch(() => {}).finally(() => { if (opening === settled) opening = null; });
+  opening = settled;
   return run;
 }
 

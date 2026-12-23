@@ -327,11 +327,27 @@ async function forget(project: string) {
   await sites.removeEntry(project, { recursive: true }).catch(() => {});
 }
 
+/** A file served as it is, without PHP. */
+function isStatic(url: string): boolean {
+  const path = decodeURIComponent(new URL(url).pathname).slice(new URL(siteUrl).pathname.length);
+  return !path.endsWith(".php") && !!php?.isFile(`${DOC}${path}`);
+}
+
+// One PHP instance runs the site, and with one, Playground answers a request that overlaps
+// another with a 500 (it doesn't wait). The block editor asks for several things at once: they queue.
+let lastPage: Promise<unknown> = Promise.resolve();
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const mine = lastPage.then(run);
+  lastPage = mine.catch(() => {});
+  return mine;
+}
+
 async function answer(req: SiteRequest): Promise<SiteResponse> {
   if (booting) await booting;
   if (!handler) throw new Error("WordPress isn't running");
   if (req.url.includes("/wp-admin/noveo-database.php")) await adminer();
-  const r = await handler.request({ url: req.url, method: req.method as never, headers: req.headers, body: req.body });
+  const ask = () => handler!.request({ url: req.url, method: req.method as never, headers: req.headers, body: req.body });
+  const r = await (isStatic(req.url) ? ask() : inTurn(ask));
   cronSoon();
   return { status: r.httpStatusCode, headers: r.headers, body: r.bytes, errors: r.errors };
 }

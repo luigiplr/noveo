@@ -30,7 +30,7 @@ import { ADMINER_PATH, LOADER, LOADER_PATH } from "../src/adminer.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PUB = join(here, "../public/wp");
-const PLUGIN = join(here, "../../../wordpress/noveo-connect/noveo-connect.php");
+const PLUGIN = join(here, "../../wp-plugin/noveo-connect/noveo-connect.php");
 const ORIGIN = "https://noveo.dev";
 const CONTENT = "/wordpress/wp-content";
 

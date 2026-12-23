@@ -4,6 +4,7 @@
 //
 // Only code goes this way. The site's own state (database, uploads, what the admin installs)
 // stays in the host; see src/wp/protocol.ts.
+import { markLooked } from "@/projectSaves";
 import { APP_DIR, guestExec } from "@/linux";
 import type { FileEntry } from "./protocol";
 import { hostState, reloadSite, syncFiles } from "./host";
@@ -38,7 +39,7 @@ async function anythingNewer(): Promise<boolean> {
 
 async function scan(): Promise<Map<string, string>> {
   // Touch the mark first: a write during the scan is seen next time, never lost.
-  const r = await sh(`mkdir -p $HOME/.factory && touch ${MARK} && cd ${APP_DIR} && find . ${pruneExpr} -type f -exec stat -c '%s|%y|%n' {} + 2>/dev/null; true`);
+  const r = await sh(`mkdir -p $HOME/.factory && ${markLooked(MARK)} && cd ${APP_DIR} && find . ${pruneExpr} -type f -exec stat -c '%s|%y|%n' {} + 2>/dev/null; true`);
   const out = new Map<string, string>();
   for (const line of dec.decode(r.out).split("\n")) {
     const a = line.indexOf("|"), b = line.indexOf("|", a + 1);
