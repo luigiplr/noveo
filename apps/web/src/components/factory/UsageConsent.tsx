@@ -1,5 +1,5 @@
 // Asks once whether Noveo may record how someone uses the app (src/usage.ts). A small card at the
-// bottom: one line, a link to what it means, Decline and Accept as quiet words. Nothing records
+// bottom (on a phone under the tabs, since the message box is at the bottom there): one line, a link to what it means, Decline and Accept as quiet words. Nothing records
 // until Accept; Settings › General changes the answer later (UsageSetting).
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Mark } from "@/components/factory/Mark";
@@ -26,7 +26,7 @@ export function UsageConsent() {
   }, []);
   if (!ready || choice !== null) return null;
   return (
-    <div role="region" aria-label="Usage recording" className="pointer-events-none fixed inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
+    <div role="region" aria-label="Usage recording" className="pointer-events-none fixed inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 flex justify-center px-4 max-md:top-[calc(env(safe-area-inset-top)+104px)] max-md:bottom-auto">
       <div className="pointer-events-auto flex max-w-[720px] flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border bg-popover py-3 pr-5 pl-4 text-ui text-popover-foreground shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2">
         <p className="flex min-w-0 flex-1 basis-72 items-center gap-3 text-pretty">
           <Mark className="size-4 shrink-0" color />

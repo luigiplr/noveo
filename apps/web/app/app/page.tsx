@@ -8,7 +8,8 @@ const description = "Build Next.js apps and WordPress sites with AI, privately, 
 export const metadata = { alternates: { canonical: "/app" }, openGraph: openGraph(title, description, "/app") };
 
 // The app itself (the factory), at /app; noveo.dev/ is the landing page. A phone or tablet
-// sees a page first that suggests a computer, and can go on from there.
+// sees a page first that suggests a computer, and can go on from there; a browser that can't run it
+// is told what will.
 export default function AppPage() {
   return <DesktopGate><Factory /></DesktopGate>;
 }

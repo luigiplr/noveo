@@ -1,13 +1,16 @@
 "use client";
-// /app on a phone or tablet: a page that says Noveo is made for a computer, over a picture of a
-// phone growing into a desktop (desktopScene.ts), with a link to send over and a way through.
-// The factory doesn't load behind it, so a phone downloads nothing big until the visitor
-// chooses to go on; that choice is remembered in this browser. The pre-paint script in
-// app/layout.tsx holds back the disk download on the same test (PHONE_OK, TOUCH_ONLY).
+// In front of the app (/app and /join): a page for a visitor it wouldn't work for, over a
+// picture of a desktop (desktopScene.ts). A browser that lacks what Noveo runs on, or a window
+// that can't keep files, stops here (src/browserSupport.ts). On a phone or tablet /app says
+// Noveo is made for a computer, with a link to send over and, if the browser can run it, a way
+// through; that choice is remembered in this browser. The factory doesn't load behind the page,
+// so nothing big is downloaded. The pre-paint script in app/layout.tsx holds back the disk
+// download on the same tests (PHONE_OK, TOUCH_ONLY, JSPI).
 import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { browserTrouble, type Trouble } from "@/browserSupport";
 
-// The page itself loads only when it shows: the server can't run it, and a computer never needs it.
+// The page itself loads only when it shows: the server can't run it, and most visitors never need it.
 const GatePage = lazy(() => import("./DesktopGatePage"));
 
 /** Set once the visitor goes on anyway. Read by app/layout.tsx's DISK_WARM too. */
@@ -15,35 +18,50 @@ const PHONE_OK = "noveo.phoneOk";
 /** A device whose main pointer is a finger: phones and tablets, not a narrow desktop window. */
 const TOUCH_ONLY = "(hover: none) and (pointer: coarse)";
 
-type Gate = "pending" | "show" | "pass";
+type Gate = { touch: boolean; phoneOk: boolean; trouble: Trouble | null };
 
-function firstGate(): Gate {
+async function look(): Promise<Gate> {
+  const trouble = await browserTrouble();
+  const touch = matchMedia(TOUCH_ONLY).matches;
   try {
-    const q = new URLSearchParams(location.search).get("gate");
-    if (q === "1") return "show"; // to look at it from a computer
+    // To look at each page from a computer that needs none of them.
+    const asked = new URLSearchParams(location.search).get("gate");
+    if (asked === "1") return { touch: true, phoneOk: false, trouble };
+    if (asked === "browser" || asked === "storage") return { touch, phoneOk: false, trouble: asked };
     // Automated browsers (smoke, e2e and ui checks) and anyone who chose to go on.
-    if (navigator.webdriver || localStorage.getItem(PHONE_OK)) return "pass";
-  } catch {}
-  return matchMedia(TOUCH_ONLY).matches ? "show" : "pass";
+    return { touch, phoneOk: navigator.webdriver || !!localStorage.getItem(PHONE_OK), trouble };
+  } catch {
+    return { touch, phoneOk: false, trouble };
+  }
 }
 
 let gate: Gate | null = null;
+let looking = false;
 const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const read = () => (gate ??= firstGate());
+function set(next: Gate) {
+  gate = next;
+  for (const fn of listeners) fn();
+}
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  if (!looking) { looking = true; void look().then(set); }
+  return () => { listeners.delete(fn); };
+};
 
 function letThrough() {
   try { localStorage.setItem(PHONE_OK, "1"); } catch {}
-  gate = "pass";
-  for (const fn of listeners) fn();
+  if (gate) set({ ...gate, phoneOk: true });
 }
 
-/** The factory, or on a touch device the gate in front of it until the visitor goes on. */
-export function DesktopGate({ children }: { children: ReactNode }) {
-  // "pending" on the server and while hydrating: neither the gate nor the factory renders there.
-  const state = useSyncExternalStore(subscribe, read, (): Gate => "pending");
-  if (state === "pending") return null;
-  if (state === "pass") return children;
+/** The factory, or the page in front of it. `phones`: a phone or tablet goes straight in (an invite). */
+export function DesktopGate({ phones = false, children }: { phones?: boolean; children: ReactNode }) {
+  // Null on the server, while hydrating and until the browser has answered: nothing renders yet.
+  const g = useSyncExternalStore(subscribe, () => gate, () => null);
+  if (!g) return null;
+  const phone = g.touch && !phones && !g.phoneOk;
+  if (!g.trouble && !phone) return children;
+  // A phone's browser that can't run Noveo gets the phone's page: a computer is the answer there too.
+  const why = g.touch && g.trouble !== "storage" ? "phone" : g.trouble ?? "phone";
   // Outside #root, which the welcome's pre-paint script may be hiding.
-  return createPortal(<Suspense fallback={null}><GatePage onContinue={letThrough} /></Suspense>, document.body);
+  return createPortal(<Suspense fallback={null}><GatePage why={why} onContinue={g.trouble ? undefined : letThrough} /></Suspense>, document.body);
 }
