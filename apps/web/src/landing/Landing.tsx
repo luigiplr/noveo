@@ -104,12 +104,18 @@ const SHARED = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="12" height="14" rx="2" /><rect x="9" y="7" width="12" height="14" rx="2" /></svg>
 );
 
+/** VS Code's logo isn't in simple-icons: a window of code, for its editor. */
+const EDITOR = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="m9.5 9-3 3 3 3M14.5 9l3 3-3 3" /></svg>
+);
+
 /** What it's built on, under the hero. */
 const BUILT_ON: Array<[string, string, React.ReactNode]> = [
   ["fx", "https://fx.sh", <FxLogo key="fx" className="fx" />],
   ["unkernel", "https://github.com/pithings/unkernel", CHIP],
   ["Next.js", "https://nextjs.org", <Glyph key="n" d={pathOf(nextjs)} />],
   ["Node.js", "https://nodejs.org", <Glyph key="o" d={pathOf(nodejs)} />],
+  ["VS Code’s editor", "https://github.com/microsoft/monaco-editor", EDITOR],
   ["Expo", "https://expo.dev", <Glyph key="ex" d={pathOf(expo)} />],
   ["WordPress Playground", "https://wordpress.github.io/wordpress-playground/", <Glyph key="wp" d={pathOf(wordpress)} />],
   ["PGlite", "https://pglite.dev", <Glyph key="pg" d={pathOf(postgres)} />],
