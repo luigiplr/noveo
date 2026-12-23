@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>LSUIElement</key>
+  <true/>
   <!-- Finder shows Noveo Relay; Spotlight also finds it by its old name, vøid Relay. -->
   <key>CFBundleDisplayName</key>
   <string>Noveo Relay</string>
