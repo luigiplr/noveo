@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import * as linux from "@/linux";
 import * as projects from "@/projects";
-import { getState, openProject, parkPreview } from "./factory";
+import { getState, onFactory, openProject, parkPreview } from "./factory";
 
 type Moving = { id: string; name: string; kind?: string };
 export type MoveStep = "asked" | "opening" | "done";
@@ -35,6 +35,18 @@ export function askToMove(p: Moving) {
 }
 export const closeAsk = () => set({ ask: null });
 
+/**
+ * Opens project `id`, and resolves once its files and chat are here: the preview then says for
+ * itself how far it is, and starting its dev server again can take most of a minute.
+ */
+function openedHere(id: string): Promise<void> {
+  const rev = getState().projectRev;
+  return new Promise((resolve, reject) => {
+    const off = onFactory(() => { if (getState().projectRev !== rev) { off(); resolve(); } });
+    openProject(id).then(resolve, reject).finally(off);
+  });
+}
+
 /** Asks the tab that has project `id` to let it go, then opens it here. */
 export async function moveHere(id: string) {
   const p = state.ask?.id === id ? state.ask : state.away?.id === id ? { ...state.away, phase: "confirm" as const } : null;
@@ -59,7 +71,7 @@ export async function moveHere(id: string) {
   }
   set({ ask: { ...p, phase: "moving", step: "opening", note: undefined } });
   try {
-    await Promise.all([openProject(id), flight]);
+    await Promise.all([openedHere(id), flight]);
     // The logo lands in this tab, then the dialog goes.
     set({ ask: { ...p, phase: "moving", step: "done", note: undefined } });
     await new Promise((r) => setTimeout(r, still ? 0 : 650));

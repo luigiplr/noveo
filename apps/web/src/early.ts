@@ -34,7 +34,7 @@ export async function rememberPackages() {
 
 /** A build source for the project's saved files and the kept packages, or null when either is missing. */
 export async function earlySource(projectId: string): Promise<Source | null> {
-  const [tar, saved, version] = await Promise.all([projects.loadFiles(projectId), kv.get<Saved>(KEY).catch(() => undefined), diskVersion()]);
+  const [tar, saved, version] = await Promise.all([projects.loadFiles(projectId, 0).catch(() => null), kv.get<Saved>(KEY).catch(() => undefined), diskVersion()]);
   if (!tar || !(saved?.files instanceof Map) || !version || saved.disk !== version) return null;
   const { unpackTar } = await import("modern-tar");
   // Kept as bytes and decoded on read: the build opens only the files it imports.

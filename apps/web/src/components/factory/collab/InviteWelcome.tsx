@@ -49,7 +49,8 @@ export default function InviteWelcome() {
   const me = useCollab((s) => s.me);
   const owner = useCollab((s) => s.owner?.name ?? s.peers.find((p) => p.owner)?.name ?? null);
   const project = useCollab((s) => s.project);
-  const others = useCollab((s) => s.peers.filter((p) => !p.self));
+  // Filtered out here, not in the selector: a new array every read would render forever.
+  const others = useCollab((s) => s.peers).filter((p) => !p.self);
   const sharesAi = useCollab((s) => !!s.ownerAi?.sharing);
   const linuxReady = useFactory((s) => s.linuxReady);
 

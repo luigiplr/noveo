@@ -6,6 +6,7 @@
 //     never open in two tabs. Another tab sees it held and shows it as open elsewhere.
 // A tab's disk is a cache of the project it has open. `rev` (the time its files were last
 // saved) tells a disk that is behind the saved files from one that has edits not saved yet.
+import { readSaved } from "./projectSaves";
 import { kv } from "@/ui/kv";
 
 /** A project's kind: a Next.js app (the default), another Node framework (src/frameworks.ts), or a WordPress site's code (src/wp/). */
@@ -52,18 +53,26 @@ export function newId() {
 async function dir() {
   return (await navigator.storage.getDirectory()).getDirectoryHandle(DIR, { create: true });
 }
+/** One tab writes a project's file at a time, and nobody reads it meanwhile (a reload's new page, while the old one still saves). */
+const filesLock = <T>(id: string, mode: LockMode, run: () => Promise<T>): Promise<T> =>
+  navigator.locks ? navigator.locks.request(`v0id-files-${id}`, { mode }, run) as Promise<T> : run();
 export async function saveFiles(id: string, tar: Uint8Array) {
-  const w = await (await (await dir()).getFileHandle(`${id}.tar`, { create: true })).createWritable();
-  await w.write(tar as Uint8Array<ArrayBuffer>);
-  await w.close(); // the file changes only here, whole: a tab closed mid-write keeps the last save
+  await filesLock(id, "exclusive", async () => {
+    const w = await (await (await dir()).getFileHandle(`${id}.tar`, { create: true })).createWritable();
+    await w.write(tar as Uint8Array<ArrayBuffer>);
+    await w.close(); // the file changes only here, whole: a tab closed mid-write keeps the last save
+  });
 }
-export async function loadFiles(id: string): Promise<Uint8Array | null> {
-  try {
+/**
+ * The project's saved files. Null only for one never saved (`rev` 0). Anything else that can't be
+ * read throws: taken for a new project, its files would be written over with the starter's. A file
+ * being replaced right now can read as missing or unreadable, so it's tried for a few seconds.
+ */
+export async function loadFiles(id: string, rev: number): Promise<Uint8Array | null> {
+  return readSaved(() => filesLock(id, "shared", async () => {
     const f = await (await (await dir()).getFileHandle(`${id}.tar`)).getFile();
     return new Uint8Array(await f.arrayBuffer());
-  } catch {
-    return null;
-  }
+  }), rev);
 }
 export async function dropFiles(id: string) {
   await (await dir()).removeEntry(`${id}.tar`).catch(() => {});

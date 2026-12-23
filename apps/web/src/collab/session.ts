@@ -178,10 +178,18 @@ export function followPeer(id: number | null) {
 }
 
 // --- a link opens the join ----------------------------------------------------------------------------
-/** The code in this page's /join fragment, once (the address bar goes back to /app, so a reload doesn't join again). */
+let linkCode: string | null = null;
+/**
+ * The code this page was opened with (its /join fragment), or null. The address bar goes to /app,
+ * so a reload doesn't join again. The code is kept: that change of address can mount the page
+ * afresh, and the invite asks again. It's made after the render that asks, as the router hears of
+ * it; with the router's own state, as for a page it knows.
+ */
 export function takeJoinLink(): string | null {
   const code = codeInHash(location.hash, location.pathname);
-  if (code) history.replaceState(null, "", (location.pathname.startsWith("/join") ? "/app" : location.pathname) + location.search);
-  if (code) loadRoom().catch(() => {}); // the join that follows needs it: start loading now (join() reports a failure)
+  if (!code || code === linkCode) return linkCode;
+  linkCode = code;
+  queueMicrotask(() => history.replaceState(history.state, "", (location.pathname.startsWith("/join") ? "/app" : location.pathname) + location.search));
+  loadRoom().catch(() => {}); // the join that follows needs it: start loading now (join() reports a failure)
   return code;
 }

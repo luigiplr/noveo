@@ -20,6 +20,8 @@
 // leave the tab they belong to: the room only learns the model's name and provider.
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
+import { isFrameworkKind } from "@/frameworks";
+import { markLooked } from "@/projectSaves";
 import * as linux from "@/linux";
 import {
   adoptChat, fileChanged, getState as factoryState, linuxReady, onFactory, openSharedProject, prefs, saveVersion, send,
@@ -127,6 +129,9 @@ export async function startSharing(): Promise<void> {
       s!.meta.set("owner", me.id);
       s!.meta.set("ownerName", me.name);
       s!.meta.set("project", name);
+      // What runs it: a guest's Linux starts the same dev server.
+      s!.meta.set("kind", linux.devKind());
+      s!.meta.set("workdir", linux.devWorkdir());
       s!.meta.set("files", s!.files.size);
       s!.meta.set("ai", ownerAiNow(sharingAi));
     }, LOCAL);
@@ -194,9 +199,12 @@ export async function join(input: string, opts: { quiet?: boolean } = {}): Promi
     set({ join: { ...state().join!, copied: [0, files.length] } });
     await linuxReady;
     if (cancelled) throw new Error("cancelled");
-    await linux.openShared(files, (n, total) => set({ join: { ...state().join!, copied: [n, total] } }));
+    // Next.js unless it's a framework this Noveo knows.
+    const said = s.meta.get("kind"), kind = typeof said === "string" && isFrameworkKind(said) ? said : undefined;
+    const workdir = s.meta.get("workdir");
+    await linux.openShared(files, { kind, workdir: typeof workdir === "string" ? workdir : undefined }, (n, total) => set({ join: { ...state().join!, copied: [n, total] } }));
     if (cancelled) throw new Error("cancelled"); // turned down while copying: put their project back
-    await openSharedProject(`shared-${shortCode(code)}`);
+    await openSharedProject(`shared-${shortCode(code)}`, kind);
     set({ phase: "live", join: null });
     adoptRemoteChat();
     startWatching();
@@ -501,7 +509,7 @@ async function scan() {
   try {
     await writing;
     const gen = writesGen;
-    const r = await linux.guestExec("sh", ["-c", `touch ${MARK}.next && echo @all && find . ${PRUNE} -print && echo @new && find . ${PRUNE} -newer ${MARK} -print; mv -f ${MARK}.next ${MARK}`], { timeoutMs: 20_000 });
+    const r = await linux.guestExec("sh", ["-c", `${markLooked(`${MARK}.next`)} && echo @all && find . ${PRUNE} -print && echo @new && find . ${PRUNE} -newer ${MARK} -print; mv -f ${MARK}.next ${MARK}`], { timeoutMs: 20_000 });
     if (r.exitCode !== 0) return;
     const [, all = "", fresh = ""] = new TextDecoder().decode(r.stdout).split(/^@(?:all|new)$/m);
     const list = (t: string) => t.split("\n").map((l) => l.trim().replace(/^\.\//, "")).filter((p) => p && shared(p));

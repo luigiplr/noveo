@@ -5,8 +5,9 @@ import { test, expect, rightTab } from "./fixtures";
 test("save a version, then restore the one before it", async ({ app }) => {
   const FILE = "app/e2e-version.txt";
   const count = () => app.evaluate(() => window.factory.state.versions.length);
-  // A known base to go back to.
-  await app.evaluate((f) => window.factory.writeFile(f, "first\n"), FILE);
+  // A known base to go back to, new each run: the disk is kept, and the same text is no change.
+  const FIRST = `first ${Date.now()}\n`;
+  await app.evaluate(([f, t]) => window.factory.writeFile(f, t), [FILE, FIRST] as const);
   await rightTab(app, "Editor").click();
   const pane = app.locator('[data-pane="right"]');
   await pane.getByRole("tab", { name: "Versions", exact: true }).click();
@@ -38,7 +39,7 @@ test("save a version, then restore the one before it", async ({ app }) => {
   await banner.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(app.getByText(/^Restored /).first()).toBeVisible();
   await expect.poll(count).toBe(n + 1);
-  await expect.poll(() => app.evaluate((f) => window.factory.readFile(f), FILE)).toBe("first\n");
+  await expect.poll(() => app.evaluate((f) => window.factory.readFile(f), FILE)).toBe(FIRST);
   await app.getByRole("button", { name: "Close history" }).click();
 
   // Leave no trace in the files.

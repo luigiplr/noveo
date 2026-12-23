@@ -108,8 +108,8 @@ async function dropProject(id: string) {
 }
 
 /** The disk now holds another project (a shared session's, or ours again after one): the views start over on it. */
-export async function openSharedProject(id: string) {
-  set({ projectId: id });
+export async function openSharedProject(id: string, kind?: ProjectKind) {
+  set({ projectId: id, sharedKind: kind });
   await opened();
 }
 

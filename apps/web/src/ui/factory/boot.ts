@@ -8,7 +8,7 @@ import { bootLinux, fetchApp } from "@/linux";
 import * as linux from "@/linux";
 import { setRelayUp } from "../settings";
 import { relayAvailable } from "@/net";
-import { refreshPrices } from "../prices";
+import { refreshCatalogue } from "../catalogue";
 import { loadCredentials } from "../chatgpt";
 import { loadSignIns } from "../oauth";
 import { installGuides } from "../fxEnvironment";
@@ -125,9 +125,9 @@ export async function start() {
     await show(prefs.get("route", "/"));
     step("build", { state: "done", ms: Math.round(performance.now() - t1) });
     set({ phase: "ready" });
-    // Prices are only shown after a turn. Fetch the daily catalogue at idle instead of competing
+    // Prices and release dates are only needed later. Fetch the daily catalogue at idle instead of competing
     // with the shell and Linux's boot set on a cold visit.
-    (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 5000)))(() => void refreshPrices(), { timeout: 30_000 });
+    (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 5000)))(() => void refreshCatalogue(), { timeout: 30_000 });
     // A restored snapshot can go straight to Turbopack, with no in-tab build this visit: build
     // once when idle, so the next visit's early preview has the packages (src/early.ts).
     if (!packagesKept()) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 3000)))(() => { if (!packagesKept()) void buildInstant(liveSource).then((b) => (b.ok ? rememberPackages() : undefined)).catch(() => {}); }, { timeout: 15_000 });
