@@ -85,6 +85,7 @@ export function troubleText(t: ModelTrouble, s: ModelSettings): string {
       : `${name} rejected the API key (HTTP ${t.status}). Check it in Settings.`;
   }
   if (t.kind === "hop") return t.detail;
+  if (t.kind === "stalled") return `${name} stopped answering partway through. Send “continue” to pick up from here.`;
   if (t.kind === "refused") {
     const via = t.via === "relay" ? " through Noveo Relay" : t.via === "extension" ? " through Noveo Network" : "";
     return `${name} refused the request${via} (HTTP ${t.status})${t.detail ? `: “${t.detail.replace(/[.\s]+$/, "")}.”` : "."}`;

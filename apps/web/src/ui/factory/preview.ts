@@ -16,14 +16,33 @@ import { liveSource, versionSource, viewingVersion } from "./versions";
 let iframe: HTMLIFrameElement;
 let pane: HTMLElement;
 
+/** Ends the wait for a load in a frame that has left the page: its load event never comes. */
+let frameGone = () => {};
+
+/** The preview's pane and frame, each time they mount: a window crossing the phone width makes new ones. */
 export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
-  if (iframe) return;
+  if (iframe === frameEl) return;
+  const first = !iframe;
+  const at = getState().framePath;
   pane = paneEl;
   iframe = frameEl;
+  frameGone();
   mountPilot(pane, iframe);
+  iframe.addEventListener("load", () => {
+    set({ frame: { loaded: true, blank: isBlank() }, framePath: currentRoute() });
+    watchFrame();
+    // Plugins' preview styles go back in, and their preview:load hooks hear of it (src/plugins/previewAccess.ts).
+    void import("@/plugins/previewAccess").then((m) => m.previewLoaded(currentRoute())).catch(() => {});
+  });
+  if (first) watchPreview();
+  else void show(at, true);
+}
+
+/** What looks after whichever frame is mounted, for the page's life. */
+function watchPreview() {
   // A frame left on the refused page, or not going through the Service Worker, reloads by itself.
   watchPreviewFrame({
-    frame: iframe,
+    frame: () => iframe,
     health: () => getState().previewHealth,
     // Not while next dev is stopped on purpose (a WordPress project, or the project went to another tab).
     onTurbo: () => getState().linuxReady && getState().lane === "turbo" && getState().viewing === null && !linux.nextIsPaused(),
@@ -32,12 +51,6 @@ export function attachPreview(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
     answers: () => fetchApp("/preview", { method: "HEAD", signal: AbortSignal.timeout(30_000) }).then((r) => (void r.arrayBuffer().catch(() => {}), true), () => false),
     reload: () => show(undefined, true),
     log: (l) => console.info("[recover]", l),
-  });
-  iframe.addEventListener("load", () => {
-    set({ frame: { loaded: true, blank: isBlank() }, framePath: currentRoute() });
-    watchFrame();
-    // Plugins' preview styles go back in, and their preview:load hooks hear of it (src/plugins/previewAccess.ts).
-    void import("@/plugins/previewAccess").then((m) => m.previewLoaded(currentRoute())).catch(() => {});
   });
   // A React page renders after its load event, and the agent's writes change it: look again.
   setInterval(() => {
@@ -136,7 +149,7 @@ export function instantAnswer(path: string): Answer {
 
 function load(src: string): Promise<void> {
   runtimeErrors = [];
-  const loaded = new Promise<void>((r) => iframe.addEventListener("load", () => r(), { once: true }));
+  const loaded = new Promise<void>((r) => { frameGone = r; iframe.addEventListener("load", () => r(), { once: true }); });
   iframe.src = src;
   return Promise.race([loaded, sleep(120_000).then(() => {})]);
 }
@@ -185,7 +198,9 @@ export function show(at?: string, force = false): Promise<void> {
       const next = await buildInstant(v ? versionSource(v) : liveSource);
       if (next.ok && !v) void rememberPackages();
       // The early preview's page is this same build: keep it rather than reload it.
-      const same = getState().early && next.ok && build?.ok && next.js === build.js && next.css === build.css && route === currentRoute();
+      const same = !force && getState().early && next.ok && build?.ok && next.js === build.js && next.css === build.css && route === currentRoute();
+      // Mid-turn, a build that fails leaves the page as it last worked: the next write most likely mends it.
+      const keep = !next.ok && !v && getState().busy && route === currentRoute() && onInstantPage();
       build = next;
       instantLive = !v;
       if (same) return set({ route, location: `instant · ${next.ms} ms`, buildError: null });
@@ -196,6 +211,7 @@ export function show(at?: string, force = false): Promise<void> {
         location: build.ok ? `instant · ${build.ms} ms` : "instant · build failed",
         buildError: build.ok ? null : build.errors,
       });
+      if (keep) return;
       await load("/instant" + tail + "?v=" + buildVersion);
     } else {
       prefs.set("route", route);
@@ -314,8 +330,8 @@ export const fileChanged = () => changed();
 
 /** Reloads the preview as it is (the user's rebuild). */
 export const reload = () => void show(undefined, true);
-/** Opens a page of the app in the preview, from the address field. */
-export const openRoute = (path: string) => void show("/" + path.trim().replace(/^\/+/, ""));
+/** Opens a page of the app from the address field: loaded even when it's already there, as a browser does. */
+export const openRoute = (path: string) => void show("/" + path.trim().replace(/^\/+/, ""), true);
 
 /** The frame's document (throws before the preview is attached, as reading the frame did). */
 export const frameDocument = () => iframe.contentDocument;

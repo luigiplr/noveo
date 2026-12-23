@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/ui/utils";
 import { isMobileKind, scaleLabel, setDeviceView, useDeviceScale, useDeviceView, type Device } from "@/ui/previewDevice";
-import { useFactory } from "@/ui/factory";
+import { projectKind, useFactory } from "@/ui/factory";
 
 const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
   { id: "desktop", label: "Desktop", Icon: Monitor },
@@ -18,7 +18,7 @@ const DEVICES: { id: Device; label: string; Icon: typeof Monitor }[] = [
 ];
 
 export function DeviceToggle() {
-  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const kind = useFactory(projectKind);
   const mobile = isMobileKind(kind);
   const { device, rotated } = useDeviceView(kind);
   const scale = useDeviceScale();

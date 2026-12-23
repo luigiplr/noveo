@@ -40,6 +40,8 @@ test.describe("v0id-browser", () => {
   test("reads the page, clicks, and looks like DevTools", async ({ app }) => {
     // The button's request 404s on purpose, for network_requests.
     allowIssue(/e2e-missing/);
+    // Asked for before next dev has seen the new route, it 404s once or twice: page() asks again.
+    allowIssue(/404.*\/preview\/e2e-tools/);
     await page(app, "/e2e-tools", TOOLS_PAGE);
     try {
       const state = await tool(app, "get_window_state", { query: "Add one" });
@@ -81,6 +83,8 @@ test.describe("v0id-browser", () => {
   });
 
   test("shows another site's look, and says why it can't", async ({ app }) => {
+    // Its scripts don't run, and Chrome says so in the console.
+    allowIssue(/Blocked script execution in 'about:/);
     // A site served by the test (with CORS, as a CDN would): laid out without its scripts.
     await app.context().route("https://e2e-site.test/**", (route) => {
       const url = route.request().url();
@@ -91,6 +95,12 @@ test.describe("v0id-browser", () => {
         body: `<!doctype html><html><head><title>E2E Site</title><link rel="stylesheet" href="/site.css"><script>document.title="ran"</script></head><body><h1>Ship faster</h1><p>${"A page with enough words to count as rendered. ".repeat(4)}</p><a class="btn" href="#">Start</a></body></html>`,
       });
     });
+    // A Relay running on this computer would make the request itself, past the route above.
+    const way = (to: "auto" | "extension") => app.evaluate(async (t) => {
+      const url = "/src/ui/modelNetwork.ts";
+      ((await import(/* @vite-ignore */ url)) as { setWayPreference(w: string): void }).setWayPreference(t);
+    }, to);
+    await way("extension");
     try {
       const r = await tool(app, "screenshot_site", { url: "https://e2e-site.test/", width: 1024 });
       expect(r.isError, r.text).toBe(false);
@@ -102,6 +112,7 @@ test.describe("v0id-browser", () => {
       expect(r.text).toMatch(/h1 56px/);
       expect(r.text).toMatch(/button: background rgb\(124, 58, 237\).*radius 999px/);
     } finally {
+      await way("auto");
       await app.context().unroute("https://e2e-site.test/**");
     }
     // The app's own server isn't "another site".
@@ -118,6 +129,9 @@ test("sees a WordPress site, and says it can't click there", async ({ app }) => 
   });
   const up = await fetch(origin).then((r) => r.ok, () => false);
   test.skip(!up, `the WordPress host isn't running at ${origin}`);
+  // The editor's own noise: pictures from servers that don't allow it, WordPress's check that it can
+  // call itself (refused, apps/wp-host/public/sw.js), and a page asked for while next dev restarts.
+  allowIssue(/gravatar\.com|s\.w\.org|unload is not allowed|\/hello-world\/|502 \(\).*\/preview$|GET .*\/preview /);
   const back = await app.evaluate(() => window.factory.state.projectId);
   const id = await app.evaluate(async () => {
     const actions = "/src/wp/actions.ts";
@@ -134,6 +148,16 @@ test("sees a WordPress site, and says it can't click there", async ({ app }) => 
     const click = await tool(app, "click", { element_index: 0 });
     expect(click.isError, click.text).toBe(true);
     expect(click.text).toMatch(/WordPress/);
+    // The block editor's page stays readable: WordPress asks the browser to isolate it (apps/wp-host/public/sw.js).
+    await app.evaluate(async () => {
+      const host = "/src/wp/host.ts";
+      const m = (await import(/* @vite-ignore */ host)) as { navigate(p: string): Promise<unknown> };
+      await m.navigate("/wp-admin/post-new.php");
+    });
+    await expect.poll(async () => (await tool(app, "get_window_state", {})).text, { timeout: 60_000 }).toContain("/wp-admin/post-new.php");
+    // Its canvas is a frame of its own, with the theme's styles (apps/wp-host/src/mu-plugin.ts).
+    const canvas = () => app.frames().find((f) => f.url().includes("/noveo-frame#"));
+    await expect.poll(() => canvas()?.evaluate(() => [...document.styleSheets].filter((x) => x.href).length) ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
   } finally {
     if (back) await app.evaluate((p) => window.factory.projects.open(p), back);
     await app.evaluate((p) => window.factory.projects.remove(p), id);
@@ -154,7 +178,8 @@ test("fx's `browser` command answers in the page", async ({ app }) => {
   for (const name of ["get_window_state", "click", "evaluate", "set_viewport", "screenshot_site"]) expect(help.output).toContain(name);
   expect((await run("browser evaluate --help")).output).toContain("expression (required)");
 
-  expect(await run(`browser evaluate expression='1 + 1'`)).toEqual({ code: 0, output: "2" });
+  // The test before this one leaves a WordPress project: the preview may still be on its way back.
+  await expect.poll(() => run(`browser evaluate expression='1 + 1'`), { timeout: 60_000 }).toEqual({ code: 0, output: "2" });
   expect(await run(`browser evaluate '{"expression":"[1,2].length"}'`)).toEqual({ code: 0, output: "2" });
   // A string argument stays text though it parses as a number: evaluate gets "42", not 42.
   expect(await run("browser evaluate expression=42")).toEqual({ code: 0, output: "42" });
@@ -319,11 +344,11 @@ test.describe("the agent's own tools, through a scripted turn", () => {
     try {
       const { reply } = await scripted(app, [["add_integration", { name: "resend" }]], async () => {
         await expect(question).toBeVisible({ timeout: 60_000 });
-        await expect(question.getByLabel("RESEND_API_KEY")).toHaveAttribute("type", "password");
-        // Skipped: nothing is stored, and the tool says so.
-        await question.getByRole("button", { name: "Skip" }).click();
+        await expect(question).toContainText("Your Resend API key?");
+        // No key given: nothing is stored, and the tool says so.
+        await question.getByRole("button", { name: "Decide for me" }).click();
       }, 360_000);
-      expect(reply).toContain("skipped RESEND_API_KEY");
+      expect(reply).toContain("The user didn't give RESEND_API_KEY");
       expect(reply).toContain("Installed resend@6.41.0");
       expect(reply).toContain("Resend setup:");
       expect(await app.evaluate(() => window.factory.readFile("package.json"))).toContain('"resend"');
@@ -348,8 +373,11 @@ test("every sign-in popup: its callback answers it, and coming back or aborting 
         ch.postMessage({ state, code: "right" });
         ch.close();
       }));
-      // Closed or left behind: the tab getting focus back settles it.
-      const left = outcome(popupFlow(async () => {}));
+      // Closed or left behind: the tab getting focus back settles it (once the flow is up).
+      let listening = () => {};
+      const up = new Promise<void>((ok) => { listening = ok; });
+      const left = outcome(new Promise((ok, no) => { popupFlow(async () => { listening(); }).then(ok, no); }));
+      await up;
       window.dispatchEvent(new FocusEvent("focus"));
       const ac = new AbortController();
       const aborted = outcome(popupFlow(async () => {}, { signal: ac.signal }));

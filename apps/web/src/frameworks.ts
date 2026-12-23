@@ -94,4 +94,4 @@ export const FRAMEWORKS: Record<Exclude<NodeKind, "next">, Framework> = {
   },
 };
 
-export const isFrameworkKind = (k: string | undefined): k is Exclude<NodeKind, "next"> => !!k && k in FRAMEWORKS;
+export const isFrameworkKind = (k: string | undefined): k is Exclude<NodeKind, "next"> => !!k && Object.hasOwn(FRAMEWORKS, k);

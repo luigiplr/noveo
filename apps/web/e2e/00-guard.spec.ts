@@ -31,13 +31,18 @@ test("an error in the preview's app fails the test", async ({ app }) => {
 
 test("a compile error in next dev fails the test", async ({ app }) => {
   test.fail();
+  // The app is usable before next dev listens, and nothing compiles until it does.
+  const status = (path: string) => app.evaluate(async (p) => (await window.factory.exec(`bun -e "fetch('http://localhost:3000${p}').then((r) => console.log(r.status), () => console.log(0))"`)).output.trim(), path);
+  await expect.poll(() => status("/preview"), { timeout: 120_000 }).toBe("200");
   await app.evaluate(() => window.factory.writeFile("app/e2e-broken/page.jsx", "export default function Page() { return <p>unclosed; }\n"));
   try {
-    await app.evaluate(() => window.factory.exec(`bun -e "fetch('http://localhost:3000/preview/e2e-broken').then((r) => console.log(r.status))"`));
+    // Until next dev sees the new route it's a plain 404, and nothing compiled. Caught, because
+    // here a failed wait would count as the failure this test expects.
+    await expect.poll(() => status("/preview/e2e-broken"), { timeout: 30_000 }).toBe("500").catch(() => {});
   } finally {
     // Gone, and next dev done saying so, before the next test reads its log.
     await app.evaluate(() => window.factory.exec("rm -rf app/e2e-broken"));
-    await expect.poll(() => app.evaluate(async () => (await window.factory.exec(`bun -e "fetch('http://localhost:3000/preview/e2e-broken').then((r) => console.log(r.status))"`)).output.trim()), { timeout: 60_000 }).toBe("404");
+    await expect.poll(() => status("/preview/e2e-broken"), { timeout: 60_000 }).toBe("404");
     await app.waitForTimeout(2000);
   }
 });

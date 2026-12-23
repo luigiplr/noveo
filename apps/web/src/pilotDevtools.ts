@@ -1,7 +1,8 @@
 // The pilot's DevTools for the preview: its console, the requests the page made, JavaScript run
 // in it, and waiting for something to show up. The preview is same-origin, so its window is
-// read directly: the console is wrapped as each page loads (watchConsole, from preview.ts), and
-// requests come from the page's own Resource Timing entries, with nothing in the Service Worker.
+// read directly: the console and fetch are wrapped as each page loads (watchConsole, from
+// preview.ts), and requests come from the page's own Resource Timing entries and those fetches,
+// with nothing in the Service Worker.
 import { devKind } from "./linux";
 import { doc, ready, settle, sleep, win } from "./pilotPage";
 import { setDeviceView } from "./ui/previewDevice";
@@ -11,9 +12,11 @@ const MAX = 300;
 let entries: Entry[] = [];
 const LEVELS = ["log", "info", "warn", "error", "debug"] as const;
 
+const isError = (v: unknown): v is Error => Object.prototype.toString.call(v) === "[object Error]" || v instanceof Error;
 const show = (v: unknown): string => {
   if (typeof v === "string") return v;
-  if (v instanceof Error) return v.stack ?? `${v.name}: ${v.message}`;
+  // The page's own errors come from its realm, where `instanceof Error` is false.
+  if (isError(v)) return v.stack ?? `${v.name}: ${v.message}`;
   try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }
 };
 
@@ -34,6 +37,7 @@ export function watchConsole(w: Window & typeof globalThis & { __pilotConsole?: 
       original.apply(w.console, a);
     };
   }
+  watchFetch(w);
   w.addEventListener("error", (e) => push("error", (e.error as Error | undefined)?.stack ?? e.message));
   w.addEventListener("unhandledrejection", (e) => push("error", `Unhandled rejection: ${show(e.reason)}`));
 }
@@ -53,7 +57,32 @@ export function consoleMessages(a: { level?: string; all?: boolean; limit?: numb
   return `${list.length > shown.length ? `Last ${shown.length} of ${list.length}.\n` : ""}${shown.map((e) => `[${e.level}] ${e.text}`).join("\n")}`;
 }
 
-type Timing = PerformanceResourceTiming & { responseStatus?: number };
+type Timing = Pick<PerformanceResourceTiming, "name" | "initiatorType" | "startTime" | "duration" | "transferSize" | "decodedBodySize"> & { responseStatus?: number };
+
+// Chrome lists a fetch in Resource Timing once its body has been read, and code that only checks
+// `res.ok` never reads a failed one: each page's fetches are noted here as they answer.
+const fetched = new WeakMap<Window, Timing[]>();
+function watchFetch(w: Window & typeof globalThis) {
+  const list: Timing[] = [];
+  fetched.set(w, list);
+  // Chrome keeps 250 entries by default; a dev server's page can load more.
+  w.performance.setResourceTimingBufferSize(1000);
+  const original = w.fetch;
+  w.fetch = (...a) => {
+    const startTime = w.performance.now();
+    const answered = original.apply(w, a);
+    const note = (responseStatus: number) => {
+      const name = new URL(a[0] instanceof w.Request ? a[0].url : String(a[0]), w.document.baseURI).href;
+      list.push({ name, initiatorType: "fetch", startTime, duration: w.performance.now() - startTime, transferSize: 0, decodedBodySize: 0, responseStatus });
+      if (list.length > MAX) list.shift();
+    };
+    answered.then((r) => note(r.status), () => note(0)).catch(() => {});
+    return answered;
+  };
+}
+/** The noted fetches Resource Timing doesn't list. */
+const unlisted = (w: Window, timings: Timing[]) =>
+  (fetched.get(w) ?? []).filter((f) => !timings.some((t) => t.name === f.name && t.startTime >= f.startTime - 1 && t.startTime <= f.startTime + f.duration));
 
 /**
  * The page's requests, from its Resource Timing entries: address, type, status (Chrome), time
@@ -62,8 +91,9 @@ type Timing = PerformanceResourceTiming & { responseStatus?: number };
 export function networkRequests(a: { filter?: string; failed?: boolean; limit?: number }): string {
   ready();
   const w = win();
-  const nav = w.performance.getEntriesByType("navigation")[0] as Timing | undefined;
-  const all = [...(nav ? [nav] : []), ...(w.performance.getEntriesByType("resource") as Timing[])];
+  const nav = w.performance.getEntriesByType("navigation")[0] as PerformanceResourceTiming | undefined;
+  const timings = w.performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+  const all = [...(nav ? [nav] : []), ...[...timings, ...unlisted(w, timings)].sort((a, b) => a.startTime - b.startTime)];
   const terms = a.filter?.toLowerCase().split("|").map((s) => s.trim()).filter(Boolean);
   let list = terms?.length ? all.filter((e) => terms.some((t) => e.name.toLowerCase().includes(t))) : all;
   if (a.failed) list = list.filter((e) => (e.responseStatus ?? 0) >= 400 || (e.responseStatus === 0 && e.transferSize === 0 && e.decodedBodySize === 0));

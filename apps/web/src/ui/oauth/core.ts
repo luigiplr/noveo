@@ -132,6 +132,8 @@ function waitForCallback(w: Window, state: string, go: (w: Window, state: string
     const timer = setTimeout(() => done(() => reject(new Error("Sign-in timed out."))), timeoutMs);
     // Closed or left behind: settle as cancelled, so the button that started it works again.
     const stopWatching = onSignInWindowLeft(onAbort);
+    // Cancelled while oauth4webapi loaded: an aborted signal never fires again.
+    if (signal?.aborted) { onAbort(); return; }
     signal?.addEventListener("abort", onAbort);
     ch.onmessage = (e) => {
       const p = e.data as Record<string, string> | null;

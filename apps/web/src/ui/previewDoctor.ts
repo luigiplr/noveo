@@ -15,7 +15,8 @@
 import type { PreviewHealth } from "@/linux";
 
 type Doctor = {
-  frame: HTMLIFrameElement;
+  /** The preview's frame now: another one once its pane mounts again. */
+  frame: () => HTMLIFrameElement;
   health: () => PreviewHealth;
   /** Whether the frame should be on next dev (the Turbopack lane, the live files). */
   onTurbo: () => boolean;
@@ -86,7 +87,7 @@ export function watchPreviewFrame(d: Doctor) {
       lastSw = now;
       void ensureServiceWorker(d.log);
     }
-    let t: keyof typeof BACKOFF | "loading" | null = d.onTurbo() ? trouble(d.frame) : null;
+    let t: keyof typeof BACKOFF | "loading" | null = d.onTurbo() ? trouble(d.frame()) : null;
     if (t === "loading") return;
     // Blank: only once the page has stopped asking for anything (a cold compile can keep it blank for a while).
     if (!t && d.onTurbo() && d.health() === "up" && d.blank() && d.quietMs() > 8000) t = "blank";

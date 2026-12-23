@@ -12,7 +12,7 @@ import { targetOffered } from "@/deploy/targets";
 import type { DeployRecord, Site } from "@/deploy/types";
 import { deployRun, fixtureMode, useDeployRun } from "@/deploy/state";
 import { feedSync, useSyncStatus, type SyncStatus } from "@/deploy/sync";
-import { getState, useFactory } from "@/ui/factory";
+import { getState, projectKind, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { SecurityHost } from "../security/SecurityHost";
@@ -42,7 +42,7 @@ function useDeploySync() {
 function wizardFor(add: boolean) {
   const { sites, primary } = publishState();
   const f = getState();
-  const kind = f.projects.find((p) => p.id === f.projectId)?.kind ?? "next";
+  const kind = projectKind(f) ?? "next";
   const site = add ? undefined : primaryOf(sites ?? [], primary);
   return { open: true, add, resume: site && targetOffered(site.provider, kind) ? site : null };
 }

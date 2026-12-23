@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type * as linux from "@/linux";
 import type { Cost } from "../prices";
 import type { PlanCardState } from "@/plan";
+import type { ProjectKind } from "@/kinds";
 import { loadSettings, type ModelSettings } from "../settings";
 
 /** Small UI choices that survive a reload (localStorage). */
@@ -95,6 +96,8 @@ export type State = {
   /** The app projects on the guest's disk, newest first, and the open one. */
   projects: linux.Project[];
   projectId: string | null;
+  /** The kind of the shared session's project open here, which isn't in `projects`. */
+  sharedKind?: ProjectKind;
   /** Bumps when another project opens: the terminal and the editor start over. */
   projectRev: number;
   /** Whether the open project's conversation has been read back (the Chat shows a placeholder until then). */
@@ -166,6 +169,9 @@ export const onFactory = subscribe;
 export function useFactory<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));
 }
+
+/** The open project's kind, one shared with this tab included. None: Next.js, or not known yet. */
+export const projectKind = (s: State): ProjectKind | undefined => s.projects.find((p) => p.id === s.projectId)?.kind ?? s.sharedKind;
 
 export const step = (id: BootStep["id"], patch: Partial<BootStep>) =>
   set((s) => ({ steps: s.steps.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));

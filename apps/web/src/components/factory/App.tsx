@@ -22,7 +22,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import type { GroupImperativeHandle } from "react-resizable-panels";
 import { onLayoutRequest, RIGHT_PERCENT, sizeOf } from "@/ui/layoutControl";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { openRoute, prefs, reload, restartPreview, start, useFactory } from "@/ui/factory";
+import { openRoute, prefs, reload, restartPreview, start, projectKind, useFactory } from "@/ui/factory";
 import "@/ui/devFreeze"; // rests the dev server while the tab is hidden
 import { cn } from "@/ui/utils";
 import { ProjectPreview, ProjectToolbar } from "./wp/ProjectPreview";
@@ -538,7 +538,7 @@ function usePageTitle() {
 /** True once Linux is up and the preview has loaded once; it stays true after that. */
 function useAppUp() {
   // A WordPress project's preview is the WordPress host's (src/wp/), up once Linux is.
-  const now = useFactory((s) => s.linuxReady && (s.frame.loaded || s.projects.find((p) => p.id === s.projectId)?.kind === "wordpress"));
+  const now = useFactory((s) => s.linuxReady && (s.frame.loaded || projectKind(s) === "wordpress"));
   const [seen, setSeen] = useState(false);
   if (now && !seen) setSeen(true);
   return seen || !!now;

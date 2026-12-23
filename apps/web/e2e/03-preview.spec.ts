@@ -30,6 +30,8 @@ test("the address field opens a route of the app", async ({ app }) => {
     await path.fill("/");
     await path.press("Enter");
     await expect.poll(() => app.evaluate(() => (window.factory.state as unknown as { framePath: string }).framePath)).toBe("/");
+    // framePath is where it's going; the page itself has to have left, or it asks for the route once more.
+    await expect(preview(app).locator('[data-e2e="route"]')).toHaveCount(0, { timeout: 60_000 });
     await app.evaluate(() => window.factory.exec("rm -rf app/e2e-route"));
     // A fresh page, so Next's client forgets the route it had (it would ask for it again later).
     await app.getByRole("button", { name: "Rebuild the preview" }).click();
@@ -58,4 +60,29 @@ test("the preview switches device sizes", async ({ app }) => {
   await size.click();
   await app.getByRole("menuitemradio", { name: "Desktop" }).click();
   await expect(app.getByRole("button", { name: /^Preview size: Desktop/ })).toBeVisible();
+});
+
+test("a crashed CSS process restarts next dev", async ({ app }) => {
+  // A page still loading when next dev goes down loses what it had asked for.
+  allowIssue(/502.*\/preview|\/preview.*502|GET \S+\/preview\/_next/);
+  // What Turbopack logs when Bun crashes under PostCSS: every page is a 500 until a restart.
+  const restarts = () => app.evaluate(() => (window as unknown as { __bootLog(): string[] }).__bootLog().filter((l) => l.includes("next dev restarted")).length);
+  const before = await restarts();
+  await app.evaluate(() => window.factory.exec("echo 'Node.js subprocess crashed while evaluating loaders [postcss]: failed to receive message' >> /tmp/next.log"));
+  await expect.poll(restarts, { timeout: 120_000 }).toBe(before + 1);
+  await expect(preview(app).locator("body")).not.toBeEmpty({ timeout: 60_000 });
+});
+
+test("the preview comes back when the window crosses the phone width", async ({ app }) => {
+  // The two layouts each mount their own frame: the preview follows onto the new one.
+  const size = app.viewportSize()!;
+  await expect(preview(app).locator("body")).not.toBeEmpty({ timeout: 60_000 });
+  try {
+    await app.setViewportSize({ width: 400, height: 900 });
+    await expect.poll(() => app.evaluate(() => document.querySelector<HTMLIFrameElement>("#preview")!.contentWindow!.location.pathname), { timeout: 30_000 }).toBe("/preview");
+  } finally {
+    await app.setViewportSize(size);
+  }
+  await expect.poll(() => app.evaluate(() => document.querySelector<HTMLIFrameElement>("#preview")!.contentWindow!.location.pathname), { timeout: 30_000 }).toBe("/preview");
+  await expect(preview(app).locator("body")).not.toBeEmpty({ timeout: 30_000 });
 });

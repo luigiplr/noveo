@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { profileFor, toolInFocusedProfile, toolInProfile } from "../src/agentProfile.ts";
+import { CATALOG } from "../src/tools/integrationCatalog.ts";
 
 test("ordinary coding and tests use the focused profile", () => {
   assert.equal(profileFor("Add a counter page and run its tests"), "focused");
@@ -22,4 +23,11 @@ test("core and authorized native tools stay on in the focused profile", () => {
   assert.equal(toolInProfile("run", "write"), true);
   assert.equal(toolInProfile("spawn_agent", "write"), false);
   assert.equal(toolInProfile("run_sql", "full"), true);
+});
+
+test("asking for a service in add_integration's catalog offers the tool", () => {
+  for (const { label } of Object.values(CATALOG)) assert.equal(profileFor(`Add ${label} to my app`), "full", label);
+  assert.equal(profileFor("Let people pay with a checkout page"), "full");
+  assert.equal(profileFor("Send an email when someone books"), "full");
+  assert.equal(profileFor("Make the header sticky"), "focused");
 });

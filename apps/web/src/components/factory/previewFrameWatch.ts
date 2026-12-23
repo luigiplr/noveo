@@ -56,10 +56,11 @@ export function useSettled(value: boolean, ms: number) {
 }
 
 /**
- * Next's dev overlay in the frame (its <nextjs-portal>): always hidden (the dialog and the issues
- * pill), since the pane has its own states for errors. Returns the error it would show, or null.
+ * The dev server's error overlay in the frame (Next's <nextjs-portal>, with its issues pill, or
+ * <vite-error-overlay>): always hidden, since the page under it still shows what last worked and
+ * the pane has its own states for errors. Returns the error it would show, or null.
  */
-export function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
+export function useErrorOverlay(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
   const [error, setError] = useState<string | null>(null);
   if (!on && error !== null) setError(null);
   useEffect(() => {
@@ -68,15 +69,17 @@ export function useNextOverlay(frame: React.RefObject<HTMLIFrameElement | null>,
       let v: string | null = null;
       try {
         const doc = frame.current?.contentDocument;
-        if (doc?.head && !doc.getElementById("v0id-no-next-overlay")) {
+        if (doc?.head && !doc.getElementById("v0id-no-overlay")) {
           const st = doc.createElement("style");
-          st.id = "v0id-no-next-overlay";
-          st.textContent = "nextjs-portal { display: none !important; }";
+          st.id = "v0id-no-overlay";
+          st.textContent = "nextjs-portal, vite-error-overlay { display: none !important; }";
           doc.head.appendChild(st);
         }
         const root = doc?.querySelector("nextjs-portal")?.shadowRoot;
         const dialog = root?.querySelector<HTMLElement>("[data-nextjs-dialog], [data-nextjs-dialog-overlay], [data-nextjs-dialog-content], [role=dialog]");
         if (dialog) v = (dialog.textContent ?? "").trim().slice(0, 2000) || "Build error";
+        const vite = doc?.querySelector("vite-error-overlay")?.shadowRoot;
+        if (vite) v = [".message-body", ".file", ".frame"].map((c) => vite.querySelector(c)?.textContent?.trim()).filter(Boolean).join("\n").slice(0, 2000) || "Build error";
       } catch {}
       setError((e) => (e === v ? e : v));
     };
@@ -98,8 +101,8 @@ function statusOf(w: Window | null | undefined): number {
 
 /**
  * Whether the preview shows an error instead of the app: a 4xx or 5xx answer (a build error, a
- * page not written yet), Next's built-in 404 (its `.next-error-h1` heading) or Vite's error
- * overlay. A 2xx page is the app. Looked at every 300 ms.
+ * page not written yet) or Next's built-in 404 (its `.next-error-h1` heading). A 2xx page is
+ * the app. Looked at every 300 ms.
  */
 export function useErrorPage(frame: React.RefObject<HTMLIFrameElement | null>, on: boolean) {
   const [hit, setHit] = useState(false);
@@ -111,8 +114,7 @@ export function useErrorPage(frame: React.RefObject<HTMLIFrameElement | null>, o
       try {
         const doc = frame.current?.contentDocument;
         v = statusOf(frame.current?.contentWindow) >= 400
-          || doc?.querySelector(".next-error-h1")?.textContent?.trim() === "404"
-          || !!doc?.querySelector("vite-error-overlay");
+          || doc?.querySelector(".next-error-h1")?.textContent?.trim() === "404";
       } catch {}
       setHit(v);
     };

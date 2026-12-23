@@ -39,7 +39,14 @@ export function createChatQueue(onRefused: (why: string, prompt: RefusedPrompt) 
       const p = promptOf(message);
       // A shared session's owner runs the turn. A guest asks the room; it never steers that
       // owner's local fx session directly.
-      if (live()) { const why = askRoom(p.text, p.images, p.files); if (why) onRefused(why, p); return; }
+      if (live()) {
+        const why = askRoom(p.text, p.images, p.files);
+        if (why) onRefused(why, p);
+        // The room's own queue holds it now, and its turn may run in another tab: with no turn here
+        // to end, this queue would keep the next message forever.
+        if (!now && !getState().busy) { controller.notifyBusy(); controller.notifyIdle(); }
+        return;
+      }
       const turn = now ? steerTurn(p.text, p.images, p.files) : send(p.text, p.images, p.files);
       if (now) {
         void turn.then((why) => { if (why) onRefused(why, p); });

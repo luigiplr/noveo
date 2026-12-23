@@ -102,7 +102,7 @@ export function connectDevtools(frontend: HTMLIFrameElement, preview: () => HTML
   let frame: HTMLIFrameElement | null = null;
   const onLoad = () => void attach(true);
   const follow = () => {
-    // The preview's iframe is one element for the page's life (a pop-out moves it, and that reloads it).
+    // A pop-out moves the preview's iframe (and that reloads it); crossing the phone width makes a new one.
     const f = preview();
     if (f !== frame) {
       frame?.removeEventListener("load", onLoad);

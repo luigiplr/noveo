@@ -170,9 +170,9 @@ export default defineConfig(({ command }) => ({
     headers: isolation,
     port: 5173,
     strictPort: true,
-    // The smoke tests' browser profile and the Linux disk images are not the factory's source.
+    // The tests' browser profiles, traces and results, and the Linux disk images are not the factory's source.
     // Build output and the deploy clones (scripts/deploy.mjs) are not source: watching them reloads every open tab on each deploy.
-    watch: { ignored: ["**/.smoke-profile/**", "**/.ui-profile/**", "**/.ui-shots/**", "**/.deploy/**", "**/dist/**", "**/dist-disk/**"] },
+    watch: { ignored: ["**/.smoke-profile/**", "**/.ui-profile/**", "**/.ui-shots/**", "**/.e2e-results/**", "**/.deploy/**", "**/dist/**", "**/dist-disk/**"] },
     proxy: aperture
       ? {
           "/aperture": {

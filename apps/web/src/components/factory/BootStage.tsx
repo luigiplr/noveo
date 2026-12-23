@@ -4,7 +4,7 @@
 // Next.js app and a WordPress site start the same way. The word ("Starting") is the address
 // field's, not the scene's.
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
-import { useFactory } from "@/ui/factory";
+import { projectKind, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { useSeconds } from "./useElapsed";
 
@@ -32,7 +32,7 @@ export function BootStage({ word, children, className }: { word: string; childre
 /** What the preview is starting now (Linux, the app, its dev server named by its stack), for the address field. */
 export function useBootStepLabel(): string | undefined {
   const step = useFactory((s) => s.steps.find((x) => x.state === "active" || x.state === "error") ?? s.steps.find((x) => x.state === "pending"));
-  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const kind = useFactory(projectKind);
   if (!step) return undefined;
   if (step.id === "turbo") return isFrameworkKind(kind) ? FRAMEWORKS[kind].label : step.label;
   return step.label;

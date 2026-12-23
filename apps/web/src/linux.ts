@@ -18,6 +18,7 @@ import { bootConfig } from "./projectMemory";
 import { cpusOf, linuxConfig, setBootedConfig, setRunning, type LinuxConfig } from "./linuxConfig";
 import { FRAMEWORKS, isFrameworkKind } from "./frameworks";
 import { projectName } from "./projectNames";
+import { HOLDS, markLooked, oneAtATime, parseHolds, SWAP_FILES } from "./projectSaves";
 import { OUTPUT_PREVIEW, outputPreview } from "./tools/output";
 
 // unkernel (~1 MB) loads beside the page instead of in front of it: started here, awaited in bootLinux.
@@ -464,7 +465,8 @@ async function bootLinuxOnce(status: Status) {
     memoryMiB: cfg.memoryMiB,
     jit: cfg.jit, // hot aarch64 code compiled to wasm while it runs
     // Packed CLI parts go straight into a guest memfd, not through the HTTP proxy's 16 KiB frames.
-    shm: true,
+    // A restore needs the devices its snapshot has: without this one, CLIs install the slower way.
+    shm: !r || !!r.snap.devices.shm,
     // Swap (cold boots only; a restore keeps the snapshot's): compressed RAM, or a file on the data disk behind zswap.
     ...(cfg.swap === "zram" ? { zram: true } : cfg.swap === "zswap" ? { zswap: true } : {}),
     // Known by its SHA-256, so the bake's snapshot (taken from a file) matches it.
@@ -949,7 +951,7 @@ function watchNext() {
             bootNote(`next dev is ${why}; restarting it${trap ? ` (${trap.replace(/\s+/g, " ").slice(0, 300)})` : ""}`);
             await restartPreview({ auto: true }).catch(() => {});
           } else if (listening === "ok") {
-            if (await watchForMissingPackages()) calm = 0; else calm++;
+            if (await watchLog()) calm = 0; else calm++;
           }
           if (listening !== "ok") calm = 0;
         }
@@ -962,19 +964,34 @@ function watchNext() {
   setTimeout(() => void tick(), 3000);
 }
 
+// Bun can crash (a SIGSEGV) in the process Turbopack runs PostCSS in. Turbopack keeps that failure
+// as the stylesheet's result, so every page is a 500 until next dev starts again. Restarted at
+// most three times in ten minutes: a project that crashes it every time keeps showing the error.
+const CRASHED = "Node.js subprocess crashed";
+let crashRestarts: number[] = [];
+async function restartAfterCrash() {
+  const now = performance.now();
+  crashRestarts = crashRestarts.filter((t) => now - t < 600_000);
+  if (crashRestarts.length >= 3) return;
+  crashRestarts.push(now);
+  bootNote("a process next dev compiles with crashed; restarting next dev");
+  await restartPreview({ auto: true }).catch(() => {});
+}
+
 /**
  * A page that imports a package its package.json lists but node_modules lacks (a project
  * imported or switched in, a `pnpm add` cut short): next dev logs "Module not found: Can't
  * resolve 'x'". The watchdog installs it, then restarts next dev so Turbopack resolves again.
  */
 /** Looks at what next dev logged since the last look; whether it logged anything. */
-async function watchForMissingPackages(): Promise<boolean> {
-  const r = await vm.exec("sh", ["-c", `s=$(wc -c < /tmp/next.log); echo $s; [ "$s" -gt ${logSeen} ] 2>/dev/null && tail -c +$(( ${logSeen} + 1 )) /tmp/next.log | grep -o "Can't resolve '[^']*'" | tail -20`]);
+async function watchLog(): Promise<boolean> {
+  const r = await vm.exec("sh", ["-c", `s=$(wc -c < /tmp/next.log); echo $s; [ "$s" -gt ${logSeen} ] 2>/dev/null && tail -c +$(( ${logSeen} + 1 )) /tmp/next.log | grep -oE "Can't resolve '[^']*'|${CRASHED}" | sort -u | tail -20`]);
   const [size, ...hits] = r.stdout.trim().split("\n");
   const n = Number(size);
   if (!Number.isFinite(n)) return false;
   const grew = n !== logSeen;
   logSeen = n < logSeen ? 0 : n; // a restart empties the log
+  if (hits.includes(CRASHED)) { await restartAfterCrash(); return true; }
   const bare = new Set(hits.map((h) => /resolve '([^']+)'/.exec(h)?.[1] ?? "").filter((s) => s && !/^[./~#]|^@\//.test(s)).map((s) => s.split("/").slice(0, s.startsWith("@") ? 2 : 1).join("/")));
   const fresh = [...bare].filter((p) => !installedFor.has(p));
   if (!fresh.length) return grew;
@@ -1196,7 +1213,7 @@ export const nextIsPaused = () => nextPaused;
 export const devKind = () => openKind;
 async function applyKind() {
   const before = devDirectory();
-  const meta = openId ? (await projects.readList()).find((p) => p.id === openId) : undefined;
+  const meta = openId ? (await projects.readList()).find((p) => p.id === openId) : sharedMeta ?? undefined;
   openKind = meta?.kind ?? "next";
   openWorkdir = safeWorkdir(meta?.workdir);
   const moved = before !== devDirectory();
@@ -1250,35 +1267,33 @@ async function packApp(): Promise<Uint8Array> {
 }
 /** Replaces the app's own files with `tar` (null: the starter's), and records which project and save it is. */
 async function unpackApp(id: string, rev: number, tar: Uint8Array | null) {
-  // A git process can still be writing into .git (the versions' history) as it goes: rm -rf then
-  // finds a directory that filled up again. Cleared a few times over before giving up.
-  const clear = `for i in 1 2 3 4 5; do ${OWN_FILES} -exec rm -rf {} + 2>/dev/null; [ -z "$(${OWN_FILES} | head -1)" ] && break; sleep 0.4; done; [ -z "$(${OWN_FILES} | head -1)" ] || { echo "could not clear the app's files" >&2; exit 1; }`;
-  await sh(`cd ${APP_DIR} && ${clear} && ${tar ? "tar xf -" : "cp -a ~/.factory/starter/. ."}`, tar ?? undefined);
+  await sh(`mkdir -p ~/.factory && ${tar ? "cat" : "tar cf - -C ~/.factory/starter ."} > ~/.factory/incoming.tar`, tar ?? undefined);
+  await sh(`set -- ~/.factory/incoming.tar; cd ${APP_DIR} && ${SWAP_FILES}`);
   await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current && echo ${rev} > ~/.factory/rev && touch ~/.factory/saved`);
   syncSoon();
 }
 async function diskHolds(): Promise<{ id: string | null; rev: number }> {
-  const out = await sh(`cat ~/.factory/current 2>/dev/null; echo; cat ~/.factory/rev 2>/dev/null; true`);
-  const [id, rev] = out.split("\n").map((l) => l.trim());
-  return { id: id || null, rev: Number(rev) || 0 };
+  return parseHolds(await sh(HOLDS));
 }
 
 let openId: string | null = null;
-let saving: Promise<void> | null = null;
+const saves = oneAtATime(async () => {
+  const id = openId;
+  if (!id || diskGone) return;
+  // Marked before the files are read: one written while they're packed is newer, so the next look finds it.
+  await sh(markLooked("~/.factory/saving"));
+  const tar = await packApp();
+  const rev = Date.now();
+  await projects.saveFiles(id, tar);
+  await projects.updateList((list) => { const p = list.find((x) => x.id === id); if (p) { p.rev = rev; p.updatedAt = rev; } });
+  await sh(`echo ${rev} > ~/.factory/rev && mv ~/.factory/saving ~/.factory/saved`);
+});
 /** Saves the open project's files now (one save at a time; a second call waits for it). */
-export function saveOpen(): Promise<void> {
-  const run = async () => {
-    const id = openId;
-    if (!id || diskGone) return;
-    const tar = await packApp();
-    const rev = Date.now();
-    await projects.saveFiles(id, tar);
-    await projects.updateList((list) => { const p = list.find((x) => x.id === id); if (p) { p.rev = rev; p.updatedAt = rev; } });
-    await sh(`echo ${rev} > ~/.factory/rev && touch ~/.factory/saved`);
-  };
-  const next = (saving ?? Promise.resolve()).then(run, run);
-  saving = next.finally(() => { if (saving === next) saving = null; });
-  return next;
+export const saveOpen = () => saves.run();
+/** Nothing is open from here on. A save the loop had begun ends first, so it never reads the next project's files. */
+async function letGo() {
+  openId = null;
+  await saves.settled();
 }
 /** Whether the app's files changed since the last save (the agent's shell commands write too). */
 async function changedSinceSave() {
@@ -1290,6 +1305,7 @@ async function changedSinceSave() {
 const SAVE_EVERY = [3000, 3000, 6000, 10_000, 15_000];
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let saveCalm = 0;
+let saveError = ""; // the last failure noted, so a full disk isn't a line every few seconds
 let saveLoop: (() => void) | null = null;
 /** Something may have written to the project: look again soon. */
 function saveSoon() {
@@ -1304,11 +1320,15 @@ export function onFilesChanged(l: () => void) { filesListeners.add(l); return ()
 function keepSaving() {
   clearTimeout(saveTimer);
   const check = async () => {
-    if (!openId || diskGone || saving) return;
+    if (!openId || diskGone || saves.busy) return;
     const changed = await changedSinceSave().catch(() => false);
     saveCalm = changed ? 0 : saveCalm + 1;
     if (changed) {
-      await saveOpen().catch(() => {});
+      await saveOpen().then(() => { saveError = ""; }, (e) => {
+        const why = (e as Error).message;
+        if (why !== saveError) bootNote(`could not save the project: ${why}`);
+        saveError = why;
+      });
       for (const l of filesListeners) l();
     }
   };
@@ -1338,8 +1358,13 @@ async function bringIn(id: string) {
     await saveOpen().catch((e) => bootNote(`could not save ${onDisk.name} before switching: ${(e as Error).message}`));
   }
   openId = null;
-  const tar = await projects.loadFiles(id);
-  await unpackApp(id, want.rev, tar);
+  const tar = await projects.loadFiles(id, want.rev);
+  // A disk no project has used holds the starter already, and its dev server is up with it.
+  if (!tar && !disk.id) await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current`);
+  else {
+    bootNote(`project ${id}: using its saved files (save ${want.rev}; this disk holds ${disk.id ?? "none"}, save ${disk.rev})`);
+    await unpackApp(id, want.rev, tar);
+  }
   openId = id;
   if (!tar) await saveOpen();
 }
@@ -1432,13 +1457,21 @@ export async function listProjects(): Promise<Project[]> {
 async function openHere(id: string) {
   await diskReady.promise;
   if (id === openId) return;
-  if (saving) await saving.catch(() => {});
   if (openId) await saveOpen();
+  const before = openId;
   if (!(await projects.hold(id))) throw new ProjectOpenElsewhereError();
-  openId = null;
+  // Read before the open one is let go: if it can't be, that one stays open.
   const want = (await projects.readList()).find((p) => p.id === id);
-  if (!want) throw new Error(`no project ${id}`);
-  await unpackApp(id, want.rev, await projects.loadFiles(id));
+  let tar: Uint8Array | null;
+  try {
+    if (!want) throw new Error(`no project ${id}`);
+    tar = await projects.loadFiles(id, want.rev);
+  } catch (e) {
+    if (before) await projects.hold(before);
+    throw e;
+  }
+  await letGo();
+  await unpackApp(id, want.rev, tar);
   openId = id;
   await applyKind();
 }
@@ -1493,9 +1526,8 @@ export const openProjectId = () => openId;
 export async function giveProjectAway(): Promise<string | null> {
   const id = openId;
   if (!id) return null;
-  if (saving) await saving.catch(() => {});
   await saveOpen();
-  openId = null;
+  await letGo();
   projects.release();
   // Nothing is open here now: stop next dev, so it doesn't keep compiling the copy left behind.
   // The next project opened here starts it again (applyKind).
@@ -1509,24 +1541,27 @@ export async function giveProjectAway(): Promise<string | null> {
 // --- a shared session's project (src/collab/session.ts) ------------------------------------------
 /** The project this tab had open before it joined someone's session: it comes back when they leave. */
 let beforeShared: string | null = null;
+/** What kind of project the session's is, as its owner says: it has no entry in this browser's list. */
+type SharedMeta = Pick<projects.ProjectMeta, "kind" | "workdir">;
+let sharedMeta: SharedMeta | null = null;
 
 /**
  * Puts someone else's shared project on this disk, apart from this browser's own: the open
  * project is saved first and set aside, and nothing here saves the session's files or lists it
  * (openId stays null) until closeShared.
  */
-export async function openShared(files: [string, string][], progress: (n: number, total: number) => void) {
-  if (saving) await saving.catch(() => {});
+export async function openShared(files: [string, string][], meta: SharedMeta, progress: (n: number, total: number) => void) {
   if (openId) await saveOpen();
   beforeShared = openId ?? beforeShared;
-  openId = null;
+  await letGo();
   await sh(`cd ${APP_DIR} && ${OWN_FILES} -exec rm -rf {} + ; mkdir -p ~/.factory && echo shared > ~/.factory/current && echo 0 > ~/.factory/rev`);
   let n = 0;
   for (const [path, text] of files) {
     await writeFile(path, text);
     progress(++n, files.length);
   }
-  await keepConfig();
+  sharedMeta = meta;
+  await applyKind();
 }
 
 /**
@@ -1534,12 +1569,12 @@ export async function openShared(files: [string, string][], progress: (n: number
  * with the project from before coming back. Returns the id of the project now open.
  */
 export async function closeShared(copyName: string | null): Promise<string> {
-  const back = beforeShared;
-  beforeShared = null;
+  const back = beforeShared, was = sharedMeta;
+  beforeShared = sharedMeta = null;
   if (copyName) {
     const now = Date.now();
     const id = projects.newId();
-    await projects.updateList((list) => { list.push({ id, name: copyName, createdAt: now, updatedAt: now, rev: 0 }); });
+    await projects.updateList((list) => { list.push({ id, name: copyName, createdAt: now, updatedAt: now, rev: 0, ...(was?.kind ? { kind: was.kind } : {}), ...(was?.workdir ? { workdir: was.workdir } : {}) }); });
     await projects.hold(id);
     await sh(`mkdir -p ~/.factory && echo ${id} > ~/.factory/current`);
     openId = id;

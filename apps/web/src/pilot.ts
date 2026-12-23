@@ -42,6 +42,10 @@ const CURSOR_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden=
 export function mountPilot(paneEl: HTMLElement, frameEl: HTMLIFrameElement) {
   pane = paneEl;
   frame = frameEl;
+  // A pane that mounts again has a trail and a cursor of its own.
+  trail?.dispose();
+  trail = trailLoad = null;
+  cursor?.remove();
   cursor = document.createElement("div");
   cursor.className = "pilot";
   cursor.hidden = true;

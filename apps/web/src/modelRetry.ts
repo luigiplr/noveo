@@ -12,6 +12,7 @@
 
 import { refused } from "./refused";
 import { detailOf } from "./providerError";
+import { endWhenSilent, SILENCE_MS, StalledError } from "./stalled";
 
 /** What the turn is waiting on, for the status line, or null once a request goes out again. */
 export type RetryWait = { reason: "busy" | "rate-limit" | "network"; seconds: number; attempt: number };
@@ -21,6 +22,8 @@ export type ModelTrouble =
   | { kind: "unavailable"; status: number | null; detail?: string }
   /** Refused outright (a 4xx that isn't auth): the status, the provider's words, and which hop carried it. */
   | { kind: "refused"; status: number; via: Via; detail?: string }
+  /** It stopped sending partway through an answer, the connection still open. */
+  | { kind: "stalled" }
   /** The hop itself (Noveo Relay or Noveo Network) refused or isn't there: its own reason. */
   | { kind: "hop"; detail: string };
 /** How a model request went out: straight from the page, or through Noveo Relay or Noveo Network. */
@@ -87,7 +90,7 @@ class ModelUnavailableError extends Error {
 }
 
 /** Wraps a fetch so model requests get the retries above. */
-export function retryingFetch(net: typeof fetch): typeof fetch {
+export function retryingFetch(net: typeof fetch, silence = SILENCE_MS): typeof fetch {
   return async (input, init) => {
     const req = new Request(input, init);
     const signal = init?.signal ?? req.signal;
@@ -99,11 +102,19 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
       let wait: RetryWait;
       let ms = DELAYS[attempt] ?? 0;
       let status: number | null = null;
+      // No answer at all counts as a lost connection: let it go and try again.
+      const stall = new AbortController();
+      const timer = setTimeout(() => stall.abort(new StalledError()), silence);
       try {
-        const res = await net(req.clone(), keep);
+        const res = await net(new Request(req.clone(), { signal: AbortSignal.any([req.signal, stall.signal]) }), keep);
+        clearTimeout(timer);
         if (res.status === 401 || res.status === 403) trouble = { kind: "auth", status: res.status };
         else if (!res.ok && !RETRY_STATUS.has(res.status)) trouble = { kind: "refused", status: res.status, via: viaOf(res), detail: await detailOf(res.clone()) };
-        if (!RETRY_STATUS.has(res.status)) { failures = 0; return res; }
+        if (!RETRY_STATUS.has(res.status)) {
+          failures = 0;
+          if (trouble?.kind === "stalled") trouble = null; // the engine asked again and got through
+          return endWhenSilent(res, silence, () => { trouble = { kind: "stalled" }; });
+        }
         status = res.status;
         failures++;
         const after = retryAfter(res);
@@ -114,6 +125,7 @@ export function retryingFetch(net: typeof fetch): typeof fetch {
         lastDetail = (await detailOf(res)) ?? lastDetail;
         wait = { reason: res.status === 429 ? "rate-limit" : "busy", seconds: Math.round(ms / 1000), attempt: attempt + 1 };
       } catch (e) {
+        clearTimeout(timer);
         if (e instanceof ModelUnavailableError) throw e;
         if (signal?.aborted || (e as Error)?.name === "AbortError") throw e;
         // The Relay (and the extension, when there is none) refused or isn't there: say so now,

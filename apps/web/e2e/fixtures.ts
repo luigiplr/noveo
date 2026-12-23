@@ -9,7 +9,8 @@ import { NEXT_ERRORS, OVERLAY, issuesSince, mark, watch } from "./guard";
 export { allowIssue } from "./guard";
 
 const BASE = (process.env.E2E_URL ?? "http://localhost:5173").replace(/\/$/, "");
-const PROFILE = fileURLToPath(new URL("../.e2e-profile", import.meta.url));
+// Two runs at once (--shard) each need a profile of their own: E2E_PROFILE=<folder>.
+const PROFILE = process.env.E2E_PROFILE ?? fileURLToPath(new URL("../.e2e-profile", import.meta.url));
 
 /** The factory's state and test hooks (src/ui/factory.ts, the window.factory block). */
 type Factory = {

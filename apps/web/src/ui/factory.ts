@@ -19,7 +19,7 @@ import { getState, set, type State } from "./factory/store";
 import { newChat, redoLast, send, steerTurn } from "./factory/turn";
 import { versionCount } from "./factory/versions";
 
-export { prefs, getState, onFactory, useFactory, linuxReady, clearNotice } from "./factory/store";
+export { prefs, getState, onFactory, useFactory, projectKind, linuxReady, clearNotice } from "./factory/store";
 export type { Lane, StepState, BootStep, PromptImage, PromptFile, ChatItem, State } from "./factory/store";
 export { saveVersion, versionFiles, liveFiles, filesForView } from "./factory/versions";
 export { restoreVersion, filesSwitched, viewVersion } from "./factory/versionActions";

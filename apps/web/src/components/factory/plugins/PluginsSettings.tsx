@@ -178,17 +178,17 @@ function BuiltIn() {
   const kinds = useRegistry(projectKinds);
   const targets = useRegistry(deployTargets).filter((t) => !t.own || HOSTING_LIVE);
   const bes = useRegistry(backends);
-  const rows: Array<[string, string]> = [
-    ...kinds.map((k) => [k.label, "Project type"] as [string, string]),
-    ...targets.map((t) => [t.label, "Deploy target"] as [string, string]),
-    ...bes.map((b) => [b.label, "Backend"] as [string, string]),
+  const rows = [
+    ...kinds.map((k) => ({ id: k.id, label: k.label, what: "Project type" })),
+    ...targets.map((t) => ({ id: t.id, label: t.label, what: "Deploy target" })),
+    ...bes.map((b) => ({ id: b.id, label: b.label, what: "Backend" })),
   ];
   return (
     <div className="space-y-2 border-t pt-5">
       <SectionTitle>Built in</SectionTitle>
       <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-        {rows.map(([label, what]) => (
-          <li key={`${what}:${label}`} className="flex h-8 items-center justify-between gap-3 border-b border-border/60 text-ui">
+        {rows.map(({ id, label, what }) => (
+          <li key={`${what}:${id}`} className="flex h-8 items-center justify-between gap-3 border-b border-border/60 text-ui">
             <span className="truncate">{label}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{what}</span>
           </li>

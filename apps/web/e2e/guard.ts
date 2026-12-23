@@ -16,6 +16,8 @@ const ALWAYS: RegExp[] = [
   /net::ERR_ABORTED/,
   /127\.0\.0\.1:\d+|localhost:\d+\/(relay|pair|health)/,
   /Failed to load resource: net::ERR_CONNECTION_REFUSED/,
+  // next dev's own upgrade check asks npm for advisories, which npm doesn't let a browser read.
+  /registry\.npmjs\.org\/-\/npm\/v1\/security\/advisories\//,
 ];
 
 const label = (page: Page) => { try { return new URL(page.url()).pathname || "page"; } catch { return "page"; } };

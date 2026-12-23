@@ -10,10 +10,10 @@
 // server-side stacks the browser can't map; for those the pick names the component and gives
 // the DOM context instead.
 import { getDisplayName, getFiberFromHostInstance, isCompositeFiber, isHostFiber, type Fiber } from "bippy";
-import { getSource } from "bippy/source";
 import { wantSourceMaps } from "@/instant";
 import { getState, previewFrame, reload } from "./factory";
 import { frameScale } from "./previewDevice";
+import { reactSource } from "./reactSource";
 import { appPath, currentPick, onPickChange, PICK_IMAGE, setPick, setPicking, type Picked } from "./selection";
 import * as design from "./design/session";
 import { present } from "@/collab/session";
@@ -309,7 +309,7 @@ async function sourceOf(fiber: Fiber | null, win: Window) {
   // The page's own fetch: its maps are same-origin, behind the preview's Service Worker.
   const fetchIn = (u: string, i?: RequestInit) => win.fetch(u, i);
   for (let f = fiber, i = 0; f && i < 6; f = f.return, i++) {
-    const s = await getSource(f, true, fetchIn).catch(() => null);
+    const s = await reactSource(f, fetchIn);
     if (s?.fileName && !/node_modules|next\/dist|\.next\//.test(s.fileName)) return { file: appPath(s.fileName), line: s.lineNumber, col: s.columnNumber };
   }
   return null;
@@ -320,7 +320,7 @@ async function sourceFilesOf(fiber: Fiber | null, win: Window): Promise<string[]
   const fetchIn = (u: string, i?: RequestInit) => win.fetch(u, i);
   const out: string[] = [];
   for (let f = fiber, i = 0; f && i < 12 && out.length < 4; f = f.return, i++) {
-    const s = await getSource(f, true, fetchIn).catch(() => null);
+    const s = await reactSource(f, fetchIn);
     if (!s?.fileName || /node_modules|next\/dist|\.next\//.test(s.fileName)) continue;
     const file = appPath(s.fileName);
     if (!out.includes(file)) out.push(file);
@@ -404,14 +404,14 @@ async function sourcesOf(fiber: Fiber | null, el: Element, win: Window): Promise
   if (!fiber) return [];
   const fetchIn = (u: string, i?: RequestInit) => win.fetch(u, i);
   const out: design.SourceHit[] = [];
-  const own = await getSource(fiber, true, fetchIn).catch(() => null);
+  const own = await reactSource(fiber, fetchIn);
   if (own && isApp(own.fileName)) out.push({ file: appPath(own.fileName), line: own.lineNumber, col: own.columnNumber, name: el.tagName.toLowerCase(), host: true });
   for (let f = fiber.return, i = 0; f && i < 10 && out.length < 4; f = f.return, i++) {
     if (isHostFiber(f) || firstHost(f) !== fiber) break;
     if (!isCompositeFiber(f)) continue;
     const name = getDisplayName(f.type);
     if (!name || INTERNAL.test(name)) continue;
-    const s = await getSource(f, true, fetchIn).catch(() => null);
+    const s = await reactSource(f, fetchIn);
     if (s && isApp(s.fileName)) out.push({ file: appPath(s.fileName), line: s.lineNumber, col: s.columnNumber, name, host: false });
   }
   return out;

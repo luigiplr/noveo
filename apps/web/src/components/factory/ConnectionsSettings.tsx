@@ -22,7 +22,7 @@ import {
   type UserServer,
 } from "@/mcp/userServers";
 import { Spinner } from "@/components/ui/spinner";
-import { useFactory } from "@/ui/factory";
+import { projectKind, useFactory } from "@/ui/factory";
 import { targetOf, type SuggestedConnection } from "@/targets";
 
 type Auth = UserServer["auth"];
@@ -73,7 +73,7 @@ export function ConnectionsSettings({ embedded = false }: { embedded?: boolean }
 
 /** The open project's kind's docs servers that aren't added yet. */
 function Suggested({ servers }: { servers: UserServer[] }) {
-  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const kind = useFactory(projectKind);
   const added = new Set(servers.map((s) => s.url.replace(/\/+$/, "")));
   const list = targetOf(kind).connections.filter((c) => !added.has(c.url));
   if (!list.length) return null;

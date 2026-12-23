@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { attachPreview, clearNotice, reload, restartPreview, useFactory } from "@/ui/factory";
+import { attachPreview, clearNotice, reload, restartPreview, projectKind, useFactory } from "@/ui/factory";
 import { cn } from "@/ui/utils";
 import { PaneScene } from "./PaneScene";
 import type { IdleDevice } from "./IdleFrame";
@@ -22,7 +22,7 @@ import { IosChrome } from "./IosChrome";
 import { usePageTone } from "./usePageTone";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 import { BootFailed, Booting, BuildFailed, Idle, PageBlank, PreviewStopped, Working } from "./PreviewStates";
-import { useErrorPage, useNextOverlay, usePreviewDown, usePreviewQuiet, useSettled, useStarter } from "./previewFrameWatch";
+import { useErrorOverlay, useErrorPage, usePreviewDown, usePreviewQuiet, useSettled, useStarter } from "./previewFrameWatch";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -76,7 +76,7 @@ export function PreviewPane() {
   const phase = useFactory((s) => s.phase);
   // Once Linux is up, what's starting is the stack itself (its dev server, its first page): its logo
   // forms in the boot scene in place of the mark.
-  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const kind = useFactory(projectKind);
   const loaded = useFactory((s) => s.frame.loaded);
   // A page that is still rendering reads as blank for a moment: wait before calling it empty.
   const rawBlank = useFactory((s) => s.frame.blank);
@@ -202,11 +202,11 @@ export function PreviewPane() {
   // (previewDoctor.ts). Still coming back, not stopped, unless it stays that way.
   const downHeld = useSettled(down !== null && health === "up", 12000);
   const recovering = down !== null && health === "up" && !downHeld;
-  // Next's own error overlay in the page, kept hidden: mid-turn a build error is most likely
-  // passing (a module the agent is about to write, a half-written file), so the coding scene
-  // stays; after the turn it shows in our card. (check_preview still tells the agent.)
-  const nextError = useNextOverlay(frame, loaded);
-  const compileError = buildError ?? nextError;
+  // Next's or Vite's own error overlay in the page, kept hidden: mid-turn a build error is most likely
+  // passing (a module the agent is about to write, a half-written file), so the page stays as it
+  // last worked; after the turn it shows in our card. (check_preview still tells the agent.)
+  const overlayError = useErrorOverlay(frame, loaded);
+  const compileError = buildError ?? overlayError;
   // next dev's health (the factory's watchdog restarts it when it dies; "down" once it gave up).
   const restarting = health === "restarting";
   // The word stays the one it came in with while the page comes back (recovering).
@@ -224,11 +224,16 @@ export function PreviewPane() {
   const broken = down !== null || ((stopped || blankHeld) && !busy);
   // next dev on its way (starting, restarting, or up with the refused page not yet reloaded): loading, not stopped.
   const comingBack = broken && (health === "starting" || restarting || recovering);
+  // The frame holds a page that rendered: it stays on screen while the agent works, through a
+  // compile error or a restart (hot reload leaves the last good page up). Only a page that is
+  // empty, an error or refused makes way for the building scene.
+  const pageStands = painted && loaded && !blank && down === null;
   // The preview crashed or stopped while the agent works: most likely its own doing (a restart, a
   // half-written config), so the building scene, not the stopped card. After the turn it is real.
-  const crashedMidTurn = busy && (broken || health === "down" || health === "restarting");
+  const crashedMidTurn = busy && (broken || ((health === "down" || restarting) && !pageStands));
+  const errorMidTurn = !!compileError && busy && !pageStands;
   // A state the page itself is not (booting, building, empty) handing over to the page: outline it first.
-  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : compileError || crashedMidTurn ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : started ? "idle" : "boot") : null;
+  const base: PaneMode | null = FORCED ? null : booting || firstLoad ? "boot" : phase === "error" || (compileError && !busy) ? "failed" : errorMidTurn || crashedMidTurn ? "working" : (loadingPage && !busy) || comingBack ? "boot" : broken || (health === "down" && blank) ? "failed" : blank ? (busy ? "working" : started ? "idle" : "boot") : null;
   // The last state shown before the page (booting, building, empty), held over the preview until the
   // page has painted, however long it compiles, so the scene goes straight from it to the outline.
   // Once the page has painted it lets go, and `was` keeps what it held for the outline below.
@@ -266,8 +271,8 @@ export function PreviewPane() {
   else if (handingOver) [overlay, scene] = [null, before];
   else if (booting || firstLoad) [overlay, scene] = [<Booting word={firstWord} stack={stack} note={serverNote} />, "boot"];
   else if (phase === "error") [overlay, scene] = [<BootFailed />, "failed"];
-  else if (compileError && busy) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
-  else if (compileError) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
+  else if (errorMidTurn) [overlay, scene] = [<Working activity={DEV_BUSY ? "writing app/set-view.jsx" : undefined} />, "working"];
+  else if (compileError && !busy) [overlay, scene] = [<BuildFailed errors={compileError} busy={busy} />, "failed"];
   else if (crashedMidTurn) [overlay, scene] = [<Working />, "working"];
   // next dev is on its way (still starting, or the watchdog is restarting it): the loading state.
   else if (comingBack) [overlay, scene] = [<Booting word={bootWord} note={note} stack={stack} />, "boot"];

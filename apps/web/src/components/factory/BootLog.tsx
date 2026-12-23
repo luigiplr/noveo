@@ -38,6 +38,9 @@ function useBootLog(): string[] {
 
 const bootLogAvailable = () => typeof api.bootLog === "function";
 
+/** A line worth red. A healthy boot prints an empty list of failures ("failures:[]"), which isn't. */
+const TROUBLE = /error|\bfail(s|ed|ure)?\b|failures:\[[^\]]|panic/i;
+
 /** The boot log, monospace, following its end unless the reader scrolled up. */
 export function BootLogView({ className, compact }: { className?: string; compact?: boolean }) {
   const lines = useBootLog();
@@ -98,7 +101,7 @@ export function BootLogView({ className, compact }: { className?: string; compac
                   key={r.key}
                   data-index={r.index}
                   ref={rows.measureElement}
-                  className={cn("absolute inset-x-0 top-0 whitespace-pre-wrap break-all", /error|fail|panic/i.test(l) && "text-destructive", /answered its first page|ready/i.test(l) && "text-foreground")}
+                  className={cn("absolute inset-x-0 top-0 whitespace-pre-wrap break-all", TROUBLE.test(l) && "text-destructive", /answered its first page|ready/i.test(l) && "text-foreground")}
                   style={{ transform: `translateY(${r.start}px)` }}
                 >
                   {l}

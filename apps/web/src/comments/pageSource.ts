@@ -3,7 +3,7 @@
 // does (src/ui/inspect.ts). Kept apart from the picker so the two can change on their own.
 // Loaded only when comment mode first places a pin.
 import { getDisplayName, getFiberFromHostInstance, isCompositeFiber, type Fiber } from "bippy";
-import { getSource } from "bippy/source";
+import { reactSource } from "@/ui/reactSource";
 import { appPath } from "@/ui/selection";
 
 /** Next.js's and React's own wrappers: not what a person means by "this component". */
@@ -30,7 +30,7 @@ export async function sourceOfElement(el: Element): Promise<{ file?: string; lin
   // The page's own fetch: its maps are same-origin, behind the preview's Service Worker.
   const fetchIn = (u: string, i?: RequestInit) => (win ?? window).fetch(u, i);
   for (let f = fiber, i = 0; f && i < 6; f = f.return, i++) {
-    const s = await getSource(f, true, fetchIn).catch(() => null);
+    const s = await reactSource(f, fetchIn);
     if (s?.fileName && !VENDOR.test(s.fileName)) {
       return { file: appPath(s.fileName), ...(s.lineNumber ? { line: s.lineNumber } : {}), ...(s.columnNumber ? { col: s.columnNumber } : {}), ...(component ? { component } : {}) };
     }

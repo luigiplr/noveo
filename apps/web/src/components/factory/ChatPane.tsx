@@ -29,7 +29,7 @@ import Square from "lucide-react/icons/square";
 import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getState, send, useFactory } from "@/ui/factory";
+import { getState, send, projectKind, useFactory } from "@/ui/factory";
 import { FRAMEWORKS, isFrameworkKind } from "@/frameworks";
 
 /** What the open project is built as, for the empty chat's one line. */
@@ -183,7 +183,7 @@ function JumpToLatest() {
 function Empty() {
   // No model yet: the setup card below is the one thing to do, so nothing here competes with it.
   const setup = useSetup();
-  const kind = useFactory((s) => s.projects.find((p) => p.id === s.projectId)?.kind);
+  const kind = useFactory(projectKind);
   const box = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<[number, number, number] | null>(null);
   useEffect(() => {

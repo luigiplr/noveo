@@ -43,6 +43,8 @@ type Target = Omit<Selection, "sources" | "files"> & {
   wanted: { entry: Entry; text: string }[];
   /** The element's text as the source has it: what a text edit looks for. */
   sourceText: string | null;
+  /** Its classes when it was picked. A change can be on the page before the source is found, which still has these. */
+  sourceClasses: string;
   /** Settles once the source has been looked for: writes wait for it. */
   located: Promise<void>;
 };
@@ -141,7 +143,7 @@ export type DesignView = ReturnType<typeof view>;
 export function select(sel: Selection) {
   if (target?.el === sel.el) return;
   endBurst();
-  const t: Target = { ...sel, sources: [], files: [], status: "finding", spot: null, textSpot: null, wanted: [], sourceText: ownText(sel.el)?.data ?? null, located: Promise.resolve() };
+  const t: Target = { ...sel, sources: [], files: [], status: "finding", spot: null, textSpot: null, wanted: [], sourceText: ownText(sel.el)?.data ?? null, sourceClasses: sel.el.getAttribute("class") ?? "", located: Promise.resolve() };
   target = t;
   lastError = null;
   publish();
@@ -208,24 +210,27 @@ function ownText(el: Element): Text | null {
 const hasText = (s: Spot | null) => !!s && (s.info.text.kind === "text" || s.info.text.kind === "literal");
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** What the source should say of an element: its tag, classes and own text. */
+type Written = { tag: string; classes: string; text: string | null };
+
 /**
- * Whether the JSX found agrees with the element on the page: its static classes are all on it and
+ * Whether the JSX found agrees with the element as it was written: its static classes are all on it and
  * its written text is its text. A stack frame that points at the wrong line can't edit the wrong element.
  */
-function fits(s: Spot | null, el: Element, host: boolean): Spot | null {
+function fits(s: Spot | null, el: Written, host: boolean): Spot | null {
   if (!s) return null;
-  if (host && s.info.name !== el.tagName.toLowerCase()) return null;
-  const classes = new Set((el.getAttribute("class") ?? "").split(/\s+/));
+  if (host && s.info.name !== el.tag) return null;
+  const classes = new Set(el.classes.split(/\s+/));
   const c = s.info.classes;
   if ((c.kind === "literal" || c.kind === "call") && c.value.split(/\s+/).some((x) => x && !classes.has(x))) return null;
-  const text = ownText(el)?.data;
-  if (text !== undefined && (s.info.text.kind === "text" || s.info.text.kind === "literal") && squash(s.info.text.value) !== squash(text)) return null;
+  if (el.text !== null && (s.info.text.kind === "text" || s.info.text.kind === "literal") && squash(s.info.text.value) !== squash(el.text)) return null;
   return s;
 }
 
 /** Finds where the element is written: its own JSX, the component it is the root of, or by its classes and text. */
 async function locate(t: Target) {
   const tag = t.el.tagName.toLowerCase();
+  const written: Written = { tag, classes: t.sourceClasses, text: t.sourceText };
   const codes = new Map<string, string | null>();
   const read = async (f: string) => {
     if (!codes.has(f)) codes.set(f, await readFile(f).catch(() => null));
@@ -239,14 +244,14 @@ async function locate(t: Target) {
     return info && start !== null ? { file: s.file, start, info } : null;
   };
   const host = t.sources.find((s) => s.host);
-  const own = fits(host ? await spotAt(host, tag) : null, t.el, true);
+  const own = fits(host ? await spotAt(host, tag) : null, written, true);
   // The innermost component this element is the root of, where that component is used.
   let found: Spot | null = null, useName: string | undefined;
   for (const s of t.sources.filter((x) => !x.host)) {
     found = await spotAt(s, s.name);
     if (found) { useName = s.name; break; }
   }
-  const use = fits(found, t.el, false);
+  const use = fits(found, written, false);
   if (own) {
     t.spot = own;
     // A component that passes its className on is styled where it is used; one that doesn't, where it is written.
@@ -267,13 +272,14 @@ async function locate(t: Target) {
 /** No source location (a server component's element): the one JSX element that matches it, from grep's candidates. */
 async function matchDom(t: Target, read: (f: string) => Promise<string | null>): Promise<Spot | null> {
   const el = t.el;
-  const text = ownText(el)?.data.replace(/\s+/g, " ").trim();
-  const classes = el.getAttribute("class") ?? "";
+  const text = t.sourceText === null ? undefined : squash(t.sourceText);
+  const classes = t.sourceClasses;
   const longest = classes.split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length)[0];
   const needles = [text && text.length > 2 ? text.slice(0, 60) : null, longest, t.component ? `function ${t.component}` : null].filter((x): x is string => !!x);
   const files = new Set(t.files.concat(t.sources.map((s) => s.file)));
   if (needles.length) {
-    const args = ["-rlsF", "--include=*.jsx", "--include=*.tsx", "--include=*.js", "--include=*.ts", ...needles.flatMap((n) => ["-e", n]), "app", "components", "src", "lib"];
+    // Alpine's grep is BusyBox's, which has no --include: TEXT_FILE below keeps the source files.
+    const args = ["-rlsF", ...needles.flatMap((n) => ["-e", n]), "app", "components", "src", "lib"];
     const r = await guestExec("grep", args, { cwd: APP_DIR, timeoutMs: 10_000 }).catch(() => null);
     for (const f of new TextDecoder().decode(r?.stdout ?? new Uint8Array()).split("\n")) if (f && !f.includes("node_modules")) files.add(f.replace(/^\.\//, ""));
   }
@@ -387,15 +393,16 @@ function flush(): Promise<void> {
 }
 
 /** Finds the spot again when the file changed under it (the agent, or another editor). */
-function freshSpot(spot: Spot, code: string, el: HTMLElement): Spot | null {
+function freshSpot(spot: Spot, code: string, el: HTMLElement, text: string | null): Spot | null {
   const info = inspectAt(code, spot.start);
   // Unchanged since the last write here: the same name, classes and text where they were.
   if (info && info.name === spot.info.name && JSON.stringify([info.classes, info.text]) === JSON.stringify([spot.info.classes, spot.info.text])) return { ...spot, info };
+  const written: Written = { tag: el.tagName.toLowerCase(), classes: el.getAttribute("class") ?? "", text };
   const start = locateAt(code, spot.info.line, undefined, [spot.info.name]);
   const again = start === null ? null : inspectAt(code, start);
-  const near = again && start !== null ? fits({ file: spot.file, start, info: again }, el, false) : null;
+  const near = again && start !== null ? fits({ file: spot.file, start, info: again }, written, false) : null;
   if (near) return near;
-  const hit = findByDom([{ path: spot.file, text: code }], { tag: el.tagName.toLowerCase(), classes: el.getAttribute("class") ?? "", text: ownText(el)?.data });
+  const hit = findByDom([{ path: spot.file, text: code }], { ...written, text: text ?? undefined });
   const byDom = hit ? inspectAt(code, hit.start) : null;
   return hit && byDom ? { file: spot.file, start: hit.start, info: byDom } : null;
 }
@@ -425,7 +432,7 @@ async function writeOps(ops: Op[]) {
     let error: EditError | null = null;
     if (spot) {
       const code = await read(spot.file);
-      const fresh = code === null ? null : freshSpot(spot, code, op.entry.el);
+      const fresh = code === null ? null : freshSpot(spot, code, op.entry.el, t.sourceText);
       if (fresh && code !== null) {
         t[slot] = spot = fresh;
         const r = op.run(code, fresh);

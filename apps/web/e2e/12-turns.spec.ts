@@ -14,6 +14,8 @@ test.afterEach(async ({ app }) => {
 });
 
 test("a chat turn writes a page the preview shows, and Restore to here takes the next turn back", async ({ app }) => {
+  // Asked for before next dev has seen the new route, it 404s once or twice: the retry below.
+  allowIssue(/404.*\/preview\/e2e-turn/);
   await app.evaluate(() => window.factory.newChat());
   try {
     const first = await scripted(app, [["write_file", { path: FILE, content: pageWith("Turn one") }]]);
@@ -32,6 +34,47 @@ test("a chat turn writes a page the preview shows, and Restore to here takes the
     await app.getByRole("button", { name: "Restore to here" }).first().click();
     await expect.poll(() => app.evaluate((f) => window.factory.readFile(f), FILE), { timeout: 30_000 }).toContain("Turn one");
     await expect(preview(app).locator("h1")).toHaveText("Turn one", { timeout: 60_000 });
+  } finally {
+    await tool(app, "navigate", { path: "/" }).catch(() => {});
+    await app.evaluate((d) => window.factory.exec(`rm -rf ${d}`), `app${ROUTE}`);
+  }
+});
+
+test("the page stays on screen while a turn breaks it and mends it", async ({ app }) => {
+  allowIssue(/e2e-turn|Unexpected|Expected|Syntax|Parsing|Build|500/);
+  // next dev logs the broken page too.
+  for (const description of ["e2e-turn", "Expected '</'"]) test.info().annotations.push({ type: "next-error", description });
+  await app.evaluate(() => window.factory.newChat());
+  const heading = preview(app).locator("h1");
+  try {
+    await scripted(app, [["write_file", { path: FILE, content: pageWith("Before") }]]);
+    await expect(async () => {
+      await tool(app, "navigate", { path: ROUTE });
+      await expect(heading).toHaveText("Before", { timeout: 5_000 });
+    }).toPass({ timeout: 120_000 });
+    // The scene that covers the page says "Building": note every time it's on screen from here.
+    await app.evaluate(() => {
+      const w = window as unknown as { covered: number; broke: boolean; watch: ReturnType<typeof setInterval> };
+      w.covered = 0; w.broke = false;
+      w.watch = setInterval(() => {
+        if (!window.factory.state.busy) return;
+        if ([...document.querySelectorAll('#preview-pane [role="status"]')].some((e) => e.textContent === "Building")) w.covered++;
+        const doc = document.querySelector<HTMLIFrameElement>("#preview")?.contentDocument;
+        if ((window.factory.state as unknown as { buildError: unknown }).buildError || doc?.querySelector("nextjs-portal")?.shadowRoot?.querySelector("[role=dialog], [data-nextjs-dialog]")) w.broke = true;
+      }, 50);
+    });
+    await scripted(app, [
+      ["write_file", { path: FILE, content: "export default function Page() {\n  return <main><h1>Half" }],
+      ["check_preview", {}],
+      ["write_file", { path: FILE, content: pageWith("After") }],
+    ]);
+    await expect(heading).toHaveText("After", { timeout: 60_000 });
+    const seen = await app.evaluate(() => {
+      const w = window as unknown as { covered: number; broke: boolean; watch: ReturnType<typeof setInterval> };
+      clearInterval(w.watch);
+      return { covered: w.covered, broke: w.broke };
+    });
+    expect(seen).toEqual({ covered: 0, broke: true });
   } finally {
     await tool(app, "navigate", { path: "/" }).catch(() => {});
     await app.evaluate((d) => window.factory.exec(`rm -rf ${d}`), `app${ROUTE}`);
@@ -77,15 +120,16 @@ test("fx runs a turn on the same model, and its shell reaches the page's command
   try {
     const term = left.locator(".xterm-screen:visible").first();
     await expect(term).toBeVisible();
-    // fx draws its prompt once it's up.
-    await expect(left.locator(".xterm-rows:visible").first()).not.toBeEmpty({ timeout: 120_000 });
-    await term.click();
-    // The whole prompt is the script's one line.
-    await app.keyboard.type(`[e2e] call @shell {"command":"todos done=\\"Open fx\\" active=\\"Run a turn\\""}`);
-    await app.keyboard.press("Enter");
-    // fx's shell tool ran `todos` in the page (fxCommands.ts): the checklist shows above its terminal.
-    await expect(left.getByRole("button", { name: /1 of 2 done/ })).toBeVisible({ timeout: 120_000 });
-    await expect(left.locator(".xterm-rows:visible").first()).toContainText("e2e done", { timeout: 60_000 });
+    // Its text is on a canvas (WebGL), so what shows is what fx did: its shell tool ran `todos` in
+    // the page (fxCommands.ts), and the checklist is above its terminal. fx may not be up for the first try.
+    await expect(async () => {
+      await term.click();
+      await app.keyboard.press("Control+u");
+      // The whole prompt is the script's one line.
+      await app.keyboard.type(`[e2e] call @shell {"command":"todos done=\\"Open fx\\" active=\\"Run a turn\\""}`);
+      await app.keyboard.press("Enter");
+      await expect(left.getByRole("button", { name: /1 of 2 done/ })).toBeVisible({ timeout: 20_000 });
+    }).toPass({ timeout: 120_000 });
   } finally {
     await app.evaluate(async () => {
       const url = "/src/ui/fxCommands.ts";
