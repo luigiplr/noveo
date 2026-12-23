@@ -123,10 +123,11 @@ deployTargets.register({
   rollbackable: (rec) => rec.mode === "static" && !!rec.id,
 });
 
-// Next.js, and an Expo app's web build (./vercel `vercelBuild`). The other Node frameworks keep
-// their base path at /preview in their own config files, which a host build would keep too.
+// Next.js, a Vite app, and an Expo app's web build (./vercel `vercelBuild`). The other Node
+// frameworks keep their base path at /preview in their own config files, which a host build would
+// keep too; a plain HTML site can have pages a Vite build wouldn't take.
 deployTargets.register({
-  id: "vercel", label: "Vercel", blurb: "Full Next.js", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.vercel, kinds: ["next", "expo"],
+  id: "vercel", label: "Vercel", blurb: "Full Next.js", needsAccount: true, host: true, nameMax: 58, logo: LOGO_PATHS.vercel, kinds: ["next", "vite", "expo"],
   // Production answers at the project's name; the other environments at an alias of their own.
   hostname: (name, _last, env) => `${env && env !== "production" ? `${name}-${env === "development" ? "dev" : env}` : name}.vercel.app`,
   async deploy(ctx, cred) {

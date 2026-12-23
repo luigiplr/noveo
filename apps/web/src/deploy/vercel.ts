@@ -1,6 +1,6 @@
 // Vercel, through the official SDK (@vercel/sdk, its tree-shakable functions) over the
-// no-CORS tunnel: the app's source goes up as a deployment and Vercel builds it (Next.js, or an
-// Expo app's web export, `vercelBuild`). The project is created on the first deploy, then
+// no-CORS tunnel: the app's source goes up as a deployment and Vercel builds it (Next.js, Vite,
+// or an Expo app's web export, `vercelBuild`). The project is created on the first deploy, then
 // reused. Files go inline when small, else by SHA (uploadFile first).
 import { VercelCore } from "@vercel/sdk/core.js";
 import { deploymentsCreateDeployment } from "@vercel/sdk/funcs/deploymentsCreateDeployment.js";
@@ -28,25 +28,10 @@ import { forHost } from "./source";
 import type { Credentials } from "./store";
 import type { DomainSetup } from "./targets";
 import { DeployError, type DeployContext, type DeployOutcome, type DeployRecord, type SourceFile } from "./types";
+import { vercelBuild } from "./vercelBuild";
 
 export const VERCEL_TOKEN_URL = "https://vercel.com/account/settings/tokens";
 const INLINE_MAX = 6 * 2 ** 20;
-
-/**
- * How Vercel builds each kind it takes. Expo has no Vercel preset: its web export (Expo Router,
- * output "single") goes to dist/, and every path that isn't a file falls back to the app.
- */
-function vercelBuild(kind: string) {
-  if (kind === "expo") {
-    const commands = { buildCommand: "npx expo export --platform web", outputDirectory: "dist" };
-    return {
-      create: commands,
-      settings: { framework: null, ...commands },
-      extra: [{ path: "vercel.json", text: JSON.stringify({ rewrites: [{ source: "/(.*)", destination: "/" }] }, null, 2) + "\n" }],
-    };
-  }
-  return { create: { framework: "nextjs" as const }, settings: { framework: "nextjs" as const }, extra: [] };
-}
 
 const client = (net: typeof fetch, token: string) =>
   new VercelCore({ bearerToken: token, httpClient: new HTTPClient({ fetcher: (input, init) => net(input, init) }) });

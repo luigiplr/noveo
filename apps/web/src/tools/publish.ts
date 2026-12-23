@@ -18,7 +18,7 @@ export function publishTool(): HostTool {
       type: "object",
       properties: {
         site: { type: "string", description: "production, preview, development, or a site's name. Left out: the default site." },
-        target: { type: "string", description: "A host for a new site when the project has none there: vercel, cloudflare, railway, noveo (Next.js), vercel (Expo), or wp-live (WordPress)." },
+        target: { type: "string", description: "A host for a new site when the project has none there: vercel, cloudflare, railway, noveo (Next.js), vercel (Vite, Expo), or wp-live (WordPress)." },
         promote: { type: "boolean", description: "With site production: promote the newest preview deploy instead of building." },
         folders: { type: "array", items: { type: "string" }, description: "WordPress only: the folders to push, like plugins/my-plugin or themes/my-theme." },
       },
