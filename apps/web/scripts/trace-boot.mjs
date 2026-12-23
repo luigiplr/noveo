@@ -59,6 +59,7 @@ const vm = await createKernel({
   cpus: snap.cpus ?? manifest.snapshot.cpus,
   memoryMiB: manifest.snapshot.memoryMiB,
   jit: true,
+  shm: true, // the snapshot's machine has it (scripts/bake-disk.mjs), as the tab's does
   distro: { kind: "http", url: base + manifest.distro, ...(manifest.distroSha256 ? { sha256: manifest.distroSha256 } : {}) },
   disks: [{ kind: "http", url: base + manifest.data }],
   net: { kind: "net", backend: { kind: "direct" } },
