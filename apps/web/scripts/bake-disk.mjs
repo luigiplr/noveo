@@ -268,13 +268,13 @@ await vm.exec("poweroff", [], { user: "root" }).catch(() => {});
 await Promise.race([vm.exited, sleep(20_000)]).catch(() => {});
 
 // The snapshot: the disk booted as the tab boots it (the same CPUs, memory and devices:
-// vsock and a network card with the default MAC; its backend is not saved), next dev started as the tab starts it and its page loaded, then the
+// vsock, shared memory and a network card with the default MAC; its backend is not saved), next dev started as the tab starts it and its page loaded, then the
 // whole machine saved. A restore needs these disks unchanged, so nothing boots this image
 // after it. The distro is known by its SHA-256, so the tab's copy over HTTP matches it.
 const SNAP_CPUS = 4;
 const SNAP_MEMORY_MIB = 2048; // the default (src/linuxConfig.ts): a first boot resumes it
 const distroSha256 = createHash("sha256").update(readFileSync(OUT + "alpine.erofs")).digest("hex");
-vm = await createKernel({ distro: { kind: "file", path: OUT + "alpine.erofs", sha256: distroSha256 }, disks: [{ kind: "file", path: img }], net: { kind: "net", backend: { kind: "direct" } }, cpus: SNAP_CPUS, worker: true, memoryMiB: SNAP_MEMORY_MIB, jit: true });
+vm = await createKernel({ distro: { kind: "file", path: OUT + "alpine.erofs", sha256: distroSha256 }, disks: [{ kind: "file", path: img }], net: { kind: "net", backend: { kind: "direct" } }, cpus: SNAP_CPUS, worker: true, memoryMiB: SNAP_MEMORY_MIB, jit: true, shm: true });
 const ts = Date.now();
 await sh(START_NEXT);
 await warmPage();

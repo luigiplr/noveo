@@ -70,7 +70,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
           this.readyState = 3;
           try { void this.#sock?.close(); } catch {}
         }, { once: true });
-        void this.#open(u.pathname + u.search);
+        void this.#open(u.pathname + u.search, protocols === undefined ? [] : [protocols].flat());
       }
 
       #emit(type: string, e: Event) {
@@ -82,7 +82,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
         this.dispatchEvent(copy);
       }
 
-      async #open(path: string) {
+      async #open(path: string, protocols: string[]) {
         try {
           const sock = (this.#sock = await connect(port));
           if (this.#dead) { void sock.close(); return; }
@@ -91,7 +91,9 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
           await this.#writer.write(enc.encode(
             // The guest's own address, not the page's: next dev's dev-origin check admits only
             // localhost, and the page may be served from any origin.
-            `GET ${path} HTTP/1.1\r\nHost: localhost:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nOrigin: http://localhost:${port}\r\n\r\n`,
+            `GET ${path} HTTP/1.1\r\nHost: localhost:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nOrigin: http://localhost:${port}\r\n${
+              // Vite's dev server takes no socket that doesn't ask for "vite-hmr".
+              protocols.length ? `Sec-WebSocket-Protocol: ${protocols.join(", ")}\r\n` : ""}\r\n`,
           ));
           const reader = sock.readable.getReader();
           let buf = new Uint8Array(0);
@@ -109,6 +111,7 @@ export function guestWebSocket(connect: Connect, port: number, base: string, roo
             if (end >= 0) {
               const head = dec.decode(buf.slice(0, end));
               if (!head.startsWith("HTTP/1.1 101")) throw new Error(`upgrade refused: ${head.split("\r\n")[0]}`);
+              this.protocol = /^sec-websocket-protocol:\s*(.+?)\s*$/im.exec(head)?.[1] ?? "";
               buf = buf.slice(enc.encode(dec.decode(buf).slice(0, end + 4)).length);
               break;
             }

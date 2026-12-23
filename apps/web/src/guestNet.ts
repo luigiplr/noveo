@@ -44,9 +44,17 @@ mkdir -p "$dir" "$run" && chmod 700 "$dir"
 printf '%s\\n' "$1" > "$dir/mode"
 # The proxy writes its pid with no newline, so read would fail on it: cat.
 alive() { p=$(cat "$run/proxy.pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null; }
+# One start at a time: two proxies starting together each made a CA, and the one that lost the port
+# left its own on the disk, so programs trusted a certificate nobody serves.
+if command -v flock > /dev/null; then exec 9> "$run/lock"; flock 9; fi
+# A tab restored from a snapshot may still be in that state: start over with a new CA.
+if alive && grep -q "in use" "$run/proxy.log" 2>/dev/null; then
+  kill "$p"; i=0; while alive && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  rm -f "$run/proxy.log" "$dir/ca.pem" "$dir/ca-key.pem"
+fi
 if ! alive; then
   rm -f "$run/proxy.pid"
-  (cd / && env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY setsid nohup "$HOME/.local/share/bun/bun" "$proxy" >> "$run/proxy.log" 2>&1 < /dev/null &)
+  (cd / && env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY setsid nohup "$HOME/.local/share/bun/bun" "$proxy" >> "$run/proxy.log" 2>&1 < /dev/null 9>&- &)
   i=0; while ! alive && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
   alive || { tail -3 "$run/proxy.log" >&2; exit 4; }
 fi

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { X509Certificate } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { leafMaker, loadOrCreateCa } from "../../../packages/guest/net/certs.mjs";
@@ -46,4 +46,18 @@ test("leaves: signed by the CA, for the host or address asked, cached", async ()
     assert.equal(first((await leaf("registry.npmjs.org")).certPem).checkHost("evil.example"), undefined, "names only its host");
     assert.ok(!existsSync(join(dir, "leaves")), "leaves stay in memory");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a key that isn't this certificate's gets a new CA, not a broken one", async () => {
+  const a = mkdtempSync(join(tmpdir(), "noveo-ca-")), b = mkdtempSync(join(tmpdir(), "noveo-ca-"));
+  try {
+    const first = await loadOrCreateCa(a);
+    writeFileSync(join(a, "ca-key.pem"), (await loadOrCreateCa(b)).keyPem);
+    const next = await loadOrCreateCa(a);
+    assert.notEqual(next.certPem, first.certPem);
+    assert.deepEqual(await loadOrCreateCa(a), next);
+  } finally {
+    rmSync(a, { recursive: true, force: true });
+    rmSync(b, { recursive: true, force: true });
+  }
 });

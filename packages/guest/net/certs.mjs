@@ -2,7 +2,7 @@
 // first time the proxy runs, and a leaf per host signed by it, kept in memory. ECDSA P-256
 // throughout: WebCrypto makes and signs with it in about a millisecond even on the emulated CPU
 // (RSA keys would take seconds). The certificates' bytes are written by der.mjs.
-import { createHash, webcrypto } from "node:crypto";
+import { createHash, createPrivateKey, webcrypto, X509Certificate } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
@@ -51,7 +51,11 @@ function caFields(der) {
 /** The CA of this disk: `dir`/ca.pem and ca-key.pem (only the owner can read the key), made if missing. */
 export async function loadOrCreateCa(dir) {
   const certPath = join(dir, "ca.pem"), keyPath = join(dir, "ca-key.pem");
-  if (existsSync(certPath) && existsSync(keyPath)) return { certPem: readFileSync(certPath, "utf8"), keyPem: readFileSync(keyPath, "utf8"), certPath };
+  if (existsSync(certPath) && existsSync(keyPath)) {
+    const certPem = readFileSync(certPath, "utf8"), keyPem = readFileSync(keyPath, "utf8");
+    // A half-written pair, or a key from another CA, would fail every connection: make a new one.
+    try { if (new X509Certificate(certPem).checkPrivateKey(createPrivateKey(keyPem))) return { certPem, keyPem, certPath }; } catch { /* unreadable */ }
+  }
   const keys = await webcrypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
   const spki = Buffer.from(await webcrypto.subtle.exportKey("spki", keys.publicKey));
   const now = Date.now();

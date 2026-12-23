@@ -36,8 +36,7 @@ const CONNECT_MS = 8000;
 // Hop-by-hop headers (RFC 9110 7.6.1) and the proxy's own: never forwarded.
 const HOP = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade"]);
 
-const ca = await loadOrCreateCa(DIR);
-const leaf = leafMaker(ca);
+let leaf; // set once this process holds the port (below)
 const secure = new Map();
 async function contextFor(host) {
   let ctx = secure.get(host);
@@ -231,7 +230,9 @@ process.on("uncaughtException", (e) => console.error(`noveo-net: ${e?.message ??
 
 server.on("error", (e) => { console.error(`noveo-net: ${e.message}`); process.exit(1); });
 mkdirSync(RUN, { recursive: true });
-server.listen(PORT, "127.0.0.1", () => {
+server.listen(PORT, "127.0.0.1", async () => {
+  // Only the proxy that got the port makes the CA: one that lost it must not replace the other's.
+  try { leaf = leafMaker(await loadOrCreateCa(DIR)); } catch (e) { console.error(`noveo-net: ${e.message}`); process.exit(1); }
   writeFileSync(join(RUN, "proxy.pid"), String(process.pid));
   console.log(`noveo-net: listening on 127.0.0.1:${PORT}`);
 });

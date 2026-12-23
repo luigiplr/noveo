@@ -1,7 +1,7 @@
 // The guest's network without a browser or a VM: the page's half (src/guestFetch.ts) against a
 // fake fetch, and the guest's proxy (packages/guest/net/proxy.mjs) run on this machine with a stand-in for
 // the host command, driven by curl. A second or two, one process at a time.
-//   node --test scripts/guest-net.test.mjs        (needs `npm ci` in packages/guest/net once, and curl)
+//   node --test scripts/guest-net.test.mjs        (needs curl)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
@@ -126,7 +126,7 @@ test("Claude OAuth keeps its Claude Code user agent on the extension or Relay", 
   assert.equal(answer.body, "through relay");
 });
 
-test("the guest's proxy: https and http through the page, curl sees the blocked line", { skip: !existsSync(join(guest, "net/node_modules/@peculiar/x509")) && "run npm ci in packages/guest/net" }, async (t) => {
+test("the guest's proxy: https and http through the page, curl sees the blocked line", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "noveo-net-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // The page, played by a server here: it answers what the stand-in host command forwards.
@@ -172,4 +172,21 @@ await answerGuest({ stdin: Readable.toWeb(process.stdin), stdout: Writable.toWeb
   assert.equal(await curl("https://other.example/"), "GET https://other.example/ ");
   assert.equal(await curl("https://blocked.example/x"), "blocked.example blocks browser requests; pair Noveo Relay to reach it.\n");
   await assert.rejects(curl("-f", "https://blocked.example/x"), /returned error: 502/);
+});
+
+test("two proxies starting together leave the CA that is served", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "noveo-net-race-"));
+  const port = await new Promise((resolve) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+  const env = { ...process.env, NOVEO_NET_PORT: String(port), NOVEO_NET_DIR: join(dir, "cfg"), NOVEO_NET_RUN: join(dir, "run"), NOVEO_NET_FETCH: "/usr/bin/false" };
+  const both = [0, 1].map(() => spawn(process.execPath, [join(guest, "net/proxy.mjs")], { env, stdio: ["ignore", "pipe", "ignore"] }));
+  t.after(() => { for (const p of both) p.kill(); rmSync(dir, { recursive: true, force: true }); });
+  // One listens and says so, the other finds the port taken and leaves.
+  const ends = await Promise.all(both.map((p) => new Promise((resolve) => {
+    p.stdout.once("data", () => resolve("listening"));
+    p.once("exit", () => resolve("left"));
+  })));
+  assert.deepEqual(ends.sort(), ["left", "listening"]);
+  // The stand-in answers nothing, so the page's 502 comes back, over a certificate curl trusts.
+  const { stdout } = await promisify(execFile)("curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", "--cacert", join(dir, "cfg/ca.pem"), "-x", `http://127.0.0.1:${port}`, "https://a.example/"]);
+  assert.equal(stdout, "502");
 });
