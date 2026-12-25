@@ -10,6 +10,7 @@ import { devtools } from "./vite-devtools";
 import { largeAsset } from "./vite-large-asset";
 import { e2eModel } from "./e2e/mockModel";
 import { serviceWorker } from "./vite-sw";
+import { workerWindow } from "./vite-worker-window";
 import { INDEXNOW_FILE } from "./src/indexNow";
 
 // BrowserPod needs SharedArrayBuffer, so the page must be cross-origin isolated.
@@ -196,5 +197,6 @@ export default defineConfig(({ command }) => ({
   // The site's pages (app/plugins) read the extension manifest, which uses semver, a CommonJS
   // package: dev's server-side module runner can't run it raw, so it's pre-bundled there too.
   environments: { rsc: { optimizeDeps: { include: ["semver/functions/satisfies.js", "semver/functions/valid.js", "semver/ranges/valid.js", "semver/functions/rcompare.js"] } } },
+  worker: { plugins: () => [workerWindow()] },
   build: { target: "es2022" },
 }));
