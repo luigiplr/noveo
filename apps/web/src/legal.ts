@@ -5,8 +5,10 @@
 
 /** Bump with a change people should agree to again. */
 const TERMS_VERSION = "2026-12-16.2";
-/** The date both pages show, as written. */
+/** The date the Terms show, as written. */
 export const TERMS_DATE = "December 16, 2026";
+/** The Privacy Policy's own, when it changed since. */
+export const PRIVACY_DATE = "December 24, 2026";
 
 const KEY = "noveo.termsAccepted";
 

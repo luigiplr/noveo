@@ -3,6 +3,7 @@
 // makes that kind's project once Linux is up and lets the untouched "My app" go, so the visitor
 // starts in what they asked for with nothing left over.
 import type { ProjectKind } from "@/kinds";
+import { isFreshProject } from "@/projectCount";
 import { deleteProject, getState, linuxReady, onFactory } from "./factory";
 import { createProjectOfKind } from "./projectOfKind";
 
@@ -16,8 +17,7 @@ function touchedKnown(): Promise<void> {
 
 /** The project Linux opened is still the starter: nothing written, nothing asked, no versions. */
 function untouched(): boolean {
-  const s = getState();
-  return !s.projectTouched && s.versions.length <= 1 && !s.chat.some((c) => c.kind === "user");
+  return isFreshProject(getState());
 }
 
 let started = false;

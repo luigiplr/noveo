@@ -9,6 +9,7 @@ import { harnessState } from "../state";
 import { cliBin, ensureTools, prepareCli } from "../install";
 import { launchFor, routeFor, sealOrHold, startModel } from "../launch";
 import { adapterFor, headlessCommand, type HeadlessEvent } from "./adapters";
+import { countProjectStarted, isFirstMessage } from "@/projectCount";
 
 const keyOf = (project: string, id: CliId) => `harness.chat.${project}.${id}`;
 type Session = { started: boolean; generation: number; running?: { close: () => void } };
@@ -127,6 +128,7 @@ export async function sendHeadless(
   const session = sessionOf(key);
   const generation = ++session.generation;
   visibleKey = key;
+  if (isFirstMessage(getState())) countProjectStarted();
   set((s) => ({ chat: [...s.chat, { kind: "user", id: nextId(), text, ...(files.length ? { files } : {}), ...from }], busy: true, activity: "thinking", turnStartedAt: Date.now(), turnNote: null }));
   persist(key);
   const turn = transcript(key, generation);

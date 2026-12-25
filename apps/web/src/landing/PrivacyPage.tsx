@@ -3,12 +3,12 @@
 // masked, the chat and preview never recorded); where the line sits between your browser and
 // PostHog; one session as we'd see it; the files that enforce it all, since the code is open
 // source; and the policy itself. Every picture is drawn from what the code does (src/usage.ts:
-// BLOCKED, the masking, scrubUrl; src/PostHogAnalytics.tsx; infra/posthog.tf). A server
+// BLOCKED, the masking, scrubUrl; src/projectCount.ts; src/PostHogAnalytics.tsx; infra/posthog.tf). A server
 // component in the landing's look; its one animation (a click's ripple) rests for reduced motion.
 import { siGithub } from "simple-icons";
 import type { ReactNode } from "react";
 import { Mark } from "@/components/factory/Mark";
-import { TERMS_DATE } from "@/legal";
+import { PRIVACY_DATE } from "@/legal";
 import { jsonLd, pageGraph } from "@/seo";
 import { AGENTS_CSS } from "./agentsCss";
 import { Footer } from "./Footer";
@@ -20,7 +20,7 @@ import { PrivacyPolicy } from "./privacyPolicy";
 import { Ridges } from "./Ridges";
 
 const PRIVACY_TITLE = "Private by design, and open to check";
-export const PRIVACY_LEDE = "Your projects, chats and keys stay in your browser. We see how Noveo is used only when you say yes, and never what you make.";
+export const PRIVACY_LEDE = "Your projects, chats and keys stay in your browser. We count new projects, see how you use Noveo only when you say yes, and never see what you make.";
 
 const GITHUB = "https://github.com/luigiplr/noveo";
 const SRC = `${GITHUB}/blob/main`;
@@ -42,7 +42,8 @@ const SESSION: Array<[string, string, string, string?]> = [
 ];
 
 const RULES: Array<[string, string]> = [
-  ["Off until you say yes", "The app asks once and sends nothing until you accept. Settings › General changes your answer; saying no stops it and deletes the id."],
+  ["Recording is off until you say yes", "The app asks once and records nothing until you accept. Settings › General changes your answer; saying no stops it and deletes the id."],
+  ["One count without asking", "The first message in a new project counts as one project started, with your browser, system and time zone. Not the message, the project or an id. Decline, and later projects aren’t counted."],
   ["Masked in your browser", "Every word you see or type becomes asterisks before anything leaves, except the labels on Noveo’s own buttons and menus, so we can see which you used."],
   ["Your names stay yours", "A label holding something you named, like a project, file, site or your email, stays masked and isn’t counted."],
   ["Some places never recorded", "The preview, chat, code editor, terminal and every key or password field are blocked outright."],
@@ -53,6 +54,7 @@ const RULES: Array<[string, string]> = [
 const AUDIT: Array<[string, string, string]> = [
   ["What the app records, and how it’s masked", "apps/web/src/usage.ts", `${SRC}/apps/web/src/usage.ts`],
   ["The question, and the switch in Settings", "apps/web/src/components/factory/UsageConsent.tsx", `${SRC}/apps/web/src/components/factory/UsageConsent.tsx`],
+  ["The count of new projects", "apps/web/src/projectCount.ts", `${SRC}/apps/web/src/projectCount.ts`],
   ["What these marketing pages count", "apps/web/src/PostHogAnalytics.tsx", `${SRC}/apps/web/src/PostHogAnalytics.tsx`],
   ["PostHog’s project settings, as code", "infra/posthog.tf", `${SRC}/infra/posthog.tf`],
 ];
@@ -197,7 +199,7 @@ export function PrivacyPage() {
         <section className="d-s" aria-labelledby="line-title">
           <div className="d-head">
             <h2 id="line-title">Where the line is</h2>
-            <p>Most of Noveo never leaves your browser at all. A short list crosses, and only after you say yes.</p>
+            <p>Most of Noveo never leaves your browser at all. A short list crosses after you say yes. Before that, we count only that a new project was started.</p>
           </div>
           <div className="pv-line">
             <div className="pv-zone you">
@@ -281,7 +283,7 @@ export function PrivacyPage() {
         <section id="policy" className="d-s pv-policy" aria-labelledby="policy-title">
           <div className="d-head">
             <h2 id="policy-title">Privacy Policy</h2>
-            <p>Updated {TERMS_DATE}. The full text, which is what applies. <a href="/terms">Terms of Use</a></p>
+            <p>Updated {PRIVACY_DATE}. The full text, which is what applies. <a href="/terms">Terms of Use</a></p>
           </div>
           <div className="pv-text">
             <PrivacyPolicy Section={PolicySection} Lede={Lede} />

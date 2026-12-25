@@ -1,6 +1,7 @@
 // The app's PostHog: what people do in Noveo, never what they make, and only once they say yes.
 //
-// Nothing loads until someone accepts the banner (UsageConsent.tsx) or sends feedback. Accepted,
+// Nothing here loads until someone accepts the banner (UsageConsent.tsx) or sends feedback; the one
+// thing counted without asking, a project's first message, is projectCount.ts. Accepted,
 // it records sessions and clicks with every word and every input masked, so a replay shows
 // where people clicked, what opened and what broke, as boxes and asterisks. The preview, the
 // chat, the code editor, the terminal and every secret field are blocked outright: they don't
@@ -10,7 +11,7 @@
 import type { PostHog, PostHogConfig } from "posthog-js";
 import { NOVEO_POSTHOG_KEY } from "./posthog.ts";
 
-type UsageChoice = "accepted" | "declined";
+export type UsageChoice = "accepted" | "declined";
 
 const KEY = "factory.usage";
 const listeners = new Set<() => void>();
@@ -224,6 +225,11 @@ export function setUsageChoice(choice: UsageChoice): void {
 /** At startup: record only if this browser said yes before. */
 export function resumeUsage(): void {
   if (usageChoice() === "accepted") void startRecording();
+}
+
+/** An event of the app's own, for someone who accepted. */
+export function recordEvent(name: string): void {
+  if (usageChoice() === "accepted") void startRecording().then((ph) => { ph.capture(name); }, () => { /* offline or blocked */ });
 }
 
 /**

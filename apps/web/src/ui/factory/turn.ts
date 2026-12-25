@@ -30,6 +30,7 @@ import { snapshot } from "./versions";
 import { profileFor, type AgentProfile } from "@/agentProfile";
 import { isCli } from "@/harness/catalog";
 import { harnessFor, harnessState } from "@/harness/state";
+import { countProjectStarted, isFirstMessage } from "@/projectCount";
 
 /** Browser screenshots' thumbnails, waiting for their tool_end. */
 const shotThumbs: string[] = [];
@@ -103,6 +104,7 @@ export async function send(text: string, images: PromptImage[] = [], files: Prom
   }
   if (!resume) {
     chatAgent.beforeCheckpoint = chatAgent.savedCheckpoint;
+    if (isFirstMessage(getState())) countProjectStarted();
     push({ kind: "user", id: nextId(), text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...from });
     // Kept at once: a reload mid-turn still shows what was asked.
     void kv.set(chatKey("items"), getState().chat).catch(() => {});
